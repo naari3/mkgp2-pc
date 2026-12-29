@@ -3,9 +3,8 @@
 #include "game/CreditHud.h"
 #include "game/FlowScene.h"
 #include "game/types/clFlowProcess.h"
-#include "game/singleton.h"
 #include "game/types/SpritePairOwner.h"
-#include "game/types/Sprite.h"
+#include "game/sprite/Sprite.h"
 #include "game/types/ReverseMark.h"
 typedef TextManager C8Text;
 /* The time attack's panel before the race (clFlowTaPlease.cpp). */
@@ -25,5 +24,7 @@ struct clFlowTaPlease : clFlowProcess {
     clFlowTaPlease();
     void SetTrackLabels(unsigned int round, int cup);
     void UpdateFade();
+
+    float FadeRatio();
 };
 #endif

@@ -1,40 +1,37 @@
 /* The kart item flash material and its TEV render callbacks,
- * 0x80056388..0x80056CB0 (KartItem_FlushRender.c and the twelve
- * KartItem_RenderCb_*.c units before 2026-12-04). One file built with
- * -inline deferred: the functions are generated last to first, so the
- * callbacks are defined before the dispatcher that passes them on, and the
- * colour constants come out in source order (.sdata2 0x806D28A8..0x806D28C8). */
-/* --- owned .data 0x803F7798..0x803F984C (tools/own_data.py) --- */
+ * 0x80056388..0x80056CB0. One file built with -inline deferred: the functions
+ * are generated last to first, so the callbacks are defined before the
+ * dispatcher that passes them on, and the colour constants come out in source
+ * order (.sdata2 0x806D28A8..0x806D28C8). */
+/* This unit's .data, 0x803F7798..0x803F984C. */
 #include "game/types/DrawEffect.h"
-#include <dolphin/gx/GXEnum.h>
 #include "game/types/hsd_desc.h"
-#include "game/clNormal3D.h"
-#include "game/types/GXColor.h"
-#include "game/types/operator_new.h"
+#include <dolphin/gx/GXStruct.h>
 #include "game/types/KartVisual.h"
-#include "game/types/clNormal3D.h"
-
+#include "game/clNormal3D.h"
 #include "game/DVDLoad.h"
-#include <dolphin/gx/GXTev.h>
 #include "sysdolphin/baselib/mobj.h"
-#include "game/DrawEffectKartFx.h"
+#include "game/GameIds.h"
+#include <dolphin/gx/GXEnum.h>
+
+#include <dolphin/gx/GXTev.h>
 extern "C" {
 /* The image is a GX texture: 32-byte aligned, which makes the unit's
  * .data start on a 32-byte boundary (0x803F7780). */
 extern unsigned char g_kartItemFlashImage[] __attribute__((aligned(32)));
 /* The flash material: a 128x128 CMPR image and its HSD descriptors. */
-BuiltinImageDesc g_kartItemFlashImageDesc
+HSD_ImageDesc g_kartItemFlashImageDesc
     __attribute__((aligned(32))) = { g_kartItemFlashImage, 128, 128, 0xE, 0, 0.0f, 0.0f };
-BuiltinTObjDesc g_kartItemFlashTObjDesc = {
+HSD_TObjDesc g_kartItemFlashTObjDesc = {
     0, 0, 0, 4,
     { 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 0.0f },
     0, 0, 1, 1, { 0, 0 }, 0x30081, 1.0f, 1,
     &g_kartItemFlashImageDesc, 0, 0, 0
 };
-BuiltinMaterial g_kartItemFlashMaterial = {
+HSD_Material g_kartItemFlashMaterial = {
     { 0x80, 0x80, 0x80, 0xFF }, { 0xB3, 0xB3, 0xB3, 0xFF }, { 0xFF, 0xFF, 0xFF, 0xFF }, 1.0f, 50.0f
 };
-BuiltinMObjDesc g_kartItemFlashMObjDesc = {
+HSD_MObjDesc g_kartItemFlashMObjDesc = {
     0, 0x201D, &g_kartItemFlashTObjDesc, &g_kartItemFlashMaterial, 0, 0
 };
 unsigned char g_kartItemFlashImage[0x2000] __attribute__((aligned(32))) = {
@@ -521,10 +518,10 @@ unsigned char g_kartItemFlashImage[0x2000] __attribute__((aligned(32))) = {
     0x08, 0x41, 0x08, 0x61, 0xAA, 0xAA, 0xAA, 0xAA, 0x10, 0x82, 0x08, 0x41, 0xFF, 0xFF, 0xFF, 0xFF, 0x10,
     0x82, 0x08, 0x41, 0xFF, 0xFF, 0xFF, 0xFF, 0x10, 0x82, 0x08, 0x41, 0xFF, 0xFF, 0xFF, 0xBE
 };
-BuiltinMaterial g_kartItemFadeMaterial = {
+HSD_Material g_kartItemFadeMaterial = {
     { 0x80, 0x80, 0x80, 0xFF }, { 0xB3, 0xB3, 0xB3, 0xFF }, { 0xFF, 0xFF, 0xFF, 0xFF }, 0.5f, 50.0f
 };
-BuiltinMObjDesc g_kartItemFadeMObjDesc = {
+HSD_MObjDesc g_kartItemFadeMObjDesc = {
     0, 0x4000200D, 0, &g_kartItemFadeMaterial, 0, 0
 };
 /*
@@ -533,15 +530,12 @@ BuiltinMObjDesc g_kartItemFadeMObjDesc = {
  * the TEV callbacks from its visual states.
  */
 
-/* The callbacks take nothing (Pre), the TEV stage (Post) or the stage and a
- * channel (KartItem_RenderCb_Teal_Post); all are cast to TevStageHookFunc. */
-extern void HSD_MObjSetOverride(void *sound); /* tev.c takes an HSD_MObjDesc *, and no game header declares tev.c's functions */
+/* The callbacks take nothing (Pre), the TEV stage (Post) or the stage and
+ * the character (KartItem_RenderCb_Teal_Post); all are cast to TevStageHookFunc. */
+extern void HSD_MObjSetOverride(void *desc); /* tev.c takes an HSD_MObjDesc *, and no game header declares tev.c's functions */
 
-
-struct DrawEffect;
 extern void HSD_MObjClearOverride(); /* no game header declares tev.c's functions (see HSD_MObjSetOverride) */
 }
-
 
 /* The kart's visual controller is destroyed here (KartVisual::~KartVisual):
  * the draw effect lets go of its callbacks and the tornado model goes. */
@@ -552,34 +546,33 @@ KartVisual::~KartVisual() {
 }
 
 extern "C" {
-
 /* KARTVIS_SHOCK_BLINK's extra TEV stage: takes the texture channel the
  * character's colour lies in (red, green or blue by character) as grey and
  * adds teal (0, 0x80, 0x80) to the colour so far. */
-void KartItem_RenderCb_Teal_Post(GXTevStageID stage, unsigned int channel) {
+void KartItem_RenderCb_Teal_Post(GXTevStageID stage, unsigned int character) {
     static const GXColor color = { 0x00, 0x80, 0x80, 0x00 };
 
     GXSetTevOrder(stage, GX_TEXCOORD_NULL, GX_TEX_DISABLE, GX_COLOR_ZERO);
-    switch (channel) {
-    case 0:
-    case 5:
-    case 6:
-    case 10:
-    case 11:
-    case 12:
+    switch (character) {
+    case CHARA_MARIO:
+    case CHARA_TOAD:
+    case CHARA_DK:
+    case CHARA_BLINKY:
+    case CHARA_WALUIGI:
+    case CHARA_MAMETCH:
         GXSetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_RED, GX_CH_RED, GX_CH_RED, GX_CH_ALPHA);
         GXSetTevSwapMode(stage, GX_TEV_SWAP0, GX_TEV_SWAP0);
         break;
-    case 1:
-    case 4:
-    case 7:
+    case CHARA_LUIGI:
+    case CHARA_BOWSER:
+    case CHARA_YOSHI:
         GXSetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_GREEN, GX_CH_GREEN, GX_CH_GREEN, GX_CH_ALPHA);
         GXSetTevSwapMode(stage, GX_TEV_SWAP0, GX_TEV_SWAP0);
         break;
-    case 2:
-    case 3:
-    case 8:
-    case 9:
+    case CHARA_WARIO:
+    case CHARA_PEACH:
+    case CHARA_PACMAN:
+    case CHARA_MSPACMAN:
         GXSetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_BLUE, GX_CH_BLUE, GX_CH_BLUE, GX_CH_ALPHA);
         GXSetTevSwapMode(stage, GX_TEV_SWAP0, GX_TEV_SWAP0);
         break;
@@ -596,7 +589,7 @@ void KartItem_RenderCb_Teal_Pre(GXTevStageID stage) {
 }
 
 /* A last stage that adds `color` to the drawn colour. */
-static inline void AddColorStage(GXTevStageID stage, const GXColor &color) {
+static void AddColorStage(GXTevStageID stage, const GXColor &color) {
     GXSetTevOrder(stage, GX_TEXCOORD_NULL, GX_TEX_DISABLE, GX_COLOR_ZERO);
     GXSetTevColor(GX_TEVREG0, color);
     GXSetTevColorIn(stage, GX_CC_CPREV, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C0);
@@ -657,9 +650,9 @@ void KartItem_RenderCb_Shadow_Post(GXTevStageID stage) {
     static const GXColor color1 = { 0x00, 0x00, 0x00, 0x00 };
     static const GXColor color2 = { 0x64, 0x64, 0x64, 0x00 };
     GXSetTevOrder(stage, GX_TEXCOORD_NULL, GX_TEX_DISABLE, GX_COLOR_ZERO);
-    GXColor tmp = color2;
+    GXColor c1Color = color2;
     GXSetTevColor(GX_TEVREG0, color1);
-    GXSetTevColor(GX_TEVREG1, tmp);
+    GXSetTevColor(GX_TEVREG1, c1Color);
     GXSetTevColorIn(stage, GX_CC_CPREV, GX_CC_C0, GX_CC_C1, GX_CC_ZERO);
     GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
@@ -675,43 +668,43 @@ void KartItem_RenderCb_Shadow_Pre() {
  * while in a shadow area. Then the heavy (9) or invisible (10) mushroom's
  * material override. */
 void KartVisual::DispatchEffectRenderByState() {
-    if (this->secondaryVisualState != KARTVIS_INVISIBLE) {
-        if (this->itemCooldown > 0) {
-            if (this->itemCooldown % 6 <= 3) {
+    if (secondaryVisualState != KARTVIS_INVISIBLE) {
+        if (itemCooldown > 0) {
+            if (itemCooldown % 6 <= 3) {
                 TevStageHook_Begin((TevStageHookFunc)KartItem_RenderCb_Red_Post,
-                                   (TevStageHookFunc)KartItem_RenderCb_Red_Pre, this->characterId);
+                                   (TevStageHookFunc)KartItem_RenderCb_Red_Pre, characterId);
             }
         } else {
-            switch (this->visualState) {
+            switch (visualState) {
             case KARTVIS_SHOCK_BLINK:
-                if (this->visualStateFrames % 8 <= 4) {
+                if (visualStateFrames % 8 <= 4) {
                     TevStageHook_Begin((TevStageHookFunc)KartItem_RenderCb_Teal_Post,
-                                       (TevStageHookFunc)KartItem_RenderCb_Teal_Pre, this->characterId);
+                                       (TevStageHookFunc)KartItem_RenderCb_Teal_Pre, characterId);
                 }
                 break;
             case KARTVIS_POWER_GLOW:
                 TevStageHook_Begin((TevStageHookFunc)KartItem_RenderCb_Yellow_Post,
-                                   (TevStageHookFunc)KartItem_RenderCb_Yellow_Pre, this->characterId);
+                                   (TevStageHookFunc)KartItem_RenderCb_Yellow_Pre, characterId);
                 break;
             case KARTVIS_GREEN:
                 TevStageHook_Begin((TevStageHookFunc)KartItem_RenderCb_Green_Post,
-                                   (TevStageHookFunc)KartItem_RenderCb_Green_Pre, this->characterId);
+                                   (TevStageHookFunc)KartItem_RenderCb_Green_Pre, characterId);
                 break;
             case KARTVIS_SLIPPERY:
                 TevStageHook_Begin((TevStageHookFunc)KartItem_RenderCb_Yellow_Post,
-                                   (TevStageHookFunc)KartItem_RenderCb_Yellow_Pre, this->characterId);
+                                   (TevStageHookFunc)KartItem_RenderCb_Yellow_Pre, characterId);
                 break;
             case KARTVIS_WHITE_GLOW:
                 TevStageHook_Begin((TevStageHookFunc)KartItem_RenderCb_White_Post,
-                                   (TevStageHookFunc)KartItem_RenderCb_White_Pre, this->characterId);
+                                   (TevStageHookFunc)KartItem_RenderCb_White_Pre, characterId);
                 break;
             case KARTVIS_HIT:
                 TevStageHook_Begin((TevStageHookFunc)KartItem_RenderCb_Violet_Post,
-                                   (TevStageHookFunc)KartItem_RenderCb_Violet_Pre, this->characterId);
+                                   (TevStageHookFunc)KartItem_RenderCb_Violet_Pre, characterId);
                 break;
             default:
-                if (this->shadowAreaFrames > 0) {
-                    this->visualState = KARTVIS_IN_SHADOW;
+                if (shadowAreaFrames > 0) {
+                    visualState = KARTVIS_IN_SHADOW;
                     TevStageHook_Begin((TevStageHookFunc)KartItem_RenderCb_Shadow_Post,
                                        (TevStageHookFunc)KartItem_RenderCb_Shadow_Pre, 0);
                 }
@@ -719,7 +712,7 @@ void KartVisual::DispatchEffectRenderByState() {
             }
         }
     }
-    switch (this->secondaryVisualState) {
+    switch (secondaryVisualState) {
     case KARTVIS_HEAVY:
         HSD_MObjSetOverride(&g_kartItemFlashMObjDesc);
         break;
@@ -727,36 +720,37 @@ void KartVisual::DispatchEffectRenderByState() {
         HSD_MObjSetOverride(&g_kartItemFadeMObjDesc);
         break;
     default:
-        this->secondaryVisualState = 0;
+        secondaryVisualState = 0;
         break;
     }
 }
 
 void KartVisual::EndRenderOverride() {
-    if (this->secondaryVisualState != KARTVIS_INVISIBLE && (this->visualState != 0 || this->itemCooldown % 6 <= 3)) {
+    if (secondaryVisualState != KARTVIS_INVISIBLE && (visualState != 0 || itemCooldown % 6 <= 3)) {
         TevStageHook_End();
     }
-    if (this->secondaryVisualState != 0) {
+    if (secondaryVisualState != 0) {
         HSD_MObjSetOverride(0);
     }
 }
 
 void KartVisual::FlushRenderIfReady() {
-    int state = this->secondaryVisualState;
+    int state = secondaryVisualState;
 
-    if ((state == KARTVIS_INVISIBLE || this->visualState == 0) && state != KARTVIS_HEAVY) {
+    if ((state == KARTVIS_INVISIBLE || visualState == 0) && state != KARTVIS_HEAVY) {
         DispatchEffectRenderByState();
     }
 }
 
+/* EndRenderOverride, for the states in which FlushRenderIfReady draws. */
 void KartVisual::FlushPendingRender() {
-    int state = this->secondaryVisualState;
+    int state = secondaryVisualState;
 
-    if ((state == KARTVIS_INVISIBLE || this->visualState == 0) && state != KARTVIS_HEAVY) {
-        if (state != KARTVIS_INVISIBLE && (this->visualState != 0 || this->itemCooldown % 6 <= 3)) {
+    if ((state == KARTVIS_INVISIBLE || visualState == 0) && state != KARTVIS_HEAVY) {
+        if (state != KARTVIS_INVISIBLE && (visualState != 0 || itemCooldown % 6 <= 3)) {
             TevStageHook_End();
         }
-        if (this->secondaryVisualState != 0) {
+        if (secondaryVisualState != 0) {
             HSD_MObjSetOverride(0);
         }
     }

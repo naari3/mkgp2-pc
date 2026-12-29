@@ -2,25 +2,23 @@
 #define GAME_TYPES_CLCGAMEDEMODN_H
 
 #include "game/types/clCGameDemo.h"
+#include <dolphin/mtx.h>
+#include "game/types/clMapEffectParts.h"
 
 struct clACamera;
 struct clNormal3D;
 struct KartDriver;
 struct KartVisual;
 struct HSD_JObj;
-#include "game/types/MtxTypes.h"
-
 
 #include <vector>
-
-#include "game/types/clMapEffectParts.h"
 
 /* The DN challenge cup's opening demo (clCGameDemoDN.cpp). */
 struct clCGameDemoDN : clCGameDemo {
     unsigned char first;
     float time;
     clACamera *scene;
-    int drawHandle;
+    int lightsOwner;
     clNormal3D *normal;
     KartDriver *driver;
     KartVisual *visual;

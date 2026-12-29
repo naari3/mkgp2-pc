@@ -1,6 +1,6 @@
 --- a/src/game/JigenBakudanItem.cpp
 +++ b/src/game/JigenBakudanItem.cpp
-@@ -386,7 +386,12 @@ void JigenBakudanItem_Tick_HeldAndHoming(ItemObject *item, ItemWorkCommon *conte
+@@ -370,7 +370,12 @@ void Item_JigenBakudan_HeldAndHoming(ItemObject *item, ItemWorkCommon *context)
      }
      case JIGEN_ON_KART: {
          /* Copied whole (132 bytes) before the subphase dispatch. */

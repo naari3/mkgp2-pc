@@ -3,16 +3,39 @@
 #include "game/ItemDisplay.h"
 #include "game/singleton.h"
 #include "game/types/clResultType01.h"
-#include "game/RaceHudMethodsPrivate.h"
 #include "game/types/clMenuInput.h"
 #include "game/singleton/TimerDisp.h"
+#include "game/types/FlashFx.h"
+#include "game/SpriteHandle.h"
+#include "game/PreviewModel.h"
+#include "game/types/operator_new.h"
+#include "game/types/clButtonLamp.h"
+#include "game/FlowScene.h"
+#include "game/types/clSceneInterface.h"
+#include "game/clFlowItem.h"
+#include "game/MenuInputReset.h"
+
+struct FlowSceneHost {
+    virtual ~FlowSceneHost();
+    virtual void HostUpdate()=0;
+    virtual void HostDraw()=0;
+    std::auto_ptr<clMnTaskManager> list;
+    FlowSceneHost();
+};
+struct RaceHudScene : clSceneInterface, FlowSceneHost {
+    int position,state;
+    RaceHudScene();
+    virtual ~RaceHudScene();
+};
+static inline void CreateHudInput() {
+    new clMenuInput;
+}
+
 clResultInterface::clResultInterface() : state(RESULT_NONE), child(0) {
     if (!teSingleton<clMenuInput>::GetInstance()) {
         CreateHudInput();
     }
-    if (teSingleton<clMenuInput>::GetInstance()) {
-        teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
-    }
+    MenuInput_Enable();
     clButtonLamp::GetInstance();
     clButtonLamp::GetInstance()->SetEnabled(1);
     clButtonLamp::GetInstance()->SetStatus(1);
@@ -32,8 +55,7 @@ clResultInterface::~clResultInterface() {
  * a card eject request cuts in and takes over (RESULT_CARD_EJECT). */
 void clResultInterface::Update() {
     if (teSingleton<clMenuInput>::GetInstance()) {
-        clMenuInput *in = teSingleton<clMenuInput>::ms_instance;
-        SINGLETON_INSTANCE(in)->ProcessInput();
+        SINGLETON_INSTANCE(teSingleton<clMenuInput>::ms_instance)->ProcessInput();
     }
     if (!done) {
         g_flashFx->Update();
@@ -62,6 +84,8 @@ void clResultInterface::Update() {
         clButtonLamp::GetInstance()->Update();
     }
 }
+/* The backdrop, the current result scene, the item roulette, the timer,
+ * the queued scenes, then sprites and models layer by layer. */
 void clResultInterface::Draw() {
     if (!done) {
         g_flashFx->Draw();

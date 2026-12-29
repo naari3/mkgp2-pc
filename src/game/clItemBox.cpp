@@ -1,9 +1,9 @@
 /*
  * clItemBox: item box objects, the manager's assets and the debris burst with
- * its responder, 0x8005D954..0x8005F5CC (GC/2.6). The .data at 0x803F9C60 holds the
- * compiler's member-function-pointer constants (&clItemBox::PopOut, ...): two
- * from the constructors, four from the step table initializer, which the
- * unit's __sinit copies into g_itemBoxStepTable.
+ * its responder, 0x8005D954..0x8005F5CC (GC/2.6). The .data at 0x803F9C60
+ * holds the compiler's member-function-pointer constants
+ * (&clItemBox::PopOut, ...): two from the constructors, four from the step
+ * table initializer, which the unit's __sinit copies into g_itemBoxStepTable.
  * Built with -inline deferred, which emits functions in reverse source order,
  * so the source runs from the asset functions down to TransitionToDebris, the
  * step functions and last the debris responder. The float pool
@@ -12,14 +12,12 @@
  * constant (0x803F9C60) before the XYZ one (0x803F9C6C), as in the target.
  */
 #include "game/Clamp.h"
-#include "game/types/clItemBox.h"
+#include "game/DegToRad.h"
 #include "game/clItemBox.h"
 #include "game/clNormal3D.h"
 #include "game/types/HSD_JObj.h"
-#include "game/types/size_t.h"
 #include "game/types/operator_new.h"
 #include "game/types/GXChannel.h"
-#include "game/types/clNormal3D.h"
 #include "game/Terrain.h"
 #include "game/ItemBoxDebrisUpdate.h"
 #include "game/types/DebrisResponder.h"
@@ -31,8 +29,6 @@
 #include "sysdolphin/baselib/jobj.h"
 #include "game/Cull_SphereInFrustum.h"
 #include "sysdolphin/baselib/random.h"
-#include "game/StrPcbDevice.h"
-#include "game/types/math_fns.h"
 #include "game/Mtx4x4_TransposeTo4x3.h"
 
 extern "C" clItemBoxStep g_itemBoxStepTable[4];
@@ -139,7 +135,7 @@ clItemBox::clItemBox(float x, float z) :
     baseHeight(0.0f), debris(0), position(x, 0.0f, z), rotation(0.0f), step(PMF_OF(&clItemBox::PopOut)),
     state(ITEMBOX_POP_OUT), phase(0.0f), timer(0.0f), scale(0.0f) {
     state = ITEMBOX_POP_OUT;
-    if (!Terrain_GetGroundHeight(&position, &position.y, 0, 0)) {
+    if (!Terrain_GetGroundHeight(&position, &position.y)) {
         DebugPrintf("clItemBox::setup::clGroundColl::chkPoint no ground search\n");
     }
     baseHeight = position.y;
@@ -165,7 +161,6 @@ clItemBox::~clItemBox() {
 
 /* Run the item box's current step function, then load the step function
  * for the state it returned. Returns 1 while the box is idle/visible. */
-
 int clItemBox::Tick() {
     state = PMF_CALL(this, step)();
     step = g_itemBoxStepTable[state];
@@ -178,13 +173,10 @@ int clItemBox::Tick() {
 /* Draw an item box: through the debris responder in channel 2, otherwise
  * as the shared box model placed, spun and faded per box, when it is on
  * screen and in front of the camera. */
-extern "C" {
-}
-
 inline void clItemBox::DrawModel() {
-    g_itemBoxModel->SetColorAlphaOnly(this->scale, 0);
-    g_itemBoxModel->SetJObjPositionXYZ(this->position.x, 8.0f + this->position.y, this->position.z);
-    g_itemBoxModel->SetJObjRotationY(0.017453292519943295 * (360.0f * this->rotation));
+    g_itemBoxModel->SetColorAlphaOnly(scale);
+    g_itemBoxModel->SetJObjPositionXYZ(position.x, 8.0f + position.y, position.z);
+    g_itemBoxModel->SetJObjRotationY(DEG_TO_RAD_D(360.0f * rotation));
     if (g_itemBoxBoundChannel == 0) {
         g_itemBoxChannelA->PushTransform(g_itemBoxModel->GetJObjLocalMatrix());
     } else {
@@ -217,14 +209,13 @@ void clItemBox::Draw() {
 /* Starts the burst: every piece at pos, flying as described at
  * TransitionToDebris. */
 inline void DebrisBurst::Burst(const Vec *pos, float dx, float dy, float dz) {
-    unsigned int i;
     float rx;
     float ry;
     float rz;
 
-    this->active = 1;
-    for (i = 0; i < DEBRIS_PIECES; i++) {
-        BoxParticle &particle = this->particles[i];
+    active = 1;
+    for (unsigned int i = 0; i < DEBRIS_PIECES; i++) {
+        BoxParticle &particle = particles[i];
         particle.x = pos->x;
         particle.y = pos->y;
         particle.z = pos->z;
@@ -247,10 +238,10 @@ inline void DebrisBurst::Burst(const Vec *pos, float dx, float dy, float dz) {
     }
 }
 
-/* clItemBox::TransitionToDebris (0x8005EA94): the item box was hit.  Switch to
- * the debris step (state 2) and burst all DEBRIS_PIECES debris pieces out of the box:
- * each flies in a random direction (flipped to the hit's side), biased by
- * 1.5x the hit direction, with a random scale and spin. */
+/* The item box was hit. Switch to the debris step (state 2) and burst all
+ * DEBRIS_PIECES debris pieces out of the box: each flies in a random
+ * direction (flipped to the hit's side), biased by 1.5x the hit direction,
+ * with a random scale and spin. */
 void clItemBox::TransitionToDebris(float hx, float hy, float hz) {
     state = ITEMBOX_DEBRIS;
     step = g_itemBoxStepTable[state];
@@ -269,19 +260,20 @@ clItemBoxStep g_itemBoxStepTable[4] = {
 
 /* Step functions, debris burst and its responder (0x8005D954..0x8005EA94). */
 
-
 bool clItemBox::IsPickedUp() {
-    return this->state == ITEMBOX_GONE;
+    return state == ITEMBOX_GONE;
 }
 
 void clItemBox::ResetTimer() {
-    this->timer = 0.0f;
+    timer = 0.0f;
 }
 
+/* Over one second the box rises 3 units on a quarter sine and grows to
+ * full size, then it starts bobbing. */
 int clItemBox::PopOut() {
     timer += 1.0f / 60.0f;
     /* The animation converts degrees to float radians before calling sin. */
-    position.y = 3.0f * sinf(0.017453292519943295 * (90.0f * timer)) + baseHeight;
+    position.y = 3.0f * sinf(DEG_TO_RAD_D(90.0f * timer)) + baseHeight;
     scale = timer;
     rotation += 0.0125f;
     if (timer >= 1.0f) {
@@ -294,10 +286,8 @@ int clItemBox::PopOut() {
 /* Float 1.8 units up and down around 3 above baseHeight (one cycle per 100
  * frames) and keep turning. */
 int clItemBox::Bobbing() {
-    float wave;
-
     phase += 0.01f;
-    wave = sinf(0.017453292519943295 * (360.0f * phase));
+    float wave = sinf(DEG_TO_RAD_D(360.0f * phase));
     position.y = 3.0f + baseHeight;
     position.y += 0.6f * (3.0f * wave);
     if (phase >= 1.0f) {
@@ -333,17 +323,16 @@ BoxParticle::BoxParticle() : age(0.0f) {}
 
 /* Burst with the hit direction given as a vector (DebrisResponder). */
 inline void DebrisBurst::Start(const Vec3c &pos, const Vec &direction) {
-    unsigned int i;
-    float bz, by, bx, x, y, dz, dy, dx;
-    dz = direction.z;
-    dy = direction.y;
-    dx = direction.x;
-    this->active = 1;
+    float bz, by, bx, x, y;
+    float dz = direction.z;
+    float dy = direction.y;
+    float dx = direction.x;
+    active = 1;
     bz = 1.5f * dz;
     by = 1.5f * dy;
     bx = 1.5f * dx;
-    for (i = 0; i < DEBRIS_PIECES; ++i) {
-        BoxParticle &p = this->particles[i];
+    for (unsigned int i = 0; i < DEBRIS_PIECES; ++i) {
+        BoxParticle &p = particles[i];
         p.x = pos.x;
         p.y = pos.y;
         p.z = pos.z;
@@ -372,7 +361,7 @@ DebrisResponder::DebrisResponder(Vec position, Vec direction) {
 }
 
 unsigned char DebrisResponder::TickDebris() {
-    return DebrisBurst_Tick(this->debris) == 0;
+    return DebrisBurst_Tick(debris) == 0;
 }
 
 extern "C" void ItemBoxDebris_DrawParticle(DebrisParticle *particle)
@@ -383,20 +372,18 @@ extern "C" void ItemBoxDebris_DrawParticle(DebrisParticle *particle)
     m.RotateY(particle->rotation);
     m.RotateX(particle->spin);
     m.SetTranslation(particle->x, particle->y, particle->z);
-    m.v[0] *= particle->scale; m.v[4] *= particle->scale; m.v[8] *= particle->scale;
-    m.v[1] *= particle->scale; m.v[5] *= particle->scale; m.v[9] *= particle->scale;
-    m.v[2] *= particle->scale; m.v[6] *= particle->scale; m.v[10] *= particle->scale;
+    for (int i = 0; i < 3; i++) {
+        m.v[i] *= particle->scale; m.v[i + 4] *= particle->scale; m.v[i + 8] *= particle->scale;
+    }
     Mtx4x4_TransposeTo4x3(&m, transform);
     g_itemBoxDebrisChannel->PushTransform(transform);
 }
 
 int DebrisBurst::Draw() {
-    unsigned int i;
-
     if (active == 0) {
         return 0;
     }
-    for (i = 0; i < DEBRIS_PIECES; i++) {
+    for (unsigned int i = 0; i < DEBRIS_PIECES; i++) {
         ItemBoxDebris_DrawParticle(&particles[i]);
     }
     return 1;
@@ -409,7 +396,7 @@ void DebrisResponder::Rebind() {
     }
     g_itemBoxDebrisChannel->Bind();
     g_itemBoxBoundChannel = 2;
-    this->debris->Draw();
+    debris->Draw();
     clItemBoxManager_UnbindCurrent();
 }
 

@@ -4,6 +4,7 @@
  * 0x8039B990..0x8039BF88 and the RTTI .sdata. The constructor addresses
  * the row table and the vtable off one pooled .data base.
  * Each former file keeps its own declarations in a namespace. */
+#include "game/types/Vec2.h"
 #include "game/InputButtons.h"
 #include "game/clFlow.h"
 #include "game/InputMgr.h"
@@ -13,16 +14,31 @@
 #include "game/sprite/Sprite.h"
 #include "game/Rumble.h"
 #include <stddef.h>
-#include "game/types/PlayerData.h"
+#include "game/PlayerData.h"
 #include "game/types/pcb_link.h"
 #include "game/types/PcbLinkSlot.h"
 #include "game/clFlowCourse.h"
-#include "game/singleton.h"
 #include "game/CreditHud.h"
+#include "game/CourseUiTables.h"
+#include "game/clGame.h"
 
 /* The cup id of course select slot i (each slot has a normal and a mirror row). */
 namespace course_rows {
-#include "game/C8CourseRowsPrivate.h"
+#include "game/sprite/Sprite.h"
+#include "game/CreditHud.h"
+/* One course row of the course select: the course's thumbnail, map and
+ * name resources, which stand in for Mario Beach's (RES_COURSE_THUMB_,
+ * _MAP_ and _NAME_MARIO_BEACH) in the row sprite's animation (SetAnimParam;
+ * thumb and thumb + 6 are preloaded), then its position. */
+struct RowLayout { short thumb,map,name,pad; float x,y,alternateY; };
+struct RowAnimation { int resource; float scale; };
+extern "C" {
+extern RowLayout g_courseRowLayouts[];
+extern RowAnimation g_courseRowAnims[];
+}
+inline void SetRowScale(Sprite *p, float scale) {
+    p->scaleX = scale; p->scaleY = scale;
+}
 }
 
 /* === .data 0x8049B1E0 === */
@@ -62,15 +78,7 @@ short g_cupMapIds[8][2] = {
 }
 
 namespace course_sel {
-extern "C" {
-/* Course select: applies the cup/variant pair at index and loads its course. */
-short Course_GetNameSprite(int cup, int round);
-
 }
-}
-/* SpriteHandle.h takes a ResCtrl *; the course icons are passed as they are
- * (CourseIcon *), so this file keeps a void * view and cannot include
- * SpriteHandle.h (PreloadResource below comes from it too). */
 namespace course_update {
 
 /* clFlowCourse::Update, 801CF360..801D0C30 (6352 bytes). */
@@ -80,7 +88,7 @@ struct ArrowLayout { float x, y, angle, x2, y2, angle2; };
 #include "game/types/clInputInterface.h"
 /* .rodata 8039B990..8039BF3C: the shared curves, then the tables below. */
 #include "game/speed_curves.h"
-static const float iconOffsets[4][2] = { { -28.0f, -28.0f }, { 28.0f, -28.0f }, { -28.0f, 28.0f }, { 28.0f, 28.0f } };
+static const Vec2 iconOffsets[4] = { { -28.0f, -28.0f }, { 28.0f, -28.0f }, { -28.0f, 28.0f }, { 28.0f, 28.0f } };
 static const short animIds[8] = { 6511, 6512, 6513, 6514, 6515, 6516, 6517, 6518 };
 static const ArrowLayout courseArrows[16] = {
         { 0.0f, 0.0f, 0.0f, 145.0f, 185.0f, -50.0f },
@@ -111,10 +119,8 @@ extern short g_cupMapIds[][2];
 extern int g_gameMode, g_roundIndex, g_localPcbRole, g_syncCupId;
 extern signed char g_flowHintFade, g_flowHintVariant;
 extern PlayerData g_playerData;
-short Course_GetNameSprite(int cup, int round);
 /* (still course_update's block; see the note above) */
 int SetCourseParams(int cup, int longRound, int variant, int reverse);
-void SetSyncTarget(int);
 bool IsSyncReached(void);
 int GetDisplayBufferIndex(void);
 }
@@ -132,6 +138,9 @@ static inline void UpdatePreview(clFlowCourse *self, int selection) {
     self->preview.resId = Course_GetNameSprite(FlowCourse_GetCup(cup), selection % 2);
     self->preview.Show(265.0f, 388.0f, 1.0f);
 }
+/* Puts the two page arrows beside the selected course; the left one hides
+ * on the first course, the right one on the last (or on course 7 when only
+ * the first page can be picked). */
 static inline void UpdateArrows(clFlowCourse *self, const ArrowLayout *arrows) {
     self->prevArrowShown = 0;
     if (self->prevArrow) {
@@ -182,13 +191,11 @@ static inline void SetupExitSprites(clFlowCourse *self) {
 
 /* 801D0C30..801D1800 share an exception table in reverse function order. */
 
-#include "game/types/CourseData.h"
 extern "C" {
 extern int g_gameMode, g_cupId, g_roundIndex, g_longRoundFlag; extern enum CcClass g_ccClass;
 #include "game/PCBCheck.h"
 #include "game/Debug.h"
-/* from SpriteHandle.h, which this file cannot include (see the note at the top) */
-unsigned char PreloadResource(int id);
+#include "game/SpriteHandle.h"
 #include "game/clGame.h"
 #include "game/CourseUiTables.h"
 #include "game/types/teSingleton.h"
@@ -210,13 +217,15 @@ inline CourseIcon::CourseIcon(int n) {
     ctrl.Show(-300.0f, -300.0f, 1.0f);
     ctrl.SetColor(0xFFFFFF00);
 }
+/* The "waiting for the other players" screen: a black backing, the bar and
+ * its text, hidden. */
 inline CourseBanner::CourseBanner() : state(STATE_HIDDEN), timer(0) {
     main.mode = RESCTRL_TEV_COLOR;
     main.SetSize(640.0f, 480.0f);
     main.Show(320.0f, 240.0f, 1.0f);
     labels[0].resId = RES_VS_WAIT_BAR;
     labels[0].Show(320.0f, 240.0f, 1.0f);
-    labels[1].resId = 0x1B13;
+    labels[1].resId = RES_VS_WAIT_TEXT;
     labels[1].Show(320.0f, 232.0f, 1.0f);
     main.SetColor(0);
     labels[0].SetColor(0xFFFFFF00);
@@ -263,7 +272,7 @@ clFlowCourse::clFlowCourse() {
     short(*mapIds)[2];
     SpriteSystem_EnsureInit();
     if (!PCBComm_PackAndTriggerCardSnapshot()) {
-        DebugPrintf("Send card error!!  - %s %d\n", "flow_course.cpp", 0xA1);
+        DebugPrintf("Send card error!!  - %s %d\n", "flow_course.cpp", 161);
     }
     for (i = 0; i < 9; i++) {
         PreloadResource(course_data::g_courseRowLayouts[i].thumb);
@@ -347,7 +356,7 @@ clFlowCourse::clFlowCourse() {
         teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
     }
     FlowTimer_Set(-1.0f);
-    FlowGuide_Open(0x1AE5);
+    FlowGuide_Open(RES_TITLE_COURSE_SELECT);
     InitBGM();
     SetupBgSprites(1);
     g_syncCupId = 0;
@@ -402,14 +411,13 @@ static inline CourseLayout *PeerCourse(const PcbLinkSlot *slot, int *out) {
 }
 
 static inline float ShowPeerIcon(CourseIcon &icon, const CourseLayout &row, float x) {
-    icon.ctrl.Show(x + iconOffsets[icon.index][0], row.y + iconOffsets[icon.index][1], 1.0f);
+    icon.ctrl.Show(x + iconOffsets[icon.index].x, row.y + iconOffsets[icon.index].y, 1.0f);
     return 1.0f;
 }
 void UpdateRemoteIcons(clFlowCourse *self, float &pageX);
 
 }
 #include "game/clFlowCourseBanner.h"
-void TickDecision(clFlowCourse *self);
 /* One frame of the course select (16 courses on two pages of 8, only the
  * first page while firstHalfOnly): STATE_INTRO brings the rows in;
  * STATE_SELECT moves the choice with the wheel (the page scrolls between the
@@ -440,150 +448,150 @@ int clFlowCourse::Update() {
     using course_update::SetupExitSprites;
     using course_update::UpdateRemoteIcons;
     RumbleUpdate();
-    if (this->advance) {
-        this->state++;
-        this->advance = 0;
+    if (advance) {
+        state++;
+        advance = 0;
     }
-    this->timer++;
-    switch (this->state) {
+    timer++;
+    switch (state) {
     case clFlowCourse::STATE_INTRO:
-        if (this->timer == 1) {
-            this->SetRowState(0, ROW_APPEAR);
+        if (timer == 1) {
+            SetRowState(0, ROW_APPEAR);
         }
-        if (this->timer == 6) {
-            this->SetRowState(1, ROW_APPEAR);
+        if (timer == 6) {
+            SetRowState(1, ROW_APPEAR);
         }
-        if (this->timer == 10) {
-            this->SetRowState(2, ROW_APPEAR);
+        if (timer == 10) {
+            SetRowState(2, ROW_APPEAR);
         }
-        if (this->timer == 14) {
-            this->SetRowState(3, ROW_APPEAR);
+        if (timer == 14) {
+            SetRowState(3, ROW_APPEAR);
         }
-        if (this->timer == 18) {
-            this->SetRowState(4, ROW_APPEAR);
+        if (timer == 18) {
+            SetRowState(4, ROW_APPEAR);
         }
-        if (this->timer == 22) {
-            this->SetRowState(5, ROW_APPEAR);
+        if (timer == 22) {
+            SetRowState(5, ROW_APPEAR);
         }
-        if (this->timer == 26) {
-            this->SetRowState(6, ROW_APPEAR);
+        if (timer == 26) {
+            SetRowState(6, ROW_APPEAR);
         }
-        if (this->timer == 30) {
-            this->SetRowState(7, ROW_APPEAR);
+        if (timer == 30) {
+            SetRowState(7, ROW_APPEAR);
         }
-        if (this->timer == 25) {
-            this->cupName = new Sprite(0x84, 0, 320.0f, 386.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-            this->cupName->SetAnimParam(0x1970, RES_ROUND_BANNER_YOSHI);
+        if (timer == 25) {
+            cupName = new Sprite(0x84, 0, 320.0f, 386.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+            cupName->SetAnimParam(0x1970, RES_ROUND_BANNER_YOSHI);
         }
-        if (this->timer >= 54) {
-            float a = (float)(this->timer - 50) / 10.0f;
-            this->map->alpha = a;
-            this->leftFrame->alpha = a;
-            this->rightFrame->alpha = a;
-            SetWhiteAlpha(&this->preview, a);
+        if (timer >= 54) {
+            float a = (float)(timer - 50) / 10.0f;
+            map->alpha = a;
+            leftFrame->alpha = a;
+            rightFrame->alpha = a;
+            SetWhiteAlpha(&preview, a);
         }
-        if (this->timer == 60) {
-            FlowTimer_Set(this->timeLeft);
+        if (timer == 60) {
+            FlowTimer_Set(timeLeft);
             g_flowHintFade = 1;
             g_flowHintVariant = 0;
             UpdateArrows(this, courseArrows);
-            this->SetRowState(0, ROW_SELECTED);
+            SetRowState(0, ROW_SELECTED);
             for (int i = 1; i < 8; i++) {
-                this->SetRowState(i, ROW_UNSELECTED);
+                SetRowState(i, ROW_UNSELECTED);
             }
             for (int i = 8; i < 16; i++) {
-                this->SetRowState(i, ROW_IDLE);
+                SetRowState(i, ROW_IDLE);
             }
-            this->pageHintA = new Sprite(0x25, 1, 585.0f, 280.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-            this->pageHintB = new Sprite(0x28, 1, 704.0f, 280.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-            this->advance = 1;
+            pageHintA = new Sprite(0x25, 1, 585.0f, 280.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+            pageHintB = new Sprite(0x28, 1, 704.0f, 280.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+            advance = 1;
             SetRumbleOutput(0, 1);
             SetRumbleOutput(1, 1);
-            if (this->firstHalfOnly) {
-                this->pageHintA->alpha = 0.0f;
-                this->pageHintB->alpha = 0.0f;
+            if (firstHalfOnly) {
+                pageHintA->alpha = 0.0f;
+                pageHintB->alpha = 0.0f;
             }
         }
         break;
     case clFlowCourse::STATE_SELECT: {
-        int previous = this->selection;
+        int previous = selection;
         if (teSingleton<clMenuInput>::GetInstance()) {
             clMenuInput *in = teSingleton<clMenuInput>::GetInstance();
-            this->selection += in->dir;
-            if (this->selection > 15) {
-                this->selection = 15;
+            selection += in->dir;
+            if (selection > 15) {
+                selection = 15;
             }
-            if (this->selection < 0) {
-                this->selection = 0;
+            if (selection < 0) {
+                selection = 0;
             }
-            if (this->firstHalfOnly && this->selection > 7) {
-                this->selection = 7;
+            if (firstHalfOnly && selection > 7) {
+                selection = 7;
             }
         }
-        if (previous != this->selection) {
-            this->SetRowState(previous, ROW_UNSELECTED);
-            this->SetRowState(this->selection, ROW_SELECTED);
-            UpdatePreview(this, this->selection);
+        if (previous != selection) {
+            SetRowState(previous, ROW_UNSELECTED);
+            SetRowState(selection, ROW_SELECTED);
+            UpdatePreview(this, selection);
             UpdateArrows(this, courseArrows);
-            if (previous == 7 && this->selection == 8) {
-                this->state = clFlowCourse::STATE_SCROLL_NEXT;
-                this->timer = 0;
-                this->prevArrowShown = 0;
-                this->nextArrowShown = 0;
+            if (previous == 7 && selection == 8) {
+                state = clFlowCourse::STATE_SCROLL_NEXT;
+                timer = 0;
+                prevArrowShown = 0;
+                nextArrowShown = 0;
             }
-            if (previous == 8 && this->selection == 7) {
-                this->state = clFlowCourse::STATE_SCROLL_PREV;
-                this->timer = 0;
-                this->prevArrowShown = 0;
-                this->nextArrowShown = 0;
+            if (previous == 8 && selection == 7) {
+                state = clFlowCourse::STATE_SCROLL_PREV;
+                timer = 0;
+                prevArrowShown = 0;
+                nextArrowShown = 0;
             }
-            if (this->cupName) {
-                delete this->cupName;
-                this->cupName = new Sprite(0x1BF, 0, 0);
-                this->cupName->SetAnimParam(0x1970, animIds[this->selection / 2]);
-                this->cupName->Preload();
-                this->cupName->SetPos(320.0f, 386.0f);
-                this->cupName->SetLoop(1);
+            if (cupName) {
+                delete cupName;
+                cupName = new Sprite(0x1BF, 0, 0);
+                cupName->SetAnimParam(0x1970, animIds[selection / 2]);
+                cupName->Preload();
+                cupName->SetPos(320.0f, 386.0f);
+                cupName->SetLoop(1);
             }
             PlaySelectChangeSE();
-            g_syncCupId = this->selection;
+            g_syncCupId = selection;
         }
         if (GetInputManager()->GetPlayer(0)->GetHeld(INPUT_CANCEL)) {
-            this->reverse = 1;
+            reverse = 1;
             ShowPulse(this->pulse);
         } else {
-            this->reverse = 0;
+            reverse = 0;
             HidePulse(this->pulse);
         }
-        int next = this->nextFlow;
+        int next = nextFlow;
         switch (next) {
         case -1: {
-            TickDecision(this);
-            next = this->nextFlow;
+            TickDecision();
+            next = nextFlow;
             break;
         }
         default:
             break;
         }
-        if (next != -1 || this->decided) {
-            this->SetRowState(this->selection, ROW_CHOSEN);
-            delete this->pageHintA;
-            delete this->pageHintB;
-            this->pageHintA = 0;
-            this->pageHintB = 0;
-            this->timer = 0;
+        if (next != -1 || decided) {
+            SetRowState(selection, ROW_CHOSEN);
+            delete pageHintA;
+            delete pageHintB;
+            pageHintA = 0;
+            pageHintB = 0;
+            timer = 0;
             if (g_gameMode == GAMEMODE_VS) {
                 CourseBanner *banner = this->banner;
                 if (banner->state == CourseBanner::STATE_HIDDEN) {
                     banner->state = CourseBanner::STATE_FADE_IN;
                     banner->timer = 0;
                 }
-                this->advance = 1;
+                advance = 1;
             } else {
-                this->state = clFlowCourse::STATE_DECIDED;
+                state = clFlowCourse::STATE_DECIDED;
                 for (int i = 0; i < 18; i++) {
-                    if (i != this->selection) {
-                        this->SetRowState(i, ROW_DISMISS);
+                    if (i != selection) {
+                        SetRowState(i, ROW_DISMISS);
                     }
                 }
             }
@@ -594,9 +602,9 @@ int clFlowCourse::Update() {
         SetSyncTarget(FLOW_COURSE_BT + 1);
         if (IsSyncReached()) {
             if (g_playerData.cardUse) {
-                this->nextFlow = FLOW_ITEM;
+                nextFlow = FLOW_ITEM;
             } else {
-                this->nextFlow = FLOW_ROULETTE;
+                nextFlow = FLOW_ROULETTE;
             }
             CourseBanner *banner = this->banner;
             if (banner->state == CourseBanner::STATE_FADE_IN || banner->state == CourseBanner::STATE_SHOWN) {
@@ -604,181 +612,184 @@ int clFlowCourse::Update() {
                 banner->timer = 0;
             }
         }
-        if (this->nextFlow != -1) {
-            this->selected = PCB_CHOICE_TRACK(SyncSlot_GetRecv()->choice.value);
-            this->reverse = SyncSlot_GetRecv()->choice.bytes.reverse;
+        if (nextFlow != -1) {
+            selected = PCB_CHOICE_TRACK(SyncSlot_GetRecv()->choice.value);
+            reverse = SyncSlot_GetRecv()->choice.bytes.reverse;
             CoursePulse *pulse = this->pulse;
             if (pulse) {
-                if (this->reverse == 0) {
+                if (reverse == 0) {
                     DeactivatePulse(pulse);
                 } else {
                     ActivatePulse(pulse);
                 }
             }
-            UpdatePreview(this, this->selected);
-            this->timer = 0;
-            this->advance = 1;
+            UpdatePreview(this, selected);
+            timer = 0;
+            advance = 1;
         }
         break;
     case clFlowCourse::STATE_VS_SHOW_PICK:
-        if (this->timer < 5) {
+        if (timer < 5) {
             break;
         }
-        if (this->timer == 5) {
+        if (timer == 5) {
             for (int i = 0; i < 18; i++) {
-                if (i != this->selected) {
-                    this->SetRowState(i, ROW_DISMISS);
+                if (i != selected) {
+                    SetRowState(i, ROW_DISMISS);
                 }
             }
-            this->SetRowState(this->selected, ROW_CHOSEN);
+            SetRowState(selected, ROW_CHOSEN);
         }
-        if (this->timer <= 10) {
-            float a = 1.0f - (float)(this->timer - 5) / 5.0f;
-            this->leftFrame->alpha = a;
-            this->rightFrame->alpha = a;
+        if (timer <= 10) {
+            float a = 1.0f - (float)(timer - 5) / 5.0f;
+            leftFrame->alpha = a;
+            rightFrame->alpha = a;
         }
-        if (this->timer < 20) {
+        if (timer < 20) {
             break;
         }
-        if (this->timer <= 30) {
-            float t = (float)(this->timer - 20) / 10.0f;
+        if (timer <= 30) {
+            float t = (float)(timer - 20) / 10.0f;
             float y =
-                g_courseRowLayouts[this->selected].y + t * (218.0f - g_courseRowLayouts[this->selected].y);
+                g_courseRowLayouts[selected].y + t * (218.0f - g_courseRowLayouts[selected].y);
             float x;
-            if (this->selection > 8) {
-                float from = g_courseRowLayouts[this->selected].x - 640.0f;
+            /* Original bug: the page test uses this cabinet's own selection,
+             * and `> 8` misses course 8, which is on the second page too
+             * (UpdateRemoteIcons tests `>= 8`; original_bugs.md). */
+            if (selection > 8) {
+                float from = g_courseRowLayouts[selected].x - 640.0f;
                 x = from + t * (320.0f - from);
             } else {
-                x = g_courseRowLayouts[this->selected].x +
-                    t * (320.0f - g_courseRowLayouts[this->selected].x);
+                x = g_courseRowLayouts[selected].x +
+                    t * (320.0f - g_courseRowLayouts[selected].x);
             }
-            this->slots[this->selected].sprite->SetPos(x, y);
+            slots[selected].sprite->SetPos(x, y);
         }
-        if (this->timer == 30) {
-            this->centerSelected = 1;
+        if (timer == 30) {
+            centerSelected = 1;
         }
-        if (this->timer == 120) {
-            this->SetRowState(this->selected, ROW_LEAVE);
+        if (timer == 120) {
+            SetRowState(selected, ROW_LEAVE);
             SetupExitSprites(this);
-            this->exiting = 1;
-            this->timer = 0;
-            this->state = clFlowCourse::STATE_EXIT;
+            exiting = 1;
+            timer = 0;
+            state = clFlowCourse::STATE_EXIT;
         }
         break;
     case clFlowCourse::STATE_DECIDED:
-        if (this->timer <= 5 && this->leftFrame->alpha > 0.0f) {
-            float a = 1.0f - (float)this->timer / 5.0f;
-            this->leftFrame->alpha = a;
-            this->rightFrame->alpha = a;
+        if (timer <= 5 && leftFrame->alpha > 0.0f) {
+            float a = 1.0f - (float)timer / 5.0f;
+            leftFrame->alpha = a;
+            rightFrame->alpha = a;
         }
-        if (this->timer > 42) {
-            this->SetRowState(this->selection, ROW_LEAVE);
+        if (timer > 42) {
+            SetRowState(selection, ROW_LEAVE);
             SetupExitSprites(this);
-            this->exiting = 1;
-            this->advance = 1;
-            this->timer = 0;
+            exiting = 1;
+            advance = 1;
+            timer = 0;
         }
         break;
     case clFlowCourse::STATE_EXIT:
-        if (this->timer <= 5) {
-            float a = 1.0f - (float)this->timer / 5.0f;
-            this->map->alpha = a;
-            SetWhiteAlpha(&this->preview, a);
+        if (timer <= 5) {
+            float a = 1.0f - (float)timer / 5.0f;
+            map->alpha = a;
+            SetWhiteAlpha(&preview, a);
             HidePulse(this->pulse);
         }
-        if (this->timer >= 30) {
+        if (timer >= 30) {
             SetRumbleOutput(0, 0);
             SetRumbleOutput(1, 0);
-            return this->nextFlow;
+            return nextFlow;
         }
         break;
     case clFlowCourse::STATE_SCROLL_NEXT:
-        this->scrollX = -(32.0f * (float)this->timer);
+        scrollX = -(32.0f * (float)timer);
         {
             Sprite *sprite;
             CourseLayout *row;
             int i;
             for (i = 0; i < 18; ++i) {
-                sprite = this->slots[i].sprite;
+                sprite = slots[i].sprite;
                 row = &g_courseRowLayouts[i];
                 if (sprite) {
-                    sprite->x = this->scrollX + row->x;
+                    sprite->x = scrollX + row->x;
                 }
             }
         }
-        if (this->leftFrame) {
-            this->leftFrame->x = 310.0f + this->scrollX;
+        if (leftFrame) {
+            leftFrame->x = 310.0f + scrollX;
         }
-        if (this->rightFrame) {
-            this->rightFrame->x = 960.0f + this->scrollX;
+        if (rightFrame) {
+            rightFrame->x = 960.0f + scrollX;
         }
-        if (this->timer >= 20) {
-            this->state = clFlowCourse::STATE_SELECT;
+        if (timer >= 20) {
+            state = clFlowCourse::STATE_SELECT;
             UpdateArrows(this, courseArrows);
         }
         break;
     case clFlowCourse::STATE_SCROLL_PREV:
-        this->scrollX = 32.0f * (float)this->timer + (-640.0f);
+        scrollX = 32.0f * (float)timer + (-640.0f);
         {
             Sprite *sprite;
             CourseLayout *row;
             int i;
             for (i = 0; i < 18; ++i) {
-                sprite = this->slots[i].sprite;
+                sprite = slots[i].sprite;
                 row = &g_courseRowLayouts[i];
                 if (sprite) {
-                    sprite->x = this->scrollX + row->x;
+                    sprite->x = scrollX + row->x;
                 }
             }
         }
-        if (this->leftFrame) {
-            this->leftFrame->x = 310.0f + this->scrollX;
+        if (leftFrame) {
+            leftFrame->x = 310.0f + scrollX;
         }
-        if (this->rightFrame) {
-            this->rightFrame->x = 960.0f + this->scrollX;
+        if (rightFrame) {
+            rightFrame->x = 960.0f + scrollX;
         }
-        if (this->timer >= 20) {
-            this->state = clFlowCourse::STATE_SELECT;
+        if (timer >= 20) {
+            state = clFlowCourse::STATE_SELECT;
             UpdateArrows(this, courseArrows);
         }
         break;
     }
-    if (this->left) {
-        if (!this->left->AdvanceAnim(0.0165f) && !this->exiting) {
-            this->left->SetupAnim(0x16D, 1, 0);
-            this->left->SetLoop(1);
+    if (left) {
+        if (!left->AdvanceAnim(0.0165f) && !exiting) {
+            left->SetupAnim(0x16D, 1, 0);
+            left->SetLoop(1);
         }
-        this->left->SetPos(320.0f + this->scrollX, 213.0f);
+        left->SetPos(320.0f + scrollX, 213.0f);
     }
-    if (this->right) {
-        if (!this->right->AdvanceAnim(0.0165f) && !this->exiting) {
-            this->right->SetupAnim(0x16F, 1, 0);
-            this->right->SetLoop(1);
+    if (right) {
+        if (!right->AdvanceAnim(0.0165f) && !exiting) {
+            right->SetupAnim(0x16F, 1, 0);
+            right->SetLoop(1);
         }
-        this->right->SetPos(960.0f + this->scrollX, 213.0f);
+        right->SetPos(960.0f + scrollX, 213.0f);
     }
-    if (this->cupName && !this->cupName->AdvanceAnim(0.0165f) && !this->exiting) {
-        this->cupName->SetupAnim(0x1BF, 0, 0);
-        this->cupName->SetAnimParam(0x1970, RES_ROUND_BANNER_YOSHI);
-        this->cupName->Preload();
-        this->cupName->SetLoop(1);
+    if (cupName && !cupName->AdvanceAnim(0.0165f) && !exiting) {
+        cupName->SetupAnim(0x1BF, 0, 0);
+        cupName->SetAnimParam(0x1970, RES_ROUND_BANNER_YOSHI);
+        cupName->Preload();
+        cupName->SetLoop(1);
     }
-    if (this->pageHintA) {
-        this->pageHintA->AdvanceAnim(0.0165f);
-        this->pageHintA->x = 585.0f + this->scrollX;
+    if (pageHintA) {
+        pageHintA->AdvanceAnim(0.0165f);
+        pageHintA->x = 585.0f + scrollX;
     }
-    if (this->pageHintB) {
-        this->pageHintB->AdvanceAnim(0.0165f);
-        this->pageHintB->x = 704.0f + this->scrollX;
+    if (pageHintB) {
+        pageHintB->AdvanceAnim(0.0165f);
+        pageHintB->x = 704.0f + scrollX;
     }
-    if (this->leftFrame) {
-        this->leftFrame->AdvanceAnim(0.0165f);
+    if (leftFrame) {
+        leftFrame->AdvanceAnim(0.0165f);
     }
-    if (this->rightFrame) {
-        this->rightFrame->AdvanceAnim(0.0165f);
+    if (rightFrame) {
+        rightFrame->AdvanceAnim(0.0165f);
     }
-    if (this->map) {
-        this->map->AdvanceAnim(0.0165f);
+    if (map) {
+        map->AdvanceAnim(0.0165f);
     }
     CoursePulse *p = this->pulse;
     if (p && p->active) {
@@ -791,17 +802,17 @@ int clFlowCourse::Update() {
         }
         p->sprite->AdvanceAnim(0.0165f);
     }
-    if (this->prevArrow) {
-        this->prevArrow->AdvanceAnim(0.0165f);
+    if (prevArrow) {
+        prevArrow->AdvanceAnim(0.0165f);
     }
-    if (this->nextArrow) {
-        this->nextArrow->AdvanceAnim(0.0165f);
+    if (nextArrow) {
+        nextArrow->AdvanceAnim(0.0165f);
     }
     for (int i = 0; i < 18; i++) {
-        this->AdvanceRow(i);
+        AdvanceRow(i);
     }
-    if (this->centerSelected == 1 && this->slots[this->selected].sprite) {
-        this->slots[this->selected].sprite->SetPos(320.0f, 218.0f);
+    if (centerSelected == 1 && slots[selected].sprite) {
+        slots[selected].sprite->SetPos(320.0f, 218.0f);
     }
     if (g_gameMode == GAMEMODE_VS) {
         float pageX;
@@ -817,7 +828,7 @@ int clFlowCourse::Update() {
  * defined behind Update: its literals (1/60, -1) are numbered ahead of
  * Update's, as in the target; inlined into Update, the copy is dropped by
  * the linker. ASSUMED name. */
-void TickDecision(clFlowCourse *self) {
+void clFlowCourse::TickDecision() {
     using course_update::CourseLayout;
     using course_update::g_playerData;
     using course_update::g_flowHintVariant;
@@ -837,32 +848,35 @@ void TickDecision(clFlowCourse *self) {
     using course_update::PulseAlpha;
     using course_update::SetupExitSprites;
     using course_update::UpdateRemoteIcons;
-    self->timeLeft -= 0.016666668f;
+    timeLeft -= 1.0f / 60.0f;
     GetInputManager()->GetPlayer(0);
-    if (teSingleton<clMenuInput>::GetInstance()->held == 1 || self->timeLeft < 0.0f) {
+    if (teSingleton<clMenuInput>::GetInstance()->held == 1 || timeLeft < 0.0f) {
         SetRumbleMode(0, RUMBLE_FLASH, 1);
         if (teSingleton<clMenuInput>::GetInstance()) {
             clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
             input->SetEnabled(0);
         }
-        CourseSelectEntry *params = GetCourseSelectEntry(self->selection);
-        g_syncCupId = self->selection;
-        SetCourseParams(params->cup, params->longRound, params->variant, self->reverse);
-        g_roundIndex = self->selection % 2 + (!self->reverse ? ROUND_BASE_NORMAL : ROUND_BASE_REVERSE);
+        CourseSelectEntry *params = GetCourseSelectEntry(selection);
+        g_syncCupId = selection;
+        SetCourseParams(params->cup, params->longRound, params->variant, reverse);
+        g_roundIndex = selection % 2 + (!reverse ? ROUND_BASE_NORMAL : ROUND_BASE_REVERSE);
         if (g_gameMode == GAMEMODE_TA) {
-            self->nextFlow = FLOW_TA_PLEASE;
+            nextFlow = FLOW_TA_PLEASE;
         } else {
-            self->decided = 1;
+            decided = 1;
         }
-        self->timeLeft = -1.0f;
+        timeLeft = -1.0f;
         PlayDecideSE();
         g_flowHintFade = -1;
-        self->prevArrowShown = 0;
-        self->nextArrowShown = 0;
+        prevArrowShown = 0;
+        nextArrowShown = 0;
     }
-    FlowTimer_Set(self->timeLeft);
+    FlowTimer_Set(timeLeft);
 }
 
+/* Draws the frame sprites, the course preview, the rows (the selected one
+ * last, on top) and the arrows; in versus also the players' icons and the
+ * banner of the course they picked. */
 void clFlowCourse::Draw() {
     CourseBanner *b;
     int i;
@@ -930,6 +944,10 @@ static inline void SetRowPictures(CourseSlot *row, course_rows::RowLayout *layou
     row->sprite->Preload();
 }
 
+/* Starts a row's animation for state (see RowState) from g_courseRowAnims,
+ * at its place in g_courseRowLayouts moved by scrollX; the selected,
+ * chosen and leaving rows stand at the alternate height. Returns 0 when
+ * the row is in the wrong state for it. */
 int clFlowCourse::SetRowState(int index, int state) {
     using course_rows::RowAnimation;
     using course_rows::RowLayout;
@@ -1048,6 +1066,9 @@ int clFlowCourse::SetRowState(int index, int state) {
     return 1;
 }
 
+/* Steps a row's animation; when it ends, APPEAR goes on to IDLE, CHOSEN
+ * to SELECTED, and LEAVE and DISMISS free the row. Returns 0 once the row
+ * is empty. */
 int clFlowCourse::AdvanceRow(int index) {
     using course_rows::RowAnimation;
     using course_rows::RowLayout;
@@ -1102,13 +1123,14 @@ int clFlowCourse::AdvanceRow(int index) {
     return 1;
 }
 
+/* UpdatePreview with FlowCourse_GetCup written out; nothing calls it. */
 void clFlowCourse::SetCourse(int index) {
     int cup = index / 2;
     int cupId;
 
-    *this->mapIdA = course_data::g_cupMapIds[cup][0];
-    *this->mapIdB = course_data::g_cupMapIds[cup][1];
-    this->preview.Clear();
+    *mapIdA = course_data::g_cupMapIds[cup][0];
+    *mapIdB = course_data::g_cupMapIds[cup][1];
+    preview.Clear();
     switch (cup) {
     case 0:
         cupId = CUP_YI;
@@ -1138,8 +1160,8 @@ void clFlowCourse::SetCourse(int index) {
         cupId = CUP_MR;
         break;
     }
-    this->preview.resId = course_sel::Course_GetNameSprite(cupId, index % 2);
-    this->preview.Show(265.0f, 388.0f, 1.0f);
+    preview.resId = Course_GetNameSprite(cupId, index % 2);
+    preview.Show(265.0f, 388.0f, 1.0f);
 }
 namespace course_update {
 /* The other cabinets' cursors on the course rows. An ordinary function
@@ -1159,7 +1181,8 @@ void UpdateRemoteIcons(clFlowCourse *self, float &pageX) {
                 CourseIcon **slot = &self->icons[i];
                 CourseIcon *icon = *slot;
                 a = ShowPeerIcon(*icon, *layout, pageX);
-                if (self->state >= 3) a = 0.0f;
+                /* hidden once the pick is shown, and while the page scrolls (98, 99) */
+                if (self->state >= clFlowCourse::STATE_VS_SHOW_PICK) a = 0.0f;
                 if (self->selection / 8 != selected / 8) a = 0.0f;
                 SetWhiteAlpha(&(*slot)->ctrl, a);
             }

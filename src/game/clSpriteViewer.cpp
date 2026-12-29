@@ -2,14 +2,14 @@
  * One original deferred translation unit (0x801D3A70..0x801D4118): the
  * factory, destructor, Update and Draw, written in reverse address order
  * because -inline deferred emits functions last-to-first. */
+#include "game/clSpriteViewer.h"
 #include "game/InputButtons.h"
 #include "game/sprite/Sprite.h"
 #include "game/types/InputManager.h"
 #include "game/ResourceTable.h"
-#include "game/SpriteBrowser_private.h"
-#include "game/types/clJobRunner.h"
+#include "game/SpriteBrowser.h"
+#include "game/clJobRunner.h"
 #include "game/BootDispatcher.h"
-
 
 /* Parameter list handed to the sprite (one value, -1 terminated); Update and
  * the factory write the value. */
@@ -55,6 +55,10 @@ extern "C" clJobRunner *clSpriteViewer_Create() { return new clSpriteViewer; }
 
 clSpriteViewer::~clSpriteViewer() { delete sprite; }
 
+/* Steps through the resource ids like clFlashViewer steps through the
+ * animations (one, or 50 with the accelerator held). The service button
+ * sets the id back to 0 without reloading, so the old picture stays until
+ * the next step. Holding the brake moves the sprite to the left edge. */
 int clSpriteViewer::Update() {
     clInputInterface *in = GetInputManager()->GetPlayer(0);
     if (in->GetAccelerator() > 0.6f) {
@@ -127,9 +131,11 @@ int clSpriteViewer::Update() {
     }
     SprSlot_ClearAll();
     sprite->AdvanceAnim(0.0165f);
-    return -2;
+    return FLOWJUMP_STAY;
 }
 
+/* Shows the id and the resource's file and name, hidden while the brake is
+ * held, then the sprite. */
 void clSpriteViewer::Draw() {
     if (GetInputManager()->GetPlayer(0)->GetBrake() <= 0.6f) {
         OverlayText(2, 0, 0, "[SPRITE TEST MODE]");

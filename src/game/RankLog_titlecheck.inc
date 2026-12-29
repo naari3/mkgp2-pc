@@ -237,7 +237,7 @@ unsigned char TitleCheck_CoinMilage(void)
     if (g_characterId < 0 || g_characterId >= CHARA_COUNT) {
         return 0;
     }
-    if (milage >= g_originalKartCoinMilage[g_characterId][0] && milage <= g_originalKartCoinMilage[g_characterId][1]) {
+    if (milage >= g_originalKartCoinMilage[g_characterId].min && milage <= g_originalKartCoinMilage[g_characterId].max) {
         SetTitle(0x3F, 0);
         return 1;
     }
@@ -396,9 +396,9 @@ unsigned char TitleCheck_SixHammerHits(void)
 
 unsigned char TitleCheck_NineThrowHits(void)
 {
-    int target = TargetScore();
+    int boxes = CountRaceItemBoxes();
 
-    if (target <= 0) {
+    if (boxes <= 0) {
         return 0;
     }
     if (g_throwItemsUsed > 0 && g_throwItemHits >= 9) {
@@ -457,12 +457,12 @@ unsigned char TitleCheck_HitSevenTimes(void)
 
 unsigned char TitleCheck_FewBoxItems(void)
 {
-    int target = TargetScore();
+    int boxes = CountRaceItemBoxes();
 
-    if (target <= 0) {
+    if (boxes <= 0) {
         return 0;
     }
-    if (g_boxItems <= target / 4) {
+    if (g_boxItems <= boxes / 4) {
         SetTitle(0x5A, 0);
         return 1;
     }
@@ -516,11 +516,12 @@ unsigned char TitleCheck_CoinsOneShort(void)
     return 0;
 }
 
-unsigned char TitleCheck_ConsecutiveWinsTier(void)
+unsigned char TitleCheck_NamCamFrame(void)
 {
-    static const int tierTitles[10] = {96, 103, 95, 97, 99, 101, 100, 98, 102, 104};
-    if (g_consecutiveWinsTier > 0) {
-        SetTitle(tierTitles[g_consecutiveWinsTier - 1], 0);
+    /* the title of each wig frame of the NamCam photo */
+    static const int frameTitles[10] = {96, 103, 95, 97, 99, 101, 100, 98, 102, 104};
+    if (g_namCamFrameChoice > 0) {
+        SetTitle(frameTitles[g_namCamFrameChoice - 1], 0);
         return 1;
     }
     return 0;
@@ -742,7 +743,7 @@ unsigned char TaTitle_CheckAllCoursesRecorded(void)
             for (c = 0; c < 2; c++) {
                 for (d = 0; d < 2; d++) {
                     entry = TaRecord_GetEntry_Indexed(0, a + 1, b + 1, c, d);
-                    if (wcscmp(&g_playerData, entry) != 0) {
+                    if (wcscmp((const unsigned short *)&g_playerData, (const unsigned short *)entry) != 0) {
                         return 0;
                     }
                 }

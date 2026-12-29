@@ -4,17 +4,12 @@
 
 #include "game/FlowScene.h"
 #include "game/types/Vec2.h"
-
-extern "C" {
 #include "game/SpriteHandle.h"
-}
-
 #include "game/types/clYTaskInterface.h"
+#include "game/types/clStartNum.h"
 
 /* Screen centre of the countdown sprites (the unit's first .sdata2 entry). */
 static const Vec2 sStartCenter = {320.0f, 198.0f};
-
-#include "game/types/clStartNum.h"
 
 /* clStartGo's zoom counter counts in 1/25600ths of the sprite's size. */
 enum StartGoScale { GO_SCALE_ONE = 25600 };
@@ -25,16 +20,14 @@ clStartGo::clStartGo(int layer_, int id_)
       fade2(new clIntCounter) {
     PreloadResource(RES_START_GO);
     scale->Set(GO_SCALE_ONE / 4, GO_SCALE_ONE, 10);
-    {
-        ResCtrl rc;
-        rc.resId = RES_START_GO;
-        rc.Show(sStartCenter.x, sStartCenter.y, 1.0f);
-        sprites[0] = rc.CreateHandle(layer);
-        rc.mode = RESCTRL_TEV_TINT;
-        sprites[1] = rc.CreateHandle(layer);
-        SetVisible(0, 0);
-        SetVisible(1, 0);
-    }
+    ResCtrl rc;
+    rc.resId = RES_START_GO;
+    rc.Show(sStartCenter.x, sStartCenter.y);
+    sprites[0] = rc.CreateHandle(layer);
+    rc.mode = RESCTRL_TEV_TINT;
+    sprites[1] = rc.CreateHandle(layer);
+    SetVisible(0, 0);
+    SetVisible(1, 0);
 }
 
 clStartGo::~clStartGo() {
@@ -55,7 +48,6 @@ extern "C" void clStartGo_Unload(void) {
 /* "GO!": zooms in, flashes (sprite 1, fading over 5 frames), then grows to
  * twice its size while fading out over 15 frames. */
 void clStartGo::Update() {
-    int i;
     switch (state) {
     case STATE_ZOOM_IN: {
         float s = (float)scale->Value();
@@ -65,7 +57,7 @@ void clStartGo::Update() {
         SetVisible(1, 0);
         scale->Step();
         if (scale->Done()) {
-            scale->Set(0x7F, 0, 5);
+            scale->Set(127, 0, 5);
             state = STATE_FLASH;
         }
         break;
@@ -76,9 +68,9 @@ void clStartGo::Update() {
         SpriteHandle_SetCornerAlpha(sprites[1], scale->Value());
         scale->Step();
         if (scale->Done()) {
-            scale->Set(GO_SCALE_ONE, 2 * GO_SCALE_ONE, 0xF);
+            scale->Set(GO_SCALE_ONE, 2 * GO_SCALE_ONE, 15);
             fade1->Set(0, 0, 1);
-            fade2->Set(0xFF, 0, 0xF);
+            fade2->Set(255, 0, 15);
             state = STATE_ZOOM_OUT;
         }
         break;
@@ -95,7 +87,7 @@ void clStartGo::Update() {
             scale->Set(0, 0, 1);
             fade2->Set(0, 0, 1);
             state = STATE_DONE;
-            for (i = 0; i < 2; i++) {
+            for (int i = 0; i < 2; i++) {
                 SetVisible(i, 0);
             }
         }
@@ -105,7 +97,7 @@ void clStartGo::Update() {
         finishState = 1;
         break;
     }
-    for (i = 0; i < 2; i++) {
+    for (int i = 0; i < 2; i++) {
         SpriteHandle_RecomputeCull(sprites[i]);
     }
 }
@@ -130,19 +122,18 @@ extern "C" void clStartNum_Unload(void) { ReleaseResource(RES_START_NUMBER_0 + 1
 void clStartNum::Update() {
     float cx = sStartCenter.x;
     float cy = sStartCenter.y;
-    int i;
     switch (state) {
     case STATE_SLIDE_IN: {
         float d = (float)fade->Value();
-        SpriteHandle_SetCornerAlpha(sprites[0], 0x7F);
-        SpriteHandle_SetCornerAlpha(sprites[1], 0x7F);
+        SpriteHandle_SetCornerAlpha(sprites[0], 127);
+        SpriteHandle_SetCornerAlpha(sprites[1], 127);
         SpriteHandle_SetPos(sprites[0], cx - d, cy);
         SpriteHandle_SetPos(sprites[1], cx + d, cy);
         SpriteHandle_SetActiveFlag(sprites[0], 1);
         SpriteHandle_SetActiveFlag(sprites[1], 1);
         fade->Step();
         if (fade->Done()) {
-            fade->Set(0x7F, 0, 5);
+            fade->Set(127, 0, 5);
             state = STATE_JOIN;
         }
         break;
@@ -150,7 +141,7 @@ void clStartNum::Update() {
     case STATE_JOIN:
         SpriteHandle_SetPos(sprites[0], cx, cy);
         SpriteHandle_SetPos(sprites[2], cx, cy);
-        SpriteHandle_SetCornerAlpha(sprites[0], 0xFF);
+        SpriteHandle_SetCornerAlpha(sprites[0], 255);
         SpriteHandle_SetActiveFlag(sprites[0], 1);
         SpriteHandle_SetActiveFlag(sprites[1], 0);
         SpriteHandle_SetActiveFlag(sprites[2], 1);
@@ -159,8 +150,8 @@ void clStartNum::Update() {
         SpriteHandle_SetCornerAlpha(sprites[2], fade->Value());
         fade->Step();
         if (fade->Done()) {
-            fade->Set(0xFF, 0, 0x2D);
-            scale->Set(NUM_SCALE_ONE, 2 * NUM_SCALE_ONE, 0x2D);
+            fade->Set(255, 0, 45);
+            scale->Set(NUM_SCALE_ONE, 2 * NUM_SCALE_ONE, 45);
             state = STATE_ZOOM_OUT;
         }
         break;
@@ -174,7 +165,7 @@ void clStartNum::Update() {
         scale->Step();
         if (fade->Done()) {
             state = STATE_DONE;
-            for (i = 0; i < 3; i++) {
+            for (int i = 0; i < 3; i++) {
                 SpriteHandle_SetActiveFlag(sprites[i], 0);
             }
         }
@@ -184,7 +175,7 @@ void clStartNum::Update() {
         finishState = 1;
         break;
     }
-    for (i = 0; i < 3; i++) {
+    for (int i = 0; i < 3; i++) {
         SpriteHandle_RecomputeCull(sprites[i]);
     }
 }

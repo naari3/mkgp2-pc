@@ -12,24 +12,23 @@
  * clRecDisp, clRnkDisp, clCoinDisp, ...: the setters from the last one back).
  */
 
+#include "game/SoundIds.h"
 #include "game/RaceSound.h"
 #include "game/GameIds.h"
 #include "game/HudManager.h"
-#include "game/FlowScene.h"
-#include "game/types/size_t.h"
-#include "game/types/clCSResultChallenge.h"
+#include "game/clCSResultChallenge.h"
 #include "game/types/clCSResultTA.h"
-#include "game/types/clCSResultGP.h"
+#include "game/clCSResultGP.h"
 #include "game/types/clTimeupDisp.h"
 #include "game/types/clTimDisp.h"
 #include "game/types/clLapDisp.h"
-#include "game/types/clRecDisp.h"
-#include "game/types/clRnkDisp.h"
-#include "game/types/clCoinDisp.h"
-#include "game/types/clMrrDisp2.h"
-#include "game/types/clCrsDisp.h"
+#include "game/clRecDisp.h"
+#include "game/clRnkDisp.h"
+#include "game/clCoinDisp.h"
+#include "game/clMrrDisp2.h"
+#include "game/clCrsDisp.h"
 #include "game/types/clFRnkDisp.h"
-#include "game/types/clNameDisp.h"
+#include "game/clNameDisp.h"
 #include "game/types/clTitleDisp2.h"
 #include "game/EnemyFaceClasses.h"
 #include "game/HudPartMask.h"
@@ -38,17 +37,16 @@
 #include "game/clGame.h"
 #include "game/clEnemyFace.h"
 #include "game/LapDispControls.h"
-#include "game/clRnkDisp.h"
-#include "game/clRecDisp.h"
 #include "game/SpeedHud.h"
-#include "game/clCoinDisp.h"
-#include "game/clCrsDisp.h"
 #include "game/KartChoice.h"
-#include "game/clMrrDisp2.h"
-#include "game/clNameDisp.h"
 #include "game/RacePopups.h"
 #include "game/clRaceCountNum.h"
 #include "game/clCpop.h"
+#include "game/TitleNameHudUpdate.h"
+#include "game/Sci2CardRW.h"
+#include "game/clItemBoxManager.h"
+#include "libc/string.h"
+#include "game/SafeDelete.h"
 
 /* One bit per part slot, for DrawMasked; the race scenes combine them. */
 extern "C" const unsigned int g_hudPartMask0 = 0x1;
@@ -68,18 +66,6 @@ extern "C" const unsigned int g_hudPartMask13 = 0x2000;
 extern "C" const unsigned int g_hudPartMask14 = 0x4000;
 extern "C" const unsigned int g_hudPartMask15 = 0x8000;
 extern "C" const unsigned int g_hudPartMask16 = 0x10000;
-
-extern "C" {
-#include "game/TitleNameHudUpdate.h"
-#include "game/Sci2CardRW.h"
-}
-
-extern "C" {
-#include "game/clItemBoxManager.h"
-#include "libc/string.h"
-#include "game/clCSResultChallenge.h"
-#include "game/clCSResultGP.h"
-}
 
 HudManager::HudManager(PathManager *path_) : list(new clCTaskManager) {
     phase = 3;
@@ -116,10 +102,7 @@ HudManager::~HudManager() {
         list->KillAll();
     }
     for (int i = 22; i >= 0; i--) {
-        if (parts[i]) {
-            delete parts[i];
-            parts[i] = 0;
-        }
+        SAFE_DELETE(parts[i]);
     }
     SpriteHandle_ResetAll();
 }
@@ -150,8 +133,7 @@ void HudManager::SetTimeLeft(float v) {
     }
 }
 
-/* SetCurrentLap @ 0x80253F84: cache the current lap and forward it to
- * the clLapDisp in the lap slot. */
+/* Cache the current lap and forward it to the clLapDisp in the lap slot. */
 
 void HudManager::SetCurrentLap(int currentLap) {
     lap = currentLap;
@@ -160,14 +142,11 @@ void HudManager::SetCurrentLap(int currentLap) {
     }
 }
 
-/* SetTotalLaps @ 0x80253F34: forward the lap count to the clLapDisp
- * in the lap slot. */
+/* Forward the lap count to the clLapDisp in the lap slot. */
 
 void HudManager::SetTotalLaps(int totalLaps) {
-    clLapDisp *disp;
     if (parts[HUD_LAP] != 0) {
-        disp = dynamic_cast<clLapDisp *>(parts[HUD_LAP]);
-        disp->SetTotalLaps(totalLaps);
+        dynamic_cast<clLapDisp *>(parts[HUD_LAP])->SetTotalLaps(totalLaps);
     }
 }
 
@@ -192,14 +171,11 @@ void HudManager::SetSpeedPercent(float) {}
 
 void HudManager::SetScale(float) {}
 
-/* SetRacePosition @ 0x80253E68: forward the race position to the
- * clRnkDisp in the rank slot. */
+/* Forward the race position to the clRnkDisp in the rank slot. */
 
 void HudManager::SetRacePosition(int newPosition) {
-    clRnkDisp *disp;
     if (parts[HUD_RANK] != 0) {
-        disp = dynamic_cast<clRnkDisp *>(parts[HUD_RANK]);
-        disp->SetPosition(newPosition);
+        dynamic_cast<clRnkDisp *>(parts[HUD_RANK])->SetPosition(newPosition);
     }
 }
 
@@ -227,7 +203,7 @@ void HudManager::ShowFinalLap() { list->Contains(0xF); }
  */
 
 void HudManager::ShowFinish() {
-    if (!list->Contains(0x10)) {
+    if (ResultOverlayDone()) {
         if (g_gameMode != GAMEMODE_VS) {
             clStartNum_Unload();
             clStartGo_Unload();
@@ -247,8 +223,10 @@ void HudManager::ShowFinish() {
     }
 }
 
+/* Once the result overlay is done, adds the challenge result and hides the
+ * race HUD. */
 void HudManager::ShowChallengeResult(unsigned char active, int unused, int mode) {
-    if (!list->Contains(0x10)) {
+    if (ResultOverlayDone()) {
         clCTaskManager *tasks = list.get();
         tasks->Add(new clCSResultChallenge(5, active, mode, 0x10), 0);
         style = 2;
@@ -260,8 +238,7 @@ bool HudManager::ResultOverlayDone() const { return !list->Contains(0x10); }
 
 void HudManager::ShowTimeUp() {
     if (!list->Contains(0x13)) {
-        clCTaskManager *tasks = list.get();
-        tasks->Add(clTimeupDisp::Create(4, 0x13), 0);
+        list->Add(clTimeupDisp::Create(4, 0x13), 0);
     }
 }
 
@@ -277,14 +254,13 @@ inline void clCDispInterface::SetMirrorPath(PathManager *path) {
  * path. */
 
 void HudManager::RegisterOverlay(int kind, unsigned char flag) {
-    PathManager *display;
     if (!parts[kind]) {
         parts[kind] = CreatePart(kind, flag);
     }
     if (!parts[kind]) {
         return;
     }
-    display = path;
+    PathManager *display = path;
     if (!display) {
         return;
     }
@@ -335,7 +311,7 @@ void HudManager::HideAll() {
     }
 }
 
-/* FrameUpdate @ 0x80253658: per-frame update of the race HUD manager.
+/* Per-frame update of the race HUD manager.
  *
  * Updates every HUD part, adds the next start-countdown popup (digit, or the
  * "GO" flash at 0) when the global countdown phase reaches the manager's
@@ -344,10 +320,7 @@ void HudManager::HideAll() {
  */
 
 void HudManager::FrameUpdate() {
-    int i;
-    float next;
-
-    for (i = 0; i < HUD_PART_COUNT; i++) {
+    for (int i = 0; i < HUD_PART_COUNT; i++) {
         if (parts[i] != 0) {
             parts[i]->Update();
         }
@@ -364,16 +337,16 @@ void HudManager::FrameUpdate() {
     }
 
     if (parts[HUD_TIMER] != 0) {
-        next = warnSecond + 1;
+        float next = warnSecond + 1;
         if (timeLeft <= next && next > 1.0f) {
             if (!g_raceEnded) {
                 list->Add(clRaceCountNum_Create(warnSecond, 4, warnSecond + 60), 0);
                 warnSecond--;
             }
-            if (SoundMgr_IsActive(3) == 1) {
-                SoundMgr_Stop(3);
+            if (SoundMgr_IsActive(SE_TIME_WARNING) == 1) {
+                SoundMgr_Stop(SE_TIME_WARNING);
             }
-            SoundMgr_PlaySE(3);
+            SoundMgr_PlaySE(SE_TIME_WARNING);
         }
     }
 
@@ -394,13 +367,12 @@ void HudManager::DrawAll() {
  * the sprite layers those parts use, and with bit 16 the result task and
  * its models. */
 void HudManager::DrawMasked(unsigned int mask) {
-    int flags;
     for (int i = 0; i < HUD_PART_COUNT; i++) {
         if ((mask & (1 << i)) && parts[i]) {
             parts[i]->Draw();
         }
     }
-    flags = 0;
+    int flags = 0;
     if (mask & 1) {
         flags |= 1;
     }

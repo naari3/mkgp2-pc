@@ -1,16 +1,15 @@
 /* clRaceCountNum, 0x80215508..0x802159E8.
  * Definitions are in reverse target order for deferred code generation.
  * Vtable, base lists, RTTI records and type names are compiler-emitted. */
+#include "game/clRaceCountNum.h"
 #include "game/FlowScene.h"
-#include "game/types/clRaceCountNum.h"
 #include "game/SpriteHandle.h"
+#include "game/GameIds.h"
 
 extern "C" {
 /* The sprite resource of each kind (1..5); the constructor turns any other
  * kind into 1, so entry 0 is never read. */
-extern const int kRaceCountNumResIds[6] = {0xB1E, 0xB1E, 0xB1F, 0xB20, 0xB21, 0xB22};
-#include "game/Tachometer.h"
-#include "game/GameIds.h"
+extern const int kRaceCountNumResIds[6] = {RES_COUNT_1, RES_COUNT_1, 0xB1F, 0xB20, 0xB21, 0xB22};
 }
 
 struct clRaceCountNum : clCTaskInterface {
@@ -64,7 +63,7 @@ void clRaceCountNum::Update() {
     unsigned int c = alpha->Value() | 0xFFFFFF00;
     float s = scale->Value();
     rc.resId = kRaceCountNumResIds[kind];
-    rc.Show(320.0f, 160.0f, 1.0f);
+    rc.Show(320.0f, 160.0f);
     rc.SetColor(c);
     rc.SetScale(s);
     rc.DrawOnce(layer);
@@ -72,13 +71,13 @@ void clRaceCountNum::Update() {
     scale->Step();
     if (scale->Done()) {
         float v = scale->Value();
-        if (1.1f == v) {
+        if (v == 1.1f) {
             scale->Set(1.1f, 1.0f, 5);
-        } else if (1.0f == v) {
+        } else if (v == 1.0f) {
             scale->Set(1.0f, 0.99f, 20);
-        } else if (0.99f == v) {
+        } else if (v == 0.99f) {
             scale->Set(0.99f, 0.85f, 5);
-        } else if (0.85f == v) {
+        } else if (v == 0.85f) {
             alpha->Set(0xFF, 0, 15);
             scale->Set(0.85f, 1.5f, 15);
         } else {

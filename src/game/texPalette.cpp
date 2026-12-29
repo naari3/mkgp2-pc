@@ -5,30 +5,23 @@
  * into the heap g_texPaletteHeap names.
  */
 #include "game/types/le.h"
-#include "game/types/DVDFileInfo.h"
-#include "game/types/TEXHeader.h"
-#include "game/types/CLUTHeader.h"
-#include "game/types/TEXDescriptor.h"
-#include "game/types/TEXPalette.h"
-
-extern "C" {
+#include "dolphin/dvd.h"
+#include "game/texPalette.h"
 #include "game/extlib.h"
-unsigned int g_texPaletteTotalLoadedSize;
 #include "game/OSAlloc_Game.h"
-/* 1: palette files are compressed */
-#include "game/texconfig.h"
-
 #include "game/types/str_fns.h"
-int DVDOpen(const char *, DVDFileInfo *); /* dolphin/dvd.h needs MSL's stdarg.h, not on the game units' include path */
-void DVDClose(DVDFileInfo *); /* dolphin/dvd.h needs MSL's stdarg.h, not on the game units' include path */
+#include "game/Debug.h"
+
+#include "game/texconfig.h"
 #include "game/DVDLoad.h"
-int DVDLoad_ReadChunkHandle(struct DVDLoadFile *file, void *dst, int length, int offset, int stage); /* not in game/DVDLoad.h */
+extern "C" {
+unsigned int g_texPaletteTotalLoadedSize;
+/* 1: palette files are compressed */
+
 void *ZlibInflate_BufferToBuffer(const void *src, void *dst, int srcLen); /* no header declares it */
 #include "dolphin/os/OSCache.h"
-#include "game/Debug.h"
 #include <dolphin/gx/GXTexture.h>
 
-#include "game/texPalette.h"
 }
 
 /* Calls TEXLoadPalette until it gives a palette: a failed open or read
@@ -42,15 +35,13 @@ void TEXLoadPalette_Retry(TEXPalette **pal, const char *path)
 }
 
 /* Turns the file's offsets into pointers (the SDK's UnpackTexPalette). */
-static inline void UnpackTexPalette(TEXPalette *pal)
+static void UnpackTexPalette(TEXPalette *pal)
 {
-    unsigned short i;
-
     if (pal->versionNumber != 0x20af30) {
-        OSPanic("texPalette.cpp", 0xd2, "invalid version number for texture palette");
+        OSPanic(__FILE__, 210, "invalid version number for texture palette");
     }
     pal->descriptorArray = (TEXDescriptor *)((unsigned int)pal->descriptorArray + (unsigned int)pal);
-    for (i = 0; i < pal->numDescriptors; i++) {
+    for (unsigned short i = 0; i < pal->numDescriptors; i++) {
         if (pal->descriptorArray[i].tex) {
             pal->descriptorArray[i].tex =
                 (TEXHeader *)((unsigned int)pal + (unsigned int)pal->descriptorArray[i].tex);
@@ -103,7 +94,7 @@ void TEXLoadPalette(TEXPalette **pal, const char *path)
     if (g_texPaletteCompressed == 1) DVDClose(&file);
     g_texPaletteTotalLoadedSize += size;
     if (g_texPaletteCompressed == 0) {
-        if (!(unsigned char)DVDLoad_ReadChunkHandle((struct DVDLoadFile *)&file, *pal, size, 0, 9)) {
+        if (!(unsigned char)DVDLoad_ReadChunkHandle(&file, *pal, size, 0, 9)) {
             OSFreeToHeap(__OSCurrHeap, *pal);
             *pal = 0;
             DVDClose(&file);

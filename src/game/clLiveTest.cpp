@@ -2,22 +2,25 @@
  * clLiveTest (0x801B70EC..0x801B76C8): the "Live Test" entry of the debug scene list
  * (main.cpp), a browser for the race voice clips. Steering scrolls the clip
  * list, the accelerator and brake lengthen or shorten the selected clip's
- * length, button 0x800 steps to the next clip, 0x2000 plays the selected one
- * and 0x400 calls RaceVoice_LiveTestButton. Draw lists five clips around the
+ * length, the service button steps to the next clip, the item button plays
+ * the selected one and the cancel button calls RaceVoice_LiveTestButton. Draw lists five clips around the
  * selection and the play time of the voice stream. The destructor deletes
- * g_displayContext only when it is already null, so the context is kept.
+ * g_displayContext only when it is already null, so the context is kept
+ * (original_bugs.md).
  */
 #include "game/InputButtons.h"
 #include "game/voice/RaceVoice.h"
 #include "game/types/InputManager.h"
-#include "game/clLiveTestPrivate.h"
-#include "game/types/clJobRunner.h"
+#include "game/clJobRunner.h"
 
-#include "game/types/DisplayContext.h"
-extern "C" {
 #include "game/DisplayContext.h"
 #include "game/BootDispatcher.h"
-}
+#include "game/speed_curves.h"
+#include "game/TestMenuPage.h"
+#include <dolphin/os/OSTime.h>
+#include "game/types/VoiceClip.h"
+#include "game/FloatStep.h"
+
 struct clLiveTest : clJobRunner {
     clLiveTest() {
         Frame_SetClearColor(0,0,0,0);
@@ -35,9 +38,7 @@ struct clLiveTest : clJobRunner {
     float fraction;
 };
 
-#include "game/speed_curves.h"
-
-extern "C" struct clJobRunner *clLiveTest_Create() { return new clLiveTest; }
+extern "C" clJobRunner *clLiveTest_Create() { return new clLiveTest; }
 
 clLiveTest::~clLiveTest() {
     if (g_displayContext == 0) {
@@ -47,6 +48,9 @@ clLiveTest::~clLiveTest() {
     VoiceSystem_Shutdown();
 }
 
+/* The wheel scrolls the clip list (the service button steps one down),
+ * the pedals lengthen or shorten the selected clip's length, the item
+ * button plays it and the cancel button runs the race voice test. */
 int clLiveTest::Update() {
     InputPlayer *input = GetInputManager()->GetPlayer(0);
     VoiceClip *clip = VoiceClip_Get(selection);
@@ -68,10 +72,7 @@ int clLiveTest::Update() {
     }
     value = input->GetBrake();
     if (value > 0.1f) {
-        clip->length -= 0.08f * (value - 0.1f);
-        if (clip->length < 0.0f) {
-            clip->length = 0.0f;
-        }
+        Float_StepDown(&clip->length, 0.08f * (value - 0.1f), 0.0f);
     }
     if (input->IsPressed(INPUT_SERVICE)) {
         selection++;
@@ -84,9 +85,12 @@ int clLiveTest::Update() {
     if (input->IsPressed(INPUT_CANCEL)) {
         RaceVoice_LiveTestButton();
     }
-    return -2;
+    return FLOWJUMP_STAY;
 }
 
+/* Lists five clips around the selection with their lengths, marks the
+ * wheel's direction above or below, and shows how long the stream has
+ * played. */
 void clLiveTest::Draw() {
     if (context) {
         float axis = GetInputManager()->GetPlayer(0)->GetSteering();
@@ -95,8 +99,7 @@ void clLiveTest::Draw() {
         } else if (axis < (-0.25f)) {
             DrawText(context, 60, 90, 4, 1.0f, "      + + + + + + + + + + +");
         }
-        VoiceClip *clip;
-        clip = VoiceClip_Get(selection - 2);
+        VoiceClip *clip = VoiceClip_Get(selection - 2);
         DrawText(context, 60, 110, 1, 1.0f, "%16s [%f sec]", clip->path, clip->length);
         clip = VoiceClip_Get(selection - 1);
         DrawText(context, 60, 130, 1, 1.0f, "%16s [%f sec]", clip->path, clip->length);

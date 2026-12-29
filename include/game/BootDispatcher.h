@@ -1,9 +1,6 @@
 #ifndef GAME_BOOTDISPATCHER_H
 #define GAME_BOOTDISPATCHER_H
 
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
-
 struct clCallback;
 
 extern "C" {
@@ -29,15 +26,12 @@ int isEnglishVersion(void);
 unsigned char ServiceButton_Handler(void);
 unsigned char BootDeviceCheck_Get(void);
 
-}
-
-/* Data of this unit that other units use (tools/data_header.py, from the
- * users' own declarations). */
-extern "C" {
 extern unsigned char g_memoryManagerReady;
 void *BootStateStruct_Get(void);
 void DebugLog_LvIdMsg(int lv, int id, const char *msg);
 unsigned char ServiceMenuOpen_Get(void);
+void ServiceMenuOpen_Set(unsigned char value);
+void CameraAvailable_Set(unsigned char enable);
 
 }
 

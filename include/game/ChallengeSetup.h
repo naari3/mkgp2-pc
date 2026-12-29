@@ -1,10 +1,41 @@
 #ifndef GAME_CHALLENGESETUP_H
 #define GAME_CHALLENGESETUP_H
 
+#include "game/HsdRefInline.h"
 #include "game/HudManager.h"
+#include "game/clGame.h"
+#include "game/RaceGameSetup.h"
+#include "game/RaceSelection.h"
+#include "game/ChallengeGoalCamera.h"
+#include "game/clGameMain.h"
 #include "game/types/clCamera.h"
+#include "game/types/clShadow.h"
+#include "game/CourseEnvironment.h"
+#include "game/types/KartModelFiles.h"
+#include "game/types/LakituStart.h"
+#include "sysdolphin/baselib/lobj.h"
 
-/* Two steps of the setup that the challenge scenes (clCGame*) share. */
+/* Steps of the setup that the challenge scenes (clCGame*) share. */
+
+/* The course, its lights and the shadow under the karts, then the race
+ * itself (RaceGame_StartWithCamera). */
+static inline void ChallengeGame_CreateCourse(CourseEnvironment *&environment, HSD_LObj *&lights, clShadow *&shadow)
+{
+    environment = new CourseEnvironment;
+    lights = HSD_LObjLoadDesc(GetCourseLightDesc());
+    shadow = new clShadow(1000.0f, 0.1f, 0x100, 0x100, lights);
+    RaceGame_StartWithCamera(&shadow);
+}
+
+/* Lakitu with the start signal, `x` to the side, the course camera of the
+ * player's character and the camera for the goal. */
+static inline void ChallengeGame_CreateCameras(LakituStart *&lakitu, clCamera *&scene, ChallengeGoalCamera *&goalCamera,
+                                               float x)
+{
+    lakitu = new LakituStart("jyugemu_start.dat", 0, x);
+    scene = new clCamera(GetKartModelNameEntry(g_characterId)->full);
+    goalCamera = new ChallengeGoalCamera;
+}
 
 /* Open the camera's view by 10 degrees. */
 static inline void ChallengeGame_WidenView(clCamera **scene)
@@ -19,10 +50,39 @@ static inline void ChallengeGame_WidenView(clCamera **scene)
 static inline void ChallengeGame_CreateHud(HudManager **hud)
 {
     *hud = new HudManager(0);
-    (*hud)->RegisterOverlay(HUD_TIMER, 0);
-    (*hud)->RegisterOverlay(HUD_UNUSED_17, 0);
-    (*hud)->RegisterOverlay(HUD_UNUSED_18, 0);
-    (*hud)->RegisterOverlay(HUD_UNUSED_14, 0);
+    (*hud)->RegisterOverlay(HUD_TIMER);
+    (*hud)->RegisterOverlay(HUD_UNUSED_17);
+    (*hud)->RegisterOverlay(HUD_UNUSED_18);
+    (*hud)->RegisterOverlay(HUD_UNUSED_14);
+}
+
+/* Deletes what ChallengeGame_CreateCourse made. */
+static inline void ChallengeGame_DeleteCourse(CourseEnvironment *&environment, HSD_LObj *&lights, clShadow *&shadow)
+{
+    g_raceCamera = 0;
+    if (shadow != 0) {
+        delete shadow;
+    }
+    if (lights != 0) {
+        HsdRef_Unref(lights);
+    }
+    delete environment;
+}
+
+/* Deletes what ChallengeGame_CreateCameras made. */
+static inline void ChallengeGame_DeleteCameras(LakituStart *&lakitu, clCamera *&scene, ChallengeGoalCamera *&goalCamera)
+{
+    delete scene;
+    delete lakitu;
+    delete goalCamera;
+}
+
+/* The end of the setup of the view: the wider camera and the HUD. */
+static inline void ChallengeGame_FinishView(clCamera **scene, HudManager **hud)
+{
+    ProcessSystemTick(0);
+    ChallengeGame_WidenView(scene);
+    ChallengeGame_CreateHud(hud);
 }
 
 #endif

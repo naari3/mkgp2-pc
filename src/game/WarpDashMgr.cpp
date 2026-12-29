@@ -15,16 +15,15 @@
  */
 
 #include "game/Debug.h"
+#include "game/DegToRad.h"
 #include "game/types/Vec3c.h"
 #include "game/types/operator_new.h"
 #include "game/types/math_fns.h"
 #include "game/types/Vec.h"
-#include "game/MathInline.h"
 #include "game/types/WarpAutoRun.h"
 #include "game/types/WarpZone.h"
 #include "game/WarpDashMgr.h"
 extern "C" {
-
 /* Course-side warp node: four ground corners plus entry/exit points. */
 struct WarpNode {
     Vec corner[4]; /* 0x00 */
@@ -32,7 +31,6 @@ struct WarpNode {
     Vec exitAim;   /* 0x3C */
     float exitYaw;   /* 0x48: the heading out of the zone, degrees */
 };
-
 } /* extern "C" */
 
 /* The two dash managers; an explicit zero initialiser keeps it in .sdata. */
@@ -185,18 +183,14 @@ extern "C" const WarpZoneSource g_dashSetsYI[4] = {{g_dashZonesYI_S, 2}, {g_dash
 static const WarpZoneSource *const warpTable[17][2] = {{0, 0}, {0, 0}, {0, 0}, {0, 0}, {g_warpSetsPC, g_warpSetsPC}, {0, 0}, {g_warpSetsRB, g_warpSetsRBGhost}, {g_warpSetsYI, g_warpSetsYI}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {g_warpSetsRB, g_warpSetsRBGhost}, {g_warpSetsYI, g_warpSetsYI}, {0, 0}};
 static const WarpZoneSource *const dashTable[17][2] = {{0, 0}, {0, 0}, {0, 0}, {0, 0}, {g_dashSetsPC, g_dashSetsPC}, {0, 0}, {g_dashSetsRB, g_dashSetsRBGhost}, {g_dashSetsYI, g_dashSetsYI}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {g_dashSetsRB, g_dashSetsRBGhost}, {g_dashSetsYI, g_dashSetsYI}, {0, 0}};
 
-extern "C" {
-/* --- forward decls --- */
-void WarpDashMgr_Cleanup();
-
-} /* extern "C" */
+/* Defined below. */
+extern "C" void WarpDashMgr_Cleanup();
 
 /* Precompute the zone's edge vectors, `normal` (the first edge as a unit
  * vector, the axis PlaneDistance measures along) and the unit exit
  * direction from exitPos to exitAim. */
 WarpZone::WarpZone(const WarpNode *n) : node(n) {
-    int i;
-    for (i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) {
         int j = (i + 1) % 4;
         edge[i].x = node->corner[j].x - node->corner[i].x;
         edge[i].y = node->corner[j].y - node->corner[i].y;
@@ -227,37 +221,34 @@ unsigned char clWarpAutoRun::CheckEntry(float x, float y, float z) {
 }
 
 void clWarpAutoRun::OnEnter(float x, float y, float z, float yaw, float vx, float vy, float vz) {
-    this->timer = 5.0f;
-    this->vel.Set(vx, vy, vz);
-    this->state = WARPRUN_DRIVING;
+    timer = 5.0f;
+    vel.Set(vx, vy, vz);
+    state = WARPRUN_DRIVING;
 }
 
 /* The auto-run's velocity for this frame: one unit more along yawTarget,
  * capped at length 100, and the current heading. 0 when no zone is set. */
 int clWarpAutoRun::getParam(float *vx, float *vy, float *vz, float *yaw) {
-    WarpDashMgr *mgr;
     int zone;
-    float len;
 
     zone = this->zone;
     if (zone == -1) {
         return 0;
     }
-    mgr = WarpDashMgr_GetInstance(this->mgrId);
-    if (mgr != 0) {
-        this->vel.x += sinf(0.017453292519943295 * this->yawTarget);
-        this->vel.z += cosf(0.017453292519943295 * this->yawTarget);
+    if (WarpDashMgr_GetInstance(mgrId) != 0) {
+        vel.x += sinf(DEG_TO_RAD_D(yawTarget));
+        vel.z += cosf(DEG_TO_RAD_D(yawTarget));
     } else {
         DebugPrintf("error clWarpAutoRun::getParam %d\n", zone);
         return 0;
     }
-    len = this->vel.Length();
+    float len = vel.Length();
     if (len > 100.0f) {
-        this->vel.Scale(100.0f / len);
+        vel.Scale(100.0f / len);
     }
-    *vx = this->vel.x;
-    *vy = this->vel.y;
-    *vz = this->vel.z;
+    *vx = vel.x;
+    *vy = vel.y;
+    *vz = vel.z;
     *yaw = this->yaw;
     return 1;
 }
@@ -266,24 +257,21 @@ int clWarpAutoRun::getParam(float *vx, float *vy, float *vz, float *yaw) {
  * `yaw` 5% of the way to the dash zone's exit yaw per frame. Returns the
  * WARPRUN_* state (ENDED on the frame driving stops). */
 int clWarpAutoRun::ProcessAutoRun(float x, float y, float z, float yaw) {
-    WarpDashMgr *mgr;
-    float angle;
-    float diff;
     float step;
-    mgr = WarpDashMgr_GetInstance(this->mgrId);
-    if (mgr == 0 || this->timer <= 0.0f || this->zone == -1) {
-        this->vel.Set(0.0f, 0.0f, 0.0f);
-        if (this->state == WARPRUN_DRIVING) {
-            this->state = WARPRUN_ENDED;
+    WarpDashMgr *mgr = WarpDashMgr_GetInstance(mgrId);
+    if (mgr == 0 || timer <= 0.0f || zone == -1) {
+        vel.Set(0.0f, 0.0f, 0.0f);
+        if (state == WARPRUN_DRIVING) {
+            state = WARPRUN_ENDED;
         } else {
-            this->state = WARPRUN_IDLE;
+            state = WARPRUN_IDLE;
         }
-        return this->state;
+        return state;
     }
-    this->timer -= 0.016666668f;
-    mgr->GetDashYaw(this->zone, &this->yaw);
-    this->yawTarget = this->yaw;
-    angle = yaw;
+    timer -= 1.0f / 60.0f;
+    mgr->GetDashYaw(zone, &this->yaw);
+    yawTarget = this->yaw;
+    float angle = yaw;
     if (angle > 0.0f) {
         while (angle >= 360.0f) {
             angle -= 360.0f;
@@ -293,7 +281,7 @@ int clWarpAutoRun::ProcessAutoRun(float x, float y, float z, float yaw) {
             angle += 360.0f;
         }
     }
-    diff = this->yaw - angle;
+    float diff = this->yaw - angle;
     if (diff > 180.0f) {
         diff -= 360.0f;
     } else if (diff < -180.0f) {
@@ -344,10 +332,9 @@ extern "C" void WarpDashMgr_Cleanup() {
     }
 }
 
-
 /* Whether p is inside the zone's quad seen from above (inside all four
  * edges). */
-inline bool WarpZone::WarpZone_Contains(const Vec3c &p) const {
+inline bool WarpZone::Contains(const Vec3c &p) const {
     float dx = p.x - node->corner[1].x;
     float dz = p.z - node->corner[1].z;
     if (-dz * edge[0].x + dx * edge[0].z > 0.0f) {
@@ -367,20 +354,11 @@ inline bool WarpZone::WarpZone_Contains(const Vec3c &p) const {
     return true;
 }
 
-
-static inline float WarpVec_Dot(const Vec3c &a, const Vec &b) {
-    float x = a.x * b.x;
-    float y = a.y * b.y;
-    float z = a.z * b.z;
-    return z + (x + y);
-}
-
 inline float WarpZone::PlaneDistance(float x, float y, float z) const {
     Vec3c p(x, y, z);
     p.Sub(node->corner[0]);
-    return WarpVec_Dot(p, normal);
+    return p.Dot(normal);
 }
-
 
 /* The warp zone containing (x, z), or -1 (also when disabled). */
 int WarpDashMgr::FindWarpZone(float x, float y, float z) {
@@ -392,7 +370,7 @@ int WarpDashMgr::FindWarpZone(float x, float y, float z) {
     }
     Vec3c p(x, y, z);
     for (int i = 0; i < (int)zones.size(); i++) {
-        if (zones[i].WarpZone_Contains(p) == true) {
+        if (zones[i].Contains(p) == true) {
             return i;
         }
     }
@@ -429,7 +407,7 @@ int WarpDashMgr::FindDashZone(float x, float y, float z) {
     }
     Vec3c p(x, y, z);
     for (int i = 0; i < (int)dashZones.size(); i++) {
-        if (dashZones[i].WarpZone_Contains(p) == true) {
+        if (dashZones[i].Contains(p) == true) {
             return i;
         }
     }

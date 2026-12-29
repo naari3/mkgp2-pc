@@ -10,20 +10,22 @@
 #include "sysdolphin/baselib/texp.h"
 #include "sysdolphin/baselib/debug.h"
 
-
 /* sysdolphin/baselib/jobj.h and mobj.h declare these with their own class
  * types; this unit reads them through its MJObj / MObjClassView views and
  * does not build with the sysdolphin class headers (see below). */
 extern HSD_JObjInfo hsdJObj;
 extern MObjClassView hsdMObj;
-char *g_mobjLoadOwner;
+unsigned char *g_mobjLoadOwner;
 
-/* sysdolphin/baselib/class.h declares these on HSD's class types; this unit passes its MObjClassView / HSD_JObjInfo views ("illegal implicit conversion") */
+/* sysdolphin/baselib/class.h declares these on HSD's class types; this unit
+ * passes its MObjClassView / HSD_JObjInfo views ("illegal implicit
+ * conversion") */
 extern "C" int hsdObjIsDescendantOf(void *obj, void *info);
 extern "C" char *hsdNew(void *);
 /* see hsdObjIsDescendantOf above */
 extern "C" void hsdInitClassInfo(void *, void *, const char *, const char *, unsigned int, unsigned int);
-/* sysdolphin/baselib/jobj.h declares these on struct HSD_JObj / HSD_Joint / the anim joints; this unit holds them as void * */
+/* sysdolphin/baselib/jobj.h declares these on struct HSD_JObj / HSD_Joint /
+ * the anim joints; this unit holds them as void * */
 extern "C" void *HSD_JObjLoadJoint(void *);
 extern "C" void HSD_JObjAddAnimAll(void *jobj, void *anim, void *matAnim, void *shapeAnim);
 extern "C" void HSD_JObjAddChild(void *, void *);
@@ -55,7 +57,7 @@ MObjClassView g_mobj1ClassInfo = { MObj1_ClassInit };
 /* Set an MJObj's RGBA colour, clamping each channel to 0..255. */
 void MJObj_SetColorRGBA(MJObj *self, int r, int g, int b, int a) {
     if (!hsdObjIsDescendantOf(self, &g_mjobjClassInfo)) {
-        __assert("model.c", 0x31, "hsdIsDerivedFrom(mjobj, &mJObj)");
+        __assert("model.c", 49, "hsdIsDerivedFrom(mjobj, &mJObj)");
     }
     CLAMP_U8(self->rgba[0], r)
     CLAMP_U8(self->rgba[1], g)
@@ -68,12 +70,11 @@ void MJObj_SetColorRGBA(MJObj *self, int r, int g, int b, int a) {
 int MJObj_InitMember_RGBA(void *obj) {
     MJObj *self = (MJObj *)obj;
     int ret = hsdJObj.parent.init(self);
-    int i;
 
     if (ret != 0) {
         return ret;
     }
-    for (i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) {
         self->rgba[i] = 0xff;
     }
     return 0;
@@ -89,7 +90,7 @@ int MObj_InitMember(MObjView *self, void *desc) {
     if (result != 0) {
         return result;
     }
-    self->ext.owner = (unsigned int)g_mobjLoadOwner;
+    self->ext.owner = g_mobjLoadOwner;
     return 0;
 }
 
@@ -102,10 +103,9 @@ void MObj_ClassInit() {
  * and alpha by the owning model's RGBA. */
 void *MObj1_TEVStateInit(MObjView *self, void *tobjTop, void **list) {
     HSD_TExp *parent = (HSD_TExp *)g_modelMObjClassInfo.setupTev(self, tobjTop, list);
-    /* the word at 0x20 is the address of the owning MJObj's rgba */
-    HSD_TExp *color = HSD_TExpCnst((unsigned char *)self->ext.owner, 1, 0, (HSD_TExp **)list);
+    HSD_TExp *color = HSD_TExpCnst(self->ext.owner, 1, 0, (HSD_TExp **)list);
     HSD_TExp *result;
-    HSD_TExp *alpha = HSD_TExpCnst((unsigned char *)self->ext.owner + 3, 6, 0, (HSD_TExp **)list);
+    HSD_TExp *alpha = HSD_TExpCnst(&self->ext.owner[3], 6, 0, (HSD_TExp **)list);
     result = HSD_TExpTev((HSD_TExp **)list);
     HSD_TExpOrder(result, 0, 4);
     HSD_TExpColorOp(result, 1, 0, 1, 1);
@@ -127,14 +127,12 @@ void MObj1_ClassInit() {
 extern "C" void clModelM_Construct(AnimRow *row, HSD_JObj **outModel, HSD_JObj **outJObj) {
     HSD_JObj *jobj;
     void *heap;
-    char *model;
-    char *saved;
 
-    model = hsdNew(&g_mjobjClassInfo);
+    char *model = hsdNew(&g_mjobjClassInfo);
     heap = HSD_MObjGetDefaultClass();
     HSD_MObjSetDefaultClass(&g_mobj1ClassInfo);
-    saved = g_mobjLoadOwner;
-    g_mobjLoadOwner = model + 0x88;
+    unsigned char *saved = g_mobjLoadOwner;
+    g_mobjLoadOwner = ((MJObj *)model)->rgba;
     jobj = (HSD_JObj *)HSD_JObjLoadJoint(row->descriptor);
     HSD_JObjAddAnimAll(jobj, row->joint != 0 ? *row->joint : 0,
                 row->material != 0 ? *row->material : 0,
@@ -152,11 +150,10 @@ extern "C" void MJObj_SetColorRGBA_Float(MJObj *self, float r, float g, float b,
     int ir = 0.5f * (255.0f * r);
     int ig = 0.5f * (255.0f * g);
     int ib = 0.5f * (255.0f * b);
-    int ia;
 
     a = (a > 1.0f) ? 1.0f : a;
     a = (a < 0.0f) ? 0.0f : a;
-    ia = 255.0f * a;
+    int ia = 255.0f * a;
 
     if (hsdObjIsDescendantOf(self, &g_mjobjClassInfo)) {
         MJObj_SetColorRGBA(self, ir & 0xFF, ig & 0xFF, ib & 0xFF, ia & 0xFF);

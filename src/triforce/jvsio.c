@@ -56,10 +56,10 @@ void JvsIo_Init(void) {
     tx.serial[0] = 0;
     tx.statusHi = 0xFF;
     tx.statusLo = 1;
-    tx.jvsVerLo = 0;
-    tx.jvsVerHi = 0;
-    tx.jvsCmdVerLo = 0;
-    tx.jvsCmdVerHi = 0;
+    tx.firmVerLo = 0;
+    tx.firmVerHi = 0;
+    tx.fpgaVerLo = 0;
+    tx.fpgaVerHi = 0;
     tx.boardInfoCode = 0;
     tx.boardInfo[15] = 0;
     tx.boardInfo[14] = 0;
@@ -213,33 +213,29 @@ BOOL BaseReq_SetOutputReg(u8 a, u8 b) {
     return FALSE;
 }
 
-/* Commands 0x16, 0x15, 0x14, 0x11, 0x10 ask for the command version,
- * firmware version, the 4 analog values, the serial and the status. */
-BOOL BaseReq_GetCmdVersion(void) {
+/* A baseboard command with no data: just the command and a zero length. */
+static inline BOOL BaseReq_Query(u8 command) {
     if (tx.len < 0x7E) {
-        PUT(0x16);
+        PUT(command);
         PUT(0);
         return TRUE;
     }
     return FALSE;
+}
+
+/* Commands 0x16, 0x15, 0x14, 0x11, 0x10 ask for the FPGA version, the
+ * firmware version, 4 words (read as analog values; nothing uses them), the
+ * serial and the status. */
+BOOL BaseReq_GetFpgaVersion(void) {
+    return BaseReq_Query(0x16);
 }
 
 BOOL BaseReq_GetFirmVersion(void) {
-    if (tx.len < 0x7E) {
-        PUT(0x15);
-        PUT(0);
-        return TRUE;
-    }
-    return FALSE;
+    return BaseReq_Query(0x15);
 }
 
 BOOL BaseReq_GetAnalog(void) {
-    if (tx.len < 0x7E) {
-        PUT(0x14);
-        PUT(0);
-        return TRUE;
-    }
-    return FALSE;
+    return BaseReq_Query(0x14);
 }
 
 /* Command 0x12 with one byte (sent once with 1 at start-up). */
@@ -253,7 +249,8 @@ BOOL BaseReq_Cmd12(u8 v) {
     return FALSE;
 }
 
-/* Command 0x1F: board info for code v (the reply fills boardInfo). */
+/* Command 0x1F: board info for code v (the reply fills boardInfo). Like
+ * 0x21 it gives a wrong length: 0, for the 4 bytes of v that follow. */
 BOOL BaseReq_GetBoardInfo(u32 v) {
     if (tx.len < 0x7A) {
         PUT(0x1F);
@@ -268,21 +265,11 @@ BOOL BaseReq_GetBoardInfo(u32 v) {
 }
 
 BOOL BaseReq_GetSerial(void) {
-    if (tx.len < 0x7E) {
-        PUT(0x11);
-        PUT(0);
-        return TRUE;
-    }
-    return FALSE;
+    return BaseReq_Query(0x11);
 }
 
 BOOL BaseReq_GetStatus(void) {
-    if (tx.len < 0x7E) {
-        PUT(0x10);
-        PUT(0);
-        return TRUE;
-    }
-    return FALSE;
+    return BaseReq_Query(0x10);
 }
 
 /* Sends the 128-byte frame on SI channel 0 and reads the reply into tx.rx. */
@@ -426,9 +413,9 @@ void JvsRx_DecodeReplies(void) {
             tx.analog[2] = (tx.packet[i][6] << 8) | tx.packet[i][7];
             tx.analog[3] = (tx.packet[i][8] << 8) | tx.packet[i][9]; break;
         case 0x15:
-            tx.jvsVerHi = tx.packet[i][2]; tx.jvsVerLo = tx.packet[i][3]; break;
+            tx.firmVerHi = tx.packet[i][2]; tx.firmVerLo = tx.packet[i][3]; break;
         case 0x16:
-            tx.jvsCmdVerHi = tx.packet[i][2]; tx.jvsCmdVerLo = tx.packet[i][3]; break;
+            tx.fpgaVerHi = tx.packet[i][2]; tx.fpgaVerLo = tx.packet[i][3]; break;
         case 0x1F:
             tx.boardInfoCode = (tx.packet[i][2] << 24) | (tx.packet[i][3] << 16) |
                         (tx.packet[i][4] << 8) | tx.packet[i][5];
@@ -462,6 +449,8 @@ void JvsRx_DecodeReplies(void) {
             if ((command & 0xE0) != 0x40) break;
             packetLength = packet->length;
             lengthPtr = &packet->length;
+            /* An empty reply marks status[node] with node left from the previous
+             * packet (or never set), not this packet's node (original_bugs.md). */
             if (packetLength != 0) { node = command & 0x1F; bank = cmd.cur[node]; }
             else status[node] = 1;
             if (packetLength == 0) break;
@@ -488,6 +477,9 @@ void JvsRx_DecodeReplies(void) {
                     if (cmd.req[bank][node].rlen[replyIndex] & 0x80) {
                         while (count <= cmd.req[bank][node].response[0] && cmd.req[bank][node].response[count] != 0) count -= (s8)cmd.req[bank][node].rlen[replyIndex];
                         count++;
+                    /* A reply with report 2 (parameter error) is only its report
+                     * byte, but the test reads rlen[count], indexed by the byte
+                     * offset, not rlen[replyIndex] (original_bugs.md). */
                     } else if (cmd.req[bank][node].rlen[count] != 0 && cmd.req[bank][node].response[count] == 2) count++;
                     else count += cmd.req[bank][node].rlen[replyIndex];
                 }
@@ -650,6 +642,33 @@ BOOL JvsReq_Raw(u8 len, u8* data, u8 rlen) {
     return FALSE;
 }
 
+/* Two shapes several JvsReq_ commands below share; cmd.len < room checks
+ * that the command, its data and the closing sum still fit. The commands
+ * with one, two or three data bytes keep their own bodies: through an
+ * inline their argument registers come out differently (tried 12-28). */
+/* The command alone; the reply is rlen bytes. */
+static inline BOOL JvsReq_Query(u8 c, u8 rlen) {
+    if (cmd.curReq->n < 0x1F && cmd.len < 0x7A) {
+        REQ(c, rlen);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+/* The command, a length and len bytes. */
+static inline BOOL JvsReq_Bytes(u8 c, u8 len, u8* data) {
+    if (cmd.curReq->n < 0x1F && cmd.len < 0x79 - len) {
+        REQ(c, 1);
+        CPUT(len);
+        while (len != 0) {
+            len--;
+            CPUT(*data++);
+        }
+        return TRUE;
+    }
+    return FALSE;
+}
+
 BOOL JvsReq_PayoutDecrease(u8 a, u16 v) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x77) {
         REQ(JVS_CMD_PAYOUT_DECREASE, 1);
@@ -673,16 +692,7 @@ BOOL JvsReq_CoinIncrease(u8 a, u16 v) {
 }
 
 BOOL JvsReq_CharOutput(u8 len, u8* data) {
-    if (cmd.curReq->n < 0x1F && cmd.len < 0x79 - len) {
-        REQ(JVS_CMD_CHAR_OUTPUT, 1);
-        CPUT(len);
-        while (len != 0) {
-            len--;
-            CPUT(*data++);
-        }
-        return TRUE;
-    }
-    return FALSE;
+    return JvsReq_Bytes(JVS_CMD_CHAR_OUTPUT, len, data);
 }
 
 BOOL JvsReq_AnalogOutput(u8 len, u16* data) {
@@ -720,16 +730,7 @@ BOOL JvsReq_Output2(u8 a, u8 b) {
 }
 
 BOOL JvsReq_Output1(u8 len, u8* data) {
-    if (cmd.curReq->n < 0x1F && cmd.len < 0x79 - len) {
-        REQ(JVS_CMD_OUTPUT1, 1);
-        CPUT(len);
-        while (len != 0) {
-            len--;
-            CPUT(*data++);
-        }
-        return TRUE;
-    }
-    return FALSE;
+    return JvsReq_Bytes(JVS_CMD_OUTPUT1, len, data);
 }
 
 BOOL JvsReq_PayoutIncrease(u8 a, u16 v) {
@@ -782,11 +783,7 @@ BOOL JvsReq_ScreenPosInput(u8 a) {
 }
 
 BOOL JvsReq_KeycodeInput(void) {
-    if (cmd.curReq->n < 0x1F && cmd.len < 0x7A) {
-        REQ(JVS_CMD_KEYCODE_INPUT, 2);
-        return TRUE;
-    }
-    return FALSE;
+    return JvsReq_Query(JVS_CMD_KEYCODE_INPUT, 2);
 }
 
 BOOL JvsReq_RotaryInput(u8 a) {
@@ -848,43 +845,23 @@ BOOL JvsReq_MainBoardId(u8* str) {
 }
 
 BOOL JvsReq_FeatureCheck(void) {
-    if (cmd.curReq->n < 0x1F && cmd.len < 0x7A) {
-        REQ(JVS_CMD_FEATURE_CHECK, 0xFC);
-        return TRUE;
-    }
-    return FALSE;
+    return JvsReq_Query(JVS_CMD_FEATURE_CHECK, 0xFC);
 }
 
 BOOL JvsReq_CommVersion(void) {
-    if (cmd.curReq->n < 0x1F && cmd.len < 0x7A) {
-        REQ(JVS_CMD_COMM_VERSION, 2);
-        return TRUE;
-    }
-    return FALSE;
+    return JvsReq_Query(JVS_CMD_COMM_VERSION, 2);
 }
 
 BOOL JvsReq_JvsRevision(void) {
-    if (cmd.curReq->n < 0x1F && cmd.len < 0x7A) {
-        REQ(JVS_CMD_JVS_REVISION, 2);
-        return TRUE;
-    }
-    return FALSE;
+    return JvsReq_Query(JVS_CMD_JVS_REVISION, 2);
 }
 
 BOOL JvsReq_CmdRevision(void) {
-    if (cmd.curReq->n < 0x1F && cmd.len < 0x7A) {
-        REQ(JVS_CMD_CMD_REVISION, 2);
-        return TRUE;
-    }
-    return FALSE;
+    return JvsReq_Query(JVS_CMD_CMD_REVISION, 2);
 }
 
 BOOL JvsReq_IoIdent(void) {
-    if (cmd.curReq->n < 0x1F && cmd.len < 0x7A) {
-        REQ(JVS_CMD_IO_IDENT, 0xFF);
-        return TRUE;
-    }
-    return FALSE;
+    return JvsReq_Query(JVS_CMD_IO_IDENT, 0xFF);
 }
 
 /* Broadcast: the node at the end of the chain takes address a. */

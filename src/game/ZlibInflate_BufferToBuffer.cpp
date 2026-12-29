@@ -4,14 +4,11 @@
 #include "game/types/mem_fns.h"
 
 extern unsigned char g_zlibInBuf[0x6000];  /* input staging buffer */
-extern unsigned char g_zlibOutBuf[0x6000];  /* output staging buffer */
+extern unsigned char g_zlibOutBuf[0x6000]; /* output staging buffer */
 
 extern "C" void *ZlibInflate_BufferToBuffer(const void *src, void *dst, int srcLen)
 {
     int remain;
-    unsigned char *out;
-    const unsigned char *input;
-    int err;
     z_stream strm;
 
     strm.zalloc = 0;
@@ -19,18 +16,19 @@ extern "C" void *ZlibInflate_BufferToBuffer(const void *src, void *dst, int srcL
     strm.opaque = 0;
     strm.next_in = 0;
     strm.avail_in = 0;
-    if (inflateInit_(&strm, "1.2.1", sizeof(z_stream)) != 0) {
+    if (inflateInit(&strm) != Z_OK) {
         return 0;
     }
     strm.next_out = g_zlibOutBuf;
     strm.avail_out = 0x6000;
-    out = (unsigned char *)dst;
+    unsigned char *out = (unsigned char *)dst;
     remain = srcLen - 8;
-    input = (const unsigned char *)src + 8;
-    err = 0;
-    while (err != 1) {
+    const unsigned char *input = (const unsigned char *)src + 8;
+    int err = 0;
+    while (err != Z_STREAM_END) {
         if (strm.avail_in == 0) {
             strm.next_in = g_zlibInBuf;
+            /* err holds the size of the next input chunk here. */
             err = 0x6000;
             if (remain < 0x6000) {
                 err = remain;
@@ -41,11 +39,11 @@ extern "C" void *ZlibInflate_BufferToBuffer(const void *src, void *dst, int srcL
             remain -= err;
             input += err;
         }
-        err = inflate(&strm, 0);
-        if (err == 1) {
+        err = inflate(&strm, Z_NO_FLUSH);
+        if (err == Z_STREAM_END) {
             break;
         }
-        if (err != 0) {
+        if (err != Z_OK) {
             return 0;
         }
         if (strm.avail_out == 0) {
@@ -59,7 +57,7 @@ extern "C" void *ZlibInflate_BufferToBuffer(const void *src, void *dst, int srcL
     if (err != 0) {
         memcpy(out, g_zlibOutBuf, err);
     }
-    if (inflateEnd(&strm) != 0) {
+    if (inflateEnd(&strm) != Z_OK) {
         return 0;
     }
     return dst;

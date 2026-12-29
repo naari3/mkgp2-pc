@@ -1,20 +1,18 @@
+#include "game/Sci2Card.h"
+#include "libc/string.h"
 /*
  * Sci2Card: Triforce SCI2 (RS232C port #2) card reader link,
  * 0x8007660C..0x80077E24: the constructor, the packet builder, the
  * singleton, Tick (the link state machine), then the command senders and
  * the reply tests. The method names are guesses; the senders are named after
- * how the game uses each command (the list in types/Sci2Card.h).
+ * how the game uses each command (the list in game/Sci2Card.h).
  * The file is built -use_lmw_stmw on (SendCmdPrintLine and
  * SendTrackData save five or more registers with stmw; the other functions
  * save four or fewer and get single stores either way).
  */
 
-extern "C" {
 #include "game/CardTrack.h"
-}
-
-#include "game/types/Sci2Card.h"
-#include "libc/string.h"
+#include "game/SafeDelete.h"
 
 /* The singleton pointer opens this file's .sdata2, although the two functions
  * below write it: a mutable member of a const object. ASSUMED: the struct
@@ -50,7 +48,8 @@ void Sci2Card::ResetRetryCount()
     m_retry = 8;
 }
 
-/* status 2 '0' (no error) and status 3 neither '2' (no card) nor '5' (card empty) */
+/* status 2 '0' (no error) and status 3 neither '2' (no card) nor '5' (card
+ * empty) */
 unsigned char Sci2Card::IsReplyOk()
 {
     if (m_retry < 0) {
@@ -62,7 +61,8 @@ unsigned char Sci2Card::IsReplyOk()
     return 0;
 }
 
-/* status 2 '0', status 3 '2': the command needs a card and there is none (CARDRW_NO_CARD) */
+/* status 2 '0', status 3 '2': the command needs a card and there is none
+ * (CARDRW_NO_CARD) */
 unsigned char Sci2Card::IsReplyNoCard()
 {
     if (m_status[1] == 0x30 && m_status[2] == 0x32) {
@@ -136,6 +136,7 @@ unsigned char Sci2Card::IsCommandDone()
     return m_status[2] == 0x30;
 }
 
+/* Copies the three status bytes of the last reply; 0 without status1. */
 unsigned char Sci2Card::GetResponseStatus(unsigned char *status1, unsigned char *status2,
                                           unsigned char *status3)
 {
@@ -148,14 +149,14 @@ unsigned char Sci2Card::GetResponseStatus(unsigned char *status1, unsigned char 
     return 1;
 }
 
+/* The INIT command, with '1' as its data when flag is 1, else '0'. This
+ * and the other senders below work only while the reader is idle. */
 unsigned char Sci2Card::SendCmdInit(unsigned char flag)
 {
-    unsigned char data;
-
     if (m_state != SCI2CARD_IDLE) {
         return 0;
     }
-    data = '0';
+    unsigned char data = '0';
     if (flag == 1) {
         data = '1';
     }
@@ -202,6 +203,8 @@ unsigned char Sci2Card::SendCmdDispense()
     return 0;
 }
 
+/* Sends the reader's options as three characters: '0' with `read` set,
+ * else '2'; '0' with `option` set, else '1'; and '0'. Only while idle. */
 unsigned char Sci2Card::SendCmdOptions(unsigned char read, unsigned char option)
 {
     unsigned char data[3];
@@ -244,8 +247,6 @@ void Sci2Card::GetResponsePayload(void *payload)
  * image. */
 int Sci2Card::SendTrackData(const void *data, int len, unsigned char track)
 {
-    unsigned char *pkt;
-
     if (m_state != SCI2CARD_IDLE) {
         return 0;
     }
@@ -255,7 +256,7 @@ int Sci2Card::SendTrackData(const void *data, int len, unsigned char track)
     if (data == 0) {
         return 0;
     }
-    pkt = new unsigned char[0x48];
+    unsigned char *pkt = new unsigned char[0x48];
     memset(pkt, 0, 0x48);
     pkt[0] = '0';
     if (track == 1) {
@@ -274,21 +275,20 @@ int Sci2Card::SendTrackData(const void *data, int len, unsigned char track)
     return 0;
 }
 
+/* Sends one line of text to print on the card: '0' or '1' for the last
+ * line and for highlighting, the line number, then the text (at most 243
+ * characters). Only while idle; 1 when the command went out. */
 unsigned char Sci2Card::SendCmdPrintLine(const char *text, unsigned char line, unsigned char last,
                                          unsigned char highlight)
 {
-    int len;
-    unsigned char *buf;
-    unsigned char ok;
-
     if (m_state != SCI2CARD_IDLE) {
         return 0;
     }
-    len = strlen(text) + 3;
+    int len = strlen(text) + 3;
     if (len > 0xF6) {
         return 0;
     }
-    buf = new unsigned char[len + 1];
+    unsigned char *buf = new unsigned char[len + 1];
     memset(buf, 0, len + 1);
     if (last == 1) {
         buf[0] = '0';
@@ -302,7 +302,7 @@ unsigned char Sci2Card::SendCmdPrintLine(const char *text, unsigned char line, u
     }
     buf[2] = line;
     memcpy(buf + 3, text, strlen(text));
-    ok = BuildPacket(m_txBuf, &m_txLen, SCI2_STX, SCI2CMD_PRINT_LINE, buf, len);
+    unsigned char ok = BuildPacket(m_txBuf, &m_txLen, SCI2_STX, SCI2CMD_PRINT_LINE, buf, len);
     delete[] buf;
     if (ok == 1) {
         StartCommand();
@@ -310,6 +310,7 @@ unsigned char Sci2Card::SendCmdPrintLine(const char *text, unsigned char line, u
     return ok;
 }
 
+/* Erases print lines first..last (1..23) on the card. Only while idle. */
 unsigned char Sci2Card::SendCmdErase(int last, int first)
 {
     unsigned char data[2];
@@ -344,17 +345,17 @@ unsigned char Sci2Card::SendCmdClean()
     return 0;
 }
 
+/* Registers 0x48 bytes of glyphs as font page `page` (1..150). Only while
+ * idle. */
 unsigned char Sci2Card::SendCmdRegisterFont(int page, const void *glyphs)
 {
-    unsigned char *buf;
-
     if (m_state != SCI2CARD_IDLE) {
         return 0;
     }
     if (page < 1 || page > 150) {
         return 0;
     }
-    buf = new unsigned char[0x49];
+    unsigned char *buf = new unsigned char[0x49];
     memset(buf, 0, 0x49);
     buf[0] = page;
     memcpy(buf + 1, glyphs, 0x48);
@@ -378,8 +379,8 @@ unsigned char Sci2Card::SendCmdCancel()
     return 0;
 }
 
-/* 0x80076BBC: the link state machine. Sends the pending frame and ENQ,
- * waits for the card reader, then receives and verifies its reply. */
+/* The link state machine. Sends the pending frame and ENQ, waits for the card
+ * reader, then receives and verifies its reply. */
 void Sci2Card::Tick()
 {
     unsigned char c;
@@ -455,7 +456,7 @@ extern "C" Sci2Card *Sci2Card_Singleton_Get(void)
     return g_sci2CardInstance.p;
 }
 
-extern "C" struct Sci2Card *Sci2Card_Singleton_GetOrCreate(int unused)
+extern "C" Sci2Card *Sci2Card_Singleton_GetOrCreate(int unused)
 {
     if (g_sci2CardInstance.p == 0) {
         g_sci2CardInstance.p = new Sci2Card();
@@ -465,10 +466,7 @@ extern "C" struct Sci2Card *Sci2Card_Singleton_GetOrCreate(int unused)
 
 extern "C" void Sci2Card_Shutdown(void)
 {
-    if (g_sci2CardInstance.p != 0) {
-        delete g_sci2CardInstance.p;
-        g_sci2CardInstance.p = 0;
-    }
+    SAFE_DELETE(g_sci2CardInstance.p);
 }
 
 /*
@@ -478,12 +476,6 @@ extern "C" void Sci2Card_Shutdown(void)
 unsigned char Sci2Card::BuildPacket(unsigned char *buf, int *outLen, unsigned char frameType,
                                     unsigned char subCmd, unsigned char *data, int dataLen)
 {
-    unsigned char *p;
-    unsigned char *q;
-    int sum;
-    int i;
-    int len;
-
     if (data == 0 && dataLen > 0) {
         return 0;
     }
@@ -497,19 +489,19 @@ unsigned char Sci2Card::BuildPacket(unsigned char *buf, int *outLen, unsigned ch
     buf[1] = 6;
     buf[1] += (unsigned char)dataLen;
     buf[2] = subCmd;
-    buf[3] = 0;
-    buf[4] = 0;
-    buf[5] = 0;
-    p = buf + 6;
+    for (int i = 3; i < 6; i++) {
+        buf[i] = 0;
+    }
+    unsigned char *p = buf + 6;
     if (dataLen > 0) {
         memcpy(p, data, dataLen);
         p += dataLen;
     }
     *p = SCI2_ETX;
-    len = dataLen + 5;
-    q = buf + 2;
-    sum = buf[1];
-    for (i = len; i > 0; i--) {
+    int len = dataLen + 5;
+    unsigned char *q = buf + 2;
+    int sum = buf[1];
+    for (int i = len; i > 0; i--) {
         sum ^= *q++;
     }
     p[1] = sum;
@@ -537,8 +529,6 @@ Sci2Card::Sci2Card()
 
 void Sci2Card::AllocAndOpenSci2()
 {
-    Sci2Port *port;
     m_port = new Sci2Port(9600, 8, Sci2Port::PARITY_NONE, 1);
-    port = m_port;
-    port->Open();
+    m_port->Open();
 }

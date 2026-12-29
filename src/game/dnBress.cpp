@@ -14,6 +14,8 @@
  * radii, turn rates and the smoke box sizes are dynamically initialized
  * (the static initializer at 0x80227FA4 is the compiler's).
  */
+#include "game/DegToRad.h"
+#include "game/SoundIds.h"
 #include "game/RaceSound.h"
 #include "game/MtxTranslationInline.h"
 #include "game/KartItem.h"
@@ -21,32 +23,31 @@
 #include "game/types/clCarObject.h"
 #include "game/GameIds.h"
 #include "game/miyazakishare/DListUtil.h"
+#include "game/types/HSD_RenderMode.h"
 #include "game/types/pmf.h"
 
-#include "game/types/size_t.h"
 #include "game/types/operator_new.h"
 
-#include "game/types/MtxTypes.h"
 
 #include "game/types/Vec.h"
 #include "game/types/HSD_JObj.h"
-#include "game/types/clNormal3D.h"
 #include "game/types/clMapAnimManager.h"
 #include "game/types/KartDriver.h"
 #include "game/types/GXChannel.h"
 #include "game/types/BressParticle.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clDNBress.h"
-
-extern "C" {
 #include "sysdolphin/baselib/debug.h"
 #include "sysdolphin/baselib/jobj.h"
-#include "game/types/mtx_fns.h"
+#include <dolphin/mtx.h>
 #include "game/LUT_Trig.h"
 #include "game/Debug.h"
-}
+#include "game/clGame.h"
+#include "game/JObjInline.h"
+#include "game/SafeDelete.h"
 
-static inline bool InRect(float x, float z, const float *r) {
+/* Whether (x, z) is inside the rectangle { minX, minZ, maxX, maxZ }. */
+static bool InRect(float x, float z, const float *r) {
     if (x < r[0]) {
         return 0;
     }
@@ -64,9 +65,6 @@ static inline bool InRect(float x, float z, const float *r) {
 
 #pragma explicit_zero_data on
 #include "src/game/clDNBress_anim.inc"
-#include "game/car.h"
-#include "game/clGame.h"
-#include "game/JObjInline.h"
 /* After the animation tables: second in .sdata2, behind kYIA_waterfall_Names.
  * The wind-up frame (by type) at which the breath sound starts at the joint. */
 extern "C" const int g_dnBressWindupSoundFrame[2] = {55, 10};
@@ -146,20 +144,20 @@ float g_dnBressRangeDistSq[2] = {
 float g_dnBressAngleA0 = 45.0f;
 float g_dnBressAngleA1 = 60.0f;
 float g_dnBressAngleARad[2] = {
-    -(0.017453289f * g_dnBressAngleA0),
-    -(0.017453289f * g_dnBressAngleA1)
+    -(DEG_TO_RAD(g_dnBressAngleA0)),
+    -(DEG_TO_RAD(g_dnBressAngleA1))
 };
 float g_dnBressAngleB0 = 15.0f;
 float g_dnBressAngleB1 = 135.0f;
 float g_dnBressAngleBRad[2] = {
-    -(0.017453289f * g_dnBressAngleB0),
-    -(0.017453289f * g_dnBressAngleB1)
+    -(DEG_TO_RAD(g_dnBressAngleB0)),
+    -(DEG_TO_RAD(g_dnBressAngleB1))
 };
 float g_dnBressBreathDirX = 0.0f;
 float g_dnBressBreathDirY = 0.0f;
 float g_dnBressBreathDirZ = -1.0f;
 
-float g_dnBressSmokeSpread[2][3] = {
+Vec g_dnBressSmokeSpread[2] = {
     { SmokeEnd()[2].x - SmokeStart()[2].x, SmokeEnd()[2].y - SmokeStart()[2].y, SmokeEnd()[2].z - SmokeStart()[2].z },
     { SmokeEnd()[3].x - SmokeStart()[3].x, SmokeEnd()[3].y - SmokeStart()[3].y, SmokeEnd()[3].z - SmokeStart()[3].z }
 };
@@ -203,7 +201,7 @@ clDNBress::clDNBress(HSD_JObj *) {
         anim->LoadGroup("DNA_dino_er.dat", 0, model, kDinoEMotions);
     }
     if (model) {
-        model->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+        model->SetAnimLoop();
     }
     if (model) {
         if (type == 0) {
@@ -220,7 +218,7 @@ clDNBress::clDNBress(HSD_JObj *) {
     if (fx) {
         fx->HideJObj(fx->GetRootJObj(), 4);
         JObjTree_SetMObjBufferPreset(fx->GetRootJObj(), 1);
-        HSD_JObjSetFlags(fx->GetRootJObj(), 0x200);
+        HSD_JObjSetFlags(fx->GetRootJObj(), JOBJ_BILLBOARD);
     }
     for (int i = 0; i < 20; i++) {
         breath[i].active = 0;
@@ -245,23 +243,11 @@ clDNBress::clDNBress(HSD_JObj *) {
 }
 
 clDNBress::~clDNBress() {
-    SoundMgr_Stop(0x44);
-    if (anim) {
-        delete anim;
-        anim = 0;
-    }
-    if (model) {
-        delete model;
-        model = 0;
-    }
-    if (unusedModel14) {
-        delete unusedModel14;
-        unusedModel14 = 0;
-    }
-    if (fx) {
-        delete fx;
-        fx = 0;
-    }
+    SoundMgr_Stop(SE_DINO_BREATH);
+    SAFE_DELETE(anim);
+    SAFE_DELETE(model);
+    SAFE_DELETE(unusedModel14);
+    SAFE_DELETE(fx);
     DebugPrintf(" DeleteMapEffect : clDNBress\n");
 }
 
@@ -279,17 +265,17 @@ void clDNBress::Breathe() {
             hidden = 0;
             if (!sePlaying) {
                 if (g_gameMode != GAMEMODE_VS) {
-                    SoundMgr_PlaySE(0x44);
+                    SoundMgr_PlaySE(SE_DINO_BREATH);
                 }
                 sePlaying = 1;
             }
         } else if (sePlaying) {
-            SoundMgr_Stop(0x44);
+            SoundMgr_Stop(SE_DINO_BREATH);
             sePlaying = 0;
         }
     }
     if (breathFrame < 0) {
-        SoundMgr_Stop(0x44);
+        SoundMgr_Stop(SE_DINO_BREATH);
         sePlaying = 0;
     }
     if (sePlaying == 1) {
@@ -301,7 +287,7 @@ void clDNBress::Breathe() {
         float(*m)[4] = jobj->mtx;
         PSMTXMultVecSR(m, &dir, &dir);
         Mtx_GetTranslation(&pos, m);
-        SoundMgr_SetPos(0x44, &pos);
+        SoundMgr_SetPos(SE_DINO_BREATH, &pos);
     }
     Tick();
     if (cooldown == 0 && sePlaying == 1) {
@@ -321,7 +307,7 @@ void clDNBress::Breathe() {
         sePlaying = 0;
         state = STATE_RECOVER;
         anim->SeekMapAnims(0, g_dnBressPhaseFrames[1][type] + g_dnBressPhaseFrames[0][type]);
-        SoundMgr_Stop(0x44);
+        SoundMgr_Stop(SE_DINO_BREATH);
     }
 }
 
@@ -344,7 +330,7 @@ void clDNBress::SpawnFire2() {
     freeSlot->grow = 0.1f * g_randTable48[randIdx] + 0.1f;
     freeSlot->active = 1;
     *(Vec *)freeSlot->c = *(const Vec *)g_dnBressBreathColor;
-    float a = 3.141592f * g_randTable48[randIdx] - 1.570796f;
+    float a = DEG_TO_RAD(180.0f) * g_randTable48[randIdx] - DEG_TO_RAD(90.0f);
     freeSlot->dvx = dir.x * LUTTrig_SinRad(a);
     freeSlot->dvz = dir.z * LUTTrig_CosRad(a);
     freeSlot->dvy = -0.015f;
@@ -360,9 +346,9 @@ void clDNBress::UpdFire2(BressParticle *p) {
     if (p == 0) {
         return;
     }
-    p->pos.x = p->v.x * p->speed + p->pos.x;
-    p->pos.y = p->v.y * p->speed + p->pos.y;
-    p->pos.z = p->v.z * p->speed + p->pos.z;
+    p->pos.x += p->v.x * p->speed;
+    p->pos.y += p->v.y * p->speed;
+    p->pos.z += p->v.z * p->speed;
     p->scale += p->grow;
     p->v.y += p->dvy;
     if (p->v.y > 0.05f) {
@@ -423,9 +409,9 @@ void clDNBress::UpdFire1(BressParticle *p) {
     if (p == 0) {
         return;
     }
-    p->pos.x = p->v.x * p->speed + p->pos.x;
-    p->pos.y = p->v.y * p->speed + p->pos.y;
-    p->pos.z = p->v.z * p->speed + p->pos.z;
+    p->pos.x += p->v.x * p->speed;
+    p->pos.y += p->v.y * p->speed;
+    p->pos.z += p->v.z * p->speed;
     p->scale += p->grow;
     p->v.y += p->dvy;
     if (p->v.y > 0.1f) {
@@ -469,7 +455,7 @@ void clDNBress::Tick() {
     for (int i = 0; i < 4; i++) {
         BressParticle *p = &smoke[i];
         if (p->active == 1) {
-            p->pos.y = p->v.y * p->speed + p->pos.y;
+            p->pos.y += p->v.y * p->speed;
             p->scale += p->grow;
             p->speed -= 0.01f;
             p->alpha -= 0.01f;
@@ -481,12 +467,12 @@ void clDNBress::Tick() {
             p->delay--;
         } else {
             p->v.y = 0.4f * g_randTable48[randIdx] + 0.7f;
-            p->pos.x = g_dnBressSmokeSpread[type][0] * g_randTable48[randIdx] + g_dnBressSmokeOrigin[type].x;
+            p->pos.x = g_dnBressSmokeSpread[type].x * g_randTable48[randIdx] + g_dnBressSmokeOrigin[type].x;
             if (++randIdx >= 48) {
                 randIdx = 0;
             }
             p->pos.y = g_dnBressSmokeOrigin[type].y;
-            p->pos.z = g_dnBressSmokeSpread[type][2] * g_randTable48[randIdx] + g_dnBressSmokeOrigin[type].z;
+            p->pos.z = g_dnBressSmokeSpread[type].z * g_randTable48[randIdx] + g_dnBressSmokeOrigin[type].z;
             p->scale = 3.0f;
             p->alpha = 0.5f;
             p->speed = 0.5f * g_randTable48[randIdx] + 1.0f;
@@ -502,7 +488,8 @@ void clDNBress::Tick() {
     }
 }
 
-static inline KartDriver *FindLeaderKart() {
+/* The kart in first place, 0 if none. */
+static KartDriver *FindLeaderKart() {
     KartDriver *kart = 0;
     for (int i = 0; i < 8; i++) {
         KartDriver *k = RaceSlot_GetDriverPtr(i);
@@ -514,7 +501,7 @@ static inline KartDriver *FindLeaderKart() {
     return kart;
 }
 
-/* WAIT_KART until the leader (or the player) is within the trigger distance,
+/* STATE_WAIT_KART until the leader (or the player) is within the trigger distance,
  * then WINDUP (roar at its sound frame), BREATHE, RECOVER, REST, and again
  * from WINDUP. */
 void clDNBress::Update() {
@@ -545,16 +532,16 @@ void clDNBress::Update() {
         if (timer == 0) {
             timer = 0;
             phase = 0;
-            model->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+            model->SetAnimLoop();
             anim->SeekMapAnims(0, 0);
         } else if (timer == g_dnBressWindupSoundFrame[type]) {
             HSD_JObj *jobj = joint;
             HSD_JObjSetupMatrix(jobj);
             Mtx_GetTranslation(&pos, jobj->mtx);
             if (g_gameMode != GAMEMODE_VS) {
-                SoundMgr_PlaySE(0x3D);
-                SoundMgr_SetPos(0x3D, &pos);
-                SoundMgr_SetVolumeScale(0x3D, 0.9f);
+                SoundMgr_PlaySE(SE_DINO_WINDUP);
+                SoundMgr_SetPos(SE_DINO_WINDUP, &pos);
+                SoundMgr_SetVolumeScale(SE_DINO_WINDUP, 0.9f);
             }
         } else if (timer >= g_dnBressPhaseFrames[0][type]) {
             state = STATE_BREATHE;
@@ -595,6 +582,9 @@ void clDNBress::Update() {
     model->DriveAnimMatrix();
 }
 
+/* Draws the dinosaur, then its 20 breath puffs and, outside versus, its 4
+ * smoke puffs as copies of the effect model in their own colour and alpha.
+ * pos is read and never used. */
 void clDNBress::Draw() {
     Mtx m;
 
@@ -610,13 +600,11 @@ void clDNBress::Draw() {
     if (fx == 0) {
         return;
     }
-    GXChannel ch(fx->GetRootJObj(), HSD_JObjGetDObj(fx->GetRootJObj()), 0x40000000, 1);
+    GXChannel ch(fx->GetRootJObj(), HSD_JObjGetDObj(fx->GetRootJObj()), RENDER_XLU, 1);
     for (int i = 0; i < 20; i++) {
         if (breath[i].active) {
             PSMTXScale(m, breath[i].scale, breath[i].scale, breath[i].scale);
-            m[0][3] = breath[i].pos.x;
-            m[1][3] = breath[i].pos.y;
-            m[2][3] = breath[i].pos.z;
+            Mtx_SetTranslation(m, breath[i].pos);
             fx->SetColorRGBA(0, breath[i].c[0], breath[i].c[1], breath[i].c[2], breath[i].alpha);
             ch.PushTransform(m);
         }
@@ -627,9 +615,7 @@ void clDNBress::Draw() {
     for (int i = 0; i < 4; i++) {
         if (smoke[i].active == 1) {
             PSMTXScale(m, smoke[i].scale, smoke[i].scale, smoke[i].scale);
-            m[0][3] = smoke[i].pos.x;
-            m[1][3] = smoke[i].pos.y;
-            m[2][3] = smoke[i].pos.z;
+            Mtx_SetTranslation(m, smoke[i].pos);
             fx->SetColorRGBA(0, smoke[i].c[0], smoke[i].c[1], smoke[i].c[2], smoke[i].alpha);
             ch.PushTransform(m);
         }

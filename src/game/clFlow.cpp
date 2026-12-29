@@ -5,25 +5,25 @@
  * so the functions are in reverse address order; the ==== markers give each
  * function's address.
  */
+#include "game/SoundIds.h"
+#include "game/clFlow.h"
 #include "game/sprite/Sprite.h"
 #include "game/MenuInputReset.h"
 #include "game/clGame.h"
 #include "game/GameIds.h"
 #include "game/clsound/ClSound.h"
-#include "game/types/PlayerData.h"
+#include "game/PlayerData.h"
 #include "game/types/clButtonLamp.h"
 /* Made from 18 units by tools/merge_tus.py (they held .text
  * 0x801B7EF8..0x801BA034). */
 /* ==== .bss pool: countdown sprites, used through the section anchor by FlowTimer_UpdateDigits and __ct__6clFlowFv ==== */
 /* defined in C++ mode: a C++ TU lays .bss out in definition order, a C TU in first-use order */
 #include "game/types/size_t.h"
-#include "game/types/Sprite.h"
 extern "C" {
 Sprite *g_flowTimerDigitSprites[3];
 Sprite *g_flowTimerRingSprites[4];
 short *g_flowTimerDigitParams[5];
-}
-extern "C" {
+
 /* .sdata: reset to -1 when the flow ends (clFlow::~clFlow). */
 int g_flowBannerState = -1;
 #include "game/types/CupCourseEntry.h"
@@ -59,7 +59,7 @@ CourseSelectEntry g_courseSelectEntries[16] = {
     { CUP_RB, 1, 0, 0x1B4F, 0x1B4F, 0x1730 }
 };
 
-#include "game/types/clJobRunner.h"
+#include "game/clJobRunner.h"
 #include "game/types/clFlowProcess.h"
 /* The menu flow: owns the current menu scene (child) and the countdown,
  * coin and fade sprites shared by the menu screens. */
@@ -84,6 +84,8 @@ extern "C" {
 extern CourseSelectEntry g_courseSelectEntries[];
 extern CupCourseEntry g_cupCourseEntries[][8];
 
+/* The course entry of round (-1: the current one) of the current cup;
+ * an unknown cup counts as the first. */
 CupCourseEntry *CupCourse_GetRoundEntry(int round) {
     int cup;
 
@@ -131,25 +133,13 @@ CourseSelectEntry *GetCourseSelectEntry(int idx) {
 #include "game/types/MenuMode.h"
 #include "game/ItemSelectChildSprite.h"
 extern "C"{
-#include "game/clMnSystem.h"
-#include "game/clYokome.h"
 #include "game/CupRoundTable.h"
-#include "game/DisplayBuffer.h"
-#include "game/AIItemSlot.h"
 /* the int views SpritePairOwner.h and ItemAliasSprite.h already give here */
 #include "game/SpriteHandle.h"
 #include "game/clRom.h"
-#include "game/clJobRunner.h"
 }
-#include "game/FlowScene.h"
 /* The flow scenes (each defined in its own unit), seen here only to be
  * created; the constructors are in those units. */
-/* The flow scenes this file creates. clFlowGpPlease and clFlowBtPlease
- * are size-only stand-ins: each holds a std::list, and with <list> (MSL
- * C++ headers) this
- * unit emits std::sqrtf's weak _half/_three statics. clFlow links before
- * every other unit that has them, so its copy would be the one kept, while
- * the target keeps them behind it (tried 12-22: .sdata2 16 bytes long). */
 #include "game/types/clFlowTitle.h"
 #include "game/types/clFlowEntry.h"
 #include "game/types/clFlowFigure.h"
@@ -164,14 +154,12 @@ extern "C"{
 #include "game/types/clFlowRound.h"
 #include "game/clFlowCourse.h"
 #include "game/types/clFlowRoulette.h"
-#include "game/types/clFlowItem.h"
-/* size-only stand-in for clFlowGpPlease.cpp's class (see the note above) */
-struct clFlowGpPlease : clFlowProcess { char state[0x1c - 4]; clFlowGpPlease(); int Update(); void Draw(); };
+#include "game/clFlowItem.h"
+#include "game/types/clFlowGpPlease.h"
 #include "game/types/clFlowTaPlease.h"
-struct clFlowBtPlease : clFlowProcess { char state[0x3c - 4]; clFlowBtPlease(); int Update(); void Draw(); };
+#include "game/types/clFlowBtPlease.h"
 
 extern "C"{
-#include "game/StrPcbDevice.h"
 extern "C" { extern Sprite *g_flowTimerDigitSprites[3]; extern Sprite *g_flowTimerRingSprites[4]; extern short *g_flowTimerDigitParams[5]; }
 /* The flow's zero data (.sbss 0x806D17F0..0x806D1860), in address order;
  * the continue flags are read by the continue scenes and the HUD. */
@@ -376,10 +364,9 @@ clFlow::~clFlow() {
 }
 
 /* ==== clFlow::Update (0x801B8EC0) ==== */
-#include "game/SpritePairOwner.h"
 extern "C"{
 extern signed char g_flowTimerDigitStyle, g_flowTimerRingStyle;
-#include "game/SpriteBrowser_private.h"
+#include "game/SpriteBrowser.h"
 }
 extern "C"{
 /* types/CoinInput.h defines it inline; the flow calls it out of line */
@@ -511,11 +498,11 @@ int clFlow::Update() {
     if (g_flowCaptionSprite) {
         unsigned char active = g_flowCaptionSprite->AdvanceAnim(0.0165f);
         if (g_flowCaptionState == 0 && !active) {
-            if (g_flowCaptionKind == 13) {
+            if (g_flowCaptionKind == FLOW_CHARA) {
                 g_flowCaptionSprite->SetupAnim(0x167, 1, 0);
                 g_flowCaptionSprite->SetAnimParam(RES_CHARA_PORTRAIT_MARIO, g_flowCaptionParam);
             }
-            if (g_flowCaptionKind == 21) {
+            if (g_flowCaptionKind == FLOW_CUP) {
                 if (g_flowCaptionAlt)
                     g_flowCaptionSprite->SetupAnim(0x18E, 1, 0);
                 else
@@ -526,13 +513,13 @@ int clFlow::Update() {
         }
         if (g_flowCaptionState == 2) {
             ++g_flowCaptionTimer;
-            if (g_flowCaptionKind == 13 && !active) {
+            if (g_flowCaptionKind == FLOW_CHARA && !active) {
                 g_flowCaptionSprite->SetupAnim(0x150, 1, 0);
                 Sprite *sprite = g_flowCaptionSprite;
                 sprite->SetPos(320.0f, 265.0f);
                 g_flowCaptionSprite->SetLoop(1);
             }
-            if (g_flowCaptionKind == 21) {
+            if (g_flowCaptionKind == FLOW_CUP) {
                 int frame = g_flowCaptionTimer;
                 float scale;
                 float y;
@@ -542,7 +529,7 @@ int clFlow::Update() {
                 g_flowCaptionSprite->scaleY = 1.0f + scale;
                 if (g_flowCaptionTimer >= 10) ++g_flowCaptionState;
             }
-            if (g_flowCaptionKind == 27) {
+            if (g_flowCaptionKind == FLOW_ROUND) {
                 g_flowCaptionSprite->scaleY = 0.11f * (float)g_flowCaptionTimer;
                 if (g_flowCaptionTimer >= 10) ++g_flowCaptionState;
             }
@@ -618,12 +605,15 @@ void clFlow::Draw() {
         SprSlot_Create(2, 6, 0, 0, 0);
         SprSlot_SetScale(640.0f, 480.0f);
         SprSlot_SetPos(320.0f, 240.0f);
+        /* Original slip: SprSlot_SetColor takes 0-1 and multiplies by 255;
+         * the byte keeps the low 8 bits, so the colour is 1 (black) and the
+         * alpha 1, 26, ... 126 as the level rises (original_bugs.md). */
         SprSlot_SetColor(255.0f, 255.0f, 255.0f, (float)(255 - g_screenFadeLevel * 25));
         SprSlot_Commit();
-        SprSlot_Create(0x1B12, 6, 0, 0, 0);
+        SprSlot_Create(RES_VS_WAIT_BAR, 6, 0, 0, 0);
         SprSlot_SetPos(320.0f, 374.0f + g_screenFadeY);
         SprSlot_Commit();
-        SprSlot_Create(0x1B13, 6, 0, 0, 0);
+        SprSlot_Create(RES_VS_WAIT_TEXT, 6, 0, 0, 0);
         SprSlot_SetPos(320.0f, 366.0f + g_screenFadeY);
         SprSlot_Commit();
     }
@@ -640,16 +630,16 @@ void clFlow::Draw() {
             g_flowHintSpriteB->Draw();
         }
         if (g_flowHintVariant == 0)
-            SprSlot_Create(0x1875, 5, 0, 0, 0);
+            SprSlot_Create(RES_JOU_CAPTION_SELECT, 5, 0, 0, 0);
         else
-            SprSlot_Create(0x1875, 5, 0, 0, 0);
+            SprSlot_Create(RES_JOU_CAPTION_SELECT, 5, 0, 0, 0);
         SprSlot_SetPos(244.0f, 450.0f);
         SprSlot_SetColor(1.0f, 1.0f, 1.0f, g_flowHintAlpha);
         SprSlot_Commit();
         if (g_flowHintVariant == 0)
-            SprSlot_Create(0x1874, 5, 0, 0, 0);
+            SprSlot_Create(RES_JOU_CAPTION_OK, 5, 0, 0, 0);
         else
-            SprSlot_Create(0x1874, 5, 0, 0, 0);
+            SprSlot_Create(RES_JOU_CAPTION_OK, 5, 0, 0, 0);
         SprSlot_SetPos(400.0f, 450.0f);
         SprSlot_SetColor(1.0f, 1.0f, 1.0f, g_flowHintAlpha);
         SprSlot_Commit();
@@ -692,6 +682,9 @@ extern "C" int SetupBgSprites(unsigned char enable) {
 
 /* ==== FlowModeBanner_SetAnim (0x801B89C8) ==== */
 extern "C" {
+/* With flag, puts the banner on its alternate animation; without, puts
+ * the background on the game mode's animation (the banner only has to
+ * exist). */
 int FlowModeBanner_SetAnim(unsigned char flag) {
     Sprite *sprite = g_flowBannerSprite;
     if (sprite == 0) {
@@ -735,6 +728,8 @@ extern "C" int FlowGuide_Open(int value) {
 /* ==== FlowGuide_SetText (0x801B8874) ==== */
 extern "C" {
 #include "game/types/operator_new.h"
+/* Changes the open guide bar's text to title line value (the loop
+ * animation); 0 when the bar is not open. */
 int FlowGuide_SetText(int value) {
     struct Sprite *sprite = g_flowGuideSprite;
     if (sprite == 0) {
@@ -755,6 +750,7 @@ int FlowGuide_SetText(int value) {
 
 /* ==== FlowGuide_Close (0x801B87D8) ==== */
 extern "C" {
+/* Starts the open guide bar's closing animation with its text (state 2). */
 int FlowGuide_Close(void) {
     struct Sprite *sprite = g_flowGuideSprite;
     if (sprite == 0) {
@@ -785,6 +781,10 @@ unsigned char FlowGuide_IsActive(void) {
 extern "C"{
 int FlowCaption_Open(int kind, unsigned char alt, short param);
 }
+/* Opens the caption of a flow screen: kind is the flow (FLOW_ROUND,
+ * FLOW_CHARA or FLOW_CUP), alt picks the ura version of the round and cup
+ * captions, and param is the character portrait. The round caption opens
+ * by growing from a line (state 2); the others show at once. */
 int FlowCaption_Open(int kind, unsigned char alt, short param) {
     if (g_flowCaptionSprite != 0) {
         return 0;
@@ -793,7 +793,7 @@ int FlowCaption_Open(int kind, unsigned char alt, short param) {
     g_flowCaptionKind = kind;
     g_flowCaptionAlt = alt;
     g_flowCaptionParam = param;
-    if (kind == 0x1B) {
+    if (kind == FLOW_ROUND) {
         if (alt) {
             g_flowCaptionSprite = new Sprite(0x18E, 1, 0);
         } else {
@@ -805,13 +805,13 @@ int FlowCaption_Open(int kind, unsigned char alt, short param) {
         g_flowCaptionState = 2;
         return 1;
     }
-    if (kind == 0xD) {
+    if (kind == FLOW_CHARA) {
         Sprite *s = new Sprite(0x1C, 1, 0);
         g_flowCaptionSprite = s;
         s->SetAnimParam(RES_CHARA_PORTRAIT_MARIO, param);
         g_flowCaptionSprite->SetPos(320.0f, 348.0f);
     }
-    if (kind == 0x15) {
+    if (kind == FLOW_CUP) {
         if (alt) {
             g_flowCaptionSprite = new Sprite(0x18E, 1, 0);
         } else {
@@ -825,6 +825,8 @@ int FlowCaption_Open(int kind, unsigned char alt, short param) {
 
 /* ==== FlowCaption_Decide (0x801B8540) ==== */
 extern "C" {
+/* Closes the open caption (state 2); the character caption first shows
+ * portrait value in its decide animation. */
 int FlowCaption_Decide(short value) {
     Sprite *sprite = g_flowCaptionSprite;
     if (sprite == 0) {
@@ -835,7 +837,7 @@ int FlowCaption_Decide(short value) {
     }
     g_flowCaptionTimer = 0;
     g_flowCaptionState = 2;
-    if (g_flowCaptionKind == 0xD) {
+    if (g_flowCaptionKind == FLOW_CHARA) {
         sprite->SetupAnim(0x1A, 0, 0);
         g_flowCaptionSprite->SetAnimParam(RES_CHARA_PORTRAIT_MARIO, value);
         g_flowCaptionSprite->Preload();
@@ -911,6 +913,9 @@ int InitBGM(void) {
 extern signed char g_flowTimerBeepsLeft, g_flowTimerSecond;
 extern float g_flowTimerShown, g_flowTimerValue;
 
+/* Sets the menu countdown (below 100; negative hides it). From 6 seconds
+ * down it beeps once as each whole second is crossed, six beeps in all,
+ * re-armed whenever the time is above 7 or hidden. */
 int FlowTimer_Set(float value) {
     unsigned char crossed;
     if (100.0f <= value) return 0;
@@ -945,7 +950,7 @@ int FlowTimer_Set(float value) {
         break;
     }
     if (crossed) {
-        SoundMgr_Play(3);
+        SoundMgr_Play(SE_TIME_WARNING);
         --g_flowTimerBeepsLeft;
     }
     g_flowTimerValue = value;
@@ -957,6 +962,10 @@ int FlowTimer_Set(float value) {
  * the modf call below (tried) */
 extern double modf(double, double *);
 
+/* Shows the countdown: two digits from 10 up, one big digit from 6 to 9
+ * and the red digits below 6, with a ring that turns once a second (its
+ * style changes when the time drops below 6). The fraction of the second
+ * drives both animations. */
 int FlowTimer_UpdateDigits(void) {
     double integral;
     double phase;
@@ -978,6 +987,9 @@ int FlowTimer_UpdateDigits(void) {
         phase = modf(g_flowTimerValue, &integral);
         if ((signed char)integral != g_flowTimerSecond) {
             if ((signed char)integral >= 6) {
+                /* Original slip: the second is -1 before the first one
+                 * shown, never below, so ring 0 is never used
+                 * (original_bugs.md). */
                 if (g_flowTimerSecond < -1)
                     g_flowTimerRingStyle = 0;
                 else
@@ -999,7 +1011,6 @@ int FlowTimer_UpdateDigits(void) {
 }
 
 } /* extern "C" */
-
 
 extern "C" void FlowCoinDisplay_Show(int player) {
     if (player != -1 && g_flowCoinSprite != 0) return;
@@ -1051,26 +1062,24 @@ extern "C" void FlowCoinDisplay_Show(int player) {
 extern "C" {
 
 void PlaySelectChangeSE(void) {
-    SoundMgr_Play(5);
+    SoundMgr_Play(SE_MENU_SELECT_CHANGE);
 }
 
 void PlayCursorMoveSE(void) {
-    SoundMgr_Play(6);
+    SoundMgr_Play(SE_MENU_CURSOR);
 }
 
 void PlayDecideSE(void) {
-    SoundMgr_Play(8);
+    SoundMgr_Play(SE_MENU_DECIDE);
 }
 
 void PlayKeyPressSE(void) {
-    SoundMgr_Play(9);
+    SoundMgr_Play(SE_MENU_KEY);
 }
 
 void PlayNameDecideSE(void) {
-    SoundMgr_Play(8);
+    SoundMgr_Play(SE_MENU_DECIDE);
 }
-
-/* Plays the course-name voice for a course index. */
 
 /* Says the chosen character's name (clFlowChara passes g_characterId; the
  * parameter stays unsigned, as the switch compares it). Blinky has a Japanese
@@ -1127,14 +1136,16 @@ void PlayCharacterNameVoice(unsigned int chara) {
     SoundMgr_Play(id);
 }
 
-void StartScreenFade(float duration) {
+/* Fades the "please wait" screen in; y moves its two banners. */
+void StartScreenFade(float y) {
     if (g_screenFadeIn == 0) {
         g_screenFadeIn = 1;
         g_screenFadeOut = 0;
-        g_screenFadeY = duration;
+        g_screenFadeY = y;
     }
 }
 
+/* Turns a running fade-in into a fade-out; with reset clears the fade. */
 void EndScreenFade(unsigned char reset) {
     if (reset) {
         g_screenFadeIn = 0;

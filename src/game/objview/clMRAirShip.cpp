@@ -4,19 +4,30 @@
  * and propellers animated. Deferred generation emits these definitions in
  * reverse order. Class tables, RTTI records and name strings
  * are compiler-generated. */
+#include "game/DegToRad.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/clMRAirShip_inlines.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/types/math_fns.h"
-extern "C" {
 #include "game/clGame.h"
 #include "game/Cull_SphereInFrustum.h"
 #include "game/types/operator_new.h"
 #include "game/clNormal3D.h"
-}
 #include "game/types/clMRAirShip.h"
+
+static inline void Midpoint(Vec &out, Vec &a, Vec &b) {
+    out.x = 0.5f * (a.x + b.x);
+    out.y = 0.5f * (a.y + b.y);
+    out.z = 0.5f * (a.z + b.z);
+}
+
+inline void AirShipPathState::BlendEnds() {
+    Midpoint(control[0], control[0], control[1]);
+    Midpoint(control[2], control[1], control[2]);
+}
+
 struct AirShipPathDef {
-    const char *joint[4];
+    const char *ship, *nightLight, *propellerLeft, *propellerRight;
     const Vec *points;
     int count;
 };
@@ -48,8 +59,8 @@ static const Vec sGreenShipPath[9] = {
 /* Airships, each on its own path. */
 enum { AIRSHIPS = 2 };
 static const AirShipPathDef sShipDefs[AIRSHIPS] = {
-    {{"MRA_red_joint", "MRA_nlight_red_joint", "MRA_npera_red_l_joint", "MRA_npera_red_r_joint"}, sRedShipPath, 12},
-    {{"MRA_green_joint", "MRA_nlight_green_joint", "MRA_npera_green_l_joint", "MRA_npera_green_r_joint"}, sGreenShipPath, 9}
+    {"MRA_red_joint", "MRA_nlight_red_joint", "MRA_npera_red_l_joint", "MRA_npera_red_r_joint", sRedShipPath, 12},
+    {"MRA_green_joint", "MRA_nlight_green_joint", "MRA_npera_green_l_joint", "MRA_npera_green_r_joint", sGreenShipPath, 9}
 };
 inline const Vec *AirShipPathState::CyclicPoint(int count, int index) {
     if (index >= count) {
@@ -58,7 +69,6 @@ inline const Vec *AirShipPathState::CyclicPoint(int count, int index) {
     return &points[index];
 }
 clMRAirShip::clMRAirShip() {
-    int i;
     DebugPrintf(" CreateMapEffect : clMRAirShip\n");
     object = 0;
     paths = 0;
@@ -82,29 +92,21 @@ clMRAirShip::clMRAirShip() {
     }
     object = new clNormal3D(name, 0);
     paths = new AirShipPathState[AIRSHIPS];
-    for (i = 0; i < AIRSHIPS; i++) {
+    for (int i = 0; i < AIRSHIPS; i++) {
         const AirShipPathDef *def = &sShipDefs[i];
-        /* Written out one by one: a loop over the four joints changes the code.
-         * not matching: `for (k = 0; k < 4; k++) paths[i].joint[k] = ResolveJointByName(object, def->joint[k]);` */
-        paths[i].joint[0] = object->ResolveJointByName(def->joint[0]);
-        paths[i].joint[1] = object->ResolveJointByName(def->joint[1]);
-        paths[i].joint[2] = object->ResolveJointByName(def->joint[2]);
-        paths[i].joint[3] = object->ResolveJointByName(def->joint[3]);
+        paths[i].ship = object->ResolveJointByName(def->ship);
+        paths[i].nightLight = object->ResolveJointByName(def->nightLight);
+        paths[i].propellerLeft = object->ResolveJointByName(def->propellerLeft);
+        paths[i].propellerRight = object->ResolveJointByName(def->propellerRight);
         paths[i].points = def->points;
         paths[i].count = def->count;
         paths[i].index = 0;
         paths[i].time = 0.0f;
         AirShipPathState *p = &paths[i];
         for (int control = 0; control < 3; control++) {
-            const Vec *v = p->CyclicPoint(p->count, p->index + control);
-            p->control[control] = *v;
+            p->control[control] = *p->CyclicPoint(p->count, p->index + control);
         }
-        p->control[0].x = 0.5f * (p->control[0].x + p->control[1].x);
-        p->control[0].y = 0.5f * (p->control[0].y + p->control[1].y);
-        p->control[0].z = 0.5f * (p->control[0].z + p->control[1].z);
-        p->control[2].x = 0.5f * (p->control[1].x + p->control[2].x);
-        p->control[2].y = 0.5f * (p->control[1].y + p->control[2].y);
-        p->control[2].z = 0.5f * (p->control[1].z + p->control[2].z);
+        p->BlendEnds();
         paths[i].position = paths[i].control[0];
         paths[i].yaw = 0.0f;
     }
@@ -119,39 +121,27 @@ clMRAirShip::~clMRAirShip() {
     }
     DebugPrintf(" DeleteMapEffect : clMRAirShip\n");
 }
+/* Flies each airship along its closed path, one curve segment every 300
+ * frames (a quadratic curve through three path points), facing where it
+ * goes; turns the propellers 15 degrees a frame and advances the two slow
+ * phases. */
 void clMRAirShip::Update() {
-    int i;
-    AirShipPathState *p;
     if (object == 0 || paths == 0) {
         return;
     }
-    for (i = 0; i < AIRSHIPS; i++) {
-        p = &paths[i];
-        p->time += 0.0033333334140479565f;
+    for (int i = 0; i < AIRSHIPS; i++) {
+        AirShipPathState *p = &paths[i];
+        p->time += 1.0f / 300.0f;
         if (p->time > 1.0f) {
             p->time -= 1.0f;
             p->index++;
             if (p->index >= p->count) {
                 p->index = 0;
             }
-            {
-                const Vec *v = p->CyclicPoint(p->count, p->index);
-                p->control[0] = *v;
-            }
-            {
-                const Vec *v = p->CyclicPoint(p->count, p->index + 1);
-                p->control[1] = *v;
-            }
-            {
-                const Vec *v = p->CyclicPoint(p->count, p->index + 2);
-                p->control[2] = *v;
-            }
-            p->control[0].x = 0.5f * (p->control[0].x + p->control[1].x);
-            p->control[0].y = 0.5f * (p->control[0].y + p->control[1].y);
-            p->control[0].z = 0.5f * (p->control[0].z + p->control[1].z);
-            p->control[2].x = 0.5f * (p->control[1].x + p->control[2].x);
-            p->control[2].y = 0.5f * (p->control[1].y + p->control[2].y);
-            p->control[2].z = 0.5f * (p->control[1].z + p->control[2].z);
+            p->control[0] = *p->CyclicPoint(p->count, p->index);
+            p->control[1] = *p->CyclicPoint(p->count, p->index + 1);
+            p->control[2] = *p->CyclicPoint(p->count, p->index + 2);
+            p->BlendEnds();
         }
         Vec old = p->position;
         Vec delta;
@@ -159,9 +149,9 @@ void clMRAirShip::Update() {
         PSVECSubtract(&p->position, &old, &delta);
         p->yaw = atan2f(delta.x, delta.z);
     }
-    rotation += 0.2617993950843811f;
-    if (rotation >= 6.2831854820251465f) {
-        rotation -= 6.2831854820251465f;
+    rotation += MTXDegToRad(15.0f);
+    if (rotation >= MTXDegToRad(360.0f)) {
+        rotation -= MTXDegToRad(360.0f);
     }
     phase += 0.002f;
     if (phase >= 1.0f) {
@@ -174,15 +164,15 @@ void clMRAirShip::Update() {
 }
 
 inline void AirShipPathState::Swing(float swing, float turn) {
-    HSD_JObj *joint = this->joint[1];
+    HSD_JObj *joint = this->nightLight;
     if (joint) {
         HSD_JObjSetRotationX(joint, swing);
-        HSD_JObjSetRotationY(this->joint[1], turn);
+        HSD_JObjSetRotationY(this->nightLight, turn);
     }
 }
 /* Draws each airship whose 400-unit sphere (150 above its path point) is in
- * view: sets the swing and turn of joint 1 from the two phases and the
- * propeller spin (joints 2 and 3), then draws the ships' opaque parts
+ * view: sets the swing and turn of the night light from the two phases and the
+ * propeller spin (both sides), then draws the ships' opaque parts
  * (pass mask 1) and after them the edged and translucent parts (6). */
 void clMRAirShip::Draw() {
     unsigned char visible[AIRSHIPS];
@@ -191,12 +181,11 @@ void clMRAirShip::Draw() {
     int i;
     HSD_JObj *joint;
     Vec probe;
-    float swing, turn;
     if (object == 0 || paths == 0) {
         return;
     }
-    swing = 1.0471975803375244f * LUT_Sin12Bit(360.0f * phase);
-    turn = 6.2831854820251465f * phase2;
+    float swing = MTXDegToRad(60.0f) * LUT_Sin12Bit(360.0f * phase);
+    float turn = MTXDegToRad(360.0f) * phase2;
     for (i = 0; i < AIRSHIPS; i++) {
         p = &paths[i];
         probe.x = p->position.x;
@@ -204,11 +193,11 @@ void clMRAirShip::Draw() {
         probe.z = p->position.z;
         if (Cull_SphereVisible(&probe, 400.0f)) {
             p->Swing(swing, turn);
-            joint = p->joint[2];
+            joint = p->propellerLeft;
             if (joint) {
                 HSD_JObjSetRotationZ(joint, rotation);
             }
-            joint = p->joint[3];
+            joint = p->propellerRight;
             if (joint) {
                 HSD_JObjSetRotationZ(joint, rotation);
             }
@@ -220,22 +209,22 @@ void clMRAirShip::Draw() {
     for (i = 0; i < AIRSHIPS; i++) {
         if (visible[i]) {
             p = &paths[i];
-            joint = p->joint[0];
+            joint = p->ship;
             if (joint) {
                 HSD_JObjSetTranslate(joint, &p->position);
-                HSD_JObjSetRotationY(p->joint[0], p->yaw);
-                HSD_JObjDispAll(p->joint[0], 0, 1, 0);
+                HSD_JObjSetRotationY(p->ship, p->yaw);
+                HSD_JObjDispAll(p->ship, 0, 1, 0);
             }
         }
     }
     for (i = 0; i < AIRSHIPS; i++) {
         if (visible[i]) {
             renderPath = &paths[i];
-            joint = renderPath->joint[0];
+            joint = renderPath->ship;
             if (joint) {
                 HSD_JObjSetTranslate(joint, &renderPath->position);
-                HSD_JObjSetRotationY(renderPath->joint[0], renderPath->yaw);
-                HSD_JObjDispAll(renderPath->joint[0], 0, 6, 0);
+                HSD_JObjSetRotationY(renderPath->ship, renderPath->yaw);
+                HSD_JObjDispAll(renderPath->ship, 0, 6, 0);
             }
         }
     }

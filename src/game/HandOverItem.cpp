@@ -1,5 +1,7 @@
 /* 0x800FCCAC..0x800FD784: the magic hand item (ITEM_MAGIC_HAND,
  * it_e_01_magic_hand.dat). */
+#include "game/DegToRad.h"
+#include "game/SoundIds.h"
 #include "game/MathLib.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemSpriteAnim.h"
@@ -20,6 +22,11 @@
 #include "game/ItemObjectManager.h"
 #include "game/ItemStateInline.h"
 #include "game/ItemTicks.h"
+#include "game/FloatStep.h"
+#include "game/AngleTurnInline.h"
+#include "game/KartJointPosition.h"
+#include "game/KartPosition.h"
+#include "game/Lerp.h"
 
 /* The magic hand (ITEM_MAGIC_HAND), step by step: held at the kart's hand
  * until it is used; then it sways ahead of the kart for 600 frames (780 with
@@ -27,14 +34,12 @@
  * Once a kart is in front (45 degrees, 70 units), the hand flies to it, takes
  * its item (KartDriver::CancelItem) as a hit, brings it back and hands it to
  * its own kart (GrantItemIfBounded). With nobody found it fades out. */
-struct KartDriver;
-struct Vec;
 
 /* Defined below. */
-void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub);
+void Item_HandOver_HandToHand(ItemObject *self, HandOverWork *sub);
 
-/* HandOverItem_Tick (0x800FD648): the magic hand's tick (g_itemClassTable). */
-void HandOverItem_Tick(ItemObject *self) {
+/* The magic hand's tick (g_itemClassTable). */
+void Item_Tick_HandOver(ItemObject *self) {
     HandOverWork *sub = (HandOverWork *)self->work;
 
     switch (self->state) {
@@ -42,13 +47,13 @@ void HandOverItem_Tick(ItemObject *self) {
         self->sprite.Init(ITEMMODEL_IT_E_01_MAGIC_HAND);
         Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
-        HandOverItem_HandToHandTick(self, sub);
+        Item_HandOver_HandToHand(self, sub);
         break;
     case ITEM_STATE_REACT:
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
+        self->DecrementCategoryBudget();
         sub->driver->noItems = 0;
-        ItemObject_FreeToPool(self);
+        self->FreeToPool();
         return;
     }
     self->sprite.SetTransform(self->position, self->rotation, self->scale);
@@ -74,14 +79,11 @@ enum HandOverStealSubStep {
 /* In the hand until used; then it floats by the kart (600 frames, 780 for
  * the long one; an older hand of the same kart gives up) looking for a kart
  * within 70 and 45 degrees ahead. Found, it reaches out, takes that kart's
- * item (sound 0xB1, a hit), and brings it back to the user's hand. */
-void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub) {
+ * item (SE_HAND_OVER, a hit), and brings it back to the user's hand. */
+void Item_HandOver_HandToHand(ItemObject *self, HandOverWork *sub) {
     float m[4][4];
     float inv[4][4];
     Vec pos;
-    ItemObject *it;
-    int i;
-    float s;
     float y;
 
     switch (self->step) {
@@ -95,7 +97,7 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub) {
             Item_BeginFadeIn(self);
             self->subStep++;
         case ITEM_STEP_RUN:
-            Item_BuildLocalTransformFromHandJoint(1.0f, -0.26179934f, 1.5f, self, 1);
+            Item_BuildLocalTransformFromHandJoint(1.0f, DEG_TO_RAD(-15.0f), 1.5f, self, ITEMHOLD_FADE_IN);
             Item_HideInFirstPerson(self, sub->driver);
             switch (sub->launch) {
             case ITEM_LAUNCH_RELEASE:
@@ -112,7 +114,7 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub) {
         }
         break;
     case ITEM_STEP_THROWN: {
-        Mtx_TransposeToMtx44(m, sub->driver->GetKartRootMtx());
+        KartDriver_ReadMatrix(m, sub->driver);
         Mtx44_GetTranslation_ColMajor(&pos, m);
         switch (self->subStep) {
         case ITEM_STEP_SETUP:
@@ -124,10 +126,10 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub) {
             } else {
                 sub->timers[0] = 600;
             }
-            sub->u14.angle = -1.570796f;
+            sub->u14.angle = DEG_TO_RAD(-90.0f);
             sub->blend = 0.0f;
-            for (i = 0; i < 0x100; i++) {
-                it = &g_itemObjectManager.slots[i];
+            for (int i = 0; i < 0x100; i++) {
+                ItemObject *it = &g_itemObjectManager.slots[i];
                 if (it->inUse && it->released == 0 && it != self && it->kind == ITEM_MAGIC_HAND) {
                     HandOverWork *isub = (HandOverWork *)it->work;
                     if (sub->driver == isub->driver && it->state == ITEM_STATE_ACTIVE && it->step == ITEM_STEP_THROWN &&
@@ -139,7 +141,7 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub) {
             self->subStep++;
         case HANDOVER_SEARCH:
             sub->target = FindNearestDriverWithinConeAndRadius(pos, sub->driver, 1, Mtx44_GetYawOfPosZ(m),
-                                                               0.785398f, 70.0f);
+                                                               DEG_TO_RAD(45.0f), 70.0f);
             if (sub->target != 0) {
                 Item_NextStep(self);
             } else if (sub->timers[0] == 0) {
@@ -156,29 +158,25 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub) {
         if (self->sprite.state == SPRITE_ANIM_DONE) {
             Item_StartSpriteAnim(self, 2);
         }
-        sub->blend += 0.06666667f;
-        if (1.0f < sub->blend) {
-            sub->blend = 1.0f;
-        }
-        sub->u14.angle = Angle_Wrap(0.034906577f + sub->u14.angle);
+        Float_StepUp(&sub->blend, 1.0f / 15.0f, 1.0f);
+        Angle_TurnBy(sub->u14.angle, 2.0f);
         Vec dir = { 0.0f, 7.0f, 10.0f };
-        Vec2_RotateY(&dir, &dir, 0.785398f * sinf(sub->u14.angle));
+        Vec2_RotateY(&dir, &dir, DEG_TO_RAD(45.0f) * sinf(sub->u14.angle));
         Vec3_Lerp(&sub->offset, dir, sub->offset, sub->blend);
         Mtx44_TransformVec3(&self->position, m, sub->offset);
-        s = sinf(sub->u14.angle);
-        y = Angle_Wrap(3.141592f + (0.785398f * s + Mtx44_GetYawOfPosZ(m)));
-        self->rotation.y = Angle_Wrap(self->rotation.y * (1.0f - sub->blend) + y * sub->blend);
+        y = Angle_Wrap(DEG_TO_RAD(45.0f) * sinf(sub->u14.angle) + Mtx44_GetYawOfPosZ(m) + DEG_TO_RAD(180.0f));
+        self->rotation.y = Angle_Wrap(Blend(self->rotation.y, y, sub->blend));
         self->scale = 1.5f * sub->driver->GetItemSizeFactor();
         Item_HideInFirstPerson(self, sub->driver);
         break;
     }
     case HANDOVER_STEAL: {
         Vec pa;
-        Mtx44_GetTranslation_RowMajor(&pa, KartDriver_GetJointByIdx(sub->target, 0xC));
+        KartDriver_GetJointPosition(&pa, sub->target, KARTJOINT_HAND);
         pa.y += sub->target->GetVfxBindHeightOffset();
         pa.y += 3.0f;
         Vec pb;
-        Mtx44_GetTranslation_RowMajor(&pb, KartDriver_GetJointByIdx(sub->driver, 0xC));
+        KartDriver_GetJointPosition(&pb, sub->driver, KARTJOINT_HAND);
         pb.y += sub->driver->GetVfxBindHeightOffset();
         pb.y += 3.0f;
         switch (self->subStep) {
@@ -186,54 +184,54 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub) {
             self->sprite.animated = 1;
             sub->blend = 0.0f;
             self->subStep++;
-            self->mode = 0;
+            self->mode = ITEM_STEP_SETUP;
         case HANDOVER_REACH:
             switch (self->mode) {
-            case 0:
+            case ITEM_STEP_SETUP:
                 Item_StartSpriteAnim(self, 2);
                 sub->u14.angle = 0.0f;
                 self->mode++;
-            case 1:
+            case ITEM_STEP_RUN:
                 Vec3_Lerp(&self->position, pa, self->position, sub->u14.angle);
                 sub->u14.angle += 0.05f;
                 if (1.0f < sub->u14.angle) {
                     sub->u14.angle = 1.0f;
                     sub->takerState = sub->target->CancelItem();
-                    ItemHit_Dispatch(self, 0, &self->position, sub->target);
-                    SoundMgr_PlaySE_Positional(0xB1, self->position, 0);
+                    self->DispatchHit(0, &self->position, sub->target);
+                    SoundMgr_PlaySE_Positional(SE_HAND_OVER, self->position);
                     self->subStep++;
-                    self->mode = 0;
+                    self->mode = ITEM_STEP_SETUP;
                 }
                 break;
             }
             break;
         case HANDOVER_GRAB:
             switch (self->mode) {
-            case 0:
+            case ITEM_STEP_SETUP:
                 Item_StartSpriteAnim(self, 3);
                 self->mode++;
-            case 1:
+            case ITEM_STEP_RUN:
                 Vec3_Copy(&self->position, &pa);
                 if (self->sprite.state == SPRITE_ANIM_DONE) {
                     self->subStep++;
-                    self->mode = 0;
+                    self->mode = ITEM_STEP_SETUP;
                 }
                 break;
             }
             break;
         case HANDOVER_BRING_BACK:
             switch (self->mode) {
-            case 0:
+            case ITEM_STEP_SETUP:
                 sub->u14.angle = 0.0f;
                 self->mode++;
-            case 1:
+            case ITEM_STEP_RUN:
                 Vec3_Lerp(&self->position, pb, self->position, sub->u14.angle);
                 sub->u14.angle += 0.05f;
                 if (1.0f < sub->u14.angle) {
                     sub->driver->GrantItemIfBounded(sub->takerState, 0);
                     sub->u14.angle = 1.0f;
                     self->subStep++;
-                    self->mode = 0;
+                    self->mode = ITEM_STEP_SETUP;
                 }
                 break;
             }
@@ -248,13 +246,10 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub) {
             break;
         }
         if (self->subStep != HANDOVER_FADE_OUT) {
-            sub->blend += 0.1f;
-            if (1.0f < sub->blend) {
-                sub->blend = 1.0f;
-            }
+            Float_StepUp(&sub->blend, 0.1f, 1.0f);
             y = Vec3_HorizontalYawTo(&pa, &pb);
             self->rotation.y =
-                Angle_Wrap(self->rotation.y * (1.0f - sub->blend) + y * sub->blend);
+                Angle_Wrap(Blend(self->rotation.y, y, sub->blend));
         }
         self->scale = 1.5f * sub->driver->GetItemSizeFactor();
         break;

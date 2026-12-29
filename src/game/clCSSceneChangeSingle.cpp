@@ -3,22 +3,17 @@
  * clSceneInterface __vt__16clSceneInterface). Shows one FlowPanel message, then drops
  * the local PCB role back to 0.
  */
+#include "game/clCSSceneChangeSingle.h"
 #include "game/FlowPanelMsg.h"
-#include "game/types/size_t.h"
-#include "game/singleton.h"
 #include "game/types/operator_new.h"
 #include "game/types/clMenuInput.h"
 #include "game/MenuInputReset.h"
 #include "game/types/FlowPanel.h"
 #include "game/types/clSceneInterface.h"
-#include "game/types/clMenuInput.h"
-
-extern "C" {
 #include "game/clGame.h"
 #include "game/clFlow.h"
 #include "game/types/teSingleton.h"
-#include "game/types/clMenuInput.h"
-}
+#include "game/SafeDelete.h"
 
 struct clCSSceneChangeSingle : clSceneInterface {
     /* state: shows one FlowPanel message, then is done */
@@ -42,6 +37,7 @@ struct clCSSceneChangeSingle : clSceneInterface {
 };
 
 extern "C" clSceneInterface *clCSSceneChangeSingle_Create(void) { return new clCSSceneChangeSingle; }
+/* Starts with the intro and its panel, the menu input on again. */
 inline clCSSceneChangeSingle::clCSSceneChangeSingle() {
     state = STATE_INTRO;
     unusedC = 0.0f;
@@ -49,18 +45,13 @@ inline clCSSceneChangeSingle::clCSSceneChangeSingle() {
     unused14 = 1;
     panel = 0;
     panel = new FlowPanel;
-    if (teSingleton<clMenuInput>::GetInstance()) {
-        teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
-    }
+    MenuInput_Enable();
 }
 
 void clCSSceneChangeSingle::Destroy() { delete this; }
 
 clCSSceneChangeSingle::~clCSSceneChangeSingle() {
-    if (panel) {
-        delete panel;
-        panel = 0;
-    }
+    SAFE_DELETE(panel);
     MenuInput_Disable();
 }
 
@@ -74,7 +65,7 @@ void clCSSceneChangeSingle::Update() {
         done = 1;
         return;
     }
-    bool pressed = teSingleton<clMenuInput>::GetInstance()->held == 1;
+    bool pressed = teSingleton<clMenuInput>::GetInstance()->held == MENUCMD_DECIDE;
     switch (state) {
     case STATE_INTRO:
         panel->SetLayout(FLOWMSG_NO_CHALLENGER);
@@ -89,7 +80,7 @@ void clCSSceneChangeSingle::Update() {
     case STATE_OUTRO:
         state = STATE_DONE;
         g_continueAsBattleGuest = 0;
-        SetLocalPcbRole(0);
+        SetLocalPcbRole(PCBROLE_NONE);
         break;
     }
     if (panel) {

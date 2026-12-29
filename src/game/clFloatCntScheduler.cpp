@@ -1,6 +1,6 @@
 /*
  * clFloatCntScheduler.cpp, 0x8020A454..0x8020AA98: clFloatCntScheduler
- * (game/types/clFloatCntScheduler.h; Done is its key function, so the table
+ * (game/clFloatCntScheduler.h; Done is its key function, so the table
  * and record are here), clFloatCntSchedule::Append, the float/int tween
  * helpers and the decimal digit helpers. The definitions run in reverse
  * address order (deferred code generation reverses them).
@@ -12,8 +12,7 @@
  * ASSUMED: the file name; only the unit boundary is visible.
  */
 
-#include "game/FlowScene.h"
-#include "game/types/clFloatCntScheduler.h"
+#include "game/clFloatCntScheduler.h"
 #include "game/types/clCounters.h"
 
 /* ---- decimal digit helpers ---- */
@@ -32,7 +31,6 @@ const unsigned int kYokomeDigitUnits[7] = {
 extern "C" unsigned int RecTime_GetDigit(int pos, float time) {
     unsigned int r = 0;
     unsigned int v;
-    int i;
 
     if ((pos | (6 - pos)) >= 0) {
         v = 1000.0f * time;
@@ -43,7 +41,7 @@ extern "C" unsigned int RecTime_GetDigit(int pos, float time) {
                 r = 5;
             }
         } else {
-            for (i = 0; i <= pos; i++) {
+            for (int i = 0; i <= pos; i++) {
                 unsigned int u = kYokomeDigitLimits[i];
                 while (v >= u) {
                     v -= u;
@@ -55,12 +53,13 @@ extern "C" unsigned int RecTime_GetDigit(int pos, float time) {
     return r;
 }
 
+/* Decimal digit pos of value (0 the ones, up to 3), 0 for any other pos;
+ * written with shifts and subtraction instead of multiply and divide. */
 extern "C" int Fraction_GetDigit(int value, int pos) {
     unsigned int digit = 0;
     if ((pos & ~3) == 0) {
         unsigned int p = 10;
-        int i;
-        for (i = 0; i < pos; i++) {
+        for (int i = 0; i < pos; i++) {
             p = (p << 3) + (p << 1);
         }
         while (value >= p) {
@@ -142,12 +141,13 @@ clFloatCntScheduler::clFloatCntScheduler(clFloatCntSchedule *h, bool l)
 
 bool clFloatCntScheduler::Done() {
     if (!loop) {
-        clFloatCounter *t = tween.get();
-        return t->Done() && cur == 0;
+        return tween->Done() && cur == 0;
     }
     return false;
 }
 
+/* Steps the tween; when it ends, loads the next step, or the first again
+ * when looping. */
 void clFloatCntScheduler::Update() {
     tween->Step();
     if (tween->Done()) {

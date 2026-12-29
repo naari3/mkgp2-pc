@@ -3,20 +3,22 @@
  * from frame 120 (g_countdownPhase 3, 2, 1) and all blue at frame 300
  * (phase 0), lets go at g_lakituStartReleaseFrame and is drawn until the
  * animation ends. */
+#include "game/DegToRad.h"
+#include "game/SoundIds.h"
 #include "game/types/clCamera.h"
 #include "game/RaceSound.h"
-#include "game/Scene3D.h"
-#include "game/types/bitfields.h"
-#include "game/LakituStartPrivate.h"
 #include "game/clGame.h"
 #include "game/JObjInline.h"
 #include "game/types/LakituStart.h"
-#include "game/types/clNormal3D.h"
-#include "game/types/mtx_fns.h"
+#include "game/clNormal3D.h"
+#include <dolphin/mtx.h>
 #include "game/PCBCheck.h"
 #include "game/types/PcbLinkSlot.h"
-#include "game/clNormal3D.h"
 #include "game/types/math_fns.h"
+#include "game/types/operator_new.h"
+#include "game/Terrain.h"
+#include "game/HideJointInline.h"
+
 extern "C" {
 
 /* Tuning of the start sequence: the frame Lakitu lets go, the frame the
@@ -26,7 +28,7 @@ float g_lakituStartEndFrame = 330.0f;
 float g_lakituStartOffsetX = 18.0f;
 float g_lakituStartOffsetY = -27.0f;
 float g_lakituStartOffsetZ = 60.0f;
-float g_lakituStartYawOffset = 2.8797932f;
+float g_lakituStartYawOffset = MTXDegToRad(165.0f);
 float g_lakituStartInitScale = 1.0f;
 /* The signal lamps, red 1..3 then blue 1..3. */
 const char *g_lakituCountdownJointNames[6] = {
@@ -48,7 +50,7 @@ LakituStart::LakituStart(const char *desc, int start, float px, float py, float 
     g_lakituDropStarted = 0;
     model = new clNormal3D(desc, 0);
     if (model) {
-        model->SetAnimLoop(0.0f, 0, g_lakituStartInitScale, 0.0f, 0.0f);
+        model->SetAnimLoop(0.0f, 0, g_lakituStartInitScale);
         float sz, sx;
         GetStartPosition(start, &sx, 0, &sz);
         matrix[0][3] = sx + g_lakituStartOffsetX;
@@ -57,7 +59,7 @@ LakituStart::LakituStart(const char *desc, int start, float px, float py, float 
         Vec p;
         p.x = sx;
         p.z = sz;
-        Terrain_GetGroundHeight(&p, &p.y, 0, 0);
+        Terrain_GetGroundHeight(&p, &p.y);
         frame = 0.0f;
         released = 0.0f;
         ground = p.y + g_lakituStartOffsetY;
@@ -72,10 +74,7 @@ LakituStart::LakituStart(const char *desc, int start, float px, float py, float 
     SetCountdownHoldFrames(0);
 }
 
-/*
- * LakituStart::~LakituStart @ 0x8003DAE0 (size 0x60): deletes the
- * Lakitu's model (clNormal3D).
- */
+/* Deletes Lakitu's model. */
 LakituStart::~LakituStart() {
     if (model != 0) {
         delete model;
@@ -88,7 +87,7 @@ inline void LakituStart::ShowCountdownJoint(int i) {
 
 inline void LakituStart::HideCountdown() {
     for (unsigned i = 0; i < 6; ++i) {
-        model->HideJObj(model->ResolveJointByName(g_lakituCountdownJointNames[i]), JOBJ_HIDDEN);
+        Model_HideJoint(model, g_lakituCountdownJointNames[i]);
     }
 }
 
@@ -97,13 +96,13 @@ inline void LakituStart::HideCountdown() {
  * (or the host sends phase 3); frames 120 / 180 / 240 / 300 light the 3, 2,
  * 1 and GO lamps with their sounds. */
 unsigned char LakituStart::UpdateCountdown() {
-    if (!this->model) {
+    if (!model) {
         return 0;
     }
-    if (this->frame >= g_lakituStartEndFrame) {
+    if (frame >= g_lakituStartEndFrame) {
         return 0;
     }
-    if (this->holdFrames > 0 && this->holdFrames-- > 0) {
+    if (holdFrames > 0 && holdFrames-- > 0) {
         return 1;
     }
     g_lakituDropStarted = 1;
@@ -116,95 +115,92 @@ unsigned char LakituStart::UpdateCountdown() {
         PSVECSubtract(&at, &eye, &dir);
         dir.y = 0.0f;
         PSVECNormalize(&dir, &dir);
-        offset.x = g_lakituStartOffsetX + this->x;
-        offset.z = g_lakituStartOffsetZ + this->z;
+        offset.x = g_lakituStartOffsetX + x;
+        offset.z = g_lakituStartOffsetZ + z;
         const float dy = dir.y;
         const float dx = dir.x;
-        float height;
-        height = g_lakituStartOffsetY + this->y;
+        float height = g_lakituStartOffsetY + y;
         result.x = dx * offset.z + (-dir.z * offset.x + eye.x);
-        HSD_JObjSetTranslateX(this->model->GetRootJObj(), result.x);
-        result.y = height + (dir.y * offset.z + (dy * offset.x + eye.y));
-        HSD_JObjSetTranslateY(this->model->GetRootJObj(), result.y);
+        HSD_JObjSetTranslateX(model->GetRootJObj(), result.x);
+        result.y = dir.y * offset.z + (dy * offset.x + eye.y) + height;
+        HSD_JObjSetTranslateY(model->GetRootJObj(), result.y);
         result.z = dir.z * offset.z + (dx * offset.x + eye.z);
-        HSD_JObjSetTranslateZ(this->model->GetRootJObj(), result.z);
+        HSD_JObjSetTranslateZ(model->GetRootJObj(), result.z);
         Vec rotation;
         rotation.y = g_lakituStartYawOffset + atan2f(dir.x, dir.z);
-        HSD_JObjSetRotationY(this->model->GetRootJObj(), rotation.y);
+        HSD_JObjSetRotationY(model->GetRootJObj(), rotation.y);
     }
-    this->frame = this->model->GetAnimFrame();
-    if (0.0f == this->released && this->frame >= g_lakituStartReleaseFrame) {
-        this->released = 1.0f;
+    frame = model->GetAnimFrame();
+    if (released == 0.0f && frame >= g_lakituStartReleaseFrame) {
+        released = 1.0f;
         SetRaceStartFlag(1);
         if (SyncSlot_GetHostSend()) {
-            SyncSlot_GetHostSend()->choice.bytes.phase = 3;
+            SyncSlot_GetHostSend()->choice.bytes.phase = LINKPHASE_RACE;
         } else {
             RaceSound_StartRace();
         }
     }
-    if (this->frame < 120.0f) {
-        if (this->phase < LAKITU_PHASE_DROP) {
-            this->phase = LAKITU_PHASE_DROP;
+    if (frame < 120.0f) {
+        if (phase < LAKITU_PHASE_DROP) {
+            phase = LAKITU_PHASE_DROP;
             HideCountdown();
         }
-    } else if (this->frame < 180.0f) {
-        if (this->phase < LAKITU_PHASE_COUNT_3) {
-            this->phase = LAKITU_PHASE_COUNT_3;
+    } else if (frame < 180.0f) {
+        if (phase < LAKITU_PHASE_COUNT_3) {
+            phase = LAKITU_PHASE_COUNT_3;
             HideCountdown();
             g_countdownPhase = 3;
             ShowCountdownJoint(0);
-            SoundMgr_PlaySE(69);
+            SoundMgr_PlaySE(SE_COUNTDOWN);
         }
-    } else if (this->frame < 240.0f) {
-        if (this->phase < LAKITU_PHASE_COUNT_2) {
-            this->phase = LAKITU_PHASE_COUNT_2;
+    } else if (frame < 240.0f) {
+        if (phase < LAKITU_PHASE_COUNT_2) {
+            phase = LAKITU_PHASE_COUNT_2;
             HideCountdown();
             g_countdownPhase = 2;
             ShowCountdownJoint(0);
             ShowCountdownJoint(1);
-            SoundMgr_PlaySE(69);
+            SoundMgr_PlaySE(SE_COUNTDOWN);
         }
-    } else if (this->frame < 300.0f) {
-        if (this->phase < LAKITU_PHASE_COUNT_1) {
-            this->phase = LAKITU_PHASE_COUNT_1;
+    } else if (frame < 300.0f) {
+        if (phase < LAKITU_PHASE_COUNT_1) {
+            phase = LAKITU_PHASE_COUNT_1;
             HideCountdown();
             g_countdownPhase = 1;
             ShowCountdownJoint(0);
             ShowCountdownJoint(1);
             ShowCountdownJoint(2);
-            SoundMgr_PlaySE(69);
+            SoundMgr_PlaySE(SE_COUNTDOWN);
         }
-    } else if (true) {
-        if (this->phase < LAKITU_PHASE_GO) {
-            this->phase = LAKITU_PHASE_GO;
-            HideCountdown();
-            g_countdownPhase = 0;
-            ShowCountdownJoint(3);
-            ShowCountdownJoint(4);
-            ShowCountdownJoint(5);
-            SoundMgr_PlaySE(70);
-        }
+    } else if (phase < LAKITU_PHASE_GO) {
+        phase = LAKITU_PHASE_GO;
+        HideCountdown();
+        g_countdownPhase = 0;
+        ShowCountdownJoint(3);
+        ShowCountdownJoint(4);
+        ShowCountdownJoint(5);
+        SoundMgr_PlaySE(SE_COUNTDOWN_GO);
     }
-    this->model->Exec();
-    this->model->DriveAnimMatrix();
-    if (this->frame >= g_lakituStartEndFrame) {
+    model->Exec();
+    model->DriveAnimMatrix();
+    if (frame >= g_lakituStartEndFrame) {
         g_lakituStartAnimDone = 1;
     }
     return 1;
 }
 
-/* 0x8003D304: draw Lakitu while the countdown animation is still running. */
+/* Draw Lakitu while the countdown animation is still running. */
 int LakituStart::RenderJObjIfWithinRange() {
-    if (this->model == 0) {
+    if (model == 0) {
         return 0;
     }
-    if (this->frame >= g_lakituStartEndFrame) {
+    if (frame >= g_lakituStartEndFrame) {
         return 0;
     }
-    this->model->RenderJObjTree(7);
+    model->RenderJObjTree(7);
     return 1;
 }
 
 void LakituStart::SetCountdownHoldFrames(int frames) {
-    this->holdFrames = frames;
+    holdFrames = frames;
 }

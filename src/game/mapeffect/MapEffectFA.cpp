@@ -3,12 +3,36 @@
  * (magic_stick, magic_pink, magic_white). clKPTrap gives one to each of its
  * walls. Built with -inline deferred, which emits the functions in reverse
  * source order (target: draw, update, destructor, constructor). */
+#include "game/DegToRad.h"
 #include "game/miyazakishare/DListUtil.h"
+#include "game/SoundIds.h"
 #include "game/types/clCamera.h"
 #include "game/MtxTranslationInline.h"
-#include "game/Scene3D.h"
-#include "game/MapEffectFAPrivate.h"
 #include "game/types/math_fns.h"
+#include "game/speed_curves.h"
+#include "game/clNormal3D.h"
+#include "game/types/operator_new.h"
+#include "game/clGame.h"
+#include "game/RaceSound.h"
+#include "sysdolphin/baselib/jobj.h"
+#include "game/JObjInline.h"
+#include "game/mapobject/mapobject.h"
+#include "game/types/MapEffectFA.h"
+#include "game/types/MapEffectDef.h"
+#include "game/SafeDelete.h"
+#include "game/types/Vec3c.h"
+#include "game/Lerp.h"
+
+/* MapEffectFA.cpp's data (the Kamek model shared by all of them, the spell
+ * models and their files) and what the unit includes. */
+
+extern "C" {
+extern int g_mapEffectFARefCount;
+extern clNormal3D *g_mapEffectFASharedModel;
+extern HSD_JObj *g_mapEffectFASharedJoint;
+extern clNormal3D *g_mapEffectFAModels[3];
+extern const char *g_magicEffectFiles[3];
+}
 
 /* The model and joint the effects share, and how many effects use them. */
 extern "C" {
@@ -16,7 +40,6 @@ clNormal3D *g_mapEffectFASharedModel;
 HSD_JObj *g_mapEffectFASharedJoint;
 int g_mapEffectFARefCount;
 }
-#include "game/speed_curves.h"
 extern "C" const char *g_magicEffectFiles[3] = { "magic_stick.dat", "magic_pink.dat", "magic_white.dat" };
 extern "C" clNormal3D *g_mapEffectFAModels[3] = { 0, 0, 0 };
 /* Animation keys of the magic effects: type 0 waits, 1 tweens to (x, scale, y)
@@ -30,7 +53,7 @@ enum EffectKeyType {
 };
 struct EffectKey {
     int type; /* EffectKeyType */
-    float duration, x, scale, y;
+    float duration, opacity, scale, spin; /* spin: the turn about z */
 };
 extern "C" {
 const EffectKey g_magicStickKeys[3] = {
@@ -43,7 +66,7 @@ const EffectKey g_magicPinkInazumaKeys[5] = {
     { EFFKEY_LERP, 4.0f, 1.0f, 0.3f, 0.0f },
     { EFFKEY_LERP, 10.0f, 1.0f, 1.5f, 0.18430677f },
     { EFFKEY_LERP, 3.0f, 1.0f, 2.8f, 0.6447246f },
-    { EFFKEY_END, 0.0f, 0.0f, 3.0f, 0.7853982f }
+    { EFFKEY_END, 0.0f, 0.0f, 3.0f, MTXDegToRad(45.0f) }
 };
 const EffectKey g_magicPinkObiKeys[5] = {
     { EFFKEY_HIDE, 46.0f, 0.0f, 0.0f, 0.0f },
@@ -79,7 +102,7 @@ const MapEffectDef g_magicEffectDefs[6] = {
     { 2, "ef_magic_white_joint", (void *)g_magicWhiteFadeKeys }
 };
 }
-static inline void InitModels() {
+static void InitModels() {
     for (int i = 0; i < 3; i++) {
         g_mapEffectFAModels[i] = new clNormal3D(g_magicEffectFiles[i], 0);
         HSD_JObjSetFlagsAll(g_mapEffectFAModels[i]->GetRootJObj(), JOBJ_BILLBOARD);
@@ -90,51 +113,37 @@ static inline void InitModels() {
 MapEffectFA::MapEffectFA() {
     if (g_mapEffectFARefCount == 0) {
         g_mapEffectFASharedModel = new clNormal3D("KPC_kameck.dat", 1);
-        g_mapEffectFASharedModel->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+        g_mapEffectFASharedModel->SetAnimLoop();
         g_mapEffectFASharedJoint = g_mapEffectFASharedModel->ResolveJointByName("KPC_chara_stick_null_joint");
         MObjDefaultClass_Override();
         InitModels();
         MObjDefaultClass_Restore();
     }
     g_mapEffectFARefCount++;
-    position.x = 0.0f;
-    position.y = 0.0f;
-    position.z = 0.0f;
+    SetVec(&position, 0.0f, 0.0f, 0.0f);
     radius = 1.5f;
     active = 0;
     released = 0;
     state = STATE_IDLE;
     phase = 0.0f;
     yaw = 0.0f;
-    int i;
     const MapEffectDef *defs = g_magicEffectDefs;
-    for (i = 0; i < 6; i++) {
+    for (int i = 0; i < 6; i++) {
         parts[i].joint = g_mapEffectFAModels[defs[i].model]->ResolveJointByName(defs[i].joint);
         parts[i].frame = -1;
         parts[i].time = 0.0f;
-        parts[i].x = 0.0f;
+        parts[i].opacity = 0.0f;
         parts[i].scale = 1.0f;
-        parts[i].y = 0.0f;
+        parts[i].spin = 0.0f;
     }
     soundPlayed = 0;
 }
 
-extern "C" {
-#include "game/clNormal3D.h"
-#include "game/types/operator_new.h"
-}
-
-static inline void Release(void) {
-    int i;
-    if (g_mapEffectFASharedModel != 0) {
-        delete g_mapEffectFASharedModel;
-        g_mapEffectFASharedModel = 0;
-    }
-    for (i = 0; i < 3; i++) {
-        if (g_mapEffectFAModels[i] != 0) {
-            delete g_mapEffectFAModels[i];
-            g_mapEffectFAModels[i] = 0;
-        }
+/* Frees the shared model and the three effect models. */
+static void Release(void) {
+    SAFE_DELETE(g_mapEffectFASharedModel);
+    for (int i = 0; i < 3; i++) {
+        SAFE_DELETE(g_mapEffectFAModels[i]);
     }
 }
 
@@ -146,8 +155,6 @@ MapEffectFA::~MapEffectFA() {
 
 extern "C" {
 extern const MapEffectDef g_magicEffectDefs[6];
-#include "game/clGame.h"
-#include "game/RaceSound.h"
 
 /* Kamek fades in over 30 frames once active, casts (phase 161 to 240,
  * setting released at 210) and fades out over 50 frames, always turned
@@ -158,53 +165,53 @@ void MapEffectFA::Update() {
     if (g_mapEffectFASharedModel == 0) {
         return;
     }
-    switch (this->state) {
+    switch (state) {
     case STATE_IDLE:
-        if (!this->active) {
+        if (!active) {
             return;
         }
-        this->state = STATE_APPEAR;
-        this->phase = 0.0f;
-        this->timer = 0.0f;
-        this->alpha = 0.0f;
+        state = STATE_APPEAR;
+        phase = 0.0f;
+        timer = 0.0f;
+        alpha = 0.0f;
         break;
     case STATE_APPEAR:
-        this->timer += 1.0f;
-        this->alpha = LUT_Sin12Bit(3.0f * this->timer);
-        this->phase = 80.0f * this->alpha;
-        if (this->timer >= 30.0f) {
-            this->state = STATE_CAST;
-            this->phase = 161.0f;
-            this->alpha = 1.0f;
+        timer += 1.0f;
+        alpha = LUT_Sin12Bit(3.0f * timer);
+        phase = 80.0f * alpha;
+        if (timer >= 30.0f) {
+            state = STATE_CAST;
+            phase = 161.0f;
+            alpha = 1.0f;
             for (int i = 0; i < 6; i++) {
-                this->parts[i].frame = 0;
+                parts[i].frame = 0;
             }
         }
         break;
     case STATE_LOOP:
-        this->phase += 1.0f;
-        if (this->phase > 160.0f) {
-            this->phase = 81.0f;
+        phase += 1.0f;
+        if (phase > 160.0f) {
+            phase = 81.0f;
         }
         break;
     case STATE_CAST:
-        this->phase += 1.0f;
-        if (this->phase <= 240.0f) {
-            if (this->active && this->phase >= 210.0f) {
-                this->released = 1;
-                this->active = 0;
+        phase += 1.0f;
+        if (phase <= 240.0f) {
+            if (active && phase >= 210.0f) {
+                released = 1;
+                active = 0;
             }
         } else {
-            this->state = STATE_FADE_OUT;
-            this->phase = 241.0f;
+            state = STATE_FADE_OUT;
+            phase = 241.0f;
         }
         break;
     case STATE_FADE_OUT:
-        this->phase += 1.0f;
-        this->alpha = 1.0f - LUT_Sin12Bit(1.8367347f * (this->phase - 241.0f));
-        if (this->phase > 290.0f) {
-            this->state = STATE_IDLE;
-            this->alpha = 0.0f;
+        phase += 1.0f;
+        alpha = 1.0f - LUT_Sin12Bit(90.0f / 49.0f * (phase - 241.0f));
+        if (phase > 290.0f) {
+            state = STATE_IDLE;
+            alpha = 0.0f;
         }
         break;
     }
@@ -213,18 +220,18 @@ void MapEffectFA::Update() {
     if (scene) {
         Vec camera;
         scene->GetEyePosition(&camera);
-        PSVECSubtract(&camera, &this->position, &delta);
-        this->yaw = atan2f(delta.x, delta.z);
+        PSVECSubtract(&camera, &position, &delta);
+        yaw = atan2f(delta.x, delta.z);
     }
-    if (this->state == STATE_CAST && this->phase > 30.0f && !this->soundPlayed) {
+    if (state == STATE_CAST && phase > 30.0f && !soundPlayed) {
         if (delta.x * delta.x + delta.z * delta.z <= 1280000.0f) {
-            if (SoundMgr_PlaySE(0x35)) {
-                this->soundPlayed = 1;
+            if (SoundMgr_PlaySE(SE_FA_CAST)) {
+                soundPlayed = 1;
             }
         }
     }
     for (int i = 0; i < 6; i++) {
-        MapEffectPart *p = &this->parts[i];
+        MapEffectPart *p = &parts[i];
         if (p->frame >= 0) {
             for (;;) {
                 EffectKey *k = (EffectKey *)g_magicEffectDefs[i].animation + p->frame;
@@ -242,58 +249,57 @@ void MapEffectFA::Update() {
                 if (k->type == EFFKEY_LERP) {
                     float t = p->time / k->duration;
                     EffectKey *next = (EffectKey *)g_magicEffectDefs[i].animation + (p->frame + 1);
-                    p->x = t * (next->x - k->x) + k->x;
-                    p->scale = t * (next->scale - k->scale) + k->scale;
-                    p->y = t * (next->y - k->y) + k->y;
+                    p->opacity = Lerp(k->opacity, next->opacity, t);
+                    p->scale = Lerp(k->scale, next->scale, t);
+                    p->spin = Lerp(k->spin, next->spin, t);
                 } else {
-                    p->x = 0.0f;
+                    p->opacity = 0.0f;
                 }
                 break;
             }
         }
         if (p->frame < 0) {
             if (i == 0) {
-                p->x = 0.1f * LUT_Sin12Bit(45.0f * this->phase) + 0.9f;
+                p->opacity = 0.1f * LUT_Sin12Bit(45.0f * phase) + 0.9f;
                 p->scale = 0.5f;
             } else {
-                p->x = 0.0f;
+                p->opacity = 0.0f;
             }
         }
     }
 }
+
 }
 
-extern "C" {
-#include "sysdolphin/baselib/jobj.h"
-}
-#include "game/JObjInline.h"
-
+/* Draws Kamek's effect at its place, turn, size and alpha, then each of
+ * the six spell parts with some opacity at the effect joint, scaled and
+ * turned by its key values. */
 void MapEffectFA::Draw() {
-    if (this->state == STATE_IDLE) {
+    if (state == STATE_IDLE) {
         return;
     }
     g_mapEffectFASharedModel->SetJObjPositionVec(&this->position);
-    g_mapEffectFASharedModel->SetJObjRotationY(this->yaw);
-    g_mapEffectFASharedModel->SetJObjScaleXYZ(this->radius, this->radius, this->radius);
-    g_mapEffectFASharedModel->SetColorAlphaOnly(this->alpha, 0);
-    g_mapEffectFASharedModel->SetAnimFrame(this->phase);
+    g_mapEffectFASharedModel->SetJObjRotationY(yaw);
+    g_mapEffectFASharedModel->SetJObjScaleXYZ(radius, radius, radius);
+    g_mapEffectFASharedModel->SetColorAlphaOnly(this->alpha);
+    g_mapEffectFASharedModel->SetAnimFrame(phase);
     g_mapEffectFASharedModel->Exec();
     g_mapEffectFASharedModel->RenderJObjTree(7);
     float(*matrix)[4] = HSD_JObjGetMtxPtr(g_mapEffectFASharedJoint);
     Vec position;
     Mtx_GetTranslation(&position, matrix);
     for (int i = 0; i < 6; i++) {
-        MapEffectPart *p = &this->parts[i];
-        if (p->joint && !(p->x <= 0.0f)) {
+        MapEffectPart *p = &parts[i];
+        if (p->joint && !(p->opacity <= 0.0f)) {
             float alphaFactor = this->alpha;
-            float partAlpha = 255.0f * p->x;
+            float partAlpha = 255.0f * p->opacity;
             unsigned char alpha = partAlpha * alphaFactor;
-            float scale = this->radius * p->scale;
+            float scale = radius * p->scale;
             HSD_JObjSetTranslate(p->joint, &position);
             HSD_JObjSetScaleX(p->joint, scale);
             HSD_JObjSetScaleY(p->joint, scale);
             HSD_JObjSetScaleZ(p->joint, scale);
-            HSD_JObjSetRotationZ(p->joint, p->y);
+            HSD_JObjSetRotationZ(p->joint, p->spin);
             JObjTree_SetAdjustColorAlpha(p->joint, alpha);
             HSD_JObjDispAll(p->joint, 0, 7, 0);
         }

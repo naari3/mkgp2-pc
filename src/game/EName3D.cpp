@@ -9,8 +9,9 @@
  * clEName3D's (0x802300C8) is defined last.
  */
 
+#include "game/types/Vec2.h"
 #include "game/types/RaceContextSlot.h"
-#include "game/types/size_t.h"
+#include "libc/wchar.h"
 #include "game/GameIds.h"
 #include "game/types/operator_new.h"
 #include "game/ItemEffectBusPrivate.h"
@@ -23,12 +24,7 @@
 #include "game/BootDispatcher.h"
 #include "game/SpriteHandle.h"
 #include "game/clGame.h"
-
-extern "C" {
-/* MSL <wchar.h>, which game units do not see. */
-void *wcsncpy(unsigned short *dst, const unsigned short *src, unsigned long n);
 #include "game/TextRenderer_Draw.h"
-}
 
 static const char *kNamesJ[13] = {
     "マリオ", "ルイージ", "ワリオ", "ピーチ", "クッパ", "キノピオ", "ドンキー",
@@ -40,14 +36,12 @@ static const char *kNamesE[13] = {
     "ＹＯＳＨＩ", "ＰＡＣ", "Ｍｓ．Ｐ", "ＲＥＤ", "ＷＡＬＵ", "ＭＡＭＥ",
 };
 
-static const float kOffsetX[4] = {7.0f, 0.0f, 14.0f, 0.0f};
+static const Vec2 kOffset[2] = {{7.0f, 0.0f}, {14.0f, 0.0f}};
 
-/*
- * clENo3D (0x80230400..0x80230644): the player-number badge drawn next to a
- * rival's face icon in network battle mode.
- */
 static const float kBadgeOffsetX[2] = {-35.0f, -51.0f};
 
+/* clENo3D (0x80230400..0x80230644): the player-number badge drawn next to a
+ * rival's face icon in network battle mode. */
 clENo3D::clENo3D(KartDriver *k, int p) {
     kart = k;
     pos.Set(0.0f, 0.0f, 0.0f);
@@ -80,13 +74,7 @@ void clENo3D::SetPos(const float *p) {
  * under 0.5). */
 void clENo3D::Draw() {
     if (enabled) {
-        unsigned char hidden;
-        if ((kart->itemBus->mask & ITEMFX_INVISIBLE) == 0) {
-            hidden = 0;
-        } else {
-            hidden = 1;
-        }
-        if (hidden != 1) {
+        if (kart->itemBus->HasFlag(ITEMFX_INVISIBLE) != 1) {
             float sc = scale;
             if (!(sc < 0.5f)) {
                 float s = 1.5300002f * sc;
@@ -114,7 +102,7 @@ clEName3D::clEName3D(KartDriver *k, int p) {
     prio = p;
     big = 0;
     tex = new TextManager();
-    list = TextRenderer_GetInstance();
+    list = TextRenderer::GetInstance();
     int chara = k->chara;
     const char *name;
     if (isEnglishVersion() == 0) {
@@ -158,19 +146,13 @@ void clEName3D::SetPos(const float *v) {
 }
 
 void clEName3D::Draw() {
-    unsigned char hidden;
     float s = 1.5300002f * scale;
-    if ((kart->itemBus->mask & ITEMFX_INVISIBLE) == 0) {
-        hidden = 0;
-    } else {
-        hidden = 1;
-    }
-    if (hidden != 1 && !(scale < 0.5f)) {
-        float px = s * kOffsetX[big * 2] + pos.x;
+    if (kart->itemBus->HasFlag(ITEMFX_INVISIBLE) != 1 && !(scale < 0.5f)) {
+        float px = s * kOffset[big].x + pos.x;
         s *= 0.875f;
         tex->SetPosZ(px, pos.y, pos.z);
         tex->SetScale(s, s);
-        TextRenderer_Draw(list, tex, prio);
+        list->Draw(tex, prio);
     }
 }
 

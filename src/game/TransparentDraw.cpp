@@ -19,38 +19,24 @@
 #include "game/TransparentDraw.h"
 #include "game/types/clCamera.h"
 #include "game/types/Vec.h"
-#include "game/Scene3D.h"
 #include "game/types/SceneLightEntry.h"
 #include "game/types/SceneLightSlot.h"
-#include "game/types/operator_new.h"
 #include "game/clGame.h"
-#include "game/types/mtx_fns.h"
+#include <dolphin/mtx.h>
 extern "C" {
-
-
 /* slot table row (0x14 bytes) */
 
 extern unsigned char g_sceneLightsActive;  /* .sbss: the pool is set up (SceneLights_Init) */
-extern SceneLightObj *g_sceneLightsHead;      /* .sbss: head of the current light chain */
+extern HSD_LObj *g_sceneLightsHead;      /* .sbss: head of the current light chain */
 extern SceneLightSlot g_sceneLightSlots[SCENE_LIGHT_SLOTS];  /* .bss: slot table */
 
-/* sysdolphin/baselib/lobj.h returns struct HSD_LObj *; this unit keeps the light as its SceneLightObj view */
-extern SceneLightObj *HSD_LObjLoadDesc(void *);
-/* see HSD_LObjLoadDesc: lobj.h takes void * / struct HSD_LObj *, this unit its SceneLightObj view */
-extern void HSD_LObjDeleteCurrentAll(int);
-extern void HSD_LObjAddCurrent(SceneLightObj *);
-
-
-/* Light types (HSD LOBJ_TYPE_MASK). */
-enum { TDRAW_LIGHT_INFINITE = 1, TDRAW_LIGHT_POINT = 2, TDRAW_LIGHT_SPOT = 3 };
+#include "sysdolphin/baselib/lobj.h"
 
 /* The handle release mirrors the canonical HSD ref_DEC / hsdDelete inlines
  * (object.h / class.h). */
 } /* extern "C" */
 
 int SceneLights_RemoveByOwner(int owner) {
-    int i;
-
     if (g_sceneLightsActive == 0) {
         return 0;
     }
@@ -58,10 +44,10 @@ int SceneLights_RemoveByOwner(int owner) {
         return 0;
     }
 
-    for (i = 0; i < SCENE_LIGHT_SLOTS; i++) {
+    for (int i = 0; i < SCENE_LIGHT_SLOTS; i++) {
         if (owner == g_sceneLightSlots[i].owner && g_sceneLightSlots[i].owner != -1) {
             g_sceneLightSlots[i].owner = -1;
-            g_sceneLightSlots[i].state = 5;
+            g_sceneLightSlots[i].state = SCENELIGHT_NONE;
         }
     }
     return 1;
@@ -72,8 +58,7 @@ int SceneLights_RemoveByOwner(int owner) {
  * states 2..4 nearest the camera on the ground plane (camera space x/z),
  * nearest first, at most 7. 0 when lights are off or no slot heads it. */
 int SceneLights_SelectNearest() {
-    SceneLightObj *chain;
-    int i;
+    HSD_LObj *chain;
     float mtx[3][4];
     Vec cam;
     Vec v;
@@ -84,14 +69,11 @@ int SceneLights_SelectNearest() {
 
     g_sceneLightsHead = 0;
 
-    {
-        int n;
-        for (n = 0; n < SCENE_LIGHT_SLOTS; n++) {
-            if (g_sceneLightSlots[n].owner != -1 && g_sceneLightSlots[n].state == 0) {
-                g_sceneLightsHead = g_sceneLightSlots[n].entry->handle;
-                chain = g_sceneLightsHead;
-                break;
-            }
+    for (int n = 0; n < SCENE_LIGHT_SLOTS; n++) {
+        if (g_sceneLightSlots[n].owner != -1 && g_sceneLightSlots[n].state == SCENELIGHT_AMBIENT) {
+            g_sceneLightsHead = g_sceneLightSlots[n].entry->handle;
+            chain = g_sceneLightsHead;
+            break;
         }
     }
 
@@ -107,13 +89,13 @@ int SceneLights_SelectNearest() {
     mtx[0][3] = 0.0f;
     GetCourseScene3D()->GetEyePosition(&cam);
 
-    for (i = 0; i < SCENE_LIGHT_SLOTS; i++) {
-        SceneLightPos *pos;
+    for (int i = 0; i < SCENE_LIGHT_SLOTS; i++) {
+        HSD_WObj *pos;
         if (g_sceneLightSlots[i].owner != -1 &&
-            (pos = g_sceneLightSlots[i].entry->handle->pos) != 0) {
-            v.x = pos->x - cam.x;
+            (pos = g_sceneLightSlots[i].entry->handle->position) != 0) {
+            v.x = pos->pos_x - cam.x;
             v.y = 0.0f;
-            v.z = pos->z - cam.z;
+            v.z = pos->pos_z - cam.z;
             PSMTXMultVec(mtx, &v, &v);
             g_sceneLightSlots[i].dist = v.x * v.x + v.z * v.z;
             g_sceneLightSlots[i].rank = 0;
@@ -122,51 +104,44 @@ int SceneLights_SelectNearest() {
         }
     }
 
-    {
-        int k;
-        for (k = 0; k < SCENE_LIGHT_SLOTS - 1; k++) {
-            SceneLightSlot *a = &g_sceneLightSlots[k];
-            if (a->rank != -1) {
-                if (a->state == 2 || a->state == 3 || a->state == 4) {
-                    int j;
-                    for (j = k + 1; j < SCENE_LIGHT_SLOTS; j++) {
-                        if (g_sceneLightSlots[j].rank != -1) {
-                            if (a->dist > g_sceneLightSlots[j].dist) {
-                                a->rank++;
-                            } else {
-                                g_sceneLightSlots[j].rank++;
-                            }
+    for (int k = 0; k < SCENE_LIGHT_SLOTS - 1; k++) {
+        SceneLightSlot *a = &g_sceneLightSlots[k];
+        if (a->rank != -1) {
+            if (a->state == SCENELIGHT_LOCAL_2 || a->state == SCENELIGHT_LOCAL_3 || a->state == SCENELIGHT_LOCAL) {
+                for (int j = k + 1; j < SCENE_LIGHT_SLOTS; j++) {
+                    if (g_sceneLightSlots[j].rank != -1) {
+                        if (a->dist > g_sceneLightSlots[j].dist) {
+                            a->rank++;
+                        } else {
+                            g_sceneLightSlots[j].rank++;
                         }
                     }
-                } else {
-                    a->rank = -1;
                 }
+            } else {
+                a->rank = -1;
             }
         }
     }
 
-    for (i = 0; i < SCENE_LIGHT_SLOTS; i++) {
-        if (g_sceneLightSlots[i].owner != -1 && g_sceneLightSlots[i].state == 1) {
+    for (int i = 0; i < SCENE_LIGHT_SLOTS; i++) {
+        if (g_sceneLightSlots[i].owner != -1 && g_sceneLightSlots[i].state == SCENELIGHT_MAIN) {
             chain->next = g_sceneLightSlots[i].entry->handle;
             chain = g_sceneLightSlots[i].entry->handle;
             break;
         }
     }
 
-    {
-        int count = 1;
-        int order;
-        for (order = 0; order < 7; order++) {
-            if (order >= count) {
+    int count = 1;
+    for (int order = 0; order < 7; order++) {
+        if (order >= count) {
+            break;
+        }
+        for (int i = 0; i < SCENE_LIGHT_SLOTS; i++) {
+            if (g_sceneLightSlots[i].owner != -1 && order == g_sceneLightSlots[i].rank) {
+                count++;
+                chain->next = g_sceneLightSlots[i].entry->handle;
+                chain = g_sceneLightSlots[i].entry->handle;
                 break;
-            }
-            for (i = 0; i < SCENE_LIGHT_SLOTS; i++) {
-                if (g_sceneLightSlots[i].owner != -1 && order == g_sceneLightSlots[i].rank) {
-                    count++;
-                    chain->next = g_sceneLightSlots[i].entry->handle;
-                    chain = g_sceneLightSlots[i].entry->handle;
-                    break;
-                }
             }
         }
     }
@@ -183,40 +158,19 @@ SceneLightEntry::SceneLightEntry() {
     desc.next = 0;
     desc.flags = 0xD;
     desc.attnflags = 0;
-    desc.color[0] = 0x7F;
-    desc.color[1] = 0x7F;
-    desc.color[2] = 0x7F;
+    for (int i = 0; i < 3; i++) {
+        desc.color[i] = 0x7F;
+    }
     desc.color[3] = 0;
     desc.position = 0;
     desc.interest = 0;
     desc.u.data = 0;
 }
 
-inline int SceneLightObj::RefDec() {
-    unsigned char unreferenced;
-    if ((unreferenced = (refcount == (unsigned short)0xFFFF))) {
-        return unreferenced;
-    }
-    return refcount-- == 0;
-}
-
-static inline void SceneLight_Delete(SceneLightObj *obj) {
-    if (obj != 0) {
-        obj->vt->fn30(obj);
-        obj->vt->fn34(obj);
-    }
-}
-
-static inline void SceneLight_Unref(SceneLightObj *obj) {
-    if (obj != 0 && obj->RefDec()) {
-        SceneLight_Delete(obj);
-    }
-}
-
 SceneLightEntry::~SceneLightEntry() {
     if (handle != 0) {
         handle->next = 0;
-        SceneLight_Unref(handle);
+        HsdRef_Unref(handle);
         handle = 0;
     }
 }
@@ -224,7 +178,7 @@ SceneLightEntry::~SceneLightEntry() {
 /* Copies desc (and its position, interest and the infinite / point / spot
  * parameters) into the entry and loads the light from the copy. 0 when the
  * entry has a light already. */
-int SceneLightEntry::Init(BuiltinLightDesc *desc) {
+int SceneLightEntry::Init(HSD_LightDesc *desc) {
     if (handle != 0) {
         return 0;
     }
@@ -233,16 +187,16 @@ int SceneLightEntry::Init(BuiltinLightDesc *desc) {
     this->desc.next = 0;
     this->desc.flags = desc->flags;
     this->desc.attnflags = desc->attnflags;
-    for (int k = 0; k < 4; k++) {
-        this->desc.color[k] = desc->color[k];
+    for (int i = 0; i < 4; i++) {
+        this->desc.color[i] = desc->color[i];
     }
 
     if (desc->position != 0) {
         this->desc.position = &position;
         position.class_name = 0;
-        position.pos[0] = desc->position->pos[0];
-        position.pos[1] = desc->position->pos[1];
-        position.pos[2] = desc->position->pos[2];
+        for (int i = 0; i < 3; i++) {
+            position.pos[i] = desc->position->pos[i];
+        }
         position.robjdesc = 0;
     } else {
         this->desc.position = 0;
@@ -251,26 +205,26 @@ int SceneLightEntry::Init(BuiltinLightDesc *desc) {
     if (desc->interest != 0) {
         this->desc.interest = &interest;
         interest.class_name = 0;
-        interest.pos[0] = desc->interest->pos[0];
-        interest.pos[1] = desc->interest->pos[1];
-        interest.pos[2] = desc->interest->pos[2];
+        for (int i = 0; i < 3; i++) {
+            interest.pos[i] = desc->interest->pos[i];
+        }
         interest.robjdesc = 0;
     } else {
         this->desc.interest = 0;
     }
 
     switch (this->desc.flags & 3) {
-    case TDRAW_LIGHT_INFINITE:
+    case LOBJ_INFINITE:
         this->desc.u.shininess = &shininess;
         shininess = *desc->u.shininess;
         break;
-    case TDRAW_LIGHT_POINT:
+    case LOBJ_POINT:
         this->desc.u.point = &point;
         point.ref_br = desc->u.point->ref_br;
         point.ref_dist = desc->u.point->ref_dist;
         point.dist_func = desc->u.point->dist_func;
         break;
-    case TDRAW_LIGHT_SPOT:
+    case LOBJ_SPOT:
         this->desc.u.spot = &spot;
         spot.cutoff = desc->u.spot->cutoff;
         spot.spot_func = desc->u.spot->spot_func;

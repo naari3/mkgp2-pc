@@ -1,8 +1,8 @@
 --- a/src/game/objview/Item_MameBlock.cpp
 +++ b/src/game/objview/Item_MameBlock.cpp
-@@ -267,7 +267,9 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
+@@ -250,7 +250,9 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
          }
-         Mtx44_GetTranslation_RowMajor(&joint, KartDriver_GetJointByIdx(state->target, 15));
+         KartDriver_GetJointPosition(&joint, state->target, KARTJOINT_HEAD);
          joint.y +=
 -            self->scale + (state->u18.lift + kMameBlockCharacterLift[state->target->GetCharaIndex()]);
 +            self->scale + (state->u18.lift +
@@ -10,4 +10,4 @@
 +            (state->target->GetCharaIndex() == 12 ? 1.0f : kMameBlockCharacterLift[state->target->GetCharaIndex()]));
          Vec3_Lerp(&self->position, joint, self->position, state->u14.t);
          if (state->u18.lift <= 0.0f) {
-             result = state->target->GetItemCollision();
+             int result = state->target->GetItemCollision();

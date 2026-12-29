@@ -1,18 +1,18 @@
 /* clGameRuleSelector (0x800A5578..0x800A58A0): the debug stage/type/player
  * selector job that runs before a VS race. Destroying it applies the chosen
  * course and seats the chosen player. Built with RTTI, so the class names
- * of the selector and its clJobRunner base lead this TU's .rodata; with
+ * of the selector and its clJobRunner base lead the file's .rodata; with
  * -inline deferred the functions are written in reverse .text order. */
 
 #include "game/clGame.h"
+#include "game/InputButtons.h"
 #include "game/WrapInRange.h"
 #include "game/Profiler.h"
 
 #include "game/types/InputPlayer.h"
 
 #include "game/InputMgr.h"
-#include "game/types/clJobRunner.h"
-struct InputManager;
+#include "game/clJobRunner.h"
 
 struct clGameRuleSelector : clJobRunner {
     int cursor;
@@ -33,17 +33,18 @@ struct clGameRuleSelector : clJobRunner {
     virtual ~clGameRuleSelector();
 };
 
-extern "C" struct clJobRunner *VSModeIntro_Ctor()
+extern "C" clJobRunner *VSModeIntro_Ctor()
 {
     return new clGameRuleSelector;
 }
 
-/* The debug rule page: button 1 steps the row under the cursor (stage 0..16,
- * short or long, player 0..14), 0x40 / 0x80 move the cursor; -1 when left
- * with 0x400, else -2. */
+/* The debug rule page: INPUT_DECIDE steps the row under the cursor (stage
+ * 0..16, short or long, player 0..14), INPUT_UP and INPUT_DOWN move the
+ * cursor. Returns FLOWJUMP_NEXT on INPUT_CANCEL, else FLOWJUMP_STAY; the
+ * page is printed here, not in Draw. */
 int clGameRuleSelector::Update() {
     InputPlayer *pad = GetInputManager()->GetPlayer(0);
-    unsigned char pressed = pad->IsPressed(1);
+    unsigned char pressed = pad->IsPressed(INPUT_DECIDE);
 
     switch (cursor) {
     case 0:
@@ -66,21 +67,21 @@ int clGameRuleSelector::Update() {
         break;
     }
 
-    if (pad->IsPressed(0x40) == 1) {
+    if (pad->IsPressed(INPUT_UP) == 1) {
         cursor--;
-    } else if (pad->IsPressed(0x80) == 1) {
+    } else if (pad->IsPressed(INPUT_DOWN) == 1) {
         cursor++;
     }
     cursor = WrapInRange(cursor, 0, 2);
 
     if (pad->IsPressed(INPUT_CANCEL) == 1) {
-        return -1;
+        return FLOWJUMP_NEXT;
     }
     OverlayText(2, 2, 4, "Select stage %d max %d", cup, 0x11);
     OverlayText(2, 2, 5, "Select type  0 is short 1 is long %d", longRound);
     OverlayText(2, 2, 6, "Select player %d", player);
     OverlayText(2, 0, cursor + 4, "=>");
-    return -2;
+    return FLOWJUMP_STAY;
 }
 
 void clGameRuleSelector::Draw() {}

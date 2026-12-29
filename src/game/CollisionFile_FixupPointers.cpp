@@ -19,12 +19,12 @@ struct CollisionFileHeader {
     unsigned int cellsAddress;
 };
 
-static inline CollisionFileCell *GetFileCells(CollisionFileHeader *file) {
+static CollisionFileCell *GetFileCells(CollisionFileHeader *file) {
     if (sizeof(void *) == sizeof(unsigned int)) {
         return (CollisionFileCell *)(size_t)file->cellsAddress;
     }
     /* Recover the table offset before adding the full host pointer. */
-    return (CollisionFileCell *)(file + (file->cellsAddress - (unsigned int)(size_t)file));
+    return (CollisionFileCell *)((char *)file + (file->cellsAddress - (unsigned int)(size_t)file));
 }
 
 /* Adds the file's address to the cell table offset and to each cell's
@@ -32,13 +32,12 @@ static inline CollisionFileCell *GetFileCells(CollisionFileHeader *file) {
 void *CollisionFile_FixupPointers(void *data) {
     CollisionFileHeader *file = (CollisionFileHeader *)data;
     unsigned int base = (unsigned int)(size_t)data;
-    unsigned int i;
-    unsigned int triangles, walls;
+    unsigned int triangles;
 
     file->cellsAddress += base;
-    for (i = 0; (triangles = GetFileCells(file)[i].triangleAddress) != 0; ++i) {
+    for (unsigned int i = 0; (triangles = GetFileCells(file)[i].triangleAddress) != 0; ++i) {
         GetFileCells(file)[i].triangleAddress = triangles + base;
-        walls = GetFileCells(file)[i].wallAddress;
+        unsigned int walls = GetFileCells(file)[i].wallAddress;
         GetFileCells(file)[i].wallAddress = walls + base;
     }
     return data;

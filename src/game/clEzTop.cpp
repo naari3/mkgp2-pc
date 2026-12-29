@@ -23,65 +23,33 @@
 #include "game/GameIds.h"
 #include "game/types/InputManager.h"
 #include "game/clEzTop.h"
+#include "game/clGame.h"
 #include "game/clMnSystem.h"
 #include "game/types/clSceneInterface.h"
-#include "game/types/PlayerData.h"
-#include "game/types/clJobRunner.h"
+#include "game/PlayerData.h"
+#include "game/clJobRunner.h"
 #include "game/TestMenuPage.h"
 #include "game/ItemClassTable.h"
 #include "game/InputJumpMode.h"
-#include "game/types/size_t.h"
 #include "game/types/operator_new.h"
 #include "game/ItemSelectChildSprite.h"
 #include "game/CreditHud.h"
 #include "game/clEzTopInterface.h"
-
-extern "C" {
 #include "game/speed_curves.h"
-}
-
-inline void ItemSelectChildSprite::SetWidgetPosition(float x, float y) {
-    this->x = x;
-    baseY = y;
-}
-
-extern "C" {
-/* Not from clGame.h: the race setup below writes g_raceCounter twice in a row, which
- * the compiler keeps only with the volatile below, and clGame.h declares it
- * plain (its other users need that). */
-extern int g_cupId, g_localPcbRole, g_gameMode, g_roundIndex;
-extern enum CharacterId g_characterId;
-extern enum CcClass g_ccClass;
-extern int g_kartVariant, g_raceRewardItem;
-extern unsigned char g_raceTimerOn, g_lakituStartAnimDone, g_namCamPhotoTaken;
-extern unsigned char g_autoAccelerate;
-extern unsigned char g_roundItemChoices[3];
-extern int g_itemChoiceMode;
-extern volatile int g_raceCounter;
 #include "game/clYokome.h"
 #include "game/DisplayBuffer.h"
 #include "game/AIItemSlot.h"
-/* Not from SpriteHandle.h: headers included above declare some of its
- * functions with other parameter types, which C++ rejects. */
-void SpriteHandle_ResetAll();
 #include "game/clRom.h"
-#include "game/types/clMnSetting.h"
-/* clGame.cpp's, not from clGame.h (see the note on g_raceCounter above). */
-int SetTimerModeEnabled(int); int SetCourseParams(int, int, int, int);
-int RaceSlot_FillRandomCpus(int, int, int);
-int GetDisplayBufferIndex(void);
-int RaceSlot_InitSlot(int, int, int, int, int);
-int RaceSlot_SetItemSlotByte(int i, int slot, unsigned char v);
-void SetKartVariant(int);
+#include "game/clMnSetting.h"
 #include "game/WrapInRange.h"
 #include "game/CupRoundTable.h"
 #include "game/ItemAlias.h"
 #include "game/Profiler.h"
-/* clGame.cpp's, not from clGame.h (see the note on g_raceCounter above). */
-const char *DebugOverlay_GetCupLabel(int);
-const char *DebugOverlay_GetLongRoundLabel(int);
-const char *DebugOverlay_GetDaytimeLabel(int);
-const char *GetCharacterName(int);
+#include "game/SpriteHandle.h"
+
+inline void ItemSelectChildSprite::SetWidgetPosition(float x, float y) {
+    this->x = x;
+    baseY = y;
 }
 
 class clEzTopForText : public clEzTopInterface {
@@ -159,9 +127,9 @@ clEzTop::~clEzTop() {
     RaceSlot_SetItemSlotByte(slot, 1, item);
     item = g_ezTopDefaultItems[2];
     RaceSlot_SetItemSlotByte(slot, 2, item);
-    g_roundItemChoices[0] = g_ezTopDefaultItems[0];
-    g_roundItemChoices[1] = g_ezTopDefaultItems[1];
-    g_roundItemChoices[2] = g_ezTopDefaultItems[2];
+    for (int i = 0; i < 3; i++) {
+        g_roundItemChoices[i] = g_ezTopDefaultItems[i];
+    }
     g_gameMode = mode;
     g_roundIndex = roundIndex;
     g_raceTimerOn = timerOn != 0;
@@ -169,14 +137,14 @@ clEzTop::~clEzTop() {
     g_namCamPhotoTaken = 1;
     if (enemyLevel == 0) {
         g_raceCounter = 0;
-        g_raceCounter = 1;
+        g_raceCounter++;
         AI_SetLapBonusSet(1);
     } else if (enemyLevel == 1) {
         g_raceCounter = 0;
         AI_SetLapBonusSet(0);
     } else {
         g_raceCounter = 0;
-        g_raceCounter = 1;
+        g_raceCounter++;
         AI_SetLapBonusSet(2);
     }
     g_playerData.lastCharacter = character;
@@ -184,9 +152,11 @@ clEzTop::~clEzTop() {
     clRom_PurgeAll();
 }
 
+/* Runs the settings scene; once it is done, copies the settings back,
+ * makes the first item the race reward item and destroys the scene. */
 int clEzTop::Update() {
     if (!scene) {
-        return 4;
+        return SCENE_GAME_MAIN;
     }
     if (!scene->done) {
         scene->Update();
@@ -203,9 +173,9 @@ int clEzTop::Update() {
             randomItem = scene->randomItem;
             role = scene->role;
             itemChoiceMode = scene->itemChoiceMode;
-            g_ezTopDefaultItems[0] = scene->items[0];
-            g_ezTopDefaultItems[1] = scene->items[1];
-            g_ezTopDefaultItems[2] = scene->items[2];
+            for (int i = 0; i < 3; i++) {
+                g_ezTopDefaultItems[i] = scene->items[i];
+            }
             mode = scene->mode;
             roundIndex = scene->roundIndex;
             timerOn = scene->timerOn;
@@ -217,7 +187,7 @@ int clEzTop::Update() {
         scene = 0;
     }
     display->Update();
-    return -2;
+    return FLOWJUMP_STAY;
 }
 
 void clEzTop::Draw() {
@@ -283,9 +253,9 @@ clEzTop::clEzTop() {
         scene->randomItem = randomItem;
         scene->role = role;
         scene->itemChoiceMode = itemChoiceMode;
-        scene->items[0] = g_ezTopDefaultItems[0];
-        scene->items[1] = g_ezTopDefaultItems[1];
-        scene->items[2] = g_ezTopDefaultItems[2];
+        for (int i = 0; i < 3; i++) {
+            scene->items[i] = g_ezTopDefaultItems[i];
+        }
         scene->kart = kart;
         scene->enemyLevel = enemyLevel;
     }
@@ -363,14 +333,10 @@ bool EzBrakePressed(InputPlayer *player);
 /* The accelerator steps the item of a row through the selectable items, down
  * with the brake held; it repeats every 10 frames while held. */
 inline void clEzTopForText::StepItem(int &item) {
-    bool backward;
-    unsigned char held;
-    unsigned char down;
-    InputPlayer *player;
-    player = GetInputManager()->GetPlayer(0);
-    down = player->IsPressed(1);
-    held = player->IsHeld(1);
-    backward = EzBrakePressed(player);
+    InputPlayer *player = GetInputManager()->GetPlayer(0);
+    unsigned char down = player->IsPressed(INPUT_DECIDE);
+    unsigned char held = player->IsHeld(INPUT_DECIDE);
+    bool backward = EzBrakePressed(player);
     if (down == 1) {
         repeatDelay = 0;
     }
@@ -383,11 +349,11 @@ inline void clEzTopForText::StepItem(int &item) {
                 if (backward) {
                     item--;
                     if (item <= 1) {
-                        item = 276;
+                        item = ITEM_COUNT - 1;
                     }
                 } else {
                     item++;
-                    if (item >= 277) {
+                    if (item >= ITEM_COUNT) {
                         item = 1;
                     }
                 }
@@ -395,9 +361,13 @@ inline void clEzTopForText::StepItem(int &item) {
         }
     }
 }
+/* Decide changes the setting of the row under the cursor (each wraps around;
+ * the round row also takes the course of that round of the cup in grand
+ * prix); up and down, or service, move the cursor while decide is not held;
+ * cancel ends the scene. */
 void clEzTopForText::Update() {
     InputPlayer *input = GetInputManager()->GetPlayer(0);
-    unsigned char pressed = input->IsPressed(1);
+    unsigned char pressed = input->IsPressed(INPUT_DECIDE);
     switch (row) {
     case ROW_STAGE:
         if (pressed == 1) {
@@ -458,7 +428,7 @@ void clEzTopForText::Update() {
         break;
     case ROW_ROUND:
         if (pressed == 1) {
-            if (GetInputManager()->GetPlayer(0)->IsPressed(1) == 1) {
+            if (GetInputManager()->GetPlayer(0)->IsPressed(INPUT_DECIDE) == 1) {
                 roundIndex++;
                 roundIndex = WrapInRange(roundIndex, 0, 7);
             }
@@ -508,10 +478,10 @@ void clEzTopForText::Update() {
     widgets[0]->Update(1);
     widgets[1]->Update(1);
     widgets[2]->Update(1);
-    if (!input->IsHeld(1)) {
-        if (input->IsPressed(0x40) == 1) {
+    if (!input->IsHeld(INPUT_DECIDE)) {
+        if (input->IsPressed(INPUT_UP) == 1) {
             row--;
-        } else if (input->IsPressed(0x80) == 1) {
+        } else if (input->IsPressed(INPUT_DOWN) == 1) {
             row++;
         } else if (input->IsPressed(INPUT_SERVICE)) {
             row++;
@@ -523,6 +493,8 @@ void clEzTopForText::Update() {
     }
 }
 
+/* One text line per setting with ">>" at the cursor row, the item names,
+ * and the item widgets (the second and third only when itemChoiceMode is 1). */
 void clEzTopForText::Draw() {
     OverlayText(2, 0, row, ">>");
     OverlayText(2, 3, 0, "stage       : %02d : %s", cup, DebugOverlay_GetCupLabel(cup));
@@ -530,8 +502,8 @@ void clEzTopForText::Draw() {
     OverlayText(2, 3, 2, "direction   : %02d : %s", reverse, kEzDirectionNames[reverse]);
     OverlayText(2, 3, 3, "time zone   : %02d : %s", variant, DebugOverlay_GetDaytimeLabel(variant));
     OverlayText(2, 3, 4, "play chara  : %02d : %s", character, GetCharacterName(character));
-    OverlayText(2, 3, 5, "kart type   : %02d : %s", this->kart, kEzKartTypeNames[this->kart]);
-    OverlayText(2, 3, 6, "game mode   : %02d : %s", this->mode, kEzGameModeNames[this->mode]);
+    OverlayText(2, 3, 5, "kart type   : %02d : %s", kart, kEzKartTypeNames[kart]);
+    OverlayText(2, 3, 6, "game mode   : %02d : %s", mode, kEzGameModeNames[mode]);
     OverlayText(2, 3, 7, "enemy max   : %02d : MAX %02d", enemyMax, 7);
     OverlayText(2, 3, 8, "time count  : %02d : %s", timerOn, kEzTimeCountNames[timerOn]);
     OverlayText(2, 3, 9, "round       : %02d : Round %02d", roundIndex, roundIndex + 1);

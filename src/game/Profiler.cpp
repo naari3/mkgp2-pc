@@ -7,19 +7,13 @@
  * format buffer in that order, which two units linked one after the other
  * cannot give (the format buffer's functions come first in .text). */
 #include "game/Profiler.h"
-extern "C" unsigned char IsDisplayModeEnabled(int mode); /* Scene3D.cpp */
-#include "game/types/va_list.h"
 #include "game/types/BackupData.h"
+#include "game/Debug.h"
+#include "dolphin/os.h"
+#include "libc/stdio.h"
+extern "C" unsigned char IsDisplayModeEnabled(int mode); /* Scene3D.cpp */
 
 extern "C" {
-/* Not from dolphin/os.h or MSL_C/printf.h: with dolphin/os.h this unit
- * declares __va_list twice (game/types/va_list.h), and printf.h needs MSL's
- * ansi_files.h, not on the game units' include path. */
-extern int OSDisableInterrupts(void);
-extern void OSRestoreInterrupts(int);
-extern int vsprintf(char *, const char *, va_list);
-#include "game/Debug.h"
-
 extern char g_debugTextBuffer[0x2010];
 extern unsigned char g_profilerBuf[0x2004];
 extern unsigned short sDeadCounterB[4];
@@ -50,7 +44,7 @@ void DeadCounters_PostBootReset(void) {
 
 void DeadCounter_SetIfPositive(int v) {
     if (v <= 0) return;
-    sDeadCounterB[0] = (unsigned short)v;
+    sDeadCounterB[0] = v;
 }
 
 void Profiler_ResetWriteIndex(void) {
@@ -65,10 +59,9 @@ void OverlayText_SetColor(unsigned int color) {
 
 void OverlayText(int layer, int x, int y, const char *fmt, ...) {
     va_list args;
-    int enabled;
 
     if (IsDisplayModeEnabled(layer) && g_backupData.options.debugDisplay != 0) {
-        enabled = OSDisableInterrupts();
+        int enabled = OSDisableInterrupts();
         va_start(args, fmt);
         vsprintf(g_debugTextBuffer, fmt, args);
         va_end(args);
@@ -77,13 +70,13 @@ void OverlayText(int layer, int x, int y, const char *fmt, ...) {
 }
 
 /* DebugPrintf for one display channel: only while that channel's display
- * mode and the debug display option are on (formats into g_debugTextBuffer). */
+ * mode and the debug display option are on (formatted into
+ * g_debugTextBuffer). */
 void DebugTextOutput(int channel, const char *fmt, ...) {
     va_list args;
-    int enabled;
 
     if (IsDisplayModeEnabled(channel) && g_backupData.options.debugDisplay != 0) {
-        enabled = OSDisableInterrupts();
+        int enabled = OSDisableInterrupts();
         va_start(args, fmt);
         vsprintf(g_debugTextBuffer, fmt, args);
         va_end(args);

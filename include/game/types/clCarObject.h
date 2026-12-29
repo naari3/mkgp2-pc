@@ -4,6 +4,7 @@
 /* A race kart (car.cpp). The scenes create it with `new clCarObject`
  * and hold it as clCarObject * (g_carObjects, GetPlayerCarObject).
  * The challenge scenes do the same. */
+#include "game/types/KartSpeedClass.h"
 #include "game/types/clItemBoxResponder.h"
 #include "game/types/clHitReaction.h"
 #include "game/types/Vec3c.h"
@@ -25,7 +26,6 @@ struct ItemEffectTable;
 struct ItemSecondaryLane;
 struct clWarpAutoRun;
 struct CollisionObject;
-struct ItemObject;
 struct ItemObject;
 
 struct ItemEffectBus;
@@ -70,11 +70,11 @@ public:
     int unkEC, prevRank;                       /* 0xec (unkEC: 0 in the constructor; nothing reads it) */
     unsigned char inWarpZone;                  /* 0xf4 */
     int rumbleCooldown;                            /* 0xf8 */
-    unsigned char fellOff, losesCoins, coinBonusEnabled, firstPersonView;   /* 0xfc */
+    unsigned char goalReached, losesCoins, coinBonusEnabled, firstPersonView;   /* 0xfc */
     int unk100;                           /* 0x100: 0 in the constructor; nothing reads it */
     struct ItemSelect *itemSelect;            /* 0x104: the kart's ItemSelect */
     bool autoDrive;
-    unsigned char resultSePlayed;     /* 0x108 */
+    unsigned char goalVoicePlayed;     /* 0x108 */
     float engineVolume, postFxU, postFxV;             /* 0x10c */
     unsigned char autoRunMode(int pathId) const;  /* car.cpp */
     float GetCurrentSpeed() const;
@@ -109,13 +109,13 @@ public:
     void MainUpdate(unsigned int buttons);
     void FrameUpdate(unsigned int buttons);
     void SetReverse(int v);
-    void PlayCoinResultSE(int result);
-    void PlayCoinSE();
-    void PlayCoinMissSE();
+    void PlayGoalVoice(int rank);
+    void PlayOvertakeVoice();
+    void PlayBestLapVoice();
     void PlayItemDecidedVoice();
     int CancelEffects();
     unsigned char ApplyBoost(int level, float seconds);  /* KartBoost::Apply: speed class `level` for `seconds`; 0 while damaged */
-    void OnFallOff();
+    void OnGoal();
     void UpdateCamera(struct clCamera *lineCam, struct clCamera *worldObj); /* worldObj: a second camera that gets the kart root matrix view; every caller passes 0 */
     void ApplyInputAI(unsigned char active, float steer, float shownSteer, float accel, float brake);
     void ApplyInput(float steer, float accel, float brake, unsigned char active);
@@ -146,8 +146,7 @@ public:
     void ToggleFirstPersonView();
     void SetIsPlayer(unsigned char on);
     float GetMaxSpeedWithBonus();
-    float TickTopSpeed();
-    float TickEngineVolume();
+    float GetEngineVolume();
     void StartItemHit(ItemEffectBus *bus);
     void ApplyWaitingItem(ItemEffectBus *bus, int result);
     float CalcMaxSpeedWithBonus();

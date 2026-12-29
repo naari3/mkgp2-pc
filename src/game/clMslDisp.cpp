@@ -3,12 +3,9 @@
  * calls Draw in its render pass (KartItem.cpp). */
 #include "game/FlowScene.h"
 #include "game/GameIds.h"
-extern "C" {
 #include "game/SpriteHandle.h"
-#include "game/types/operator_new.h"
-}
 #include "game/types/clMslDisp.h"
-#include "game/SpriteHandle.h"
+
 #include <dolphin/gx/GXEnum.h>
 
 clMslDisp::clMslDisp() {
@@ -20,13 +17,15 @@ clMslDisp::clMslDisp() {
 
 clMslDisp::~clMslDisp() { ReleaseResource(RES_MISSILE_TARGET); }
 
+/* Draws the marker while flag is set: in this class Update does the
+ * drawing and Draw is empty (clFAllDisp is the other way round). */
 void clMslDisp::Update() {
     ResCtrl c;
     if (flag) {
         c.resId = RES_MISSILE_TARGET;
         float px = x;
         float py = y;
-        c.Show(px, py, 1.0f);
+        c.Show(px, py);
         c.blendMode = GX_BM_BLEND;
         c.blendSrc = GX_BL_ONE;
         c.blendDst = GX_BL_ONE;
@@ -34,4 +33,5 @@ void clMslDisp::Update() {
     }
 }
 
+/* Empty: Update draws. */
 void clMslDisp::Draw() {}

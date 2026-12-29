@@ -11,7 +11,7 @@
  *                           service button; it ends on Update's -3, the
  *                           service button (test mode) or a link or
  *                           steering board error (an error screen until
- *                           cabinet button 0x1000)
+ *                           the test button)
  *   FlowDispatcher::TransitionTo       deletes the current runner and builds the next:
  *                           -4 the sequence menu, -1 the next row of the
  *                           table, otherwise that row
@@ -23,9 +23,27 @@
  * row index (or -1 / -4) to switch to.
  */
 #include "game/types/FlowEntry.h"
-#include "game/types/clJobRunner.h"
+#include "game/clJobRunner.h"
 
 typedef struct FlowDispatcher FlowDispatcher;
+/* FlowDispatcher::overlay, the debug overlay page. */
+enum DebugOverlay {
+    OVERLAY_NONE,
+    OVERLAY_TIMES,
+    OVERLAY_SYSTEMS,
+    OVERLAY_KARTS,
+    OVERLAY_EFFECTS,
+    OVERLAY_ITEMS,
+    OVERLAY_MAP,
+    OVERLAY_HEAP,
+    OVERLAY_PROGRAMMERS,
+    OVERLAY_ALL_BARS,
+    OVERLAY_SOUND,
+    OVERLAY_PCB,
+    OVERLAY_PHYSICS,
+    OVERLAY_BUILD
+};
+
 struct FlowDispatcher {
     const FlowEntry *entries;     /* 0x00 */
     int currentIndex;       /* 0x04 -4: the sequence menu */

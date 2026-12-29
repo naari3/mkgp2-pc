@@ -18,10 +18,7 @@
  */
 #include "game/GameIds.h"
 #include "game/misc3d/Draw2D.h"
-#include "game/types/size_t.h"
 
-
-#include "game/types/operator_new.h"
 
 #include "game/types/clCSPartsPedal.h"
 
@@ -45,14 +42,13 @@ void clCSPartsPageChange::Update() {
  * the lit frame fading in and out), and the PAGE caption beside it pulsing
  * in size and opacity. */
 void clCSPartsPageChange::Draw() {
-    float t;
     float u;
     float dx;
     float dy;
     float sx;
     float opacity;
 
-    t = timer;
+    float t = timer;
     if (t < 10.0f) {
         DrawPartSprite(this, RES_SEL_RED_BUTTON_0, alpha);
     } else if (t < 15.0f) {
@@ -127,14 +123,13 @@ void clCSPartsHandle::Update() {
  * frames, and the SELECT caption pulsing every 60 frames on the side flag 4
  * picks. */
 void clCSPartsHandle::Draw() {
-    float t;
     float u;
     float dx;
     float dy;
     float sx;
     float opacity;
 
-    t = timer;
+    float t = timer;
     if (t < 24.0f) {
         DrawPartSprite(this, RES_SEL_WHEEL_0 + 2, alpha);
     } else if (t < 28.0f) {
@@ -190,37 +185,35 @@ void clCSPartsHandle::Draw() {
         }
         dx = 1.0f;
         dy = 41.0f;
+    } else if (t < 10.0f) {
+        u = t / 10.0f;
+        sx = 0.8f - 0.1f * u;
+        opacity = 0.8f;
+        dx = 51.0f - 7.0f * u;
+        dy = 0.0f;
+    } else if (t < 26.0f) {
+        u = (t - 10.0f) / 16.0f;
+        sx = 0.5f * u + 0.7f;
+        opacity = 0.2f * u + 0.8f;
+        dx = 27.0f * u + 44.0f;
+        dy = 0.0f;
+    } else if (t < 40.0f) {
+        u = (t - 26.0f) / 14.0f;
+        sx = 1.2f - 0.5f * u;
+        opacity = 1.0f - 0.2f * u;
+        dx = 71.0f - 27.0f * u;
+        dy = 0.0f;
+    } else if (t < 50.0f) {
+        u = (t - 40.0f) / 10.0f;
+        sx = 0.1f * u + 0.7f;
+        dx = 7.0f * u + 44.0f;
+        opacity = 0.8f;
+        dy = 0.0f;
     } else {
-        if (t < 10.0f) {
-            u = t / 10.0f;
-            sx = 0.8f - 0.1f * u;
-            opacity = 0.8f;
-            dx = 51.0f - 7.0f * u;
-            dy = 0.0f;
-        } else if (t < 26.0f) {
-            u = (t - 10.0f) / 16.0f;
-            sx = 0.5f * u + 0.7f;
-            opacity = 0.2f * u + 0.8f;
-            dx = 27.0f * u + 44.0f;
-            dy = 0.0f;
-        } else if (t < 40.0f) {
-            u = (t - 26.0f) / 14.0f;
-            sx = 1.2f - 0.5f * u;
-            opacity = 1.0f - 0.2f * u;
-            dx = 71.0f - 27.0f * u;
-            dy = 0.0f;
-        } else if (t < 50.0f) {
-            u = (t - 40.0f) / 10.0f;
-            sx = 0.1f * u + 0.7f;
-            dx = 7.0f * u + 44.0f;
-            opacity = 0.8f;
-            dy = 0.0f;
-        } else {
-            sx = 0.8f;
-            dx = 51.0f;
-            opacity = sx;
-            dy = 0.0f;
-        }
+        sx = 0.8f;
+        dx = 51.0f;
+        opacity = sx;
+        dy = 0.0f;
     }
     Draw2D_SpriteScaledRGBA(obj, x + dx, y + dy, sx, sx, 1.0f, 1.0f, 1.0f, opacity * alpha,
                             RES_SEL_CAPTION_SELECT, 0);
@@ -245,14 +238,13 @@ void clCSPartsPedal::Update() {
  * lit picture fading in and out over it, and its caption pulsing. */
 void clCSPartsPedal::Draw() {
     float s;
-    float t;
     float sx;
     float opacity;
     float dx;
     float dy;
     float u;
 
-    t = timer;
+    float t = timer;
     if (t < 10.0f) {
         DrawPartSprite(this, RES_SEL_PEDALS_0, alpha);
     } else if (t < 14.0f) {

@@ -71,7 +71,7 @@ static void tpl(uint8_t* d, uint32_t size) {
 }
 
 /*
- * Sprite animation (`ani_*.bin`), types in include/game/SpriteAnimTraversal_private.h.
+ * Sprite animation (`ani_*.bin`), types in include/game/SpriteAnimTraversal.h.
  * Header (0x20): five words, f32 length, u32 frames offset, u32 resources
  * offset. Frame (0x54): u8 flags (bit 0 = last of its array), s8 layer,
  * s8 count, u8, s16 resource, s16, u32 child offset, f32 time, f32 x, y,

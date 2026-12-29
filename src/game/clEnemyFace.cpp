@@ -2,17 +2,17 @@
  * .text is TireSprite.cpp.
  * Built with -inline deferred: the definitions are in the reverse of their
  * .text order. */
-#include "game/ItemEffectFlags.h"
+#include "game/clEnemyFace.h"
 #include "game/types/clEnemyFace.h"
 #include "game/types/KartDriver.h"
 #include "game/types/clCamera.h"
-#include "game/types/PathManager.h"
+#include "game/PathManager.h"
 #include "game/GameIds.h"
 
 clEFace3D::~clEFace3D() { delete model; }
 
 FaceRequest g_enemyFaceRequests[4];
-static inline unsigned char FaceHidden(KartDriver *k) { return !k->itemBus->HasFlag(ITEMFX_INVISIBLE) ? 0 : 1; }
+static unsigned char FaceHidden(KartDriver *k) { return k->itemBus->HasFlag(ITEMFX_INVISIBLE); }
 
 inline void clEFacePoly::FaceScale(float scale) {
     this->scale = scale;
@@ -135,15 +135,12 @@ void clEnemyFace::Sort() {
             }
         }
     }
-    order[0] = 0;
-    order[1] = 1;
-    order[2] = 2;
-    order[3] = 3;
+    for (int i = 0; i < 4; i++) {
+        order[i] = i;
+    }
     int t;
-    int i;
-    int j;
-    for (i = 0; i < 3; i++) {
-        for (j = i + 1; j < 4; j++) {
+    for (int i = 0; i < 3; i++) {
+        for (int j = i + 1; j < 4; j++) {
             if (dist[i] < dist[j]) {
                 t = order[i];
                 order[i] = order[j];
@@ -169,8 +166,7 @@ void clEnemyFace::Update() {
     if (state >= 3) {
         return;
     }
-    int i;
-    for (i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) {
         if (g_enemyFaceRequests[i].kart) {
             for (int k = 0; k < 4; k++) {
                 if (faces[k] && karts[k] == g_enemyFaceRequests[i].kart) {
@@ -181,7 +177,7 @@ void clEnemyFace::Update() {
             g_enemyFaceRequests[i].kart = 0;
         }
     }
-    for (i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) {
         int k = order[i];
         clEFace3D *f = faces[k];
         if (f) {
@@ -190,8 +186,7 @@ void clEnemyFace::Update() {
                 f->model->Update();
             } else {
                 f->model->FacePosition(f);
-                float s = 1.2240002f * f->scale;
-                f->model->FaceScale(s);
+                f->model->FaceScale(1.2240002f * f->scale);
                 f->model->Update();
             }
             names[k]->Draw();
@@ -200,6 +195,9 @@ void clEnemyFace::Update() {
     }
 }
 
+/* After the start and while not hidden (state below 3): sorts the four
+ * faces, moves each face over its kart with its name and badge at the
+ * projected point, then draws the face models in the sorted order. */
 void clEnemyFace::Draw() {
     if (!IsRaceStarted()) {
         return;

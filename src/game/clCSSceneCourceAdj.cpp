@@ -2,27 +2,40 @@
  * scene that shows each course model (g_adjCourseModels) from above with its
  * course map sprite laid over it at 40 % alpha, for lining the two up: the
  * model's X and Z and the camera height (X, Y, H on screen) move with the
- * wheel, button 0x400 picks which one, and 0x2000 held makes steps ten
+ * wheel, the cancel button picks which one, and the item button held makes steps ten
  * times larger. Deferred generation emits
  * the definitions below in reverse source order. */
 
+#include "game/DegToRad.h"
 #include "game/InputButtons.h"
 #include "game/misc3d/Draw2D.h"
 #include "game/types/clSceneInterface.h"
 #include "game/types/Vec.h"
 #include "game/types/clCamera.h"
-#include "game/types/clNormal3D.h"
-extern "C" {
-#include "game/SpriteHandle.h"
-#include <dolphin/gx/GXManage.h>
 #include "game/clNormal3D.h"
+#include "game/SpriteHandle.h"
 #include "sysdolphin/baselib/state.h"
-}
-#include "game/clCSSceneCourceAdjPrivate.h"
+#include "game/InputMgr.h"
+#include "sysdolphin/baselib/cobj.h"
+#include "game/types/clInputInterface.h"
+#include "game/SafeDelete.h"
+
+/* game/clCSSceneCourceAdj.cpp, the debug course / course map alignment viewer. */
+/* One course of the viewer: its model and scale, and the course map sprite
+ * drawn over it (sprite id, scale, angle in degrees). The viewer never reads
+ * unused10; by its values it is an offset (x, z) and a scale (x, z). */
+struct CourseAdjModelEntry {
+    const char *res;
+    float scale;
+    int icon;
+    float iconScale;
+    float unused10[4];
+    float iconAngle;
+};
 
 extern "C" {
-struct InputManager;
-#include "game/InputMgr.h"
+#include <dolphin/gx/GXManage.h>
+
 clCamera *g_adjViewerScene;
 clNormal3D *g_adjViewerModel;
 float g_courseAdjFov;
@@ -34,7 +47,6 @@ float g_adjModelX;
 float g_adjModelZ;
 Vec g_adjEyePos;
 void clCSSceneCourceAdj_LoadViewer(const char *, float);
-#include "sysdolphin/baselib/cobj.h"
 }
 // The viewer owns this shared course-model and adjustment-step table.
 extern "C" const CourseAdjModelEntry g_adjCourseModels[14] = {
@@ -70,21 +82,18 @@ struct clCSSceneCourceAdj : clSceneInterface {
         g_adjModelZ = g_adjModelX = 0.0f;
     }
 };
-extern "C" struct clSceneInterface *clCSSceneCourceAdj_Create() { return new clCSSceneCourceAdj; }
+extern "C" clSceneInterface *clCSSceneCourceAdj_Create() { return new clCSSceneCourceAdj; }
 void clCSSceneCourceAdj::Destroy() {
     delete this;
 }
 
+/* Replaces the viewed course with resId (none frees it): its scene and
+ * model, the camera looking straight down from height scale, turned 90
+ * degrees, and its field of view saved. */
 extern "C" void clCSSceneCourceAdj_LoadViewer(const char *resId, float scale) {
     GXDrawDone();
-    if (g_adjViewerScene) {
-        delete g_adjViewerScene;
-        g_adjViewerScene = 0;
-    }
-    if (g_adjViewerModel) {
-        delete g_adjViewerModel;
-        g_adjViewerModel = 0;
-    }
+    SAFE_DELETE(g_adjViewerScene);
+    SAFE_DELETE(g_adjViewerModel);
     if (resId) {
         g_adjViewerScene = new clCamera(resId);
         g_adjViewerModel = new clNormal3D(resId, 0);
@@ -97,7 +106,7 @@ extern "C" void clCSSceneCourceAdj_LoadViewer(const char *resId, float scale) {
         eye.y = scale;
         eye.z = 0.0f;
         g_adjEyePos = eye;
-        struct HSD_CObj *camera = g_adjViewerScene->cobj;
+        HSD_CObj *camera = g_adjViewerScene->cobj;
         if (camera) {
             Vec interest;
             interest.x = 0.0f;
@@ -105,7 +114,7 @@ extern "C" void clCSSceneCourceAdj_LoadViewer(const char *resId, float scale) {
             interest.z = 0.0f;
             HSD_CObjSetEyePosition(camera, &g_adjEyePos);
             HSD_CObjSetInterest(camera, &interest);
-            HSD_CObjSetRoll(camera, 1.5707964f);
+            HSD_CObjSetRoll(camera, MTXDegToRad(90.0f));
             g_courseAdjFov = HSD_CObjGetFov(camera);
         }
     }
@@ -113,19 +122,13 @@ extern "C" void clCSSceneCourceAdj_LoadViewer(const char *resId, float scale) {
 
 clCSSceneCourceAdj::~clCSSceneCourceAdj() {
     GXDrawDone();
-    if (g_adjViewerScene) {
-        delete g_adjViewerScene;
-        g_adjViewerScene = 0;
-    }
-    if (g_adjViewerModel) {
-        delete g_adjViewerModel;
-        g_adjViewerModel = 0;
-    }
+    SAFE_DELETE(g_adjViewerScene);
+    SAFE_DELETE(g_adjViewerModel);
     SpriteHandle_ResetAll();
 }
 
 /* The pedal and brake step to the next or previous of the 14 courses, one
- * per press, and load its model at offset 0. Otherwise button 0x400 picks
+ * per press, and load its model at offset 0. Otherwise the cancel button picks
  * the value and the wheel steps it once, then every third frame after 20
  * frames held. Then prints the values. */
 void clCSSceneCourceAdj::Update() {
@@ -157,8 +160,7 @@ void clCSSceneCourceAdj::Update() {
     }
     if (g_adjCourse != selected) {
         g_adjCourse = selected;
-        const CourseAdjModelEntry *models = g_adjCourseModels;
-        clCSSceneCourceAdj_LoadViewer(models[selected].res, models[selected].scale);
+        clCSSceneCourceAdj_LoadViewer(g_adjCourseModels[selected].res, g_adjCourseModels[selected].scale);
         g_adjModelX = 0.0f;
         g_adjModelZ = 0.0f;
         return;
@@ -187,17 +189,15 @@ void clCSSceneCourceAdj::Update() {
     }
     float step = 0.0f;
     if (g_adjValueRepeat == 1 || g_adjValueRepeat == 20) {
-        const float *steps = viewerSteps;
-        step = steps[g_adjAxis];
+        step = viewerSteps[g_adjAxis];
     }
     if (g_adjValueRepeat == -1 || g_adjValueRepeat == -20) {
-        const float *steps = viewerSteps;
-        step = -steps[g_adjAxis];
+        step = -viewerSteps[g_adjAxis];
     }
     if (GetInputManager()->GetPlayer(0)->IsHeld(INPUT_ITEM)) {
         step *= 10.0f;
     }
-    if (0.0f != step) {
+    if (step != 0.0f) {
         switch (g_adjAxis) {
         case 0:
             g_adjModelX += step;
@@ -218,20 +218,19 @@ void clCSSceneCourceAdj::Update() {
     if (!g_adjViewerScene || !g_adjViewerModel) {
         return;
     }
-    {
-        g_adjViewerModel->SetJObjPositionX(g_adjModelX);
-        g_adjViewerModel->SetJObjPositionZ(g_adjModelZ);
-        Draw2D_SpriteScaledRotAlpha(0, 320.0f, 240.0f, 2.0f * g_adjCourseModels[g_adjCourse].iconScale,
-                                    2.0f * g_adjCourseModels[g_adjCourse].iconScale,
-                                    0.017453292f * -g_adjCourseModels[g_adjCourse].iconAngle, 0.4f,
-                                    g_adjCourseModels[g_adjCourse].icon, 0);
-        struct HSD_CObj *camera = g_adjViewerScene->cobj;
-        if (camera) {
-            HSD_CObjSetEyePosition(camera, &g_adjEyePos);
-        }
+    g_adjViewerModel->SetJObjPositionX(g_adjModelX);
+    g_adjViewerModel->SetJObjPositionZ(g_adjModelZ);
+    Draw2D_SpriteScaledRotAlpha(0, 320.0f, 240.0f, 2.0f * g_adjCourseModels[g_adjCourse].iconScale,
+                                2.0f * g_adjCourseModels[g_adjCourse].iconScale,
+                                MTXDegToRad(-g_adjCourseModels[g_adjCourse].iconAngle), 0.4f,
+                                g_adjCourseModels[g_adjCourse].icon, 0);
+    HSD_CObj *camera = g_adjViewerScene->cobj;
+    if (camera) {
+        HSD_CObjSetEyePosition(camera, &g_adjEyePos);
     }
 }
 
+/* The course model being adjusted, then the sprites. */
 void clCSSceneCourceAdj::Draw() {
     if (g_adjViewerScene != 0 && g_adjViewerModel != 0) {
         if (g_adjViewerScene->Ready() == 1) {
@@ -241,5 +240,5 @@ void clCSSceneCourceAdj::Draw() {
         }
     }
     SpriteHandle_DrawAllLayersThunk2();
-    HSD_StateInvalidate(-1);
+    HSD_StateInvalidate(HSD_STATE_ALL);
 }

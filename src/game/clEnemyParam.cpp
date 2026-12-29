@@ -4,13 +4,12 @@
  * item-list table clEnemyParam) with their release and getter, and the
  * per-race item-list and speed tuning tables.
  */
-#include "game/types/size_t.h"
+#include "game/clEnemyParam.h"
+#include "game/DegToRad.h"
 #include "game/MathLib.h"
 #include "game/GameIds.h"
-#include "game/types/clEnemyParam.h"
 #include "game/types/operator_new.h"
 #include "game/ThinkBoxCreate.h"
-#include "game/types/PathCond.h"
 #include "game/types/KartCond.h"
 #include "game/types/LateralOffsetEntry.h"
 #include "game/types/RivalPatternEntry.h"
@@ -26,33 +25,15 @@
 #include "game/types/ItemList.h"
 #include "game/types/EnemyItemListEntry.h"
 
-extern "C" {
 #include "game/Debug.h"
-#include "game/types/operator_new.h"
-}
-
+#include "game/types/PcbLinkSlot.h"
+#include "game/clGame.h"
 extern "C" {
+
 clEnemyParam *g_clEnemyParam;
 clEnemyParam4Player *g_enemyParam4Player;
 int g_aiLapBonusSet;
-}
 
-extern "C" {
-#include "game/types/GroupBonusRule.h"
-#include "game/types/KartCond.h"
-#include "game/types/DistanceBonusEntry.h"
-#include "game/types/ItemUseProbEntry.h"
-#include "game/types/ItemTargeting.h"
-#include "game/types/RangeEntry.h"
-#include "game/types/PcbLinkSlot.h"
-#include "game/types/ItemSuppressionEntry.h"
-#include "game/types/EnemyStartDash.h"
-#include "game/types/RivalPatternEntry.h"
-#include "game/types/PathCond.h"
-#include "game/types/LateralOffsetEntry.h"
-#include "game/types/PathVariantEntry.h"
-#include "game/clGame.h"
-#include "game/types/HitCooldownEntry.h"
 /* The hit cooldown and path rule lookups (0x801DC888): they search tables
  * this file defines, and their counts stand between the other tables'
  * counts. */
@@ -105,20 +86,11 @@ extern int g_rivalPatternCount;
 
 extern int g_lateralOffsetCount;
 extern LateralOffsetEntry g_lateralOffsetTable[];
-}
-
-
-extern "C" {
-
-#include "game/types/EnemyItemListEntry.h"
 
 extern int g_enemyItemListCount;
 extern EnemyItemListEntry g_enemyItemListTable[];
-}
 
-extern "C" {
 #include "game/types/KartTuningEntry.h"
-#include "game/types/ItemList.h"
 
 extern ItemList g_aiItemLists[];
 
@@ -3225,7 +3197,6 @@ ItemList g_aiBattleTaItemList22 = {{ITEM_TERESA, ITEM_MIDORI_KOURA, ITEM_TARAI, 
 ItemList g_aiBattleTaItemList23 = {{ITEM_TERESA, ITEM_MIDORI_KOURA, ITEM_TARAI, 0xFFFFFFFF}};
 }
 
-
 /* The AI parameter tables (.data 0x804E21B0..0x804E4828): lateral offsets,
  * rival patterns, run chances, item rules, path variants and rules, hit
  * cooldowns and the item lists. Each table's count follows it. */
@@ -3316,165 +3287,165 @@ RangeEntry g_enemyRandRangeTable[4] = {
 };
 int g_enemyRandRangeCount = sizeof(g_enemyRandRangeTable) / sizeof(g_enemyRandRangeTable[0]);
 ItemTargeting g_itemTargetingTable[159] = {
-    /* ITEM_TEST */ { -1, -1.0f, 0.0f },
-    /* ITEM_HAMMER_L */ { 0, 50.0f, 90.0f },
-    /* ITEM_HAMMER_M */ { 0, 50.0f, 90.0f },
-    /* ITEM_KINOKO_HAMMER */ { 0, 50.0f, 90.0f },
-    /* ITEM_PIKOPIKO_HAMMER */ { 0, 50.0f, 90.0f },
-    /* ITEM_PIKOPIKO_HAMMER_W */ { 0, 50.0f, 90.0f },
-    /* ITEM_10T_HAMMER */ { 0, 50.0f, 90.0f },
-    /* ITEM_MONSTER_HAMMER */ { 0, 50.0f, 90.0f },
-    /* ITEM_DENGEKI_STICK */ { 0, 50.0f, 90.0f },
-    /* ITEM_HARISEN */ { 0, 50.0f, 90.0f },
-    /* ITEM_FRYING_PAN */ { 0, 50.0f, 90.0f },
-    /* ITEM_BIYOYON_PUNCH */ { 0, 50.0f, 90.0f },
-    /* ITEM_CAKE */ { -1, -1.0f, 0.0f },
-    /* ITEM_NINNIKU */ { -1, -1.0f, 0.0f },
-    /* ITEM_POWER_ESA */ { -1, -1.0f, 0.0f },
-    /* ITEM_MONSTER_ESA */ { -1, -1.0f, 0.0f },
-    /* ITEM_STAR_BANANA */ { -1, -1.0f, 0.0f },
-    /* ITEM_MELON */ { -1, -1.0f, 0.0f },
-    /* ITEM_HONOO_NO_MOTO */ { 0, 50.0f, 90.0f },
-    /* ITEM_OISII_BANANA */ { -1, -1.0f, 0.0f },
-    /* ITEM_NIKU */ { -1, -1.0f, 0.0f },
-    /* ITEM_PRINCESS_DRINK */ { -1, -1.0f, 0.0f },
-    /* ITEM_MIRACLE_KINOKO */ { -1, -1.0f, 0.0f },
-    /* ITEM_DASH_KINOKO */ { -1, -1.0f, 0.0f },
-    /* ITEM_GENKI_KINOKO */ { -1, -1.0f, 0.0f },
-    /* ITEM_KYODAIKA_KINOKO */ { -1, -1.0f, 0.0f },
-    /* ITEM_KYUUSYUU_KINOKO */ { -1, -1.0f, 0.0f },
-    /* ITEM_NURUNURU_KINOKO */ { -1, -1.0f, 0.0f },
-    /* ITEM_TOUMEI_KINOKO */ { -1, -1.0f, 0.0f },
-    /* ITEM_HEAVY_KINOKO */ { -1, -1.0f, 0.0f },
-    /* ITEM_WARIO_CAR */ { -1, -1.0f, 0.0f },
-    /* ITEM_SHELL_BODY */ { -1, -1.0f, 0.0f },
-    /* ITEM_TAMAGO_BODY */ { -1, -1.0f, 0.0f },
-    /* ITEM_REIKONKA */ { -1, -1.0f, 0.0f },
-    /* ITEM_SHIELD */ { -1, -1.0f, 0.0f },
-    /* ITEM_HANSYA_SHIELD */ { -1, -1.0f, 0.0f },
-    /* ITEM_STAR */ { -1, -1.0f, 0.0f },
-    /* ITEM_SPECIAL_COIN_L */ { -1, -1.0f, 0.0f },
-    /* ITEM_SPECIAL_COIN_M */ { -1, -1.0f, 0.0f },
-    /* ITEM_FAIRY */ { -1, -1.0f, 0.0f },
-    /* ITEM_MONSTER_SHIELD */ { -1, -1.0f, 0.0f },
-    /* ITEM_USO_ALARM */ { -1, -1.0f, 0.0f },
-    /* ITEM_CONGA */ { -1, 100.0f, 0.0f },
-    /* ITEM_TERESA */ { 0, 100.0f, 30.0f },
-    /* ITEM_KLAXON */ { -1, 100.0f, 0.0f },
-    /* ITEM_HARISENBON */ { 0, 100.0f, 30.0f },
-    /* ITEM_JIGEN_BAKUDAN_SMALL */ { 0, 100.0f, 30.0f },
-    /* ITEM_JIGEN_BAKUDAN_BIG */ { 0, 100.0f, 30.0f },
-    /* ITEM_HANDLE_KIN */ { 0, 100.0f, 30.0f },
-    /* ITEM_MEMAI_KIN */ { 0, 100.0f, 30.0f },
-    /* ITEM_BANANA */ { 1, 100.0f, 30.0f },
-    /* ITEM_GOLD_BANANA */ { 1, 100.0f, 30.0f },
-    /* ITEM_JUMBO_BANANA */ { 1, 100.0f, 30.0f },
-    { 0, 100.0f, 30.0f },
-    { 0, 100.0f, 30.0f },
-    /* ITEM_TARU */ { 0, 100.0f, 30.0f },
-    /* ITEM_GOROGOR_TAMAGO */ { 0, 100.0f, 30.0f },
-    /* ITEM_TARAI */ { 0, 100.0f, 30.0f },
-    /* ITEM_GOLD_TARAI */ { 0, 100.0f, 30.0f },
-    /* ITEM_DOSSUN */ { 1, 100.0f, 30.0f },
-    /* ITEM_ONCHI_SPEAKER */ { 0, 100.0f, 30.0f },
-    /* ITEM_MIDORI_KOURA */ { 0, 100.0f, 30.0f },
-    /* ITEM_BLACK_KOURA */ { 0, 100.0f, 30.0f },
-    /* ITEM_GOLD_KOURA */ { 0, 100.0f, 30.0f },
-    /* ITEM_ENRAKU */ { 1, 100.0f, 30.0f },
-    /* ITEM_KUPPA_NO_KOURA */ { 0, 100.0f, 30.0f },
-    /* ITEM_HEART */ { 0, 100.0f, 30.0f },
-    /* ITEM_BLOCK_L */ { 1, 100.0f, 30.0f },
-    /* ITEM_BLOCK_M */ { 1, 100.0f, 30.0f },
-    { 0, 50.0f, 90.0f },
-    /* ITEM_GABYOU */ { 1, 100.0f, 30.0f },
-    /* ITEM_DOKU_KINOKO */ { 0, 100.0f, 30.0f },
-    /* ITEM_GENKAKU_KINOKO */ { 0, 100.0f, 30.0f },
-    { 0, 100.0f, 30.0f },
-    /* ITEM_NEBANEBA_OIL */ { 1, 100.0f, 30.0f },
-    { 1, 100.0f, 30.0f },
-    /* ITEM_BOM_HEI */ { 1, 100.0f, 30.0f },
-    /* ITEM_WANWAN */ { 0, 100.0f, 30.0f },
-    /* ITEM_TATUMAKI */ { 0, 100.0f, 30.0f },
-    { 0, 100.0f, 30.0f },
-    /* ITEM_PIE */ { 1, 100.0f, 90.0f },
-    /* ITEM_ONARA */ { 1, 100.0f, 30.0f },
-    /* ITEM_HIGH_BEAM */ { 0, 50.0f, 90.0f },
-    { 0, 50.0f, 90.0f },
-    /* ITEM_MAGIC_HAND */ { 0, 50.0f, 90.0f },
-    /* ITEM_RAKUGAKI_PEN */ { 0, 100.0f, 30.0f },
-    /* ITEM_PAKKUN_FLOWER */ { 1, 100.0f, 30.0f },
-    { 1, 100.0f, 30.0f },
-    /* ITEM_KINOKO_NO_KONA */ { 1, 100.0f, 30.0f },
-    /* ITEM_JUMP_FUUIN_MISILE */ { 0, 100.0f, 30.0f },
-    /* ITEM_AKIKAN */ { 0, 100.0f, 30.0f },
-    /* ITEM_ONBORO_HANDLE */ { 0, 100.0f, 30.0f },
-    /* ITEM_DEKATIBI_TIYA */ { 0, 100.0f, 30.0f },
-    /* ITEM_KAKUKAKU_TIYA */ { 0, 100.0f, 30.0f },
-    /* ITEM_WARAI_BUKURO */ { 0, 100.0f, 30.0f },
-    /* ITEM_FIRE_BALL_M */ { 0, 100.0f, 30.0f },
-    /* ITEM_FIRE_BALL_L */ { 0, 100.0f, 30.0f },
-    /* ITEM_RARRY_X */ { 1, 100.0f, 30.0f },
-    { 1, 100.0f, 30.0f },
-    { 1, 100.0f, 30.0f },
-    { 1, 100.0f, 30.0f },
-    { 1, 100.0f, 30.0f },
-    { 1, 100.0f, 30.0f },
-    { 1, 100.0f, 30.0f },
-    { 1, 100.0f, 30.0f },
-    /* ITEM_KANNSYAKU_DAMA */ { 1, 100.0f, 30.0f },
-    /* ITEM_PETIT_MONSTER */ { 0, 100.0f, 30.0f },
-    /* ITEM_BOSS_GARAGA */ { 0, 100.0f, 30.0f },
-    /* ITEM_BANANA_HOU_2 */ { 0, 100.0f, 30.0f },
-    /* ITEM_DOKU_BANANA_HOU_2 */ { 0, 100.0f, 30.0f },
-    /* ITEM_KINOKO_HOU_2 */ { 0, 100.0f, 30.0f },
-    /* ITEM_KILLER_2 */ { 0, 100.0f, 30.0f },
-    { 0, 100.0f, 30.0f },
-    /* ITEM_RAI_UN */ { 0, 100.0f, 30.0f },
-    /* ITEM_YUKI_GUMO */ { 0, 100.0f, 30.0f },
-    /* ITEM_AMA_GUMO */ { 0, 100.0f, 30.0f },
-    /* ITEM_ITEM_FUUIN_MISILE */ { 0, 100.0f, 30.0f },
-    /* ITEM_HANAKUSO_BAKUDAN */ { 0, 100.0f, 30.0f },
-    /* ITEM_POOKA */ { 0, 100.0f, 30.0f },
-    /* ITEM_NAZO_NO_TAMAGO */ { 1, 100.0f, 30.0f },
-    /* ITEM_PRINCESS_BIRD */ { 0, 100.0f, 30.0f },
-    /* ITEM_BIKUURI_BALL */ { 1, 100.0f, 30.0f },
-    /* ITEM_BERO */ { 0, 50.0f, 90.0f },
-    /* ITEM_TRIPLE_SHELL */ { 0, 100.0f, 30.0f },
-    /* ITEM_TRIPLE_BANANA */ { 1, 100.0f, 30.0f },
-    /* ITEM_TRIPLE_KINOKO */ { -1, -1.0f, 0.0f },
-    /* ITEM_TRIPLE_PIE */ { 1, 100.0f, 90.0f },
-    /* ITEM_TRIPLE_TARAI */ { 0, 100.0f, 30.0f },
-    /* ITEM_TRIPLE_ENMAKU */ { 1, 100.0f, 30.0f },
-    /* ITEM_TRIPLE_TERESA */ { 0, 100.0f, 30.0f },
-    /* ITEM_TRIPLE_GABYOU */ { 1, 100.0f, 30.0f },
-    /* ITEM_TRIPLE_KAKUKAKU_TIYA */ { 0, 100.0f, 30.0f },
-    /* ITEM_TRIPLE_HARISENBON */ { 0, 100.0f, 30.0f },
-    /* ITEM_TRIPLE_RAKUGAKI_PEN */ { 0, 100.0f, 30.0f },
-    /* ITEM_TRIPLE_TATUMAKI */ { 0, 100.0f, 30.0f },
-    /* ITEM_TRIPLE_KURO_KOURA */ { 0, 100.0f, 30.0f },
-    /* ITEM_HIGE_MISSILE */ { 0, 100.0f, 30.0f },
-    /* ITEM_SPANNER */ { 0, 50.0f, 90.0f },
-    /* ITEM_NISE_MARIO_COIN */ { 1, 100.0f, 30.0f },
-    /* ITEM_EIYO_DRINK */ { -1, -1.0f, 0.0f },
-    /* ITEM_UNIBO */ { 0, 50.0f, 90.0f },
-    { 0, 50.0f, 90.0f },
-    /* ITEM_MAME_BLOCK */ { 0, 100.0f, 30.0f },
-    /* ITEM_DODEKA_ENPITU */ { 0, 50.0f, 90.0f },
-    /* ITEM_BAGUBAGUTI */ { 1, 100.0f, 30.0f },
-    /* ITEM_MAME_DRINK */ { -1, -1.0f, 0.0f },
-    /* ITEM_TIBIKKO_GUSURI */ { 0, 100.0f, 30.0f },
-    /* ITEM_KAMEN */ { 0, 100.0f, 30.0f },
-    /* ITEM_OJAMA_FRAME */ { 0, 100.0f, 30.0f },
-    /* ITEM_USA_MIMI */ { 0, 100.0f, 30.0f },
-    /* ITEM_NEZUMI_BAKUDAN */ { 1, 100.0f, 30.0f },
-    /* ITEM_BIKURI_HAKO */ { 1, 100.0f, 30.0f },
-    /* ITEM_GUNYA_GUMMI */ { 0, 100.0f, 30.0f },
-    /* ITEM_SUPER_STAR */ { -1, -1.0f, 0.0f },
-    /* ITEM_MAGNET */ { -1, -1.0f, 0.0f },
-    /* ITEM_BANANA_TRAIN */ { -1, -1.0f, 0.0f },
-    { -1, -1.0f, 0.0f },
-    /* ITEM_PUMP */ { 0, 50.0f, 90.0f },
-    { 0, 50.0f, 90.0f }
+    /* ITEM_TEST */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_HAMMER_L */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_HAMMER_M */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_KINOKO_HAMMER */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_PIKOPIKO_HAMMER */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_PIKOPIKO_HAMMER_W */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_10T_HAMMER */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_MONSTER_HAMMER */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_DENGEKI_STICK */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_HARISEN */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_FRYING_PAN */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_BIYOYON_PUNCH */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_CAKE */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_NINNIKU */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_POWER_ESA */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_MONSTER_ESA */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_STAR_BANANA */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_MELON */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_HONOO_NO_MOTO */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_OISII_BANANA */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_NIKU */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_PRINCESS_DRINK */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_MIRACLE_KINOKO */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_DASH_KINOKO */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_GENKI_KINOKO */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_KYODAIKA_KINOKO */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_KYUUSYUU_KINOKO */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_NURUNURU_KINOKO */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_TOUMEI_KINOKO */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_HEAVY_KINOKO */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_WARIO_CAR */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_SHELL_BODY */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_TAMAGO_BODY */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_REIKONKA */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_SHIELD */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_HANSYA_SHIELD */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_STAR */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_SPECIAL_COIN_L */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_SPECIAL_COIN_M */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_FAIRY */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_MONSTER_SHIELD */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_USO_ALARM */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_CONGA */ { ITEMTARGET_ALL_ROUND, 100.0f, 0.0f },
+    /* ITEM_TERESA */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_KLAXON */ { ITEMTARGET_ALL_ROUND, 100.0f, 0.0f },
+    /* ITEM_HARISENBON */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_JIGEN_BAKUDAN_SMALL */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_JIGEN_BAKUDAN_BIG */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_HANDLE_KIN */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_MEMAI_KIN */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_BANANA */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_GOLD_BANANA */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_JUMBO_BANANA */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_TARU */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_GOROGOR_TAMAGO */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_TARAI */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_GOLD_TARAI */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_DOSSUN */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_ONCHI_SPEAKER */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_MIDORI_KOURA */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_BLACK_KOURA */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_GOLD_KOURA */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_ENRAKU */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_KUPPA_NO_KOURA */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_HEART */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_BLOCK_L */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_BLOCK_M */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_GABYOU */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_DOKU_KINOKO */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_GENKAKU_KINOKO */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_NEBANEBA_OIL */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_BOM_HEI */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_WANWAN */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_TATUMAKI */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_PIE */ { ITEMTARGET_BEHIND, 100.0f, 90.0f },
+    /* ITEM_ONARA */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_HIGH_BEAM */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_MAGIC_HAND */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_RAKUGAKI_PEN */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_PAKKUN_FLOWER */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_KINOKO_NO_KONA */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_JUMP_FUUIN_MISILE */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_AKIKAN */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_ONBORO_HANDLE */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_DEKATIBI_TIYA */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_KAKUKAKU_TIYA */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_WARAI_BUKURO */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_FIRE_BALL_M */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_FIRE_BALL_L */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_RARRY_X */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_KANNSYAKU_DAMA */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_PETIT_MONSTER */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_BOSS_GARAGA */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_BANANA_HOU_2 */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_DOKU_BANANA_HOU_2 */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_KINOKO_HOU_2 */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_KILLER_2 */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_RAI_UN */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_YUKI_GUMO */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_AMA_GUMO */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_ITEM_FUUIN_MISILE */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_HANAKUSO_BAKUDAN */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_POOKA */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_NAZO_NO_TAMAGO */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_PRINCESS_BIRD */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_BIKUURI_BALL */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_BERO */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_TRIPLE_SHELL */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_TRIPLE_BANANA */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_TRIPLE_KINOKO */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_TRIPLE_PIE */ { ITEMTARGET_BEHIND, 100.0f, 90.0f },
+    /* ITEM_TRIPLE_TARAI */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_TRIPLE_ENMAKU */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_TRIPLE_TERESA */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_TRIPLE_GABYOU */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_TRIPLE_KAKUKAKU_TIYA */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_TRIPLE_HARISENBON */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_TRIPLE_RAKUGAKI_PEN */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_TRIPLE_TATUMAKI */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_TRIPLE_KURO_KOURA */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_HIGE_MISSILE */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_SPANNER */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_NISE_MARIO_COIN */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_EIYO_DRINK */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_UNIBO */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_MAME_BLOCK */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_DODEKA_ENPITU */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    /* ITEM_BAGUBAGUTI */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_MAME_DRINK */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_TIBIKKO_GUSURI */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_KAMEN */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_OJAMA_FRAME */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_USA_MIMI */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_NEZUMI_BAKUDAN */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_BIKURI_HAKO */ { ITEMTARGET_BEHIND, 100.0f, 30.0f },
+    /* ITEM_GUNYA_GUMMI */ { ITEMTARGET_AHEAD, 100.0f, 30.0f },
+    /* ITEM_SUPER_STAR */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_MAGNET */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_BANANA_TRAIN */ { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    { ITEMTARGET_ALL_ROUND, -1.0f, 0.0f },
+    /* ITEM_PUMP */ { ITEMTARGET_AHEAD, 50.0f, 90.0f },
+    { ITEMTARGET_AHEAD, 50.0f, 90.0f }
 };
 ItemUseProbEntry g_itemUseProbTable[34] = {
     { { GAMEMODE_VS, -1, -1, -1, -1 }, 0, 0.7f },
@@ -3776,9 +3747,8 @@ bool clEnemyParam::IsDebugTextOn() {
 /* The base speed range of a computer kart. GP has an entry per cup, cc class
  * and round; the other modes one per cup and class (round is not used). An
  * unknown cup reads entry 0. */
-static inline const AIBaseSpeed *BaseSpeedEntry(int cup, int round) {
+static const AIBaseSpeed *BaseSpeedEntry(int cup, int round) {
     int mode = g_gameMode;
-    const AIBaseSpeed *p;
     if (cup < CUP_MR || cup >= CUP_MR_CHALLENGE) {
         cup = 0;
     } else if (mode == 0) {
@@ -3787,7 +3757,7 @@ static inline const AIBaseSpeed *BaseSpeedEntry(int cup, int round) {
         cup += g_ccClass * 8;
         cup--;
     }
-    p = &kAIBaseSpeedTable_BattleTimeAttack.speeds[cup];
+    const AIBaseSpeed *p = &kAIBaseSpeedTable_BattleTimeAttack.speeds[cup];
     if (mode == 0) {
         p = &kAIBaseSpeedTable_Race[cup];
     }
@@ -3802,17 +3772,20 @@ float clEnemyParam::GetBaseSpeedMax(int cup, int round) {
     return BaseSpeedEntry(cup, round)->max;
 }
 
-static inline KartTuningEntry *TuningEntry(int cup, int round, int kart) {
+/* The tuning of a kart: in grand prix one entry per cup, class, round and
+ * kart (192 a cup), in the other modes one per cup and class; entry 0 for a
+ * cup outside the normal ones. */
+static KartTuningEntry *TuningEntry(int cup, int round, int kart) {
     int mode = g_gameMode;
     if (cup < CUP_MR || cup >= CUP_MR_CHALLENGE) {
         cup = 0;
-    } else if (mode == 0) {
+    } else if (mode == GAMEMODE_GP) {
         cup = (cup - 1) * 192 + g_ccClass * 64 + round * 8 + kart;
     } else {
         cup += g_ccClass * 8;
         cup--;
     }
-    if (mode == 0) {
+    if (mode == GAMEMODE_GP) {
         return &g_kartTuningTable[cup];
     }
     return &g_kartTuningTableNonRace[cup];
@@ -3843,7 +3816,7 @@ int *clEnemyParam::GetItemList(int mode, int cup, int round, int kart) {
 /* The rule tables below are searched in order and the first entry wins. A
  * condition field of -1 matches anything; the others must equal the current
  * mode, cup, cc class and round (and kart, unless either is -1). */
-static inline unsigned char KartCond_Matches(KartCond c, int kart) {
+static unsigned char KartCond_Matches(KartCond c, int kart) {
     if (c.mode != -1 && c.mode != g_gameMode) {
         return 0;
     }
@@ -3864,15 +3837,12 @@ static inline unsigned char KartCond_Matches(KartCond c, int kart) {
 
 /* One of the up to 8 lists of the first matching entry, at random.
  * Bug: an entry with all 8 ids -1 would divide by zero. */
-static inline int EnemyItemList_Pick(int kart) {
-    int i;
-
-    for (i = 0; i < g_enemyItemListCount; i++) {
+static int EnemyItemList_Pick(int kart) {
+    for (int i = 0; i < g_enemyItemListCount; i++) {
         if (KartCond_Matches(g_enemyItemListTable[i].cond, kart)) {
             EnemyItemListEntry *e = &g_enemyItemListTable[i];
             int count = 0;
-            int j;
-            for (j = 0; j < 8; j++) {
+            for (int j = 0; j < 8; j++) {
                 if (e->listIds[j] != -1) {
                     count++;
                 }
@@ -3885,9 +3855,7 @@ static inline int EnemyItemList_Pick(int kart) {
 
 /* Picks each computer kart's item list for the race. */
 void clEnemyParam::FillItemListIds(int mode, int cup, int round) {
-    int kart;
-
-    for (kart = 0; kart < 6; kart++) {
+    for (int kart = 0; kart < 6; kart++) {
         g_clEnemyParam->itemListIds[kart] = EnemyItemList_Pick(kart);
     }
 }
@@ -3916,7 +3884,7 @@ void clEnemyParam4Player::Release(void) {
 
 /* clEnemyParam4Player: per-course enemy tuning for GP, indexed by cup, cc
  * class and round. */
-static inline int CourseTuning_Index(void) {
+static int CourseTuning_Index(void) {
     int cup = g_cupId;
     int round = g_roundIndex;
     if (cup < CUP_MR || cup >= CUP_MR_CHALLENGE) {
@@ -3925,13 +3893,15 @@ static inline int CourseTuning_Index(void) {
     return (cup - 1) * 0x18 + g_ccClass * 8 + round;
 }
 
-static inline const AICourseTuning *CourseTuning_Get(void) {
+static const AICourseTuning *CourseTuning_Get(void) {
     if (g_gameMode == GAMEMODE_GP) {
         return &g_aiCourseTuning[CourseTuning_Index()];
     }
     return 0;
 }
 
+/* This and the three below read the current course's tuning, 0 without
+ * one. */
 float clEnemyParam4Player::GetBoostBonus() {
     const AICourseTuning *t = CourseTuning_Get();
     if (t != 0) {
@@ -4010,7 +3980,8 @@ int clEnemyParam4Player::GetHitPenaltyFrames() {
     return t->hitFrames;
 }
 
-static inline unsigned char PathCond_Matches(PathCond c) {
+/* Whether the current race fits the condition (-1 matches anything). */
+static unsigned char KartCond_MatchesRace(KartCond c) {
     if (c.mode != -1 && c.mode != g_gameMode) {
         return 0;
     }
@@ -4028,10 +3999,8 @@ static inline unsigned char PathCond_Matches(PathCond c) {
 
 /* How far a kart of this rank keeps to the side of the path (0 if no rule). */
 extern "C" float LateralOffset_GetMagnitude(int rank) {
-    int i;
-
-    for (i = 0; i < g_lateralOffsetCount; i++) {
-        if (PathCond_Matches(g_lateralOffsetTable[i].cond)) {
+    for (int i = 0; i < g_lateralOffsetCount; i++) {
+        if (KartCond_MatchesRace(g_lateralOffsetTable[i].cond)) {
             if (g_lateralOffsetTable[i].rank == -1 || rank == g_lateralOffsetTable[i].rank) {
                 return g_lateralOffsetTable[i].magnitude;
             }
@@ -4040,28 +4009,10 @@ extern "C" float LateralOffset_GetMagnitude(int rank) {
     return 0.0f;
 }
 
-/* KartCond_Matches without the kart. */
-static inline unsigned char KartCond_MatchesRace(KartCond c) {
-    if (c.mode != -1 && c.mode != g_gameMode) {
-        return 0;
-    }
-    if (c.cup != -1 && c.cup != g_cupId) {
-        return 0;
-    }
-    if (c.ccClass != -1 && c.ccClass != g_ccClass) {
-        return 0;
-    }
-    if (c.round != -1 && c.round != g_roundIndex) {
-        return 0;
-    }
-    return 1;
-}
-
 /* The rival-pattern row for a kart of this rank whose rival (a player's kart
  * or a computer kart) is closer than the row's distance; -1 if none. */
 extern "C" int RivalAvoidance_CalcPattern(int rank, int rivalDriver, float distance) {
     int group;
-    int i;
 
     /* Driver ids 0-3 are the players' slots, 6 the computer karts. */
     switch (rivalDriver) {
@@ -4077,7 +4028,7 @@ extern "C" int RivalAvoidance_CalcPattern(int rank, int rivalDriver, float dista
     default:
         return -1;
     }
-    for (i = 0; i < g_rivalPatternCount; i++) {
+    for (int i = 0; i < g_rivalPatternCount; i++) {
         if (KartCond_MatchesRace(g_rivalPatterns[i].cond)) {
             if ((g_rivalPatterns[i].rank == -1 || rank == g_rivalPatterns[i].rank) &&
                 distance < g_rivalPatterns[i].maxDistance &&
@@ -4113,9 +4064,7 @@ extern "C" float RivalPattern_GetMagnitude(int idx) {
 /* The start-dash row for this kart, or -1: the first matching row is rolled
  * once against its chance, and a failed roll gives no dash. */
 extern "C" int EnemyStartDash_Pick(int kart) {
-    int i;
-
-    for (i = 0; i < g_enemyStartDashCount; i++) {
+    for (int i = 0; i < g_enemyStartDashCount; i++) {
         if (KartCond_Matches(g_enemyStartDashes[i].cond, kart)) {
             if (PseudoRandom_Next() <= g_enemyStartDashes[i].chance) {
                 return i;
@@ -4145,7 +4094,7 @@ extern "C" float EnemyStartDash_GetSpeed(int idx) {
  * index with the member offset added (`addi; lfsx`), as the target does. */
 /* The first row of a lap-bonus table (ended by cc -100) that matches; writes
  * its bonus and returns 1. remainingLaps and excludedRank are stored one too high. */
-static inline unsigned char FindBonus(signed char cc, const AILapRule *const table, signed char round,
+static unsigned char FindBonus(signed char cc, const AILapRule *const table, signed char round,
                                      int kart, signed char laps, int difference, signed char rank, float *bonus) {
     int i = 0;
     for (; table[i].cc != -100; ++i) {
@@ -4177,25 +4126,21 @@ extern "C" float AI_CalcLapSpeedBonus(int kart, int lapsArg, int difference, int
     signed char laps = lapsArg;
     int variant;
     int cup;
-    signed char round;
-    float bonus;
-    round = g_roundIndex;
+    signed char round = g_roundIndex;
     variant = g_aiLapBonusSet;
     cup = g_cupId;
     if (g_raceCounter <= 0) variant = 0;
     if (cup > 9) cup -= 9;
-    bonus = 0.0f;
+    float bonus = 0.0f;
     if (g_gameMode == GAMEMODE_GP) {
         int course = cup - 1;
         if (!FindBonus(g_ccClass, kAILapBonusRuleTable_RaceCourse[variant][course], round, kart, laps, difference, rank, &bonus)) {
             int course = cup - 1;
             FindBonus(g_ccClass, kAILapBonusRuleTable_RaceFallback[variant][course][round], round, kart, laps, difference, rank, &bonus);
         }
-    } else {
-        if (!FindBonus(g_ccClass, kAILapBonusRules_NonRaceCommon, round, kart, laps, difference, rank, &bonus)) {
-            int course = cup - 1;
-            FindBonus(g_ccClass, kAILapBonusRuleTable_NonRace[g_ccClass][course][round >= 4 ? round - 4 : round], round, kart, laps, difference, rank, &bonus);
-        }
+    } else if (!FindBonus(g_ccClass, kAILapBonusRules_NonRaceCommon, round, kart, laps, difference, rank, &bonus)) {
+        int course = cup - 1;
+        FindBonus(g_ccClass, kAILapBonusRuleTable_NonRace[g_ccClass][course][round >= 4 ? round - 4 : round], round, kart, laps, difference, rank, &bonus);
     }
     return bonus;
 }
@@ -4204,9 +4149,7 @@ extern "C" float AI_CalcLapSpeedBonus(int kart, int lapsArg, int difference, int
  * pass the laps left as item (the row's value is one too high, -1 for any)
  * and the waypoint index as value. */
 extern "C" unsigned char AI_CheckItemSuppression(int kart, int item, int value) {
-    int i;
-
-    for (i = 0; i < g_itemSuppressionCount; i++) {
+    for (int i = 0; i < g_itemSuppressionCount; i++) {
         if (KartCond_Matches(g_itemSuppressionTable[i].cond, kart)) {
             if (g_itemSuppressionTable[i].item == -1 || item == g_itemSuppressionTable[i].item - 1) {
                 if (g_itemSuppressionTable[i].minValue <= value && value <= g_itemSuppressionTable[i].maxValue) {
@@ -4219,11 +4162,10 @@ extern "C" unsigned char AI_CheckItemSuppression(int kart, int item, int value) 
 }
 
 /* A random whole number in the first matching row's range. In a linked game
- * the shared seed of the sync packet is used, so every cabinet gets the same. */
+ * the shared seed of the sync packet is used, so every cabinet gets the same.
+ * The kart that asks is passed but not read. */
 extern "C" int EnemyParam_RollRandRange(clEnemyThink *self) {
-    int i;
-
-    for (i = 0; i < g_enemyRandRangeCount; i++) {
+    for (int i = 0; i < g_enemyRandRangeCount; i++) {
         if (KartCond_MatchesRace(g_enemyRandRangeTable[i].cond)) {
             float t = PseudoRandom_Next();
             if (g_gameMode == GAMEMODE_VS) {
@@ -4241,27 +4183,27 @@ extern "C" int EnemyParam_RollRandRange(clEnemyThink *self) {
 extern "C" unsigned char AI_CheckTargetInRange(int item, Vec from, Vec to, float heading) {
     float diff;
 
-    if (item < 0 || item > 0x115) {
+    if (item < 0 || item > ITEM_COUNT) {
         return 0;
     }
     switch (g_itemTargetingTable[item].mode) {
-    case -1:
+    case ITEMTARGET_ALL_ROUND:
         if (g_itemTargetingTable[item].range < 0.0f) {
             return 1;
         }
-        if (Vec3_DistanceSqrt(&from, &to) < g_itemTargetingTable[item].range) {
+        if (Vec3_Distance(&from, &to) < g_itemTargetingTable[item].range) {
             return 1;
         }
         break;
-    case 0:
-    case 1:
-        if (Vec3_DistanceSqrt(&from, &to) < g_itemTargetingTable[item].range) {
-            if (g_itemTargetingTable[item].mode == 0) {
-                diff = FAbs_FloatAsDouble(Angle_Wrap(Vec3_HorizontalYawTo(&from, &to) - heading));
+    case ITEMTARGET_AHEAD:
+    case ITEMTARGET_BEHIND:
+        if (Vec3_Distance(&from, &to) < g_itemTargetingTable[item].range) {
+            if (g_itemTargetingTable[item].mode == ITEMTARGET_AHEAD) {
+                diff = Math_FAbs(Angle_Wrap(Vec3_HorizontalYawTo(&from, &to) - heading));
             } else {
-                diff = FAbs_FloatAsDouble(Angle_Wrap(Vec3_HorizontalYawTo(&from, &to) - (3.141592f + heading)));
+                diff = Math_FAbs(Angle_Wrap(Vec3_HorizontalYawTo(&from, &to) - (DEG_TO_RAD(180.0f) + heading)));
             }
-            if (diff < 0.017453289f * g_itemTargetingTable[item].angle) {
+            if (diff < DEG_TO_RAD(g_itemTargetingTable[item].angle)) {
                 return 1;
             }
         }
@@ -4272,9 +4214,7 @@ extern "C" unsigned char AI_CheckTargetInRange(int item, Vec from, Vec to, float
 
 /* Rolls the first matching row's chance of using an item; 0 if no row. */
 extern "C" unsigned char AI_RollItemUseProbability(int rank) {
-    int i;
-
-    for (i = 0; i < g_itemUseProbCount; i++) {
+    for (int i = 0; i < g_itemUseProbCount; i++) {
         if (KartCond_MatchesRace(g_itemUseProbTable[i].cond)) {
             if (g_itemUseProbTable[i].rank == -1 || rank == g_itemUseProbTable[i].rank) {
                 if (PseudoRandom_Next() <= g_itemUseProbTable[i].probability) {
@@ -4289,9 +4229,7 @@ extern "C" unsigned char AI_RollItemUseProbability(int rank) {
 
 /* bonus[row][col] of the first row that matches the kart. */
 extern "C" float AI_CalcDistanceSpeedBonus(int kart, int row, int col) {
-    int i;
-
-    for (i = 0; i < g_distanceSpeedBonusCount; i++) {
+    for (int i = 0; i < g_distanceSpeedBonusCount; i++) {
         if (KartCond_Matches(g_aiDistanceBonusTable[i].cond, kart)) {
             return g_aiDistanceBonusTable[i].bonus[row][col];
         }
@@ -4301,10 +4239,8 @@ extern "C" float AI_CalcDistanceSpeedBonus(int kart, int row, int col) {
 
 /* The row of the bunched-up bonus (clEnemyThinkBox) for this race, or -1. */
 extern "C" int GroupBonusRule_Find(void) {
-    int i;
-
-    for (i = 0; i < g_groupBonusRuleCount; i++) {
-        if (PathCond_Matches(g_groupBonusRules[i].cond)) {
+    for (int i = 0; i < g_groupBonusRuleCount; i++) {
+        if (KartCond_MatchesRace(g_groupBonusRules[i].cond)) {
             return i;
         }
     }
@@ -4334,9 +4270,7 @@ extern "C" float GroupBonusRule_GetBonus(int idx) {
 
 /* One of the two path variants of the first row for this rank, at even odds. */
 extern "C" int PathVariant_Select(int rank) {
-    int i;
-
-    for (i = 0; i < g_PathVariantTableCount; i++) {
+    for (int i = 0; i < g_PathVariantTableCount; i++) {
         if (KartCond_MatchesRace(g_PathVariantTable[i].cond)) {
             if (g_PathVariantTable[i].rank == -1 || rank == g_PathVariantTable[i].rank) {
                 if (PseudoRandom_Next() <= 0.5f) {
@@ -4351,12 +4285,10 @@ extern "C" int PathVariant_Select(int rank) {
 
 /* The next path rule after prev (pass -1 to start) for this rank, or -1. */
 extern "C" int PathRule_FindNext(int rank, int prev) {
-    int i;
-
     if (g_pathRuleCount <= prev + 1) {
         return -1;
     }
-    for (i = prev + 1; i < g_pathRuleCount; i++) {
+    for (int i = prev + 1; i < g_pathRuleCount; i++) {
         if (KartCond_MatchesRace(g_pathRules[i].cond)) {
             if (g_pathRules[i].rank == -1 || rank == g_pathRules[i].rank) {
                 return i;
@@ -4382,9 +4314,7 @@ extern "C" int PathRule_GetPath(int idx) {
 
 /* The least hitTimer (frames) a struck computer kart is given; 0 if no rule. */
 extern "C" int AI_GetHitCooldown(int kart) {
-    int i;
-
-    for (i = 0; i < g_aiHitCooldownCount; i++) {
+    for (int i = 0; i < g_aiHitCooldownCount; i++) {
         if (KartCond_Matches(g_aiHitCooldownTable[i].cond, kart)) {
             return g_aiHitCooldownTable[i].cooldown;
         }

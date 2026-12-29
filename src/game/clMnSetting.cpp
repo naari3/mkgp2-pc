@@ -1,21 +1,14 @@
 /* clMnSetting and clMnCardInfo: original deferred card-settings unit. */
-#include "game/types/size_t.h"
-#include "game/singleton.h"
 #include "game/types/clMenuInput.h"
 #include "game/types/operator_new.h"
 #include "game/clYokome.h"
-#include "game/types/clMnSetting.h"
 #include "game/clMnSetting.h"
 #include "game/BootDispatcher.h"
-typedef unsigned char u8;
-extern "C" {
 #include "game/CupRoundTable.h"
-/* MSL <wchar.h>, which game units do not see; declared with the types this unit passes. */
-void wcsncpy(void *, const void *, int);
 #include "game/types/teSingleton.h"
-#include "game/types/clMenuInput.h"
-}
-
+#include "libc/wchar.h"
+#include "game/SafeDelete.h"
+typedef unsigned char u8;
 extern "C" { clMnSetting *g_mnSetting; }
 
 /* The menu's timing and layout settings, read by the card menu pages, the
@@ -46,12 +39,13 @@ extern const float g_pedalPromptX = 315.0f;
 extern const float g_pedalPromptY = 457.0f;
 /* The input is not read: the direction comes from the shared input state. */
 extern "C" int MenuInput_GetDir(clInputInterface *input) {
-    clMenuInput *p;
-    p = teSingleton<clMenuInput>::GetInstance();
-    return p->dir;
+    return teSingleton<clMenuInput>::GetInstance()->dir;
 }
+/* Clears the card info and sets its default flags, six entries each (what
+ * the arrays a1..f4 hold is not known); with the card reader on, entry 5
+ * of a1..a4 is 0 and only column 0 of c1..c4 is set. */
 void clMnCardInfo::Init() {
-    int i, j;
+    int i;
     checkCount = 0;
     x8 = 0;
     xc = 0;
@@ -64,7 +58,7 @@ void clMnCardInfo::Init() {
         b3[i] = 0;
         a4[i] = 0;
         b4[i] = 0;
-        for (j = 0; j < 4; j++) {
+        for (int j = 0; j < 4; j++) {
             c1[i][j] = 0;
             d1[i][j] = 0;
             c2[i][j] = 0;
@@ -74,7 +68,7 @@ void clMnCardInfo::Init() {
             c4[i][j] = 0;
             d4[i][j] = 0;
         }
-        for (j = 0; j < 4; j++) {
+        for (int j = 0; j < 4; j++) {
             f1[i][j] = 0;
             f4[i][j] = 0;
         }
@@ -103,7 +97,7 @@ void clMnCardInfo::Init() {
     }
     for (i = 0; i < 6; i++) {
         e1[i] = 1;
-        for (j = 0; j < 4; j++) {
+        for (int j = 0; j < 4; j++) {
             f1[i][j] = 1;
         }
     }
@@ -127,7 +121,7 @@ void clMnCardInfo::IncCardCheckCount() {
     DebugPrintf("clMnCardInfo::incCardCheckCount() %d->%d\n", prev, checkCount);
 }
 void clMnCardInfo::Reset() {}
-void clMnCardInfo::CopyName(void *dst) { wcsncpy(dst, name, 5); }
+void clMnCardInfo::CopyName(void *dst) { wcsncpy((unsigned short *)dst, (const unsigned short *)name, 5); }
 clMnSetting::~clMnSetting() {
     JobRunner_Destroy();
     CupRoundTable::Destroy();
@@ -141,10 +135,7 @@ extern "C" clMnSetting *clMnSetting_GetInstance(void) {
 }
 
 extern "C" void clMnSetting_Destroy(void) {
-    if (g_mnSetting) {
-        delete g_mnSetting;
-        g_mnSetting = 0;
-    }
+    SAFE_DELETE(g_mnSetting);
 }
 
 void clMnSetting::SetCup(int value) { cup = value; }

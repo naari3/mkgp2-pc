@@ -11,13 +11,11 @@
 #include "game/types/HSD_JObj.h"
 #include "game/types/clPCGrass.h"
 #include "game/clNormal3D.h"
-extern "C" {
 #include "game/clGame.h"
 #include "game/types/operator_new.h"
-}
-static const char *grassFiles[5] = {"PCA_grass_a.dat","PCA_grass_b.dat","PCA_grass_c.dat","PCA_grass_d.dat","PCA_grass_e.dat"};
-#include "sysdolphin/baselib/jobj.h"
 #include "game/JObjInline.h"
+
+static const char *grassFiles[5] = {"PCA_grass_a.dat","PCA_grass_b.dat","PCA_grass_c.dat","PCA_grass_d.dat","PCA_grass_e.dat"};
 /* Generated behind the functions that call it, being a template. */
 template <class T>
 T AbsValue(T x) {
@@ -31,7 +29,7 @@ T AbsValue(T x) {
  * a and c / d on 1; a and d / d on 2; b and e / e on 3. */
 clPCGrass::clPCGrass() {
     int mask = 0;
-    int i, n;
+    int i;
     models = 0;
     count = 0;
     angle = 0.0f;
@@ -81,7 +79,7 @@ clPCGrass::clPCGrass() {
     for (i = 0; i < count; i++) {
         models[i] = 0;
     }
-    n = 0;
+    int n = 0;
     for (i = 0; i < 5; i++) {
         if (n >= count) {
             break;
@@ -94,34 +92,33 @@ clPCGrass::clPCGrass() {
 }
 
 clPCGrass::~clPCGrass() {
-    int i;
     if (count > 0) {
-        for (i = 0; i < count; i++) {
+        for (int i = 0; i < count; i++) {
             delete models[i];
         }
         delete[] models;
     }
 }
 
+/* Sways the grass: angle counts 0..59, and the model's children stretch
+ * in height between 1 and 1.3, the odd ones by |sin|, the even ones by
+ * |cos| of three times the angle. */
 void clPCGrass::Update() {
-    float a, odd, even;
-    int i, n;
-    HSD_JObj *j, *root;
     if (models == 0 || count == 0) {
         return;
     }
     angle += 1.0f;
-    a = angle;
+    float a = angle;
     if (a >= 60.0f) {
         angle = a - 60.0f;
     }
-    odd = 0.3f * AbsValue<float>(LUT_Sin12Bit(3.0f * angle)) + 1.0f;
-    even = 0.3f * AbsValue<float>(LUT_CosineDeg(3.0f * angle)) + 1.0f;
-    for (i = 0; i < count; i++) {
+    float odd = 0.3f * AbsValue<float>(LUT_Sin12Bit(3.0f * angle)) + 1.0f;
+    float even = 0.3f * AbsValue<float>(LUT_CosineDeg(3.0f * angle)) + 1.0f;
+    for (int i = 0; i < count; i++) {
         if (models[i]) {
-            n = 0;
-            root = models[i]->GetRootJObj();
-            for (j = HSD_JObjGetChild(root); j; j = HSD_JObjGetNext(j)) {
+            int n = 0;
+            HSD_JObj *root = models[i]->GetRootJObj();
+            for (HSD_JObj *j = HSD_JObjGetChild(root); j; j = HSD_JObjGetNext(j)) {
                 if (n & 1) {
                     HSD_JObjSetScaleY(j, odd);
                 } else {
@@ -134,12 +131,10 @@ void clPCGrass::Update() {
 }
 
 void clPCGrass::Draw() {
-    int i;
-
     if (models == 0 || count == 0) {
         return;
     }
-    for (i = 0; i < count; i++) {
+    for (int i = 0; i < count; i++) {
         if (models[i] != 0) {
             models[i]->RenderJObjTree(7);
         }

@@ -1,44 +1,31 @@
-/* Written last function first and built with -inline deferred: the functions
- * come out in address order and the strings in the order the target has.
- * See docs/thread_tips.md. */
-/*
- * AcError_LogIfError, 0x8004895C..0x80048BEC: prints the result of an
- * ac socket call and, for -1, the socket's last error. Owns its jump table
- * (.data 0x803F74A8..0x803F75D0).
- */
+/* The NAM camera, 0x8004895C..0x80049940: the link to the cabinet's
+ * network camera (JPEG stills over HTTP on the AC socket layer), the still
+ * decoders and AcError_LogIfError (the last function here, the first in
+ * .text), whose switch is the unit's jump table (.data 0x803F74A8..0x803F75D0).
+ * Written last function first and built with -inline deferred: the functions
+ * come out in address order and the strings in the order the target has
+ * (docs/thread_tips.md). */
 
 #include "game/Debug.h"
 #include "triforce/acsocket.h"
 #include "thp/THPDecHandle.h"
 #include "game/types/NamCamSocket.h"
-#include "game/types/NamCam.h"
+#include "game/NamCam.h"
 #include "game/OSAlloc_Game.h"
 #include "thp/THPDec.h"
 #include "game/types/mem_fns.h"
 #include "game/types/operator_new.h"
 #include "game/BootDispatcher.h"
 #include "game/Backup.h"
-#include "game/NamCam.h"
-
-/* NamCam_LoadImage, 0x80048BEC: decode a NamCam still as RGBA8 (type 3,
- * alpha 0xFF) into the buffer `imageId` names. */
-int Asset_LoadAndDecompressByType(unsigned char *data, struct THPDecDesc *desc, unsigned char *dst, unsigned char *tileU, unsigned char *tileV,
-                                  signed char type, unsigned long width, unsigned long height,
-                                  unsigned char alpha);
-
-/*
- * Asset_LoadAndDecompressByType, 0x80048C34..0x80048E0C: decodes a THP
- * still image into one of four output layouts.
- */
 
 NamCam *g_namCam;
 int g_namCamUnreadImage; /* cleared on the first poll, never read */
 char g_namCamInitialized;
 
-extern "C" long THPVideoDecode(struct THPDecHandle *handle, unsigned char *statusOut, struct THPFileInfo *work, void *data, struct THPDecDesc *desc); /* THPDec.c's file info (struct _THPFileInfo) is defined only there; thp/THPDec.h leaves this out */
-
-/* NamCam image fetch: HTTP GET over the AC socket layer into the capture
- * buffer, polled once per frame. Returns 1 when a complete JPEG arrived. */
+/* THPDec.c's file info (struct _THPFileInfo) is defined only there, and
+ * thp/THPDec.h leaves this out. */
+extern "C" long THPVideoDecode(THPDecHandle *handle, unsigned char *statusOut, struct THPFileInfo *work,
+                               void *data, THPDecDesc *desc);
 
 struct NamCamTimeout {
     int sec;
@@ -58,22 +45,14 @@ struct NamCamFdSet {
 #define NAMCAM_FD_BIT(fd) NAMCAM_SWAP32((unsigned int)1 << ((fd) & 31))
 
 /* Defined below. */
-extern void AcError_LogIfError(int sock, int err);
-
-/* Per-frame NAM camera shutdown: drain frames until the socket goes idle
- * (or the countdown runs out), then free the receiver. Returns 1 when it
- * is gone. */
-
-int Asset_LoadAndDecompressByType(unsigned char *data, struct THPDecDesc *desc, unsigned char *dst, unsigned char *tileU, unsigned char *tileV,
-                                  signed char type, unsigned long width, unsigned long height,
-                                  unsigned char alpha);
+extern void AcError_LogIfError(int sock, int result);
 
 /* Allocate the NAM camera receiver: a 512 KiB frame buffer followed by
  * the socket state, set up for port 80 on PCB 0's address. */
 int NamCam_Init() {
     g_namCam = new NamCam;
-    g_namCam->sock.family = 2;
-    g_namCam->sock.port = 0x50;
+    g_namCam->sock.family = AC_AF_INET;
+    g_namCam->sock.port = 80;
     g_namCam->sock.addr = acInetAddr(PcbIdToIpString(0));
     g_namCam->sock.state = NAMCAM_SOCK_CLOSE;
     g_namCam->sock.step = 0;
@@ -93,15 +72,14 @@ int NamCam_Init() {
 int NamCam_End() {
     char *handle1;
     char *handle2;
-    unsigned char ok;
 
     DebugPrintf("namcam end\n");
     if (g_namCam == 0) {
         DebugPrintf("waring no init end\n");
         return 1;
     }
-    g_namCam->sock.countdown = 0x78;
-    ok = 1;
+    g_namCam->sock.countdown = 120;
+    unsigned char ok = 1;
     while (g_namCam->sock.state != NAMCAM_SOCK_CLOSE) {
         Frame_PostDrawOverlay();
         NamCam_PollImage(&handle1, 0);
@@ -113,7 +91,7 @@ int NamCam_End() {
         }
     }
     if (ok == 1) {
-        g_namCam->sock.countdown = 0x78;
+        g_namCam->sock.countdown = 120;
         while (g_namCam->sock.state == NAMCAM_SOCK_CLOSE) {
             Frame_PostDrawOverlay();
             NamCam_PollImage(&handle2, 0);
@@ -151,7 +129,7 @@ extern "C" int NamCam_PollEnd()
     case 0:
         if (g_namCam->sock.state == NAMCAM_SOCK_CLOSE) {
             g_namCam->sock.shutdownState = 1;
-            g_namCam->sock.countdown = 0x78;
+            g_namCam->sock.countdown = 120;
         }
         break;
     case 1:
@@ -204,7 +182,7 @@ int NamCam_PollImage(char **outData, unsigned int *outSize) {
         NAMCAM_CONN->state = NAMCAM_SOCK_OPEN;
         break;
     case NAMCAM_SOCK_OPEN:
-        NAMCAM_CONN->socket = acSocket(2, 1, 0);
+        NAMCAM_CONN->socket = acSocket(AC_AF_INET, AC_SOCK_STREAM, 0);
         if (NAMCAM_CONN->socket < 0) {
             NAMCAM_CONN->retry = 60;
             DebugPrintf("ERROR Socket : %d \n", NAMCAM_CONN->socket);
@@ -241,7 +219,6 @@ int NamCam_PollImage(char **outData, unsigned int *outSize) {
         case NAMCAM_SEND_WRITE: {
             NamCamTimeout tv = { 0, 0 };
             NamCamFdSet fds;
-            unsigned int len;
 
             memset(&fds, 0, sizeof(fds));
             fds.bits[(unsigned int)NAMCAM_CONN->socket / 32] |= NAMCAM_FD_BIT(NAMCAM_CONN->socket);
@@ -253,7 +230,7 @@ int NamCam_PollImage(char **outData, unsigned int *outSize) {
             if (!(fds.bits[(unsigned int)NAMCAM_CONN->socket / 32] & NAMCAM_FD_BIT(NAMCAM_CONN->socket))) {
                 return 0;
             }
-            len = AcSock_WriteTxBuf((unsigned char *)request, NAMCAM_CONN->sent, 0x1A - NAMCAM_CONN->sent);
+            unsigned int len = AcSock_WriteTxBuf((unsigned char *)request, NAMCAM_CONN->sent, 0x1A - NAMCAM_CONN->sent);
             if (len != 0x1A - NAMCAM_CONN->sent) {
                 DebugPrintf("%d %d \n", NAMCAM_CONN->sent, len);
                 for (;;) {
@@ -330,30 +307,28 @@ int NamCam_PollImage(char **outData, unsigned int *outSize) {
             if (n != 0) {
                 return 0;
             }
-            {
-                NamCam *cam = g_namCam;
-                char *end = cam->frame + cam->sock.received;
-                if (end[-2] == -1 && end[-1] == -0x27) {
-                    for (*outData = cam->frame + 3; (*outData)[0] != '\n' || (*outData)[-1] != '\r' ||
-                                                    (*outData)[-2] != '\n' || (*outData)[-3] != '\r';
-                         (*outData)++) {
-                    }
-                    (*outData)++;
-                    NAMCAM_CONN->ready = 1;
-                    NAMCAM_CONN->state = NAMCAM_SOCK_CLOSE;
-                    if (outSize != 0) {
-                        *outSize = NAMCAM_CONN->received;
-                        if (*outSize > NAMCAM_BUFFER_SIZE) {
-                            DebugPrintf("error empty\n");
-                            for (;;) {
-                            }
+            NamCam *cam = g_namCam;
+            char *end = cam->frame + cam->sock.received;
+            if (end[-2] == -1 && end[-1] == -0x27) {
+                for (*outData = cam->frame + 3; (*outData)[0] != '\n' || (*outData)[-1] != '\r' ||
+                                                (*outData)[-2] != '\n' || (*outData)[-3] != '\r';
+                     (*outData)++) {
+                }
+                (*outData)++;
+                NAMCAM_CONN->ready = 1;
+                NAMCAM_CONN->state = NAMCAM_SOCK_CLOSE;
+                if (outSize != 0) {
+                    *outSize = NAMCAM_CONN->received;
+                    if (*outSize > NAMCAM_BUFFER_SIZE) {
+                        DebugPrintf("error empty\n");
+                        for (;;) {
                         }
                     }
-                    return 1;
                 }
-                cam->sock.state = NAMCAM_SOCK_CLOSE;
-                return 0;
+                return 1;
             }
+            cam->sock.state = NAMCAM_SOCK_CLOSE;
+            return 0;
         }
         }
         break;
@@ -375,15 +350,13 @@ int NamCam_PollImage(char **outData, unsigned int *outSize) {
  * the array and the order of the four messages are evidence. */
 int NamCam_GetImageBlocking(char *buffer, int size) {
     char request[] = "GET /img.jpg HTTP/1.0\r\n\r\n";
-    int sock;
-    int n;
 
-    sock = acSocket(2, 1, 0);
+    int sock = acSocket(AC_AF_INET, AC_SOCK_STREAM, 0);
     if (sock < 0) {
         DebugPrintf("ERROR Socket : %d \n", sock);
         return 0;
     }
-    n = acConnect(sock, NAMCAM_CONN, 0x10);
+    int n = acConnect(sock, NAMCAM_CONN, 0x10);
     if (n < 0) {
         DebugPrintf("ERROR Connect: %d\n", n);
         return 0;
@@ -402,12 +375,16 @@ int NamCam_GetImageBlocking(char *buffer, int size) {
     return n;
 }
 
-int Asset_LoadAndDecompressByType(unsigned char *data, struct THPDecDesc *desc, unsigned char *dst,
+/* Decodes a camera still (a JPEG decoded as a THP frame) into dst in one
+ * of four layouts: 0 the Y, U and V tiles, 1 YUYV, 2 planar, 3 RGBA8 with
+ * `alpha`. Fails (0) before the camera is ready, on an HTML reply (an
+ * error page) or anything but a JPEG, and when the decoder cannot start. */
+int Asset_LoadAndDecompressByType(unsigned char *data, THPDecDesc *desc, unsigned char *dst,
                                   unsigned char *tileU, unsigned char *tileV, signed char type,
                                   unsigned long width, unsigned long height, unsigned char alpha) {
     THPDecHandle handle;
     unsigned char status;
-    struct THPFileInfo *decodeWork; /* THPDecGetWorkSize bytes */
+    THPFileInfo *decodeWork; /* THPDecGetWorkSize bytes */
 
     if ((signed char)g_namCam->sock.ready == 0) {
         return 0;
@@ -424,7 +401,7 @@ int Asset_LoadAndDecompressByType(unsigned char *data, struct THPDecDesc *desc, 
         DebugPrintf("ファイル情報の取得に失敗しました。 \n");
         return 0;
     }
-    decodeWork = (struct THPFileInfo *)OSAllocFromHeap(__OSCurrHeap, THPDecGetWorkSize(desc));
+    decodeWork = (THPFileInfo *)OSAllocFromHeap(__OSCurrHeap, THPDecGetWorkSize(desc));
     if (decodeWork == 0) {
         DebugPrintf("作業メモリの取得に失敗しました。 \n");
         return 0;
@@ -456,8 +433,9 @@ int Asset_LoadAndDecompressByType(unsigned char *data, struct THPDecDesc *desc, 
     return 1;
 }
 
+/* Decodes a camera still into dst as RGBA8, alpha 0xFF. */
 int NamCam_LoadImage(void *imageData, void *dst, void *info) {
-    return Asset_LoadAndDecompressByType((unsigned char *)imageData, (struct THPDecDesc *)info,
+    return Asset_LoadAndDecompressByType((unsigned char *)imageData, (THPDecDesc *)info,
                                          (unsigned char *)dst, 0, 0, 3, 0, 0, 0xFF);
 }
 

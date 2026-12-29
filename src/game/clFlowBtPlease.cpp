@@ -12,25 +12,25 @@
  * keeps the earlier units' copies and zero-fills these
  * (docs/notes/rtti_classes.md, "clFlowBtPlease").
  */
+#include "game/DegToRad.h"
 #include "game/types/SpriteAnimSample.h"
-#include <list>
 #include "game/GameIds.h"
-#include "game/Scene3D.h"
 #include "game/sprite/Sprite.h"
-/* The target passes the value as a const short here (it changes register
- * allocation in clPlayerPlate's constructor); a redeclaration may add it. */
-struct Sprite;
 #include "game/types/PcbLinkSlot.h"
-#include "game/types/PlayerData.h"
-#include "game/RankingSpriteOwner_private.h"
-#include "game/types/clFlowProcess.h"
+#include "game/PlayerData.h"
+#include "game/FlowScene.h"
+#include "dolphin/mtx.h"
+#include "game/types/Vec3c.h"
+
+extern "C++" {
+#include <memory>
+}
+struct RankingPlacement {
+    float x, y, z, start, field10, field14, rx, ry;
+    float RankingPlacementY() const;
+    float RankingPlacementZ() const;
+};
 #include "game/types/pcb_link.h"
-#include "game/singleton.h"
-#include "game/types/size_t.h"
-
-extern "C" {
-class clRankLog;
-
 #include "game/clGame.h"
 #include "game/PCBCheck.h"
 #include "game/clFlow.h"
@@ -40,15 +40,24 @@ class clRankLog;
 #include "game/SpriteGroupCreate.h"
 #include "game/RankLog.h"
 #include "game/FaceEffect.h"
-/* KartItem.cpp functions; KartItem.h declares `struct Vec`, which this unit has as a typedef from mtx.h */
-#include "game/KartItem.h"
 #include "game/LObjList.h"
-}
 #include "game/types/clCamera.h"
-#include "game/types/LObjList.h"
-
 #include "game/types/clMenuNode.h"
 #include "game/types/TextManager.h"
+#include "game/types/clFlowBtPlease.h"
+#include "game/ResourceTable.h"
+#include "game/SpriteHandle.h"
+#include "game/types/teSingleton.h"
+#include <list>
+struct Sprite;
+
+extern "C" {
+class clRankLog;
+
+/* KartItem.cpp functions; KartItem.h declares `struct Vec`, which this unit has as a typedef from mtx.h */
+#include "game/KartItem.h"
+#include "game/Lerp.h"
+}
 
 namespace nsFlowBtPlease {
 /* One player's name plate with the driver model. */
@@ -78,11 +87,8 @@ public:
 };
 }
 
-#include "game/types/clFlowBtPlease.h"
-
 /* Ranking curve samples, character names, panel placements and animation IDs. */
 #include "game/speed_curves.h"
-#include "game/ResourceTable.h"
 /* Character names for the ranking board, katakana and full-width roman, by
  * character; RankingCharacterName shows the katakana row when
  * isEnglishVersion() returns 0. */
@@ -117,16 +123,28 @@ static inline const short RankingScreenAnim(int screen, int index) {
     return rankingScreenParams[screen][index];
 }
 static const short rankingLabels[24] = { 3122, 3123, 3132, 3126, 3134, 3131, 3133, 3127, 3124, 3130, 3128, 3125, 3129, 0, 3135, 3136, 3137, 3138, 3139, 3140, 3141, 3142, 3143, 3144 };
-static const short rankingResources[15] = { 0xC49, 0xC4A, 0xC4B, 0xC4C, 0xC51, 0xC52, 0xC53, 0xC54, 0xC59, 0xC5A, 0xC5B, 0xC5C, 0xC5E, 0xC61, 0xC62 };
-
-static const float rankingMirrorX[16] = {
-    450.0f, 440.0f, 445.0f, 440.0f, 450.0f, 445.0f, 450.0f, 450.0f,
-    450.0f, 450.0f, 470.0f, 470.0f, 450.0f, 450.0f, 450.0f, 470.0f
+static const short rankingResources[15] = {
+    RES_CP_FACE_MARIO, RES_CP_FACE_LUIGI, RES_CP_FACE_WARIO, RES_CP_FACE_PEACH, RES_CP_FACE_BOWSER,
+    RES_CP_FACE_TOAD, RES_CP_FACE_DK, RES_CP_FACE_YOSHI, RES_CP_FACE_PACMAN, RES_CP_FACE_MSPACMAN,
+    RES_CP_FACE_BLINKY, RES_CP_FACE_WALUIGI, RES_CP_FACE_MAMETCH, RES_CP_FACE_ROBO_BLACK,
+    RES_CP_FACE_ROBO_WHITE
 };
 
-#include "game/SpriteHandle.h"
-#include "game/types/teSingleton.h"
-class clRankLog;
+/* By cup and round length: [(cup - 1) * 2 + long round].
+ * fakematch (flat index): natural: `rankingMirrorX[g_cupId - 1][g_longRoundFlag]`
+ * on a [8][2] table, which changes the code, also through an inline
+ * RankingX(cup, longRound) (12-29). */
+static const float rankingMirrorX[16] = {
+    450.0f, 440.0f, /* cup 1 */
+    445.0f, 440.0f, /* cup 2 */
+    450.0f, 445.0f, /* cup 3 */
+    450.0f, 450.0f, /* cup 4 */
+    450.0f, 450.0f, /* cup 5 */
+    470.0f, 470.0f, /* cup 6 */
+    450.0f, 450.0f, /* cup 7 */
+    450.0f, 470.0f, /* cup 8 */
+};
+
 static inline const char *RankingCharacterName(int character) {
     if (isEnglishVersion() == 0) {
         return characterNamesKana[character];
@@ -140,23 +158,15 @@ static inline int RankingNameOffset(void) {
     return -6;
 }
 
-
 inline void FadeTrack::SetTrack(float from, float to, float speed) { SetAll(from, to, speed, 0.0f, from); }
-static inline void RankingStartFade(nsMenuUtil::clMenuNode *p) {
-    p->tracks[0].SetAll(0.0f, 1.0f, 0.033333335f, 0.0f, 0.0f);
-}
 inline float RankingPlacement::RankingPlacementY() const { return y; }
 inline float RankingPlacement::RankingPlacementZ() const { return z; }
 
-static inline void TickNodes(RankingFlowIter node, RankingFlowIter end) {
-    for (; node != end; ++node) {
-        (*node)->Tick();
-    }
-}
-
+/* Moves the plate's kart model along x from `from` to `to` and builds its
+ * matrix: scale 0.45, the placement's x and y rotations, then the position. */
 static inline void UpdateRankingTransform(nsFlowBtPlease::clPlayerPlate *self) {
     Mtx scale, rotate, translate;
-    self->value = self->from * (1.0f - self->time) + self->to * self->time;
+    self->value = Blend(self->from, self->to, self->time);
     self->time += self->speed;
     if (self->time > 1.0f) {
         self->time = 1.0f;
@@ -165,9 +175,9 @@ static inline void UpdateRankingTransform(nsFlowBtPlease::clPlayerPlate *self) {
     PSMTXTrans(translate, self->value, self->placement->RankingPlacementY(), self->placement->RankingPlacementZ());
     PSMTXIdentity(self->matrix);
     PSMTXConcat(scale, self->matrix, self->matrix);
-    PSMTXRotRad(rotate, 'x', 0.017453292f * self->placement->rx);
+    PSMTXRotRad(rotate, 'x', MTXDegToRad(self->placement->rx));
     PSMTXConcat(rotate, self->matrix, self->matrix);
-    PSMTXRotRad(rotate, 'y', 0.017453292f * self->placement->ry);
+    PSMTXRotRad(rotate, 'y', MTXDegToRad(self->placement->ry));
     PSMTXConcat(rotate, self->matrix, self->matrix);
     PSMTXConcat(translate, self->matrix, self->matrix);
     self->driver->ItemStateMachine_Timed(0, 0.0f, 0.0f);
@@ -184,10 +194,10 @@ inline void nsFlowBtPlease::clPlayerPlate::Draw() {
     back->Draw();
     SpriteHandle_DrawAllLayersThunk2();
     SprSlot_ClearAll();
-    void *draw = TextRenderer_GetInstance();
-    TextRenderer_Draw(draw, &text0, 7);
-    TextRenderer_Draw(draw, &text2, 7);
-    TextRenderer_Draw(draw, &text1, 7);
+    TextRenderer *draw = TextRenderer::GetInstance();
+    draw->Draw(&text0, 7);
+    draw->Draw(&text2, 7);
+    draw->Draw(&text1, 7);
     SetCourseScene3D(scene);
     if (scene->Ready()) {
         lights->ApplyForCObj();
@@ -198,7 +208,7 @@ inline void nsFlowBtPlease::clPlayerPlate::Draw() {
     }
     ResCtrl ctrl;
     ctrl.resId = resource;
-    ctrl.Show(labelPos[3][0] + tracks[3].value, y + labelPos[3][1], 1.0f);
+    ctrl.Show(labelPos[3][0] + tracks[3].value, y + labelPos[3][1]);
     if (noPhoto == 0) {
         ctrl.SetScaleXY(g_faceIconScaleX, g_faceIconScaleY);
     }
@@ -206,8 +216,8 @@ inline void nsFlowBtPlease::clPlayerPlate::Draw() {
     if (labelB >= 0) {
         ctrl.Clear();
         ctrl.resId = labelB;
-        ctrl.Show(labelPos[3][0] + tracks[3].value, y + labelPos[3][1], 1.0f);
-        ctrl.SetScaleXY(0.6888889f, 0.6972477f);
+        ctrl.Show(labelPos[3][0] + tracks[3].value, y + labelPos[3][1]);
+        ctrl.SetScaleXY(310.0f / 450.0f, 380.0f / 545.0f);
         ctrl.DrawOnce(6);
     }
     if (labelA >= 0) {
@@ -215,10 +225,10 @@ inline void nsFlowBtPlease::clPlayerPlate::Draw() {
         ctrl.resId = labelA;
         float offset = 0.0f;
         if (emblemLabel == 0) {
-            offset = 6.8888893f;
+            offset = 10.0f * (310.0f / 450.0f);
         }
-        ctrl.Show(labelPos[3][0] + tracks[3].value, (y + labelPos[3][1]) - offset, 1.0f);
-        ctrl.SetScale(0.6888889f);
+        ctrl.Show(labelPos[3][0] + tracks[3].value, (y + labelPos[3][1]) - offset);
+        ctrl.SetScale(310.0f / 450.0f);
         ctrl.DrawOnce(6);
     }
     front->Draw();
@@ -227,6 +237,8 @@ inline void nsFlowBtPlease::clPlayerPlate::Draw() {
     }
 }
 
+/* Moves the plate's sprites and three text lines with the slide track and
+ * advances their animations, then the kart model. */
 inline void nsFlowBtPlease::clPlayerPlate::Update() {
     float x = tracks[3].value;
     back->SetPos(x, y);
@@ -249,13 +261,13 @@ nsFlowBtPlease::clPlayerPlate::clPlayerPlate(int frames, float fromX, float toX,
         const char *name, int number, const char *detail, int label, clCamera *scene_, LObjList *lights_)
     : nsMenuUtil::clMenuNode(0, frames),
       placement(&rankingPlacements[position]),
-      back(new Sprite(0x1E1, 1, 0)), front(new Sprite(0x1E0, 1, 0)),
-      mark(new Sprite(0xCA, 1, 0)),
+      back(new Sprite(0x1E1)), front(new Sprite(0x1E0)),
+      mark(new Sprite(0xCA)),
       driver(new KartDriver(6, character, matrix, 0, 0, originalKart == 1 ? KART_ORIGINAL : KART_NORMAL)),
       speed(0.0f), time(0.0f), scene(scene_), lights(lights_), y(panelY), hideMark(0) {
     noPhoto = 0;
     emblemLabel = 0;
-    tracks[3].SetAll(fromX, toX, 0.06666667f, 0.0f, fromX);
+    tracks[3].SetAll(fromX, toX, 1.0f / 15.0f, 0.0f, fromX);
     mark->SetLoop(1);
     mark->layer = 7;
     front->SetPos(0.0f, 0.0f);
@@ -280,8 +292,7 @@ nsFlowBtPlease::clPlayerPlate::clPlayerPlate(int frames, float fromX, float toX,
     text1.SetAlign(0);
     text1.SetTexture("%03d", number);
     front->Sample(RES_SYSFONT_DIGIT_0 + 10, &pos);
-    int dx = RankingNameOffset();
-    labelPos[2][0] = pos.x + dx;
+    labelPos[2][0] = pos.x + RankingNameOffset();
     labelPos[2][1] = pos.y;
     text1.SetPos(pos.x, pos.y);
     front->SetAnimParam(RES_SYSFONT_DIGIT_0 + 10, RES_BLANK);
@@ -323,8 +334,7 @@ nsFlowBtPlease::clPlayerPlate::clPlayerPlate(int frames, float fromX, float toX,
     front->SetPos(-640.0f, 0.0f);
     front->layer = 7;
     float initial;
-    float destination;
-    destination = placement->x;
+    float destination = placement->x;
     initial = placement->start;
     from = initial;
     to = destination;
@@ -333,8 +343,6 @@ nsFlowBtPlease::clPlayerPlate::clPlayerPlate(int frames, float fromX, float toX,
     value = initial;
     UpdateRankingTransform(this);
 }
-
-static int WaitSync(clFlowBtPlease *self);
 
 /* The versus "please wait" screen: course backdrop and title, mirror mark for
  * reverse rounds, and a name plate with the driver for every linked cabinet
@@ -347,18 +355,14 @@ clFlowBtPlease::clFlowBtPlease() {
     timer = 0;
     phase = PHASE_WAIT_SYNC;
     Vec pos;
-    pos.x = 0.0f;
-    pos.y = 0.0f;
-    pos.z = 50.0f;
+    SetVec(&pos, 0.0f, 0.0f, 50.0f);
     world->SetEyePosition(&pos);
-    pos.x = 0.0f;
-    pos.y = 0.0f;
-    pos.z = 0.0f;
+    SetVec(&pos, 0.0f, 0.0f, 0.0f);
     world->SetInterest(&pos);
     SetSyncTarget(FLOW_BT_PLEASE);
     SetupBgSprites(0);
     state = -1;
-    Sprite *sprite = new Sprite(0x14F, 1, 0);
+    Sprite *sprite = new Sprite(0x14F);
     bool longRound = g_longRoundFlag != 0;
     sprite->SetAnimParam(RES_BGIMG_MH_5A, Course_GetBgImage(g_cupId, longRound, 0));
     sprite->SetAnimParam(RES_BGIMG_MH_5B, Course_GetBgImage(g_cupId, longRound, 1));
@@ -410,7 +414,7 @@ clFlowBtPlease::clFlowBtPlease() {
                 15, (float)((count & 1) == 0 ? -146 : 768), (float)((count & 1) == 0 ? 174 : 466),
                 (float)(count / 2 == 0 ? 206 : 346), count, slot->info.display.screen, slot->info.display.character,
                 (slot->info.classes.bytes.kart >= KART_ORIGINAL ? 1 : 0) != 0, slot->info.classes.bytes.mode, name,
-                number, title, !FaceEffect_IsSlotActive(i) ? -1 : PCB_SLOT_WINS(slot, info.classes.half.wins), world,
+                number, title, !FaceEffect_IsSlotActive(i) ? -1 : PCB_SLOT_FRAME(slot, info.classes.half.frame), world,
                 lights);
             players[i] = plate;
             list.push_back(plate);
@@ -431,8 +435,7 @@ clFlowBtPlease::~clFlowBtPlease() {
  * Waits 300 frames, then for every cabinet to sync, then fades out and
  * starts the race timer. */
 int clFlowBtPlease::Update() {
-    int i;
-    for (i = 0; i < 4; ++i) {
+    for (int i = 0; i < 4; ++i) {
         PcbLinkSlot *slot = PcbSlot_GetByIndex(i);
         if ((int)slot->hdr.bytes.head.role == g_localPcbRole &&
             (PCB_HDR_SCENE(slot->hdr.word) == FLOW_BT_PLEASE || PCB_HDR_SCENE(slot->hdr.word) == FLOW_BT_PLEASE + 1)) {
@@ -442,14 +445,16 @@ int clFlowBtPlease::Update() {
         }
     }
     RankingFlowIter it = list.begin();
-    TickNodes(it, list.end());
+    for (; it != list.end(); ++it) {
+        (*it)->Tick();
+    }
     if (phase == PHASE_WAIT_SYNC) {
         if (delay-- > 0) {
             return -1;
         }
-        return WaitSync(this);
+        return WaitSync();
     } else {
-        return WaitSync(this);
+        return WaitSync();
     }
 }
 
@@ -459,18 +464,18 @@ int clFlowBtPlease::Update() {
  * it was an ordinary function behind Update: -inline deferred compiles the
  * file from the bottom up, automatic inlining expands it twice and the
  * linker drops its own copy. The name is ours. */
-static int WaitSync(clFlowBtPlease *self) {
+int clFlowBtPlease::WaitSync() {
     SetSyncTarget(FLOW_BT_PLEASE + 1); /* the wait after this step's own one */
-    ++self->timer;
-    if (IsSyncReached() && self->phase == clFlowBtPlease::PHASE_WAIT_SYNC) {
-        self->phase = clFlowBtPlease::PHASE_FADE_OUT;
-        self->timer = 0;
+    ++timer;
+    if (IsSyncReached() && phase == clFlowBtPlease::PHASE_WAIT_SYNC) {
+        phase = clFlowBtPlease::PHASE_FADE_OUT;
+        timer = 0;
         nsMenuUtil::clMenuNode *fade = new nsMenuUtil::clFilterNode;
-        RankingStartFade(fade);
-        self->list.push_back(fade);
+        fade->tracks[0].SetAll(0.0f, 1.0f, 1.0f / 30.0f, 0.0f, 0.0f);
+        list.push_back(fade);
     }
-    if (self->phase == clFlowBtPlease::PHASE_FADE_OUT) {
-        if ((float)self->timer > 30.0f) {
+    if (phase == clFlowBtPlease::PHASE_FADE_OUT) {
+        if ((float)timer > 30.0f) {
             FlowCoinDisplay_Show(-1);
             SetTimerModeEnabled(1);
             SyncSlot_ApplyCourseChoice();
@@ -478,15 +483,14 @@ static int WaitSync(clFlowBtPlease *self) {
             g_autoAccelerate = 0;
             g_raceTimerOn = 1;
             g_playerData.lastCharacter = g_characterId;
-            self->state = FLOW_FINISHED;
+            state = FLOW_FINISHED;
         }
     }
-    return self->state;
+    return state;
 }
 
-static inline void DrawNodes(RankingFlowIter it, RankingFlowIter end) {
-    for (; it != end; ++it) {
+void clFlowBtPlease::Draw() {
+    for (RankingFlowIter it = list.begin(); it != list.end(); ++it) {
         (*it)->Render();
     }
 }
-void clFlowBtPlease::Draw() { DrawNodes(list.begin(), list.end()); }

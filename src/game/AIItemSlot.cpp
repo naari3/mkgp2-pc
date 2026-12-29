@@ -2,7 +2,6 @@
  * and speed for each kart) and the enemy parameter table variant. */
 #include "game/ThinkBoxCreate.h"
 #include "game/AIItemSlot.h"
-#include "game/types/AIItemSlot.h"
 #include "game/types/mem_fns.h"
 #include "game/clEnemyParam.h"
 
@@ -20,10 +19,9 @@ void AI_SetLapBonusSet(int variant) {
  * The debug top menu (clEzTop) offers them as its three enemy levels. */
 int AI_GetLapBonusSet(void) { return g_aiLapBonusSet; }
 
+/* Empties the 8 enemy item slots. */
 void AIItemSlot_ResetAll(void) {
-    int i;
-
-    for (i = 0; i < 8; i++) {
+    for (int i = 0; i < 8; i++) {
         g_aiItemSlots[i].pos[0] = 0.0f;
         g_aiItemSlots[i].pos[1] = 0.0f;
         g_aiItemSlots[i].pos[2] = 0.0f;

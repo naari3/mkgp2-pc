@@ -5,11 +5,11 @@
  * two wall-hit animations); INPUT_CANCEL skips it. This unit also
  * emits the weak copy of clACamera's destructor. */
 #include "game/DemoKartScene.h"
+#include "game/clJobRunner.h"
 #include "game/types/InputManager.h"
 #include "game/clNormal3D.h"
 #include "game/DrawManagerFrame.h"
 #include "game/types/clCGameDemo.h"
-#include "game/singleton.h"
 #include "game/types/clWCBlossom.h"
 #include "game/types/clCGameDemoWC.h"
 #include "game/JObjInline.h"
@@ -29,60 +29,51 @@ clCGameDemoWC::clCGameDemoWC() {
     first = 1;
     frame = 0.0f;
     scene = 0;
-    drawHandle = -1;
+    lightsOwner = -1;
     normal = 0;
     driver = 0;
     visual = 0;
     joint = 0;
     PSMTXIdentity(matrix);
-    DemoScene_InitManagers();
-    scene = new clACamera(g_challengeMapWCFile, -1.0f, 0.0f);
-    scene->Start(0.0f, 1.0f);
-    normal = new clNormal3D(g_challengeMapWCFile, 0);
-    normal->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
-    ProcessSystemTick(0);
-    driver = new DemoDriver(g_characterId, matrix);
-    visual = new KartVisual(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
+    DemoScene_Load(scene, normal, g_challengeMapWCFile);
+    DemoScene_CreateKart(driver, visual, matrix, 0);
     joint = normal->ResolveJointByName(g_challengeDemoWCPlayerJoint);
     event = 0;
     blossom = new clWCBlossom;
-    DemoScene_FinishSetup(&scene, &normal, &drawHandle);
+    DemoScene_FinishSetup(&scene, &normal, &lightsOwner);
 }
 
 inline void clACamera::SetSceneFrame(float frame) {
     DemoScene_SeekCamera(this, frame);
 }
 
-/* One frame: the map, camera and blossoms at frame `time`, the kart on the
- * joint with the hand pose due at this frame. Returns 15 after 270 frames
- * or when INPUT_CANCEL skips the demo, -2 otherwise. */
+/* One frame: the map, camera and blossoms at frame `frame`, the kart on the
+ * joint with the hand pose due at this frame. Returns SCENE_CHALLENGE after
+ * 270 frames or when INPUT_CANCEL skips the demo, FLOWJUMP_STAY otherwise. */
 int clCGameDemoWC::Update() {
     Vec previous, current, delta, eye, target;
-    float distance;
     HSD_JObj *joint;
-    if (this->first) {
-        this->first = 0;
-    } else {
-        if (270.0f <= (this->frame += 1.0f)) {
-            return 15;
-        }
+    if (first) {
+        first = 0;
+    } else if (270.0f <= (frame += 1.0f)) {
+        return SCENE_CHALLENGE;
     }
-    this->normal->SetAnimFrame(this->frame);
-    this->normal->Exec();
-    this->scene->SetSceneFrame(this->frame);
-    this->scene->Tick(-1.0f);
-    this->blossom->Update();
-    Mtx_GetTranslation(&previous, this->matrix);
-    PSMTXScale(this->matrix, 1.45f, 1.45f, 1.45f);
+    normal->SetAnimFrame(frame);
+    normal->Exec();
+    scene->SetSceneFrame(frame);
+    scene->Tick(-1.0f);
+    blossom->Update();
+    Mtx_GetTranslation(&previous, matrix);
+    PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
     joint = this->joint;
     HSD_JObjSetupMatrix(joint);
-    PSMTXConcat(joint->mtx, this->matrix, this->matrix);
-    Mtx_GetTranslation(&current, this->matrix);
+    PSMTXConcat(joint->mtx, matrix, matrix);
+    Mtx_GetTranslation(&current, matrix);
     PSVECSubtract(&current, &previous, &delta);
-    distance = -1.0f * PSVECMag(&delta);
-    if (0.0f <= g_demoWCEventFrames[this->event] && g_demoWCEventFrames[this->event] <= this->frame) {
+    float distance = -1.0f * PSVECMag(&delta);
+    if (0.0f <= g_demoWCEventFrames[event] && g_demoWCEventFrames[event] <= frame) {
         KartDriver *driver = this->driver;
-        switch (g_demoWCEventActions[this->event]) {
+        switch (g_demoWCEventActions[event]) {
         case 0:
             driver->ResetHoldPose();
             break;
@@ -93,32 +84,30 @@ int clCGameDemoWC::Update() {
             driver->SurpriseA();
             break;
         }
-        this->event++;
+        event++;
     }
-    this->driver->ItemStateMachine_Timed(0, 0.0f, 0.06981111f * distance);
-    this->visual->Tick(GetDisplayBufferIndex());
-    this->scene->GetEyePosition(&eye);
-    this->scene->GetInterest(&target);
+    this->driver->ItemStateMachine_Timed(0, 0.0f, 4.0f * 3.1415f / 180.0f * distance);
+    visual->Tick(GetDisplayBufferIndex());
+    scene->GetEyePosition(&eye);
+    scene->GetInterest(&target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL) ? 15 : -2;
+    return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL) ? SCENE_CHALLENGE : FLOWJUMP_STAY;
 }
 
 void clCGameDemoWC::Draw() {
-    if (this->scene->Ready() == 1) {
-        DemoScene_BeginDraw(&this->scene);
-        this->normal->RenderJObjTree(7);
-        this->driver->RenderTimed(0, 1);
-        this->blossom->Draw();
+    if (scene->Ready() == 1) {
+        DemoScene_BeginDraw(&scene);
+        normal->RenderJObjTree(7);
+        driver->RenderTimed(KART_RENDER_ALL, 1);
+        blossom->Draw();
         Scene_DrawItemsAndFlush();
-        DemoScene_DrawFade(&this->scene, this->frame, 270.0f);
-        this->scene->Render();
-        HSD_StateInvalidate(0x7f);
+        DemoScene_EndDraw(scene, frame, 270.0f);
     }
 }
 
 clCGameDemoWC::~clCGameDemoWC() {
-    DemoScene_Detach(drawHandle);
+    DemoScene_Detach(lightsOwner);
     delete scene;
     delete normal;
     delete blossom;

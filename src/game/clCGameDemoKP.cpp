@@ -7,8 +7,13 @@
 /* The scene classes under their real names; the inline clACamera dtor makes
  * the unit emit (and the linker fold) clACamera's table, leaving its names at
  * the end of the pool as in the target. */
+#include "game/types/SceneLightSlot.h"
 #include "game/Clamp.h"
+#include "game/DegToRad.h"
 #include "game/miyazakishare/DListUtil.h"
+#include "game/SoundIds.h"
+#include "game/clJobRunner.h"
+#include "game/types/HSD_JObj.h"
 #include "game/types/KartDriver.h"
 #include "game/types/InputManager.h"
 #include "game/clNormal3D.h"
@@ -18,24 +23,40 @@
 #include "game/types/DemoVfx.h"
 #include "game/GameIds.h"
 #include "game/clsound/ClSound.h"
-#include "game/ChallengeDemoPrivate.h"
 #include "game/types/clCGameDemo.h"
 #include "game/types/clCGameDemoKP.h"
-#include "game/StrPcbDevice.h"
 #include "game/JObjInline.h"
 #include "game/types/math_fns.h"
 /* .rodata 0x80355A58..0x80356070: this TU's pool. The constructor reaches
  * its string literals through the hoisted section base like the target. */
 #include "game/speed_curves.h"
+#include "game/DemoSceneInline.h"
 #include "sysdolphin/baselib/jobj.h"
+
+/* Deleting dispatch slot shared by scene and draw-manager objects. */
+struct DemoMode {
+    void *vtable;
+    unsigned char first;
+    unsigned char pad[3];
+    float frame;
+    clACamera *camera;
+    int owner;
+    clNormal3D *world, *extra, *effect;
+    HSD_JObj *joint;
+    HSD_JObj *joints[5];
+    KartDriver *driver;
+    KartVisual *visual;
+    Mtx matrix;
+    HSD_JObj *anchor;
+    void *vfx;
+};
+
 /* The model file and the camera path joint. */
-char *g_demoKPDatName = "challenge_demo_KP.dat";
-char *g_demoKPPlayerJointName = "KP_callenge_player_set_joint";
+const char *g_demoKPDatName = "challenge_demo_KP.dat";
+const char *g_demoKPPlayerJointName = "KP_callenge_player_set_joint";
 extern "C" {
 float g_demoKPEffectTexU = 1.0f;
-}
 
-extern "C" {
 extern float g_demoKPEffectTexU;
 float g_demoKPEffectTexV;
 }
@@ -47,7 +68,7 @@ clCGameDemoKP::clCGameDemoKP() {
     first = 1;
     time = 0.0f;
     scene = 0;
-    drawHandle = -1;
+    lightsOwner = -1;
     normal = 0;
     extra = 0;
     joint = 0;
@@ -65,14 +86,8 @@ clCGameDemoKP::clCGameDemoKP() {
     }
     skyDomeYaw = 0.0f;
     skyCloudYaw = 0.0f;
-    DemoScene_InitManagers();
-    scene = new clACamera(g_demoKPDatName, -1.0f, 0.0f);
-    scene->Start(0.0f, 1.0f);
-    normal = new clNormal3D(g_demoKPDatName, 0);
-    normal->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
-    ProcessSystemTick(0);
-    driver = new DemoDriver(g_characterId, matrix);
-    visual = new KartVisual(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
+    DemoScene_Load(scene, normal, g_demoKPDatName);
+    DemoScene_CreateKart(driver, visual, matrix, 0);
     anchor = normal->ResolveJointByName(g_demoKPPlayerJointName);
     if (g_characterId == CHARA_BOWSER) {
         extra = new clNormal3D("boss_meka_koopa.dat", 0);
@@ -81,12 +96,12 @@ clCGameDemoKP::clCGameDemoKP() {
         extra = new clNormal3D("boss_koopa.dat", 0);
         joint = extra->ResolveJointByName("challenge_koopa_effect_set_joint");
     }
-    extra->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+    extra->SetAnimLoop();
     ProcessSystemTick(0);
     MObjDefaultClass_Override();
     effect = new clNormal3D("ef_cm5_02_opening.dat", 0);
     MObjDefaultClass_Restore();
-    effect->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+    effect->SetAnimLoop();
     effectJoints[0] = effect->ResolveJointByName("_circle_wind2_joint");
     effectJoints[1] = effect->ResolveJointByName("_circle_wind4_joint");
     effectJoints[2] = effect->ResolveJointByName("_wind_sphere_joint");
@@ -100,14 +115,14 @@ clCGameDemoKP::clCGameDemoKP() {
     g_raceCamera = 0;
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
-    drawHandle = SceneLights_RegisterArchive(normal->archive, 4);
+    lightsOwner = SceneLights_RegisterArchive(normal->archive, SCENELIGHT_LOCAL);
     vfx = new DemoVfx;
     SetResourceLoadingFlag(1);
 }
 
 /* Frees the scene, Bowser, the effects and the kart. */
 clCGameDemoKP::~clCGameDemoKP() {
-    DemoScene_Detach(drawHandle);
+    DemoScene_Detach(lightsOwner);
     delete scene;
     delete normal;
     delete extra;
@@ -119,27 +134,24 @@ clCGameDemoKP::~clCGameDemoKP() {
 }
 
 /* One frame (380 in all): plays scene, camera, Bowser and the effects at
- * the frame (sound 0xB5 at 75), grows and fades the wind rings (85-100,
+ * the frame (SE_HEAVY_LAND at 75), grows and fades the wind rings (85-100,
  * 90-105) and the wind sphere under Bowser (to 80), fades the winds out at
  * 120-125 (its time test is always true), scrolls the lava and turns the
- * sky, and drives the kart along the scene's player joint; 0xF at the end
- * or on INPUT_CANCEL, else -2. */
+ * sky, and drives the kart along the scene's player joint; SCENE_CHALLENGE at
+ * the end or on INPUT_CANCEL, else FLOWJUMP_STAY. */
 int clCGameDemoKP::Update() {
     if (first) {
         first = 0;
     } else {
         time += 1.0f;
         if (time >= 380.0f) {
-            return 0xF;
+            return SCENE_CHALLENGE;
         }
     }
-    if (75.0f == time) {
-        SoundMgr_Play(0xB5);
+    if (time == 75.0f) {
+        SoundMgr_Play(SE_HEAVY_LAND);
     }
-    normal->SetAnimFrame(time);
-    normal->Exec();
-    DemoScene_SeekCamera(scene, time);
-    scene->Tick(-1.0f);
+    DemoScene_Seek(normal, scene, time);
     extra->SetAnimFrame(time);
     extra->Exec();
     effect->SetAnimFrame(time);
@@ -188,8 +200,7 @@ int clCGameDemoKP::Update() {
     }
     if (effectJoints[3] && effectJoints[4]) {
         if (time >= 90.0f || time <= 125.0f) {
-            float k = Saturate<float>((time - 120.0f) / 5.0f, 0.0f, 1.0f);
-            unsigned char level = 255.0f * k;
+            unsigned char level = 255.0f * Saturate<float>((time - 120.0f) / 5.0f, 0.0f, 1.0f);
             JObjTree_SetAdjustColorAlpha(effectJoints[3], 255 - level);
             JObjTree_SetAdjustColorAlpha(effectJoints[4], 255 - level);
         }
@@ -197,13 +208,13 @@ int clCGameDemoKP::Update() {
     JObjTree_TranslateTObjs(sceneJoints[0], 0.0f, 0.002f);
     JObjTree_TranslateTObjs(sceneJoints[1], 0.0f, -0.002f);
     JObjTree_TranslateTObjs(sceneJoints[2], 0.0f, -0.002f);
-    skyDomeYaw += 0.00087266444f;
-    if (skyDomeYaw >= 6.283184f) {
-        skyDomeYaw -= 6.283184f;
+    skyDomeYaw += DEG_TO_RAD(1.0f) / 20.0f;
+    if (skyDomeYaw >= DEG_TO_RAD(360.0f)) {
+        skyDomeYaw -= DEG_TO_RAD(360.0f);
     }
-    skyCloudYaw += 0.0005817763f;
-    if (skyCloudYaw >= 6.283184f) {
-        skyCloudYaw -= 6.283184f;
+    skyCloudYaw += DEG_TO_RAD(1.0f) / 30.0f;
+    if (skyCloudYaw >= DEG_TO_RAD(360.0f)) {
+        skyCloudYaw -= DEG_TO_RAD(360.0f);
     }
     HSD_JObjSetRotationY(sceneJoints[3], skyDomeYaw);
     HSD_JObjSetRotationY(sceneJoints[4], skyCloudYaw);
@@ -217,7 +228,7 @@ int clCGameDemoKP::Update() {
     Vec d;
     PSVECSubtract(&cur, &prev, &d);
     float dist = PSVECMag(&d);
-    if (0.0f != dist && time > 0.0f) {
+    if (dist != 0.0f && time > 0.0f) {
         Vec fwd;
         Mtx_GetAxisZ(&fwd, matrix);
         PSVECNormalize(&d, &d);
@@ -226,8 +237,7 @@ int clCGameDemoKP::Update() {
         PSVECCrossProduct(&d, &fwd, &c);
         angle = 4.0f * asinf(c.x + c.y + c.z);
     }
-    driver->ItemStateMachine_Timed(0, angle, 0.06981111f * dist);
-    visual->Tick(GetDisplayBufferIndex());
+    DemoScene_DriveKart(driver, visual, angle, dist);
     Vec eye;
     Vec target;
     scene->GetEyePosition(&eye);
@@ -236,9 +246,9 @@ int clCGameDemoKP::Update() {
     VfxSlotMgr_Update(eye, target);
     vfx->Update();
     if (GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL)) {
-        return 0xF;
+        return SCENE_CHALLENGE;
     }
-    return -2;
+    return FLOWJUMP_STAY;
 }
 
 /* Draws the scene, Bowser, kart, items and effects, then the fade at the
@@ -254,8 +264,8 @@ void clCGameDemoKP::Draw() {
         effect->RenderJObjTree(7);
         vfx->Draw();
         DrawManager_FlushFrame();
-        DemoScene_DrawFade(&this->scene, this->time, 380.0f);
+        DemoScene_DrawFade(&scene, time, 380.0f);
         scene->Render();
-        HSD_StateInvalidate(0x7f);
+        HSD_StateInvalidate(HSD_STATE_EVERY_GROUP);
     }
 }

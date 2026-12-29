@@ -10,23 +10,22 @@
 #include "game/GameIds.h"
 #include "game/clMnPopupText.h"
 #include "game/TextRenderer_Draw.h"
-#include "game/types/clMnTaskInterface.h"
 #include "game/types/clYTaskManager.h"
 #include "game/types/MsgPopupState.h"
 #include "game/types/clMnTaskManager.h"
 #include "game/SpriteHandle.h"
+#include "game/Debug.h"
+#include "game/types/BackupData.h"
+#include "game/SafeDelete.h"
 #include <list>
 
 extern "C" {
-#include "game/clFloatCntScheduler.h"
-#include "game/Debug.h"
 class clMnTaskManager;
 extern "C" {
 clMnTaskManager *g_popupTasks;
 int g_popupLayer;
 }
 int g_popupCoinValue;
-#include "game/types/BackupData.h"
 }
 
 inline clMnTaskInterface *clMnTaskManager::FindTask(int id) {
@@ -137,10 +136,7 @@ extern "C" void clMnPopupManager_Load(int layer) {
 extern "C" void clMnPopupManager_Free(void) {
     g_popupState.cur = -1;
     g_popupState.pending = -1;
-    if (g_popupTasks) {
-        delete g_popupTasks;
-        g_popupTasks = 0;
-    }
+    SAFE_DELETE(g_popupTasks);
     g_popupLayer = 0;
     ReleaseResource(RES_SEL3_SHADOW);
     ReleaseResource(RES_SEL3_WINDOW_WIDE);
@@ -200,6 +196,7 @@ extern "C" int MsgPopup_Close(void) {
     return 0;
 }
 
+/* Asks the open popup (task 0) to close; 0 when there is none. */
 extern "C" int MsgPopup_Finish(void) {
     if (g_popupTasks == 0) {
         return 0;
@@ -254,19 +251,18 @@ clMnPopup::clMnPopup(int msg, int layer_, int id)
       scaleX(new clFloatCounter), scaleY(new clFloatCounter),
       scale(new clFloatCounter), state(STATE_INIT), x(0.0f), y(0.0f),
       picture(MsgPopup_GetPicture(msg)) {
-    int i;
-    fade->Set(0, 0x7F, 0xA);
-    scaleX->Set(1.1f, 2.0f, 0xA);
-    scaleY->Set(0.35f, 0.63f, 0xA);
-    scale->Set(0.4f, 1.1f, 0xA);
+    fade->Set(0, 127, 10);
+    scaleX->Set(1.1f, 2.0f, 10);
+    scaleY->Set(0.35f, 0.63f, 10);
+    scale->Set(0.4f, 1.1f, 10);
     ctrls = new ResCtrl[4];
     ctrls[0].mode = RESCTRL_TEV_COLOR;
     ctrls[0].SetSize(640.0f, 480.0f);
-    ctrls[0].Show(320.0f, 240.0f, 1.0f);
+    ctrls[0].Show(320.0f, 240.0f);
     ctrls[1].resId = RES_SEL3_SHADOW;
     ctrls[2].resId = RES_SEL3_WINDOW_WIDE;
     texts = new TextManager[4];
-    for (i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) {
         texts[i].font = 1;
         texts[i].SetTexture(MsgPopup_GetText(msg, i));
     }
@@ -285,7 +281,7 @@ void clMnPopup::UpdatePicture() {
         if (b != 0) {
             ctrls[3].resId = b;
             ctrls[3].SetScale(s);
-            ctrls[3].Show(134.0f * s + x, y, 1.0f);
+            ctrls[3].Show(134.0f * s + x, y);
         }
     } else {
         /* POPUP_SAVING: the picture is a four-frame animation */
@@ -304,7 +300,7 @@ void clMnPopup::UpdatePicture() {
         }
         ctrls[3].resId = res;
         ctrls[3].SetScale(s);
-        ctrls[3].Show(134.0f * s + x, y, 1.0f);
+        ctrls[3].Show(134.0f * s + x, y);
         counter++;
         if (counter >= 60) {
             counter = 0;
@@ -326,7 +322,7 @@ void clMnPopup::Update() {
         break;
     case STATE_OPEN:
         if (scaleX->Done()) {
-            if (2.0f == scaleX->Value()) {
+            if (scaleX->Value() == 2.0f) {
                 scaleX->Set(2.0f, 1.8f, 5);
                 scaleY->Set(0.63f, 0.57f, 5);
                 scale->Set(1.1f, 1.0f, 5);
@@ -339,12 +335,12 @@ void clMnPopup::Update() {
         break;
     case STATE_CLOSE:
         if (scaleX->Done()) {
-            if (2.0f == scaleX->Value()) {
-                scaleX->Set(2.0f, 0.11f, 0xA);
-                scaleY->Set(0.63f, 0.35f, 0xA);
-                scale->Set(1.1f, 0.4f, 0xA);
+            if (scaleX->Value() == 2.0f) {
+                scaleX->Set(2.0f, 0.11f, 10);
+                scaleY->Set(0.63f, 0.35f, 10);
+                scale->Set(1.1f, 0.4f, 10);
             } else {
-                fade->Set(0x7F, 0, 0xA);
+                fade->Set(127, 0, 10);
                 state = STATE_FADE_OUT;
             }
         }
@@ -359,24 +355,21 @@ void clMnPopup::Update() {
         state = -1;
         break;
     }
-    float s;
     float sx = scaleX->Value();
     float sy = scaleY->Value();
-    s = scale->Value();
+    float s = scale->Value();
     ResCtrl unused;
     ctrls[0].SetColor(fade->Value());
     float off = 10.0f * s;
     ctrls[1].SetScaleXY(sx, sy);
-    {
-        float px = x + off;
-        float py = y + off;
-        ctrls[1].Show(px, py, 1.0f);
-    }
+    float px = x + off;
+    float py = y + off;
+    ctrls[1].Show(px, py);
     ctrls[2].SetScale(s);
     {
         float px = x;
         float py = y;
-        ctrls[2].Show(px, py, 1.0f);
+        ctrls[2].Show(px, py);
     }
     UpdatePicture();
     LayoutTexts(s, line);
@@ -386,6 +379,8 @@ void clMnPopup::Update() {
     scale->Step();
 }
 
+/* The dark backdrop (not for the card messages), then until the fade-out the
+ * frame, the window, the picture if any and the four text lines. */
 void clMnPopup::Draw() {
     if (state < STATE_FINISH) {
         int msg = msgId;
@@ -393,14 +388,13 @@ void clMnPopup::Draw() {
             ctrls[0].DrawOnce(layer);
         }
         if (state < STATE_FADE_OUT) {
-            int i;
             ctrls[1].DrawOnce(layer);
             ctrls[2].DrawOnce(layer);
             if (picture != 0) {
                 ctrls[3].DrawOnce(layer);
             }
-            for (i = 0; i < 4; i++) {
-                TextRenderer_Draw(TextRenderer_GetInstance(), &texts[i], layer);
+            for (int i = 0; i < 4; i++) {
+                TextRenderer::GetInstance()->Draw(&texts[i], layer);
             }
         }
     }

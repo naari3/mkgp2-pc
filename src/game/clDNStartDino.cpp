@@ -13,69 +13,49 @@
  */
 #include "game/miyazakishare/DListUtil.h"
 #include "game/Cull_SphereInFrustum.h"
-#include "game/Scene3D.h"
 #include "game/clNormal3D.h"
 #include "game/GameIds.h"
 #include "game/RaceSound.h"
+#include "game/SoundIds.h"
+#include "game/types/HSD_RenderMode.h"
 #include "game/types/TrackKey.h"
 #include "game/types/TrackGroup.h"
 
-#include "game/types/size_t.h"
 #include "game/types/operator_new.h"
-
-#include "game/types/MtxTypes.h"
 
 #include "game/types/Vec.h"
 #include "game/types/HSD_JObj.h"
-#include "game/types/clNormal3D.h"
 #include "game/types/GXChannel.h"
 #include "game/types/clMapAnimManager.h"
 #include "game/types/FirePuff.h"
 #include "game/types/Ember.h"
+#include "game/Debug.h"
+#include "sysdolphin/baselib/jobj.h"
+#include <dolphin/mtx.h>
+#include "game/types/clMapEffectParts.h"
+#include "game/types/clDNStartDino.h"
+#include "game/speed_curves.h"
+#include "game/clGame.h"
+#include "game/types/clCamera.h"
+#include "game/unused_zero.h"
+#include "game/JObjInline.h"
+#include "game/MtxTranslationInline.h"
 
-struct KartDriver;
-
+#include "game/ModelJointInline.h"
 extern "C" {
 #pragma push
 #pragma explicit_zero_data on
 float g_dnStartDinoFireDirX = -1.0f;
 float g_dnStartDinoFireDirY = 0.0f;
 float g_dnStartDinoFireDirZ = 0.0f;
-/* This unit's .sdata2 float pool is still in autodata/sdata2_806DB500.c: moved
- * here (tools/own_pool.py) Hinoko::Spawn changes registers, docs/open_work.md. */
-extern const float lbl_806DB508;
-extern const float lbl_806DB50C;
-extern const float lbl_806DB510;
-extern const float lbl_806DB514;
-extern const float lbl_806DB518;
-extern const float lbl_806DB51C;
-extern const float lbl_806DB520;
-extern const float lbl_806DB524;
-extern const float lbl_806DB528;
-extern const float lbl_806DB52C;
-extern const float lbl_806DB530;
-extern const float lbl_806DB534;
-extern const float lbl_806DB538;
-extern const float lbl_806DB53C;
-extern const float lbl_806DB540;
-extern const float lbl_806DB544;
-extern const float lbl_806DB548;
-extern const float lbl_806DB54C;
-extern const float lbl_806DB550;
-extern const float lbl_806DB554;
-extern const float lbl_806DB558;
-extern const float lbl_806DB55C;
-extern const float lbl_806DB560;
-extern const float lbl_806DB564;
-extern const float lbl_806DB568;
-extern const float lbl_806DB56C;
-extern const float lbl_806DB570;
-extern const char lbl_806DB574[7];
-extern const char lbl_806DB57C[5];
+/* How an ember's random numbers are spread: around 0.5, and 0.7 wide. Defined
+ * at the end of the file: written as literals, Hinoko::Spawn and MoveEmber
+ * change registers (docs/open_work.md); read through these objects they do
+ * not. */
+extern const float kEmberRandCenter; /* 0.5f */
+extern const float kEmberRandSpan; /* 0.7f */
 #include "sysdolphin/baselib/debug.h"
-#include "game/Debug.h"
-#include "sysdolphin/baselib/jobj.h"
-#include "game/types/mtx_fns.h"
+#include "game/SafeDelete.h"
 }
 #pragma pop
 
@@ -91,10 +71,7 @@ struct Hinoko {
 
     Hinoko();
     ~Hinoko() {
-        if (model) {
-            delete model;
-            model = 0;
-        }
+        SAFE_DELETE(model);
     }
     void SetPos(const Vec *p) {
         pos[0] = p[0];
@@ -115,9 +92,6 @@ struct Hinoko {
     void MoveEmber(Ember *e);
     void DrawHinoko();
 };
-
-#include "game/types/clMapEffectParts.h"
-#include "game/types/clDNStartDino.h"
 
 inline void clDNStartDino::Animate() {
     if (challenge == 1) {
@@ -625,17 +599,12 @@ extern const TrackKey kDNA_sgate_ra_b_Tracks5[];
 extern const TrackSet kDNA_sgate_ra_b_Tracks;
 extern const TrackBinding kDNA_startgate_a_Joints[];
 extern const float kEmberScaleBase[];
-extern const float kGateShowArea[];
 extern const float kFireShowArea[];
 /* the waterfall joint name list (.sdata2) */
-extern const char *const kDNStartDino_waterfallAnimated[];
+extern const char *const kDNStartDino_waterfallAnimated[2] = {
+    (const char *)&kDNStartDino_waterfallUvJoint, 0
+};
 
-#include "game/speed_curves.h"
-#include "game/clGame.h"
-#include "game/types/clCamera.h"
-#include "game/unused_zero.h"
-#include "game/JObjInline.h"
-#include "game/MtxTranslationInline.h"
 extern const TrackSet kNoTracks = {{0, 0, 0, 0, 0, 0, 0, 0, 0}};
 extern const TrackKey kYIA_booB_a_boo_Tracks0[6] = { { 0, 0, 0.0f }, { 60, 0, -209.85f }, { 120, 0, 0.0f }, { 180, 0, 227.01f }, { 240, 0, 1.87f }, { -1, 0, 0.0f } };
 extern const TrackKey kYIA_booB_a_boo_Tracks1[6] = { { 0, 0, 0.0f }, { 60, 0, 62.72f }, { 120, 0, 0.0f }, { 180, 0, 62.72f }, { 240, 0, 0.52f }, { -1, 0, 0.0f } };
@@ -1184,19 +1153,18 @@ extern const TrackGroup kStartGateMotions[2] = {
     { 0, 0, 0, 0 }
 };
 extern const float kEmberScaleBase[3] = {1.0f, 0.2f, 1.0f};
-extern const float kGateShowArea[4] = {300.0f, -7900.0f, 1500.0f, -300.0f};
+#include "game/DnStartGateArea.h"
 extern const float kFireShowArea[4] = {0.0f, -5400.0f, 1200.0f, -3500.0f};
 
 Vec g_emberScale = {30.0f * kEmberScaleBase[0], 80.0f * kEmberScaleBase[1], 0.0f};
 
+/* Starts an ember at position, half a scaled velocity step along. */
 inline void Ember::SetPosition(const Vec *position, float velocityZ) {
-    float half;
     float vx, vy, vz;
-    float sx, sy, sz;
-    half = lbl_806DB508;
-    sx = g_emberScale.x;
-    sy = g_emberScale.y;
-    sz = g_emberScale.z;
+    float half = kEmberRandCenter;
+    float sx = g_emberScale.x;
+    float sy = g_emberScale.y;
+    float sz = g_emberScale.z;
     vel.z = velocityZ;
     /* fakematch (register allocation): the cast changes nothing in the value,
      * but the product then gets a register of its own (the scale's) instead
@@ -1216,7 +1184,16 @@ inline void Ember::SetPosition(const Vec *position, float velocityZ) {
      * 12-28: 900 forms with loops over the three components (unrolled by
      * the compiler; scale in an array or read in place): 23 at best.
      * Later 12-28: 60 forms with compound and chained assignments: 6 again
-     * (`vx = sx *= vx;`), 10 with `sx = vx = vx * sx;`. */
+     * (`vx = sx *= vx;`), 10 with `sx = vx = vx * sx;`.
+     * 12-28: 1100 forms with the product or the whole component in a helper
+     * (parameters copied, const, by reference, double): 6 again, the product
+     * always takes the velocity's register.
+     * 12-28 23:40Z: 816 forms with a vector class (Vec3c-like members and
+     * small helpers) and const locals: 10 at best.
+     * 12-29 (lane 1): `vx = vel.x * sx;`, the product inside the sum, and
+     * `sx = vel.x * sx;` used as the component: 13 each (the scale loads
+     * take other registers too); SetPosition dropped and its statements
+     * written in Spawn on embers[k]: 34. */
     vx = vel.x;
     vx = (float)(vx * sx);
     pos.x = half * vx + position->x;
@@ -1228,20 +1205,18 @@ inline void Ember::SetPosition(const Vec *position, float velocityZ) {
     pos.z = half * vz + position->z;
 }
 
+/* Draws the live embers in view, each colour with its own joint, at their
+ * place, size and alpha. */
 inline void Hinoko::DrawHinoko() {
-    int c;
-    int i;
-    if (model && joints[0] && joints[1] && joints[2] && Cull_SphereVisible(pos, lbl_806DB540)) {
-        for (c = 0; c < 3; c++) {
+    if (model && joints[0] && joints[1] && joints[2] && Cull_SphereVisible(pos, 800.0f)) {
+        for (int c = 0; c < 3; c++) {
             Mtx em;
-            GXChannel ch(joints[c], HSD_JObjGetDObj(joints[c]), 0x40000000, 1);
-            for (i = 0; i < 20; i++) {
+            GXChannel ch(joints[c], HSD_JObjGetDObj(joints[c]), RENDER_XLU, 1);
+            for (int i = 0; i < 20; i++) {
                 if (embers[i].active && embers[i].color == c) {
                     PSMTXScale(em, embers[i].scale, embers[i].scale, embers[i].scale);
-                    em[0][3] = embers[i].pos.x;
-                    em[1][3] = embers[i].pos.y;
-                    em[2][3] = embers[i].pos.z;
-                    model->SetColorAlphaOnly(embers[i].alpha, 0);
+                    Mtx_SetTranslation(em, embers[i].pos);
+                    model->SetColorAlphaOnly(embers[i].alpha);
                     ch.PushTransform(em);
                 }
             }
@@ -1255,7 +1230,7 @@ clDNStartDino::clDNStartDino(HSD_JObj *at) {
     anim = 0;
     unused = 0;
     fire = 0;
-    f1C = lbl_806DB524;
+    f1C = 0.0f;
     rnd = 0;
     fireOn = 0;
     cooldown = 0;
@@ -1274,11 +1249,9 @@ clDNStartDino::clDNStartDino(HSD_JObj *at) {
         anim->LoadGroup("DNA_startgate_a.dat", 0, gate, kStartGateMotions);
     }
     if (gate && at) {
-        gate->SetJObjPositionX(HSD_JObjGetTranslationX(at));
-        gate->SetJObjPositionY(HSD_JObjGetTranslationY(at));
-        gate->SetJObjPositionZ(HSD_JObjGetTranslationZ(at));
+        Model_MoveToJoint(gate, at);
     }
-    gate->SetAnimLoop(lbl_806DB524, 0, lbl_806DB534, lbl_806DB524, lbl_806DB524);
+    gate->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
     if (gate) {
         fireL = gate->ResolveJointByName("DNA_FIRE_L_joint");
         fireR = gate->ResolveJointByName("DNA_FIRE_R_joint");
@@ -1286,41 +1259,26 @@ clDNStartDino::clDNStartDino(HSD_JObj *at) {
     fire = new clNormal3D("koopa_fire.dat", 1);
     if (fire) {
         JObjTree_SetMObjBufferPreset(fire->GetRootJObj(), 1);
-        HSD_JObjSetFlags(fire->GetRootJObj(), 0x200);
+        HSD_JObjSetFlags(fire->GetRootJObj(), JOBJ_BILLBOARD);
     }
     for (int i = 0; i < 20; i++) {
         puffs[i].active = 0;
     }
     for (int i = 0; i < 2; i++) {
-        firePos[i].x = firePos[i].y = firePos[i].z = lbl_806DB524;
-        fireDir[i].x = fireDir[i].y = fireDir[i].z = lbl_806DB524;
+        firePos[i].x = firePos[i].y = firePos[i].z = 0.0f;
+        fireDir[i].x = fireDir[i].y = fireDir[i].z = 0.0f;
         freePuffs[0] = 0;
     }
     hinoko = new Hinoko;
 }
 
 clDNStartDino::~clDNStartDino() {
-    SoundMgr_Stop(0x34);
-    if (anim) {
-        delete anim;
-        anim = 0;
-    }
-    if (gate) {
-        delete gate;
-        gate = 0;
-    }
-    if (unused) {
-        delete unused;
-        unused = 0;
-    }
-    if (fire) {
-        delete fire;
-        fire = 0;
-    }
-    if (hinoko) {
-        delete hinoko;
-        hinoko = 0;
-    }
+    SoundMgr_Stop(SE_FIRE_BREATH);
+    SAFE_DELETE(anim);
+    SAFE_DELETE(gate);
+    SAFE_DELETE(unused);
+    SAFE_DELETE(fire);
+    SAFE_DELETE(hinoko);
     DebugPrintf(" DeleteMapEffect : clDNStartDino\n");
 }
 
@@ -1332,109 +1290,110 @@ void clDNStartDino::Update() {
     if (gate == 0 || fire == 0) {
         return;
     }
-    {
-        if (!IsRaceStarted()) {
-            hideGate = 0;
-            hideFire = 1;
-            Animate();
-            return;
-        }
-        UpdateVisible();
-        if (g_gameMode == GAMEMODE_VS) {
-            Animate();
-            return;
-        }
-        if (hideFire == 0) {
-            if (fireOn == 0) {
-                fireOn = 1;
-                hinoko->active = 1;
-            }
-        } else if (fireOn != 0) {
-            SoundMgr_Stop(0x34);
-            fireOn = 0;
-            hinoko->active = 0;
-        }
-        if (timer < 0) {
-            SoundMgr_Stop(0x34);
-            fireOn = 0;
-            hinoko->active = 0;
-        }
-        if (fireOn == 1) {
-            local.x = g_dnStartDinoFireDirX;
-            local.y = g_dnStartDinoFireDirY;
-            local.z = g_dnStartDinoFireDirZ;
-            float(*mm)[4] = HSD_JObjGetMtxPtr(fireL);
-            PSMTXMultVecSR(mm, &local, &fireDir[0]);
-            Mtx_GetTranslation(&firePos[0], mm);
-            mm = HSD_JObjGetMtxPtr(fireR);
-            PSMTXMultVecSR(mm, &local, &fireDir[1]);
-            Mtx_GetTranslation(&firePos[1], mm);
-            SoundMgr_SetPos(0x34, firePos);
-            hinoko->SetPos(firePos);
-            hinoko->SetDir(fireDir);
-        }
-        int nfree = 0;
-        for (int i = 0; i < 20; i++) {
-            if (!puffs[i].active) {
-                if (nfree < 2) {
-                    freePuffs[nfree++] = &puffs[i];
-                }
-            } else {
-                FirePuff *p = &puffs[i];
-                MovePuff(p);
-            }
-        }
-        if (hideFire == 0) {
-            if (cooldown == 0 && fireOn == 1) {
-                SpawnFire();
-            }
-            if (++timer > 180) {
-                f1C = lbl_806DB524;
-                timer = -125;
-            }
-            Animate();
-        } else {
-            if (timer < 0) {
-                timer++;
-            }
-            if (timer > 0) {
-                if (++timer > 180) {
-                    timer = 0;
-                }
-            }
-        }
-        if (cooldown != 0) {
-            cooldown--;
-        }
-        hinoko->Update();
+    if (!IsRaceStarted()) {
+        hideGate = 0;
+        hideFire = 1;
+        Animate();
+        return;
     }
+    UpdateVisible();
+    if (g_gameMode == GAMEMODE_VS) {
+        Animate();
+        return;
+    }
+    if (hideFire == 0) {
+        if (fireOn == 0) {
+            fireOn = 1;
+            hinoko->active = 1;
+        }
+    } else if (fireOn != 0) {
+        SoundMgr_Stop(SE_FIRE_BREATH);
+        fireOn = 0;
+        hinoko->active = 0;
+    }
+    if (timer < 0) {
+        SoundMgr_Stop(SE_FIRE_BREATH);
+        fireOn = 0;
+        hinoko->active = 0;
+    }
+    if (fireOn == 1) {
+        local.x = g_dnStartDinoFireDirX;
+        local.y = g_dnStartDinoFireDirY;
+        local.z = g_dnStartDinoFireDirZ;
+        float(*mm)[4] = HSD_JObjGetMtxPtr(fireL);
+        PSMTXMultVecSR(mm, &local, &fireDir[0]);
+        Mtx_GetTranslation(&firePos[0], mm);
+        mm = HSD_JObjGetMtxPtr(fireR);
+        PSMTXMultVecSR(mm, &local, &fireDir[1]);
+        Mtx_GetTranslation(&firePos[1], mm);
+        SoundMgr_SetPos(SE_FIRE_BREATH, firePos);
+        hinoko->SetPos(firePos);
+        hinoko->SetDir(fireDir);
+    }
+    int nfree = 0;
+    for (int i = 0; i < 20; i++) {
+        if (!puffs[i].active) {
+            if (nfree < 2) {
+                freePuffs[nfree++] = &puffs[i];
+            }
+        } else {
+            FirePuff *p = &puffs[i];
+            MovePuff(p);
+        }
+    }
+    if (hideFire == 0) {
+        if (cooldown == 0 && fireOn == 1) {
+            SpawnFire();
+        }
+        if (++timer > 180) {
+            f1C = 0.0f;
+            timer = -125;
+        }
+        Animate();
+    } else {
+        if (timer < 0) {
+            timer++;
+        }
+        if (timer > 0) {
+            if (++timer > 180) {
+                timer = 0;
+            }
+        }
+    }
+    if (cooldown != 0) {
+        cooldown--;
+    }
+    hinoko->Update();
 }
 
+/* Puts a fire puff at each free nozzle with a random spread from the
+ * table, its speed, growth and fade following the spread; then waits 5
+ * frames. */
 void clDNStartDino::SpawnFire() {
     for (int i = 0; i < 2; i++) {
         FirePuff *p = freePuffs[i];
         if (p) {
-            float n = lbl_806DB54C * (g_randTable48[rnd] - lbl_806DB508);
+            float n = 0.6f * (g_randTable48[rnd] - kEmberRandCenter);
             p->vel.x = fireDir[i].x;
             p->vel.y = fireDir[i].y;
             p->vel.z = fireDir[i].z + n;
             p->pos.x = firePos[i].x;
             p->pos.y = firePos[i].y;
             p->pos.z = firePos[i].z;
-            p->scale = lbl_806DB550;
-            p->alpha = lbl_806DB534;
-            p->lift = lbl_806DB530 * n;
-            if (n < lbl_806DB524) {
+            p->scale = 4.0f;
+            p->alpha = 1.0f;
+            p->lift = 0.1f * n;
+            if (n < 0.0f) {
                 n = -n;
             }
-            n /= lbl_806DB54C;
-            float s = lbl_806DB534 - n;
-            if (g_randTable48[rnd] >= lbl_806DB558) {
-                s = lbl_806DB554;
+            n /= 0.6f;
+            float s = 1.0f - n;
+            if (g_randTable48[rnd] >= 0.9f) {
+                s = 1.1f;
             }
-            p->speed = lbl_806DB560 * s + lbl_806DB55C;
-            p->dscale = lbl_806DB568 * n + lbl_806DB564;
-            p->fade = lbl_806DB570 * n + lbl_806DB56C;
+            p->speed = 2.8f * s + 2.4f;
+            p->dscale = 1.6f * n + 0.15f;
+            p->fade = 0.05f * n + 0.022f;
             p->active = 1;
             freePuffs[i] = 0;
         }
@@ -1456,15 +1415,15 @@ void clDNStartDino::SpawnFire() {
  * as literals (docs/thread_tips.md, "Reading the source structure from the
  * float pool"); the names are ours. */
 void clDNStartDino::MovePuff(FirePuff *p) {
-    p->pos.x = p->vel.x * p->speed + p->pos.x;
-    p->pos.y = p->vel.y * p->speed + p->pos.y;
-    p->pos.z = p->vel.z * p->speed + p->pos.z;
+    p->pos.x += p->vel.x * p->speed;
+    p->pos.y += p->vel.y * p->speed;
+    p->pos.z += p->vel.z * p->speed;
     p->scale += p->dscale;
     p->vel.y += p->lift;
-    p->speed -= lbl_806DB514;
+    p->speed -= 0.02f;
     p->alpha -= p->fade;
-    p->dscale *= lbl_806DB548;
-    if (p->alpha <= lbl_806DB524) {
+    p->dscale *= 0.98f;
+    if (p->alpha <= 0.0f) {
         p->active = 0;
     }
 }
@@ -1484,7 +1443,7 @@ void clDNStartDino::UpdateVisible() {
         float z = challengeEye.z;
         hideGate = 0;
         hideFire = 0;
-        if (z >= lbl_806DB544) {
+        if (z >= -4400.0f) {
             if (jointSet != 0) {
                 fireL = gate->ResolveJointByName("DNA_FIRE_L_joint");
                 fireR = gate->ResolveJointByName("DNA_FIRE_R_joint");
@@ -1499,16 +1458,17 @@ void clDNStartDino::UpdateVisible() {
             if (eye.z >= kFireShowArea[1] && eye.z <= kFireShowArea[3]) {
                 hideFire = 0;
             }
-            if (eye.z >= kGateShowArea[1] && eye.z <= kGateShowArea[3]) {
+            if (eye.z >= kDnStartGateArea.minZ && eye.z <= kDnStartGateArea.maxZ) {
                 hideGate = 0;
             }
         }
     }
 }
 
+/* The start gate while in view, and its fire puffs and embers while the
+ * fire is. */
 void clDNStartDino::Draw() {
     Mtx m;
-    int i;
 
     if (hideGate == 1) {
         return;
@@ -1520,14 +1480,12 @@ void clDNStartDino::Draw() {
         return;
     }
     if (fire) {
-        GXChannel ch(fire->GetRootJObj(), HSD_JObjGetDObj(fire->GetRootJObj()), 0x40000000, 1);
-        for (i = 0; i < 20; i++) {
+        GXChannel ch(fire->GetRootJObj(), HSD_JObjGetDObj(fire->GetRootJObj()), RENDER_XLU, 1);
+        for (int i = 0; i < 20; i++) {
             if (puffs[i].active) {
                 PSMTXScale(m, puffs[i].scale, puffs[i].scale, puffs[i].scale);
-                m[0][3] = puffs[i].pos.x;
-                m[1][3] = puffs[i].pos.y;
-                m[2][3] = puffs[i].pos.z;
-                fire->SetColorAlphaOnly(puffs[i].alpha, 0);
+                Mtx_SetTranslation(m, puffs[i].pos);
+                fire->SetColorAlphaOnly(puffs[i].alpha);
                 ch.PushTransform(m);
             }
         }
@@ -1535,6 +1493,7 @@ void clDNStartDino::Draw() {
     hinoko->DrawHinoko();
 }
 
+/* Moves the live embers and, while on and not waiting, spawns new ones. */
 void Hinoko::Update() {
     if (model == 0) {
         return;
@@ -1552,25 +1511,27 @@ void Hinoko::Update() {
     }
 }
 
+/* Starts an ember at each of the two nozzles with random speed, colour and
+ * drift; then waits 15 frames. */
 void Hinoko::Spawn() {
     int k = 0;
     for (int i = 0; i < 2; i++) {
         for (; k < 20; k++) {
             if (embers[k].active != 1) {
                 embers[k].active = 1;
-                embers[k].vel.x = dir[i].x * (lbl_806DB50C * Rand() + lbl_806DB508);
+                embers[k].vel.x = dir[i].x * (kEmberRandSpan * Rand() + kEmberRandCenter);
                 embers[k].vel.y = dir[i].y;
                 float sample = Rand();
-                float velocityZ = lbl_806DB50C;
-                velocityZ = velocityZ * (sample - lbl_806DB508) + dir[i].z;
+                float velocityZ = kEmberRandSpan;
+                velocityZ = velocityZ * (sample - kEmberRandCenter) + dir[i].z;
                 embers[k].SetPosition(&pos[i], velocityZ);
-                embers[k].color = lbl_806DB528 * Rand();
-                embers[k].speed = lbl_806DB52C;
-                embers[k].scale = lbl_806DB530;
-                embers[k].alpha = lbl_806DB534;
-                embers[k].accel.x = lbl_806DB524;
-                embers[k].accel.y = lbl_806DB538 * Rand() - lbl_806DB53C;
-                embers[k].accel.z = lbl_806DB530 * (Rand() - lbl_806DB508);
+                embers[k].color = 3.0f * Rand();
+                embers[k].speed = 2.5f;
+                embers[k].scale = 0.1f;
+                embers[k].alpha = 1.0f;
+                embers[k].accel.x = 0.0f;
+                embers[k].accel.y = -0.01f * Rand() - 0.005f;
+                embers[k].accel.z = 0.1f * (Rand() - kEmberRandCenter);
                 break;
             }
         }
@@ -1592,12 +1553,12 @@ Hinoko::Hinoko() {
         joints[1] = model->ResolveJointByName("_hinoko_r_joint");
         joints[2] = model->ResolveJointByName("_hinoko_y_joint");
         JObjTree_SetMObjBufferPreset(model->GetRootJObj(), 1);
-        HSD_JObjSetFlags(joints[0], 0x200);
-        HSD_JObjSetFlags(joints[1], 0x200);
-        HSD_JObjSetFlags(joints[2], 0x200);
+        HSD_JObjSetFlags(joints[0], JOBJ_BILLBOARD);
+        HSD_JObjSetFlags(joints[1], JOBJ_BILLBOARD);
+        HSD_JObjSetFlags(joints[2], JOBJ_BILLBOARD);
         for (int i = 0; i < 2; i++) {
-            pos[i].x = pos[i].y = pos[i].z = lbl_806DB524;
-            dir[i].x = dir[i].y = dir[i].z = lbl_806DB524;
+            pos[i].x = pos[i].y = pos[i].z = 0.0f;
+            dir[i].x = dir[i].y = dir[i].z = 0.0f;
         }
         for (int i = 0; i < 20; i++) {
             embers[i].active = 0;
@@ -1607,17 +1568,23 @@ Hinoko::Hinoko() {
 
 /* ASSUMED boundary, see MovePuff: compiled first, its literals open the float pool. */
 void Hinoko::MoveEmber(Ember *e) {
-    e->pos.x += e->vel.x * e->speed * (lbl_806DB50C * Rand() + lbl_806DB508);
-    e->pos.y += e->vel.y * e->speed + lbl_806DB510 * Rand();
-    e->pos.z += e->vel.z * e->speed + (Rand() - lbl_806DB508);
+    e->pos.x += e->vel.x * e->speed * (kEmberRandSpan * Rand() + kEmberRandCenter);
+    e->pos.y += e->vel.y * e->speed + -0.5f * Rand();
+    e->pos.z += e->vel.z * e->speed + (Rand() - kEmberRandCenter);
     e->vel.x += e->accel.x;
     e->vel.y += e->accel.y;
     e->vel.z += e->accel.z;
-    e->speed -= lbl_806DB514;
-    e->scale += lbl_806DB518;
-    e->alpha -= lbl_806DB51C;
-    e->vel.y *= lbl_806DB520;
-    if (e->alpha <= lbl_806DB524) {
+    e->speed -= 0.02f;
+    e->scale += 0.008f;
+    e->alpha -= 0.01f;
+    e->vel.y *= 0.975f;
+    if (e->alpha <= 0.0f) {
         e->active = 0;
     }
 }
+
+/* Defined after their readers so that the compiler loads them instead of
+ * folding them into literals; they come out in front of the literal pool, as
+ * in the target. */
+extern const float kEmberRandCenter = 0.5f;
+extern const float kEmberRandSpan = 0.7f;

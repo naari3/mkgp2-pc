@@ -2,6 +2,7 @@
  * generated from the last to the first, so the source runs against the
  * addresses. The copy of Vec3c's inline destructor (0x80036E40) is the first
  * in link order; every other unit's is dropped by the linker. */
+#include "game/QuadFrame.h"
 #include "game/types/Vec3c.h"
 #include "dolphin/mtx.h"
 #include "game/MathInline.h"
@@ -38,17 +39,18 @@ struct QuadVector {
 extern "C" void QuadFrame_FromCornerPtrs(QuadVector *a, QuadVector *b, QuadVector *c,
                                          QuadVector *d, float *out, float *height);
 
-/* ASSUMED: a function the linker dropped, behind the ones that survive. Nothing left in
- * the file asks for the out-of-line ~Vec3c it holds, and the destructor's
- * exception table comes last, so what asked for it was generated last: a
- * function with a Vec3c alive over a call. Its name and body are not known. */
+/* ASSUMED: a function the linker dropped, behind the ones that survive.
+ * Nothing left in the file asks for the out-of-line ~Vec3c it holds, and the
+ * destructor's exception table comes last, so what asked for it was generated
+ * last: a function with a Vec3c alive over a call. Its name and body are not
+ * known. */
 extern "C" void QuadFrame_UnusedVector(float *frame) {
     Vec3c side;
     PSVECCrossProduct((Vec *)&frame[3], (Vec *)&frame[6], &side);
     *(Vec *)frame = side;
 }
 
-static inline QuadVector midpoint(const QuadVector *p, const QuadVector *q, float half) {
+static QuadVector midpoint(const QuadVector *p, const QuadVector *q, float half) {
     const QuadVector &a = *p;
     const QuadVector &b = *q;
     return QuadVector(half * a.x + half * b.x, half * a.y + half * b.y, half * a.z + half * b.z);
@@ -89,7 +91,8 @@ extern "C" void QuadFrame_FromCornerPtrs(QuadVector *a, QuadVector *b, QuadVecto
     const QuadVector &ac = midpoint(a, c, 0.5f);
     const QuadVector &bd = midpoint(b, d, 0.5f);
 
-    /* Bind the value temporaries to keep their storage alive through normalization. */
+    /* The temporaries are bound to references so that their storage lives
+     * on through Normalize. */
     const QuadVector &forwardDelta = ab - cd;
     QuadVector &forward = (const_cast<QuadVector &>(forwardDelta)).Normalize();
     out[6] = forward.x;
@@ -101,6 +104,8 @@ extern "C" void QuadFrame_FromCornerPtrs(QuadVector *a, QuadVector *b, QuadVecto
     out[0] = side.x;
     out[1] = side.y;
     out[2] = side.z;
+    /* The up axis, side x forward, is made and normalised but never stored:
+     * out[3..5] is left as it was. */
     forward = QuadVector(side, forward, QuadVector::Cross);
     forward.Normalize();
     *height = (b->y + a->y + d->y + c->y) / 4.0f;

@@ -14,10 +14,11 @@
  * Mangled names are bridged in tools/extab_user_renames.json.
  */
 
+#include "game/DegToRad.h"
+#include "game/SoundIds.h"
 #include "game/types/DrawEffect.h"
 #include "game/SceneFog.h"
 #include "game/types/clCamera.h"
-#include "game/Scene3D.h"
 #include "game/GameIds.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/clsound/ClSound.h"
@@ -29,21 +30,15 @@ struct clNormal3D;
 
 struct DrawEffect;
 
-extern "C" {
 #include "game/Debug.h"
 #include "game/clNormal3D.h"
-/* the runtime's assert hook; no shared header declares it */
-void __assert(const char *, int, const char *);
-#include "sysdolphin/baselib/jobj.h"
-/* DrawEffectPool.h is not included: its inline functions renumber this
- * unit's compiler labels. */
-struct DrawEffect *DrawEffect_SpawnWithMatrix(unsigned char type, float (*mtx)[4]);
 #include "game/RaceSound.h"
 #include "game/clGame.h"
-}
+#include "game/DrawEffectPool.h"
 
 #include "game/speed_curves.h"
 #include "game/unused_zero.h"
+#include "game/SoundOnceInline.h"
 /* x, z corners of the quads whose crossing plays or stops the Yoshi Island
  * ambient sounds (YIState.h). */
 extern const float kYIShortRoundSoundQuad[8] = {
@@ -218,10 +213,8 @@ struct clMoveTex : clMapEffectParts {
                 count++;
             }
             if (count) {
-                int i;
-
                 joints = new HSD_JObj *[count];
-                for (i = 0; i < count; i++) {
+                for (int i = 0; i < count; i++) {
                     joints[i] = root->ResolveJointByName(table[i].name);
                 }
             }
@@ -348,6 +341,8 @@ inline PartsNode::PartsNode(int kind, int prio, clMapEffectParts *parts) {
     next = 0;
 }
 
+/* PartsNode::Append and PartsList::Add put parts at the end of the list;
+ * 0 for no parts. */
 inline int PartsNode::Append(int kind, int prio, clMapEffectParts *parts) {
     if (parts) {
         if (next) {
@@ -372,6 +367,9 @@ inline int PartsList::Add(int kind, int prio, clMapEffectParts *parts) {
     return 1;
 }
 
+/* Dino stadium: scrolling textures, the flashes, the starting dinosaur,
+ * outside versus the lens flare and start camera, on the long round the
+ * dinosaur's breath and water, the reverb, and a light blue fog. */
 inline clMapEffectDN::clMapEffectDN(clNormal3D *root, int zones) {
     parts = 0;
     done = 0;
@@ -399,6 +397,7 @@ inline clMapEffectDN::clMapEffectDN(clNormal3D *root, int zones) {
     SceneFog_SetColor(0xB9, 0xFF, 0xFF);
 }
 
+/* Yoshi park: scrolling textures, the reverb and the state object. */
 inline clMapEffectYI::clMapEffectYI(clNormal3D *root, int zones) {
     parts = 0;
     state = 0;
@@ -414,6 +413,8 @@ inline clMapEffectYI::clMapEffectYI(clNormal3D *root, int zones) {
     state = new YIState();
 }
 
+/* Rainbow road: shooting stars, bubbles, the satellite, scrolling textures
+ * and the reverb; zones come in as the ZoneVisibility. */
 inline clMapEffectRB::clMapEffectRB(clNormal3D *root, int zones) {
     parts = 0;
     zoneVis = 0;
@@ -433,6 +434,10 @@ inline clMapEffectRB::clMapEffectRB(clNormal3D *root, int zones) {
     }
 }
 
+/* Bowser's castle: lava splashes, the statue, candles, thunder, fire
+ * bubbles (told about the splashes), the Koopa troopers, the traps on
+ * variants 1 and 2, the reverb, the sky joints, the zone tracker and fires
+ * on the ruins' fire joints. Fog stays off until a zone turns it on. */
 inline clMapEffectKP::clMapEffectKP(clNormal3D *root, int zones) {
     parts = 0;
     zone = 0;
@@ -447,9 +452,6 @@ inline clMapEffectKP::clMapEffectKP(clNormal3D *root, int zones) {
     introSe = 0;
     parts = new PartsList();
     if (parts) {
-        clMapEffectParts *a;
-        clMapEffectParts *b;
-
         parts->Add(1, 2, new clLavaSplash());
         parts->Add(2, 2, new clKPSekizou(root->ResolveJointByName("KP_castle_KP_sekizou_null_joint")));
         parts->Add(4, 2, new clKPCandle(root->ResolveJointByName("KP_castle_kp04_candle_joint")));
@@ -481,8 +483,8 @@ inline clMapEffectKP::clMapEffectKP(clNormal3D *root, int zones) {
         } else {
             parts->Add(0, 0, new clReverbCtrl(sReverbKPLong, 4));
         }
-        a = parts->Find(1);
-        b = parts->Find(0x10);
+        clMapEffectParts *a = parts->Find(1);
+        clMapEffectParts *b = parts->Find(0x10);
         if (a && b) {
             ((clKPBubble *)b)->splash = (clLavaSplash *)a;
         }
@@ -491,14 +493,9 @@ inline clMapEffectKP::clMapEffectKP(clNormal3D *root, int zones) {
     skydome = root->ResolveJointByName("KP_castle_kp01_skydome_joint");
     skycloud = root->ResolveJointByName("KP_castle_kp03_skycloud_joint");
     zone = NewKPZone();
-    {
-        HSD_JObj *j;
-        HSD_JObj *p;
-
-        p = root->ResolveJointByName("KP_castle_Ef_M2_06_isekifire_joint");
-        for (j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
-            DrawEffect_SpawnWithMatrix(8 /* DRAWFX_ISEKI_FIRE */, HSD_JObjGetMtxPtr(j));
-        }
+    HSD_JObj *p = root->ResolveJointByName("KP_castle_Ef_M2_06_isekifire_joint");
+    for (HSD_JObj *j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
+        DrawEffect_SpawnWithMatrix(8 /* DRAWFX_ISEKI_FIRE */, HSD_JObjGetMtxPtr(j));
     }
     SceneFog_Create(0);
     SceneFog_SetType(0 /* GX_FOG_NONE */);
@@ -519,6 +516,7 @@ inline clMapEffectParts *PartsNode::Find(unsigned int kind) {
     return next ? next->Find(kind) : 0;
 }
 
+/* Pac-Man stage: the grass, on the long round the fruit, and the reverb. */
 inline clMapEffectPC::clMapEffectPC(clNormal3D *root, int zones) {
     parts = 0;
     zoneVis = 0;
@@ -536,6 +534,8 @@ inline clMapEffectPC::clMapEffectPC(clNormal3D *root, int zones) {
     }
 }
 
+/* Wario's colosseum: the yukinko and blossoms, snow on the long round,
+ * scrolling textures and the reverb. */
 inline clMapEffectWC::clMapEffectWC(clNormal3D *root, int zones) {
     parts = 0;
     done = 0;
@@ -555,6 +555,10 @@ inline clMapEffectWC::clMapEffectWC(clNormal3D *root, int zones) {
     }
 }
 
+/* DK jungle: on the short round the Piranha Plants, ostriches and birds,
+ * on the long round the waterfall sound; water, rain on variant 1, a grey
+ * fog (3000 deep on variant 1, 10000 otherwise), and fires, mist and
+ * smoke on their joints. */
 inline clMapEffectDK::clMapEffectDK(clNormal3D *root, int zones) {
     parts = 0;
     seDelay = 0;
@@ -601,9 +605,8 @@ inline clMapEffectDK::clMapEffectDK(clNormal3D *root, int zones) {
         break;
     }
     HSD_JObj *j;
-    HSD_JObj *p;
 
-    p = root->ResolveJointByName("DK_jungle_Ef_M2_02_fire_joint");
+    HSD_JObj *p = root->ResolveJointByName("DK_jungle_Ef_M2_02_fire_joint");
     for (j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
         (DrawEffect_SpawnWithMatrix(8 /* DRAWFX_ISEKI_FIRE */, HSD_JObjGetMtxPtr(j)))->SetVariant(0);
     }
@@ -625,9 +628,11 @@ inline clMapEffectDK::clMapEffectDK(clNormal3D *root, int zones) {
     }
 }
 
+/* Mario highway: the sun's lens flare (variants 0 and 1) or the lighthouse
+ * (2), the sea, ripples, the airship, on the long round the Piranha
+ * Plants and the puffer fish, scrolling textures, the reverb and the
+ * volcano's smoke. */
 inline clMapEffectMR::clMapEffectMR(clNormal3D *root, int zones) {
-    HSD_JObj *j;
-
     parts = 0;
     done = 0;
     parts = new PartsList();
@@ -657,7 +662,7 @@ inline clMapEffectMR::clMapEffectMR(clNormal3D *root, int zones) {
         parts->Add(0, 0, new clMoveTex(root, sMoveTexMR));
         parts->Add(0, 0, new clReverbCtrl(sReverbMR, 2));
     }
-    j = root->ResolveJointByName("MR_highway_volcano_joint");
+    HSD_JObj *j = root->ResolveJointByName("MR_highway_volcano_joint");
     if (j) {
         DrawEffect_SpawnWithMatrix(0xB /* DRAWFX_SMOKE_LARGE */, HSD_JObjGetMtxPtr(j));
     }
@@ -668,7 +673,7 @@ inline clMapEffectMR::~clMapEffectMR() {
         delete parts;
     }
     if (done) {
-        SoundMgr_Stop(0x24);
+        SoundMgr_Stop(SE_AMBIENCE_MR);
     }
 }
 
@@ -685,16 +690,18 @@ inline PartsNode::~PartsNode() {
     delete parts;
 }
 
+/* clMapEffectMR, WCC and KPC::Update: the parts and the course's ambience
+ * until the start, faded out then. */
 inline void clMapEffectMR::Update() {
     if (parts) {
         parts->Update();
     }
     if (!IsRaceStarted()) {
         if (!done) {
-            done = SoundMgr_PlaySE(0x24);
+            done = SoundMgr_PlaySE(SE_AMBIENCE_MR);
         }
     } else if (done == 1) {
-        SoundMgr_FadeOut(0x24, 1);
+        SoundMgr_FadeOut(SE_AMBIENCE_MR, 1);
         done = 0;
     }
 }
@@ -728,6 +735,8 @@ inline void PartsList::Draw(int mask) {
     }
 }
 
+/* Draws the parts updated this frame whose prio has a bit of mask (0x20:
+ * with the fog off), then the rest of the list. */
 inline void PartsNode::Draw(int mask) {
     if (done && (prio & mask)) {
         if (prio & 0x20) {
@@ -749,9 +758,7 @@ inline clMapEffectDK::~clMapEffectDK() {
         delete parts;
     }
     SceneFog_Release();
-    if (SoundMgr_IsActive(0x2C)) {
-        SoundMgr_Stop(0x2C);
-    }
+    SoundMgr_StopIfPlaying(SE_AMBIENCE_DK);
 }
 
 /* DK jungle: sound 0x27 plays at a random volume (64-127) and pan after a
@@ -764,16 +771,13 @@ inline void clMapEffectDK::Update() {
     }
     if (seDelay > 0) {
         seDelay--;
-    } else if (!SoundMgr_IsActive(0x27)) {
-        unsigned char vol;
-        unsigned char pan;
-
+    } else if (!SoundMgr_IsActive(SE_DK_RANDOM_AMBIENCE)) {
         seDelay = (int)(1000.0f * g_randTable64[volumeRand]) + 60;
-        vol = (int)(64.0f * g_randTable64[volumeRand]) + 64;
-        pan = 127.0f * g_randTable48[panRand];
-        SoundMgr_PlaySE(0x27);
-        SoundMgr_SetVolume(0x27, vol);
-        SoundMgr_SetPan(0x27, pan);
+        unsigned char vol = (int)(64.0f * g_randTable64[volumeRand]) + 64;
+        unsigned char pan = 127.0f * g_randTable48[panRand];
+        SoundMgr_PlaySE(SE_DK_RANDOM_AMBIENCE);
+        SoundMgr_SetVolume(SE_DK_RANDOM_AMBIENCE, vol);
+        SoundMgr_SetPan(SE_DK_RANDOM_AMBIENCE, pan);
         if (++volumeRand >= 0x40) {
             volumeRand = 0;
         }
@@ -783,11 +787,11 @@ inline void clMapEffectDK::Update() {
     }
     if (!IsRaceStarted()) {
         if (!done) {
-            done = SoundMgr_PlaySE(0x2C);
+            done = SoundMgr_PlaySE(SE_AMBIENCE_DK);
             done = 1;
         }
     } else if (done == 1) {
-        done = SoundMgr_FadeOut(0x2C, 1);
+        done = SoundMgr_FadeOut(SE_AMBIENCE_DK, 1);
         done = 0;
     }
 }
@@ -802,28 +806,26 @@ inline clMapEffectWC::~clMapEffectWC() {
     if (parts) {
         delete parts;
     }
-    if (SoundMgr_IsActive(0x2E)) {
-        SoundMgr_Stop(0x2E);
-    }
-    if (SoundMgr_IsActive(0x2F)) {
-        SoundMgr_Stop(0x2F);
-    }
+    SoundMgr_StopIfPlaying(SE_AMBIENCE_WC);
+    SoundMgr_StopIfPlaying(SE_AMBIENCE_WC_START);
 }
 
+/* In time attack plays the start ambience once; otherwise plays the
+ * ambience until the start and fades it out then. */
 inline void clMapEffectWC::Update() {
     if (parts) {
         parts->Update();
     }
     if (g_gameMode == GAMEMODE_TA) {
         if (!done) {
-            done = SoundMgr_PlaySE(0x2F);
+            done = SoundMgr_PlaySE(SE_AMBIENCE_WC_START);
         }
     } else if (!done) {
         if (!IsRaceStarted()) {
-            done = SoundMgr_PlaySE(0x2E);
+            done = SoundMgr_PlaySE(SE_AMBIENCE_WC);
         }
-    } else if (IsRaceStarted() && SoundMgr_IsActive(0x2E)) {
-        SoundMgr_FadeOut(0x2E, 2);
+    } else if (IsRaceStarted() && SoundMgr_IsActive(SE_AMBIENCE_WC)) {
+        SoundMgr_FadeOut(SE_AMBIENCE_WC, 2);
         done = 0;
     }
 }
@@ -838,31 +840,27 @@ inline clMapEffectPC::~clMapEffectPC() {
     if (parts) {
         delete parts;
     }
-    if (SoundMgr_IsActive(0x31)) {
-        SoundMgr_Stop(0x31);
-    }
-    if (SoundMgr_IsActive(0x32)) {
-        SoundMgr_Stop(0x32);
-    }
+    SoundMgr_StopIfPlaying(SE_AMBIENCE_PC);
+    SoundMgr_StopIfPlaying(SE_AMBIENCE_PC_ZONE);
 }
 
+/* Ambience until the start; the zone 0 ambience while in zone 0; parts 7
+ * shown in zone 1 and part 8 in zone 0. */
 inline void clMapEffectPC::Update() {
     if (!IsRaceStarted()) {
         if (!done) {
-            done = SoundMgr_PlaySE(0x31);
+            done = SoundMgr_PlaySE(SE_AMBIENCE_PC);
             done = 1;
         }
     } else if (done == 1) {
-        SoundMgr_FadeOut(0x31, 1);
+        SoundMgr_FadeOut(SE_AMBIENCE_PC, 1);
         done = 0;
     }
     if (zoneVis) {
         if (zoneVis->cur == 0) {
-            if (!SoundMgr_IsActive(0x32)) {
-                SoundMgr_PlaySE(0x32);
-            }
-        } else if (SoundMgr_IsActive(0x32) == 1) {
-            SoundMgr_Stop(0x32);
+            SoundMgr_PlayIfStopped(SE_AMBIENCE_PC_ZONE);
+        } else if (SoundMgr_IsActive(SE_AMBIENCE_PC_ZONE) == 1) {
+            SoundMgr_Stop(SE_AMBIENCE_PC_ZONE);
         }
     }
     if (parts) {
@@ -912,6 +910,8 @@ inline void clMapEffectPC::Draw(int mask) {
     }
 }
 
+/* Frees the parts and the zone tracker, releases the fog and stops the fog
+ * and start sounds. */
 inline clMapEffectKP::~clMapEffectKP() {
     if (parts) {
         delete parts;
@@ -921,10 +921,10 @@ inline clMapEffectKP::~clMapEffectKP() {
     }
     SceneFog_Release();
     if (zoneSe) {
-        SoundMgr_Stop(0x33);
+        SoundMgr_Stop(SE_KP_FOG);
     }
     if (introSe) {
-        SoundMgr_Stop(0x36);
+        SoundMgr_Stop(SE_AMBIENCE_KP);
     }
 }
 
@@ -932,40 +932,36 @@ inline clMapEffectKP::~clMapEffectKP() {
  * of a phase stepping 30 degrees a frame, x scale shrinking by up to 0.2),
  * the sky dome and the clouds turn slowly, and while the camera is in the
  * zone the fog closes in (start 3000 to 100, end 10000 to 7000) and sound
- * 0x33 rises with it, over 60 frames each way. Sound 0x36 plays before the
- * race starts and fades out after. */
+ * SE_KP_FOG rises with it, over 60 frames each way. SE_AMBIENCE_KP plays
+ * before the race starts and fades out after. */
 inline void clMapEffectKP::Update() {
     if (parts) {
         parts->Update();
     }
     if (fragJoint) {
-        float s;
-        float sx;
-        HSD_JObj *j;
-
         fragPhase += 30.0f;
         if (fragPhase >= 360.0f) {
             fragPhase = 0.0f;
         }
-        s = LUT_Sin12Bit(fragPhase);
-        sx = 1.0f - 0.2f * (s < 0.0f ? -s : s);
+        float s = LUT_Sin12Bit(fragPhase);
+        float sx = 1.0f - 0.2f * (s < 0.0f ? -s : s);
         HSD_JObj *p = fragJoint;
-        for (j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
+        for (HSD_JObj *j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
             HSD_JObjSetScaleZ(j, s);
             HSD_JObjSetScaleX(j, sx);
         }
     }
     if (skydome) {
-        skydomeYaw += 0.00087266444f;
-        if (skydomeYaw >= 6.283184f) {
-            skydomeYaw -= 6.283184f;
+        skydomeYaw += DEG_TO_RAD(1.0f) / 20.0f;
+        if (skydomeYaw >= DEG_TO_RAD(360.0f)) {
+            skydomeYaw -= DEG_TO_RAD(360.0f);
         }
         HSD_JObjSetRotationY(skydome, skydomeYaw);
     }
     if (skycloud) {
-        skycloudYaw += 0.0005817763f;
-        if (skycloudYaw >= 6.283184f) {
-            skycloudYaw -= 6.283184f;
+        skycloudYaw += DEG_TO_RAD(1.0f) / 30.0f;
+        if (skycloudYaw >= DEG_TO_RAD(360.0f)) {
+            skycloudYaw -= DEG_TO_RAD(360.0f);
         }
         HSD_JObjSetRotationY(skycloud, skycloudYaw);
     }
@@ -974,9 +970,9 @@ inline void clMapEffectKP::Update() {
 
         GetCourseScene3D()->GetEyePosition(&pos);
         if (zone->Contains(&pos)) {
-            zoneFog += 0.016666668f;
+            zoneFog += 1.0f / 60.0f;
         } else {
-            zoneFog -= 0.016666668f;
+            zoneFog -= 1.0f / 60.0f;
         }
         zoneFog = zoneFog < 0.0f ? 0.0f : (zoneFog > 1.0f ? 1.0f : zoneFog);
         if (zoneFog > 0.0f) {
@@ -990,21 +986,21 @@ inline void clMapEffectKP::Update() {
             unsigned char vol = 127.0f * zoneFog;
 
             if (!zoneSe) {
-                zoneSe = SoundMgr_PlaySE(0x33);
+                zoneSe = SoundMgr_PlaySE(SE_KP_FOG);
             }
-            SoundMgr_SetVolume(0x33, vol);
+            SoundMgr_SetVolume(SE_KP_FOG, vol);
         } else if (zoneSe) {
-            SoundMgr_Stop(0x33);
+            SoundMgr_Stop(SE_KP_FOG);
             zoneSe = 0;
         }
     }
     if (!IsRaceStarted()) {
         if (!introSe) {
-            introSe = SoundMgr_PlaySE(0x36);
+            introSe = SoundMgr_PlaySE(SE_AMBIENCE_KP);
             introSe = 1;
         }
     } else if (introSe == 1) {
-        introSe = SoundMgr_FadeOut(0x36, 1);
+        introSe = SoundMgr_FadeOut(SE_AMBIENCE_KP, 1);
         introSe = 0;
     }
 }
@@ -1021,6 +1017,7 @@ inline clMapEffectRB::~clMapEffectRB() {
     }
 }
 
+/* Shows parts 5 in zone 0 and part 2 elsewhere; ambience until the start. */
 inline void clMapEffectRB::Update() {
     if (parts) {
         if (zoneVis) {
@@ -1036,10 +1033,10 @@ inline void clMapEffectRB::Update() {
     }
     if (!done) {
         if (!IsRaceStarted()) {
-            done = SoundMgr_PlaySE(0x39);
+            done = SoundMgr_PlaySE(SE_AMBIENCE_RB);
         }
-    } else if (IsRaceStarted() && SoundMgr_IsActive(0x39)) {
-        SoundMgr_FadeOut(0x39, 2);
+    } else if (IsRaceStarted() && SoundMgr_IsActive(SE_AMBIENCE_RB)) {
+        SoundMgr_FadeOut(SE_AMBIENCE_RB, 2);
         done = 0;
     }
 }
@@ -1097,31 +1094,34 @@ inline void clReverbCtrl::Draw() {
     }
 }
 
+/* The course effects' destructors free the parts and stop the sounds they
+ * started. */
 inline clMapEffectDN::~clMapEffectDN() {
     SceneFog_Release();
     if (parts) {
         delete parts;
     }
     if (done == 1) {
-        done = SoundMgr_Stop(0x42);
+        done = SoundMgr_Stop(SE_AMBIENCE_DN);
     }
-    if (SoundMgr_IsActive(0x3C) == 1) {
-        SoundMgr_Stop(0x3C);
+    if (SoundMgr_IsActive(SE_DN_UNUSED) == 1) {
+        SoundMgr_Stop(SE_DN_UNUSED);
     }
 }
 
+/* The ambience at 73 % until the start, faded out then. */
 inline void clMapEffectDN::Update() {
     if (parts) {
         parts->Update();
     }
     if (!IsRaceStarted()) {
         if (!done) {
-            SoundMgr_PlaySE(0x42);
-            SoundMgr_SetVolumeScale(0x42, 0.73f);
+            SoundMgr_PlaySE(SE_AMBIENCE_DN);
+            SoundMgr_SetVolumeScale(SE_AMBIENCE_DN, 0.73f);
             done = 1;
         }
     } else if (done == 1) {
-        SoundMgr_FadeOut(0x42, 1);
+        SoundMgr_FadeOut(SE_AMBIENCE_DN, 1);
         done = 0;
     }
 }
@@ -1140,9 +1140,7 @@ inline clMoveTex::~clMoveTex() {
 }
 
 inline void clMoveTex::Update() {
-    int i;
-
-    for (i = 0; i < count; i++) {
+    for (int i = 0; i < count; i++) {
         if (joints[i]) {
             JObjTranslateDObjs(joints[i], table[i].u, table[i].v);
         }
@@ -1153,9 +1151,7 @@ inline clMapEffectWCC::~clMapEffectWCC() {
     if (parts) {
         delete parts;
     }
-    if (SoundMgr_IsActive(0x2F)) {
-        SoundMgr_Stop(0x2F);
-    }
+    SoundMgr_StopIfPlaying(SE_AMBIENCE_WC_START);
 }
 
 inline void clMapEffectWCC::Update() {
@@ -1164,11 +1160,11 @@ inline void clMapEffectWCC::Update() {
     }
     if (!IsRaceStarted()) {
         if (!done) {
-            done = SoundMgr_PlaySE(0x2F);
+            done = SoundMgr_PlaySE(SE_AMBIENCE_WC_START);
         }
     } else if (done == 1) {
         done = 0;
-        SoundMgr_FadeOut(0x2F, 1);
+        SoundMgr_FadeOut(SE_AMBIENCE_WC_START, 1);
     }
 }
 
@@ -1180,18 +1176,18 @@ inline void clMapEffectWCC::Draw(int mask) {
 
 inline clMapEffectKPC::~clMapEffectKPC() {
     if (done) {
-        SoundMgr_Stop(0x36);
+        SoundMgr_Stop(SE_AMBIENCE_KP);
     }
 }
 
 inline void clMapEffectKPC::Update() {
     if (!IsRaceStarted()) {
         if (!done) {
-            SoundMgr_PlaySE(0x36);
+            SoundMgr_PlaySE(SE_AMBIENCE_KP);
             done = 1;
         }
     } else if (done == 1) {
-        SoundMgr_FadeOut(0x36, 1);
+        SoundMgr_FadeOut(SE_AMBIENCE_KP, 1);
         done = 0;
     }
 }
@@ -1199,19 +1195,17 @@ inline void clMapEffectKPC::Update() {
 inline void clMapEffectKPC::Draw(int mask) {}
 
 inline clMapEffectPCC::~clMapEffectPCC() {
-    if (SoundMgr_IsActive(0x32)) {
-        SoundMgr_Stop(0x32);
-    }
+    SoundMgr_StopIfPlaying(SE_AMBIENCE_PC_ZONE);
 }
 
 inline void clMapEffectPCC::Update() {
     if (!IsRaceStarted()) {
         if (!done) {
-            done = SoundMgr_PlaySE(0x32);
+            done = SoundMgr_PlaySE(SE_AMBIENCE_PC_ZONE);
         }
     } else if (done == 1) {
         done = 0;
-        SoundMgr_FadeOut(0x32, 1);
+        SoundMgr_FadeOut(SE_AMBIENCE_PC_ZONE, 1);
     }
 }
 
@@ -1220,7 +1214,7 @@ inline void clMapEffectPCC::Draw(int mask) {}
 inline clMapEffectDKC::~clMapEffectDKC() {
     SceneFog_Release();
     if (done) {
-        SoundMgr_Stop(0x2C);
+        SoundMgr_Stop(SE_AMBIENCE_DK);
     }
 }
 
@@ -1231,16 +1225,13 @@ inline void clMapEffectDKC::Update() {
     if (!IsRaceStarted()) {
         if (wait > 0) {
             wait--;
-        } else if (!SoundMgr_IsActive(0x27)) {
-            unsigned char vol;
-            unsigned char pan;
-
+        } else if (!SoundMgr_IsActive(SE_DK_RANDOM_AMBIENCE)) {
             wait = (int)(1000.0f * g_randTable64[volIdx]) + 60;
-            vol = (int)(64.0f * g_randTable64[volIdx]) + 64;
-            pan = 127.0f * g_randTable48[panIdx];
-            SoundMgr_PlaySE(0x27);
-            SoundMgr_SetVolume(0x27, vol);
-            SoundMgr_SetPan(0x27, pan);
+            unsigned char vol = (int)(64.0f * g_randTable64[volIdx]) + 64;
+            unsigned char pan = 127.0f * g_randTable48[panIdx];
+            SoundMgr_PlaySE(SE_DK_RANDOM_AMBIENCE);
+            SoundMgr_SetVolume(SE_DK_RANDOM_AMBIENCE, vol);
+            SoundMgr_SetPan(SE_DK_RANDOM_AMBIENCE, pan);
             if (++volIdx >= 0x40) {
                 volIdx = 0;
             }
@@ -1249,11 +1240,11 @@ inline void clMapEffectDKC::Update() {
             }
         }
         if (!done) {
-            done = SoundMgr_PlaySE(0x2C);
+            done = SoundMgr_PlaySE(SE_AMBIENCE_DK);
         }
     } else if (done == 1) {
         done = 0;
-        SoundMgr_FadeOut(0x2C, 1);
+        SoundMgr_FadeOut(SE_AMBIENCE_DK, 1);
     }
 }
 

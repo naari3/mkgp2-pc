@@ -11,27 +11,26 @@
  */
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/clCamera.h"
-#include "game/Scene3D.h"
 #include "game/types/clMapEffectParts.h"
-#include "game/types/clNormal3D.h"
+#include "game/clNormal3D.h"
 #include "game/types/Vec.h"
 
 /* The part of HSD_JObj this unit touches. */
 #include "game/types/HSD_JObj.h"
 
 #include "game/types/ZoneVolume.h"
-
-extern "C" {
 #include "game/mapobject/mapobject.h"
-#include "sysdolphin/baselib/jobj.h"
 #include "game/Cull_SphereInFrustum.h"
 #include "game/KartItem.h"
 #include "game/clGame.h"
-#include "game/types/mtx_fns.h"
+#include <dolphin/mtx.h>
 #include "game/Debug.h"
-#include "game/clNormal3D.h"
 #include "game/types/operator_new.h"
-}
+#include "game/types/clDKOstrich.h"
+#include "game/speed_curves.h"
+#include "game/JObjInline.h"
+#include "game/KartPosition.h"
+#include "game/Lerp.h"
 
 /* jobj.h inlines */
 
@@ -53,11 +52,6 @@ struct Ostrich {
     float rot;
 };
 
-#include "game/types/clDKOstrich.h"
-
-#include "game/speed_curves.h"
-#include "game/JObjInline.h"
-
 static const char *sModel = "DKA_ostrich.dat";
 /* The zone that starts the run: four corners. */
 static const float sZone[15] = {
@@ -73,7 +67,7 @@ static const OstrichDesc sDescs[2] = {
 clDKOstrich::clDKOstrich() {
     DebugPrintf(" CreateMapEffect : clDKOstrich\n");
     model = new clNormal3D(sModel, 0);
-    model->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+    model->SetAnimLoop();
     zone = new ZoneVolume((const ZoneSrc *)sZone, 1);
     birds = new Ostrich[2];
     const OstrichDesc *desc = sDescs;
@@ -102,17 +96,13 @@ clDKOstrich::~clDKOstrich() {
  * the camera's backward axis, so the test is only exact for a camera
  * looking along the z axis, and there it means "in front of the camera". */
 void clDKOstrich::Update() {
-    const OstrichDesc *d;
     int i;
-    unsigned char hit;
-    hit = 0;
+    unsigned char hit = 0;
     for (i = 0; i < 8; ++i) {
         KartDriver *kart = RaceSlot_GetDriverPtr(i);
         if (kart) {
             Vec p;
-            p.x = kart->GetKartRootMtx()[0][3];
-            p.y = kart->GetKartRootMtx()[1][3];
-            p.z = kart->GetKartRootMtx()[2][3];
+            KartDriver_ReadPosition(kart, &p);
             if (zone->Contains(&p)) {
                 hit = 1;
             }
@@ -120,7 +110,7 @@ void clDKOstrich::Update() {
     }
     for (i = 0; i < 2; ++i) {
         Ostrich *m = &birds[i];
-        d = &sDescs[i];
+        const OstrichDesc *d = &sDescs[i];
         switch (m->state) {
         case Ostrich::STATE_WAIT:
             if (hit) {
@@ -131,9 +121,9 @@ void clDKOstrich::Update() {
             m->frame += 1.0f;
             if (m->frame > 25.0f) {
                 float t = 1.0f - LUT_CosineDeg(90.0f * ((m->frame - 25.0f) / 155.0f));
-                m->pos.x = t * (d->end.x - d->start.x) + d->start.x;
-                m->pos.y = t * (d->end.y - d->start.y) + d->start.y;
-                m->pos.z = t * (d->end.z - d->start.z) + d->start.z;
+                m->pos.x = Lerp(d->start.x, d->end.x, t);
+                m->pos.y = Lerp(d->start.y, d->end.y, t);
+                m->pos.z = Lerp(d->start.z, d->end.z, t);
             }
             if (m->frame > 180.0f) {
                 birds[i].state = Ostrich::STATE_GONE;
@@ -163,6 +153,8 @@ void clDKOstrich::Update() {
     }
 }
 
+/* Draws each ostrich still on the course and in view at its frame,
+ * place and heading. */
 void clDKOstrich::Draw() {
     Vec view;
     for (int i = 0; i < 2; ++i) {

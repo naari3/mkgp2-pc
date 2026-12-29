@@ -1,5 +1,8 @@
 /* 0x8010A384..0x8010B664: the Boss Galaga item (ITEM_BOSS_GARAGA,
  * it_s_05_boss_gyaraga.dat). */
+#include "game/DrawEffectCallbacks.h"
+#include "game/DegToRad.h"
+#include "game/SoundIds.h"
 #include "game/voice/RaceVoice.h"
 #include "game/ItemLaunchInline.h"
 #include "game/ItemSpriteInline.h"
@@ -16,14 +19,13 @@
 #include "game/types/ItemWorkCommon.h"
 #include "game/ItemEffectBusPrivate.h"
 #include "game/types/Vec.h"
-#include "game/types/CameraView.h"
 #include "game/types/SpriteSlot.h"
 #include "game/JointByName.h"
 #include "game/KartItem.h"
 #include "game/ItemTracker.h"
 #include "game/clGame.h"
 
-#include "game/types/MtxTypes.h"
+#include <dolphin/mtx.h>
 
 #include "game/DrawEffectSpawn.h"
 #include "game/ItemFinish.h"
@@ -36,6 +38,11 @@
 #include "game/ItemHitInline.h"
 #include "game/ItemDispose.h"
 #include "game/ItemTicks.h"
+#include "game/FloatStep.h"
+#include "game/ItemKartHoldInline.h"
+#include "game/ItemHitVoice.h"
+#include "game/AngleTurnInline.h"
+#include "game/KartJointPosition.h"
 
 /* Held until used, then thrown (speed 5) and flying for 300 frames
  * (Item_BossGaraga_HeldThrown). A kart it hits is captured
@@ -46,7 +53,7 @@
  * or the end of its time make it fade; pushed, it circles the pusher. */
 
 static const Vec sHeldOffset = { 0.0f, 2.0f, 0.0f };
-static const Vec sHeldRotation = { 0.785398f, 2.356194f, 0.0f };
+static const Vec sHeldRotation = { DEG_TO_RAD(45.0f), DEG_TO_RAD(135.0f), 0.0f };
 
 /* Defined below. */
 static void Item_BossGaraga_OrbitBack(ItemObject *self, ItemWorkCommon *sub);
@@ -104,7 +111,7 @@ void Item_Tick_BossGaraga(ItemObject *self) {
 }
 
 /* In the hand until thrown or dropped, then flies at its target, bouncing
- * off walls (sound 0xCB), and turns into the reaction its collision gives. */
+ * off walls (SE_ITEM_HIT), and turns into the reaction its collision gives. */
 void Item_BossGaraga_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
     Vec wallNormal;
 
@@ -120,7 +127,7 @@ void Item_BossGaraga_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
             self->scale = 0.0f;
             self->subStep++;
         case ITEM_STEP_RUN:
-            Item_RenderHandheldByCharacter(self, sHeldOffset, sHeldRotation, 2, 1.6f);
+            self->HoldInHand(sHeldOffset, sHeldRotation, ITEMHOLD_GROW, 1.6f);
             Item_HideInFirstPerson(self, sub->driver);
             switch (sub->launch) {
             case ITEM_LAUNCH_RELEASE:
@@ -130,7 +137,7 @@ void Item_BossGaraga_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
                 Item_Discard(self, &sub->launch);
                 break;
             default:
-                Mtx44_GetTranslation_RowMajor(&sub->anchor, KartDriver_GetJointByIdx(sub->driver, 0xC));
+                KartDriver_GetJointPosition(&sub->anchor, sub->driver, KARTJOINT_HAND);
                 break;
             }
             break;
@@ -140,7 +147,7 @@ void Item_BossGaraga_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
         switch (self->subStep) {
         case ITEM_STEP_SETUP:
             Item_HitOnWithShadow(self);
-            ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY, 0);
+            ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY);
             sub->u14.groundY = self->position.y - sub->u14.groundY;
             sub->timers[0] = 300;
             sub->timers[1] = 0;
@@ -150,24 +157,23 @@ void Item_BossGaraga_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
         }
         Item_AccelForClass(self, 17.0f, 22.0f);
         RaceVoice_OnItemMove(&self->position);
-        Item_EaseScale(self, 3.0f);
-        switch (ItemCollision_Check(self)) {
+        self->EaseScale(3.0f);
+        switch (self->CheckCollision()) {
         case ITEMCOLL_HIT:
-            RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
-                                    ItemAlias_HitRemapLookup(self->kind), 0);
-            ItemHit_Dispatch(self, 0, 0, 0);
+            Item_SayHit(self, sub->driver);
+            self->DispatchHit(0, 0, 0);
             Item_HitOffKeepTarget(self, &sub->target);
             Item_React(self, ITEM_REACT_HIT_KART);
             return;
         case ITEMCOLL_BLOCKED:
-            RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
+            Item_SayBlocked(self, sub->driver);
             Item_HitOffKeepTarget(self, &sub->target);
             Item_PopUp(self, 0.2f);
             self->rotation.y = Vec3_ToYaw(&self->velocity);
             Item_React(self, ITEM_REACT_BLOCKED);
             return;
         case ITEMCOLL_DEFLECTED:
-            RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
+            Item_SayDeflected(self, sub->driver);
             Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
                                             self->velocity);
             Item_FlyFreeFor(self, &sub->timers[1], 5);
@@ -180,23 +186,21 @@ void Item_BossGaraga_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
-        if (sub->timers[1] == 0) {
-            ItemTracker_SetTrackPhase(self, 1);
-        }
+        Item_BackOnTrackAfter(self, sub->timers[1]);
         if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
             if (self->hitSource == ITEMHIT_SRC_ITEM) {
                 Item_KnockUp(self, 0.2f);
                 self->rotation.y = Vec3_ToYaw(&self->velocity);
-                SoundMgr_PlaySE_Positional(0xCB, self->position, 0);
+                SoundMgr_PlaySE_Positional(SE_ITEM_HIT, self->position);
                 Item_React(self, ITEM_REACT_ITEM_HIT);
                 return;
             }
             Item_React(self, ITEM_REACT_PUSHED);
             return;
         }
-        if (Item_CheckWallCollision(self, &wallNormal, 0)) {
-            Item_BounceOffWall(0.1f, 1.0f, self, wallNormal, 0xCB, 2);
+        if (self->CheckWallCollision(&wallNormal)) {
+            Item_BounceOffWall(0.1f, 1.0f, self, wallNormal, SE_ITEM_HIT, HITFX_MEDIUM);
             self->rotation.y = Vec3_ToYaw(&self->velocity);
             Item_HitOffAndReact(self, ITEM_REACT_WALL);
             return;
@@ -222,16 +226,10 @@ void Item_BossGaraga_StickAndFade(ItemObject *self, ItemWorkCommon *sub) {
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY, 0);
-        Item_SetFadeDelay(self, &sub->timers[0]);
-        if (self->mode == ITEM_REACT_TIMEOUT) {
-            self->velocity.y = 0.0f;
-        }
+        ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY);
+        Item_BeginFallFade(self, &sub->timers[0]);
         if (sub->target) {
-            Mtx44_GetTranslation_RowMajor(&kpos, sub->target->GetKartRootMtx());
-            Vec3_Subtract_DestFirst(&sub->anchor, &self->position, &kpos);
-            Vec3_Copy(&sub->vel, &self->velocity);
-            Item_Stop(self);
+            Item_HoldToKart(self, sub, &kpos);
         }
         self->step++;
     case ITEM_STEP_RUN:
@@ -244,10 +242,8 @@ void Item_BossGaraga_StickAndFade(ItemObject *self, ItemWorkCommon *sub) {
         }
     }
     if (sub->target == 0) {
-        if (self->mode != ITEM_REACT_TIMEOUT) {
-            self->velocity.y += -0.1f;
-        }
-        if (ItemObject_GetGroundTypeAt(self->position, &groundY, 0)) {
+        Item_FallUnlessTimeout(self, -0.1f);
+        if (ItemObject_GetGroundTypeAt(self->position, &groundY)) {
             self->position.y += (groundY - sub->u14.groundY);
             sub->u14.groundY = groundY;
         }
@@ -259,29 +255,19 @@ void Item_BossGaraga_StickAndFade(ItemObject *self, ItemWorkCommon *sub) {
     }
     switch (self->mode) {
     case ITEM_REACT_BLOCKED:
-        self->rotation.x = Angle_Wrap(self->rotation.x - 0.17453289f);
+        Angle_TurnBackBy(self->rotation.x, 10.0f);
         break;
     case ITEM_REACT_ITEM_HIT:
-        self->rotation.x = Angle_Wrap(self->rotation.x - 0.17453289f);
+        Angle_TurnBackBy(self->rotation.x, 10.0f);
         break;
     case ITEM_REACT_WALL:
-        self->rotation.x = Angle_Wrap(self->rotation.x - 0.17453289f);
+        Angle_TurnBackBy(self->rotation.x, 10.0f);
         break;
     case ITEM_REACT_FELL:
-        self->rotation.x = Angle_Wrap(0.17453289f + self->rotation.x);
+        Angle_TurnBy(self->rotation.x, 10.0f);
         break;
     }
-    Item_EaseScale(self, 3.0f);
-}
-
-static inline unsigned char Kart_IsSpinning(KartDriver *kart) {
-    unsigned char result;
-    if ((kart->itemBus->mask & ITEMFX_SPIN) == 0) {
-        result = 0;
-    } else {
-        result = 1;
-    }
-    return result;
+    self->EaseScale(3.0f);
 }
 
 /* The sub steps of the capture (0 is ITEM_STEP_SETUP). */
@@ -319,11 +305,8 @@ void Item_BossGaraga_CaptureKart(ItemObject *self, ItemWorkCommon *sub) {
             Vec3_Copy(&sub->anchor, &riseTarget);
             self->subStep++;
         case GARAGA_RISE:
-            sub->u14.t += 0.05f;
-            if (1.0f < sub->u14.t) {
-                sub->u14.t = 1.0f;
-            }
-            if (1.0f == sub->u14.t && Kart_IsSpinning(sub->target) == 1) {
+            Float_StepUp(&sub->u14.t, 0.05f, 1.0f);
+            if (sub->u14.t == 1.0f && sub->target->itemBus->HasFlag(ITEMFX_SPIN) == 1) {
                 self->subStep++;
             }
             if (!sub->target->itemBus->HasFlag(ITEMFX_BOSS_GARAGA)) {
@@ -331,21 +314,15 @@ void Item_BossGaraga_CaptureKart(ItemObject *self, ItemWorkCommon *sub) {
             }
             break;
         case GARAGA_BEAM:
-            sub->u18.animSpeed += 0.016666668f;
-            if (1.0f < sub->u18.animSpeed) {
-                sub->u18.animSpeed = 1.0f;
-            }
+            Float_StepUp(&sub->u18.animSpeed, 1.0f / 60.0f, 1.0f);
             if (!sub->target->itemBus->HasFlag(ITEMFX_SPIN)) {
                 sub->u14.t = 0.0f;
                 self->subStep++;
             }
             break;
         case GARAGA_LET_GO:
-            sub->u14.t += 0.05f;
-            if (1.0f < sub->u14.t) {
-                sub->u14.t = 1.0f;
-            }
-            sub->u18.animSpeed -= 0.016666668f;
+            Float_StepUp(&sub->u14.t, 0.05f, 1.0f);
+            sub->u18.animSpeed -= 1.0f / 60.0f;
             if (sub->u18.animSpeed < 0.0f) {
                 sub->u18.animSpeed = 0.0f;
                 if (Item_FadeStep(self, 0.05f)) {
@@ -359,22 +336,22 @@ void Item_BossGaraga_CaptureKart(ItemObject *self, ItemWorkCommon *sub) {
             }
             break;
         }
-        if (!Kart_IsSpinning(sub->target)) {
+        if (!sub->target->itemBus->HasFlag(ITEMFX_SPIN)) {
             Mtx44_GetTranslation_RowMajor(&hoverTarget, sub->target->GetKartRootMtx());
             hoverTarget.y += 25.0f;
             Vec3_Copy(&sub->anchor, &hoverTarget);
         }
-        if (1.0f != sub->u14.t || !sub->target->itemBus->HasFlag(ITEMFX_SPIN)) {
+        if (sub->u14.t != 1.0f || !sub->target->itemBus->HasFlag(ITEMFX_SPIN)) {
             Vec3_Lerp(&self->position, sub->anchor, self->position, sub->u14.t);
         }
-        self->rotation.x = AngleStepTowards_Shortest(self->rotation.x, 1.570796f, 0.17453289f);
+        self->rotation.x = AngleStepTowards_Shortest(self->rotation.x, DEG_TO_RAD(90.0f), DEG_TO_RAD(10.0f));
         faceWeight = sub->u14.t;
         self->rotation.y = self->rotation.y * (1.0f - faceWeight) +
                            faceWeight * Vec3_HorizontalYawTo(&self->position, &g_drawEffectCamera.eye);
-        Item_EaseScale(self, sub->target->GetItemSizeFactor());
+        self->EaseScale(sub->target->GetItemSizeFactor());
         if (sub->target && sub->timers[1] == 0) {
             ItemEffectBus *fl = sub->target->itemBus;
-            if (!(fl->mask & ITEMFX_BOSS_GARAGA)) {
+            if (!fl->HasFlag(ITEMFX_BOSS_GARAGA)) {
                 sub->timers[0] = 0;
             }
             if (fl->HasFlag(ITEMFX_ITEM_STRUCK)) {
@@ -385,7 +362,7 @@ void Item_BossGaraga_CaptureKart(ItemObject *self, ItemWorkCommon *sub) {
                 Mtx44_GetTranslation_RowMajor(&kartPos, sub->target->GetKartRootMtx());
                 Vec3_Subtract_DestFirst(&sub->anchor, &self->position, &kartPos);
                 Vec3_Set(&sub->vel, 0.0f, 1.0f, 1.0f);
-                Vec2_RotateY(&sub->vel, &sub->vel, Angle_Wrap(3.141592f + self->rotation.y));
+                Vec2_RotateY(&sub->vel, &sub->vel, Angle_Wrap(DEG_TO_RAD(180.0f) + self->rotation.y));
                 self->step = ITEM_CLING_KNOCKED_OFF;
                 self->subStep = 0;
                 return;
@@ -394,17 +371,15 @@ void Item_BossGaraga_CaptureKart(ItemObject *self, ItemWorkCommon *sub) {
         Item_HideInFirstPerson(self, sub->target);
         if (sub->fx) {
             Matrix4_Identity(m);
-            Matrix4_PreMultiplyRotX(-1.570796f, m, m);
+            Matrix4_PreMultiplyRotX(DEG_TO_RAD(-90.0f), m, m);
             Matrix4_PreMultiplyTranslation(0.0f, 0.0f, 1.0f, m, m);
             Mtx44_Scale_Uniform(1.8f * self->scale, m, m);
-            Matrix4_PreMultiplyRotZ(self->rotation.z, m, m);
-            Matrix4_PreMultiplyRotX(self->rotation.x, m, m);
-            Matrix4_PreMultiplyRotY(self->rotation.y, m, m);
+            Matrix4_RotateZXY(m, self->rotation);
             Mtx44_Translate(m, m, self->position);
             if (self->sprite.animated != 0) {
-                Effect_BossGaraga_FollowItem(sub->fx, m, sub->u18.animSpeed);
+                sub->fx->BossGaraga_FollowItem(m, sub->u18.animSpeed);
             } else {
-                Effect_BossGaraga_FollowItem(sub->fx, m, 0.0f);
+                sub->fx->BossGaraga_FollowItem(m, 0.0f);
             }
         }
         break;
@@ -415,21 +390,19 @@ void Item_BossGaraga_CaptureKart(ItemObject *self, ItemWorkCommon *sub) {
             break;
         }
         sub->vel.y += -0.1f;
-        Vec3_Add_DestFirst(&sub->anchor, &sub->anchor, &sub->vel);
-        Mtx44_GetTranslation_RowMajor(&carriedKartPos, sub->target->GetKartRootMtx());
-        Vec3_Add_DestFirst(&self->position, &carriedKartPos, &sub->anchor);
-        self->rotation.x = Angle_Wrap(self->rotation.x - 0.17453289f);
+        Item_MoveWithKart(self, sub, &carriedKartPos);
+        Angle_TurnBackBy(self->rotation.x, 10.0f);
         break;
     }
 }
 
-/* ITEMCOLL_HELD (never returned by ItemCollision_Check): shrinks into the
- * target's joint 13, and the target gets the item. */
+/* ITEMCOLL_HELD (ItemObject::CheckCollision never returns it): shrinks into
+ * the target's teresa joint (KARTJOINT_TERESA); the target gets the item. */
 static void Item_BossGaraga_TetherToKart(ItemObject *self, ItemWorkCommon *sub) {
-    Item_ReturnToOwner(self, &sub->u14.tether, &sub->u18.tetherScale, 0.087266445f, 0.087266445f);
+    Item_ReturnToOwner(self, &sub->u14.tether, &sub->u18.tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }
 
 /* Pushed by a kart (ITEM_REACT_PUSHED): circles it for 30 frames. */
 static void Item_BossGaraga_OrbitBack(ItemObject *self, ItemWorkCommon *sub) {
-    Item_OrbitHitter(self, &sub->anchor, &sub->timers[0], 3.0f, 0.26179934f, 0.26179934f);
+    Item_OrbitHitter(self, &sub->anchor, &sub->timers[0], 3.0f, DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
 }

@@ -1,11 +1,29 @@
 #ifndef GAME_DEMOKARTSCENE_H
 #define GAME_DEMOKARTSCENE_H
 
+#include "sound/SoundChannels.h"
+#include "sysdolphin/baselib/state.h"
+#include "game/clDrawManager.h"
+#include "game/clRom.h"
+#include "game/ClRomTable_PurgeAll.h"
 #include "game/SceneFog.h"
-#include "game/Scene3D.h"
-
 #include "game/miyazakishare/DListUtil.h"
-#include "game/types/size_t.h"
+#include "game/types/operator_new.h"
+#include <dolphin/mtx.h>
+#include "game/clNormal3D.h"
+#include "game/types/KartDriver.h"
+#include "game/types/KartVisual.h"
+#include "game/clGame.h"
+#include "game/types/teSingleton.h"
+#include "game/types/InputPlayer.h"
+#include "game/DrawEffectPoolFns.h"
+#include "game/InputMgr.h"
+#include "sysdolphin/baselib/jobj.h"
+#include "game/ItemObjectManager.h"
+#include "game/SceneDrawList.h"
+#include "game/types/SceneLightSlot.h"
+#include "game/TransparentDraw.h"
+#include "game/BootDispatcher.h"
 
 /*
  * Kart demo scenes (0x8020F44C..0x80210A50): a course scene, a kart driver
@@ -17,24 +35,10 @@
  */
 
 extern "C++" {
-#include "game/types/operator_new.h"
 }
-
-#include "game/types/MtxTypes.h"
-
-#include "game/types/Vec.h"
-
-#include "game/types/HSD_JObj.h"
 
 /* The course camera: clACamera. */
 #include "game/types/clACamera.h"
-
-#include "game/types/clNormal3D.h"
-
-#include "game/types/KartDriver.h"
-#include "game/types/KartVisual.h"
-
-#include "game/clGame.h"
 
 /* The demo's kart: a KartDriver built at the display buffer in use. */
 struct DemoDriver : KartDriver {
@@ -54,34 +58,10 @@ struct DemoBase : DemoRoot {
     virtual void _keyB();
 };
 
-#include "game/types/clDrawManager.h"
-#include "game/types/teSingleton.h"
 class clDrawManager;
 
-#include "game/types/InputPlayer.h"
-
-#include "game/DrawEffectPoolFns.h"
 extern "C" {
-extern class clShadow *g_raceCamera;
-void __assert(char *file, int line, char *expr);
-struct InputManager;
-struct InputManager *GetInputManager(void);
-#include "game/InputMgr.h"
-#include "game/types/mtx_fns.h"
-#include "game/types/math_fns.h"
-#include "sysdolphin/baselib/jobj.h"
-void HSD_StateInvalidate(int state);
-void SetResourceLoadingFlag(unsigned char on);
-clDrawManager *DrawManager_GetOrCreate(void);
-void SceneLights_Init(void);
-void ClRomTable_ClearPaths(void);
-#include "game/ItemObjectManager.h"
-#include "game/SceneDrawList.h"
-#include "game/TransparentDraw.h"
-#include "game/BootDispatcher.h"
 struct KartVisual;
-int ClRomTable_PurgeAll(void);
-int clRom_PurgeAll(void);
 }
 
 static inline float DemoClamp(float v, float lo, float hi) {
@@ -95,8 +75,8 @@ static inline float DemoClamp(float v, float lo, float hi) {
 }
 
 /* The managers a demo scene starts from: no resource loading in
- * progress, the draw manager, the DMA and sound channels, and empty item
- * and course object managers. */
+ * progress, the draw manager, empty scene light slots, the ROM table's
+ * paths cleared, and empty item object and effect slot managers. */
 static inline void DemoScene_InitManagers(void)
 {
     SetResourceLoadingFlag(0);
@@ -108,7 +88,7 @@ static inline void DemoScene_InitManagers(void)
 }
 
 /* What a demo scene's destructor gives back at the end: the item
- * objects, VFX slots, ROM tables, draw list and draw manager, then any
+ * objects, VFX slots, ROM tables, scene lights and draw manager, then any
  * ROM resources still held. */
 static inline void DemoScene_ReleaseManagers(void)
 {
@@ -133,9 +113,28 @@ static inline void DemoScene_Detach(const int &lights)
     SetCourseScene3D(0);
 }
 
-/* The start of a demo scene's frame: draw buckets cleared, the
- * transparent list sorted and drawn, the camera's debug lines flushed and
- * the course fog set. The camera goes by address: the scenes read the
+/* Starts a demo scene: the managers, then the camera run and the model from
+ * `file`, both at frame 0. */
+static inline void DemoScene_Load(clACamera *&scene, clNormal3D *&normal, const char *const & file)
+{
+    DemoScene_InitManagers();
+    scene = new clACamera(file, -1.0f, 0.0f);
+    scene->Start(0.0f, 1.0f);
+    normal = new clNormal3D(file, 0);
+    normal->SetAnimLoop();
+    ProcessSystemTick(0);
+}
+
+/* The player's kart of a demo scene, driven by `matrix`, and its model. */
+static inline void DemoScene_CreateKart(KartDriver *&driver, KartVisual *&visual, Mtx matrix, unsigned char tires)
+{
+    driver = new DemoDriver(g_characterId, matrix);
+    visual = new KartVisual(0, driver, 0.0f, 0.0f, g_characterId, tires, 0.0f);
+}
+
+/* The start of a demo scene's frame: draw buckets cleared, the scene
+ * lights nearest the camera made current, the camera's debug lines flushed
+ * and the course fog set. The camera goes by address: the scenes read the
  * member after the two calls. */
 static inline void DemoScene_BeginDraw(clACamera **scene)
 {
@@ -146,15 +145,16 @@ static inline void DemoScene_BeginDraw(clACamera **scene)
 }
 
 /* The end of a demo scene's constructor: no race camera, the Lakitu
- * start not played, the camera made the course scene, the course model
- * put on draw layer 4 (its handle in *drawHandle) and resource loading on.
+ * start not played, the camera made the course scene, the course model's
+ * lights in the scene light slots (their owner id in *lightsOwner) and
+ * resource loading on.
  * The members go by address: the constructors read them after the calls. */
-static inline void DemoScene_FinishSetup(clACamera **scene, clNormal3D **normal, int *drawHandle)
+static inline void DemoScene_FinishSetup(clACamera **scene, clNormal3D **normal, int *lightsOwner)
 {
     g_raceCamera = 0;
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(*scene);
-    *drawHandle = SceneLights_RegisterArchive((*normal)->archive, 4);
+    *lightsOwner = SceneLights_RegisterArchive((*normal)->archive, SCENELIGHT_LOCAL);
     SetResourceLoadingFlag(1);
 }
 
@@ -182,6 +182,15 @@ static inline void DemoScene_DrawFade(clACamera **scene, float t, float end)
     if (alpha) {
         DebugDraw_ScreenFill(*scene, 0, 0, 0, alpha, 0, 1.0f);
     }
+}
+
+/* The end of a demo scene's drawing: the fade over it, then the camera's
+ * part is over and the render state is left unknown. */
+static inline void DemoScene_EndDraw(clACamera *&scene, float t, float end)
+{
+    DemoScene_DrawFade(&scene, t, end);
+    scene->Render();
+    HSD_StateInvalidate(HSD_STATE_EVERY_GROUP);
 }
 
 #endif

@@ -8,7 +8,7 @@
  * this header (their declarations differ between units, int or void
  * returns, unsigned char or int arguments, and do not overload). */
 
-#include "game/types/clItemBoxManager.h"
+#include "game/clItemBoxManager.h"
 #include "game/types/clScreenEffect.h"
 
 /* The first half of a game scene's teardown: items, effects, course
@@ -23,6 +23,15 @@ static inline void RaceGame_ReleaseManagers(void)
     teSingleton<clItemBoxManager>::DeleteInstance();
     SceneLights_Reset();
     teSingleton<clScreenEffect>::DeleteInstance();
+}
+
+/* The end of a challenge scene's teardown. */
+static inline void ChallengeGame_ReleaseAll(void)
+{
+    RaceGame_ReleaseManagers();
+    SetResourceLoadingFlag(0);
+    clRom_PurgeAll();
+    teSingleton<clDrawManager>::DeleteInstance();
 }
 
 #endif /* GAME_RACEGAMETEARDOWN_H */

@@ -35,6 +35,8 @@ void JObjTranslateDObjs(struct HSD_JObj *jobj, float x, float y);
 void JObjTree_TranslateTObjs(struct HSD_JObj *jobj, float x, float y);
 void TObjTranslate(struct HSD_TObj *tobj, float x, float y);
 void JObjTree_SetMObjBuffers(struct HSD_JObj *jobj, void *src);
+/* a buffer setting for JObjTree_SetMObjBuffers (miyazakishare.cpp's data) */
+extern unsigned char g_mobjBufferMode1[];
 void JObjTree_SetMObjBufferPreset(struct HSD_JObj *jobj, int mode);
 void JObjTree_SetAdjustColorAlpha(struct HSD_JObj *jobj, unsigned char v);
 /* Sets render-mode flags on a material (miyazakishare.cpp). */
@@ -91,13 +93,35 @@ void DebugDraw_Line(struct Vec *p0, struct Vec *p1, unsigned char r, unsigned ch
 void DebugDraw_Point(struct Vec *p0, unsigned char r, unsigned char g, unsigned char b, unsigned char a, unsigned char zalways);
 void DebugDraw_ScreenFill(struct clCamera *scene, unsigned char r, unsigned char g, unsigned char b, unsigned char a, unsigned char additive, float depth);
 
-}
-
-/* Data of this unit that other units use (tools/data_header.py, from the
- * users' own declarations). */
-extern "C" {
 extern float g_randTable48[];
 extern float g_randTable64[64];
+}
+
+/* To the next place in one of the two tables, back to the start at the end. */
+inline void StepRand64(int &index) {
+    if (++index >= 64) {
+        index = 0;
+    }
+}
+inline void StepRand48(int &index) {
+    if (++index >= 48) {
+        index = 0;
+    }
+}
+
+/* The next value (0 to 1) of one of the two tables of random numbers;
+ * index is the reader's own place in it and goes round and round. */
+inline float NextRand64(int &index) {
+    if (index >= 64) {
+        index = 0;
+    }
+    return g_randTable64[index++];
+}
+inline float NextRand48(int &index) {
+    if (index >= 48) {
+        index = 0;
+    }
+    return g_randTable48[index++];
 }
 
 #endif /* GAME_MIYAZAKISHARE_DLISTUTIL_H */

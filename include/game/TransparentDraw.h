@@ -1,20 +1,12 @@
 #ifndef GAME_TRANSPARENTDRAW_H
 #define GAME_TRANSPARENTDRAW_H
 
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
+#include "game/types/SceneLightEntry.h"
 
 extern "C" {
 
 int SceneLights_SelectNearest();
 int SceneLights_RemoveByOwner(int owner);
-
-}
-
-#include "game/types/SceneLightEntry.h"
-struct BuiltinLightDesc;
-
-extern "C" {
 
 int SceneLights_RemoveByOwner(int owner);
 

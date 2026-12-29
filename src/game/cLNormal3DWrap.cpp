@@ -6,26 +6,26 @@
  * instances and follow the header's destructor.
  *
  * ModelHandle, the shared model, is a class template too (clRefNode).
- * The base dtor (__dt__31clNodeManager<Pc,P10clNormal3D>Fv) is the
- * inline template dtor from game/types/clNodeManager.h: generated right after the ctor that first uses the base vtable, placed in the header's
- * own .text after every function of this file.
+ * The base dtor (__dt__31clNodeManager<Pc,P10clNormal3D>Fv) is the inline
+ * template dtor from game/types/clNodeManager.h: generated right after the
+ * ctor that first uses the base vtable, placed in the header's own .text
+ * after every function of this file.
  */
 
 #include "game/cLNormal3DWrap.h"
 #include "game/ItemModelTables.h"
-#include "game/types/clNormal3D.h"
 #include "game/clNormal3D.h"
 #include "game/types/size_t.h"
 #include "game/types/clNormal3DNodeManager.h"
 
 #include "game/types/operator_new.h"
 #include "game/types/mem_fns.h"
-#include "game/types/mtx_fns.h"
+#include <dolphin/mtx.h>
 #include "sysdolphin/baselib/mtx.h"
 #include "sysdolphin/baselib/tobj.h"
 #include "game/types/HSD_JObj.h"
+#include "game/types/Vec3c.h"
 extern "C" {
-
 int g_normal3DWrapActiveCount; /* active slot count */
 int g_normal3DWrapPeakCount; /* peak active slot count */
 
@@ -72,7 +72,7 @@ void cLNormal3DWrap_Slot::Render() {
     clNormal3D *obj = model->GetInstance();
 
     if (matrixSource != 0) {
-        obj->BindMatrixSource(matrixSource, 0);
+        obj->BindMatrixSource(matrixSource);
         obj->DriveAnimMatrix();
     } else {
         obj->ClearAnimBinding();
@@ -86,7 +86,7 @@ void cLNormal3DWrap_Slot::Render() {
     if (uvMtxValid == 1) {
         HSD_TObjSetUVMtx(uvMtx);
     }
-    obj->SetAnimLoop(animFrame, 0, 1.0f, 0.0f, 0.0f);
+    obj->SetAnimLoop(animFrame);
     obj = model->GetInstance();
     if (joint == 0) {
         obj->RenderJObjTree(7);
@@ -111,9 +111,7 @@ void cLNormal3DWrap_Slot::GetPosition(float *out) {
 }
 
 void cLNormal3DWrap_Slot::SetPosition(float x, float y, float z) {
-    pos.x = x;
-    pos.y = y;
-    pos.z = z;
+    SetVec(&pos, x, y, z);
 }
 
 void cLNormal3DWrap_Slot::SetScale(float x, float y, float z) {
@@ -138,15 +136,12 @@ void cLNormal3DWrap_Slot::SetRenderFlags(int flags) {
 
 /* Scrolls the texture by (du, dv), kept within -1..1. */
 void cLNormal3DWrap_Slot::AdvanceUVScrollWrapped(float du, float dv) {
-    float u;
-    float v;
-
     if (uvMtxValid == 0) {
         PSMTXIdentity(uvMtx);
         uvMtxValid = 1;
     }
-    u = uvMtx[0][3] + du;
-    v = uvMtx[1][3] + dv;
+    float u = uvMtx[0][3] + du;
+    float v = uvMtx[1][3] + dv;
     if (u > 0.0f) {
         while (u > 1.0f) {
             u -= 1.0f;
@@ -204,7 +199,7 @@ cLNormal3DWrap_Slot::~cLNormal3DWrap_Slot() {
     Deactivate();
 }
 
-static inline const char *EffectArchiveForHandle(int index) {
+static const char *EffectArchiveForHandle(int index) {
 #ifndef __MWERKS__
     /* The final unused handle reads the zero following the 152 archive rows
      * in the GameCube image (g_dbgPaletteColors[0]). */
@@ -218,18 +213,15 @@ static inline const char *EffectArchiveForHandle(int index) {
 /* 0x200 free slots and a handle for each of the 0x99 effect models
  * (g_effectModelTable, FXMODEL_*), none loaded yet. */
 clNormal3DNodeManager::clNormal3DNodeManager() {
-    int i;
-    int j;
-
     m_handles = new ModelHandle *[0x99];
     memset(m_handles, 0, 0x99 * sizeof(ModelHandle *));
     m_slots = new cLNormal3DWrap_Slot[0x200];
     m_freeList = new cLNormal3DWrap_Slot *[0x200];
-    for (i = 0; i < 0x200; i++) {
+    for (int i = 0; i < 0x200; i++) {
         m_freeList[i] = &m_slots[i];
     }
     m_freeCount = 0x200;
-    for (j = 0; j < 0x99; j++) {
+    for (int j = 0; j < 0x99; j++) {
         m_handles[j] = new ModelHandle(EffectArchiveForHandle(j), 0);
         if (m_handles[j] != 0) {
             m_handles[j]->DecRefcountToZero();
@@ -239,13 +231,10 @@ clNormal3DNodeManager::clNormal3DNodeManager() {
 
 /* Frees every loaded model, the handles and the slots. */
 clNormal3DNodeManager::~clNormal3DNodeManager() {
-    int i;
-    clNormal3D *obj;
-
     g_normal3DWrapActiveCount = 0;
-    for (i = 0; i < 0x99; i++) {
+    for (int i = 0; i < 0x99; i++) {
         if (m_handles[i] != 0) {
-            obj = m_handles[i]->GetInstance();
+            clNormal3D *obj = m_handles[i]->GetInstance();
             if (obj != 0) {
                 delete obj;
             }
@@ -270,19 +259,19 @@ cLNormal3DWrap_Slot *clNormal3DNodeManager::AcquireSlot(int index, unsigned char
         return 0;
     }
     archive = g_effectModelTable[index].archive;
-    if (this->m_handles[index]->GetInstance() != 0) {
-        slot = this->PopFreeSlot();
+    if (m_handles[index]->GetInstance() != 0) {
+        slot = PopFreeSlot();
         if (slot == 0) {
             return 0;
         }
-        this->m_handles[index]->IncRefcount();
-        slot->Activate(this->m_handles[index], index);
+        m_handles[index]->IncRefcount();
+        slot->Activate(m_handles[index], index);
         return slot;
     }
-    this->m_handles[index]->SetInstance(new clNormal3D(archive, flags));
-    this->m_handles[index]->IncRefcount();
-    slot = this->PopFreeSlot();
-    slot->Activate(this->m_handles[index], index);
+    m_handles[index]->SetInstance(new clNormal3D(archive, flags));
+    m_handles[index]->IncRefcount();
+    slot = PopFreeSlot();
+    slot->Activate(m_handles[index], index);
     return slot;
 }
 
@@ -290,9 +279,9 @@ void clNormal3DNodeManager::ReleaseSlot(cLNormal3DWrap_Slot *slot) {
     if (slot != 0) {
         slot->model->GetArchive();
         slot->Deactivate();
-        if (this->m_freeCount < 0x200) {
-            this->m_freeList[this->m_freeCount] = slot;
-            this->m_freeCount++;
+        if (m_freeCount < 0x200) {
+            m_freeList[m_freeCount] = slot;
+            m_freeCount++;
         }
     }
 }

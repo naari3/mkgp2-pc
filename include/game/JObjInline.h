@@ -1,5 +1,11 @@
 #ifndef GAME_JOBJINLINE_H
 #define GAME_JOBJINLINE_H
+
+#include "sysdolphin/baselib/debug.h"
+#include "game/types/HSD_JObj.h"
+#include "game/JObjNav.h"
+#include <dolphin/mtx.h>
+
 /*
  * The sysdolphin jobj.h inlines the game uses, under their HSD names. The
  * assert lines ("jobj.h", 0x25D / 0x47C) are the original header's, as
@@ -8,17 +14,11 @@
  * header shifts the @N numbers of the TUs that include it, and their data
  * keys with them (tools/data_key_check.py --write).
  */
-#include "game/types/HSD_JObj.h"
-#include "game/JObjNav.h"
 
 extern "C" {
-#include "game/types/mtx_fns.h"
 void HSD_JObjSetupMatrixSub(HSD_JObj *jobj);
 void HSD_JObjSetMtxDirtySub(HSD_JObj *jobj);
 }
-/* __assert must be declared before this point: the game's headers declare
- * it with and without const, and the two do not overload. */
-
 /* HSD_ASSERT of sysdolphin's debug.h with jobj.h as the file. It is an
  * expression: with the address of a local as the condition the compiler
  * folds it before it makes the string, where an `if` leaves the string in the
@@ -29,10 +29,9 @@ void HSD_JObjSetMtxDirtySub(HSD_JObj *jobj);
 static inline unsigned char HSD_JObjMtxIsDirty(HSD_JObj *jobj)
 {
     unsigned int flags;
-    unsigned char dirty;
     HSD_JOBJ_ASSERT(0x25D, jobj);
     flags = jobj->flags;
-    dirty = 0;
+    unsigned char dirty = 0;
     if (!(flags & JOBJ_USER_DEFINED_MTX) && (flags & JOBJ_MTX_DIRTY)) {
         dirty = 1;
     }
@@ -266,6 +265,12 @@ static inline void HSD_JObjCopyMtx(HSD_JObj *jobj, float (*mtx)[4])
     HSD_JOBJ_ASSERT(0x495, jobj);
     HSD_JOBJ_ASSERT(0x496, mtx);
     PSMTXCopy(mtx, jobj->mtx);
+}
+
+static inline void HSD_JObjSetUserMtx(HSD_JObj *jobj, float (*mtx)[4]) {
+    HSD_JObjCopyMtx(jobj, mtx);
+    jobj->flags |= (JOBJ_USER_DEFINED_MTX | JOBJ_MTX_INDEPEND_PARNT | JOBJ_MTX_INDEPEND_SRT);
+    HSD_JObjSetMtxDirty(jobj);
 }
 
 #endif /* GAME_JOBJINLINE_H */

@@ -1,7 +1,7 @@
 /* CollisionFile, 0x801F98E8..0x801F9AAC: the destructor, then
  * the constructor @ 0x801F9954. */
 extern "C" {
-#include "game/CollisionFile_Load_private.h"
+#include "dolphin/dvd.h"
 
 }
 
@@ -37,19 +37,18 @@ int g_collisionFileCount;
 #include "game/DVDLoad.h"
 #include "game/CollisionFile_FixupPointers.h"
 
-}
-
-extern "C" {
 #include "game/types/operator_new.h"
 
 }
 
-static inline const char *CollisionTypeName(const CollisionTypeEntry *types, int index) {
+static const char *CollisionTypeName(const CollisionTypeEntry *types, int index) {
     return types[index].name;
 }
 
-/* The unsigned index and the accessor above keep the table walked by offset
- * (lwzx) as in the target; types[i].name written here becomes a pointer. */
+/* fakematch (cast): the unsigned index and the accessor above keep the table
+ * walked by offset (lwzx). natural: `while (this[count].name != 0) count++;`,
+ * where the walk becomes a pointer (12-29; the same with an int index, with
+ * this[i].name, or as a for loop). */
 inline int CollisionTypeEntry::CountCollisionTypes() const {
     int count = 0;
     unsigned int i = 0;
@@ -66,9 +65,9 @@ inline void CollisionFile::Free() {
 }
 
 /* Reads the file at `path`; `file` is closed by the caller. */
-inline void CollisionFile::Load(const char *path, CollisionDVDFileInfo *file) {
+inline void CollisionFile::Load(const char *path, DVDFileInfo *file) {
     if (DVDOpen(path, file)) {
-        u32 length = (file->length + 31) & ~31;
+        unsigned long length = (file->length + 31) & ~31;
         if (data) {
             OSFreeToHeap(__OSCurrHeap, data);
             data = 0;
@@ -77,7 +76,7 @@ inline void CollisionFile::Load(const char *path, CollisionDVDFileInfo *file) {
             data = OSAllocFromHeap(__OSCurrHeap, length);
             size = length;
         }
-        u32 last = file->startAddr + file->length - 1;
+        unsigned long last = file->startAddr + file->length - 1;
         DVDLoad_WaitIfSamePage(file->startAddr);
         int result = DVDReadPrio(file, data, length, 0, 2);
         DVDLoad_RecordOpStart(last);
@@ -91,7 +90,7 @@ inline void CollisionFile::Load(const char *path, CollisionDVDFileInfo *file) {
 }
 
 CollisionFile::CollisionFile(const char *path) : size(0), data(0), collision(0) {
-    CollisionDVDFileInfo file;
+    DVDFileInfo file;
     g_collisionFileCount = g_collisionFileNames->CountCollisionTypes();
     Load(path, &file);
     while (!DVDClose(&file)) {}

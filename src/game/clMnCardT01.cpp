@@ -4,49 +4,40 @@
 #include "game/GameIds.h"
 #include "game/FlowPanelMsg.h"
 #include "game/CardRwResult.h"
-#include "game/ChoicePanelClass.h"
-#include "game/types/clMnCardT01.h"
 #include "game/clMnCardT01.h"
 #include "game/types/clButtonLamp.h"
-#include "game/types/PlayerData.h"
-#include "game/types/Sprite.h"
-#include "game/singleton.h"
-#include "game/TextRenderer.h"
+#include "game/PlayerData.h"
+#include "game/sprite/Sprite.h"
+#include "game/TextRenderer_Draw.h"
 #include "game/ChoicePanelInline.h"
-extern "C" {
 #include "game/clMnSetting.h"
 #include "game/CardSave_Tick.h"
 #include "game/Sci2CardRW.h"
 #include "game/clCardErrCheck.h"
 #include "game/CreditMgr.h"
 #include "game/clMnPopup.h"
-#include "game/ContinueScene.h"
-}
+#include "game/UISeHelpers.h"
+#include "game/types/FlowPanel.h"
+#include "game/CreditReady.h"
+
 inline void clIntCounter::TickFade() {
     Step();
 }
 /* The item the new card earned stays up until the fader ends or a button is
  * pressed; then the window closes. */
 inline void clMnCardT01::StepSaveFade(clMenuInput *input) {
-    clIntCounter *f = this->fader.get();
-    f->TickFade();
-    if (input->held == 1 || this->fader->Done()) {
-        this->window->Close();
-        this->subState = clMnCardT01::SAVE_WAIT_POPUP;
+    fader->TickFade();
+    if (input->held == MENUCMD_DECIDE || fader->Done()) {
+        window->Close();
+        subState = clMnCardT01::SAVE_WAIT_POPUP;
     }
 }
-static inline void UpdateKart(FlowPanel *kart) {
-    clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
-    kart->Update(input->dir != 0);
+static void UpdateKart(FlowPanel *kart) {
+    kart->Update(teSingleton<clMenuInput>::GetInstance()->dir != 0);
 }
 
-extern "C" {
-#include "game/UISeHelpers.h"
-#include "game/types/FlowPanel.h"
-#include "game/CreditReady.h"
-}
 /* 1 when the card can be bought now: free play, or enough coins are in. */
-static inline unsigned char CardCreditReady() {
+static unsigned char CardCreditReady() {
     if (CreditMgr_GetPlayState(CREDIT_SLOT_GAME) == PLAYSTATE_FREE_PLAY) {
         return 1;
     }
@@ -58,41 +49,35 @@ static inline unsigned char CardCreditReady() {
 
 clMnCardT01::clMnCardT01(int id) :
     clMnCardT0Interface(id), resumeState(STATE_MAIN), creditReady(0), retries(0),
-    coins(CreditMgr_GetCoinCount(0, -1)), readyShown(0), lightTimer(0), counter(0), window(new FlowPanel),
+    coins(CreditMgr_GetCoinCount(0)), readyShown(0), lightTimer(0), counter(0), window(new FlowPanel),
     prompt(new SpritePairOwner(0x74, 0x4A, RES_JOU_CAPTION_OK, RES_JOU_CAPTION_SELECT, 4)) {
-    clMenuInput *in;
-    int jp;
-    in = teSingleton<clMenuInput>::GetInstance();
-    in->SetEnabled(1);
+    teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
     int initialTimer = g_cardMenuTimeouts[1];
     subState = SAVE_WRITE;
     timer = initialTimer + 1;
     cursor = 0;
     state = STATE_OPEN;
     texts = new TextManager[3];
-    texts[0].font = 1;
-    texts[1].font = 1;
-    texts[2].font = 1;
+    for (int i = 0; i < 3; i++) {
+        texts[i].font = 1;
+    }
     texts[0].SetPos(116.0f, 92.0f);
     texts[1].SetPos(116.0f, 116.0f);
     texts[2].SetPos(116.0f, 140.0f);
-    jp = isEnglishVersion() != 0;
+    int jp = isEnglishVersion() != 0;
     texts[0].SetTexture(g_noCardWarningText[jp][0]);
     texts[1].SetTexture(g_noCardWarningText[jp][1]);
     texts[2].SetTexture(g_noCardWarningText[jp][2]);
     if (jp == 1) {
-        texts[0].advance = -2.0f;
-        texts[1].advance = -2.0f;
-        texts[2].advance = -2.0f;
+        for (int i = 0; i < 3; i++) {
+            texts[i].advance = -2.0f;
+        }
     }
     CreditMgr_SetActiveSlot(2);
     CreditHud_SetActiveSlot(2);
     counter = new CoinCounter(2);
     prompt->Reset();
-    prompt->SetFrontPos(346.0f, 454.0f);
-    prompt->SetFrontHandlePos(400.0f, 450.0f);
-    prompt->SetBackPos(193.0f, 450.0f);
-    prompt->SetBackHandlePos(244.0f, 450.0f);
+    Prompt_PlaceAtBottom(prompt);
     prompt->Tick();
     prompt->FadeIn();
     window->showBg = 1;
@@ -123,11 +108,8 @@ void clMnCardT01::Finish() {
  * counter and waits. Proceed on don't buy finishes. When the timer runs
  * out the cursor moves to don't buy and the screen finishes. */
 void clMnCardT01::Select() {
-    clMenuInput *input;
-    unsigned char creditReady;
-    input = teSingleton<clMenuInput>::GetInstance();
-    int result = detail->Choice();
-    bool ready = result == 0;
+    clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
+    bool ready = detail->Choice() == 0;
     int old = cursor;
     cursor += input->dir;
     int selection = cursor;
@@ -137,19 +119,19 @@ void clMnCardT01::Select() {
     if (selection > 1) {
         cursor = 1;
     }
-    int coins = CreditMgr_GetCoinCount(0, -1);
+    int coins = CreditMgr_GetCoinCount(0);
     if (this->coins != coins) {
         timer = g_cardMenuRetryTimeouts[1] + 1;
     }
     this->coins = coins;
-    creditReady = CardCreditReady();
+    unsigned char creditReady = CardCreditReady();
     if (creditReady && this->creditReady != creditReady && !readyShown && cursor > 0) {
         fader->Set(0, 15, 15);
         readyShown = 1;
         state = STATE_CHOOSE_YES;
         resumeState = STATE_MAIN;
     }
-    if (input->held == 1) {
+    if (input->held == MENUCMD_DECIDE) {
         if (cursor == 0) {
             if (creditReady) {
                 if (CreditMgr_GetCoinsNeeded(2) <= 0) {
@@ -193,6 +175,10 @@ void clMnCardT01::Select() {
     }
     this->creditReady = creditReady;
     return;
+/* Paid: write the card.
+ * fakematch (goto): the choice jumps behind the return. natural and tried
+ * forms: see clRsContinueTask::Select (RsContinue00.cpp); none matches here
+ * either (12-29). */
 purchase:
     ItemDisplay_GetOrCreate()->Hide();
     TimerDisp_GetOrCreate()->SetTime(-1.0f);
@@ -232,9 +218,12 @@ void clMnCardT01::ChooseNo() {
     }
 }
 
+/* The decide button flickers the lamp for 10 frames. Opens the choice,
+ * then follows the coins and the yes / no until the card is bought and
+ * written or the player leaves. */
 void clMnCardT01::Update() {
     clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
-    if (input->held == 1) {
+    if (input->held == MENUCMD_DECIDE) {
         lightTimer = 10;
     }
     if (lightTimer > 0) {
@@ -253,17 +242,14 @@ void clMnCardT01::Update() {
         state = STATE_FADE_IN;
         break;
     case STATE_FADE_IN: {
-        clIntCounter *f = fader.get();
-        f->TickFade();
+        fader->TickFade();
         if (fader->Done()) {
-            int coins = CreditMgr_GetCoinCount(0, -1);
+            int coins = CreditMgr_GetCoinCount(0);
             if (this->coins != coins) {
                 timer = g_cardMenuRetryTimeouts[1] + 1;
             }
             this->coins = coins;
-            unsigned char ready;
-            ready = CardCreditReady();
-            creditReady = ready;
+            creditReady = CardCreditReady();
             state = STATE_MAIN;
         }
         break;
@@ -285,7 +271,7 @@ void clMnCardT01::Update() {
                 switch (CardErr_CheckNewCardSave(Sci2Card_GetJobResult())) {
                 case CARDACT_NONE:
                     subState = SAVE_SHOW_ITEM;
-                    fader->Set(0, g_mnFadeFrames, (short)g_mnFadeFrames);
+                    fader->Set(0, g_mnFadeFrames, g_mnFadeFrames);
                     CreditMgr_TryConfirmPlay(CREDIT_SLOT_CARD_BUY);
                     break;
                 case CARDACT_ERROR_LINK:
@@ -317,7 +303,7 @@ void clMnCardT01::Update() {
     case STATE_FINISH:
         prompt->FadeOut();
         TimerDisp_GetOrCreate()->SetTime(-1.0f);
-        if (detail->state == 6) {
+        if (detail->state == ChoicePanel::STATE_CLOSED) {
             state = STATE_DONE;
         }
         break;
@@ -327,12 +313,12 @@ void clMnCardT01::Update() {
         break;
     }
     if (state >= STATE_FADE_IN && state < STATE_SAVE) {
-        TextRenderer_Draw(TextRenderer_GetInstance(), texts, 4);
-        TextRenderer_Draw(TextRenderer_GetInstance(), &texts[1], 4);
-        TextRenderer_Draw(TextRenderer_GetInstance(), &texts[2], 4);
+        TextRenderer::GetInstance()->Draw(texts, 4);
+        TextRenderer::GetInstance()->Draw(&texts[1], 4);
+        TextRenderer::GetInstance()->Draw(&texts[2], 4);
     }
     if (detail) {
-        if (state == 5) {
+        if (state == STATE_WAIT_PROMPT) {
             detail->Update(0, 0);
         } else {
             detail->Update(teSingleton<clMenuInput>::GetInstance()->dir, 0);

@@ -26,7 +26,7 @@
 #include <iconv.h>
 #endif
 
-/* the game's backup settings and its flow dispatcher (FlowDispatcher_private.h) */
+/* the game's backup settings and its flow dispatcher (FlowDispatcher.cpp) */
 extern unsigned char g_backupData[];
 extern void* g_flowDispatcher;
 #define DEBUG_DISPLAY_BYTE 0x2A

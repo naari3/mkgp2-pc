@@ -12,16 +12,12 @@
 #include "game/mapobject/mapobject.h"
 #include "game/clNormal3D.h"
 #include "game/types/clCamera.h"
-#include "game/Scene3D.h"
 #include "game/GameIds.h"
 
 #include "game/types/ZoneVolume.h"
 #include "game/types/ZoneVisibility.h"
-extern "C" {
 #include "game/clGame.h"
 #include "sysdolphin/baselib/jobj.h"
-}
-
 #include "game/types/Vec.h"
 
 struct ZoneDesc {
@@ -332,14 +328,12 @@ ZoneVisibility::ZoneVisibility(clNormal3D *root) {
                 names = sCityNames;
                 descs = sCityReverseZones;
             }
+        } else if (!g_reverseRoundFlag) {
+            names = sCityNames;
+            descs = sCityLongZones;
         } else {
-            if (!g_reverseRoundFlag) {
-                names = sCityNames;
-                descs = sCityLongZones;
-            } else {
-                names = sCityNames;
-                descs = sCityLongReverseZones;
-            }
+            names = sCityNames;
+            descs = sCityLongReverseZones;
         }
         break;
     case CUP_PC:
@@ -371,14 +365,12 @@ ZoneVisibility::ZoneVisibility(clNormal3D *root) {
                 names = sRoadReverseNames;
                 descs = sRoadReverseZones;
             }
+        } else if (!g_reverseRoundFlag) {
+            names = sRoadLongNames;
+            descs = sRoadLongZones;
         } else {
-            if (!g_reverseRoundFlag) {
-                names = sRoadLongNames;
-                descs = sRoadLongZones;
-            } else {
-                names = sRoadLongReverseNames;
-                descs = sRoadLongReverseZones;
-            }
+            names = sRoadLongReverseNames;
+            descs = sRoadLongReverseZones;
         }
         break;
     case CUP_MR_CHALLENGE:
@@ -408,12 +400,10 @@ ZoneVisibility::ZoneVisibility(clNormal3D *root) {
         joints[j] = root->ResolveJointByName(names[j]);
     }
     for (i = 0, desc = descs;; desc++, i++) {
-        Zone *zone;
-
         if (!desc->mask) {
             break;
         }
-        zone = new Zone(desc, i);
+        Zone *zone = new Zone(desc, i);
 
         if (zones) {
             zones->Append(zone);
@@ -428,9 +418,7 @@ ZoneVisibility::~ZoneVisibility() {
         delete zones;
     }
     if (joints) {
-        int i;
-
-        for (i = 0; i < count; i++) {
+        for (int i = 0; i < count; i++) {
             joints[i] = 0;
         }
         delete[] joints;
@@ -444,11 +432,11 @@ inline unsigned char Zone::Contains(Vec *pos) {
     return 0;
 }
 
+/* Finds the first zone that holds the camera's eye and shows the course
+ * joints in its mask, hiding the rest; cur is its id, -1 for none. */
 void ZoneVisibility::Update() {
     Vec pos;
-    unsigned int mask;
-    Zone *zone;
-    if (!this->zones) {
+    if (!zones) {
         return;
     }
     clCamera *scene = GetCourseScene3D();
@@ -456,8 +444,8 @@ void ZoneVisibility::Update() {
         return;
     }
     scene->GetEyePosition(&pos);
-    this->cur = -1;
-    for (zone = this->zones; zone; zone = zone->next) {
+    cur = -1;
+    for (Zone *zone = zones; zone; zone = zone->next) {
         unsigned char contains;
         if (zone->vol) {
             contains = zone->vol->Contains(&pos);
@@ -465,9 +453,9 @@ void ZoneVisibility::Update() {
             contains = 0;
         }
         if (contains) {
-            mask = zone->GetMask();
-            for (int i = 0; i < this->count; i++) {
-                HSD_JObj *joint = this->joints[i];
+            unsigned int mask = zone->GetMask();
+            for (int i = 0; i < count; i++) {
+                HSD_JObj *joint = joints[i];
                 if (joint) {
                     if (mask & (1 << i)) {
                         HSD_JObjClearFlagsAll(joint, JOBJ_HIDDEN);
@@ -476,7 +464,7 @@ void ZoneVisibility::Update() {
                     }
                 }
             }
-            this->cur = zone->id;
+            cur = zone->id;
             break;
         }
     }

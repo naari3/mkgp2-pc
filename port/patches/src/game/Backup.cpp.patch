@@ -1,6 +1,6 @@
 --- a/src/game/Backup.cpp
 +++ b/src/game/Backup.cpp
-@@ -107,6 +107,18 @@ void GameBoot_Init(void) {
+@@ -101,6 +101,18 @@ void GameBoot_Init(void) {
          CreditMgr_ResetState(0);
      }
      g_backupShadowCopy = g_backupData;

@@ -1,34 +1,17 @@
 --- a/src/game/BootDispatcher.cpp
 +++ b/src/game/BootDispatcher.cpp
-@@ -61,6 +61,10 @@ unsigned char BootPCBCheck_Poll(void); /* defined int; read as int (PCBCheck.h f
- #include "game/PCBCheck.h"
- #include "game/DisplayContext.h"
+@@ -60,6 +60,10 @@ void HSD_InitComponent(GXRenderModeObj *); /* initialize.c */
+ #include "triforce/amsrv.h"
+ unsigned char BootPCBCheck_Poll(void); /* defined int; read as int (PCBCheck.h form) the caller changes */
  extern void (*g_dvdLoadCallback)(); /* .sbss 0x806D2238, a stretch no unit owns yet: no owner header */
 +#ifndef __MWERKS__
 +void mkgp2pc_boot_phase(int on);
 +int mkgp2pc_boot_skip(void);
 +#endif
  
- 
  }
-@@ -171,7 +175,16 @@ extern "C" int HeapStats_DumpForTag(const char *tag, int previous)
-     MemoryHeap_GetStats(__OSCurrHeap, &total, &used, &count);
-     total /= 1024;
-     used /= 1024;
-+#ifdef __MWERKS__
-     DebugPrintf("all   %d[kb] %f[Mb] %s\n", total, tag, (float)total / 1024.0f);
-+#else
-+    /* PC port: the arguments in the order of the format. On the console the
-+     * float travels in a floating-point register and the string in a
-+     * general one, so the original order prints correctly there; here the
-+     * string pointer was read as half of the double and the program died
-+     * in vsprintf as soon as debugging was on. */
-+    DebugPrintf("all   %d[kb] %f[Mb] %s\n", total, (float)total / 1024.0f, tag);
-+#endif
-     DebugPrintf("max   %d[kb]\n", used);
-     DebugPrintf("block %d\n", count);
-     return 0;
-@@ -329,6 +342,11 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+ static const char *g_bootNoticeLines[10] = {
+@@ -316,6 +320,11 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
          DebugPrintf("no device check\n");
      } else g_bootDeviceCheck=1;
      SpriteHandle_InitSystem();
@@ -40,7 +23,7 @@
      if (g_bootDeviceCheck==1) {
          unsigned char card=1, other=1;
          if (!g_cardRwAvailable || g_cardRwOff==1) card=0;
-@@ -374,6 +392,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+@@ -359,6 +368,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
          if (ServiceButton_Handler()==1) Game_Shutdown();
      }
      BootPCBCheck_Exit();
@@ -53,8 +36,8 @@
      if (!g_backupData.options.debugDisplay) {
          SetSyncTarget(SYNC_BOOT_NOTICE);
          BootNotice notice;
-@@ -387,6 +411,9 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
-             Frame_UpdatePerFrameState();
+@@ -370,6 +385,9 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+             EndLinkedFrame();
          }
      }
 +#ifndef __MWERKS__

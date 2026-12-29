@@ -1,23 +1,44 @@
 #ifndef GAME_CLCSSCENEACCOLADETA_TYPES_H
 #define GAME_CLCSSCENEACCOLADETA_TYPES_H
+
+#include "game/Debug.h"
+#include "sysdolphin/baselib/state.h"
+#include "game/clCSSceneCreators.h"
+#include "game/CourseUiTables.h"
+#include "game/CoinMilage.h"
+#include "game/PlayerData.h"
 #include "game/ItemDisplay.h"
-
 #include "game/misc3d/Backup_Region.h"
-
 #include "game/bitread/TaPassword.h"
-
 #include "game/miyazakishare/DListUtil.h"
-#include "game/ChoicePanel.h"
-
-#include "game/sprite/Sprite.h"
-
 #include "game/Rumble.h"
-
 #include "game/misc3d/Draw2D.h"
+#include "game/types/operator_new.h"
+#include "game/types/ResCtrl.h"
+#include "game/sprite/Sprite.h"
+#include "game/types/TextManager.h"
+#include "game/TextRenderer_Draw.h"
+#include "game/types/TextRow.h"
+#include "game/types/SpritePairOwner.h"
+#include "game/CreditHud.h"
+#include "game/types/clCSPartsInerface.h"
+#include "game/types/clCSPartsResultTimeNum.h"
+#include "game/types/clCSPartsTARanking.h"
+#include "game/types/clSceneInterface.h"
+#include "game/types/clTimerDisp.h"
+#include "game/types/ChoicePanel.h"
+#include "game/types/RoundResult.h"
+#include "game/clFlowItem.h"
+#include "game/types/FlashFx.h"
+#include "game/RaceClock.h"
+#include "game/clGame.h"
+#include "game/BootDispatcher.h"
+#include "game/GetLangText.h"
+#include "game/types/SpriteBox.h"
+#include "game/types/ReverseMark.h"
+#include "game/types/clMenuNode.h"
+
 #include <vector>
-#include "game/types/size_t.h"
-#include "game/singleton.h"
-#include "game/types/PlayerData.h"
 
 /*
  * 0x8021BC44..0x8021ED88: time attack result scene clCSSceneAccoladeTA (vtable 0x804EDD98,
@@ -27,55 +48,23 @@
  */
 
 extern "C++" {
-#include "game/types/operator_new.h"
 }
-
-#include "game/types/clMenuInput.h"
-
-#include "game/types/ResCtrl.h"
-
-#include "game/types/Sprite.h"
 
 extern "C++" {
 #include <memory>
 }
 
-#include "game/types/TextManager.h"
-
 /* 0x230-byte text manager. */
-#include "game/types/TextManager.h"
-#include "game/TexMgr.h"
-#include "game/TextRenderer_Draw.h"
-
-#include "game/types/TextRow.h"
 
 struct SpriteBox;
-
-#include "game/types/SpritePairOwner.h"
-
-#include "game/CreditHud.h"
-
-#include "game/types/clCSPartsInerface.h"
-
-#include "game/types/clCSPartsResultTimeNum.h"
-
-#include "game/types/clCSPartsTARanking.h"
-
-#include "game/types/clSceneInterface.h"
 
 /* The result-screen title scene (resultscene_nm1.cpp), reached through
  * dynamic_cast from the scene factory's current scene. */
 #include "game/types/clCSSceneGetTitle.h"
 
-#include "game/types/clTimerDisp.h"
-
-#include "game/types/ChoicePanel.h"
-
-
 struct NameEntry;
 
 /* The time attack record, laid out like PlayerData raceTime..kart. */
-#include <memory>
 struct TaRun {
     int time;
     unsigned char cup;
@@ -87,38 +76,18 @@ struct TaRun {
     void Set(int k, int ch, int c, bool rev, bool lng, int cu, int t) { time = t; cup = cu; longRound = lng; reverse = rev; cc = c; chara = ch; kart = k; }
 };
 
+#include "game/types/TaEntry.h"
 
+/* A player name as the name entry builds it (TaEntry::name). */
 struct RecName {
     unsigned short c[6];
 };
 
-#include "game/types/RoundResult.h"
-
 struct ItemDisplay;
 
 extern "C" {
-#include "game/types/teSingleton.h"
-#include "game/types/clMenuInput.h"
 extern TaRun g_taRaceRecord;
-#include "game/clFlowItem.h"
-#include "game/types/FlashFx.h"
-#include "game/RaceClock.h"
-#include "game/clGame.h"
-#include "game/BootDispatcher.h"
-void DebugPrintf(const char *fmt, ...);
-void HSD_StateInvalidate(int state);
-#include "game/SpriteHandle.h"
-clSceneInterface *clCSSceneGetTitle_Create(void);
-short Course_GetBgImage(int cup, int round, int half);
-float Course_GetRecordCursorX(int cup, int lng);
 
-#include "game/GetLangText.h"
-int GetEarnedCoins(void);
-int GetCoinMilage(PlayerData *pd);
-int TaRecord_GetLastInsertedRank(void);
-float TaRecord_GetTime_Current(int idx);
-RecName *TaRecord_GetEntry_Current(int rank);
-unsigned char has_title_changed();
 }
 
 static inline void SetCourseAnim(Sprite *s, int key, int idx) {
@@ -130,7 +99,8 @@ static inline void SetCourseAnim(Sprite *s, int key, int idx) {
 /* NameEntry's sprite owner. */
 typedef std::auto_ptr<Sprite> OwnedSprite;
 
-#include "game/types/SpriteBox.h"
+/* RecordBanner::state */
+enum RecordBannerState { RECORDBANNER_OPENING, RECORDBANNER_SHOWN, RECORDBANNER_CLOSING, RECORDBANNER_CLOSED };
 
 /* "New record" banner with two text rows (0x70C bytes). */
 struct RecordBanner {
@@ -168,13 +138,11 @@ struct RecordBanner {
     }
 };
 
-#include "game/types/ReverseMark.h"
-
-#include "game/types/clMenuNode.h"
 typedef nsMenuUtil::clMenuNode FadeObj;
 typedef nsMenuUtil::clStringNode TextNode;
 #include "game/flowcard/name_entry.hpp"
-
+#include "game/Backup.h"
+#include "game/resultscene/resultscene_nm1.h"
 
 /* Coin continue panel (0x1C bytes). */
 struct CoinContinue {
@@ -189,8 +157,6 @@ struct CoinContinue {
     void Update();
     void Select();
 };
-
-#include "game/ColorPack.h"
 
 struct clCSSceneAccoladeTA : clSceneInterface {
     /* state: Update's steps; Draw shows the title, coin and record windows
@@ -253,6 +219,5 @@ struct clCSSceneAccoladeTA : clSceneInterface {
     void DrawResult(float alpha);
     void MakeDigits(int &res);
 };
-
 
 #endif

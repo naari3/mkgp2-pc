@@ -13,30 +13,26 @@
 inline CoinContinue::CoinContinue()
     : state(0), timer(20.0f), detail(new ChoicePanel(0, 1, 0xB)), prompt(new SpritePairOwner(0x74, 0x4A, 0x1874, 0x1875, 5)) {
     teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
-    ChoicePanel *popup = detail.get();
-    popup->SetRect(213.0f, 270.0f, 426.0f, 270.0f);
+    detail->SetRect(213.0f, 270.0f, 426.0f, 270.0f);
     ItemDisplay_GetOrCreate()->Start(0x1AE8);
-    prompt->SetFrontPos(346.0f, 454.0f);
-    prompt->SetFrontHandlePos(400.0f, 450.0f);
-    prompt->SetBackPos(193.0f, 450.0f);
-    prompt->SetBackHandlePos(244.0f, 450.0f);
+    Prompt_PlaceAtBottom(prompt);
     prompt->Reset();
     prompt->FadeIn();
-    FadeObj *o = new TextNode(320.0f, 92.0f, (const unsigned short *)GetLangText(LANG_SAVE_PASSWORD, -1), 20);
-    o->tracks[0].Set(0.0f, 1.0f, 0.06666667f);
+    FadeObj *o = new TextNode(320.0f, 92.0f, (const unsigned short *)GetLangText(LANG_SAVE_PASSWORD), 20);
+    o->tracks[0].Set(0.0f, 1.0f, 1.0f / 15.0f);
     ((TextNode *)o)->layer = 5;
     ((TextNode *)o)->scale = 0.9f;
     ((TextNode *)o)->SetSpacing(-3.0f);
     objs.push_back(o);
     o = new TextNode(320.0f, 120.0f, (const char *)TaPassword_GetText(), 20);
-    o->tracks[0].Set(0.0f, 1.0f, 0.06666667f);
+    o->tracks[0].Set(0.0f, 1.0f, 1.0f / 15.0f);
     ((TextNode *)o)->layer = 5;
     ((TextNode *)o)->scale = 0.9f;
     ((TextNode *)o)->SetSpacing(-3.0f);
     objs.push_back(o);
     TextManager tmp;
     tmp.font = 1;
-    tmp.SetTexture((const char *)GetLangText(LANG_SAVE_PASSWORD, -1));
+    tmp.SetTexture((const char *)GetLangText(LANG_SAVE_PASSWORD));
     TexMgr_Apply(&tmp);
     tmp.SetTexture((const char *)TaPassword_GetText());
     TexMgr_Apply(&tmp);
@@ -44,14 +40,14 @@ inline CoinContinue::CoinContinue()
 inline void CoinContinue::Select() {
     int dir = GetInput()->dir;
     clMenuInput *in = GetInput();
-    detail.get()->Update(dir, in->held == 1);
-    timer -= 0.016666668f;
+    detail->Update(dir, in->held == 1);
+    timer -= 1.0f / 60.0f;
     if (timer < 0.0f) {
         timer = 0.0f;
     }
     if (timer <= 0.0f) {
-        detail.get()->Choose(1, 0);
-        detail.get()->Close();
+        detail->Choose(1, 0);
+        detail->Close();
         state = 2;
     }
     if (detail->Choice() == 1) {
@@ -77,12 +73,12 @@ inline void CoinContinue::Update() {
         Select();
         break;
     case 2:
-        if (detail->state == 6) {
+        if (detail->state == ChoicePanel::STATE_CLOSED) {
             ItemDisplay_GetOrCreate()->Hide();
             FadeObj *o = objs.at(0);
-            o->tracks[0].Set(1.0f, 0.0f, 0.06666667f);
+            o->tracks[0].Set(1.0f, 0.0f, 1.0f / 15.0f);
             o = objs.at(1);
-            o->tracks[0].Set(1.0f, 0.0f, 0.06666667f);
+            o->tracks[0].Set(1.0f, 0.0f, 1.0f / 15.0f);
             state = 3;
         }
         break;
@@ -91,7 +87,7 @@ inline void CoinContinue::Update() {
     }
     GetFader()->SetTime(timer);
     if (state != 1) {
-        detail.get()->Update(0, 0);
+        detail->Update(0, 0);
     }
     prompt->Tick();
     for (std::vector<FadeObj *>::iterator it = objs.begin(); it != objs.end(); it++) {
@@ -103,7 +99,7 @@ inline void CoinContinue::Draw() {
         (*it)->Render();
     }
     prompt->Draw();
-    detail.get()->Draw();
+    detail->Draw();
 }
 inline CoinContinue::~CoinContinue() {
     teSingleton<clMenuInput>::GetInstance()->SetEnabled(0);

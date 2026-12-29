@@ -4,6 +4,7 @@
  * sShellHitFrames. INPUT_CANCEL skips it. */
 #include "game/GameIds.h"
 #include "game/DemoKartScene.h"
+#include "game/clJobRunner.h"
 #include "game/types/InputManager.h"
 #include "game/clNormal3D.h"
 #include "game/DrawManagerFrame.h"
@@ -17,11 +18,10 @@
 #include "game/types/str_fns.h"
 #include "game/KartItem.h"
 #include "game/DrawEffectPool.h"
+#include "game/DemoSceneInline.h"
 extern "C" {
-
 const char *g_challengeDemoDKFile = "challenge_demo_DK.dat";
 const char *g_challengeDemoDKPlayerJoint = "DK_challenge_demo_player_set_joint";
-struct DrawEffect;
 }
 
 static const float sShellHitFrames[10] = {102.0f,120.0f,129.0f,151.0f,167.0f,170.0f,188.0f,210.0f,222.0f,228.0f};
@@ -32,31 +32,25 @@ clCGameDemoDK::clCGameDemoDK() {
     first = 1;
     time = 0.0f;
     scene = 0;
-    drawHandle = -1;
+    lightsOwner = -1;
     normal = 0;
     driver = 0;
     visual = 0;
     joint = 0;
     PSMTXIdentity(matrix);
-    DemoScene_InitManagers();
-    scene = new clACamera(g_challengeDemoDKFile, -1.0f, 0.0f);
-    scene->Start(0.0f, 1.0f);
-    normal = new clNormal3D(g_challengeDemoDKFile, 0);
-    normal->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
-    ProcessSystemTick(0);
-    driver = new DemoDriver(g_characterId, matrix);
-    visual = new KartVisual(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
+    DemoScene_Load(scene, normal, g_challengeDemoDKFile);
+    DemoScene_CreateKart(driver, visual, matrix, 0);
     joint = normal->ResolveJointByName(g_challengeDemoDKPlayerJoint);
     driver->EquipItem(ITEM_10T_HAMMER);
     ProcessSystemTick(0);
     shells = new clNormal3D("challenge_demo_nokonoko.dat", 0);
-    shells->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
-    DemoScene_FinishSetup(&scene, &normal, &drawHandle);
+    shells->SetAnimLoop();
+    DemoScene_FinishSetup(&scene, &normal, &lightsOwner);
 }
 
 /* Frees the scene, kart and shells. */
 clCGameDemoDK::~clCGameDemoDK() {
-    DemoScene_Detach(drawHandle);
+    DemoScene_Detach(lightsOwner);
     delete scene;
     delete normal;
     delete shells;
@@ -67,35 +61,27 @@ clCGameDemoDK::~clCGameDemoDK() {
 
 /* One frame: plays scene, camera and shells at the frame, drives the kart
  * along the scene's player joint (steering from its turn), uses the hammer
- * at frame 100, flashes the shell hits; 0xF at the end or on
- * INPUT_CANCEL, else -2. */
+ * at frame 100, flashes the shell hits; SCENE_CHALLENGE at the
+ * end or on INPUT_CANCEL, else FLOWJUMP_STAY. */
 int clCGameDemoDK::Update() {
     if (first) {
         first = 0;
-    } else {
-        if ((time += 1.0f) >= 260.0f) {
-            return 0xF;
-        }
+    } else if ((time += 1.0f) >= 260.0f) {
+        return SCENE_CHALLENGE;
     }
-    normal->SetAnimFrame(time);
-    normal->Exec();
-    DemoScene_SeekCamera(scene, time);
-    scene->Tick(-1.0f);
+    DemoScene_Seek(normal, scene, time);
     shells->SetAnimFrame(time);
     shells->Exec();
     Vec prev;
     Mtx_GetTranslation(&prev, matrix);
     float angle = 0.0f;
-    PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
-    HSD_JObj *j = joint;
-    HSD_JObjSetupMatrix(j);
-    PSMTXConcat(j->mtx, matrix, matrix);
+    DemoScene_PlaceOnJoint(joint, matrix, 1.45f);
     Vec cur;
     Mtx_GetTranslation(&cur, matrix);
     Vec d;
     PSVECSubtract(&cur, &prev, &d);
     float dist = PSVECMag(&d);
-    if (0.0f != dist && time > 0.0f) {
+    if (dist != 0.0f && time > 0.0f) {
         Vec fwd;
         Mtx_GetAxisZ(&fwd, matrix);
         PSVECNormalize(&d, &d);
@@ -104,8 +90,7 @@ int clCGameDemoDK::Update() {
         PSVECCrossProduct(&d, &fwd, &c);
         angle = 4.0f * asinf(c.x + c.y + c.z);
     }
-    driver->ItemStateMachine_Timed(0, angle, 0.06981111f * dist);
-    visual->Tick(GetDisplayBufferIndex());
+    DemoScene_DriveKart(driver, visual, angle, dist);
     Vec t;
     Vec eye;
     Vec target;
@@ -122,18 +107,18 @@ int clCGameDemoDK::Update() {
             }
         }
     }
-    if (100.0f == time) {
+    if (time == 100.0f) {
         driver->UseItem(0, 0);
-        driver->itemResult = -1;
+        driver->usesLeft = -1;
     }
     scene->GetEyePosition(&eye);
     scene->GetInterest(&target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
     if (GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL)) {
-        return 0xF;
+        return SCENE_CHALLENGE;
     }
-    return -2;
+    return FLOWJUMP_STAY;
 }
 
 /* Draws the scene and shells, from frame 100 the kart and items, then the
@@ -149,8 +134,6 @@ void clCGameDemoDK::Draw() {
             DrawEffect_TickAndCull();
         }
         DrawManager_FlushFrame();
-        DemoScene_DrawFade(&scene, time, 260.0f);
-        scene->Render();
-        HSD_StateInvalidate(0x7F);
+        DemoScene_EndDraw(scene, time, 260.0f);
     }
 }

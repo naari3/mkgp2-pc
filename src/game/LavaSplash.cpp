@@ -7,37 +7,32 @@
  * mangled names are bridged in tools/extab_user_renames.json.
  */
 
-#include "game/types/Vec.h"
+#include "game/DegToRad.h"
+#include "game/types/HSD_RenderMode.h"
 #include "game/types/HSD_JObj.h"
 #include "game/types/math_fns.h"
 
-#include "game/types/clNormal3D.h"
+#include "game/clNormal3D.h"
 
-#include "game/types/MtxTypes.h"
 
 #include "game/types/GXChannel.h"
 
 #include "game/types/clMapEffectParts.h"
 
 #include "game/types/clLavaSplash.h"
+#include "game/miyazakishare/DListUtil.h"
+#include "game/types/operator_new.h"
+#include "game/Debug.h"
+#include "game/Cull_SphereInFrustum.h"
+#include "libc/stdio.h"
 
 /* Six zero floats nothing reads, ahead of the resource names. */
 static const float sUnusedZero[6] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+#include <dolphin/mtx.h>
 extern "C" {
-#include "game/miyazakishare/DListUtil.h"
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
-#include "game/types/mtx_fns.h"
-#include "game/clNormal3D.h"
-#include "game/types/operator_new.h"
-#include "game/Debug.h"
-/* SDK and C library prototypes; see the note above */
-int sprintf(char *, const char *, ...);
-void HSD_JObjSetFlags(void *, int);
-void HSD_JObjClearFlags(void *, int);
-HSD_DObj *HSD_JObjGetDObj(HSD_JObj *);
-#include "game/Cull_SphereInFrustum.h"
+#include "sysdolphin/baselib/jobj.h"
+#include "game/MtxTranslationInline.h"
+#include "game/types/Vec3c.h"
 }
 
 /* fakematch (stand-in classes): the lava falls and the lava lake. Nothing
@@ -103,22 +98,20 @@ clLavaSplash::~clLavaSplash() {
     DebugPrintf(" DeleteMapEffect : clLavaSplash\n");
 }
 
+/* Starts a splash of size at (x, y, z) in a free slot of 30: ten drops
+ * thrown out at random angles and upward. Returns 0 when none is free or
+ * the models are missing. */
 int clLavaSplash::Spawn(float x, float y, float z, float size) {
-    int i;
-    int j;
-
     if (fluidIn == 0 || fluidOut == 0 || drop == 0) {
         return 0;
     }
-    for (i = 0; i < 30; i++) {
+    for (int i = 0; i < 30; i++) {
         if (!bursts[i].active) {
             bursts[i].t = 0.0f;
             bursts[i].size = size;
-            bursts[i].pos.x = x;
-            bursts[i].pos.y = y;
-            bursts[i].pos.z = z;
-            for (j = 0; j < 10; j++) {
-                float angle = 6.2831855f * g_randTable64[randIdx];
+            SetVec(&bursts[i].pos, x, y, z);
+            for (int j = 0; j < 10; j++) {
+                float angle = MTXDegToRad(360.0f) * g_randTable64[randIdx];
                 randIdx++;
                 if (randIdx >= 64) {
                     randIdx = 0;
@@ -126,10 +119,8 @@ int clLavaSplash::Spawn(float x, float y, float z, float size) {
                 bursts[i].sparks[j].vel.x = size * sinf(angle);
                 bursts[i].sparks[j].vel.z = size * cosf(angle);
                 bursts[i].sparks[j].vel.y = size * (1.5f + g_randTable64[randIdx]);
-                bursts[i].sparks[j].pos.x = x;
-                bursts[i].sparks[j].pos.y = y;
-                bursts[i].sparks[j].pos.z = z;
-                bursts[i].sparks[j].drag = 0.1f * size;
+                SetVec(&bursts[i].sparks[j].pos, x, y, z);
+                bursts[i].sparks[j].scale = 0.1f * size;
                 bursts[i].sparks[j].gravity = 0.2f * size;
             }
             bursts[i].active = 1;
@@ -139,29 +130,28 @@ int clLavaSplash::Spawn(float x, float y, float z, float size) {
     return 0;
 }
 
+/* Steps the splashes: the column rises over 7 frames and sinks by 15,
+ * the drops fly and fall, and a splash ends after 37 frames. */
 void clLavaSplash::Update() {
-    int i;
-    int j;
-
     if (fluidIn == 0 || fluidOut == 0 || drop == 0) {
         return;
     }
-    for (i = 0; i < 30; i++) {
+    for (int i = 0; i < 30; i++) {
         if (bursts[i].active) {
             bursts[i].t += 1.0f;
             if (bursts[i].t > 37.0f) {
                 bursts[i].active = 0;
             } else {
                 if (bursts[i].t <= 7.0f) {
-                    bursts[i].scale = 1.5707964f * bursts[i].t / 7.0f;
+                    bursts[i].scale = MTXDegToRad(90.0f) * bursts[i].t / 7.0f;
                 } else if (bursts[i].t <= 15.0f) {
-                    bursts[i].scale = 1.5707964f * (15.0f - bursts[i].t) / 8.0f;
+                    bursts[i].scale = MTXDegToRad(90.0f) * (15.0f - bursts[i].t) / 8.0f;
                 } else {
                     bursts[i].scale = 0.0f;
                 }
                 bursts[i].scale *= 11.0f;
             }
-            for (j = 0; j < 10; j++) {
+            for (int j = 0; j < 10; j++) {
                 PSVECAdd(&bursts[i].sparks[j].vel, &bursts[i].sparks[j].pos, &bursts[i].sparks[j].pos);
                 bursts[i].sparks[j].vel.y -= bursts[i].sparks[j].gravity;
             }
@@ -169,9 +159,10 @@ void clLavaSplash::Update() {
     }
 }
 
+/* Draws the splashes in view: the rising column, the ring (one of its
+ * eight joints shown per two frames, for 15 frames) and the drops. */
 void clLavaSplash::Draw() {
     LavaSparkBurst *b;
-    int i;
     Mtx m;
 
     if (fluidIn == 0 || fluidOut == 0 || drop == 0) {
@@ -184,21 +175,19 @@ void clLavaSplash::Draw() {
         }
     }
     {
-        GXChannel ch(fluidIn->GetRootJObj(), HSD_JObjGetDObj(fluidIn->GetRootJObj()), 0x40000000, 1);
+        GXChannel ch(fluidIn->GetRootJObj(), HSD_JObjGetDObj(fluidIn->GetRootJObj()), RENDER_XLU, 1);
 
         for (b = bursts; b <= &bursts[29]; b++) {
             if (b->visible && b->scale > 0.0f) {
                 PSMTXScale(m, b->size, b->size * b->scale, b->size);
-                m[0][3] = b->pos.x;
-                m[1][3] = b->pos.y;
-                m[2][3] = b->pos.z;
+                Mtx_SetTranslation(m, b->pos);
                 ch.PushTransform(m);
             }
         }
     }
     for (b = bursts; b <= &bursts[29]; b++) {
         if (b->visible && b->t <= 15.0f) {
-            for (i = 0; i < 8; i++) {
+            for (int i = 0; i < 8; i++) {
                 HSD_JObjSetFlags(joints[i], JOBJ_HIDDEN);
             }
             HSD_JObjClearFlags(joints[(int)(b->t / 2.0f)], JOBJ_HIDDEN);
@@ -207,20 +196,14 @@ void clLavaSplash::Draw() {
             fluidOut->RenderJObjTree(7);
         }
     }
-    {
-        GXChannel ch(drop->GetRootJObj(), HSD_JObjGetDObj(drop->GetRootJObj()), 0x40000000, 1);
+    GXChannel ch(drop->GetRootJObj(), HSD_JObjGetDObj(drop->GetRootJObj()), RENDER_XLU, 1);
 
-        for (b = bursts; b <= &bursts[29]; b++) {
-            if (b->visible) {
-                int j;
-
-                for (j = 0; j < 10; j++) {
-                    PSMTXScale(m, b->sparks[j].drag, b->sparks[j].drag, b->sparks[j].drag);
-                    m[0][3] = b->sparks[j].pos.x;
-                    m[1][3] = b->sparks[j].pos.y;
-                    m[2][3] = b->sparks[j].pos.z;
-                    ch.PushTransform(m);
-                }
+    for (b = bursts; b <= &bursts[29]; b++) {
+        if (b->visible) {
+            for (int j = 0; j < 10; j++) {
+                PSMTXScale(m, b->sparks[j].scale, b->sparks[j].scale, b->sparks[j].scale);
+                Mtx_SetTranslation(m, b->sparks[j].pos);
+                ch.PushTransform(m);
             }
         }
     }

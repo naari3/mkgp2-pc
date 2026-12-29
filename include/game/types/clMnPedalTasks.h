@@ -1,32 +1,28 @@
 #ifndef GAME_TYPES_CLMNPEDALTASKS_H
 #define GAME_TYPES_CLMNPEDALTASKS_H
 
-/* Pedal banner and its font sprites; shared legacy countdown views remain available. */
-
+#include "game/clMnBackTask.h"
 #include "game/FlowScene.h"
-#include "game/types/clMnTaskInterface.h"
 #include "game/GameIds.h"
+#include "game/SpriteHandle.h"
+#include "game/clFloatCntScheduler.h"
 
-struct LObjList;
-
-struct clCamera;
+/* Pedal banner and its font sprites; shared legacy countdown views remain available. */
 
 struct clMnPedalFontLeft;
 struct clMnPedalFontRight;
 struct clMnHandleFont;
 
-
-
-
-
-extern "C" {
-extern const int kCountdownDigitResIds[10];
-extern const int kCountdownLightResIds[15];
-#include "game/SpriteHandle.h"
-#include "game/clFloatCntScheduler.h"
-extern const float kCountdownLightOffsets[15][2];
-extern const float kCountdownDigitOffsets[2][2];
-}
+/* What the pedals do, for the caption under them: the accelerator's on the
+ * right for the first three, the brake's on the left for the others. */
+enum PedalPrompt {
+    PEDALS_OK,     /* RES_SEL_CAPTION_OK, and so on */
+    PEDALS_SKIP,
+    PEDALS_DONE,
+    PEDALS_CANCEL,
+    PEDALS_BACK,
+    PEDALS_ERASE
+};
 
 /* Sprite overlay drawn on top of clMnPedalSprTask (types 0..2). */
 struct clMnPedalFontRight {
@@ -52,7 +48,7 @@ struct clMnPedalFontRight {
         PreloadResource(RES_SEL_CAPTION_OK);
         PreloadResource(RES_SEL_CAPTION_SKIP);
         PreloadResource(RES_SEL_CAPTION_DONE);
-        scale.get()->Set(0.8f, 0.7f, 0xA);
+        scale->Set(0.8f, 0.7f, 0xA);
         fade->Set(0xCC, 0xCC, 0xA);
     }
     void SetPos(float px, float py) {
@@ -85,7 +81,7 @@ struct clMnPedalFontLeft {
         PreloadResource(RES_SEL_CAPTION_CANCEL);
         PreloadResource(RES_SEL_CAPTION_BACK);
         PreloadResource(RES_SEL_CAPTION_ERASE);
-        scale.get()->Set(0.8f, 0.8f, 0x46);
+        scale->Set(0.8f, 0.8f, 0x46);
         fade->Set(0xCC, 0xCC, 0x46);
     }
     void SetPos(float px, float py) {
@@ -93,15 +89,6 @@ struct clMnPedalFontLeft {
         y = py;
     }
 };
-
-#include "game/types/AnimResStep.h"
-
-extern "C" {
-extern const AnimResStep kPedalAnimSteps[14];
-
-
-
-}
 
 /* Animated countdown banner. */
 struct clMnPedalSprTask : clMnTaskInterface {
@@ -167,7 +154,6 @@ struct clMnHandleTask : clMnTaskInterface {
 
 extern "C" {
 clMnHandleTask *clMnHandleTask_Create(int layer, int id);
-clMnPedalSprTask *clMnPedalSprTask_Create(int type, int layer, int id);
 }
 
 #endif

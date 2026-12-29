@@ -9,23 +9,26 @@
  * CheckCoinMilestones comes after the reward tables in .rodata.
  */
 
+#include "game/CoinMilage.h"
 #include "game/GameIds.h"
 #include "game/clGame.h"
 #include "game/CoinMilestone.h"
 #include "game/FlowScene.h"
-#include "game/types/clYTaskInterface.h"
 #include "game/types/CoinTimeTable.h"
-#include "game/types/PlayerData.h"
+#include "game/PlayerData.h"
 #include "game/types/RoundResult.h"
+#include "game/unused_zero.h"
+#include "game/speed_curves.h"
+#include "game/CardReward.h"
+#include "game/Debug.h"
+#include "game/RaceClock.h"
 #include "game/types/RankSlot.h"
+#include "game/RoundResult.h"
 
 /* The reward tables and the time trial records (the constant pool of
  * CalcEarnedCoins), defined first: the debug string of CheckCoinMilestones
  * comes after them in .rodata. */
 extern "C" {
-
-#include "game/unused_zero.h"
-#include "game/speed_curves.h"
 static const int kCoinGoalBonus[3] = {
     5, 5, 5,
 };
@@ -52,8 +55,14 @@ static const int kPerfectBonus[3] = {
 };
 /* By cup, short and long. */
 static const float kParTime[8][2] = {
-    { 114.0f, 116.0f }, { 126.0f, 117.0f }, { 117.0f, 142.0f }, { 125.0f, 150.0f },
-    { 130.0f, 157.0f }, { 137.0f, 144.0f }, { 135.0f, 132.0f }, { 144.0f, 142.0f },
+    { 114.0f, 116.0f }, /* CUP_MR */
+    { 126.0f, 117.0f }, /* CUP_DK */
+    { 117.0f, 142.0f }, /* CUP_WC */
+    { 125.0f, 150.0f }, /* CUP_PC */
+    { 130.0f, 157.0f }, /* CUP_KP */
+    { 137.0f, 144.0f }, /* CUP_RB */
+    { 135.0f, 132.0f }, /* CUP_YI */
+    { 144.0f, 142.0f } /* CUP_DN */
 };
 extern const int g_coinMilestoneCharas[CHARA_COUNT] = {
     CHARA_MARIO, CHARA_PEACH, CHARA_DK, CHARA_MSPACMAN, CHARA_WALUIGI, CHARA_YOSHI, CHARA_BOWSER,
@@ -114,9 +123,6 @@ static const CoinTimeTable kTimesRev = {{
     { { 2, "ta_yi_shortR.bin", 7558, 123.9f }, { 4, "ta_yi_longR.bin", 8199, 134.6f } },
     { { 11, "ta_dn_shortR.bin", 7708, 126.4f }, { 0, "ta_dn_longR.bin", 7687, 126.1f } },
 }};
-} /* extern "C" */
-
-extern "C" {
 
 /* The bonuses of the last race; -1 = not awarded. */
 int g_coinGoalBonus = -1;
@@ -131,18 +137,9 @@ int g_coinMilageBeforeRace;
 
 extern int g_coinMilestoneRewards[57];
 
-#include "game/PlayerData.h"
-#include "game/CardReward.h"
-#include "game/Debug.h"
-
-} /* extern "C" */
-
-extern "C" {
-
-#include "game/types/RaceHud_support.h"
-#include "game/RoundResult.h"
-
-static inline int TimeRank(float d) {
+/* How far the race time d is over the par time: 0 under par, 1 within 5
+ * seconds, 2 within 10, 3 more. */
+static int TimeRank(float d) {
     if (d < 0.0f) {
         return 0;
     }
@@ -155,17 +152,13 @@ static inline int TimeRank(float d) {
     return 3;
 }
 
-static inline int CourseClearIndex(int course, int reverse, int isLong) { return isLong + course * 4 + reverse * 2; }
-
-static inline unsigned char IsCourseCleared(int index) { return (&g_playerData.completed[1][0][0])[index]; }
-
+static int CourseClearIndex(int course, int reverse, int isLong) { return isLong + course * 4 + reverse * 2; }
 } /* extern "C" */
 
 /* The coin ticket and milestone tables and their lookups. */
 /* --- owned .data 0x804EDB40..0x804EDB90 (tools/own_data.py) --- */
 
 extern "C" {
-
 void CheckCoinMilestones(PlayerData *playerData, int add);
 
 /* The functions stand highest address first: the file is built with
@@ -183,9 +176,9 @@ CoinMilestone *CoinMilestone_Get(int i) {
     return &g_coinMilestones[i];
 }
 
+/* The first of the 93 milestones above mileage, -1 past the last. */
 int CoinMilestone_FindIndex(int mileage) {
-    int i;
-    for (i = 0; i < 93; i++) {
+    for (int i = 0; i < 93; i++) {
         if (mileage < g_coinMilestones[i].threshold) {
             return i;
         }
@@ -207,11 +200,6 @@ int CoinTicket_GetAnimId(int i) { return g_coinTicketAnimIds[i]; }
  * 150cc) and, at 150cc on a course already cleared, a bonus for 1st.
  * A bonus that does not apply stays -1. Declared int but returns nothing. */
 int CalcEarnedCoins(void) {
-    int cc;
-    int rank;
-    int i;
-    int mode;
-
     g_earnedCoins = 0;
     g_baseCoins = 0;
     g_coinGoalBonus = 0;
@@ -220,22 +208,20 @@ int CalcEarnedCoins(void) {
     g_taTimeBonus = -1;
     g_taExtraBonus = -1;
     g_coinMilageBeforeRace = GetCoinMilage(&g_playerData);
-    cc = g_ccClass;
+    int cc = g_ccClass;
     g_baseCoins = RoundResult_GetInstance()->coins;
     g_coinGoalBonus = 0;
-    {
-        RoundResult *r = RoundResult_GetInstance();
-        if (r->coins >= r->coinGoal) {
-            g_coinGoalBonus = kCoinGoalBonus[cc];
-        }
+    RoundResult *r = RoundResult_GetInstance();
+    if (r->coins >= r->coinGoal) {
+        g_coinGoalBonus = kCoinGoalBonus[cc];
     }
-    rank = 3;
-    for (i = 0; i < 3; i++) {
+    int rank = 3;
+    for (int i = 0; i < 3; i++) {
         if (RankSlot_GetByIndex(i)->localPlayer == 1) {
             rank = i;
         }
     }
-    mode = g_gameMode;
+    int mode = g_gameMode;
     if (mode == GAMEMODE_GP) {
         int c = cc;
         if (cc == CCCLASS_150 && g_cc150RaceCount > 0) {
@@ -256,19 +242,18 @@ int CalcEarnedCoins(void) {
         CoinTimeTable fwd = kTimesFwd;
         CoinTimeTable rev = kTimesRev;
         const CoinTimeEntry *t;
-        int k;
         if (g_reverseRoundFlag == 0) {
             t = &fwd.t[g_cupId - 1][g_longRoundFlag];
         } else {
             t = &rev.t[g_cupId - 1][g_longRoundFlag];
         }
-        k = TimeRank(g_totalRaceTime - t->time);
+        int k = TimeRank(g_totalRaceTime - t->time);
         if (!g_raceEnded) {
             k = 3;
         }
         g_taTimeBonus = kTaTimeBonus150cc[k];
         if (!RoundResult_GetInstance()->firstClear) {
-            if (IsCourseCleared(CourseClearIndex(g_cupId - 1, g_reverseRoundFlag, g_longRoundFlag)) == 1) {
+            if ((&g_playerData.completed[1][0][0])[CourseClearIndex(g_cupId - 1, g_reverseRoundFlag, g_longRoundFlag)] == 1) {
                 g_taExtraBonus = RankSlot_GetByIndex(0)->localPlayer ? kPerfectBonus[cc] : 0;
             }
         }
@@ -285,12 +270,12 @@ int CalcEarnedCoins(void) {
     }
 }
 
+/* Adds the challenge coins (none if negative) to the earned coins. */
 void AddChallengeCoins(void) {
-    int total;
     if (g_challengeCoins < 0) {
         g_challengeCoins = 0;
     }
-    total = g_earnedCoins;
+    int total = g_earnedCoins;
     total += g_challengeCoins;
     g_earnedCoins = total;
 }
@@ -301,30 +286,22 @@ void CheckEarnedCoinMilestones(PlayerData *playerData) { CheckCoinMilestones(pla
  * each item milestone passed, gives the card an item for the character.
  * The items given are listed in g_coinMilestoneRewards, ended by -1. */
 void CheckCoinMilestones(PlayerData *playerData, int add) {
-    int i;
-    int count;
-    int end;
-    int index;
-    CoinMilestone *m;
-    int mileage;
-
-    for (i = 0; i < 57; i++) {
+    for (int i = 0; i < 57; i++) {
         g_coinMilestoneRewards[i] = -1;
     }
     g_coinMilestoneRewardPos = 0;
-    count = 0;
-    end = add + GetCoinMilage(playerData);
-    index = CoinMilestone_FindIndex(GetCoinMilage(playerData));
-    m = CoinMilestone_Get(index);
+    int count = 0;
+    int end = add + GetCoinMilage(playerData);
+    int index = CoinMilestone_FindIndex(GetCoinMilage(playerData));
+    CoinMilestone *m = CoinMilestone_Get(index);
     if (m == 0) {
         return;
     }
-    for (mileage = GetCoinMilage(playerData); mileage <= end; mileage++) {
+    for (int mileage = GetCoinMilage(playerData); mileage <= end; mileage++) {
         if (mileage >= m->threshold) {
             if (m->type == MILESTONE_ITEM) {
-                int id;
                 CardReward_PickForCharacter(g_characterId);
-                id = CardReward_GetPicked();
+                int id = CardReward_GetPicked();
                 if (id < 0) {
                     id = 0;
                     DebugPrintf("Get item error!! Milage coin is %d  - imamura/CoinMilage.cpp , %d\n", mileage, 323);
@@ -465,5 +442,4 @@ CoinMilestone g_coinMilestones[93] = {
     CoinMilestone(4000, MILESTONE_VIEW_UNLOCK, 0),
 };
 int g_coinMilestoneRewards[57];
-
 } /* extern "C" */

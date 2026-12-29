@@ -6,33 +6,26 @@
 #include "game/types/KartDriver.h"
 #include "game/types/KartTireFX.h"
 
-/* ASSUMED: compiled-out assertions (the conditions cannot be recovered).
- * With four, the callers no longer auto-inline Commit (three are not enough);
- * the unit used to get that from `#pragma auto_inline off`. */
-#define ITEMEFFECTBUS_ASSERT(cond) ((void)0)
-
-struct ItemEffectBus;
-
 /* Start of the kart's frame (clCarObject::MainUpdate): keep the old flags in
  * snapshot and clear the listed ones. */
 void ItemEffectBus::SnapshotAndFullReset() {
-    this->snapshot = this->mask;
-    Commit(this->mask & ~(0x1ULL | ITEMFX_REFRESH | ITEMFX_PIE | ITEMFX_ENRAKU | ITEMFX_KLAXON_HIT | 0x4000ULL | 0x8000ULL
+    snapshot = mask;
+    Commit(mask & ~(0x1ULL | ITEMFX_REFRESH | ITEMFX_PIE | ITEMFX_ENRAKU | ITEMFX_KLAXON_HIT | 0x4000ULL | 0x8000ULL
                           | ITEMFX_HIGH_BEAM_HIT | ITEMFX_RANK_LOST | ITEMFX_BONK | ITEMFX_ONARA
                           | ITEMFX_KINOKO_NO_KONA | ITEMFX_UNHITTABLE | ITEMFX_DIZZY));
-    this->nextTarget = 0;
-    this->bonkPending = 0;
-    this->positionPending = 0;
-    this->position[0] = 0.0f;
-    this->position[1] = 0.0f;
-    this->position[2] = 0.0f;
+    nextTarget = 0;
+    bonkPending = 0;
+    positionPending = 0;
+    position[0] = 0.0f;
+    position[1] = 0.0f;
+    position[2] = 0.0f;
 }
 
 /* Keeps the old flags in snapshot and clears ITEMFX_REFRESH and bits
  * 0x4000 and 0x8000. */
 void ItemEffectBus::SnapshotAndClearSpawnFlags() {
-    this->snapshot = this->mask;
-    this->ClearMask((ITEMFX_REFRESH | 0x4000ULL | 0x8000ULL));
+    snapshot = mask;
+    ClearMask(ITEMFX_REFRESH | 0x4000ULL | 0x8000ULL);
 }
 
 /* Clears ITEMFX_THUNDER_SHOCK and ITEMFX_HIT_BLOCKED, and ITEMFX_ITEM_STRUCK
@@ -41,8 +34,8 @@ void ItemEffectBus::TickStruckFrames() {
     const ItemEffectMask kStruck = ITEMFX_ITEM_STRUCK;
     ItemEffectMask clear = (ITEMFX_THUNDER_SHOCK | ITEMFX_HIT_BLOCKED);
 
-    if (this->struckFrames > 0) {
-        this->struckFrames--;
+    if (struckFrames > 0) {
+        struckFrames--;
     } else {
         clear |= kStruck;
     }
@@ -164,18 +157,18 @@ void ItemEffectBus::ApplyItemConfirm(int item) {
  * frame and returns whether the hit lands, 0 under a shield, the hansya
  * shield, reikonka or ITEMFX_ITEM_HIT. */
 int ItemEffectBus::MarkItemStruck(int id) {
-    this->struckFrames = 1;
-    Commit(this->mask | ITEMFX_ITEM_STRUCK | 0x1ULL);
-    if (this->mask & ITEMFX_SHIELD) {
+    struckFrames = 1;
+    Commit(mask | ITEMFX_ITEM_STRUCK | 0x1ULL);
+    if (mask & ITEMFX_SHIELD) {
         return 0;
     }
-    if (this->mask & ITEMFX_HANSYA_SHIELD) {
+    if (mask & ITEMFX_HANSYA_SHIELD) {
         return 0;
     }
-    if (this->mask & ITEMFX_REIKONKA) {
+    if (mask & ITEMFX_REIKONKA) {
         return 0;
     }
-    if (this->mask & ITEMFX_ITEM_HIT) {
+    if (mask & ITEMFX_ITEM_HIT) {
         return 0;
     }
     return 1;
@@ -187,8 +180,8 @@ int ItemEffectBus::MarkItemStruck(int id) {
  * tyre). */
 void ItemEffectBus::ApplyItemEventSet(unsigned int event, int mode) {
     ItemEffectMask add = 0;
-    this->actionMode = mode;
-    this->ClearMask((ITEMFX_MEMAI_KIN | ITEMFX_HANDLE_KIN | ITEMFX_THUNDER_SHOCK));
+    actionMode = mode;
+    ClearMask(ITEMFX_MEMAI_KIN | ITEMFX_HANDLE_KIN | ITEMFX_THUNDER_SHOCK);
     switch (event) {
     case ITEM_KINOKO_NO_KONA:
         add = ITEMFX_KINOKO_NO_KONA;
@@ -340,16 +333,16 @@ void ItemEffectBus::ApplyItemEventSet(unsigned int event, int mode) {
         add = ITEMFX_ONCHI_HIT;
         break;
     }
-    add |= this->mask;
+    add |= mask;
     Commit(add);
 }
 
 /* ASSUMED: a set of flags takes the new ones by reference. The pool holds
  * the four values ApplyItemEventClear adds, which plain `bits |= 0x1` does
  * not give (the compiler puts those in the instruction). */
-static inline void AddFlags(unsigned int &flags, const unsigned int &add) { flags |= add; }
+static void AddFlags(unsigned int &flags, const unsigned int &add) { flags |= add; }
 
-static inline void KartDriver_SetNoItems(KartDriver *driver, unsigned char on) {
+static void KartDriver_SetNoItems(KartDriver *driver, unsigned char on) {
     driver->noItems = on;
 }
 
@@ -362,7 +355,7 @@ void ItemEffectBus::ApplyItemEventClear(unsigned int event) {
     const unsigned int kGroupBomb = 0x10;
     unsigned int bits = 0;
 
-    this->slipYawRate = 0.0f;
+    slipYawRate = 0.0f;
     switch (event) {
     case ITEM_TERESA:
     case ITEM_HARISENBON:
@@ -413,7 +406,7 @@ void ItemEffectBus::ApplyItemEventClear(unsigned int event) {
         break;
     case ITEM_KYUUSYUU_KINOKO:
     case ITEM_HANSYA_SHIELD:
-        KartDriver_SetNoItems(this->driver, 0);
+        KartDriver_SetNoItems(driver, 0);
         AddFlags(bits, kGroupBuff);
         break;
     case ITEM_HAMMER_L:
@@ -451,7 +444,7 @@ void ItemEffectBus::ApplyItemEventClear(unsigned int event) {
     case ITEM_NEZUMI_BAKUDAN:
     case 0x11C:
     case 0x121:
-        this->slipYawRate = 0.0f;
+        slipYawRate = 0.0f;
         AddFlags(bits, kGroupBomb);
         break;
     case ITEM_JUMP_FUUIN_MISILE:
@@ -507,7 +500,7 @@ void ItemEffectBus::ApplyItemEventClear(unsigned int event) {
         ClearMask(ITEMFX_UNIBO);
         break;
     case ITEM_BANANA_TRAIN:
-        ClearMask((ITEMFX_BANANA_TRAIN | ITEMFX_BANANA_TRAIN_DONE));
+        ClearMask(ITEMFX_BANANA_TRAIN | ITEMFX_BANANA_TRAIN_DONE);
         break;
     case ITEM_PUMP:
         ClearMask(ITEMFX_PUMP);
@@ -522,21 +515,20 @@ void ItemEffectBus::ApplyItemEventClear(unsigned int event) {
 }
 
 void ItemEffectBus::RegisterBonkPosition(float x, float y, float z) {
-    this->bonkPosition[0] = x;
-    this->bonkPosition[1] = y;
-    this->bonkPosition[2] = z;
-    this->bonkPending = 1;
-    Commit(this->mask | ITEMFX_BONK);
+    bonkPosition[0] = x;
+    bonkPosition[1] = y;
+    bonkPosition[2] = z;
+    bonkPending = 1;
+    Commit(mask | ITEMFX_BONK);
 }
 
 /* ItemEffectBus::ClearByTable8's masks, one per flag bit, and the flags
  * ItemEffectBus::ApplyItemEventClear picks per item. The group names come
  * from the bits: handling (Teresa, odd and flat tyres, the dengeki stick,
- * oil), weather (clouds, the off-key speaker), buffs (shields, reikonka, heavy
- * kinoko, the star items, invisibility) and bombs (dengeki stick, fire, boss
- * garaga, item hit). Flags 0x2, 0x4,
- * 0x8 and 0x40 have empty masks; car.cpp passes 0x40. */
-
+ * oil), weather (clouds, the off-key speaker), buffs (shields, reikonka,
+ * heavy kinoko, the star items, invisibility) and bombs (dengeki stick, fire,
+ * boss garaga, item hit). Flags 0x2, 0x4, 0x8 and 0x40 have empty masks;
+ * car.cpp passes 0x40. */
 void ItemEffectBus::ClearByTable8(unsigned int flags) {
     const ItemEffectMask kHandling = (ITEMFX_TERESA | ITEMFX_DEKATIBI_TIYA | ITEMFX_KAKUKAKU_TIYA | ITEMFX_PUNCTURE
                                        | ITEMFX_DENGEKI_STICK | ITEMFX_OIL);
@@ -574,7 +566,7 @@ void ItemEffectBus::ClearByTable8(unsigned int flags) {
     if (flags & 0x80) {
         clear |= kWeather;
     }
-    this->ClearMask(clear);
+    ClearMask(clear);
 }
 
 /* No flags, nothing pending. */
@@ -596,39 +588,41 @@ ItemEffectBus::~ItemEffectBus() {}
 
 /* Every flag change goes through here: sets the kart's tyre stage when an
  * oil, puncture, odd tyre or snow flag starts, and back to normal when the
- * last of them ends, then stores mask. */
+ * last of them ends, then stores mask. The locals `before` count in the
+ * inliner's estimate: with fewer than four the callers inline Commit, which
+ * the target calls. */
 void ItemEffectBus::Commit(ItemEffectMask mask) {
-    ITEMEFFECTBUS_ASSERT(this != 0);
-    ITEMEFFECTBUS_ASSERT(this->driver != 0);
-    ITEMEFFECTBUS_ASSERT(mask != 0);
-    ITEMEFFECTBUS_ASSERT(this->actionMode >= 0);
     if (mask & ITEMFX_OIL) {
-        if (!(this->mask & ITEMFX_OIL)) {
-            this->driver->SetTireStage(TIRE_STAGE_OIL);
+        if (!HasFlag(ITEMFX_OIL)) {
+            driver->SetTireStage(TIRE_STAGE_OIL);
         }
     } else if (mask & ITEMFX_PUNCTURE) {
-        if (!(this->mask & ITEMFX_PUNCTURE)) {
-            if (this->actionMode == 1) {
-                this->driver->SetLeftTireStage(TIRE_STAGE_PUNK);
+        int before = HasFlag(ITEMFX_PUNCTURE);
+        if (!before) {
+            if (actionMode == 1) {
+                driver->SetLeftTireStage(TIRE_STAGE_PUNK);
             } else {
-                this->driver->SetRightTireStage(TIRE_STAGE_PUNK);
+                driver->SetRightTireStage(TIRE_STAGE_PUNK);
             }
         }
     } else if (mask & ITEMFX_DEKATIBI_TIYA) {
-        if (!(this->mask & ITEMFX_DEKATIBI_TIYA)) {
-            this->driver->SetTireStage(TIRE_STAGE_NORMAL);
+        int before = HasFlag(ITEMFX_DEKATIBI_TIYA);
+        if (!before) {
+            driver->SetTireStage(TIRE_STAGE_NORMAL);
         }
     } else if (mask & ITEMFX_KAKUKAKU_TIYA) {
-        if (!(this->mask & ITEMFX_KAKUKAKU_TIYA)) {
-            this->driver->SetTireStage(TIRE_STAGE_KAKU);
+        int before = HasFlag(ITEMFX_KAKUKAKU_TIYA);
+        if (!before) {
+            driver->SetTireStage(TIRE_STAGE_KAKU);
         }
     } else if (mask & ITEMFX_YUKI_GUMO) {
-        if (!(this->mask & ITEMFX_YUKI_GUMO)) {
-            this->driver->SetTireStage(TIRE_STAGE_SNOW);
+        int before = HasFlag(ITEMFX_YUKI_GUMO);
+        if (!before) {
+            driver->SetTireStage(TIRE_STAGE_SNOW);
         }
-    } else if (this->mask & (ITEMFX_DEKATIBI_TIYA | ITEMFX_KAKUKAKU_TIYA | ITEMFX_PUNCTURE | ITEMFX_OIL | ITEMFX_YUKI_GUMO)) {
+    } else if (HasFlag(ITEMFX_DEKATIBI_TIYA | ITEMFX_KAKUKAKU_TIYA | ITEMFX_PUNCTURE | ITEMFX_OIL | ITEMFX_YUKI_GUMO)) {
         /* a tire effect has just ended */
-        this->driver->SetTireStage(TIRE_STAGE_NORMAL);
+        driver->SetTireStage(TIRE_STAGE_NORMAL);
     }
     this->mask = mask;
 }

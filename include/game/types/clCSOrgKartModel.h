@@ -34,6 +34,8 @@ struct clCSOrgKartModel : clCSModelInterface {
     float viewY;
     clCSOrgKartModel(int character_, int variant, unsigned char withDriver, unsigned char flag);
     virtual ~clCSOrgKartModel();
+    void PlaceTire(HSD_JObj *&tire, const char *name);
+    void HideTire(const char *joint);
     virtual void Draw();
     void Update();
 #ifdef CLCSORGKARTMODEL_IMPL
@@ -42,7 +44,7 @@ struct clCSOrgKartModel : clCSModelInterface {
             HSD_JObj *j = ponyJoint;
             if (j != 0) {
                 HSD_JObjSetupMatrix(j);
-                pony->SetAnimBinding(j->mtx, 0);
+                pony->SetAnimBinding(j->mtx);
                 pony->DriveAnimMatrix();
                 pony->RenderJObjTree(7);
             }

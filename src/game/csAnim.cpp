@@ -11,13 +11,11 @@
  */
 
 #include <dolphin/gx/GXEnum.h>
-#include "game/csAnim.h"
 #include "game/types/CSAnimKey.h"
-#include "game/SpriteHandle.h"
 #include "game/Debug.h"
 #include "game/types/clCSAnim.h"
-#include "game/types/operator_new.h"
 #include "game/ColorPack.h"
+#include "game/Lerp.h"
 
 /* .sdata2 0x806D7480..0x806D74A0: each flag word enters the pool at the first
  * function that uses it. */
@@ -66,20 +64,20 @@ clCSAnim::~clCSAnim() {
 }
 
 void clCSAnim::Append(clCSAnim *add) {
-    if (this->next) {
-        this->next->Append(add);
+    if (next) {
+        next->Append(add);
         return;
     }
-    this->next = add;
+    next = add;
 }
 
 void clCSAnim::PlayTrack(int id) {
-    if ((id < 0 || this->id == id) && this->keys && !(this->flags & 1)) {
+    if ((id < 0 || this->id == id) && keys && !(flags & 1)) {
         Reset();
-        this->flags |= kCSAnimFlagPlaying;
+        flags |= kCSAnimFlagPlaying;
     }
-    if (this->next) {
-        this->next->PlayTrack(id);
+    if (next) {
+        next->PlayTrack(id);
     }
 }
 
@@ -87,27 +85,23 @@ void clCSAnim::ResetTrack(int id) {
     if (id < 0 || this->id == id) {
         Reset();
     }
-    if (this->next) {
-        this->next->ResetTrack(id);
+    if (next) {
+        next->ResetTrack(id);
     }
 }
 
-static inline unsigned int CSAnim_Pack2(float r, float g, float b, float a) {
-    return Color_PackRGBA((int)(255.0f * r), (int)(255.0f * g), (int)(255.0f * b), (int)a);
-}
-
 void clCSAnim::StepFrame() {
-    if (this->flags & 2) {
-        this->flags &= ~2;
+    if (flags & 2) {
+        flags &= ~2;
     } else {
-        this->frame++;
+        frame++;
     }
 }
 
 CSAnimKey *clCSAnim::NextKey() {
-    this->index++;
-    this->frame = 0;
-    return &this->keys[this->index];
+    index++;
+    frame = 0;
+    return &keys[index];
 }
 
 /* One frame (the chained animation first): walks the keys from the current
@@ -116,114 +110,84 @@ CSAnimKey *clCSAnim::NextKey() {
  * draws it as the key says and marks the animation done, the end key
  * resets it. alpha scales the keys' alpha. */
 void clCSAnim::update(float x, float y, float alpha) {
-    CSAnimKey *key;
-    CSAnimKey *nextKey;
-    int i;
-    float progress;
     unsigned int color;
     float px;
-    float py;
-    float holdScaleX;
-    float holdScaleY;
 
-    if (this->next) {
-        this->next->update(x, y, alpha);
+    if (next) {
+        next->update(x, y, alpha);
     }
-    if (this->keys && (this->flags & 1)) {
-        key = &this->keys[this->index];
+    if (keys && (flags & 1)) {
+        CSAnimKey *key = &keys[index];
         for (;;) {
             if (key->type == CSANIM_LABEL) {
                 key = NextKey();
             } else if (key->type == CSANIM_WAIT) {
-                if (this->frame < key->count) {
-                    this->flags &= ~4;
+                if (frame < key->count) {
+                    flags &= ~4;
                     StepFrame();
                     return;
                 }
                 key = NextKey();
             } else if (key->type == CSANIM_TWEEN) {
-                if (this->frame < key->count) {
+                if (frame < key->count) {
                     StepFrame();
                     break;
                 }
                 key = NextKey();
             } else if (key->type == CSANIM_GOTO) {
-                for (i = 0;; i++) {
-                    if (this->keys[i].type == CSANIM_END) {
-                        OSPanic("csAnim.cpp", 0x86, "clCSAnim::update() : ACT_JUMP    not found LABEL\012");
+                for (int i = 0;; i++) {
+                    if (keys[i].type == CSANIM_END) {
+                        OSPanic(__FILE__, 134, "clCSAnim::update() : ACT_JUMP    not found LABEL\012");
                     }
-                    if (this->keys[i].type == CSANIM_LABEL && key->count == this->keys[i].count) {
-                        this->index = i;
-                        this->frame = 0;
-                        key = &this->keys[this->index];
+                    if (keys[i].type == CSANIM_LABEL && key->count == keys[i].count) {
+                        index = i;
+                        frame = 0;
+                        key = &keys[index];
                         break;
                     }
                 }
             } else if (key->type == CSANIM_HOLD) {
-                this->flags |= kCSAnimFlagDone;
+                flags |= kCSAnimFlagDone;
                 px = key->x;
-                py = key->y;
+                float py = key->y;
                 px += x;
                 py += y;
-                this->res.Show(px, py, 1.0f);
-                holdScaleX = key->scaleX;
-                holdScaleY = key->scaleY;
-                this->res.SetScaleXY(holdScaleX, holdScaleY);
-                color = CSAnim_Pack2(key->r, key->g, key->b, 255.0f * key->a * alpha);
-                this->res.SetColor(color);
+                res.Show(px, py);
+                float holdScaleX = key->scaleX;
+                float holdScaleY = key->scaleY;
+                res.SetScaleXY(holdScaleX, holdScaleY);
+                color = Color_PackRGBA((int)(255.0f * key->r), (int)(255.0f * key->g), (int)(255.0f * key->b), (int)(255.0f * key->a * alpha));
+                res.SetColor(color);
                 return;
             } else {
                 Reset();
                 return;
             }
         }
-        this->flags |= kCSAnimFlagDone;
-        nextKey = &this->keys[this->index + 1];
-        progress = (float)this->frame / (float)key->count;
-        {
-            /* What the float registers and the conversion slots of the target fix
-             * (docs/regalloc_patterns.md, csAnim section): the colour start values are
-             * named locals declared before the position results, and each float -> int
-             * conversion is a statement of its own, in r, g, b, a order, before the stores. */
-            float scaleX;
-            float scaleY;
-            float rot;
-            float r0;
-            float g0;
-            float b0;
-            float a0;
-            float qx;
-            float qy;
-            int ir;
-            int ig;
-            int ib;
-            int ia;
-            qx = key->x + progress * (nextKey->x - key->x);
-            qy = key->y + progress * (nextKey->y - key->y);
-            r0 = key->r;
-            g0 = key->g;
-            b0 = key->b;
-            a0 = key->a;
-            scaleX = key->scaleX + progress * (nextKey->scaleX - key->scaleX);
-            scaleY = key->scaleY + progress * (nextKey->scaleY - key->scaleY);
-            rot = key->rotation + progress * (nextKey->rotation - key->rotation);
-            ir = (int)(255.0f * (r0 + progress * (nextKey->r - r0)));
-            ig = (int)(255.0f * (g0 + progress * (nextKey->g - g0)));
-            ib = (int)(255.0f * (b0 + progress * (nextKey->b - b0)));
-            ia = (int)(alpha * (255.0f * (a0 + progress * (nextKey->a - a0))));
-            this->res.Show(qx + x, qy + y, 1.0f);
-            this->res.SetScaleXY(scaleX, scaleY);
-            this->res.rotation = rot;
-            color = Color_PackRGBA(ir, ig, ib, ia);
-        }
-        this->res.SetColor(color);
+        flags |= kCSAnimFlagDone;
+        CSAnimKey *nextKey = &keys[index + 1];
+        float progress = (float)frame / (float)key->count;
+        float px = key->x + progress * (nextKey->x - key->x);
+        float py = key->y + progress * (nextKey->y - key->y);
+        float scaleX = Lerp(key->scaleX, nextKey->scaleX, progress);
+        float scaleY = Lerp(key->scaleY, nextKey->scaleY, progress);
+        float rot = Lerp(key->rotation, nextKey->rotation, progress);
+        int red = (int)(255.0f * Lerp(key->r, nextKey->r, progress));
+        int green = (int)(255.0f * Lerp(key->g, nextKey->g, progress));
+        int blue = (int)(255.0f * Lerp(key->b, nextKey->b, progress));
+        int opacity = (int)(255.0f * Lerp(key->a, nextKey->a, progress) * alpha);
+        res.Show(px + x, py + y);
+        res.SetScaleXY(scaleX, scaleY);
+        res.rotation = rot;
+        color = Color_PackRGBA(red, green, blue, opacity);
+        res.SetColor(color);
     }
 }
 void clCSAnim::DrawTrack(int layer, int id) {
-    if ((id < 0 || this->id == id) && this->keys && (this->flags & 4)) {
-        this->res.DrawOnce(layer);
+    if ((id < 0 || this->id == id) && keys && (flags & 4)) {
+        res.DrawOnce(layer);
     }
-    if (this->next) {
-        this->next->DrawTrack(layer, id);
+    if (next) {
+        next->DrawTrack(layer, id);
     }
 }

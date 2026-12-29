@@ -499,7 +499,6 @@ config.libs = [
             Object(Matching, "sysdolphin/baselib/mobj.c"),
             Object(Matching, "sysdolphin/baselib/lobj.c"),
             Object(Matching, "sysdolphin/baselib/cobj.c"),
-            Object(Matching, "sysdolphin/baselib/cobj_constants.c"),
             Object(Matching, "sysdolphin/baselib/aobj.c"),
             Object(Matching, "sysdolphin/baselib/fobj.c"),
             Object(Matching, "sysdolphin/baselib/spline.c"),
@@ -697,6 +696,8 @@ config.libs = [
             Object(Matching, "game/clCGameDemoWC.cpp", extab_padding=b"\x00\x00", extra_cflags=["-sym off", "-inline deferred"]),
             Object(Matching, "game/Debug.cpp", extra_cflags=["-inline deferred"]),
             Object(Matching, "game/BootDispatcher.cpp", extab_padding=b"", extra_cflags=["-inline deferred", "-i include/libc"]),
+            Object(Matching, "game/BootText.cpp"),
+            Object(Matching, "game/AccumTimer.cpp"),
             Object(Matching, "game/Profiler.cpp", extab_padding=b"", extra_cflags=["-inline deferred"]),
             Object(Matching, "game/LObjList.cpp", extab_padding=b"", extra_cflags=["-inline deferred"]),
             Object(Matching, "game/Sci2Card.cpp", extab_padding=b"", extra_cflags=["-inline deferred"]),
@@ -935,7 +936,6 @@ config.libs = [
             Object(Matching, "game/EnemyParamAux.cpp", extra_cflags=["-inline deferred"]),
             Object(Matching, "game/clLiveTest.cpp", extab_padding=b"", extra_cflags=["-inline deferred"]),
             Object(Matching, "game/clFlashViewer.cpp", extra_cflags=["-inline deferred"], extab_padding=b""),
-            Object(Matching, "game/PlayerData_FromLegacyCard.cpp"),
             MslObject(Matching, "game/clPlaneHitManager.cpp", extab_padding=b"", extra_cflags=["-inline deferred", *cflags_msl_cpp]),
             Object(Matching, "game/card2.cpp", extra_cflags=["-inline deferred"]),
             MslObject(Matching, "game/ItemInfoPanel.cpp", extab_padding=b"", extra_cflags=["-inline deferred", *cflags_msl_cpp]),
@@ -962,8 +962,6 @@ config.libs = [
             Object(Matching, "game/clTPLLoad.cpp", extab_padding=b"", extra_cflags=["-inline deferred"]),
             Object(Matching, "game/ModelBank.cpp", extab_padding=b"", extra_cflags=["-inline deferred"]),
             Object(Matching, "game/clEnemyItemDegu.cpp", extab_padding=b"", extra_cflags=["-inline deferred"]),
-            Object(Matching, "game/PlayerData_IsUraUnlocked.cpp", mw_version="GC/1.2.5n"),
-            Object(Matching, "game/PlayerDataCard.cpp", extab_padding=b"", extra_cflags=["-inline deferred"]),
             MslObject(Matching, "game/clEnemyThinkBox.cpp", extab_padding=b"", extra_cflags=["-inline deferred", *cflags_msl_cpp]),
             MslObject(Matching, "game/clMslDisp.cpp", extab_padding=b"", extra_cflags=["-inline deferred", *cflags_msl_cpp]),
             MslObject(Matching, "game/clNameDisp.cpp", extab_padding=b"", extra_cflags=["-inline deferred", *cflags_msl_cpp]),
@@ -1038,7 +1036,7 @@ config.libs = [
             Object(Matching, "game/objview/clRipple.cpp", extab_padding=b"\x00\x00", extra_cflags=["-inline deferred"]),
             Object(Matching, "game/objtable/ZoneTable.cpp", extab_padding=b"\x00\x00", extra_cflags=["-inline deferred"]),
             Object(Matching, "game/clsound/ClSound.cpp", extab_padding=b"\x00\x00", extra_cflags=["-inline deferred"]),
-            Object(Matching, "game/clstream/ClStream.cpp", extab_padding=b"\x00\x00", extra_cflags=["-inline deferred"]),
+            MslObject(Matching, "game/clstream/ClStream.cpp", extab_padding=b"\x00\x00", extra_cflags=["-inline deferred", *cflags_msl_cpp]),
             Object(Matching, "game/objview/clWCSnow.cpp", extab_padding=b"\x00\x00", extra_cflags=["-inline deferred"]),
             Object(Matching, "game/objview/clWCYukinko.cpp", extab_padding=b"\x00\x00", extra_cflags=["-inline deferred"]),
             Object(Matching, "game/objview/Item_MameBlock.cpp", extab_padding=b"\x00\x00", extra_cflags=["-inline deferred"]),
@@ -1395,8 +1393,7 @@ config.libs = [
             Object(Matching, "Runtime.PPCEABI.H/__va_arg.c", mw_version="GC/2.6", extra_cflags=["-inline deferred"]),
             Object(Matching, "Runtime.PPCEABI.H/CPlusLibPPC.cp", mw_version="GC/2.6", extra_cflags=["-inline deferred"]),
             Object(Matching, "Runtime.PPCEABI.H/ptmf.c", mw_version="GC/2.6", extra_cflags=["-inline deferred"]),
-            Object(Matching, "Runtime.PPCEABI.H/MWRTTI.cpp", mw_version="GC/2.6", extra_cflags=["-Cpp_exceptions on", "-inline deferred", "-RTTI on"], extab_padding=b"\x00\x00"),
-            Object(Matching, "Runtime.PPCEABI.H/MWRTTI_bad_cast.cpp", mw_version="GC/2.6", extra_cflags=["-Cpp_exceptions on", "-inline deferred", "-RTTI on"], extab_padding=b"\x00\x00"),
+            Object(Matching, "Runtime.PPCEABI.H/MWRTTI.cpp", mw_version="GC/2.6", extra_cflags=["-Cpp_exceptions on", "-RTTI on", "-str nopool"], extab_padding=b"\x00\x00"),
             Object(Matching, "Runtime.PPCEABI.H/runtime.c", mw_version="GC/2.6", extra_cflags=["-inline deferred"]),
             Object(Matching, "Runtime.PPCEABI.H/NMWException.cpp", mw_version="GC/2.6", extra_cflags=["-Cpp_exceptions on", "-inline deferred"], extab_padding=b""),
             Object(Matching, "Runtime.PPCEABI.H/Gecko_ExceptionPPC.cpp", mw_version="GC/2.6", extra_cflags=["-Cpp_exceptions on", "-inline deferred", "-RTTI on", "-str nopool"], extab_padding=b"\x02\x55"),
@@ -1600,7 +1597,7 @@ def _inject_jvs_metrics_ctor_bridge() -> None:
     # Plain (no extab_padding) TUs that only need the symbol renames, e.g. to
     # give an anonymous initializer literal the global name another TU uses.
     for tu in ("triforce/jvsio", "game/JigenBakudanItem", "game/PieItem",
-               "game/Rumble", "game/PlayerData_FromLegacyCard"):
+               "game/Rumble"):
         target = f"build build\\GNLJ82\\src\\{tu.replace('/', chr(92))}.o: mwcc_sjis "
         if sys.platform != "win32":
             target = f"build build/GNLJ82/src/{tu}.o: mwcc_sjis "

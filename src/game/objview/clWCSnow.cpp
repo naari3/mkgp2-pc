@@ -1,20 +1,19 @@
 /* clWCSnow (0x80197130..0x80197F24): the falling snow particles, drawn
  * while the camera is inside one of two zones of the Wario cup's course
  * (sSnowZones) and moved with the camera. Deferred function order. */
+#include "game/DegToRad.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/clCamera.h"
-#include "game/Scene3D.h"
-#include "game/objview/part_render_private.h"
+#include "game/objview/PartRender.h"
 #include "game/types/clMapEffectParts.h"
-#include "game/types/size_t.h"
+#include "game/types/HSD_RenderMode.h"
 #include "game/types/operator_new.h"
 #include "game/types/ZoneVolume.h"
 #include "game/types/clWCSnow.h"
-extern "C" {
-#include "game/types/mtx_fns.h"
+#include <dolphin/mtx.h>
 #include "game/clNormal3D.h"
-#include "game/types/operator_new.h"
-}
+#include "game/Lerp.h"
+
 /* Flakes in the particles array. */
 enum { SNOW_PARTICLES = 50 };
 static const ZoneSrc sSnowZones[2] = {
@@ -22,7 +21,6 @@ static const ZoneSrc sSnowZones[2] = {
     {{{2431.5332f, 0.0f, -3633.7336f}, {3803.7332f, 0.0f, -4088.4663f}, {4258.466f, 0.0f, -2716.2664f}, {2886.2659f, 0.0f, -2261.5337f}}, 0, 0.0f, 0.0f},
 };
 clWCSnow::clWCSnow() {
-    int i;
     DebugPrintf(" CreateMapEffect : clWCSnow\n");
     model = 0;
     table = 0;
@@ -38,10 +36,10 @@ clWCSnow::clWCSnow() {
     randomParam = 0;
     randomDelay = 0;
     model = new clNormal3D("ef_snow.dat", 1);
-    model->SetFlags(0x40000000, 0);
+    model->SetFlags(RENDER_XLU, 0);
     table = new ZoneVolume(sSnowZones, 2);
     particles = new SnowParticle[SNOW_PARTICLES];
-    for (i = 0; i < SNOW_PARTICLES; i++) {
+    for (int i = 0; i < SNOW_PARTICLES; i++) {
         particles[i].active = 0;
     }
 }
@@ -52,8 +50,7 @@ clWCSnow::~clWCSnow() {
     DebugPrintf(" DeleteMapEffect : clWCSnow\n");
 }
 inline SnowParticle *clWCSnow::FindFree() {
-    int i;
-    for (i = 0; i < SNOW_PARTICLES; i++) {
+    for (int i = 0; i < SNOW_PARTICLES; i++) {
         if (particles[i].active == 0) {
             return &particles[i];
         }
@@ -97,7 +94,7 @@ inline void clWCSnow::UpdateParticle(SnowParticle *q, float motion) {
         q->depth += motion;
     }
     speed = q->speed;
-    q->x = q->amplitude * LUT_Sin12Bit(q->angle) + q->x;
+    q->x += q->amplitude * LUT_Sin12Bit(q->angle);
     if (q->x < 0.0f) {
         q->x += 1.0f;
     }
@@ -133,6 +130,15 @@ inline void clWCSnow::UpdateParticle(SnowParticle *q, float motion) {
     }
 }
 
+/* A new flake is transparent; its fall, swing and turn are random. */
+inline void clWCSnow::StartParticle(SnowParticle *p) {
+    p->alpha = 0.0f;
+    p->speed = RandomParam(0.003f, 0.008f);
+    p->amplitude = RandomParam(0.001f, 0.003f);
+    p->angle = RandomParam(0.0f, 360.0f);
+    p->angularSpeed = RandomParam(4.0f, 8.0f);
+}
+
 /* Follows the camera: snow is on while the last frame's eye position is
  * inside a zone. Turning on scatters 25 flakes over the screen; after that
  * one flake starts at the top every 3-7 frames. The camera's forward motion
@@ -141,11 +147,9 @@ inline void clWCSnow::UpdateParticle(SnowParticle *q, float motion) {
 void clWCSnow::Update() {
     int i;
     SnowParticle *p;
-    unsigned char wasEnabled;
-    clCamera *scene;
     float motion = 0.0f;
-    wasEnabled = enabled;
-    scene = GetCourseScene3D();
+    unsigned char wasEnabled = enabled;
+    clCamera *scene = GetCourseScene3D();
     if (scene == 0) {
         return;
     }
@@ -190,11 +194,7 @@ void clWCSnow::Update() {
                 p->x = RandomX(0.0f, 1.0f);
                 p->y = RandomY(0.0f, 1.0f);
                 p->depth = RandomParam(-65.0f, -60.0f);
-                p->alpha = 0.0f;
-                p->speed = RandomParam(0.003f, 0.008f);
-                p->amplitude = RandomParam(0.001f, 0.003f);
-                p->angle = RandomParam(0.0f, 360.0f);
-                p->angularSpeed = RandomParam(4.0f, 8.0f);
+                StartParticle(p);
             }
             delay = 0;
         } else if (delay != 0) {
@@ -206,11 +206,7 @@ void clWCSnow::Update() {
                 p->x = RandomX(0.0f, 1.0f);
                 p->y = 0.0f;
                 p->depth = RandomParam(-60.0f, -10.0f);
-                p->alpha = 0.0f;
-                p->speed = RandomParam(0.003f, 0.008f);
-                p->amplitude = RandomParam(0.001f, 0.003f);
-                p->angle = RandomParam(0.0f, 360.0f);
-                p->angularSpeed = RandomParam(4.0f, 8.0f);
+                StartParticle(p);
                 delay = (int)RandomDelay(3.0f, 7.0f);
             }
         }
@@ -221,13 +217,16 @@ void clWCSnow::Update() {
         }
     }
 }
+/* Draws each live snowflake: its x and y (0..1 across the screen) and
+ * depth give a point in the view frustum, which the inverse view matrix
+ * puts in the world; the flake is drawn there at a tenth of the model's
+ * size, facing the camera, with its own alpha. */
 void clWCSnow::Draw() {
     SnowParticle *p;
     clCamera *scene;
     int i;
     float(*view)[4];
     float width;
-    float height;
     scene = GetCourseScene3D();
     if (scene != 0) {
         view = scene->GetInvViewMatrix();
@@ -235,29 +234,29 @@ void clWCSnow::Draw() {
         float aspect;
         Vec pos;
         scene->GetPerspective(&angle, &aspect);
-        height = tan(0.5f * (0.01745329238474369f * angle));
+        float height = tan(0.5f * (MTXDegToRad(angle)));
         width = height * aspect;
-        GXChannel ch(model->GetRootJObj(), HSD_JObjGetDObj(model->GetRootJObj()), 0x40000000, 1);
+        GXChannel ch(model->GetRootJObj(), HSD_JObjGetDObj(model->GetRootJObj()), RENDER_XLU, 1);
         Mtx m;
         for (i = 0; i < SNOW_PARTICLES; i++) {
             p = &particles[i];
-            if (p->active != 0 && 0.0f != p->alpha) {
+            if (p->active != 0 && p->alpha != 0.0f) {
                 float y = -p->depth * height;
                 float x = p->depth * width;
-                pos.x = p->x * (-x - x) + x;
-                pos.y = p->y * (-y - y) + y;
+                pos.x = Lerp(x, -x, p->x);
+                pos.y = Lerp(y, -y, p->y);
                 pos.z = p->depth;
                 PSMTXMultVec(view, &pos, &pos);
                 PSMTXScale(m, 0.1f, 0.1f, 0.1f);
                 PSMTXConcat(m, view, m);
-                float z, py, px;
-                px = pos.x;
-                py = pos.y;
+                float z;
+                float px = pos.x;
+                float py = pos.y;
                 z = pos.z;
                 m[0][3] = px;
                 m[1][3] = py;
                 m[2][3] = z;
-                model->SetColorAlphaOnly(p->alpha, 0);
+                model->SetColorAlphaOnly(p->alpha);
                 ch.PushTransform(m);
             }
         }

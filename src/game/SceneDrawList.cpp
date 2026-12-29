@@ -5,33 +5,30 @@
 #include "game/types/SceneLightEntry.h"
 #include "game/types/SceneLightSlot.h"
 #include "game/clRom.h"
-#include "game/types/clRom.h"
 #include "game/TransparentDraw.h"
+#include "sysdolphin/baselib/archive.h"
+
 extern "C" {
 /* The list's zero data: .sbss 0x806D10F0 and the slot table at .bss
  * 0x805987E0. TransparentDraw.cpp (the entry class and the sort) uses the
  * table, the flag and the chain head from here. */
 unsigned char g_sceneLightsActive;
 int g_sceneLightsNextId;
-SceneLightObj *g_sceneLightsHead;
+HSD_LObj *g_sceneLightsHead;
 SceneLightSlot g_sceneLightSlots[SCENE_LIGHT_SLOTS];
 unsigned int g_sceneLightsUnreadLimit = 8; /* set to 8 here and in Init, never read */
-/* sysdolphin/baselib/archive.h returns void *, which C++ does not convert to this unit's BuiltinSceneDesc * */
-BuiltinSceneDesc* HSD_ArchiveGetPublicAddress(void*, const char*);
 }
 
 /* Set up the 32 light slots (stride 0x14): each gets a
  * `new SceneLightEntry`. */
 extern "C" void SceneLights_Init() {
-    int i;
-
     if (g_sceneLightsActive == 1) {
         return;
     }
-    for (i = 0; i < 0x20; i++) {
+    for (int i = 0; i < SCENE_LIGHT_SLOTS; i++) {
         if (g_sceneLightSlots[i].owner != -1) {
             g_sceneLightSlots[i].owner = -1;
-            g_sceneLightSlots[i].state = 5;
+            g_sceneLightSlots[i].state = SCENELIGHT_NONE;
         }
         g_sceneLightSlots[i].entry = new SceneLightEntry;
     }
@@ -41,7 +38,7 @@ extern "C" void SceneLights_Init() {
     g_sceneLightsActive = 1;
 }
 
-/* Frees every slot's entry, marks the slots free (state 5) and turns the
+/* Frees every slot's entry, marks the slots free and turns the
  * pool off. */
 extern "C" void SceneLights_Reset() {
     if (g_sceneLightsActive) {
@@ -49,7 +46,7 @@ extern "C" void SceneLights_Reset() {
             SceneLightSlot *slot = &g_sceneLightSlots[i];
             if (slot->owner != -1) {
                 slot->owner = -1;
-                slot->state = 5;
+                slot->state = SCENELIGHT_NONE;
             }
             if (slot->entry) {
                 delete slot->entry;
@@ -62,7 +59,7 @@ extern "C" void SceneLights_Reset() {
     }
 }
 
-static inline SceneLightSlot *FindSlot() {
+static SceneLightSlot *FindSlot() {
     for (int i = 0; i < SCENE_LIGHT_SLOTS; i++) {
         if (g_sceneLightSlots[i].owner == -1 && g_sceneLightSlots[i].entry) {
             return &g_sceneLightSlots[i];
@@ -73,31 +70,29 @@ static inline SceneLightSlot *FindSlot() {
 
 /* Copies every light of the archive's scene_data into a free slot, all under
  * one new owner id, which it returns (-1 if nothing fitted; the owner goes to
- * SceneLights_RemoveByOwner). With state 4 the ambient lights (type 0) get
- * state 0; with any other state they are skipped. */
-extern "C" int SceneLights_RegisterArchive(struct clRom *archive, int mode) {
+ * SceneLights_RemoveByOwner). With SCENELIGHT_LOCAL the ambient lights (type 0)
+ * get SCENELIGHT_AMBIENT; with any other state they are skipped. */
+extern "C" int SceneLights_RegisterArchive(clRom *archive, int mode) {
     if (!archive) return -1;
-    BuiltinSceneDesc *desc = HSD_ArchiveGetPublicAddress(archive->GetCurrent(), "scene_data");
+    BuiltinSceneDesc *desc = (BuiltinSceneDesc *)HSD_ArchiveGetPublicAddress(archive->GetCurrent(), "scene_data");
     if (!desc) return -1;
     if (!desc->lights) return -1;
     int count = 0;
     for (int i = 0; desc->lights[i]; i++) {
-        for (BuiltinLightDesc *node = desc->lights[i]->desc; node; node = node->next) {
+        for (HSD_LightDesc *node = desc->lights[i]->desc; node; node = node->next) {
             int selected;
-            if (mode == 4) {
+            if (mode == SCENELIGHT_LOCAL) {
                 if (!(node->flags & 3)) {
-                    selected = 0;
+                    selected = SCENELIGHT_AMBIENT;
                 } else {
                     selected = mode;
                 }
+            } else if (!(node->flags & 3)) {
+                selected = SCENELIGHT_NONE;
             } else {
-                if (!(node->flags & 3)) {
-                    selected = 5;
-                } else {
-                    selected = mode;
-                }
+                selected = mode;
             }
-            if (selected != 5) {
+            if (selected != SCENELIGHT_NONE) {
                 SceneLightSlot *slot = FindSlot();
                 if (!slot) {
                     if (count) {

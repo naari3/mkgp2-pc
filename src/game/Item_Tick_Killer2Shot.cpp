@@ -1,6 +1,7 @@
 /* ITEM_KILLER_2_HIT: the shot ITEM_KILLER_2 (Item_Tick_Hou2) turns into
  * when fired (g_itemAliasTable). Item_Killer2Shot_Fly is its homing flight
  * step: lock on, fly at 30 (40 above 50 cc), report the hit. */
+#include "game/DegToRad.h"
 #include "game/voice/RaceVoice.h"
 #include "game/ItemMotionInline.h"
 #include "game/ItemReactInline.h"
@@ -29,8 +30,7 @@
 #include "game/types/SpriteSlot.h"
 #include "game/DrawEffectPool.h"
 #include "game/ItemTicks.h"
-
-struct SpriteSlot;
+#include "game/ItemHitVoice.h"
 
 /* Defined below. */
 static void Item_Killer2Shot_TetherToKart(ItemObject *self, ItemWorkCommon *sub);
@@ -50,7 +50,7 @@ void Item_Tick_Killer2Shot(ItemObject *self) {
     case ITEM_STATE_SPAWN:
         self->kind = ITEM_KILLER_2_HIT;
         self->sprite.Init(ITEMMODEL_IT_N_03_KILLER);
-        self->sprite.flags = 4;
+        self->sprite.flags = SPRITE_OWN_ANIM;
         Item_StartActiveWithPriority(self, 4);
     case ITEM_STATE_ACTIVE:
         Item_Killer2Shot_Fly(self, sub);
@@ -76,14 +76,14 @@ void Item_Tick_Killer2Shot(ItemObject *self) {
         break;
     case ITEM_STATE_DONE:
         DrawEffect_FreeAndClear(&sub->fx);
-        ItemObject_FreeToPool(self);
+        self->FreeToPool();
         return;
     }
     Item_Move(self);
     self->sprite.SetTransform(self->position, self->rotation, self->scale);
     self->sprite.TickAnim();
     JointByName_GetMatrix(m, &self->sprite, "item_center_joint");
-    Effect_KillerFire_FollowItem(sub->fx, m);
+    sub->fx->KillerFire_FollowItem(m);
     ItemObject_TickTimers(sub->timers);
 }
 
@@ -95,14 +95,14 @@ static void Item_Killer2Shot_Rebound(ItemObject *self, ItemWorkCommon *sub) {
     switch (self->step) {
     case ITEM_STEP_SETUP:
         Vec3_Subtract_DestFirst(&self->position, &self->position, &self->velocity);
-        Item_PrepareHitRebound(self, &sub->vel, &sub->anchor, &sub->timers[0]);
+        self->PrepareHitRebound(&sub->vel, &sub->anchor, &sub->timers[0]);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     if (sub->timers[0] == 0) {
         if (sub->u00.directHit != 0) {
-            ItemHit_Dispatch(self, 0, &self->position, sub->target);
+            self->DispatchHit(0, &self->position, sub->target);
         }
         Item_Killer2Shot_Shatter(self, sub);
     } else {
@@ -113,13 +113,10 @@ static void Item_Killer2Shot_Rebound(ItemObject *self, ItemWorkCommon *sub) {
 }
 
 static void Item_Killer2Shot_Shatter(ItemObject *self, ItemWorkCommon *sub) {
-    ItemObject *o;
-
-    o = ItemObject_SpawnWithAlias(ITEM_SMALL_EXPLOSION, 0xFF);
+    ItemObject *o = ItemObject_SpawnWithAlias(ITEM_SMALL_EXPLOSION);
     if (o) {
         Vec3_Copy(&o->position, &self->position);
-        o->common.owner = sub->owner;
-        o->common.driver = sub->driver;
+        o->common.SetUserFrom(*sub);
     }
     Item_Finish(self);
 }
@@ -130,7 +127,6 @@ static void Item_Killer2Shot_Shatter(ItemObject *self, ItemWorkCommon *sub) {
 void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *sub) {
     float speed;
     float mag;
-    int collision;
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
@@ -138,14 +134,14 @@ void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *sub) {
         ItemTracker_SetTrackPhase(self, 1);
         self->hitState = ITEMHIT_OFF;
         self->sprite.castShadow = 1;
-        Item_SpawnGroundExplosionAndFX(self);
+        self->SpawnGroundExplosionAndFX();
         speed = (g_ccClass == CCCLASS_50) ? 30.0f : 40.0f;
         mag = 1.0f / Vec3_Magnitude(&self->velocity);
         Vec3_Scale(mag * speed, &self->velocity, &self->velocity);
         self->sprite.animated = 1;
         self->sprite.alpha = 1.0f;
         self->scale = 1.5f;
-        ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY, 0);
+        ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
         sub->timers[0] = 0;
         sub->timers[1] = 3;
@@ -155,21 +151,19 @@ void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *sub) {
         break;
     }
     self->rotation.x = Vec3_ToPitch(&self->velocity);
-    collision = ItemCollision_Check(self);
+    int collision = self->CheckCollision();
     switch (collision) {
     case ITEMCOLL_HIT:
-        RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
-                                ItemAlias_HitRemapLookup(self->kind), 0);
+        Item_SayHit(self, sub->driver);
     case ITEMCOLL_BLOCKED:
         if (collision == ITEMCOLL_BLOCKED) {
-            RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
+            Item_SayBlocked(self, sub->driver);
         }
     case ITEMCOLL_HELD:
         if (collision == ITEMCOLL_HELD) {
-            RaceVoice_OnItemHeld(sub->driver, ItemTracker_GetTargetKart(self));
+            Item_SayHeld(self, sub->driver);
         }
-        Item_HitOffKeepTarget(self, &sub->target);
-        Item_NoteDirectHit(&sub->u00.directHit, collision);
+        Item_EndHit(self, &sub->target, &sub->u00.directHit, collision);
         if (collision != ITEMCOLL_HELD) {
             Item_React(self, ITEM_REACT_HIT_KART);
             return;
@@ -177,7 +171,7 @@ void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *sub) {
         Item_React(self, ITEM_REACT_TETHER);
         return;
     case ITEMCOLL_DEFLECTED:
-        RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
+        Item_SayDeflected(self, sub->driver);
         Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
                                         self->velocity);
         Item_FlyFreeFor(self, &sub->timers[0], 5);
@@ -186,20 +180,16 @@ void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *sub) {
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
-    if (sub->timers[0] == 0) {
-        ItemTracker_SetTrackPhase(self, 1);
-    }
+    Item_BackOnTrackAfter(self, sub->timers[0]);
     if (sub->timers[1] == 0 && self->hitState == ITEMHIT_OFF) {
         self->hitState = ITEMHIT_ACTIVE;
     }
     if (self->hitState == ITEMHIT_HIT) {
-        Item_HitOffAndStop(self);
-        Item_React(self, ITEM_REACT_ITEM_HIT);
+        Item_StopAndReact(self, ITEM_REACT_ITEM_HIT);
         return;
     }
-    if (Item_CheckWallCollision(self, 0, 0) != 0) {
-        Item_HitOffAndStop(self);
-        Item_React(self, ITEM_REACT_WALL);
+    if (self->CheckWallCollision() != 0) {
+        Item_StopAndReact(self, ITEM_REACT_WALL);
         return;
     }
     if (Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &sub->u14.groundY) == 0) {
@@ -221,8 +211,8 @@ static void Item_Killer2Shot_Fade(ItemObject *self, ItemWorkCommon *sub) {
     }
 }
 
-/* ITEMCOLL_HELD (never returned by ItemCollision_Check): shrinks into the
- * target's joint 13, and the target gets the item. */
+/* ITEMCOLL_HELD (ItemObject::CheckCollision never returns it): shrinks into
+ * the target's teresa joint (KARTJOINT_TERESA); the target gets the item. */
 static void Item_Killer2Shot_TetherToKart(ItemObject *self, ItemWorkCommon *sub) {
-    Item_ReturnToOwner(self, &sub->u14.tether, &sub->u18.tetherScale, 0.087266445f, 0.087266445f);
+    Item_ReturnToOwner(self, &sub->u14.tether, &sub->u18.tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }

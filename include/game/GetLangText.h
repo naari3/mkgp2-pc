@@ -4,7 +4,6 @@
 /* GetLangText is defined in src/game/CourseTables.cpp (it reads
  * g_langTexts there); the callers' declaration. */
 
-
 /* Rows of g_langTexts (CourseTables.cpp) that callers name directly; the
  * comment gives the Japanese text. The card errors are CARDERRTEX_*
  * (CardRwResult.h). */
@@ -93,7 +92,7 @@ enum LangTextId {
 
 extern "C" {
 
-const char *GetLangText(unsigned int id, int lang);
+const char *GetLangText(unsigned int id, int lang = -1);
 
 }
 

@@ -3,6 +3,8 @@
 
 #include "game/types/clMnYesNoSupport.h"
 #include "game/GameIds.h"
+#include "game/types/YesNoPos.h"
+#include "game/SpriteHandle.h"
 
 /*
  * Two-choice selector (0x80204474..0x80207324): clMnYesNoWindow owns a task list
@@ -19,13 +21,20 @@
 
 extern "C" {
 
-#include "game/types/YesNoPos.h"
 extern const YesNoPos g_yesNoArrowStartPos;
 
-#include "game/SpriteHandle.h"
 }
 
 struct ResCtrl;
+/* clMnYesNoInterface::state */
+enum YesNoState {
+    YESNO_GONE = -1, /* finishState is set */
+    YESNO_OPENING = 0,
+    YESNO_OPEN = 1,
+    YESNO_CLOSING = 2,
+    YESNO_CLOSED = 3
+};
+
 struct clMnYesNoInterface : clMnTaskInterface {
     int layer;
     int kind;
@@ -54,6 +63,7 @@ struct clMnYesNoInterface : clMnTaskInterface {
     ~clMnYesNoInterface();
 
     void Animate();
+    void Close();
 
     unsigned int Color() {
         int c = 0x7FFFFF;
@@ -66,7 +76,7 @@ struct clMnYesNoInterface : clMnTaskInterface {
     void Place(ResCtrl &c, unsigned int col, float ox, float oy) {
         c.SetColor(col);
         c.SetScaleXY(scaleX, scaleY);
-        c.Show(ox * scaleX + (x + slideX), oy * scaleY + (y + slideY), 1.0f);
+        c.Show(ox * scaleX + (x + slideX), oy * scaleY + (y + slideY));
     }
     /* Draws resource res at the absolute position (px, py). */
     void PutAbs(ResCtrl &c, int res, unsigned int col, float px, float py, int lay) {
@@ -74,7 +84,7 @@ struct clMnYesNoInterface : clMnTaskInterface {
         c.resId = res;
         c.SetColor(col);
         c.SetScaleXY(scaleX, scaleY);
-        c.Show(px, py, 1.0f);
+        c.Show(px, py);
         c.DrawOnce(lay);
     }
 
@@ -91,15 +101,15 @@ struct clMnYesNoInterface : clMnTaskInterface {
     void SetSelected(bool sel) {
         if (selected != sel) {
             if (sel) {
-                fade.get()->Set(0.0f, (-1.0f), 5);
-                pulse.get()->Set(0.8f, 0.73f, 5);
-                zoomX.get()->Set(1.0f, 1.06f, 0xF);
-                zoomY.get()->Set(1.0f, 1.04f, 0xF);
+                fade->Set(0.0f, (-1.0f), 5);
+                pulse->Set(0.8f, 0.73f, 5);
+                zoomX->Set(1.0f, 1.06f, 0xF);
+                zoomY->Set(1.0f, 1.04f, 0xF);
             } else {
-                fade.get()->Set(20.0f, 30.0f, 5);
-                pulse.get()->Set(1.0f, 1.06f, 5);
-                zoomX.get()->Set(1.0f, 1.0f, 1);
-                zoomY.get()->Set(1.0f, 1.0f, 1);
+                fade->Set(20.0f, 30.0f, 5);
+                pulse->Set(1.0f, 1.06f, 5);
+                zoomX->Set(1.0f, 1.0f, 1);
+                zoomY->Set(1.0f, 1.0f, 1);
             }
         }
         selected = sel;
@@ -112,13 +122,6 @@ struct clMnYesNoInterface : clMnTaskInterface {
     void PlaceButtonSprite(ResCtrl &c, unsigned int col, float ox, float oy);
     float SlidingX(float offset, float slide) const;
 };
-
-/* Draws resource res of a clMnYesNoInterface member function at (ox, oy) in button space. */
-#define YN_PUT(c, res, col, ox, oy, lay) \
-    c.Clear();                    \
-    c.resId = res;                      \
-    Place(c, col, ox, oy);              \
-    c.DrawOnce(lay)
 
 /* Same as clMnYesNoInterface::SetSelected, with the condition re-evaluated in place. */
 #define YESNO_SET_SELECTED(b, cond)                                                     \
@@ -147,13 +150,14 @@ struct clMnSelYes : clMnYesNoInterface {
     std::auto_ptr<clFloatCounter> fader78;
     TextManager *texts;
     bool creditReady; /* no more coins needed: the button shows its own text */
+    void FadePrompt(unsigned char on);
     clMnSelYes(int kind_, int layer_) : clMnYesNoInterface(kind_, 1, layer_, 0), promptActive(0), showText(1),
         fader70(new clIntCounter), fader74(new clFloatCounter), fader78(new clFloatCounter) {
         PreloadResource(RES_SEL3_YES);
         PreloadResource(RES_SEL3_GLOW);
         fader70->Set(0, 0, 1);
-        fader74.get()->Set(0.5f, 0.5f, 1);
-        fader78.get()->Set(0.5f, 0.5f, 1);
+        fader74->Set(0.5f, 0.5f, 1);
+        fader78->Set(0.5f, 0.5f, 1);
         texts = new TextManager[2];
         texts[0].font = 1;
         texts[0].SetTexture(text0);
@@ -200,9 +204,9 @@ struct clMnCdAllowDraw : clMnTaskInterface {
     clMnCdAllowDraw(int id, int layer_, float x_, float y_, unsigned char toRight_)
         : clMnTaskInterface(id), offset(new clFloatCounter), scale(new clFloatCounter), alpha(new clFloatCounter),
           layer(layer_), x(x_), y(y_), toRight(toRight_) {
-        offset.get()->Set(0.0f, 32.0f, 0x14);
-        scale.get()->Set(0.8f, 1.0f, 0xA);
-        alpha.get()->Set(0.0f, 1.0f, 0xA);
+        offset->Set(0.0f, 32.0f, 0x14);
+        scale->Set(0.8f, 1.0f, 0xA);
+        alpha->Set(0.0f, 1.0f, 0xA);
     }
     ~clMnCdAllowDraw();
     virtual void Finish();

@@ -3,21 +3,16 @@
  * highway's jungle and sea house, and only on the long round; the short
  * round keeps their low-detail models. Both are hidden while out of view. A unit of its own: the clModel code after it
  * (mapobject.cpp) reaches its .rodata from its own section start. */
-#include "game/mapobject/mapobject.h"
 #include "game/clNormal3D.h"
 #include "game/types/clCamera.h"
-#include "game/Scene3D.h"
 #include "game/GameIds.h"
 
 #include "game/types/SwitchList.h"
-extern "C" {
 #include "game/clGame.h"
 #include "game/Cull_SphereInFrustum.h"
-#include "game/types/mtx_fns.h"
+#include <dolphin/mtx.h>
 #include "sysdolphin/baselib/jobj.h"
-}
-
-#include "game/MapSwitchBoundsPrivate.h"
+#include "game/SwitchListInline.h"
 
 inline void SwitchList::AppendSwitchPair(HSD_JObj *lowDetail, HSD_JObj *highDetail) {
     if (lowDetail && highDetail) {
@@ -59,9 +54,11 @@ SwitchList::~SwitchList() {
     }
 }
 
+/* Shows each switched object's far model beyond its distance from the
+ * camera and its near model within it; both hidden outside the view. */
 void SwitchList::Update() {
-    for (SwitchNode *entry = this->head; entry; entry = entry->next) {
-        if (0.0f != entry->radius) {
+    for (SwitchNode *entry = head; entry; entry = entry->next) {
+        if (entry->radius != 0.0f) {
             if (Cull_SphereInFrustum(&entry->center, entry->radius)) {
                 Vec pos;
                 GetCourseScene3D()->GetEyePosition(&pos);

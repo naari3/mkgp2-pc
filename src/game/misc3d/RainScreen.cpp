@@ -2,43 +2,33 @@
  * the camera (rain_l.dat, a billboard), used by clDKRain inside its rain
  * zones. */
 struct HSD_JObj;
-struct HSD_MObj;
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/HSD_JObj.h"
-#include "game/types/Vec.h"
+#include "game/types/HSD_RenderMode.h"
 #include "game/types/HSD_TObj.h"
 #include "game/types/HSD_DObj.h"
-#include "game/types/clNormal3D.h"
+#include "game/clNormal3D.h"
 #include "game/types/RainLayer.h"
 #include "game/types/RainScreen.h"
+#include "game/types/CameraFrustum.h"
+#include <dolphin/mtx.h>
+#include "sysdolphin/baselib/mobj.h"
+#include "sysdolphin/baselib/jobj.h"
+#include "game/DObjNav.h"
+#include "sysdolphin/baselib/dobj.h"
 
 extern "C" {
-/* baselib/dobj.h would redefine types/HSD_DObj.h */
-extern void HSD_DObjClearFlags(void *, unsigned int);
-extern void HSD_DObjSetFlags(void *, unsigned int);
-#include "game/clNormal3D.h"
-
-#include "game/types/CameraFrustum.h"
-
 /* The two rain layers: distance, texture repeat and scroll. */
 RainLayer g_rainScreenParams[2] = {
     {-1.0f, 2, 1, {0, 0}, 0.0f, -0.1f},
     {-150.0f, 3, 3, {0, 0}, 0.0f, -0.1f},
 };
-#include "game/types/mtx_fns.h"
-#include "sysdolphin/baselib/mobj.h"
-}
 
-extern "C" {
-#include "sysdolphin/baselib/jobj.h"
 }
-
-#include "game/DObjNav.h"
 
 RainScreen::RainScreen() {
     HSD_JObj *jobj;
     HSD_DObj *dobj;
-    int i;
     model = 0;
     dobjs[0] = 0;
     visible = 0;
@@ -46,13 +36,12 @@ RainScreen::RainScreen() {
     model = m;
     if (m != 0) {
         jobj = model->GetRootJObj();
-        i = 0;
+        int i = 0;
         HSD_JObjSetFlags(jobj, JOBJ_BILLBOARD);
         for (dobj = HSD_JObjGetDObj(jobj); dobj != 0; dobj = HSD_DObjGetNext(dobj)) {
             if (i < 1) {
-                HSD_TObj *tobj;
-                MObj_SetRenderModeFlags(HSD_DObjGetMObj(dobj), 0x20000000);
-                tobj = HSD_MObjGetTObj(HSD_DObjGetMObj(dobj));
+                MObj_SetRenderModeFlags(HSD_DObjGetMObj(dobj), RENDER_NO_ZUPDATE);
+                HSD_TObj *tobj = HSD_MObjGetTObj(HSD_DObjGetMObj(dobj));
                 if (tobj != 0) {
                     tobj->wrap_s = 1;
                     tobj->wrap_t = 1;
@@ -62,7 +51,7 @@ RainScreen::RainScreen() {
                 dobjs[i] = dobj;
                 i++;
             } else {
-                HSD_DObjSetFlags(dobj, 1);
+                HSD_DObjSetFlags(dobj, DOBJ_HIDDEN);
             }
         }
     }
@@ -75,52 +64,44 @@ RainScreen::~RainScreen() {
     }
 }
 
-static inline void *GetMObj(HSD_DObj *h) {
-    if (h != 0) {
-        return h->mobj;
-    }
-    return 0;
-}
-
 /* Update: puts the overlay on the camera's view axis at the
  * distance of the first rain layer, sizes it to the view and scrolls the drops. */
 void RainScreen::Update(CameraFrustum *frustum, float (*view)[4]) {
     float inv[3][4];
-    RainLayer *layer;
     if (frustum == 0 || view == 0) {
         return;
     }
     PSMTXInverse(view, inv);
-    layer = g_rainScreenParams;
-    if (this->dobjs[0] == 0) {
+    RainLayer *layer = g_rainScreenParams;
+    if (dobjs[0] == 0) {
         return;
     }
-    this->pos.x = 0.0f;
-    this->pos.y = 0.0f;
-    this->pos.z = layer->depth;
-    PSMTXMultVec(inv, &this->pos, &this->pos);
-    this->scale = frustum->left.z * -layer->depth / frustum->left.x / 5.0f;
-    TObjTranslate(HSD_MObjGetTObj((HSD_MObj *)GetMObj(this->dobjs[0])), layer->u, layer->v);
+    pos.x = 0.0f;
+    pos.y = 0.0f;
+    pos.z = layer->depth;
+    PSMTXMultVec(inv, &pos, &pos);
+    scale = frustum->left.z * -layer->depth / frustum->left.x / 5.0f;
+    TObjTranslate(HSD_MObjGetTObj(HSD_DObjGetMObj(dobjs[0])), layer->u, layer->v);
 }
 
-/* Draw: draws the rain overlay at its place and size, one pass per drop
- * layer with only that layer shown. There is one layer (dobjs[1]), so both
- * loops run once; the target still compares the two loop counters
- * (`li r4,0; cmpw r4,r0`) and skips the pass when the layer is missing. */
+/* Draws the rain overlay at its place and size, one pass per drop layer with
+ * only that layer shown. There is one layer (dobjs[1]), so both loops run
+ * once; the target still compares the two loop counters (`li r4,0; cmpw
+ * r4,r0`) and skips the pass when the layer is missing. */
 void RainScreen::Draw() {
-    if (this->model != 0 && this->visible != 0) {
+    if (model != 0 && visible != 0) {
         for (int i = 0; i < 1; i++) {
-            if (this->dobjs[i] != 0) {
+            if (dobjs[i] != 0) {
                 for (int j = 0; j < 1; j++) {
                     if (j == i) {
-                        HSD_DObjClearFlags(this->dobjs[j], 1);
+                        HSD_DObjClearFlags(dobjs[j], DOBJ_HIDDEN);
                     } else {
-                        HSD_DObjSetFlags(this->dobjs[j], 1);
+                        HSD_DObjSetFlags(dobjs[j], DOBJ_HIDDEN);
                     }
                 }
-                this->model->SetJObjPositionXYZ(this->pos.x, this->pos.y, this->pos.z);
-                this->model->SetJObjScaleXYZ(this->scale, this->scale, this->scale);
-                this->model->RenderJObjTree(7);
+                model->SetJObjPositionXYZ(pos.x, pos.y, pos.z);
+                model->SetJObjScaleXYZ(scale, scale, scale);
+                model->RenderJObjTree(7);
             }
         }
     }

@@ -2,6 +2,7 @@
 #define GAME_TYPES_SPRITESLOT_H
 
 #include "game/types/Vec.h"
+#include "game/MathLib.h"
 
 /* An item or effect model with its animation state, colour, UV offset
  * and bound matrix (SpriteSlot.cpp). VfxSlot has the same first 0x64
@@ -17,9 +18,17 @@ enum SpriteAnimState {
     SPRITE_ANIM_DONE = 1,
     SPRITE_ANIM_WRAP = 2
 };
+
+/* SpriteSlot::flags and VfxSlot::flags. */
+enum SpriteSlotFlag {
+    SPRITE_ALWAYS_VISIBLE = 1, /* no frustum test, and sorted without depth bias */
+    SPRITE_HIDDEN = 2,
+    SPRITE_OWN_ANIM = 4,       /* the item's tick runs TickAnim itself, not the item manager */
+    SPRITE_FIXED_POS = 8       /* VfxSlot only: placed at fixedPos */
+};
 struct SpriteAnimEntry;
 struct SpriteSlot {
-    /* 0x000 */ unsigned char flags;  /* RegisterDraw: 1 sorted without depth bias, 2 hidden */
+    /* 0x000 */ unsigned char flags;  /* SpriteSlotFlag */
     /* 0x001 */ unsigned char mode;  /* 0 = SpriteSlot::InitBillboard, 1 = SpriteSlot::Init; never read */
     /* 0x002 */ unsigned char pad_002[0x2];
     /* 0x004 */ struct clNormal3D *object;  /* the model */
@@ -41,8 +50,10 @@ struct SpriteSlot {
     /* 0x030 */ float translate_dy;
     /* 0x034 */ float matrix[3][4];  /* SpriteSlot::SetMatrixSourceEnabled */
 
+    /* Draws the model with the matrix `m` (4x4, rows and columns swapped). */
+    void SetMatrix(float m[4][4]) { Mtx_TransposeFromMtx44(matrix, m); }
     void SetSpeed(float speed);
-    void SetAnim(signed char anim, float frame);
+    void SetAnim(signed char anim, float frame = 0.0f);
     void ClearAnimSpeed();
     void SetMatrixSourceEnabled(signed char enabled);
     void SetTranslateDxDy(float dx, float dy);
@@ -60,6 +71,7 @@ struct SpriteSlot {
     void TickAnim();
     void AdvanceFrame();
     void InitBillboard(unsigned char modelIndex);
+    void StartFirstAnim();
     void Init(unsigned char modelIndex);
 
     void BuildJoint12EulerTransform(struct KartDriver *driver, Vec offset, Vec euler, float scale);

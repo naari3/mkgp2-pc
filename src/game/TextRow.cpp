@@ -16,9 +16,6 @@
 /* FlowScene.h declares these on TextManager; same object. */
 inline void TextManager::SetText(const char *s) { SetTexture(s); }
 
-
-static inline void SetAlign(TextManager *t, int mode) { t->SetAlign(mode); }
-
 inline float TextManager::Advance(float gap) {
     float delta = gap - cursorX;
     return delta + advance;
@@ -43,23 +40,25 @@ TextRow::~TextRow() {
 }
 
 void TextRow::Draw() {
-    void *list = TextRenderer_GetInstance();
-    for (std::vector<TextManager *>::iterator it = this->sprites.begin(); it != this->sprites.end(); it++) {
-        TextRenderer_Draw(list, *it, this->layer);
+    TextRenderer *list = TextRenderer::GetInstance();
+    for (std::vector<TextManager *>::iterator it = sprites.begin(); it != sprites.end(); it++) {
+        list->Draw(*it, layer);
     }
 }
 
+/* Adds a text piece in the row's position, scale, font, alignment and
+ * alpha; the row is laid out again on the next draw. */
 void TextRow::AddText(const char *text, unsigned char r, unsigned char g, unsigned char b, float spacing) {
-    this->dirty = 1;
+    dirty = 1;
     TextManager *t = new TextManager;
     t->SetText(text);
-    t->color = Color_PackRGBA(r, g, b, this->alpha);
-    t->SetPos(this->x, this->y);
-    t->SetScale(this->sx, this->sy);
-    t->font = this->font;
-    SetAlign(t, this->align);
+    t->color = Color_PackRGBA(r, g, b, alpha);
+    t->SetPos(x, y);
+    t->SetScale(sx, sy);
+    t->font = font;
+    t->SetAlign(align);
     t->advance = spacing;
-    this->sprites.push_back(t);
+    sprites.push_back(t);
 }
 
 /* Lays the pieces out side by side from (x, y), left, centred (align 1) or
@@ -69,43 +68,43 @@ void TextRow::Layout() {
     float width = 0.0f;
     float x = this->x;
     std::vector<TextManager *>::iterator it;
-    if (this->font == 0) {
+    if (font == 0) {
         gap = 16.0f;
     } else {
         gap = 24.0f;
     }
-    this->dirty = 0;
-    for (it = this->sprites.begin(); it != this->sprites.end(); it++) {
-        (*it)->font = this->font;
-        SetAlign(*it, 2);
+    dirty = 0;
+    for (it = sprites.begin(); it != sprites.end(); it++) {
+        (*it)->font = font;
+        (*it)->SetAlign(2);
         (*it)->ApplyAlign();
         width += (*it)->cursorX;
     }
-    if (this->align == 1) {
+    if (align == 1) {
         x -= 0.5f * width;
-    } else if (this->align == 2) {
+    } else if (align == 2) {
         x -= width;
     }
-    for (it = this->sprites.begin(); it != this->sprites.end(); it++) {
-        SetAlign(*it, 0);
-        (*it)->SetPos(x, this->y);
+    for (it = sprites.begin(); it != sprites.end(); it++) {
+        (*it)->SetAlign(0);
+        (*it)->SetPos(x, y);
         x += (*it)->Advance(gap);
         (*it)->ApplyAlign();
     }
 }
 
-static inline unsigned int PackColorB(unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
+static unsigned int PackColorB(unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
     return Color_PackRGBA(r, g, b, a);
 }
 
+/* Gives every piece the new alpha, keeping its colour. */
 void TextRow::SetAlpha(unsigned char alpha) {
     TextManager *sprite;
     this->alpha = alpha;
-    for (std::vector<TextManager *>::iterator it = this->sprites.begin(); it != this->sprites.end(); it++) {
-        unsigned char a;
+    for (std::vector<TextManager *>::iterator it = sprites.begin(); it != sprites.end(); it++) {
         unsigned int color;
         sprite = *it;
-        a = this->alpha;
+        unsigned char a = this->alpha;
         color = sprite->color;
         sprite->color = PackColorB(color >> 24, color >> 16, color >> 8, a);
     }

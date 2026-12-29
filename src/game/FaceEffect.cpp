@@ -4,73 +4,79 @@
  * functions that pick a player's emblem / name plate resources.
  * Owns .rodata 0x803DAF98..0x803DB6D0 and .data 0x804EE248..0x804EE398.
  */
+#include "game/SoundIds.h"
+#include "game/types/HSD_JObj.h"
 #include "game/types/RaceContextSlot.h"
 #include "game/FaceEffect.h"
 #include "game/RaceSound.h"
-#include "game/Scene3D.h"
 #include "game/GameIds.h"
-#include "game/sprite/Sprite.h"
 #include "game/types/pcb_link.h"
-#include "game/types/bitfields.h"
 #include "game/types/PcbLinkSlot.h"
 
-#include "game/types/size_t.h"
 #include "game/types/operator_new.h"
 
-#include "game/types/MtxTypes.h"
-
 #include "game/types/Vec.h"
-
-extern "C" {
-#include "game/types/mtx_fns.h"
+#include <dolphin/mtx.h>
 #include "game/LUT_Trig.h"
-}
-
-#include "game/types/PlayerData.h"
+#include "game/PlayerData.h"
 #include "game/types/ResCtrl.h"
 #include "game/ItemEffectBusPrivate.h"
 #include "game/types/KartDriver.h"
-#include "game/KartVariantBindings.h"
-#include "game/types/Sprite.h"
-#include "game/types/clNormal3D.h"
+#include "game/sprite/Sprite.h"
+#include "game/clNormal3D.h"
 #include "game/types/clYTaskInterface.h"
 #include "game/types/clCounters.h"
+#include "game/speed_curves.h"
+#include "game/types/Vec2.h"
+#include "game/types/clFaceEffect.h"
+#include "game/SpriteHandle.h"
+#include "game/BootDispatcher.h"
+#include "game/clGame.h"
+#include "game/FaceRotMtx.h"
+#include "game/types/clCamera.h"
+
 #include <memory>
 
-extern "C" {
-#include "game/clNormal3D.h"
-}
-
-#include "game/speed_curves.h"
 #include "game/types/NamCamCapture.h" /* its Draw member leaves three vectors here */
 #include "game/unused_zero.h"
+#include "game/MtxTranslationInline.h"
+#include "game/SafeDelete.h"
 static const int kCpuNameRes[30] = {
-    0xC49, 0xC4A, 0xC4B, 0xC4C, 0xC51, 0xC52, 0xC53, 0xC54, 0xC59, 0xC5A,
-    0xC5B, 0xC5C, 0xC5E, 0xC61, 0xC62, 0xC4D, 0xC4E, 0xC4F, 0xC50, 0xC55,
-    0xC56, 0xC57, 0xC58, 0xC5D, 0xC5A, 0xC5B, 0xC60, 0xC5F, 0xC61, 0xC62
+    RES_CP_FACE_MARIO, RES_CP_FACE_LUIGI, RES_CP_FACE_WARIO, RES_CP_FACE_PEACH, RES_CP_FACE_BOWSER,
+    RES_CP_FACE_TOAD, RES_CP_FACE_DK, RES_CP_FACE_YOSHI, RES_CP_FACE_PACMAN, RES_CP_FACE_MSPACMAN,
+    RES_CP_FACE_BLINKY, RES_CP_FACE_WALUIGI, RES_CP_FACE_MAMETCH, RES_CP_FACE_ROBO_BLACK,
+    RES_CP_FACE_ROBO_WHITE, RES_CP_FACE_MARIO_HIT, RES_CP_FACE_LUIGI_HIT, RES_CP_FACE_WARIO_HIT,
+    RES_CP_FACE_PEACH_HIT, RES_CP_FACE_BOWSER_HIT,
+    RES_CP_FACE_TOAD_HIT, RES_CP_FACE_DK_HIT, RES_CP_FACE_YOSHI_HIT, RES_CP_FACE_PACMAN_HIT,
+    RES_CP_FACE_MSPACMAN, RES_CP_FACE_BLINKY, RES_CP_FACE_WALUIGI_HIT, RES_CP_FACE_MAMETCH_HIT,
+    RES_CP_FACE_ROBO_BLACK, RES_CP_FACE_ROBO_WHITE
 };
 static const int kNameRes[13] = {
-    0xC32, /* CHARA_MARIO */
-    0xC33, /* CHARA_LUIGI */
-    0xC3C, /* CHARA_WARIO */
-    0xC36, /* CHARA_PEACH */
-    0xC3E, /* CHARA_BOWSER */
-    0xC3B, /* CHARA_TOAD */
-    0xC3D, /* CHARA_DK */
-    0xC37, /* CHARA_YOSHI */
-    0xC34, /* CHARA_PACMAN */
-    0xC3A, /* CHARA_MSPACMAN */
-    0xC38, /* CHARA_BLINKY */
-    0xC35, /* CHARA_WALUIGI */
-    0xC39 /* CHARA_MAMETCH */
+    RES_CP_MARIO_CAP, /* CHARA_MARIO */
+    RES_CP_CAP_LUIGI, /* CHARA_LUIGI */
+    RES_CP_CAP_WARIO, /* CHARA_WARIO */
+    RES_CP_CAP_PEACH, /* CHARA_PEACH */
+    RES_CP_CAP_BOWSER, /* CHARA_BOWSER */
+    RES_CP_CAP_TOAD, /* CHARA_TOAD */
+    RES_CP_CAP_DK, /* CHARA_DK */
+    RES_CP_CAP_YOSHI, /* CHARA_YOSHI */
+    RES_CP_CAP_PACMAN, /* CHARA_PACMAN */
+    RES_CP_CAP_MSPACMAN, /* CHARA_MSPACMAN */
+    RES_CP_CAP_BLINKY, /* CHARA_BLINKY */
+    RES_CP_CAP_WALUIGI, /* CHARA_WALUIGI */
+    RES_CP_CAP_MAMETCH /* CHARA_MAMETCH */
 };
 static const int kPhotoRes[4] = {0x2B00, 0x2B01, 0x2B02, 0x2B03};
-static const int kEmblemRes[4] = {0xC24, 0xC25, 0xC26, 0xC27};
-static const int kModeRes[10] = {
-    RES_FACEFX_PEN, RES_FACEFX_PEN, RES_FACEFX_PIE, RES_FACEFX_PUMP, RES_FACEFX_WARIO, RES_FACEFX_WALUIGI, RES_FACEFX_PENCIL, RES_FACEFX_MASK_1, RES_FACEFX_MASK_3, RES_FACEFX_MASK_2
+static const int kEmblemRes[4] = {
+    RES_CP_FACE_FRAME_RED, RES_CP_FACE_FRAME_YELLOW, RES_CP_FACE_FRAME_GREEN, RES_CP_FACE_FRAME_BLUE
 };
-/* element type read off the values (all floats), not from code */
-const float lbl_803DB4B8[56] = {
+static const int kModeRes[10] = {
+    RES_FACEFX_PEN, RES_FACEFX_PEN, RES_FACEFX_PIE, RES_FACEFX_PUMP, RES_FACEFX_WARIO, RES_FACEFX_WALUIGI,
+    RES_FACEFX_PENCIL, RES_FACEFX_MASK_1, RES_FACEFX_MASK_3, RES_FACEFX_MASK_2
+};
+/* Nothing reads this table. Element type read off the values (all floats):
+ * pairs; pairs 19-27 are pairs 10-18 with x negated. */
+const float FaceEffect_rodata_803DB4B8[56] = {
     1.0f, 4.0f, 0.5f, 6.5f, 0.0f, 0.0f, 0.0f, 0.0f,
     12.5f, 8.5f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
     0.0f, 0.0f, 0.0f, 0.0f, 10.0f, 4.0f, 24.0f, 2.0f,
@@ -79,8 +85,6 @@ const float lbl_803DB4B8[56] = {
     -24.0f, 2.0f, -32.0f, 6.0f, -10.0f, 6.0f, -18.0f, 12.0f,
     -28.0f, 24.0f, -20.0f, 4.0f, -32.0f, 7.0f, -41.0f, 14.0f
 };
-
-#include "game/types/Vec2.h"
 
 static const Vec2 kIconOffset[13] = {
     {0.0f, 0.0f}, /* CHARA_MARIO */
@@ -162,6 +166,7 @@ void clFaceNRightEye::Draw() {}
 
 enum { FACE_TEARS, FACE_LEFT_EYE, FACE_RIGHT_EYE };
 
+/* Makes the task of one part of the crying face: the tears or an eye. */
 clFaceNamidaITask *CreateFaceNamida(int part, int id) {
     switch (part) {
     case FACE_TEARS:
@@ -174,24 +179,12 @@ clFaceNamidaITask *CreateFaceNamida(int part, int id) {
     return 0;
 }
 
-struct EmblemRes {
-    int score;
-    short id;
-    short id2;
-};
-
 struct RankKey {
     int type;
     int value;
 };
 
-/* The win-streak emblems by tier: the score it takes, the name-plate picture
- * and the photo frame (tpl2_namCAMshot_frame*). */
-static EmblemRes sEmblems[10] = {
-    {0x46, 0xC44, 0x1CC9},  {0x136, 0xC40, 0x1CC5}, {0x226, 0xC3F, 0x1CC4}, {0x316, 0xC41, 0x1CC6},
-    {0x406, 0xC42, 0x1CC7}, {0x4F6, 0xC45, 0x1CCA}, {0x5E6, 0xC47, 0x1CCC}, {0x6D6, 0xC43, 0x1CC8},
-    {0x7C6, 0xC48, 0x1CCD}, {0x8B6, 0xC46, 0x1CCB},
-};
+#include "game/NamcamWigs.h"
 
 static RankKey sRankKeys[26] = {
     {1, 0}, {4, sRankKeys[2].value},
@@ -211,17 +204,8 @@ static RankKey sRankKeys[26] = {
 
 extern const float kGlowOffset[2] = {0.0f, 10.0f};
 
-#include "game/types/clFaceEffect.h"
-#include "game/SpriteHandle.h"
-#include "game/BootDispatcher.h"
-#include "game/clGame.h"
-
-
-#include "game/FaceRotMtx.h"
-#include "game/types/clCamera.h"
-
 /* Whether cabinet slot 0-3 is linked and confirmed. */
-static inline unsigned char IsSlotActive(int slot) {
+static unsigned char IsSlotActive(int slot) {
     unsigned char r;
     if (slot < 0 || slot > 3) {
         r = 0;
@@ -233,7 +217,7 @@ static inline unsigned char IsSlotActive(int slot) {
     return r;
 }
 
-static inline int ClampSlot(int slot) {
+static int ClampSlot(int slot) {
     if ((slot < 0 || slot > 3) && slot != RACESLOT_CPU_KART) {
         slot = 0;
     }
@@ -241,70 +225,38 @@ static inline int ClampSlot(int slot) {
 }
 
 /* The name plate of a kart: for a player slot the character's name, or the
- * emblem of its win streak once it has a tier (the slot's own wins, or this
- * cabinet's); for a computer kart its CPU name, with the special names 13 and
+ * wig of the NamCam frame it picked, if not the character's own (frame 0), as
+ * the slot sent it or as this cabinet picked it; for a computer kart its CPU name, with the special names 13 and
  * 14 in the Rainbow challenge. */
-static inline int NameResOf(int chara, int slot, unsigned char useSlotWins) {
+int FaceEffect_GetNameRes(int slot, int chara, unsigned char useSlotFrame) {
+    int who = chara;
     if ((slot < 0 || slot > 3) && slot != RACESLOT_CPU_KART) {
         slot = 0;
     }
-    if (chara <= -1 || chara >= CHARA_COUNT) {
-        chara = CHARA_MARIO;
+    if (who <= -1 || who >= CHARA_COUNT) {
+        who = CHARA_MARIO;
     }
     if (slot >= 0 && slot <= 3) {
-        int res = kNameRes[chara];
-        int tier;
-        if (useSlotWins == 1) {
-            tier = PCB_SLOT_WINS(PcbSlot_GetByIndex(slot), info.classes.half.wins);
+        int res = kNameRes[who];
+        int frame;
+        if (useSlotFrame == 1) {
+            frame = PCB_SLOT_FRAME(PcbSlot_GetByIndex(slot), info.classes.half.frame);
         } else {
-            tier = g_consecutiveWinsTier;
+            frame = g_namCamFrameChoice;
         }
-        if (tier > 0) {
-            res = sEmblems[tier - 1].id;
+        if (frame > 0) {
+            res = kNamcamWigs[frame - 1].nameplate;
         }
         return res;
     }
     if (g_cupId == CUP_RB_CHALLENGE) {
         if (g_roundIndex < ROUND_INDEX_URA_FIRST) {
-            chara = 13;
+            who = 13;
         } else {
-            chara = 14;
+            who = 14;
         }
     }
-    return kCpuNameRes[chara];
-}
-
-/* Same body as NameResOf; calling it instead keeps `res` in another
- * register, so the copy stays. */
-int FaceEffect_GetNameRes(int slot, int chara, unsigned char useSlotWins) {
-    int res;
-    if ((slot < 0 || slot > 3) && slot != RACESLOT_CPU_KART) {
-        slot = 0;
-    }
-    if (chara <= -1 || chara >= CHARA_COUNT) {
-        chara = CHARA_MARIO;
-    }
-    if (slot >= 0 && slot <= 3) {
-        res = kNameRes[chara];
-        int tier;
-        if (useSlotWins == 1) {
-            tier = PCB_SLOT_WINS(PcbSlot_GetByIndex(slot), info.classes.half.wins);
-        } else {
-            tier = g_consecutiveWinsTier;
-        }
-        if (tier > 0) {
-            res = sEmblems[tier - 1].id;
-        }
-        return res;
-    }
-    if (g_cupId == CUP_RB_CHALLENGE) {
-        if (g_roundIndex < ROUND_INDEX_URA_FIRST) {
-            chara = 13;
-        } else {
-            chara = 14;
-        }
-    }
-    return kCpuNameRes[chara];
+    return kCpuNameRes[who];
 }
 
 int FaceEffect_GetEmblemRes(int slot) {
@@ -315,9 +267,10 @@ int FaceEffect_GetEmblemRes(int slot) {
     return kEmblemRes[slot];
 }
 
+/* Whether id is one of the wig emblems (RES_CP_WIG_COLOURFUL..HATTER). */
 unsigned char FaceEffect_IsEmblemId(int id) {
     unsigned char r;
-    if (id >= 0xC3F && id <= 0xC48) {
+    if (id >= RES_CP_WIG_COLOURFUL && id <= RES_CP_WIG_HATTER) {
         r = 1;
     } else {
         r = 0;
@@ -325,14 +278,13 @@ unsigned char FaceEffect_IsEmblemId(int id) {
     return r;
 }
 
-/* The tier index of an emblem picture, -1 if it is not one. */
+/* The wig (0-9) of a wig name plate, -1 if the picture is not one. */
 int FaceEffect_EmblemIndex(int id) {
     if (FaceEffect_IsEmblemId(id) == 0) {
         return -1;
     }
-    EmblemRes *e = sEmblems;
-    for (int i = 0; i < 10; i++, e++) {
-        if (id == e->id) {
+    for (int i = 0; i < 10; i++) {
+        if (id == kNamcamWigs[i].nameplate) {
             return i;
         }
     }
@@ -343,15 +295,15 @@ short FaceEffect_GetEmblemId(int idx) {
     if (idx < 0 || (unsigned int)idx >= 10) {
         return -1;
     }
-    return sEmblems[idx].id;
+    return kNamcamWigs[idx].nameplate;
 }
 
 /* The photo, name and emblem pictures of a kart's face panel, when the name
  * camera is fitted, on and a photo was taken (and, for this cabinet's own
  * player, the card allows the photo). 0 and all -1 otherwise. */
-unsigned char FaceEffect_GetRes(int *photo, int *name, int *emblem, int slot, int chara, unsigned char useSlotWins) {
+unsigned char FaceEffect_GetRes(int *photo, int *name, int *emblem, int slot, int chara, unsigned char useSlotFrame) {
     unsigned char ok;
-    if (useSlotWins == 1) {
+    if (useSlotFrame == 1) {
         if (!CameraAvailable_Get()) {
             ok = 0;
         } else if (CameraOff_Get() == 1) {
@@ -374,7 +326,7 @@ unsigned char FaceEffect_GetRes(int *photo, int *name, int *emblem, int slot, in
     }
     if (ok == 1 && slot != RACESLOT_CPU_KART) {
         *photo = kPhotoRes[slot];
-        *name = NameResOf(chara, slot, useSlotWins);
+        *name = FaceEffect_GetNameRes(slot, chara, useSlotFrame);
         *emblem = FaceEffect_GetEmblemRes(slot);
         return 1;
     }
@@ -388,7 +340,7 @@ unsigned char FaceEffect_GetRes(int *photo, int *name, int *emblem, int slot, in
 unsigned char FaceEffect_GetSlotRes(int *photo, int *name, int *emblem, int slot, int chara) {
     if (IsSlotActive(slot) == 1) {
         *photo = kPhotoRes[slot];
-        *name = NameResOf(chara, slot, 1);
+        *name = FaceEffect_GetNameRes(slot, chara, 1);
         *emblem = FaceEffect_GetEmblemRes(slot);
         return 1;
     }
@@ -427,7 +379,7 @@ clFaceEffect::clFaceEffect(KartDriver *k, int p) {
     PreloadResource(RES_CP_DROP);
     PreloadResource(RES_CUTIN_POP_BURST);
     model = new clNormal3D("it_v_02_pencil.dat", 0);
-    model->SetJObjFlagsAll(0x200);
+    model->SetJObjFlagsAll(JOBJ_BILLBOARD);
     model->SetJObjScaleXYZ(0.05f, 0.05f, 0.05f);
     sprL = new Sprite(100, 0, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f);
     sprR = new Sprite(100, 0, 0.0f, 0.0f, -1.0f, 1.0f, 0.0f, 1.0f);
@@ -440,18 +392,9 @@ clFaceEffect::~clFaceEffect() {
     ReleaseResource(RES_CP_SWIRL);
     ReleaseResource(RES_CP_SPLASH);
     ReleaseResource(RES_CP_DROP);
-    if (model) {
-        delete model;
-        model = 0;
-    }
-    if (sprL) {
-        delete sprL;
-        sprL = 0;
-    }
-    if (sprR) {
-        delete sprR;
-        sprR = 0;
-    }
+    SAFE_DELETE(model);
+    SAFE_DELETE(sprL);
+    SAFE_DELETE(sprR);
 }
 
 /* The mark of an item effect on another kart's face (scribble, nose, beard,
@@ -501,7 +444,7 @@ void clFaceEffect::UpdateIcon(unsigned char draw, float px, float py) {
         ResCtrl r;
         r.Clear();
         r.resId = resId;
-        r.Show(px, py, 1.0f);
+        r.Show(px, py);
         r.SetScale(scale);
         r.DrawOnce(prio);
     }
@@ -563,10 +506,10 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
             glowSpeed = 0.1f;
         }
         if (mode == FACEMARK_PEN || mode == FACEMARK_PEN_ALT) {
-            if (SoundMgr_IsActive(0xD3) == 1) {
-                SoundMgr_Stop(0xD3);
+            if (SoundMgr_IsActive(SE_FACE_PEN) == 1) {
+                SoundMgr_Stop(SE_FACE_PEN);
             }
-            SoundMgr_PlaySE(0xD3);
+            SoundMgr_PlaySE(SE_FACE_PEN);
         }
         break;
     case STATE_GLOW_IN:
@@ -590,7 +533,7 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
         switch (penStep) {
         case PEN_SETUP:
             penX = 0.0f;
-            penY = 1.1333333f;
+            penY = 17.0f / 15.0f;
             penRot = -20.0f;
             penStep = PEN_SWING_IN;
             counter = 0;
@@ -603,10 +546,10 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
                 penRot = 200.0f;
                 penStep = PEN_SCRIBBLE;
                 counter = 0;
-                if (SoundMgr_IsActive(0xD3) == 1) {
-                    SoundMgr_Stop(0xD3);
+                if (SoundMgr_IsActive(SE_FACE_PEN) == 1) {
+                    SoundMgr_Stop(SE_FACE_PEN);
                 }
-                SoundMgr_PlaySE(0xD3);
+                SoundMgr_PlaySE(SE_FACE_PEN);
             }
             break;
         case PEN_SCRIBBLE:
@@ -628,7 +571,7 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
         case PEN_LEAVE:
             penAlpha -= 0.05f;
             penRot += -2.0f;
-            penX += 0.01875f;
+            penX += 3.0f / 160.0f;
             if (penAlpha <= 0.0f) {
                 penAlpha = 0.0f;
                 state = STATE_SHOW;
@@ -665,7 +608,7 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
         if (state == STATE_GLOW_IN) {
             r.Clear();
             r.resId = RES_CUTIN_POP_BURST;
-            r.Show(x + kGlowOffset[0], y + kGlowOffset[1], 1.0f);
+            r.Show(x + kGlowOffset[0], y + kGlowOffset[1]);
             r.SetScale(0.4f * glow + 0.8f);
             r.SetColor((unsigned int)(255.0f * glow) | 0xFFFFFF00);
             r.DrawOnce(4);
@@ -679,15 +622,13 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
             v.x = penX;
             v.y = penY;
             PSMTXMultVec(GetCourseScene3D()->GetInvViewMatrix(), &v, &v);
-            s[0][3] = v.x;
-            s[1][3] = v.y;
-            s[2][3] = v.z;
+            Mtx_SetTranslation(s, v);
             s[2][2] = 0.05f;
             s[1][1] = 0.05f;
             s[0][0] = 0.05f;
             PSMTXConcat(s, m, m);
-            model->SetAnimBinding(m, 0);
-            model->SetColorAlphaOnly(penAlpha, 0);
+            model->SetAnimBinding(m);
+            model->SetColorAlphaOnly(penAlpha);
             model->DriveAnimMatrix();
             model->RenderJObjTree(7);
         }
@@ -696,7 +637,7 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
         float py2 = y;
         r.Clear();
         r.resId = kModeRes[mode];
-        r.Show(px2, py2, 1.0f);
+        r.Show(px2, py2);
         r.SetScale(scale);
         r.SetColor((unsigned int)(255.0f * alpha) | 0xFFFFFF00);
         r.DrawOnce(prio);
@@ -721,6 +662,7 @@ void clFaceEffect::FadeOut() { state = STATE_FADE_OUT; }
 
 void clFaceEffect::Hide() { state = STATE_RESET; }
 
+/* Whether no mark is coming or going (reset, idle or shown). */
 bool clFaceEffect::IsIdle() {
     int s = state;
     bool r = false;

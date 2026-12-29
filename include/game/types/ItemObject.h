@@ -58,7 +58,7 @@ struct ItemObject {
     /* 0x0C8 */ signed char state;  /* ITEM_STATE_* */
     /* 0x0C9 */ signed char step;  /* ITEM_STEP_* within the state (some items count further) */
     /* 0x0CA */ signed char subStep;
-    /* 0x0CB */ signed char mode;  /* ItemReaction in ITEM_STATE_REACT */
+    /* 0x0CB */ signed char mode;  /* ItemReaction in ITEM_STATE_REACT; a subStep's own ItemStepPhase elsewhere */
     /* 0x0CC */ Vec center;  /* collision / culling sphere */
     /* 0x0D8 */ float radius;
     /* 0x0DC */ signed char visible;  /* set by the manager each frame */
@@ -79,7 +79,7 @@ struct ItemObject {
     void CheckKartCollision(ItemObject *item);
     void CheckPairCollision(ItemObject *b);
     float HomingSteerAngle(const Vec *origin, float currentYaw, int scanEnabled);
-    void LogDefeat(int team);
+    void LogHit(int ownerSlot);
     float GetGain();
     void SetVelocityAlongGround(const Vec *origin, float yaw);
     ItemObject *FindStuckOnTarget(KartDriver *target);
@@ -88,6 +88,32 @@ struct ItemObject {
     float ProbeForward();
     float ProbeLateral();
     void DestroySlots();
+    /* Members from free functions (tools/helpers/to_member.py). */
+    void EaseScale(float scalar);
+    int CheckWallCollision(Vec *outNormal = 0, Vec *outHitPosition = 0);
+    void HomingScanAndSteer(float *yaw, int scanEnabled);
+    int AdvanceFallingDrop(float clearance, int *landed, float *outGroundY);
+    void AccelClampVelocity(float maxSpeed, float increment);
+    int OrbitAnchorKart(Vec *off, unsigned int keep, float spinX, float spinY);
+    void PrepareHitRebound(Vec *rebound, Vec *oldPosition, unsigned int *state);
+    void HoldInHand(Vec offset, Vec rotation, int mode, float baseScale);
+    void HoldInHandEuler(Vec offset, Vec euler, int mode, float scale);
+    void HoldOnItemSetHand(ItemObject *attachment, int mode, float height, float yaw, float scale);
+    int AdvanceTrackedHomingState(Vec *velocity, float step);
+    int AdvanceProjectileGravity(float *height, float targetHeight, float heightStep, float gravity);
+    void PropagateHitToAllDrivers(KartDriver *excluded);
+    void PropagateHitToDriversInRadius(KartDriver *excluded);
+    void SpawnGroundExplosionAndFX();
+    void KnockOffStuckOnTarget(KartDriver *target);
+    void DecrementCategoryBudget();
+    int CheckCollision();
+    int IsContactActive();
+    void DispatchHit(signed char kind, Vec *pos, KartDriver *kart);
+    KartDriver *GetContactKart();
+    int AddHitEntry();
+    unsigned char RemoveHitEntry(int unused, int *outTotal = 0);
+    void ApplyEffectToTarget(KartDriver *target, int collision);
+    void FreeToPool();
 };
 
 /* ItemObject::state, as every item's tick dispatches it: 0 binds the sprite
@@ -101,9 +127,9 @@ enum ItemState {
     ITEM_STATE_DONE = 3
 };
 
-/* ItemCollision_Check's result (Item.cpp): how the item met a kart this
+/* ItemObject::CheckCollision's result (Item.cpp): how the item met a kart this
  * frame. 4 is handled by many items (they tether to the kart) but
- * ItemCollision_Check never returns it. */
+ * ItemObject::CheckCollision never returns it. */
 enum ItemCollisionResult {
     ITEMCOLL_NONE = 0,
     ITEMCOLL_HIT = 1,       /* hit the kart; the hit is reported */
@@ -126,6 +152,13 @@ enum ItemReaction {
     ITEM_REACT_WALL = 7,     /* hit a wall with no bounces left */
     ITEM_REACT_LANDED = 8,   /* a dropped item came to rest on the ground */
     ITEM_REACT_FELL = 9      /* left the ground (no floor below) */
+};
+
+/* How the functions that put an item in its driver's hand bring it in. */
+enum ItemHoldMode {
+    ITEMHOLD_AS_IS = 0,
+    ITEMHOLD_FADE_IN = 1,
+    ITEMHOLD_GROW = 2 /* HoldInHand only: to full size over ten frames */
 };
 
 /* The first two values of an item's step and subStep: most item ticks open
@@ -152,7 +185,7 @@ enum ItemHandStep {
     ITEM_STEP_LET_GO = 1
 };
 
-/* The steps of an item bouncing off the kart it hit (Item_PrepareHitRebound
+/* The steps of an item bouncing off the kart it hit (ItemObject::PrepareHitRebound
  * at step 0): it slides off along the hit, then fades out. */
 enum ItemReboundStep {
     ITEM_REBOUND_SLIDE = 1,

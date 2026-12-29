@@ -1,6 +1,6 @@
 --- a/src/game/Debug.cpp
 +++ b/src/game/Debug.cpp
-@@ -24,12 +24,24 @@ void DebugPrintf(const char *fmt, ...) {
+@@ -18,12 +18,24 @@ void DebugPrintf(const char *fmt, ...) {
          vsprintf(buf, fmt, args);
          va_end(args);
          OSRestoreInterrupts(enabled);

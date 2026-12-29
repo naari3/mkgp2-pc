@@ -5,11 +5,11 @@
  /* Auto drive, 0x80064D28..0x80064F58: the steering and accelerator that
   * drive a kart along the course path (the attract demo, a finished kart in
   * VS, the TA ghost), and the load and release of the course's
-@@ -31,6 +32,7 @@ void AutoDrivePath_Load(void) {
-     path = (char *)GetCourseAutoDrivePath();
+@@ -29,6 +30,7 @@ void AutoDrivePath_Load(void) {
+     const char *path = GetCourseAutoDrivePath();
      if (path != 0) {
          g_autoDrivePath = (int *)DVDFile_LoadSync(path);
 +        PORT_DATA_LOADED(PORT_DATA_COURSE_BGM, g_autoDrivePath, 0);
          g_autoDrivePathCopy = g_autoDrivePath;
          g_autoDrivePathEmptyEntries = 0;
-         for (p = g_autoDrivePath; *p == 0; p += 4) {
+         for (int *p = g_autoDrivePath; *p == 0; p += 4) {

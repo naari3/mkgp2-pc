@@ -1,6 +1,8 @@
 #ifndef SYSDOLPHIN_BASELIB_DOBJ_H
 #define SYSDOLPHIN_BASELIB_DOBJ_H
 
+#include "game/types/HSD_DObj.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -19,24 +21,19 @@ typedef struct HSD_ShapeAnimDObj {
     HSD_ShapeAnim* shapeanim;
 } HSD_ShapeAnimDObj;
 
-/* Same layout as SSBM HSD_DObj. */
-typedef struct HSD_DObj {
-    void**            class_info; /* +0x00 (HSD_ClassInfo*) */
-    struct HSD_DObj*  next;       /* +0x04 */
-    HSD_MObj*         mobj;       /* +0x08 */
-    HSD_PObj*         pobj;       /* +0x0C */
-    HSD_AObj*         aobj;       /* +0x10 */
-    unsigned int               flags;      /* +0x14 */
-} HSD_DObj;
 
 /* Placeholder symbol names are kept while game code still refers to them. */
 void HSD_DObjSetCurrent(HSD_DObj* dobj);                    /* HSD_DObjSetCurrent */
+#define DOBJ_HIDDEN 0x1
 void HSD_DObjSetFlags(HSD_DObj* dobj, unsigned int flags);         /* HSD_DObjSetFlags */
 void HSD_DObjClearFlags(HSD_DObj* dobj, unsigned int flags);         /* HSD_DObjClearFlags */
 void HSD_DObjAddAnimAll(HSD_DObj* dobj, HSD_MatAnim* matanim,
                  HSD_ShapeAnimDObj* shapeanimdobj);  /* HSD_DObjAddAnimAll */
 void HSD_DObjReqAnimAllByFlags(HSD_DObj* dobj, float frame, unsigned int flags);
 void HSD_DObjAnimAll(HSD_DObj* dobj);                    /* HSD_DObjAnimAll */
+HSD_DObj* HSD_DObjAlloc(void);
+void HSD_DObjInsertNext(HSD_DObj* dobj, HSD_DObj* next);
+void HSD_DObjRemove(HSD_DObj* dobj);
 
 #ifdef __cplusplus
 }

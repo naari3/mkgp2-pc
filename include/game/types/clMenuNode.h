@@ -1,6 +1,14 @@
 #ifndef GAME_TYPES_CLMENUNODE_H
 #define GAME_TYPES_CLMENUNODE_H
 
+#include "game/types/FadeTrack.h"
+#include "game/sprite/Sprite.h"
+#include "game/types/ResCtrl.h"
+#include "game/types/TextManager.h"
+#include "game/ColorPack.h"
+#include "game/TextRenderer_Draw.h"
+#include "game/SpriteHandle.h"
+
 /*
  * The rows of a menu or ranking list, nsMenuUtil:: (RTTI names). Every
  * inline member is in this one header: under -sym on they share its .text,
@@ -9,15 +17,6 @@
  * linker keeps the first copy of each: game/clCSPartsTARanking.cpp's
  * clMenuNode and clSpriteNode, game/clFlowGpPlease.cpp's clFilterNode.
  */
-#include "game/types/FadeTrack.h"
-#include "game/types/Sprite.h"
-#include "game/types/ResCtrl.h"
-#include "game/types/TextManager.h"
-#include "game/ColorPack.h"
-#include "game/TextRenderer_Draw.h"
-extern "C" {
-#include "game/SpriteHandle.h"
-}
 
 namespace nsMenuUtil {
 
@@ -109,7 +108,7 @@ public:
     virtual void Draw() {
         ResCtrl rc;
         rc.resId = resId;
-        rc.Show(tracks[3].Get(), tracks[4].Get(), 1.0f);
+        rc.Show(tracks[3].Get(), tracks[4].Get());
         if (tracks[0].active == 1) {
             rc.SetColor(0xFFFFFF00 | ((int)(255.0f * tracks[0].Get()) & 0xFF));
         }
@@ -192,7 +191,7 @@ public:
             sy = tracks[2].value;
         }
         text.SetScale(sx * scale, sy * scale);
-        TextRenderer_Draw(TextRenderer_GetInstance(), &text, layer);
+        TextRenderer::GetInstance()->Draw(&text, layer);
     }
     TextManager text;
     int layer;
@@ -211,7 +210,7 @@ public:
         ResCtrl ctrl;
         ctrl.mode = RESCTRL_TEV_COLOR;
         ctrl.SetSize(640.0f, 480.0f);
-        ctrl.Show(320.0f, 240.0f, 1.0f);
+        ctrl.Show(320.0f, 240.0f);
         unsigned char a = (unsigned char)(255.0f * tracks[0].value);
         ctrl.SetColor((r << 24) | (g << 16) | (b << 8) | a);
         ctrl.DrawOnce(layer);

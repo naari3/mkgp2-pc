@@ -21,26 +21,22 @@
  * G2DSprite::SetCenter, G2DSprite::SetPos) take a NON-const pointer: under 2.5+ a
  * pointer-to-const parameter gets its own alias set and its loads would be
  * hoisted above the stack stores before them. */
+#include "game/DegToRad.h"
 #include "game/G2DLoad.h"
-#include "game/types/size_t.h"
 #include "game/types/Vec2f.h"
 #include "game/types/G2DSprite.h"
-#include <dolphin/gx.h>
-#include "game/types/clTPLLoad.h"
+#include "game/clTPLLoad.h"
 #include "game/types/TPLHolder.h"
 #include "game/types/GXStateSaver.h"
-#include "game/types/TEXDescriptor.h"
 #include "game/texPalette.h"
 #include "game/types/math_fns.h"
 #include "game/types/operator_new.h"
 #include "game/ColorPack.h"
-
-extern "C" {
 #include "sysdolphin/baselib/debug.h"
 #include "dolphin/mtx.h"
-#include "game/clTPLLoad.h"
 #include "sysdolphin/baselib/state.h"
-}
+#include "game/SafeDelete.h"
+#include <dolphin/gx.h>
 
 /* ---- GX vertex descriptor and attribute format tables (0x803BEDC0) ---- */
 /* Vertex descriptions and attribute formats: position and colour, position
@@ -131,15 +127,15 @@ unsigned char g_g2dDrawMode;
 G2DCachedDraw g_g2dCachedDraw;
 }
 
-/* Positions go through these two rather than GXPosition2f32 / GXPosition3f32:
- * with the dolphin/gx inlines clSprite::Draw takes its float registers in
- * another order (tried 2026-12-27). Colours and texture coordinates use the
+/* fakematch (register allocation): positions go through these two.
+ * natural: GXPosition2f32 / GXPosition3f32; with the dolphin/gx inlines
+ * clSprite::Draw takes its float registers in another order (12-27). Colours and texture coordinates use the
  * GX inlines. */
-static inline void FifoPosition2(float x, float y) {
+static void FifoPosition2(float x, float y) {
     *(volatile float *)0xCC008000 = x;
     *(volatile float *)0xCC008000 = y;
 }
-static inline void FifoPosition3(float x, float y, float z) {
+static void FifoPosition3(float x, float y, float z) {
     FifoPosition2(x, y);
     *(volatile float *)0xCC008000 = z;
 }
@@ -147,12 +143,12 @@ static inline void FifoPosition3(float x, float y, float z) {
 struct RotatedQuad {
     float x0, y0, x1, y1, x2, y2, x3, y3;
     RotatedQuad(G2DDrawDesc *d) {
-        float h, w, top, left, sinPart, wx, dx, right, bottom, cosPart, dy, centerX, centerY;
+        float h, w, top, left, sinPart, dx, cosPart;
         double width = __fabs(d->width * d->scaleX);
         double height = __fabs(d->height * d->scaleY);
         w = width;
         h = height;
-        if (0.0f == d->angle) {
+        if (d->angle == 0.0f) {
             dx = 0.0f;
             sinPart = dx;
             cosPart = -0.5f;
@@ -162,48 +158,14 @@ struct RotatedQuad {
             sinPart = w * sine;
             dx = h * sine;
         }
-        dy = h * cosPart;
-        wx = w * cosPart;
-        centerX = d->x;
-        centerY = d->y;
+        float dy = h * cosPart;
+        float wx = w * cosPart;
+        float centerX = d->x;
+        float centerY = d->y;
         left = centerX - dx;
         top = centerY - dy;
-        right = centerX + dx;
-        bottom = centerY + dy;
-        x0 = wx + left;
-        y0 = top - sinPart;
-        x1 = wx + right;
-        y1 = bottom - sinPart;
-        x2 = right - wx;
-        y2 = sinPart + bottom;
-        x3 = left - wx;
-        y3 = sinPart + top;
-    }
-    /* clLightSpr::Draw form (the tag only selects the overload). */
-    RotatedQuad(G2DDrawDesc *d, int) {
-        float h, w, top, left, sinPart, wx, dx, right, bottom, cosPart, dy, centerX, centerY;
-        double width = __fabs(d->width * d->scaleX);
-        double height = __fabs(d->height * d->scaleY);
-        w = width;
-        h = height;
-        if (0.0f == d->angle) {
-            dx = 0.0f;
-            sinPart = dx;
-            cosPart = -0.5f;
-        } else {
-            float sine = 0.5f * d->rotSin;
-            cosPart = 0.5f * d->rotCos;
-            sinPart = w * sine;
-            dx = h * sine;
-        }
-        dy = h * cosPart;
-        wx = w * cosPart;
-        centerX = d->x;
-        centerY = d->y;
-        left = centerX - dx;
-        top = centerY - dy;
-        right = centerX + dx;
-        bottom = centerY + dy;
+        float right = centerX + dx;
+        float bottom = centerY + dy;
         x0 = wx + left;
         y0 = top - sinPart;
         x1 = wx + right;
@@ -216,14 +178,13 @@ struct RotatedQuad {
     ~RotatedQuad() {}
 };
 
-static inline void FifoPositionAtDepth(float x, float y, const G2DDrawDesc *description) {
+static void FifoPositionAtDepth(float x, float y, const G2DDrawDesc *description) {
     float z = description->z;
     FifoPosition3(x, y, z);
 }
 
 /* ==== definitions, highest address first ==== */
 
-/* clTile::Setup @ 0x801F894C */
 void clTile::Setup() {
     GXSetNumTexGens(0);
     GXSetNumChans(1);
@@ -239,7 +200,8 @@ void clTile::Setup() {
     }
 }
 
-/* clTile::Draw @ 0x801F8728 */
+/* clTile, clLightSpr and clSprite::Draw send the sprite's rotated quad
+ * with its corner colours, its UVs, or both, at its depth when it has one. */
 void clTile::Draw() {
     RotatedQuad quad(desc);
     GXBegin(GX_QUADS, GX_VTXFMT0, 4);
@@ -264,7 +226,7 @@ void clTile::Draw() {
     }
 }
 
-/* clLightSpr::Setup @ 0x801F8668 */
+/* clLightSpr::Setup: texture only (GX_REPLACE), no colour channel. */
 void clLightSpr::Setup() {
     GXSetNumTexGens(1);
     GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
@@ -281,9 +243,9 @@ void clLightSpr::Setup() {
     }
 }
 
-/* clLightSpr::Draw @ 0x801F8404 */
+/* One textured quad, rotated, flat or at the sprite's depth. */
 void clLightSpr::Draw() {
-    RotatedQuad quad(desc, 0);
+    RotatedQuad quad(desc);
     GXBegin(GX_QUADS, GX_VTXFMT0, 4);
     if (!depth) {
         FifoPosition2(quad.x0, quad.y0);
@@ -306,9 +268,9 @@ void clLightSpr::Draw() {
     }
 }
 
-/* clSprite::Setup @ 0x801F8250 */
+/* clSprite::Setup: texture times colour; the tint mode adds the colour,
+ * the silhouette mode draws the colour in the texture's shape. */
 void clSprite::Setup() {
-    int offset;
     GXSetNumTexGens(1);
     GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
     GXSetNumChans(1);
@@ -330,7 +292,7 @@ void clSprite::Setup() {
     }
     GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP7, GX_COLOR0A0);
     GXClearVtxDesc();
-    offset = 0;
+    int offset = 0;
     if (mode == G2D_DRAW_TINT || mode == G2D_DRAW_SILHOUETTE) {
         offset = 4;
     }
@@ -342,7 +304,8 @@ void clSprite::Setup() {
     }
 }
 
-/* clSprite::Draw @ 0x801F7F50 (~RotatedQuad follows at 0x801F8214) */
+/* One textured quad with a colour per corner, rotated, flat or at the
+ * sprite's depth. */
 void clSprite::Draw() {
     RotatedQuad quad(desc);
     GXBegin(GX_QUADS, GX_VTXFMT0, 4);
@@ -431,18 +394,14 @@ G2DSprite &G2DSprite::operator=(const G2DSprite &o) {
 TPLHolder::TPLHolder(const char *name) { p = new clTPLLoad(name); }
 
 TPLHolder::~TPLHolder() {
-    if (p != 0) {
-        delete p;
-        p = 0;
-    }
+    SAFE_DELETE(p);
 }
 
 extern "C" {
-
-/* G2D_Begin @ 0x801F7C18: enters the 2D pass (saves the GX state, sets the
- * depth test and the overlay view). Callers draw between it and G2D_End. */
+/* Enters the 2D pass (saves the GX state, sets the depth test and the overlay
+ * view). Callers draw between it and G2D_End. */
 void G2D_Begin(unsigned int mode) {
-    g_g2dDrawMode = (unsigned char)mode;
+    g_g2dDrawMode = mode;
     GXSetZCompLoc(0);
     if (mode & 0xFF) {
         GXSetZMode(1, GX_LEQUAL, 1);
@@ -457,14 +416,14 @@ void G2D_Begin(unsigned int mode) {
     g_g2dCachedDraw.texture = 0;
 }
 
-/* G2D_End @ 0x801F7B98: leaves the 2D pass and restores the saved GX state. */
+/* Leaves the 2D pass and restores the saved GX state. */
 void G2D_End(void) {
     GXSetChanCtrl(GX_COLOR0A0, 1, GX_SRC_VTX, GX_SRC_VTX, 1, GX_DF_CLAMP, GX_AF_NONE);
     GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
     GXSetZCompLoc(1);
     GXSetZMode(1, GX_LEQUAL, 1);
     g_g2dSavedGXState.Restore();
-    HSD_StateInvalidate(0xFFFFFFFF);
+    HSD_StateInvalidate(HSD_STATE_ALL);
 }
 
 /* 0x801F7B74 */
@@ -474,6 +433,8 @@ void TPLHolder::DrawAtZ(G2DSprite *self, float z) {
 }
 }
 
+/* The vertex format of colour and UVs (tint and silhouette use the second
+ * set of the table). */
 inline void clSprite::SetMixFormat() {
     int offset = 0;
     if (mode == G2D_DRAW_TINT || mode == G2D_DRAW_SILHOUETTE) {
@@ -481,13 +442,13 @@ inline void clSprite::SetMixFormat() {
     }
     GXSetVtxDescv(mixDescS56);
     if (depth) {
-        const GXVtxAttrFmtList *table = mixDepthS56;
-        GXSetVtxAttrFmtv(GX_VTXFMT0, &table[offset]);
+        GXSetVtxAttrFmtv(GX_VTXFMT0, &mixDepthS56[offset]);
     } else {
-        const GXVtxAttrFmtList *table = mixFlatS56;
-        GXSetVtxAttrFmtv(GX_VTXFMT0, &table[offset]);
+        GXSetVtxAttrFmtv(GX_VTXFMT0, &mixFlatS56[offset]);
     }
 }
+/* Loads the sprite's texture (and its palette) into texture map 7 unless it
+ * is the one loaded last. */
 inline void TPLHolder::LoadTexture(G2DSprite *s) {
     clTPLLoad *bank = p;
     TPLTexture *entries = bank->GetTextures();
@@ -503,9 +464,9 @@ inline void TPLHolder::LoadTexture(G2DSprite *s) {
     }
 }
 
-/* TPLHolder::Draw: draws one sprite description with the node for its blend
- * mode (4 coloured, 3 textured, else mixed). ~clLightSpr (0x801F7A74),
- * ~clTile (0x801F7AD0) and ~clSprInterface (0x801F7B2C) follow it. */
+/* Draws one sprite description with the node for its blend mode (4 coloured,
+ * 3 textured, else mixed). ~clLightSpr (0x801F7A74), ~clTile (0x801F7AD0) and
+ * ~clSprInterface (0x801F7B2C) follow it. */
 void TPLHolder::Draw(G2DSprite *s) {
     unsigned char changed = 0;
     if (g_g2dCachedDraw.mode != s->drawMode) {
@@ -543,32 +504,11 @@ inline void G2DSprite::LoadMatrix() {
     GXLoadTexMtxImm(matrix, GX_TEXMTX0, GX_MTX2x4);
 }
 
-/* 0x801F7344: SelectSpriteTexture's body for texture 0. InitSprite calling
- * SelectSpriteTexture(s, 0) swaps the registers of index and count and
- * nothing else (13 lines; about 60 forms of the parameter, a local copy, the
- * check in a helper of its own, 12-28). */
-inline void TPLHolder::SelectSpriteTextureU43(G2DSprite *s) {
-    unsigned int count = p->count;
-    unsigned int index = 0;
-    if ((unsigned char)(index >= count) > 0) {
-        __assert("G2DLoad.cpp", 0x476, "!(grp >= texmax)");
-    }
-    unsigned int last = count - 1;
-    while (index >= count) {
-        index = last;
-    }
-    s->texIndex = index;
-    TPLTexture *entries = p->textures;
-    s->texWidth = entries[s->texIndex].width;
-    s->texHeight = entries[s->texIndex].height;
-    s->SetRect(0.0f, 0.0f, s->texWidth, s->texHeight, 0, 0);
-}
-
 /* A fresh sprite on texture 0 of this bank: screen centre, no rotation,
  * scale 1, white. The wrap and angle loops run on these constants, so they
  * never change anything here. */
 void TPLHolder::InitSprite(G2DSprite *s) {
-    SelectSpriteTextureU43(s);
+    SelectTexture(s, 0);
     s->drawMode = 0;
     s->SetPos(320.0f, 240.0f, 1.0f);
     s->SetAngle(0.0f);
@@ -577,14 +517,14 @@ void TPLHolder::InitSprite(G2DSprite *s) {
     s->SetColor(-1);
 }
 
-/* 0x801F7198: selects texture `index` of the owner's bank. */
-inline void TPLHolder::SelectSpriteTexture(G2DSprite *s, unsigned int index) {
-    unsigned int count = p->count;
-    if ((unsigned char)(index >= count) > 0) {
-        __assert("G2DLoad.cpp", 0x476, "!(grp >= texmax)");
-    }
-    unsigned int last = count - 1;
-    while (index >= count) {
+/* Selects texture `grp` of this bank, the last one when the bank has fewer
+ * (grp and texmax are the original names, from the assert). */
+void TPLHolder::SelectTexture(G2DSprite *s, unsigned int grp) {
+    unsigned int texmax = p->count;
+    unsigned int index = grp;
+    HSD_ASSERT(1142, !(grp >= texmax));
+    unsigned int last = texmax - 1;
+    while (index >= texmax) {
         index = last;
     }
     s->texIndex = index;
@@ -593,7 +533,6 @@ inline void TPLHolder::SelectSpriteTexture(G2DSprite *s, unsigned int index) {
     s->texHeight = entries[s->texIndex].height;
     s->SetRect(0.0f, 0.0f, s->texWidth, s->texHeight, 0, 0);
 }
-void TPLHolder::SelectTexture(G2DSprite *s, unsigned int index) { SelectSpriteTexture(s, index); }
 
 /* Scroll offsets, wrapped into the screen extent (0x801F6F7C..0x801F7198). */
 inline void G2DSprite::Wrap() {
@@ -614,7 +553,6 @@ inline void G2DSprite::Wrap() {
 }
 
 extern "C" {
-
 void G2DSprite::SetPos(float x, float y, float z) {
     this->x = x;
     this->y = y;
@@ -636,13 +574,14 @@ void G2DSprite::SetCenter(Vec2f *base, float z) {
     Wrap();
 }
 
+/* Keeps the angle in 0..360 degrees and its sine and (negated) cosine. */
 void G2DSprite::SetAngle(float angle) {
     this->angle = angle;
-    while (this->angle > 6.283184f) {
-        this->angle -= 6.283184f;
+    while (this->angle > DEG_TO_RAD(360.0f)) {
+        this->angle -= DEG_TO_RAD(360.0f);
     }
     while (this->angle < 0.0f) {
-        this->angle += 6.283184f;
+        this->angle += DEG_TO_RAD(360.0f);
     }
     rotSin = sinf(this->angle);
     rotCos = -cosf(this->angle);
@@ -705,7 +644,7 @@ void G2DSprite::SetRect(G2DRect *rect, unsigned char flipX, unsigned char flipY)
 }
 }
 
-/* 0x801F6C2C: the same for a rectangle with two leading words. */
+/* The same for a rectangle with two leading words. */
 void G2DSprite::SetRect(G2DRectEntry *rect, unsigned char flipX, unsigned char flipY) {
     SetRect(rect->x, rect->y, rect->width, rect->height, flipX, flipY);
 }

@@ -5,10 +5,12 @@
  * clEnemyFace's, which one file would have shared. Split from clEnemyFace.cpp
  * 12-22. Built with -inline deferred: the definitions are in the reverse of
  * their .text order. */
+#include "game/types/Vec2.h"
+#include "game/TireSprite.h"
 #include "game/types/clEnemyFace.h"
-#include "game/types/clDrawManager.h"
-#include "game/types/clCamera.h"
+#include "game/clDrawManager.h"
 #include "game/speed_curves.h"
+#include "game/unused_zero.h"
 /* The two tire sprite resource ids: the first object of the .sdata2 pool. */
 static const int sTireSpriteResources[2] = { 7661, 7667 };
 /* The tire-sprite textures, palettes and TLUTs LoadEffect loads (.sdata,
@@ -16,9 +18,7 @@ static const int sTireSpriteResources[2] = { 7661, 7667 };
 GXTexObj *g_tireSpriteTextures[2] = { 0, 0 };
 TEXPalette *g_tireSpritePalettes[2] = { 0, 0 };
 GXTlutObj *g_tireSpriteTluts[2] = { 0, 0 };
-#include "game/unused_zero.h"
-extern const float kEnemyFaceUVs[8] = {0.0f, 0.01f, 0.5f, 0.01f, 0.5f, 0.24f, 0.0f, 0.24f};
-
+extern const Vec2 kEnemyFaceUVs[4] = {{0.0f, 0.01f}, {0.5f, 0.01f}, {0.5f, 0.24f}, {0.0f, 0.24f}};
 
 /* Loads the two textures of the sprite (picture and alpha mask); stops at
  * the first one already loaded or missing. */
@@ -27,12 +27,9 @@ void TireSprite_Load() {
     TEXPalette **palettes;
     const int *resources;
     GXTlutObj **tluts;
-    int i;
-    unsigned int n;
-    unsigned int k;
 
     DebugPrintf("Start LoadEffect - tire sprite\012");
-    i = 0;
+    int i = 0;
     textures = g_tireSpriteTextures;
     palettes = g_tireSpritePalettes;
     resources = sTireSpriteResources;
@@ -52,10 +49,10 @@ void TireSprite_Load() {
         if (*palettes == 0) {
             return;
         }
-        n = (*palettes)->numDescriptors;
+        unsigned int n = (*palettes)->numDescriptors;
         *textures = new GXTexObj[n];
         *tluts = new GXTlutObj[n];
-        for (k = 0; k < n; k++) {
+        for (unsigned int k = 0; k < n; k++) {
             if (TEXGetPaletteEntry(*palettes, k)->clut) {
                 TEXBindPaletteEntry_CI(*palettes, *textures, *tluts, 0, k);
             } else {
@@ -66,8 +63,7 @@ void TireSprite_Load() {
     DebugPrintf("End LoadEffect - tire sprite\012");
 }
 
-
-
+/* Frees the two palettes and their textures and TLUTs. */
 void TireSprite_Release() {
     for (int i = 0; i < 2; i++) {
         if (g_tireSpritePalettes[i]) {
@@ -85,8 +81,6 @@ void TireSprite_Release() {
     }
 }
 
-
-
 void TireSprite_Draw(TireSprite *s);
 
 void TireSprite_Queue(TireSprite *s) {
@@ -95,15 +89,16 @@ void TireSprite_Queue(TireSprite *s) {
     }
 }
 
-
+/* Loads the two tire-mark texture palettes and makes a texture (and a TLUT
+ * for colour-indexed ones) for each picture in them; stops at the first one
+ * already loaded or missing. */
 static inline void LoadTireSpriteResources() {
     DebugPrintf("Start LoadEffect - tire sprite\012");
     GXTlutObj **tluts;
     const int *resources;
     TEXPalette **palettes;
     GXTexObj **textures;
-    int i;
-    i = 0;
+    int i = 0;
     textures = g_tireSpriteTextures;
     palettes = g_tireSpritePalettes;
     resources = sTireSpriteResources;
@@ -132,23 +127,26 @@ static inline void LoadTireSpriteResources() {
     DebugPrintf("End LoadEffect - tire sprite\012");
 }
 
-static inline void TirePosition(float x, float y, float z) {
+static void TirePosition(float x, float y, float z) {
     GXFIFO.f32 = x;
     GXFIFO.f32 = y;
     GXFIFO.f32 = z;
 }
 
+/* The quad's four corners in one colour, the texture moved by (u, v). */
 inline void TireSprite::DrawVertices(unsigned int color, float u, float v) {
-    const float *uv = kEnemyFaceUVs;
+    const Vec2 *uv = kEnemyFaceUVs;
     for (int i = 0; i < 4; ++i) {
         TirePosition(vx[i], vy[i], vz[i]);
         GXFIFO.u32 = color;
-        /* Both texture stages get the same coordinates. Written straight to
-         * the FIFO: through a helper or a local the sums change registers. */
-        GXFIFO.f32 = u + uv[i * 2];
-        GXFIFO.f32 = v + uv[i * 2 + 1];
-        GXFIFO.f32 = u + uv[i * 2];
-        GXFIFO.f32 = v + uv[i * 2 + 1];
+        /* Both texture stages get the same coordinates.
+         * fakematch (register allocation): written straight to the FIFO.
+         * natural: GXTexCoord2f32 twice; through a helper or a local the sums
+         * change registers. */
+        GXFIFO.f32 = u + uv[i].x;
+        GXFIFO.f32 = v + uv[i].y;
+        GXFIFO.f32 = u + uv[i].x;
+        GXFIFO.f32 = v + uv[i].y;
     }
 }
 
@@ -212,5 +210,5 @@ void TireSprite_Draw(TireSprite *s) {
     color = (color & ~0xFF) | ((int)(255.0f * s->alpha) & 0xFF);
     GXBegin(GX_QUADS, GX_VTXFMT0, 4);
     s->DrawVertices(color, u, v);
-    HSD_StateInvalidate(-1);
+    HSD_StateInvalidate(HSD_STATE_ALL);
 }

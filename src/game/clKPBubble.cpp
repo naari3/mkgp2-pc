@@ -4,39 +4,25 @@
  * splash at both ends), drawn as red_sphere.dat inside an animated
  * bubble_fire.dat, with a trail of bubble_fire_drop.dat billboards. Deferred compilation emits the definitions in reverse source
  * order. */
+#include "game/DegToRad.h"
 #include "game/miyazakishare/DListUtil.h"
-#include "game/types/size_t.h"
+#include "game/types/HSD_RenderMode.h"
 #include "game/types/HSD_JObj.h"
 #include "game/types/HSD_DObj.h"
-#include "game/types/clNormal3D.h"
+#include "game/clNormal3D.h"
 #include "game/types/clKPBubble.h"
 #include "game/types/clLavaSplash.h"
 #include "game/types/math_fns.h"
-extern "C" {
 #include "game/Debug.h"
 #include "game/types/operator_new.h"
-#include "game/clNormal3D.h"
 #include "sysdolphin/baselib/jobj.h"
-/* baselib/dobj.h would redefine types/HSD_DObj.h: the DObj flag calls and
- * the SDK vector and matrix calls below take this file's own types. */
-void HSD_DObjSetFlags(HSD_DObj *,int);
-void __assert(char *,int,char *);
-}
-#include "game/types/operator_new.h"
-
-#include "game/types/MtxTypes.h"
 #include "game/types/GXChannel.h"
-extern "C" {
-/* on Vec and the local Mtx typedef; see above */
-#include "game/types/mtx_fns.h"
-
-/* as above */
-void HSD_DObjClearFlags(HSD_DObj *, int);
-
 #include "game/Cull_SphereInFrustum.h"
 #include "game/JObjInline.h"
-
-}
+#include "sysdolphin/baselib/dobj.h"
+#include <dolphin/mtx.h>
+#include "game/FloatStep.h"
+#include "game/MtxTranslationInline.h"
 
 /* Loads the three models (the bubble's display objects start hidden) and
  * gives each child of root a fireball whose points are the translations of
@@ -45,10 +31,8 @@ void HSD_DObjClearFlags(HSD_DObj *, int);
  * harmless while each fireball joint has three children. */
 clKPBubble::clKPBubble(HSD_JObj *root) {
     HSD_JObj *j;
-    int i;
     HSD_JObj *p;
     int k;
-    HSD_DObj *d;
     DebugPrintf(" CreateMapEffect : clKPBubble\n");
     splash = 0;
     sphere = 0;
@@ -68,8 +52,8 @@ clKPBubble::clKPBubble(HSD_JObj *root) {
     fireBubble->SetJObjScaleXYZ(3.0f, 3.0f, 3.0f);
     HSD_JObjSetFlags(drop->GetRootJObj(), JOBJ_BILLBOARD);
     nodes = HSD_JObjGetDObj(fireBubble->GetRootJObj());
-    for (d = nodes; d; d = d->next) {
-        HSD_DObjSetFlags(d, 1);
+    for (HSD_DObj *d = nodes; d; d = d->next) {
+        HSD_DObjSetFlags(d, DOBJ_HIDDEN);
     }
     for (HSD_JObj *j = (root == 0 ? 0 : root->child); j; j = j->next) {
         ++count;
@@ -82,7 +66,7 @@ clKPBubble::clKPBubble(HSD_JObj *root) {
         count = 0;
         return;
     }
-    i = 0;
+    int i = 0;
     j = (root == 0 ? 0 : root->child);
     for (; j; j = j->next, ++i) {
         if (i > count) {
@@ -141,8 +125,6 @@ clKPBubble::~clKPBubble() {
  * drops shrink by 0.1 a frame. Last, the bubble animation steps to its
  * next frame of 15. */
 void clKPBubble::Update() {
-    FireballSlot *it;
-    int i;
     int spawned;
     Vec d;
 
@@ -150,14 +132,14 @@ void clKPBubble::Update() {
         return;
     }
 
-    for (it = slots; it <= &slots[count - 1]; it++) {
+    for (FireballSlot *it = slots; it <= &slots[count - 1]; it++) {
         if (it->delay > 0) {
             it->delay--;
             if (it->delay == 0) {
                 it->t = 0.0f;
             }
         } else {
-            if (0.0f == it->t && splash) {
+            if (it->t == 0.0f && splash) {
                 splash->Spawn(it->points[1].x, it->points[1].y, it->points[1].z, 5.0f);
             }
             if (it->t >= 1.0f) {
@@ -169,10 +151,10 @@ void clKPBubble::Update() {
             PSVECSubtract(&it->points[2], &it->points[1], &d);
             PSVECScale(&d, &it->pos, it->t);
             PSVECAdd(&it->points[1], &it->pos, &it->pos);
-            it->pos.y += (it->points[0].y - it->pos.y) * LookupSin(3.1415927f * it->t);
-            it->ry = 1.5707964f - atan2f(d.z, d.x);
-            it->rx = 3.1415927f * LookupSin(1.5707964f * it->t) + 1.5707964f;
-            it->t += 0.008333334f;
+            it->pos.y += (it->points[0].y - it->pos.y) * LookupSin(MTXDegToRad(180.0f) * it->t);
+            it->ry = MTXDegToRad(90.0f) - atan2f(d.z, d.x);
+            it->rx = MTXDegToRad(180.0f) * LookupSin(MTXDegToRad(90.0f) * it->t) + MTXDegToRad(90.0f);
+            it->t += 1.0f / 120.0f;
         }
 
         if (it->cooldown > 0) {
@@ -180,29 +162,18 @@ void clKPBubble::Update() {
         }
 
         spawned = 0;
-        for (i = 0; i < 10; i++) {
+        for (int i = 0; i < 10; i++) {
             if (it->drops[i].scale > 0.0f) {
-                it->drops[i].scale -= 0.1f;
-                if (it->drops[i].scale < 0.0f) {
-                    it->drops[i].scale = 0.0f;
-                }
+                Float_StepDown(&it->drops[i].scale, 0.1f, 0.0f);
             } else if (it->delay == 0 && spawned < 1 && it->cooldown == 0) {
                 it->drops[i].scale = 0.5f * g_randTable48[it->randIdx] + 1.0f;
-                if (++it->randIdx >= 48) {
-                    it->randIdx = 0;
-                }
+                StepRand48(it->randIdx);
                 it->drops[i].pos.x = 20.0f * g_randTable48[it->randIdx] + it->pos.x - 10.0f;
-                if (++it->randIdx >= 48) {
-                    it->randIdx = 0;
-                }
+                StepRand48(it->randIdx);
                 it->drops[i].pos.y = 20.0f * g_randTable48[it->randIdx] + it->pos.y - 10.0f;
-                if (++it->randIdx >= 48) {
-                    it->randIdx = 0;
-                }
+                StepRand48(it->randIdx);
                 it->drops[i].pos.z = 20.0f * g_randTable48[it->randIdx] + it->pos.z - 10.0f;
-                if (++it->randIdx >= 48) {
-                    it->randIdx = 0;
-                }
+                StepRand48(it->randIdx);
                 spawned++;
                 it->cooldown = 3;
             }
@@ -215,11 +186,12 @@ void clKPBubble::Update() {
     }
 }
 
+/* Shows only the selected polygon object, then draws each fireball in
+ * view (its sphere and its fire bubble, turned) and every live drop. */
 void clKPBubble::Draw() {
     int n;
     FireballSlot *it;
     HSD_DObj *node;
-    int i;
 
     if (count == 0) {
         return;
@@ -227,9 +199,9 @@ void clKPBubble::Draw() {
 
     for (node = nodes, n = 0; node != 0; node = node->next, n++) {
         if (n == selected) {
-            HSD_DObjClearFlags(node, 1);
+            HSD_DObjClearFlags(node, DOBJ_HIDDEN);
         } else {
-            HSD_DObjSetFlags(node, 1);
+            HSD_DObjSetFlags(node, DOBJ_HIDDEN);
         }
     }
 
@@ -260,16 +232,14 @@ void clKPBubble::Draw() {
         }
     }
 
-    GXChannel ch(drop->GetRootJObj(), HSD_JObjGetDObj(drop->GetRootJObj()), 0x40000000, 1);
+    GXChannel ch(drop->GetRootJObj(), HSD_JObjGetDObj(drop->GetRootJObj()), RENDER_XLU, 1);
 
     for (it = slots; it <= &slots[count - 1]; it++) {
-        for (i = 0; i < 10; i++) {
+        for (int i = 0; i < 10; i++) {
             if (it->drops[i].scale > 0.0f && Cull_SphereVisible(&it->drops[i].pos, 10.0f)) {
                 Mtx m;
                 PSMTXScale(m, it->drops[i].scale, it->drops[i].scale, it->drops[i].scale);
-                m[0][3] = it->drops[i].pos.x;
-                m[1][3] = it->drops[i].pos.y;
-                m[2][3] = it->drops[i].pos.z;
+                Mtx_SetTranslation(m, it->drops[i].pos);
                 ch.PushTransform(m);
             }
         }

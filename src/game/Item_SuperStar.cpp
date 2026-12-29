@@ -1,5 +1,6 @@
 /* 0x80112BE4..0x80113114: the super star (ITEM_SUPER_STAR), a microphone
  * held in the hand (it_w_06_microphone.dat). */
+#include "game/DegToRad.h"
 #include "game/ItemTimer.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemSpriteInline.h"
@@ -10,12 +11,6 @@
 #include "game/types/Vec.h"
 #include "game/KartItem.h"
 #include "game/ItemObjectManager.h"
-
-#ifdef __MWERKS__
-#include "game/DrawEffectHitFx.h"
-#else /* with its parameter, as the definition has it */
-#include "game/DrawEffectHitFx.h"
-#endif
 #include "game/DrawEffectSpawn.h"
 #include "game/ItemFinish.h"
 #include "game/DrawEffectHitFx.h"
@@ -23,8 +18,11 @@
 #include "game/types/SpriteSlot.h"
 #include "game/JointByName.h"
 #include "game/ItemTicks.h"
+#include "game/GameIds.h"
+#include "game/KartPosition.h"
+
 /* The unit's initialised small data (.sdata 0x806CF3E8..0x806CF400). */
-unsigned int g_superStarModelIndex = 0x93; /* it_w_06_microphone.dat */
+unsigned int g_superStarModelIndex = ITEMMODEL_IT_W_06_MICROPHONE;
 float g_superStarHandScale = 1.5f;
 float g_superStarSparkScale = 1.5f;
 float g_superStarRiseAccel = 0.02f;
@@ -37,9 +35,8 @@ struct SparkOffsets {
     Vec spark;
 };
 
-struct SpriteSlot;
 SparkOffsets g_superStarHandOffsets = {
-    { 0.0f, 0.5f, 0.0f }, { 0.0f, 2.6179934f, 0.0f }, { 0.0f, 3.0f, 0.0f },
+    { 0.0f, 0.5f, 0.0f }, { 0.0f, DEG_TO_RAD(150.0f), 0.0f }, { 0.0f, 3.0f, 0.0f },
 };
 
 /* Defined below. */
@@ -47,8 +44,8 @@ void Item_SuperStar_OrbitKart(ItemObject *self, ItemWorkCommon *sub);
 
 /* In the hand until used (then it circles the kart, kept at its offset) or
  * discarded. */
-static inline void HeldTick(ItemObject *self, ItemWorkCommon *sub, SparkOffsets *offsets) {
-    Item_RenderHandheldByCharacter(self, offsets->hand, offsets->handRot, 1, g_superStarHandScale);
+static void HeldTick(ItemObject *self, ItemWorkCommon *sub, SparkOffsets *offsets) {
+    self->HoldInHand(offsets->hand, offsets->handRot, ITEMHOLD_FADE_IN, g_superStarHandScale);
     switch (sub->launch) {
     case ITEM_LAUNCH_RELEASE:
         sub->launch = 0;
@@ -56,7 +53,7 @@ static inline void HeldTick(ItemObject *self, ItemWorkCommon *sub, SparkOffsets 
         self->sprite.alpha = 1.0f;
         if (sub->driver) {
             float m[4][4];
-            Mtx_TransposeToMtx44(m, sub->driver->GetKartRootMtx());
+            KartDriver_ReadMatrix(m, sub->driver);
             Mtx44_Inverse_GaussJordan(m, m);
             Mtx44_TransformVec3(&sub->anchor, m, self->position);
         }
@@ -93,7 +90,7 @@ void Item_Tick_SuperStar(ItemObject *self) {
             sub->fx->finished = 1;
         }
         sub->fx = 0;
-        ItemObject_FreeToPool(self);
+        self->FreeToPool();
         return;
     }
     Item_HideInFirstPerson(self, sub->driver);
@@ -102,10 +99,10 @@ void Item_Tick_SuperStar(ItemObject *self) {
         Vec pos;
         Vec3_Add_DestFirst(&pos, &self->position, &offsets->spark);
         if (self->sprite.animated) {
-            Effect_SparkSpray_PlaceChildren(sub->fx, pos, self->scale * g_superStarSparkScale,
+            sub->fx->SparkSpray_PlaceChildren(pos, self->scale * g_superStarSparkScale,
                                             self->sprite.alpha);
         } else {
-            Effect_SparkSpray_PlaceChildren(sub->fx, pos, self->scale * g_superStarSparkScale, 0.0f);
+            sub->fx->SparkSpray_PlaceChildren(pos, self->scale * g_superStarSparkScale, 0.0f);
         }
     }
     ItemObject_TickTimers(sub->timers);
@@ -118,16 +115,15 @@ enum SuperStarStep {
 };
 
 /* The super star (ITEM_SUPER_STAR): a microphone held in the hand with a
- * spark spray around it (Item_Tick_SuperStar). Used (launch 1), it stays at
- * the spot by the kart where it was let go, spins two turns, then rises,
- * dropping a spark (Effect_KartOrbitSpark_Update) every 5 frames and easing
- * to g_superStarOrbitScale. The fade test of the rise compares
- * g_superStarFadeHeight with u18.f, which the spin left at 0. launch 2 drops
- * it at once. */
+ * spark spray around it (Item_Tick_SuperStar). Used (ITEM_LAUNCH_RELEASE), it
+ * stays at the spot by the kart where it was let go, spins two turns, then
+ * rises, dropping a spark (Effect_KartOrbitSpark_Update) every 5 frames and
+ * easing to g_superStarOrbitScale. The fade test of the rise compares
+ * g_superStarFadeHeight with u18.f, which the spin left at 0.
+ * ITEM_LAUNCH_DISCARD removes it at once. */
 void Item_SuperStar_OrbitKart(ItemObject *self, ItemWorkCommon *sub) {
     float m[4][4];
     Vec v;
-    DrawEffect *e;
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
@@ -136,8 +132,8 @@ void Item_SuperStar_OrbitKart(ItemObject *self, ItemWorkCommon *sub) {
         sub->timers[0] = 0;
         self->step++;
     case SUPERSTAR_SPIN:
-        sub->u18.f += 0.69813156f;
-        if (12.740901f < sub->u18.f) {
+        sub->u18.f += DEG_TO_RAD(40.0f);
+        if (DEG_TO_RAD(730.0f) < sub->u18.f) {
             sub->u18.f = 0.0f;
             sub->u1C.speed = 0.0f;
             self->step++;
@@ -155,19 +151,19 @@ void Item_SuperStar_OrbitKart(ItemObject *self, ItemWorkCommon *sub) {
         break;
     }
     if (sub->timers[0] == 0) {
-        e = DrawEffect_SpawnDirect(Effect_KartOrbitSpark_Update);
+        DrawEffect *e = DrawEffect_SpawnDirect(Effect_KartOrbitSpark_Update);
         if (e) {
             Vec3_Copy(&e->pos, &self->position);
             e->work.driver = sub->driver;
         }
         sub->timers[0] = 5;
     }
-    Item_EaseScale(self, g_superStarOrbitScale);
+    self->EaseScale(g_superStarOrbitScale);
     if (sub->driver) {
         Vec3_Copy(&v, &sub->anchor);
         v.y += sub->u14.height;
-        Mtx_TransposeToMtx44(m, sub->driver->GetKartRootMtx());
+        KartDriver_ReadMatrix(m, sub->driver);
         Mtx44_TransformVec3(&self->position, m, v);
-        self->rotation.y = Angle_Wrap(sub->u18.f + (3.141592f + Mtx44_GetYawOfPosZ(m)));
+        self->rotation.y = Angle_Wrap(DEG_TO_RAD(180.0f) + Mtx44_GetYawOfPosZ(m) + sub->u18.f);
     }
 }

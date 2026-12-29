@@ -8,15 +8,17 @@
  * them. */
 #include "game/InputButtons.h"
 #include "game/Clamp.h"
-#include <vector>
+#include "game/SoundIds.h"
 #include "game/types/InputManager.h"
 #include "game/types/ResCtrl.h"
-#include "game/sprite/Sprite.h"
 #include "game/GameIds.h"
 #include "game/resultscene_shared.h"
-
 #include "game/speed_curves.h"
 #include "game/unused_zero.h"
+#include "game/clGame.h"
+#include "game/clsound/ClSound.h"
+#include <vector>
+
 extern "C" {
 extern const int kResultKartOrder[13] = {0, 8, 12, 1, 5, 3, 6, 7, 9, 10, 2, 11, 4};
 extern const float kResultModelPosA[3] = {0.0f, 0.0f, -5.0f};
@@ -153,37 +155,38 @@ void clMessageTask::Draw() {
     }
 }
 
+inline void clMessageTask::SetAlpha(float t) {
+    sprite->alpha = t;
+    unsigned int c = (0xFFFFFF00 | (unsigned char)((int)(255.0f * t)));
+    message.SetColor(c);
+}
+
+/* The ending message: fades in over 30 frames, holds up to 600 frames or
+ * until the item button or the pedal, fades out over 30. */
 void clMessageTask::Update() {
-    InputPlayer *pl;
     if (done == 1) {
         return;
     }
-    pl = GetInputManager()->GetPlayer(0);
+    InputPlayer *pl = GetInputManager()->GetPlayer(0);
     switch (phase) {
-    case 0: {
+    case MESSAGE_FADE_IN: {
         float t = (float)timer / 30.0f;
-        unsigned int c;
-        sprite->alpha = t;
-        c = (0xFFFFFF00 | (unsigned char)((int)(255.0f * t)));
-        message.SetColor(c);
+        SetAlpha(t);
         if (timer >= 30) {
             timer = 0;
             phase++;
         }
         break;
     }
-    case 1:
+    case MESSAGE_HOLD:
         if (timer >= 600 || pl->GetPressed(INPUT_ITEM) || pl->GetAccelerator() >= 0.7f) {
             timer = 0;
             phase++;
         }
         break;
-    case 2: {
+    case MESSAGE_FADE_OUT: {
         float t = 1.0f - (float)timer / 30.0f;
-        unsigned int c;
-        sprite->alpha = t;
-        c = (0xFFFFFF00 | (unsigned char)((int)(255.0f * t)));
-        message.SetColor(c);
+        SetAlpha(t);
         if (timer >= 30) {
             timer = 0;
             done = 1;
@@ -198,14 +201,15 @@ void clMessageTask::Update() {
 
 clMessageTask::~clMessageTask() {
     if (idx % 2 == 0) {
-        ClSound_Stop(0x20);
+        ClSound_Stop(SE_RESULT_MESSAGE_1);
     } else {
-        ClSound_Stop(0x21);
+        ClSound_Stop(SE_RESULT_MESSAGE_2);
     }
 }
 
+/* Draws the podium, confetti, dim and fade, and from the accolade on its
+ * animation, once per Update. */
 void clAccoladeTask::Draw() {
-    int i;
     if (drawPending) {
         platform->Render();
         confetti->Draw();
@@ -214,14 +218,17 @@ void clAccoladeTask::Draw() {
         if (stage >= STAGE_ACCOLADE) {
             sprite->Draw();
         }
-        for (i = 0; i < 8; i++) {
+        for (int i = 0; i < 8; i++) {
             SpriteHandle_DrawSingleLayer(i);
         }
-        HSD_StateInvalidate(-1);
+        HSD_StateInvalidate(HSD_STATE_ALL);
         drawPending = 0;
     }
 }
 
+/* Plays the fanfare, fades in (30 frames), holds up to 90 (or decide),
+ * dims (30), plays the accolade animation, shows it up to 60 more (or
+ * decide) and fades out over 80. */
 void clAccoladeTask::Update() {
     if (stage == STAGE_DONE) {
         return;
@@ -231,10 +238,10 @@ void clAccoladeTask::Update() {
             soundStarted = 1;
         }
     }
-    bool pressed = teSingleton<clMenuInput>::GetInstance()->held == 1;
+    bool pressed = teSingleton<clMenuInput>::GetInstance()->held == MENUCMD_DECIDE;
     switch (stage) {
     case STAGE_FADE_IN: {
-        unsigned int c = (unsigned char)(int)(255.0f * (1.0f - timer / 30.0f));
+        unsigned char c = (int)(255.0f * (1.0f - timer / 30.0f));
         fade.SetColor(c);
         if (timer >= 30.0f) {
             timer = 0.0f;
@@ -243,13 +250,13 @@ void clAccoladeTask::Update() {
         break;
     }
     case STAGE_HOLD:
-        if (timer >= 90.0f || (unsigned char)pressed) {
+        if (timer >= 90.0f || pressed) {
             timer = 0.0f;
             stage = STAGE_DIM;
         }
         break;
     case STAGE_DIM: {
-        unsigned int c = (unsigned char)(int)(90.0f * (timer / 30.0f));
+        unsigned char c = (int)(90.0f * (timer / 30.0f));
         dim.SetColor(c);
         if (timer >= 30.0f) {
             timer = 0.0f;
@@ -271,7 +278,7 @@ void clAccoladeTask::Update() {
         }
         break;
     case STAGE_FADE_OUT: {
-        unsigned int c = (unsigned char)(int)(255.0f * (timer / 80.0f));
+        unsigned char c = (int)(255.0f * (timer / 80.0f));
         fade.SetColor(c);
         if (timer >= 80.0f) {
             timer = 0.0f;
@@ -302,6 +309,7 @@ clAccoladeTask::~clAccoladeTask() {
     SpriteHandle_ResetAll();
 }
 
+/* The slides, the stars, the karts and the fade, once per Update. */
 void clStaffrollTask::Draw() {
     if (drawPending) {
         Fade_Draw(slides);
@@ -310,47 +318,51 @@ void clStaffrollTask::Draw() {
         SpriteHandle_DrawAllLayersThunk2();
         KartSet_Draw(karts);
         fadeQuad.DrawOnce(7);
-        HSD_StateInvalidate(-1);
+        HSD_StateInvalidate(HSD_STATE_ALL);
         drawPending = 0;
     }
 }
 
 extern "C" {
+/* Throws a shooting star every 60..159 frames until stopped; each falls
+ * with gravity, leaving a sparkle every fourth frame, until it is below
+ * the screen. */
 void ResultFlakes::Update() {
-    if (!this->stopped) {
-        if (++this->timer >= this->interval) {
+    if (!stopped) {
+        if (++timer >= interval) {
             ResultFlakes_Spawn(this);
-            this->timer = 0;
-            this->interval = rand() % 100 + 60;
+            timer = 0;
+            interval = rand() % 100 + 60;
         }
     }
     for (int i = 0; i < 3; ++i) {
-        if (this->e[i].on >= 0) {
-            this->e[i].vy += 0.1f;
-            this->e[i].x += this->e[i].vx;
-            this->e[i].y += this->e[i].vy;
-            this->e[i].on++;
-            if ((this->e[i].on & 3) == 0) {
-                ResultStar *entry = &this->e[i];
+        if (e[i].on >= 0) {
+            e[i].vy += 0.1f;
+            e[i].x += e[i].vx;
+            e[i].y += e[i].vy;
+            e[i].on++;
+            if ((e[i].on & 3) == 0) {
+                ResultStar *entry = &e[i];
                 for (int j = 0; j < 10; ++j) {
                     ResultSparkle *sub = &entry->subs[j];
                     if (sub->n < 0) {
                         sub->n = 0;
-                        sub->x = (0.1f * (float)(rand() % 70) + this->e[i].x) + 0.5f;
-                        sub->y = (this->e[i].y - 0.1f * (float)(rand() % 150)) - 5.0f;
-                        sub->z = this->e[i].z;
+                        sub->x = (0.1f * (float)(rand() % 70) + e[i].x) + 0.5f;
+                        sub->y = (e[i].y - 0.1f * (float)(rand() % 150)) - 5.0f;
+                        sub->z = e[i].z;
                         break;
                     }
                 }
             }
-            ResultStar_AdvanceSparkles(&this->e[i]);
-            if (this->e[i].y >= 550.0f) ResultStar_Reset(&this->e[i]);
+            ResultStar_AdvanceSparkles(&e[i]);
+            if (e[i].y >= 550.0f) ResultStar_Reset(&e[i]);
         }
     }
 }
-}
 
-extern "C" {
+/* Draws a staff roll line in the ending font, 15 apart, fading out below
+ * 300; letters (either case), digits 2, . < > ( ) + - & and ? for the
+ * copyright sign. */
 void EndingText_Draw(void *unused, float x, float y, int color, const char *text) {
     if (!text) return;
     unsigned long length = strlen(text);
@@ -364,38 +376,42 @@ void EndingText_Draw(void *unused, float x, float y, int color, const char *text
     for (unsigned int i = 0; i < length; ++i, ++text) {
         if (!*text) return;
         if (*text == 'i') {
-            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, 0x1dc5, 0);
+            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, RES_ENDING_FONT_SMALL_I);
         } else if (*text >= 'A' && *text <= 'Z') {
-            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, *text + 0x1d60, 0);
+            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, *text + (RES_ENDING_FONT_A - 'A'));
         } else if (*text >= 'a' && *text <= 'z') {
-            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, *text + 0x1d40, 0);
+            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, *text + (RES_ENDING_FONT_A - 'a'));
         } else if (*text == '.') {
-            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, 0x1dbb, 0);
+            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, RES_ENDING_FONT_DOT);
         } else if (*text == '<') {
-            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, 0x1dbc, 0);
+            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, RES_ENDING_FONT_LEFT_QUOTE);
         } else if (*text == '>') {
-            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, 0x1dbd, 0);
+            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, RES_ENDING_FONT_RIGHT_QUOTE);
         } else if (*text == '(') {
-            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, 0x1dbe, 0);
+            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, RES_ENDING_FONT_LEFT_PAREN);
         } else if (*text == ')') {
-            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, 0x1dbf, 0);
+            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, RES_ENDING_FONT_RIGHT_PAREN);
         } else if (*text == '2') {
-            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, 0x1dc0, 0);
+            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, RES_ENDING_FONT_2);
         } else if (*text == '?') {
-            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, 0x1dc1, 0);
+            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, RES_ENDING_FONT_COPYRIGHT);
         } else if (*text == '+') {
-            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, 0x1dc2, 0);
+            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, RES_ENDING_FONT_PLUS);
         } else if (*text == '-') {
-            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, 0x1dc3, 0);
+            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, RES_ENDING_FONT_MINUS);
         } else if (*text == '&') {
-            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, 0x1dc4, 0);
+            Draw2D_SpriteRGBA(1, 15.0f * (float)i + x, y, *r, *g, *b, alpha, RES_ENDING_FONT_AMPERSAND);
         }
     }
 }
 }
 
+/* The staff roll: the slides change every 211 (192 on the second half)
+ * frames after 150, the karts drive in at 60 and 2575, the stars stop at
+ * 2842, the credits scroll up, and from 3042 the closing notices rise into
+ * place. The item button or the pedal fades the music and the screen out
+ * early. */
 void clStaffrollTask::Update() {
-    int i;
     float a;
     timer += 1.0f;
     if (timer > 150.0f) {
@@ -411,33 +427,31 @@ void clStaffrollTask::Update() {
         }
         Fade_Update(slides);
     }
-    if (60.0f == timer) {
+    if (timer == 60.0f) {
         karts->on = 1;
     }
-    if (2575.0f == timer) {
+    if (timer == 2575.0f) {
         karts->on2 = 1;
     }
     KartSet_Update(karts);
-    if (2842.0f == timer) {
+    if (timer == 2842.0f) {
         flakes->stopped = 1;
     }
     flakes->Update();
-    {
-        float base = 1.2785f * (timer - 20.0f) + -332.0f;
-        for (i = 0;; i++) {
-            const char *text = g_resultMessageRecords[i].text;
-            float y;
-            if (!text) {
-                break;
-            }
-            y = g_resultMessageRecords[i].y - base;
-            if (y > -32.0f && y < 332.0f) {
-                float x = g_resultMessageRecords[i].big == 1 ? 280.0f : 312.0f;
-                EndingText_Draw(this, x, y, g_resultMessageRecords[i].color, text);
-            }
+    float base = 1.2785f * (timer - 20.0f) + -332.0f;
+    for (int i = 0;; i++) {
+        const char *text = g_resultMessageRecords[i].text;
+        float y;
+        if (!text) {
+            break;
+        }
+        y = g_resultMessageRecords[i].y - base;
+        if (y > -32.0f && y < 332.0f) {
+            float x = g_resultMessageRecords[i].big == 1 ? 280.0f : 312.0f;
+            EndingText_Draw(this, x, y, g_resultMessageRecords[i].color, text);
         }
     }
-    if (3042.2917f == timer) {
+    if (timer == 3042.2917f) {
         backdrop.SetColor(-0x100);
     }
     if (timer > 3042.2917f) {
@@ -445,14 +459,14 @@ void clStaffrollTask::Update() {
         if (fade < 0.0f && timer - 3042.2917f - 460.0f >= 0.0f) {
             fade = 0.0f;
         }
-        if (region != 0) {
-            Draw2D_SpriteAlpha(5, 320.0f, 165.0f + a, 1.0f, RES_ED_PRODUCED_BY_BNG_E, 0);
-            Draw2D_SpriteAlpha(5, 320.0f, 407.0f + a, 1.0f, RES_ED_TRADEMARKS_E, 0);
-            Draw2D_SpriteAlpha(5, 96.0f, 418.0f + a, 1.0f, RES_ED_YEAR_2007_E, 0);
+        if (region != REGION_JPN) {
+            Draw2D_SpriteAlpha(5, 320.0f, 165.0f + a, 1.0f, RES_ED_PRODUCED_BY_BNG_E);
+            Draw2D_SpriteAlpha(5, 320.0f, 407.0f + a, 1.0f, RES_ED_TRADEMARKS_E);
+            Draw2D_SpriteAlpha(5, 96.0f, 418.0f + a, 1.0f, RES_ED_YEAR_2007_E);
         } else {
-            Draw2D_SpriteAlpha(5, 320.0f, 165.0f + a, 1.0f, RES_ED_PRODUCED_BY_BNG, 0);
-            Draw2D_SpriteAlpha(5, 320.0f, 407.0f + a, 1.0f, RES_ED_TRADEMARKS, 0);
-            Draw2D_SpriteScaledAlpha(5, 100.5f, 419.5f + a, 1.05f, 1.0f, 1.0f, RES_ED_YEAR_2007_E, 0);
+            Draw2D_SpriteAlpha(5, 320.0f, 165.0f + a, 1.0f, RES_ED_PRODUCED_BY_BNG);
+            Draw2D_SpriteAlpha(5, 320.0f, 407.0f + a, 1.0f, RES_ED_TRADEMARKS);
+            Draw2D_SpriteScaledAlpha(5, 100.5f, 419.5f + a, 1.05f, 1.0f, 1.0f, RES_ED_YEAR_2007_E);
         }
     }
     if ((GetInputManager()->GetPlayer(0)->IsPressed(INPUT_ITEM) ||
@@ -464,12 +478,11 @@ void clStaffrollTask::Update() {
         fade = 0.0f;
     }
     if (fade >= 0.0f) {
-        unsigned int c;
         if ((fade += 1.0f) > 30.0f) {
             fade = 30.0f;
         }
         DrawScreenFill(0, 0.0f, 0.0f, 0.0f, fade / 30.0f);
-        c = (unsigned char)(int)(255.0f * (fade / 30.0f));
+        unsigned char c = (int)(255.0f * (fade / 30.0f));
         fadeQuad.SetColor(c);
     }
     if (!drawPending) {
@@ -505,9 +518,7 @@ clCSSceneEnding::~clCSSceneEnding() {
     if (task) {
         delete task;
     }
-    if (clStream_IsPlaying(BGM_SYS_END)) {
-        clStream_stop(BGM_SYS_END);
-    }
+    clStream_StopIfPlaying(BGM_SYS_END);
 }
 
 clStaffrollTask::clStaffrollTask(int cup) {
@@ -527,23 +538,20 @@ clStaffrollTask::clStaffrollTask(int cup) {
     flakes = new ResultFlakes;
     backdrop.mode = RESCTRL_TEV_COLOR;
     backdrop.SetSize(370.0f, 38.0f);
-    backdrop.Show(455.0f, 322.0f, 1.0f);
+    backdrop.Show(455.0f, 322.0f);
     backdrop.colors[1] = 0;
     backdrop.colors[2] = 0;
     backdrop.colors[0] = 0xff;
     backdrop.colors[3] = 0xff;
-    fadeQuad.mode = RESCTRL_TEV_COLOR;
-    fadeQuad.SetSize(640.0f, 480.0f);
-    fadeQuad.Show(320.0f, 240.0f, 1.0f);
+    fadeQuad.FillScreen();
     fadeQuad.SetColor(0);
-    int i;
-    for (i = 0; i < 13; i++) {
+    for (int i = 0; i < 13; i++) {
         PreloadResource(g_resultFrameAnimBase[half] + i);
     }
-    for (i = 0x1da1; i <= 0x1de9; i++) {
+    for (int i = RES_ENDING_FONT_A; i <= RES_ENDING_FONT_A + 72; i++) {
         PreloadResource(i);
     }
-    if (region == 2) {
+    if (region == REGION_ENG) {
         PreloadResource(RES_ED_PLAY_E);
         PreloadResource(RES_ED_PRODUCED_BY_E);
         PreloadResource(RES_ED_COPYRIGHT);
@@ -553,49 +561,44 @@ clStaffrollTask::clStaffrollTask(int cup) {
         PreloadResource(RES_ED_COPYRIGHT_E);
     }
     PreloadResource(RES_NAMCO_LOGO);
-    ClSound_PlayBgmStream(BGM_SYS_END, 0);
-    clStream_setVolume(BGM_SYS_END, ClSound_GetBgmVolume());
+    ClSound_PlayBgm(BGM_SYS_END);
 }
 
 extern "C" {
-#include "game/clGame.h"
-
-unsigned char IsCardPlayAvailable(); bool PlayerData_IsUraUnlocked(PlayerData *,int);
-/* Not dolphin/gx/GXManage.h: its dolphin/types.h brings libc/string.h, whose
- * strlen disagrees with game/types/str_fns.h's in the PC port's build. */
-void GXDrawDone();
+unsigned char IsCardPlayAvailable(); bool PlayerData_IsUraUnlocked(const PlayerData *,int);
+#include "dolphin/gx/GXManage.h"
 }
+/* The ending message over its plate animation: the URA cups opening on even
+ * endings, the 4000-coin hint on odd ones, each with its sound. */
 inline clMessageTask::clMessageTask(int i) :
     idx(i), timer(0), phase(0), done(0), sprite(new Sprite(0x99, 1, 320.0f, 240.0f, 1.0f, 1.0f, 0.0f, 0.0f)) {
-    message.Show(320.0f, 240.0f, 1.0f);
+    message.Show(320.0f, 240.0f);
     if (idx % 2 == 0) {
-        message.resId = 0x179f;
-        SoundMgr_Play(0x20);
+        message.resId = RES_ENDING_URA_CUP;
+        SoundMgr_Play(SE_RESULT_MESSAGE_1);
     } else {
-        message.resId = 0x17a0;
-        SoundMgr_Play(0x21);
+        message.resId = RES_ENDING_4000_COINS;
+        SoundMgr_Play(SE_RESULT_MESSAGE_2);
     }
     message.SetColor(0xffffff00);
 }
+/* The accolade for ending i: the fanfare, confetti, the player's
+ * character on the podium and ending i's intro animation, starting black. */
 inline clAccoladeTask::clAccoladeTask(int i) {
     SpriteHandle_ResetAll();
     idx = i;
     stage = STAGE_FADE_IN;
     timer = 0.0f;
     drawPending = 0;
-    sound = 0x1f;
+    sound = SE_FANFARE;
     soundStarted = 0;
     confetti = new ConfettiField;
     platform = new clCSPartsPlatform(0);
     platform->Spawn(0, g_characterId);
-    sprite = new Sprite(EndingIntroSpriteIds[i], 1, 0);
-    dim.mode = RESCTRL_TEV_COLOR;
-    dim.SetSize(640.0f, 480.0f);
-    dim.Show(320.0f, 240.0f, 1.0f);
+    sprite = new Sprite(EndingIntroSpriteIds[i]);
+    dim.FillScreen();
     dim.SetColor(0);
-    fade.mode = RESCTRL_TEV_COLOR;
-    fade.SetSize(640.0f, 480.0f);
-    fade.Show(320.0f, 240.0f, 1.0f);
+    fade.FillScreen();
     fade.SetColor(0xff);
 }
 /* Run the tasks of the ending one after another (see types/clCSSceneEnding.h). */
@@ -640,15 +643,13 @@ void clCSSceneEnding::Update() {
                 break;
             }
         }
+    } else if (task->IsFinished()) {
+        GXDrawDone();
+        delete task;
+        task = 0;
+        ++state;
     } else {
-        if (task->IsFinished()) {
-            GXDrawDone();
-            delete task;
-            task = 0;
-            ++state;
-        } else {
-            task->Update();
-        }
+        task->Update();
     }
 }
 

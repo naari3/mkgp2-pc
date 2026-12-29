@@ -5,41 +5,37 @@
  * space from normalized screen coordinates. Update also spawns them.
  */
 
-#include "game/types/MtxTypes.h"
+#include "game/DegToRad.h"
+#include "game/types/HSD_RenderMode.h"
 #include "game/types/math_fns.h"
 
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/clCamera.h"
-#include "game/Scene3D.h"
 #include "game/types/Vec.h"
-#include "game/types/HSD_JObj.h"
 
-#include "game/types/clNormal3D.h"
+#include "game/clNormal3D.h"
 #include "game/types/DemoVfx.h"
 
 #include "game/types/operator_new.h"
 
 #include "game/types/GXChannel.h"
+#include "game/clGame.h"
+#include <dolphin/mtx.h>
 
 extern "C" {
-#include "game/clGame.h"
-/* An SDK or C library function that no game header declares. */
 #include "sysdolphin/baselib/jobj.h"
-#include "game/types/mtx_fns.h"
-#include "game/clNormal3D.h"
-#include "game/types/operator_new.h"
+#include "game/MtxTranslationInline.h"
+#include "game/Lerp.h"
 }
 
 /* TU-owned .rodata 0x8036D920: CW addresses it through one hoisted base. */
 DemoVfx::DemoVfx() {
-    int i;
-
     model = new clNormal3D("ef_hinokos.dat", 1);
     JObjTree_SetMObjBufferPreset(model->GetRootJObj(), 1);
     roots[0] = model->ResolveJointByName("_hinoko_o_joint");
     roots[1] = model->ResolveJointByName("_hinoko_r_joint");
     roots[2] = model->ResolveJointByName("_hinoko_y_joint");
-    for (i = 0; i < 60; i++) {
+    for (int i = 0; i < 60; i++) {
         parts[i].active = 0;
         parts[i].scale = 0.01f;
     }
@@ -58,35 +54,23 @@ DemoVfx::~DemoVfx() {
     model = 0;
 }
 
-static inline float Rand64(int *idx) {
-    if (*idx >= 64) {
-        *idx = 0;
-    }
-    return g_randTable64[(*idx)++];
-}
-
-static inline float Rand48(int *idx) {
-    if (*idx >= 48) {
-        *idx = 0;
-    }
-    return g_randTable48[(*idx)++];
-}
-
+/* Moves the 60 screen particles: each drifts right and down on a wobble
+ * (wrapping across, gone at the bottom), its alpha pulsing; a free one is
+ * started at the top every 0..3 frames with a random place, depth, layer,
+ * size and spin. */
 void DemoVfx::Update() {
-    int i;
-
-    if (this->model == 0) {
+    if (model == 0) {
         return;
     }
-    if (this->spawnTimer != 0) {
-        this->spawnTimer--;
+    if (spawnTimer != 0) {
+        spawnTimer--;
     }
-    for (i = 0; i < 60; i++) {
-        ScreenParticle *p = &this->parts[i];
+    for (int i = 0; i < 60; i++) {
+        ScreenParticle *p = &parts[i];
 
         if (p->active) {
-            p->u += 0.0055555557f * LookupSin(p->phase) + 0.0055555557f;
-            p->v -= 0.008333334f * LookupCos(p->phase) + 0.008333334f;
+            p->u += (1.0f / 180.0f) * LookupSin(p->phase) + (1.0f / 180.0f);
+            p->v -= (1.0f / 120.0f) * LookupCos(p->phase) + (1.0f / 120.0f);
             p->alpha = 0.6f - 0.4f * LookupCos(2.0f * p->phase);
             if (p->u > 1.0f) {
                 p->u -= 1.0f;
@@ -99,27 +83,29 @@ void DemoVfx::Update() {
             } else {
                 p->phase += p->dphase;
                 if (p->phase < 0.0f) {
-                    p->phase += 6.2831855f;
+                    p->phase += MTXDegToRad(360.0f);
                 }
-                if (p->phase >= 6.2831855f) {
-                    p->phase -= 6.2831855f;
+                if (p->phase >= MTXDegToRad(360.0f)) {
+                    p->phase -= MTXDegToRad(360.0f);
                 }
             }
-        } else if (this->spawnTimer == 0) {
+        } else if (spawnTimer == 0) {
             p->active = 1;
-            p->u = Rand64(&this->randA);
+            p->u = NextRand64(randA);
             p->v = 1.0f;
-            p->depth = -18.0f * Rand48(&this->randB) + -12.0f;
-            p->layer = 3.0f * Rand64(&this->randC);
-            p->scale = 0.02f * Rand64(&this->randC) + 0.01f;
+            p->depth = -18.0f * NextRand48(randB) + -12.0f;
+            p->layer = 3.0f * NextRand64(randC);
+            p->scale = 0.02f * NextRand64(randC) + 0.01f;
             p->alpha = 1.0f;
             p->phase = 0.0f;
-            p->dphase = (12.566371f * Rand48(&this->randD) - 6.2831855f) / 60.0f;
-            this->spawnTimer = 4.0f * Rand48(&this->randE);
+            p->dphase = (MTXDegToRad(720.0f) * NextRand48(randD) - MTXDegToRad(360.0f)) / 60.0f;
+            spawnTimer = 4.0f * NextRand48(randE);
         }
     }
 }
 
+/* Draws the particles layer by layer: each one's screen place (u, v) and
+ * depth give a point in the view frustum, drawn there facing the camera. */
 void DemoVfx::Draw() {
     int layer;
     int i;
@@ -127,40 +113,35 @@ void DemoVfx::Draw() {
     float(*proj)[4];
     float fov;
     float aspect;
-    float tanHalf;
-    float tanHalfX;
 
-    if (this->model == 0) {
+    if (model == 0) {
         return;
     }
     scene = GetCourseScene3D();
     proj = scene->GetInvViewMatrix();
     scene->GetPerspective(&fov, &aspect);
-    tanHalf = tanf(0.5f * (0.017453292f * fov));
-    tanHalfX = tanHalf * aspect;
+    float tanHalf = tanf(0.5f * (MTXDegToRad(fov)));
+    float tanHalfX = tanHalf * aspect;
     for (layer = 0; layer < 3; layer++) {
-        GXChannel ch(this->roots[layer], HSD_JObjGetDObj(this->roots[layer]), 0x40000000, 1);
+        GXChannel ch(roots[layer], HSD_JObjGetDObj(roots[layer]), RENDER_XLU, 1);
 
         for (i = 0; i < 60; i++) {
-            if (this->parts[i].active && this->parts[i].layer == layer) {
+            if (parts[i].active && parts[i].layer == layer) {
                 Vec pos;
                 Mtx m;
-                float z = this->parts[i].depth;
+                float z = parts[i].depth;
                 float hh;
-                float hw;
-                hw = z * tanHalfX;
+                float hw = z * tanHalfX;
                 hh = -z * tanHalf;
 
-                pos.x = this->parts[i].u * (-hw - hw) + hw;
-                pos.y = this->parts[i].v * (-hh - hh) + hh;
+                pos.x = Lerp(hw, -hw, parts[i].u);
+                pos.y = Lerp(hh, -hh, parts[i].v);
                 pos.z = z;
                 PSMTXMultVec(proj, &pos, &pos);
-                PSMTXScale(m, this->parts[i].scale, this->parts[i].scale, this->parts[i].scale);
+                PSMTXScale(m, parts[i].scale, parts[i].scale, parts[i].scale);
                 PSMTXConcat(m, proj, m);
-                m[0][3] = pos.x;
-                m[1][3] = pos.y;
-                m[2][3] = pos.z;
-                this->model->SetColorAlphaOnly(this->parts[i].alpha, 0);
+                Mtx_SetTranslation(m, pos);
+                model->SetColorAlphaOnly(parts[i].alpha);
                 ch.PushTransform(m);
             }
         }

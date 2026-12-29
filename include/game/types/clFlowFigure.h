@@ -2,7 +2,7 @@
 #define GAME_TYPES_CLFLOWFIGURE_H
 
 #include "game/types/clFlowProcess.h"
-#include "game/os_time.h"
+#include <dolphin/os/OSTime.h>
 
 struct Sprite;
 
@@ -14,7 +14,10 @@ struct clFlowFigure : clFlowProcess {
     float coins;            /* coin count seen last frame */
     int next;               /* the flow chosen, -1 while waiting */
     OSTime startTime;
-    Sprite *sprites[5];
+    Sprite *background, *peerDigit; /* peerDigit: the number of linked players */
+    Sprite *fade;                   /* full screen, over the last six seconds */
+    Sprite *openingAnim;            /* plays once and goes */
+    Sprite *skipButton;
 
     clFlowFigure();
     virtual ~clFlowFigure();

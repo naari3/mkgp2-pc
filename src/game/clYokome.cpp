@@ -11,20 +11,21 @@
  * digit helpers that used to follow in this file are clFloatCntScheduler.cpp.
  */
 
-#include "game/FlowScene.h"
+#include "game/clYokome.h"
 #include "game/InputButtons.h"
-
-extern "C" {
 #include "game/types/mem_fns.h"
 #include "game/types/str_fns.h"
 #include "game/Profiler.h"
 #include "game/clRom.h"
-struct InputManager;
-}
+#include "game/types/JobRunner.h"
+#include "game/types/InputPlayer.h"
+#include "game/InputMgr.h"
+#include "game/types/clResultType00.h"
+#include "game/clMnSystem.h"
+#include "game/types/JobEntry.h"
+#include "game/clJobRunner.h"
 
 /* ---- job runner singleton ---- */
-
-#include "game/types/JobRunner.h"
 
 extern "C" {
 JobRunner *g_jobRunner;
@@ -34,40 +35,53 @@ JobRunner g_jobRunnerStorage __attribute__((aligned(32)));
 
 /* ---- clJobRunner debug mode ---- */
 
-#include "game/types/InputPlayer.h"
-#include "game/InputMgr.h"
-#include "game/types/clResultType00.h"
-
 /* The scenes the mode select menu starts. */
 #include "game/ItemViewer.h"
-#include "game/clMnSystem.h"
-#include "game/types/JobEntry.h"
 
 /* .rodata 0x803C2840, the first object of this unit: the speed table every
  * includer of the shared header carries. Nothing here reads it; Draw
  * addresses its strings and the job table from the start of the section. */
 #include "game/speed_curves.h"
 
+/* JobEntry::type, by the names in g_yokomeJobs. */
+enum YokomeJob {
+    YOKOME_GAME_PARAMETER = 0,
+    YOKOME_SCREEN_ADJUST = 1,
+    YOKOME_EZ_TITLE = 2,
+    YOKOME_PARTICLE = 3,
+    YOKOME_UNLISTED_4 = 4,
+    YOKOME_MENU = 5,
+    YOKOME_ITEM_SETTING = 6,
+    YOKOME_CUP_SELECT = 7,
+    YOKOME_PERFORMANCE = 8,
+    YOKOME_UNLISTED_9 = 9,
+    YOKOME_GAME_FONT = 10,
+    YOKOME_TEV_SETTING = 11,
+    YOKOME_NEW_SPRITE = 12,
+    YOKOME_OLD_SPRITE = 13,
+    YOKOME_MENU_DISP = 14,
+    YOKOME_RESULT_DISP = 15
+};
+
 /* The mode select menu: scene type and the name it is listed under. */
 static const JobEntry g_yokomeJobs[14] = {
-    { 14, "Menu Disp" },
-    { 5, "Menu test." },
-    { 15, "Result Disp" },
-    { 6, "Item Setting" },
-    { 7, "Cup Select Viewer." },
-    { 11, "TEV Setting test." },
-    { 0, "Game parameter." },
-    { 1, "Screen Adjust." },
-    { 10, "GameFont test." },
-    { 2, "Ez title." },
-    { 3, "Particle test." },
-    { 8, "Performance test." },
-    { 12, "New sprite test." },
-    { 13, "Old sprite sample." }
+    { YOKOME_MENU_DISP, "Menu Disp" },
+    { YOKOME_MENU, "Menu test." },
+    { YOKOME_RESULT_DISP, "Result Disp" },
+    { YOKOME_ITEM_SETTING, "Item Setting" },
+    { YOKOME_CUP_SELECT, "Cup Select Viewer." },
+    { YOKOME_TEV_SETTING, "TEV Setting test." },
+    { YOKOME_GAME_PARAMETER, "Game parameter." },
+    { YOKOME_SCREEN_ADJUST, "Screen Adjust." },
+    { YOKOME_GAME_FONT, "GameFont test." },
+    { YOKOME_EZ_TITLE, "Ez title." },
+    { YOKOME_PARTICLE, "Particle test." },
+    { YOKOME_PERFORMANCE, "Performance test." },
+    { YOKOME_NEW_SPRITE, "New sprite test." },
+    { YOKOME_OLD_SPRITE, "Old sprite sample." }
 };
 
 #include <dolphin/os.h>
-#include "game/types/clJobRunner.h"
 
 class clYokome : public clJobRunner {
 public:
@@ -83,29 +97,29 @@ public:
     virtual ~clYokome();
 };
 
-/* The scene for a g_yokomeJobs type. Only "Item Setting" (6) and "Result
- * Disp" (15) have their own; every other entry opens the menu system, so
+/* The scene for a g_yokomeJobs type. Only "Item Setting" and "Result
+ * Disp" have their own; every other entry opens the menu system, so
  * most of the list's tests no longer exist in this build. */
-static inline clSceneInterface *CreateJob(int type) {
+static clSceneInterface *CreateJob(int type) {
     switch (type) {
-    case 6:
+    case YOKOME_ITEM_SETTING:
         return clItemViewer_Create();
-    case 0:
-    case 1:
-    case 2:
-    case 3:
-    case 4:
-    case 5:
-    case 7:
-    case 8:
-    case 9:
-    case 10:
-    case 11:
-    case 12:
-    case 13:
-    case 14:
+    case YOKOME_GAME_PARAMETER:
+    case YOKOME_SCREEN_ADJUST:
+    case YOKOME_EZ_TITLE:
+    case YOKOME_PARTICLE:
+    case YOKOME_UNLISTED_4:
+    case YOKOME_MENU:
+    case YOKOME_CUP_SELECT:
+    case YOKOME_PERFORMANCE:
+    case YOKOME_UNLISTED_9:
+    case YOKOME_GAME_FONT:
+    case YOKOME_TEV_SETTING:
+    case YOKOME_NEW_SPRITE:
+    case YOKOME_OLD_SPRITE:
+    case YOKOME_MENU_DISP:
         return clMnSystem_Create();
-    case 15:
+    case YOKOME_RESULT_DISP:
         return new clResultType00;
     default:
         return 0;
@@ -120,18 +134,16 @@ clYokome::~clYokome() {}
  * cancel leaves (-4), bits 0x80/0x40 move down/up. A finished job is
  * destroyed and the ROM cache purged. Times itself for Draw's readout. */
 int clYokome::Update() {
-    InputPlayer *in;
-
     updateStart = OSGetTick();
-    in = GetInputManager()->GetPlayer(0);
+    InputPlayer *in = GetInputManager()->GetPlayer(0);
     if (task == 0) {
-        if (in->IsPressed(1) == 1) {
+        if (in->IsPressed(INPUT_DECIDE) == 1) {
             task = CreateJob(g_yokomeJobs[sel].type);
         } else if (in->IsPressed(INPUT_CANCEL) == 1) {
-            return -4;
-        } else if (in->IsPressed(0x80) == 1) {
+            return FLOWJUMP_MENU;
+        } else if (in->IsPressed(INPUT_DOWN) == 1) {
             sel = (sel + 1) % 14;
-        } else if (in->IsPressed(0x40) == 1) {
+        } else if (in->IsPressed(INPUT_UP) == 1) {
             sel = sel > 0 ? sel - 1 : 13;
         }
     } else if (!task->done) {
@@ -146,33 +158,32 @@ int clYokome::Update() {
         clRom_PurgeAll();
     }
     updateEnd = OSGetTick();
-    return -2;
+    return FLOWJUMP_STAY;
 }
 
+/* Lists the 14 jobs with a cursor while none runs, otherwise draws the
+ * running one; then the time Update and Draw took, in microseconds. */
 void clYokome::Draw() {
-    const JobEntry *e;
     int i;
     char buf[0x40];
-    unsigned int runUs;
-    unsigned int drawUs;
 
     drawStart = OSGetTick();
     if (task == 0) {
         OverlayText(1, 3, 5, "Select ID Number %d", sel);
         OverlayText(1, 3, sel + 7, ">");
-        for (i = 0, e = g_yokomeJobs; i < 14; i++, e++) {
-            sprintf(buf, "%2d. %s", i, e->name);
+        for (i = 0; i < 14; i++) {
+            sprintf(buf, "%2d. %s", i, g_yokomeJobs[i].name);
             OverlayText(1, 5, i + 7, buf);
         }
     } else if (!task->done) {
         task->Draw();
     }
     drawEnd = OSGetTick();
-    runUs = OSTicksToMicroseconds(updateEnd - updateStart);
-    drawUs = OSTicksToMicroseconds(drawEnd - drawStart);
+    unsigned int runUs = OSTicksToMicroseconds(updateEnd - updateStart);
+    unsigned int drawUs = OSTicksToMicroseconds(drawEnd - drawStart);
     OverlayText_SetColor(4);
-    OverlayText(1, 5, 0x1C, "run proc  : %d(us)", runUs);
-    OverlayText(1, 5, 0x1D, "draw proc : %d(us)", drawUs);
+    OverlayText(1, 5, 28, "run proc  : %d(us)", runUs);
+    OverlayText(1, 5, 29, "draw proc : %d(us)", drawUs);
     OverlayText_SetColor(7);
 }
 

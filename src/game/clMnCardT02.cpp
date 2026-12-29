@@ -3,16 +3,10 @@
  * reader, or eject it. */
 #include "game/types/clMnCardT02.h"
 #include "game/types/clButtonLamp.h"
-#include "game/types/PlayerData.h"
+#include "game/PlayerData.h"
 #include "game/types/clInputInterface.h"
 #include "game/clMnSetting.h"
-extern "C" {
-struct InputManager;
 #include "game/InputMgr.h"
-}
-extern "C" {
-unsigned char g_cardT02PopupAlt;
-int g_cardT02WaitStep;
 #include "game/clGame.h"
 #include "game/clMnPopup.h"
 #include "game/Sci2CardRW.h"
@@ -21,6 +15,10 @@ int g_cardT02WaitStep;
 #include "game/clMnYesNoWindow.h"
 #include "game/CreditMgr.h"
 #include "game/UISeHelpers.h"
+extern "C" {
+
+unsigned char g_cardT02PopupAlt;
+int g_cardT02WaitStep;
 }
 
 /* 1 when the renewal is paid for: free play, or no coins still needed. */
@@ -28,7 +26,7 @@ inline unsigned char clMnCardT02::CardCreditReady() {
     if (CreditMgr_GetPlayState(CREDIT_SLOT_GAME) == PLAYSTATE_FREE_PLAY) {
         return 1;
     }
-    if (CreditMgr_GetCoinsNeeded(this->slot) == 0) {
+    if (CreditMgr_GetCoinsNeeded(slot) == 0) {
         return 1;
     }
     return 0;
@@ -38,7 +36,7 @@ clMnCardT02::clMnCardT02(int mode_, int id) : clMnCardT0Interface(id) {
     resumeState = STATE_MAIN;
     mode = mode_;
     waitTimer = 0;
-    coins = CreditMgr_GetCoinCount(0, -1);
+    coins = CreditMgr_GetCoinCount(0);
     firstTry = 1;
     slot = CREDIT_SLOT_CARD_RENEW;
     readyShown = 0;
@@ -52,6 +50,13 @@ clMnCardT02::clMnCardT02(int mode_, int id) : clMnCardT0Interface(id) {
 
 clMnCardT02::~clMnCardT02() {
     CreditMgr_SetActiveSlot(CREDIT_SLOT_GAME);
+}
+
+/* Forgets the player and starts the settings anew. */
+static inline void ResetPlayer() {
+    PlayerData_ResetForFlow();
+    clMnSetting_Destroy();
+    clMnSetting_GetInstance();
 }
 
 /* STATE_MAIN: renew (cursor 0) or eject (cursor 1). Inserted coins restart
@@ -73,11 +78,7 @@ void clMnCardT02::Select() {
         cursor = 1;
     }
     YesNo_SetChoice(cursor);
-    int coins = CreditMgr_GetCoinCount(0, -1);
-    if (this->coins != coins) {
-        timer = 1201;
-    }
-    this->coins = coins;
+    Menu_RestartTimerOnCoin(coins, timer, 1201);
     unsigned char ready = CardCreditReady();
     if (ready && creditReady != ready && !readyShown && cursor > 0) {
         fader->Set(0, 15, 15);
@@ -102,9 +103,7 @@ void clMnCardT02::Select() {
             }
         } else {
             UiSE_Decide2();
-            PlayerData_ResetForFlow();
-            clMnSetting_Destroy();
-            clMnSetting_GetInstance();
+            ResetPlayer();
             g_cardT02PopupAlt = 0;
             state = STATE_EJECT;
             subState = STEP_EJECT_START;
@@ -118,9 +117,7 @@ void clMnCardT02::Select() {
         UiSE_SelectChange();
     }
     if (timer <= 0) {
-        PlayerData_ResetForFlow();
-        clMnSetting_Destroy();
-        clMnSetting_GetInstance();
+        ResetPlayer();
         if (cursor == 0) {
             fader->Set(0, 15, 15);
             state = STATE_CHOOSE_NO;
@@ -145,7 +142,7 @@ void clMnCardT02::Eject() {
     case STEP_EJECT_START:
         if (MsgPopup_GetCurrent() == -1) {
             subState = STEP_EJECTING;
-            fader->Set(0, g_cardFadeLength, (short)g_cardFadeLength);
+            fader->Set(0, g_cardFadeLength, g_cardFadeLength);
             if (g_cardT02PopupAlt == 1) {
                 MsgPopup_Open(POPUP_RENEWED_CARD_OUT);
             } else {
@@ -159,7 +156,7 @@ void clMnCardT02::Eject() {
         if (card_eject_state_machine()) {
             switch (CardErr_CheckEject(Sci2Card_GetJobResult())) {
             case CARDACT_NONE:
-                fader->Set(0, g_cardFadeLength, (short)g_cardFadeLength);
+                fader->Set(0, g_cardFadeLength, g_cardFadeLength);
                 subState = STEP_EJECTED;
                 break;
             case CARDACT_ERROR_LINK:
@@ -211,7 +208,7 @@ void clMnCardT02::Save() {
             switch (CardErr_CheckRewrite(Sci2Card_GetJobResult())) {
             case CARDACT_NONE:
                 subState = STEP_SAVED;
-                fader->Set(0, g_cardFadeLength, (short)g_cardFadeLength);
+                fader->Set(0, g_cardFadeLength, g_cardFadeLength);
                 break;
             case CARDACT_ERROR_LINK:
             case CARDACT_ERROR_DEVICE:
@@ -220,17 +217,15 @@ void clMnCardT02::Save() {
                 state = STATE_CLOSED;
                 break;
             }
-        } else {
-            if (g_cardT02WaitStep == 0) {
-                if (CardRW_GetSubState() == CARDRWSUB_EJECTING) {
-                    MsgPopup_Open(POPUP_TAKE_CARD);
-                    g_cardT02WaitStep = 1;
-                }
-            } else if (g_cardT02WaitStep == 1) {
-                if (CardRW_GetSubState() == CARDRWSUB_EJECTED) {
-                    MsgPopup_Finish();
-                    g_cardT02WaitStep = 2;
-                }
+        } else if (g_cardT02WaitStep == 0) {
+            if (CardRW_GetEjectState() == CARDRWSUB_EJECTING) {
+                MsgPopup_Open(POPUP_TAKE_CARD);
+                g_cardT02WaitStep = 1;
+            }
+        } else if (g_cardT02WaitStep == 1) {
+            if (CardRW_GetEjectState() == CARDRWSUB_EJECTED) {
+                MsgPopup_Finish();
+                g_cardT02WaitStep = 2;
             }
         }
         break;
@@ -250,6 +245,19 @@ void clMnCardT02::Save() {
     }
 }
 
+/* Lit while the proceed button is up. */
+static void UpdateProceedLamp(clInputInterface *input) {
+    if (input->IsPressed(g_mnProceedButtons[0])) {
+        ButtonLamp_SetMode(LAMP_OFF);
+    } else {
+        ButtonLamp_SetMode(LAMP_ON);
+    }
+}
+
+/* clMnCardRenew::Update with popups in place of the message panel: the
+ * intro picks the popup and the credit slot (a test card, a card not
+ * saved, or one due), then the yes / no, the renew or rewrite, or the
+ * eject. */
 void clMnCardT02::Update() {
     clInputInterface *input = GetInputManager()->GetPlayer(0);
     int state = this->state;
@@ -274,30 +282,24 @@ void clMnCardT02::Update() {
                 slot = CREDIT_SLOT_CARD_REWRITE;
                 MsgPopup_Open(POPUP_TEST_NOT_SAVED);
             }
+        } else if (!g_playerData.locTestCard) {
+            slot = CREDIT_SLOT_CARD_RENEW;
+            MsgPopup_Open(POPUP_RENEW_TIME);
         } else {
-            if (!g_playerData.locTestCard) {
-                slot = CREDIT_SLOT_CARD_RENEW;
-                MsgPopup_Open(POPUP_RENEW_TIME);
-            } else {
-                slot = CREDIT_SLOT_CARD_REWRITE;
-                MsgPopup_Open(POPUP_TEST_CARD);
-            }
+            slot = CREDIT_SLOT_CARD_REWRITE;
+            MsgPopup_Open(POPUP_TEST_CARD);
         }
         CreditMgr_SetActiveSlot(slot);
-        fader->Set(0, g_cardFadeLength, (short)g_cardFadeLength);
+        fader->Set(0, g_cardFadeLength, g_cardFadeLength);
         this->state = STATE_INTRO_WAIT;
         break;
     case STATE_INTRO_WAIT:
-        if (input->IsPressed(g_mnProceedButtons[0])) {
-            ButtonLamp_SetMode(LAMP_OFF);
-        } else {
-            ButtonLamp_SetMode(LAMP_ON);
-        }
+        UpdateProceedLamp(input);
         fader->Step();
         if (fader->frame >= fader->duration || input->IsPressed(g_mnProceedButtons[0])) {
             if (Sci2Card_IsDispenserEmpty()) {
                 MsgPopup_Open(POPUP_NO_NEW_CARDS);
-                fader->Set(0, g_cardFadeLength, (short)g_cardFadeLength);
+                fader->Set(0, g_cardFadeLength, g_cardFadeLength);
                 waitTimer = 180;
                 this->state = STATE_NO_NEW_CARD;
             } else {
@@ -307,19 +309,13 @@ void clMnCardT02::Update() {
         }
         break;
     case STATE_NO_NEW_CARD:
-        if (input->IsPressed(g_mnProceedButtons[0])) {
-            ButtonLamp_SetMode(LAMP_OFF);
-        } else {
-            ButtonLamp_SetMode(LAMP_ON);
-        }
+        UpdateProceedLamp(input);
         fader->Step();
         if (waitTimer != 0) {
             --waitTimer;
         } else if (fader->frame >= fader->duration || input->IsPressed(g_mnProceedButtons[0])) {
             MsgPopup_Close();
-            PlayerData_ResetForFlow();
-            clMnSetting_Destroy();
-            clMnSetting_GetInstance();
+            ResetPlayer();
             g_cardT02PopupAlt = 0;
             this->state = STATE_EJECT;
             subState = STEP_EJECT_START;
@@ -327,18 +323,16 @@ void clMnCardT02::Update() {
         break;
     case STATE_OPEN_CHOICE:
         if (MsgPopup_GetCurrent() == -1) {
-            if (g_currentSceneState < 44) {
+            if (g_currentSceneState < SYNC_RACE_RUN) {
                 if (slot == CREDIT_SLOT_CARD_RENEW) {
                     YesNo_Open(YESNO_RENEW_CARD_START, 1);
                 } else {
                     YesNo_Open(YESNO_REWRITE_CARD_START, 1);
                 }
+            } else if (slot == CREDIT_SLOT_CARD_RENEW) {
+                YesNo_Open(YESNO_RENEW_CARD_END, 1);
             } else {
-                if (slot == CREDIT_SLOT_CARD_RENEW) {
-                    YesNo_Open(YESNO_RENEW_CARD_END, 1);
-                } else {
-                    YesNo_Open(YESNO_REWRITE_CARD_END, 1);
-                }
+                YesNo_Open(YESNO_REWRITE_CARD_END, 1);
             }
             fader->Set(0, 30, 30);
             this->state = STATE_START;
@@ -347,11 +341,7 @@ void clMnCardT02::Update() {
     case STATE_START:
         fader->Step();
         if (fader->frame >= fader->duration) {
-            int coins = CreditMgr_GetCoinCount(0, -1);
-            if (this->coins != coins) {
-                timer = 1201;
-            }
-            this->coins = coins;
+            Menu_RestartTimerOnCoin(coins, timer, 1201);
             creditReady = CardCreditReady();
             this->state = STATE_MAIN;
         }

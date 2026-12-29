@@ -769,6 +769,13 @@ Upstream took one hunk over on the same day (after this sync's commit):
 the argument order of `DebugPrintf` in `HeapStats_DumpForTag`
 (`BootDispatcher.cpp`). It leaves the patch at the next sync.
 
+### 2026-12-29: after upstream 04c5ddd64
+
+41 files in `port/patches`, none dropped, none moved. 29 put on upstream's
+new text (context only for most; see census.md section 57). One hunk
+dropped: `BootDispatcher.cpp`, the `DebugPrintf` argument order, which is
+upstream's text now. `dnBress.cpp`: the replacement table is `Vec[2]`.
+
 ### 2026-12-27: after upstream 148a05166
 
 41 files in `port/patches`.

@@ -3,45 +3,27 @@
 
 #include "game/Clamp.h"
 #include "game/GameIds.h"
-#include "game/SceneFog.h"
 #include "game/DrawManagerFrame.h"
-#include "game/types/clItemBoxManager.h"
-#include "game/Scene3D.h"
+#include "game/SoundIds.h"
+#include "game/clItemBoxManager.h"
 #include "game/types/clCarObject.h"
 #include "game/RaceSound.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/clsound/ClSound.h"
 #include "game/nokonoko/NokoNoko.h"
-#include "game/types/size_t.h"
 #include "game/HudPartMask.h"
 #include "game/types/LakituStart.h"
-#include "game/types/ChallengeGoalCamera.h"
-#include "game/singleton.h"
+#include "game/ChallengeGoalCamera.h"
 #include "game/types/Vec.h"
 
 #include "game/types/ResCtrl.h"
 #include "game/HudManager.h"
-#include "game/types/Trail.h"
 
 
-
-
-#include "game/types/HsdObj.h"
-
-#include "game/types/clJobRunner.h"
-struct LakituStart; struct CourseEnvironment; struct clCamera; struct ChallengeGoalCamera; struct clShadow; struct HudManager; struct IconSet; struct clWater; struct clCGameDKCoin;
 #include "game/types/clCGame.h"
-
-
 #include "game/types/clCGameDK.h"
-
-
-
 #include "game/clGame.h"
-#include "game/types/KartModelFiles.h"
 #include "game/RaceClock.h"
-struct RaceSound; extern RaceSound *g_raceSound;
-
 #include "game/clDrawManager.h"
 #include "game/clRom.h"
 #include "game/SceneDrawList.h"
@@ -50,34 +32,65 @@ struct RaceSound; extern RaceSound *g_raceSound;
 #include "game/DrawEffectPoolFns.h"
 #include "game/clGameMain.h"
 #include "sysdolphin/baselib/lobj.h"
-#include "game/clItemBoxManager.h"
 #include "game/car.h"
 #include "game/KartItem.h"
 #include "game/PreloadEffectResources.h"
 #include "game/SpriteHandle.h"
 #include "game/clNormal3D.h"
 #include "sysdolphin/baselib/jobj.h"
-
 #include "game/CourseEnvironment.h"
 #include "sysdolphin/baselib/state.h"
 #include "game/TransparentDraw.h"
 #include "game/types/clScreenEffect.h"
-#include "game/types/clDrawManager.h"
 #include "game/ClRomTable_PurgeAll.h"
 #include "game/Terrain.h"
+#include "game/speed_curves.h"
+#include "game/unused_zero.h"
+#include "game/types/Vec3c.h"
+#include "game/types/clInputInterface.h"
+#include "game/types/HSD_JObj.h"
+#include "game/types/ISESlot.h"
+#include "game/types/ItemObject.h"
+#include "game/RaceContext.h"
+#include "game/InputMgr.h"
+#include "game/PathCursor.h"
+#include "game/SpriteGroupCreate.h"
+#include "game/Debug.h"
+#include <dolphin/mtx.h>
+#include "game/RaceSoundInline.h"
+#include "game/CoinMilage.h"
+#include "game/JObjInline.h"
+#include "game/types/KartDriver.h"
+#include "game/types/clShadow.h"
+#include "game/RaceSelection.h"
+#include "game/types/clCamera.h"
+#include "game/types/clMapEffectParts.h"
+#include "game/types/clWater.h"
+#include "game/types/ShotVec.h"
+#include "game/MiniGame.h"
+#include "game/ItemObjectManager.h"
+#include "game/BootDispatcher.h"
+#include "game/types/teSingleton.h"
+#include "game/RaceGameSetup.h"
+#include "game/ChallengeSetup.h"
+#include "game/RaceGameTeardown.h"
+#include "game/MtxTranslationInline.h"
+#include "game/SceneDrawInline.h"
+#include "game/ChallengeFrame.h"
+struct LakituStart; struct CourseEnvironment; struct clCamera; struct ChallengeGoalCamera; struct clShadow; struct HudManager; struct IconSet; struct clWater; struct clCGameDKCoin;
+
+struct RaceSound; extern RaceSound *g_raceSound;
 
 #pragma section R ".extab_user"
 
 #pragma section R ".extabindex_user"
 
-
-/* .rodata 0x803561E8..0x80356708, owned by this TU (pool base of the mode ctor). */
+/* .rodata 0x803561E8..0x80356708, owned by this TU (pool base of the mode
+ * ctor). */
 struct IconPos { float x, y; };
 
-#include "game/speed_curves.h"
-#include "game/unused_zero.h"
-/* Ten consecutive ids (the coin digits RES_COIN_DIGIT_0..+9) after them; no code in this file
- * reads the array. */
+/* Ten consecutive ids (the coin digits RES_COIN_DIGIT_0..+9) after them; no
+ * code in this file reads the array. */
 static const int sUnusedIds[10] = {
     0x14BA, 0x14BB, 0x14BC, 0x14BD, 0x14BE, 0x14BF, 0x14C0, 0x14C1, 0x14C2, 0x14C3
 };
@@ -86,11 +99,6 @@ static const IconPos s_iconPos[8] = {
     { 545.0f, 419.25f }, { 565.0f, 426.25f }, { 580.0f, 433.25f }, { 598.0f, 433.25f },
 };
 
-#include "game/types/Vec3c.h"
-#include "game/types/clInputInterface.h"
-#include "game/types/HSD_JObj.h"
-#include "game/types/ISESlot.h"
-#include "game/types/ItemObject.h"
 struct IconSet {
     ResCtrl icons[8];
     unsigned char exiting;
@@ -111,72 +119,57 @@ struct IconSet {
         icons[6].SetScale(0.6f);
         icons[7].SetScale(0.6f);
         for (int i = 0; i < 8; i++) {
-            icons[i].Show(pos[i].x, pos[i].y, 1.0f);
+            icons[i].Show(pos[i].x, pos[i].y);
         }
         exiting = 0;
         slide = 0.0f;
     }
     ~IconSet() { SpriteHandle_ResetAll(); }
     void UpdateIcons();
+    void SetCounter(int shown);
 };
 
 extern "C" {
 Vec g_nokoNokoCamEye, g_nokoNokoCamInterest;
-#include "game/RaceContext.h"
-struct InputManager;
-#include "game/InputMgr.h"
-#include "game/ChallengeGoalCamera.h"
-#include "game/PathCursor.h"
-#include "game/SpriteGroupCreate.h"
-#include "game/Debug.h"
-#include "sysdolphin/baselib/debug.h"
-#include "game/types/mtx_fns.h"
-#include "game/RaceSoundInline.h"
-#include "game/CoinMilage.h"
 }
 
 inline KartDriver *clCGameDK::GetRender() {
     return car->GetDriver();
 }
 
-/* HSD joint accessors keep their own assertions when inlined by callers. */
-
-#include "game/JObjInline.h"
-
-/* Shows count shown (at most 99) in the counter's two digit icons, the tens
+/* Shows `shown` (at most 99) in the counter's two digit icons, the tens
  * blank below 10. */
-static inline void NkSetCounter(IconSet *icons, int shown) {
+inline void IconSet::SetCounter(int shown) {
     if (shown > 99) {
         shown = 99;
     }
     int ones = shown % 10;
     int tens = (shown - ones) / 10;
-    icons->icons[3].Clear();
-    icons->icons[4].Clear();
-    icons->icons[3].resId = tens != 0 ? tens + RES_COIN_DIGIT_0 : RES_BLANK;
-    icons->icons[4].resId = ones + RES_COIN_DIGIT_0;
-    icons->icons[3].Show(s_iconPos[3].x, s_iconPos[3].y, 1.0f);
-    icons->icons[4].Show(s_iconPos[4].x, s_iconPos[4].y, 1.0f);
+    icons[3].Clear();
+    icons[4].Clear();
+    icons[3].resId = tens != 0 ? tens + RES_COIN_DIGIT_0 : RES_BLANK;
+    icons[4].resId = ones + RES_COIN_DIGIT_0;
+    icons[3].Show(s_iconPos[3].x, s_iconPos[3].y);
+    icons[4].Show(s_iconPos[4].x, s_iconPos[4].y);
 }
 
 /* Slides the counter off to the right once it is leaving, and draws it. */
 inline void IconSet::UpdateIcons() {
-    int i;
     if (exiting != 0) {
         if (slide >= 1.0f) {
             return;
         }
         slide += 0.1f;
-        for (i = 0; i < 8; i++) {
-            this->icons[i].Show(640.0f * slide + s_iconPos[i].x, s_iconPos[i].y, 1.0f);
+        for (int i = 0; i < 8; i++) {
+            icons[i].Show(640.0f * slide + s_iconPos[i].x, s_iconPos[i].y);
         }
     }
-    for (i = 0; i < 8; i++) {
-        this->icons[i].DrawOnce(0);
+    for (int i = 0; i < 8; i++) {
+        icons[i].DrawOnce(0);
     }
 }
 
-static inline bool NkShouldHoldBrake(float accel, float brake) {
+static bool NkShouldHoldBrake(float accel, float brake) {
     bool holding = false;
     if (accel < 0.1f && brake < 0.1f && IsRaceStarted()) {
         holding = true;
@@ -184,35 +177,12 @@ static inline bool NkShouldHoldBrake(float accel, float brake) {
     return holding;
 }
 
-#include "game/types/KartDriver.h"
-
-#include "game/types/CourseEnvironment.h"
-#include "game/types/clShadow.h"
-
-#include "game/RaceSelection.h"
-
-#include "game/types/clCamera.h"
-#include "game/types/clMapEffectParts.h"
-#include "game/types/clWater.h"
-#include "game/types/RaceSound.h"
-#include "game/types/clNormal3D.h"
-
-#include "game/types/ShotVec.h"
 inline void ShotVec::Zero() {
     x = y = z = 0.0f;
 }
 
 #define CGAMECOIN_DK
 #include "game/CGameCoin.hpp"
-#include "game/MiniGame.h"
-#include "game/ItemObjectManager.h"
-#include "game/BootDispatcher.h"
-#include "game/StrPcbDevice.h"
-class clScreenEffect;
-class clItemBoxManager;
-#include "game/types/teSingleton.h"
-class clDrawManager;
-
 
 inline int clCGameCoinBase::FindFreeShot() {
     int idx = 0;
@@ -226,24 +196,24 @@ inline int clCGameCoinBase::FindFreeShot() {
 }
 
 /* Throws a coin from pos with velocity dir, when card play is on. */
-static inline void NkFireShot(clCGameCoinBase *s, Vec *pos, Vec *dir) {
+inline void clCGameCoinBase::FireShot(Vec *pos, Vec *dir) {
     if (IsCardPlayAvailable()) {
         DebugPrintf("Start to DKCoin.  %s - %d\n", "CGameCoin.hpp", 0x386);
-        if (SoundMgr_IsActive(0xab) == 1) {
-            SoundMgr_Stop(0xab);
+        if (SoundMgr_IsActive(SE_COIN) == 1) {
+            SoundMgr_Stop(SE_COIN);
         }
-        SoundMgr_PlaySE(0xab);
-        int i = s->FindFreeShot();
-        s->shots[i].active = 1;
-        s->shots[i].timer = 0;
-        s->shots[i].alpha = 0.0f;
-        s->shots[i].rot = 0.0f;
-        s->shots[i].pos.x = pos->x;
-        s->shots[i].pos.y = pos->y;
-        s->shots[i].pos.z = pos->z;
-        s->shots[i].vel.x = dir->x;
-        s->shots[i].vel.z = dir->z;
-        s->shots[i].vel.y = dir->y;
+        SoundMgr_PlaySE(SE_COIN);
+        int i = FindFreeShot();
+        shots[i].active = 1;
+        shots[i].timer = 0;
+        shots[i].alpha = 0.0f;
+        shots[i].rot = 0.0f;
+        shots[i].pos.x = pos->x;
+        shots[i].pos.y = pos->y;
+        shots[i].pos.z = pos->z;
+        shots[i].vel.x = dir->x;
+        shots[i].vel.z = dir->z;
+        shots[i].vel.y = dir->y;
     }
 }
 
@@ -260,47 +230,28 @@ inline void clCGameDK::CheckHit(Vec *pos, float radius, Vec &hit, Vec &dir, Vec3
         dir.z = 0.42f * (0.4f * vel.z + dir.z);
         dir.y = 2.0f;
         clCGameCoinBase *shots = this->shots;
-        NkFireShot(shots, &hit, &dir);
+        shots->FireShot(&hit, &dir);
     }
 }
 
-#include "game/RaceGameSetup.h"
-#include "game/ChallengeSetup.h"
-
-/* clCGameDK::clCGameDK (0x80129938): constructor of the Noko Noko challenge
- * mode, the same minigame-ctor shape as clCGameDN::clCGameDN. The TU owns
- * .rodata 0x803561E8..0x80356708, so the icon table and the model file names
- * are addressed off one pool base (r30). Mangled names are mapped in
- * tools/extab_user_renames.json. */
+/* Constructor of the Noko Noko challenge mode, the same minigame-ctor shape
+ * as clCGameDN::clCGameDN. The TU owns .rodata 0x803561E8..0x80356708, so the
+ * icon table and the model file names are addressed off one pool base (r30).
+ * Mangled names are mapped in tools/extab_user_renames.json. */
 clCGameDK::clCGameDK() {
     float x, z;
-    const DKCourseData *course;
-    float speed;
 
     RaceGame_InitManagers();
-    environment = new CourseEnvironment;
-    lights = HSD_LObjLoadDesc(GetCourseLightDesc());
-    shadow = new clShadow(1000.0f, 0.1f, 0x100, 0x100, lights);
-    RaceGame_StartWithCamera(&shadow);
+    ChallengeGame_CreateCourse(environment, lights, shadow);
     GetStartPosition(0, &x, 0, &z);
     car = new clCarObject(GetDisplayBufferIndex(), GetChara(), x, z, GetCourseStartYaw(), 0, 0, 1, 1, 0, 0);
-    {
-        KartDriver *r = car->GetDriver();
-        r->effectsEnabled = 1;
-    }
-    {
-        KartDriver *r = car->GetDriver();
-        r->localPlayer = 1;
-    }
+    car->GetDriver()->EnableEffects();
+    car->GetDriver()->SetLocalPlayer();
     SetPlayerCarObject(car);
     car->GetDriver()->EquipItem(ITEM_10T_HAMMER);
-    lakitu = new LakituStart("jyugemu_start.dat", 0, 5.0f, 0.0f, 0.0f);
-    scene = new clCamera(GetKartModelNameEntry(g_characterId, -1)->full);
-    goalCam = new ChallengeGoalCamera;
+    ChallengeGame_CreateCameras(lakitu, scene, goalCam, 5.0f);
     water = new clWater;
-    ProcessSystemTick(0);
-    ChallengeGame_WidenView(&scene);
-    ChallengeGame_CreateHud(&hud);
+    ChallengeGame_FinishView(&scene, &hud);
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
     g_raceEnded = 0;
@@ -309,12 +260,11 @@ clCGameDK::clCGameDK() {
     endDelay = 0;
     resultFrames = 0;
     g_raceTimeRemaining = MiniGame_GetTimerValue();
-    PreloadEffectResources(2);
-    PreloadEffectResources(9);
-    PreloadEffectResources(0xA);
-    course = (const DKCourseData *)MiniGame_GetCourseData();
+    PreloadEffectResources(FXSET_CUP_DK);
+    PreloadRaceEffects();
+    const DKCourseData *course = (const DKCourseData *)MiniGame_GetCourseData();
     count = 15;
-    speed = 1.0f;
+    float speed = 1.0f;
     if (course != 0) {
         speed = course->nokoSpeed;
         count = course->targetCount;
@@ -322,68 +272,49 @@ clCGameDK::clCGameDK() {
     NokoNoko_Init(speed);
     icons = new IconSet(count, s_iconPos);
     shots = new clCGameDKCoin("mario_coin.dat", "k_kira13.dat");
-    if (g_raceSound == 0) {
-        g_raceSound = new RaceSound(1);
-    }
+    RaceSound_Create();
     SetResourceLoadingFlag(1);
 }
-
-#include "game/RaceGameTeardown.h"
-#include "game/MtxTranslationInline.h"
 
 /* Frees everything the constructor made and the race managers. */
 clCGameDK::~clCGameDK() {
     RaceSound_Destroy();
     Frame_SetHook(0, 0);
     delete shots;
-    delete scene;
-    delete lakitu;
-    delete goalCam;
+    ChallengeGame_DeleteCameras(lakitu, scene, goalCam);
     delete water;
     SetPlayerCarObject(0);
     delete car;
-    g_raceCamera = 0;
-    if (shadow != 0) {
-        delete shadow;
-    }
-    if (lights != 0) {
-        ObjUnref(lights);
-    }
-    delete environment;
+    ChallengeGame_DeleteCourse(environment, lights, shadow);
     delete icons;
     delete hud;
     NokoNoko_Shutdown();
-    RaceGame_ReleaseManagers();
-    SetResourceLoadingFlag(0);
-    clRom_PurgeAll();
-    teSingleton<clDrawManager>::DeleteInstance();
+    ChallengeGame_ReleaseAll();
 }
 
-/* clCGameDK::Update (0x801289B8): per-frame update of the Noko Noko
- * challenge. Same frame shape as clCGameYI::Update; adds the DK-coin shots
- * fired at hit shells (CGameCoin.hpp inline), the defeated counter icons and
- * the nearest-shell arrow. */
+/* Per-frame update of the Noko Noko challenge. Same frame shape as
+ * clCGameYI::Update; adds the DK-coin shots fired at hit shells
+ * (CGameCoin.hpp inline), the defeated counter icons and the nearest-shell
+ * arrow. */
 int clCGameDK::Update() {
-    clInputInterface *input;
-    float accel, brake;
+    float accel;
     float(*mtx)[4];
     Vec pos;
     Vec hit;
     Vec dir;
-    int defeated;
 
     if (active == 0) {
         active = 1;
     }
     GetRaceContextPtr()->PerFrameUpdate();
-    input = GetInputManager()->GetPlayer(0);
+    clInputInterface *input = GetInputManager()->GetPlayer(0);
     if (g_raceEnded != 1) {
         if (g_autoAccelerate == 0) {
             accel = input->GetAccelerator();
         } else {
             accel = 0.8f;
         }
-        brake = input->GetBrake();
+        float brake = input->GetBrake();
         bool holding = NkShouldHoldBrake(accel, brake);
         if (HandleBrakeInput(holding) == 1) {
             accel = 1.0f;
@@ -392,9 +323,7 @@ int clCGameDK::Update() {
         car->FrameUpdate(0);
         car->UpdateCamera(scene, 0);
     } else {
-        car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
-        car->SetSpeedScale(0.2f);
-        car->FrameUpdate(0);
+        Challenge_CoastKart(car, 0.2f);
         if (endDelay > 0) {
             car->UpdateCamera(scene, 0);
         } else {
@@ -403,11 +332,9 @@ int clCGameDK::Update() {
     }
     if (IsRaceStarted() == 1 && g_raceEnded != 1 && car->GetDriver()->CanReceiveItem(1)) {
         car->GetDriver()->UseItem(0, 0);
-        GetRender()->itemResult = -1;
+        GetRender()->usesLeft = -1;
     }
-    ClSound_UpdateListenerFromCourseCamera();
-    lakitu->UpdateCountdown();
-    this->environment->UpdateAndCullZones_Timed();
+    Challenge_UpdateSurroundings(lakitu, environment);
     water->Update();
 
     mtx = car->GetDriver()->GetKartRootMtx();
@@ -416,28 +343,26 @@ int clCGameDK::Update() {
     Vec target;
     CheckHit(&pos, 12.0f, hit, dir, vel);
 
-    {
-        ISESlot *slot = car->GetDriver()->GetCurrentISESlot();
-        ItemObject *obj = slot != 0 ? slot->item : 0;
-        if (obj != 0 && obj->sprite.object != 0) {
-            HSD_JObj *joint = obj->sprite.object->ResolveJointByName("item_center_joint");
-            if (joint != 0) {
-                HSD_JObjSetupMatrix(joint);
-                Mtx_GetTranslation(&pos, joint->mtx);
-                CheckHit(&pos, 8.0f, hit, dir, vel);
-            }
+    ISESlot *slot = car->GetDriver()->GetCurrentISESlot();
+    ItemObject *obj = slot != 0 ? slot->item : 0;
+    if (obj != 0 && obj->sprite.object != 0) {
+        HSD_JObj *joint = obj->sprite.object->ResolveJointByName("item_center_joint");
+        if (joint != 0) {
+            HSD_JObjSetupMatrix(joint);
+            Mtx_GetTranslation(&pos, joint->mtx);
+            CheckHit(&pos, 8.0f, hit, dir, vel);
         }
     }
 
     NokoNoko_UpdateAll();
     if (g_raceEnded != 1) {
-        defeated = NokoNoko_CountDefeated();
-        NkSetCounter(icons, Clamp<int>(defeated, 0, count));
+        int defeated = NokoNoko_CountDefeated();
+        icons->SetCounter(Clamp<int>(defeated, 0, count));
         if (defeated >= count) {
             NokoNoko_StopAllAlive();
             won = 1;
             endDelay = 30;
-            GetRender()->itemResult = 0;
+            GetRender()->usesLeft = 0;
             g_raceEnded = 1;
         } else {
             mtx = car->GetDriver()->GetKartRootMtx();
@@ -471,19 +396,16 @@ int clCGameDK::Update() {
     VfxSlotMgr_Update(g_nokoNokoCamEye, g_nokoNokoCamInterest);
     if (IsRaceStarted() == 1 && g_raceEnded != 1) {
         if (g_raceTimeRemaining >= 0.0f) {
-            g_raceTimeRemaining -= 0.016666668f;
+            g_raceTimeRemaining -= 1.0f / 60.0f;
             if (g_raceTimeRemaining < 0.0f) {
                 g_raceTimeRemaining = 0.0f;
                 NokoNoko_StopAllAlive();
-                GetRender()->itemResult = 0;
+                GetRender()->usesLeft = 0;
                 g_raceEnded = 1;
             }
         }
     }
-    hud->SetTimeLeft(g_raceTimeRemaining);
-    hud->SetSpeedPercent(100.0f * car->GetSpeedRatio());
-    hud->SetKartSpeed(car->GetCurrentSpeed());
-    hud->FrameUpdate();
+    Challenge_UpdateHud(hud, car);
     icons->UpdateIcons();
     teSingleton<clScreenEffect>::GetInstance()->Tick();
     if (g_raceEnded == 1) {
@@ -492,7 +414,7 @@ int clCGameDK::Update() {
         } else {
             if (resultFrames == 0) {
                 int coins = 0;
-                CoinTable *divisor = NokoNokoChallenge_GetCoinDivisor();
+                CoinTable *divisor = MiniGame_GetCoinTable();
                 if (divisor != 0) {
                     coins = NokoNoko_CountDefeated();
                     if (coins > count) {
@@ -521,13 +443,9 @@ int clCGameDK::Update() {
             resultFrames++;
         }
     }
-    if (g_raceSound != 0) {
-        g_raceSound->Update();
-    }
-    return -2;
+    RaceSound_UpdateFrame();
+    return FLOWJUMP_STAY;
 }
-
-#include "game/SceneDrawInline.h"
 
 /* Draws the course, the kart, the Koopa Troopas, the coins, the items, the
  * water and effects, the HUD and the screen effects. */
@@ -536,12 +454,8 @@ void clCGameDK::Draw() {
         return;
     }
     if (scene->Ready() == 1) {
-        teSingleton<clDrawManager>::GetInstance()->ResetBuckets();
-        teSingleton<clDrawManager>::GetInstance()->SetMaxClipZ(2000.0f);
-        Scene_DrawTransparentAndFog(&scene);
-        car->Render(0);
-        lakitu->RenderJObjIfWithinRange();
-        environment->RenderObjects_Timed();
+        Challenge_BeginScene(scene);
+        Challenge_DrawKartAndCourse(car, lakitu, environment);
         NokoNoko_Render();
         shots->Draw();
         teSingleton<clItemBoxManager>::GetInstance()->Draw();
@@ -551,14 +465,10 @@ void clCGameDK::Draw() {
         DrawEffect_TickAndCull();
         DrawManager_FlushFrame();
         environment->RenderSubsystemPass4_Timed();
-        teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_IRIS);
-        teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_SHAKE);
+        Challenge_DrawScreenEffects();
         hud->DrawMasked(g_hudPartMask14 | g_hudPartMask6);
         SpriteHandle_DrawSingleLayer(1);
         scene->Render();
     }
-    hud->DrawMasked(g_hudPartMask16);
-    hud->DrawAll();
-    teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_FADE);
-    HSD_StateInvalidate(0x7f);
+    Challenge_DrawHudAndFade(hud);
 }

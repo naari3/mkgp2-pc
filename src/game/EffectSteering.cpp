@@ -4,24 +4,34 @@
  * through clCarObject (scaled by StrPcbDevice's intensity), or reshapes the
  * steering input the kart reads (delay, scale, split, lock).
  *
- * clEffectSteering owns one action per effect type through std::auto_ptr<T>; each
- * action takes the steering wheel over in its own way while it is `input`.
+ * clEffectSteering owns one action per effect type through std::auto_ptr<T>;
+ * each action takes the steering wheel over in its own way while it is
+ * `input`.
  *
  * The actions are written wholly in their classes. That is why their
  * functions stand where they do in the image: each is generated behind the
  * first function that needs it (Reset behind the Init* that calls it, the
  * destructors behind the owner's), the rest with the tables behind the
  * owner's constructor. Built with -sym on, the holders' destructors sit in
- * <memory>'s .text after this file's functions.
- */
+ * <memory>'s .text after this file's functions. */
 #include "game/Clamp.h"
-#include "game/types/size_t.h"
 #include "game/types/operator_new.h"
-#include "game/types/nsEffectSteering_clAction.h"
 #include "game/types/clCarObject.h"
 #include "game/StrPcbDevice.h"
 #include "game/types/clEffectSteering.h"
 #include "game/Debug.h"
+
+namespace nsEffectSteering {
+/* The steering actions' base; ef_speed.cpp's clAction is another class,
+ * in nsEffectSpeed (the RTTI names both namespaces). */
+struct clAction {
+    clAction() {}
+    virtual ~clAction();
+    virtual void Reset() = 0;
+    virtual void Step() = 0;
+};
+}
+
 struct ESRing {
     ESRing(int n) : count(n)
     {
@@ -115,6 +125,13 @@ struct clActionScale : clAction {
     float scale;
 };
 
+static inline void ApplyDamper(clEffectSteering *&owner, float &value, float &out) {
+    owner->SetDamper(value);
+    owner->steer = owner->owner->steerInput;
+    owner->force = 0.0f;
+    owner->SetForce(out);
+}
+
 struct clActionInputViscosity : clAction {
     clActionInputViscosity(clEffectSteering *p) : owner(p) {}
     virtual ~clActionInputViscosity() {}
@@ -123,10 +140,7 @@ struct clActionInputViscosity : clAction {
     }
     virtual void Step() {
         value = Saturate<float>(value + (target > value ? 0.01f : -0.01f), lo, hi);
-        owner->SetDamper(value);
-        owner->steer = owner->owner->steerInput;
-        owner->force = 0.0f;
-        owner->SetForce(out);
+        ApplyDamper(owner, value, out);
     }
     clEffectSteering *owner;
     float value, target, hi, lo, out;
@@ -144,7 +158,6 @@ struct clActionShake : clAction {
     }
     virtual void Step() {
         if (!counter.Tick()) {
-            int period = this->period;
             counter.Restart(period);
             amp = -amp;
         }
@@ -227,10 +240,7 @@ struct clActionViscosity : clAction {
         } else {
             value = v;
         }
-        owner->SetDamper(value);
-        owner->steer = owner->owner->steerInput;
-        owner->force = 0.0f;
-        owner->SetForce(out);
+        ApplyDamper(owner, value, out);
     }
     clEffectSteering *owner;
     float value, hi, lo, vel, out;
@@ -302,8 +312,9 @@ clEffectSteering::~clEffectSteering() {
     }
 }
 
-/* clEffectSteering::initStandard, inlined into every Init* below: restart
-   the frame counter if it has run out, then pick the input for the mode. */
+/* clEffectSteering::InitStandard ("initStandard" in the game's own error
+   message), inlined into every Init* below: restart the frame counter if
+   it has run out, then pick the input for the mode. */
 inline unsigned char clEffectSteering::InitStandard(ESInputMode mode,
                                                         float duration) {
     if (inputMode != ESINPUT_NONE) {
@@ -347,11 +358,10 @@ inline unsigned char clEffectSteering::InitStandard(ESInputMode mode,
 /* The Init* each start one steering effect for duration seconds. Lock:
  * holds the wheel at value. */
 int clEffectSteering::InitForLock(float duration, float value) {
-    clActionLock *input;
     if (!InitStandard(ESINPUT_LOCK, duration)) {
         return 0;
     }
-    input = this->lock.get();
+    clActionLock *input = lock.get();
     input->Reset();
     input->offset = value;
     return 1;
@@ -359,11 +369,10 @@ int clEffectSteering::InitForLock(float duration, float value) {
 
 /* Vibrate at amplitude value for input_duration seconds. */
 int clEffectSteering::InitForVibrate(float duration, float value, float input_duration) {
-    clActionVibrate *input;
     if (!InitStandard(ESINPUT_VIBRATE, duration)) {
         return 0;
     }
-    input = this->vibrate.get();
+    clActionVibrate *input = vibrate.get();
     input->Reset();
     input->amp = value;
     input->frames = (int)(60.0f * input_duration);
@@ -374,11 +383,10 @@ int clEffectSteering::InitForVibrate(float duration, float value, float input_du
 
 /* Vibrate at amplitude value with no time of its own. */
 int clEffectSteering::InitForVibrate_Untimed(float duration, float value) {
-    clActionVibrate *input;
     if (!InitStandard(ESINPUT_VIBRATE_UNTIMED, duration)) {
         return 0;
     }
-    input = this->vibrate.get();
+    clActionVibrate *input = vibrate.get();
     input->Reset();
     input->amp = value;
     input->counter.Restart(10000);
@@ -394,11 +402,10 @@ int clEffectSteering::InitForViscosity_Uniform(float duration, float value, floa
  * force out. */
 int clEffectSteering::InitForViscosity(float duration, float value, float lo, float hi, float vel,
                                        float out) {
-    clActionViscosity *input;
     if (!InitStandard(ESINPUT_VISCOSITY, duration)) {
         return 0;
     }
-    input = this->viscosity.get();
+    clActionViscosity *input = viscosity.get();
     input->value = value;
     input->hi = hi;
     input->lo = lo;
@@ -408,17 +415,16 @@ int clEffectSteering::InitForViscosity(float duration, float value, float lo, fl
 }
 
 void clEffectSteering::SetInputViscosityTarget(float value) {
-    this->inputViscosity->target = value;
+    inputViscosity->target = value;
 }
 
 /* The steering in value steps a side, with a jolt at each new step (force
  * 0.7, damper 1). */
 int clEffectSteering::InitForSplit(int value, float duration) {
-    clActionSplit *input;
     if (!InitStandard(ESINPUT_SPLIT, duration)) {
         return 0;
     }
-    input = this->split.get();
+    clActionSplit *input = split.get();
     input->Reset();
     input->steps = value;
     input->owner->SetForce(0.7f);
@@ -447,17 +453,16 @@ int clEffectSteering::InitForScale(float duration, float value) {
     if (!InitStandard(ESINPUT_SCALE, duration)) {
         return 0;
     }
-    this->scale->scale = value;
+    scale->scale = value;
     return 1;
 }
 
 /* Delays the steering by sample_count frames (at most 12). */
 int clEffectSteering::InitForDelay(int sample_count, float duration) {
-    clActionDelay *input;
     if (!InitStandard(ESINPUT_DELAY, duration)) {
         return 0;
     }
-    input = this->delay.get();
+    clActionDelay *input = delay.get();
     input->sampleCount = sample_count;
     if (input->sampleCount >= 13) {
         input->sampleCount = 12;
@@ -469,27 +474,26 @@ int clEffectSteering::InitForDelay(int sample_count, float duration) {
 /* The steering the kart reads (car.cpp's steerInput): its own input, or what
  * the running action made of it (`steer`) until the effect's frames are up. */
 float clEffectSteering::TickAndGet() {
-    if (this->inputMode == ESINPUT_NONE) {
-        return this->owner->steerInput;
+    if (inputMode == ESINPUT_NONE) {
+        return owner->steerInput;
     }
-    this->input->Step();
-    if (!this->counter.Tick()) {
+    input->Step();
+    if (!counter.Tick()) {
         ReleaseAndClear();
-        return this->owner->steerInput;
+        return owner->steerInput;
     }
-    return this->steer;
+    return steer;
 }
 
 unsigned char clEffectSteering::HasContent() {
-    return this->inputMode != ESINPUT_NONE;
+    return inputMode != ESINPUT_NONE;
 }
-
 
 /* Drop the input listener. */
 void clEffectSteering::ReleaseAndClear() {
-    if (this->input != 0) {
-        this->input->Reset();
+    if (input != 0) {
+        input->Reset();
     }
-    this->input = 0;
-    this->inputMode = ESINPUT_NONE;
+    input = 0;
+    inputMode = ESINPUT_NONE;
 }

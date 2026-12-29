@@ -1,9 +1,10 @@
 #ifndef GAME_TYPES_CLGAMECOINBASE_H
 #define GAME_TYPES_CLGAMECOINBASE_H
 
-/* The owning unit includes types/ShotVec.h (and defines ShotVec::Zero) and
- * declares clNormal3D before this header. */
-struct clJobRunner;
+#include "game/types/ShotVec.h"
+struct clNormal3D;
+
+/* The owning unit defines ShotVec::Zero. */
 
 /* One coin shot and its 20-point trail. */
 struct CoinShotTrail { int age; ShotVec pos; };
@@ -18,8 +19,10 @@ struct CoinShot {
     CoinShotTrail trail[20];
 };
 
-
 struct Vec;
+/* clCGameCoinBase::Spawn: slower, flatter, or higher with a trail. */
+enum CoinShotKind { COINSHOT_SLOW, COINSHOT_FLAT, COINSHOT_HIGH };
+
 struct clCGameCoinBase {
     virtual ~clCGameCoinBase();
     virtual void Update()=0;
@@ -33,6 +36,7 @@ struct clCGameCoinBase {
     clCGameCoinBase(const char *modelFile, const char *trailFile);
     clCGameCoinBase(const char *modelFile, const char *trailFile, int trails); /* clCGameKPCoin */
     int FindFreeShot();
+    void FireShot(Vec *pos, Vec *dir);
     void Spawn(int kind, const Vec &pos, float angle);
     void Launch(Vec *pos, float kx, float kz, float spread);
 };

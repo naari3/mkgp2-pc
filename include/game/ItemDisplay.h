@@ -33,6 +33,9 @@ typedef struct ItemDisplay {
         STATE_SHOWN = 2,
         STATE_CLOSE = 3
     };
+    inline ItemDisplay();
+    inline ~ItemDisplay();
+    void SetStyle(int id) { styleId = id; }
     void Stop();
     void Hide();
     void Start(int item);

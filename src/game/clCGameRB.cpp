@@ -3,99 +3,87 @@
  * follows fixed routes (RRPathFollower) and picks its tactics each frame. */
 #include "game/Clamp.h"
 #include "game/ItemEffectBusPrivate.h"
-#include "game/types/RaceSound.h"
-#include "game/types/clItemBoxManager.h"
+#include "game/RaceSound.h"
 #include "game/clItemBoxManager.h"
 #include "game/WarpDashMgr.h"
 #include "game/RaceContext.h"
 #include "game/types/RaceContextSlot.h"
 #include "game/GameIds.h"
-#include "game/Scene3D.h"
 #include "game/KartItem.h"
 #include "game/ItemObjectManager.h"
 #include "game/types/clCarObject.h"
 #include "game/HudManager.h"
-#include "game/types/clDrawManager.h"
+#include "game/clDrawManager.h"
 #include "game/types/clScreenEffect.h"
 #include "game/HudPartMask.h"
-#include "game/types/size_t.h"
 #include "game/types/RRPathFollower.h"
 #include "game/types/KartDriver.h"
 #include "game/MiniGame.h"
-#include "game/SceneFog.h"
-#include "game/RaceSound.h"
 #include "game/sprite/Sprite.h"
 #include "game/clsound/ClSound.h"
 #include "game/types/LakituStart.h"
-#include "game/types/ChallengeGoalCamera.h"
+#include "game/ChallengeGoalCamera.h"
 #include "game/types/clCamera.h"
 #include "game/types/clShadow.h"
-#include "game/types/clJobRunner.h"
+#include "game/clJobRunner.h"
 #include "game/types/clCGame.h"
 #include "game/types/clCGameRB.h"
-#include "game/types/HSD_LObj.h"
-#include "game/singleton.h"
+#include "game/HsdRefInline.h"
 #include "game/CourseEnvironment.h"
 #include "game/DrawEffectPool.h"
 #include "game/car.h"
 #include "game/TransitionEffect.h"
-#include "game/TransparentDraw.h"
-#include "game/clDrawManager.h"
 #include "sysdolphin/baselib/state.h"
 #include "game/SceneDrawInline.h"
-#include "game/ChallengeGoalCamera.h"
 #include "game/InputMgr.h"
 #include "game/PathManager.h"
 #include "game/CoinMilage.h"
 #include "game/DrawEffectPoolFns.h"
 #include "game/clGame.h"
-#include "game/types/KartModelFiles.h"
 #include "game/RaceClock.h"
 #include "game/types/clInputInterface.h"
 #include "game/ChallengeInput.h"
-#include "game/StrPcbDevice.h"
-#include "game/types/mtx_fns.h"
-#include "game/ServiceButtonPrivate.h"
+#include <dolphin/mtx.h>
+#include "game/ServiceButton.h"
 #include "game/Terrain.h"
 #include "game/miyazakishare/DListUtil.h"
-#include "game/os_time.h"
+#include <dolphin/os/OSTime.h>
 #include "game/ClRomTable_PurgeAll.h"
-#include "game/types/PathManager.h"
 #include "game/types/clObjCollChecker.h"
 #include "game/types/operator_new.h"
 #include "game/SceneDrawList.h"
 #include "game/BootDispatcher.h"
 #include "game/clRom.h"
 #include "game/types/teSingleton.h"
-#include "game/types/clLineManager.h"
+#include "game/clLineManager.h"
 #include "game/RaceGameTeardown.h"
 #include "game/clGameMain.h"
-#include "game/clLineManager.h"
 #include "game/PreloadEffectResources.h"
 #include "game/PreloadItemResources.h"
 #include "sysdolphin/baselib/lobj.h"
 #include "sound/SoundChannels.h"
-#include "game/types/CourseEnvironment.h"
 #include "game/RaceSelection.h"
 #include "game/RaceGameSetup.h"
 #include "game/ChallengeSetup.h"
 #include "game/MtxTranslationInline.h"
+#include "game/DrawManagerFrame.h"
+#include "game/ChallengeFrame.h"
+#include "game/ChallengeDrive.h"
+#include "game/RaceSoundInline.h"
+#include "game/SafeDelete.h"
 extern "C" {
-
-struct PathManager;
-class clCarObject;
 /* The computer rival of the rival run (clCGameRB): its car, its path
  * follower and the state of its tactics. */
 struct RIRival {
-    const RIRivalInfo *info;         /* 0x00 */
+    const RIRivalInfo *info;   /* 0x00 */
     clCarObject *car;          /* 0x04 */
-    Vec pos;                /* 0x08 */
+    Vec pos;                   /* 0x08 */
     PathManager *path;         /* 0x14 */
     int pathSlot;              /* 0x18 */
     int raceSlot;              /* 0x1C */
     RRPathFollower *follower;  /* 0x20 */
     int laneCooldown;          /* 0x24 */
-    Vec aim;                /* 0x28 */
+    Vec aim;                   /* 0x28 */
     int driftDir;              /* 0x34 */
     unsigned char fast;        /* 0x38 */
     int holdFrames;            /* 0x3C */
@@ -103,21 +91,16 @@ struct RIRival {
     int item;                  /* 0x44 */
     int aimFrames;             /* 0x48 */
     float accelScale;          /* 0x4C */
-    KartDriver *render;        /* 0x50: the player's kart */
+    KartDriver *player;        /* 0x50 */
     RIRival(PathManager *path, int startSlot, const RIRivalInfo *course);
+    ~RIRival();
     void Update();
     void Tactics();
 };
-
 } /* extern "C" */
 
-/* The mini-game classes (RTTI names "clCGameRB", "clCGame", "clJobRunner"). */
-struct LakituStart; struct CourseEnvironment; 
-struct ChallengeGoalCamera; struct clShadow; struct HSD_LObj; struct PathManager; struct HudManager;
-struct clObjCollChecker; struct RIRival;
-/* Race a rival kart (MiniGame mode 3). */
 
-/* --- owned .rodata 0x803580F8..0x8035C23E (tools/own_data.py) --- */
+/* This unit's .rodata, 0x803580F8..0x8035C23E. */
 extern const Vec g_rivalRoute0a[207] = {
     { 4090.0376f, 301.0f, -1079.1754f }, { 4086.0151f, 301.0f, -1035.2985f }, { 4083.388f, 301.0f, -966.2849f },
     { 4084.1116f, 301.0f, -890.7938f }, { 4084.7517f, 301.0f, -824.0132f }, { 4085.4475f, 301.0f, -751.4257f },
@@ -612,30 +595,13 @@ float g_rivalAiSteerFull = 1.0f;
 
 extern "C" {
 
-struct InputManager;
-
 Vec g_rivalRunCamEye;
 Vec g_rivalRunCamInterest;
 
 } /* extern "C" */
-extern "C" {
-class clLineManager;
 
-
-} /* extern "C" */
-#ifdef __MWERKS__
-extern "C" {
-#endif
-#ifdef __MWERKS__
-} /* extern "C" */
-#endif
-
-/*
- * RRPathFollower::RRPathFollower @ 0x80137588 (size 0x50): resets a rival's
- * path follower (RRPathFollower) to request a waypoint search on lane 0,
- * then lets Update fill in the target, direction and
- * end distance on the same frame. Returns the follower for chained init.
- */
+/* A path follower on lane 0 that searches for its waypoint first; Update
+ * fills in the target, direction and end distance at once. */
 RRPathFollower::RRPathFollower(const Vec *pos) {
     needsSearch = 1;
     lane = 0;
@@ -646,11 +612,9 @@ RRPathFollower::RRPathFollower(const Vec *pos) {
 }
 
 /* Puts the rival's kart (a CPU kart, Mario) on start slot startSlot,
- * unhittable, with kart parameter set kKartParams_CcVariant5 in 150cc, and
- * takes its timings from course (the challenge's RIRivalInfo). */
+ * unhittable, with kart parameter set kKartParams_CcVariant5_150cc, and takes
+ * its timings from course (the challenge's RIRivalInfo). */
 RIRival::RIRival(PathManager *p, int startSlot, const RIRivalInfo *course) {
-    int i;
-
     info = course;
     car = 0;
     path = p;
@@ -676,8 +640,8 @@ RIRival::RIRival(PathManager *p, int startSlot, const RIRivalInfo *course) {
     itemCooldown = 180;
     item = 0;
     accelScale = 0.0f;
-    render = 0;
-    for (i = 0; i < 0x80; i++) {
+    player = 0;
+    for (int i = 0; i < RACE_CONTEXT_SLOTS; i++) {
         RaceContextSlot *slot = GetRaceContextPtr()->GetIfAlive(i);
         if (slot != 0 && slot->ownerKart == car->GetDriver()) {
             raceSlot = i;
@@ -699,8 +663,6 @@ RIRival::RIRival(PathManager *p, int startSlot, const RIRivalInfo *course) {
  * cameras, the HUD and the managers. */
 clCGameRB::clCGameRB() {
     Vec pos;
-    const RIRivalInfo *course;
-    float *mtx;
 
     car = 0;
     lakitu = 0;
@@ -718,7 +680,7 @@ clCGameRB::clCGameRB() {
     finished = 0;
     won = 0;
     resultFrames = 0;
-    course = (const RIRivalInfo *)MiniGame_GetCourseData();
+    const RIRivalInfo *course = (const RIRivalInfo *)MiniGame_GetCourseData();
     RaceGame_InitManagers();
     SetReverseRoundFlag(0);
     environment = new CourseEnvironment;
@@ -731,136 +693,72 @@ clCGameRB::clCGameRB() {
     car = new clCarObject(GetDisplayBufferIndex(), GetChara(), pos.x, pos.z, GetCourseStartYaw(), GetCcClass(),
                           0, 1, -1, 0, 0);
     car->SetPosition(&pos);
-    {
-        KartDriver *r = car->GetDriver();
-        r->effectsEnabled = 1;
-    }
+    car->GetDriver()->EnableEffects();
     g_playerRenderObj = car->GetDriver();
     SetPlayerCarObject(car);
-    mtx = car->GetTransformMatrix();
+    float *mtx = car->GetTransformMatrix();
     participants = new PathManager(CourseData_GetDefaultPathKey_Safe(), car, car->GetDriver(), &mtx[12],
                                    &mtx[13], &mtx[14]);
     collision = new clObjCollChecker;
     g_objCollChecker = collision;
     rival = new RIRival(participants, 1, course);
-    rival->render = car->GetDriver();
-    lakitu = new LakituStart("jyugemu_start.dat", 0, 0.0f, 0.0f, 0.0f);
-    scene = new clCamera(GetKartModelNameEntry((int)g_characterId, -1)->full);
-    goalCamera = new ChallengeGoalCamera;
+    rival->player = car->GetDriver();
+    ChallengeGame_CreateCameras(lakitu, scene, goalCamera, 0.0f);
     ProcessSystemTick(0);
     ChallengeGame_WidenView(&scene);
     hud = new HudManager(participants);
-    hud->RegisterOverlay(HUD_TIMER, 0);
-    hud->RegisterOverlay(HUD_COURSE, 0);
-    hud->RegisterOverlay(HUD_RIVALS, 0);
-    hud->RegisterOverlay(HUD_UNUSED_17, 0);
-    hud->RegisterOverlay(HUD_UNUSED_18, 0);
-    hud->RegisterOverlay(HUD_UNUSED_14, 0);
+    hud->RegisterOverlay(HUD_TIMER);
+    hud->RegisterOverlay(HUD_COURSE);
+    hud->RegisterOverlay(HUD_RIVALS);
+    hud->RegisterOverlay(HUD_UNUSED_17);
+    hud->RegisterOverlay(HUD_UNUSED_18);
+    hud->RegisterOverlay(HUD_UNUSED_14);
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
     g_raceEnded = 0;
     g_raceTimeRemaining = MiniGame_GetTimerValue();
     g_totalLaps = 1;
-    PreloadEffectResources(9);
-    PreloadEffectResources(0xA);
-    PreloadItemResources(0x32);
-    PreloadItemResources(0x3D);
-    PreloadItemResources(0x3E);
-    PreloadItemResources(0x6C);
-    if (g_raceSound == 0) {
-        g_raceSound = new RaceSound(1);
-    }
+    PreloadRaceEffects();
+    PreloadItemResources(ITEM_BANANA);
+    PreloadItemResources(ITEM_MIDORI_KOURA);
+    PreloadItemResources(ITEM_BLACK_KOURA);
+    PreloadItemResources(ITEM_BANANA_HOU_2);
+    RaceSound_Create();
     SetResourceLoadingFlag(1);
 }
 
-/* ref_DEC follows the canonical HSD object.h inline. */
-static inline int RRLightRefDec(HsdRefObj *obj) {
-    unsigned char unreferenced;
-    if ((unreferenced = (obj->ref == (unsigned short)0xFFFF))) {
-        return unreferenced;
+inline RIRival::~RIRival() {
+    if (path && pathSlot >= 0) {
+        path->ResetCursorForKart(pathSlot);
     }
-    return obj->ref-- == 0;
-}
-
-static inline void RRLightDelete(HsdRefObj *obj) {
-    if (obj) {
-        obj->klass->release(obj);
-        obj->klass->destroy(obj);
-    }
-}
-
-static inline void RRLightUnref(HsdRefObj *obj) {
-    if (obj && RRLightRefDec(obj)) {
-        RRLightDelete(obj);
-    }
-}
-
-static inline void RRCameraRelease(clShadow *camera) {
-    if (camera) {
-        delete camera;
-    }
-}
-
-static inline void RRDestroyRival(RIRival *rival) {
-    if (rival) {
-        if (rival->path && rival->pathSlot >= 0) {
-            rival->path->ResetCursorForKart(rival->pathSlot);
-        }
-        delete rival->car;
-        if (rival->follower) {
-            delete rival->follower;
-        }
-        delete rival;
+    delete car;
+    if (follower) {
+        delete follower;
     }
 }
 
 /* Frees everything the constructor made and the race managers. */
 clCGameRB::~clCGameRB() {
-    {
-        if (g_raceSound) {
-            delete g_raceSound;
-            g_raceSound = 0;
-        }
-        Frame_SetHook(0, 0);
-        g_objCollChecker = 0;
-        delete collision;
-        delete scene;
-        delete lakitu;
-        delete goalCamera;
-        SetPlayerCarObject(0);
-        delete car;
-        RRDestroyRival(rival);
-        g_raceCamera = 0;
-        RRCameraRelease(shadow);
-        if (lights) {
-            RRLightUnref(lights);
-        }
-        delete environment;
-        delete hud;
-        delete participants;
-        RaceGame_ReleaseManagers();
-        SetResourceLoadingFlag(0);
-        clRom_PurgeAll();
-        teSingleton<clLineManager>::DeleteInstance();
-        teSingleton<clDrawManager>::DeleteInstance();
-    }
-}
-
-/* The routes of a lane (g_rivalRoutes, two per lane; a warp zone moves the
- * rival on to the next).
- *
- * RRPathFollower::Update's helpers below (RR_FindNearest, RR_Direction,
- * Follow; 0x80135EFC size:0x24C with them) are inlines in the original too: the search keeps
- * `li r28,0 ... mr r29,r28` for `best = 0` / `i = 0`, and value numbering
- * only merges two `li` when the destinations are compiler temporaries, which
- * is what the locals of an inlined function are (regalloc_patterns).
- */
-static inline const RRPathRoute *RR_Routes(int lane) {
-    return g_rivalRoutes[lane];
+    SAFE_DELETE(g_raceSound);
+    Frame_SetHook(0, 0);
+    g_objCollChecker = 0;
+    delete collision;
+    ChallengeGame_DeleteCameras(lakitu, scene, goalCamera);
+    SetPlayerCarObject(0);
+    delete car;
+    delete rival;
+    ChallengeGame_DeleteCourse(environment, lights, shadow);
+    delete hud;
+    delete participants;
+    RaceGame_ReleaseManagers();
+    SetResourceLoadingFlag(0);
+    clRom_PurgeAll();
+    teSingleton<clLineManager>::DeleteInstance();
+    teSingleton<clDrawManager>::DeleteInstance();
 }
 
 /* The index of the route point nearest pos. */
-static inline int RR_FindNearest(const Vec *pts, int count, const Vec *pos) {
+static int RR_FindNearest(const Vec *pts, int count, const Vec *pos) {
     int best = 0;
     float bestDist = 0.0f;
     for (int i = 0; i < count; i++) {
@@ -879,7 +777,7 @@ static inline int RR_FindNearest(const Vec *pts, int count, const Vec *pos) {
 
 /* The direction the route runs in at point i (level, unit length): towards the
  * next point, or from the one before at the last. */
-static inline void RR_Direction(const Vec *pts, int last, int i, Vec *dir) {
+static void RR_Direction(const Vec *pts, int last, int i, Vec *dir) {
     if (i == last) {
         dir->x = pts[i].x - pts[i - 1].x;
         dir->y = 0.0f;
@@ -895,28 +793,24 @@ static inline void RR_Direction(const Vec *pts, int last, int i, Vec *dir) {
 /* The distance from to to from along the current route: positive when
  * from is ahead. */
 float RRPathFollower::CalcDistance(const Vec *from, const Vec *to) {
-    const Vec *pts = RR_Routes(this->lane)[this->route].pts;
-    int count = RR_Routes(this->lane)[this->route].count;
+    const Vec *pts = g_rivalRoutes[lane][route].pts;
+    int count = g_rivalRoutes[lane][route].count;
     Vec rel;
     Vec dir;
-    float dist;
-    int a;
-    int b;
-    int i;
 
-    dist = 0.0f;
-    a = RR_FindNearest(pts, count, from);
-    b = RR_FindNearest(pts, count, to);
+    float dist = 0.0f;
+    int a = RR_FindNearest(pts, count, from);
+    int b = RR_FindNearest(pts, count, to);
     if (a != b) {
         if (a > b) {
-            for (i = b; i < a; i++) {
+            for (int i = b; i < a; i++) {
                 rel.x = pts[i + 1].x - pts[i].x;
                 rel.y = pts[i + 1].y - pts[i].y;
                 rel.z = pts[i + 1].z - pts[i].z;
                 dist += PSVECMag(&rel);
             }
         } else {
-            for (i = a; i < b; i++) {
+            for (int i = a; i < b; i++) {
                 rel.x = pts[i + 1].x - pts[i].x;
                 rel.y = pts[i + 1].y - pts[i].y;
                 rel.z = pts[i + 1].z - pts[i].z;
@@ -935,18 +829,17 @@ float RRPathFollower::CalcDistance(const Vec *from, const Vec *to) {
     return dist;
 }
 
-/* The follower comes in untyped: the conversion makes a copy of the pointer,
- * so a caller that has already read f->lane reads it again here (as the
- * target does in RIRival::Tactics). */
-static inline void RivalRun_SetLane(void *follower, int lane) {
-    RRPathFollower *f = (RRPathFollower *)follower;
+/* The pointer is const itself, which makes it a copy of its own: a caller that
+ * has already read f->lane reads it again here (as the target does in
+ * RIRival::Tactics). */
+static void RR_SetLane(RRPathFollower *const f, int lane) {
     if (lane >= 0 && lane < 3 && f->lane != lane) {
         f->lane = lane;
         f->needsSearch = 1;
     }
 }
 
-static inline float RivalRun_RandF() {
+static float RR_RandF() {
     return g_randTable64[OSTicksToMilliseconds(OSGetTick()) % 64];
 }
 
@@ -965,153 +858,144 @@ void RIRival::Tactics() {
     Vec hit;
     Vec nrm;
     float (*mtx)[4];
-    float dist;
-    float dot;
     RRPathFollower *f;
     int lane;
     int r;
 
-    if (this->info == 0 || !IsRaceStarted() || this->holdFrames > 0) {
+    if (info == 0 || !IsRaceStarted() || holdFrames > 0) {
         return;
     }
-    if (this->fast) {
-        if (this->car->ApplyBoost(4, this->info->driftBoost)) {
-            this->fast = 0;
+    if (fast) {
+        if (car->ApplyBoost(SPEEDCLASS_ROCKET_START, info->driftBoost)) {
+            fast = 0;
         }
     }
-    this->aim = this->follower->target;
-    dir = this->follower->dir;
+    aim = follower->target;
+    dir = follower->dir;
     side.x = dir.z;
     side.y = dir.y;
     side.z = -dir.x;
-    if (this->render == 0) {
+    if (player == 0) {
         return;
     }
-    if (this->render->GetLapSegment() != this->car->GetDriver()->GetLapSegment()) {
+    if (player->GetLapSegment() != car->GetDriver()->GetLapSegment()) {
         return;
     }
-    mtx = this->car->GetDriver()->GetKartRootMtx();
-    {
-        float (*o)[4] = this->render->GetKartRootMtx();
-        Mtx_GetTranslation(&me, mtx);
-        Mtx_GetTranslation(&other, o);
-    }
-    dist = this->follower->CalcDistance(&other, &me);
+    mtx = car->GetDriver()->GetKartRootMtx();
+    float (*o)[4] = player->GetKartRootMtx();
+    Mtx_GetTranslation(&me, mtx);
+    Mtx_GetTranslation(&other, o);
+    float dist = follower->CalcDistance(&other, &me);
     PSVECSubtract(&other, &me, &dir);
     PSVECNormalize(&dir, &n);
-    dot = PSVECDotProduct(&dir, &side);
+    float dot = PSVECDotProduct(&dir, &side);
 
     if (dist > 800.0f) {
-        this->accelScale = this->info->accelNear;
+        accelScale = info->accelNear;
     } else if (dist > 500.0f) {
-        this->accelScale =
-            (dist - 500.0f) / 300.0f * (this->info->accelNear - this->info->accelMid) + this->info->accelMid;
+        accelScale =
+            (dist - 500.0f) / 300.0f * (info->accelNear - info->accelMid) + info->accelMid;
     } else if (dist > -500.0f) {
-        this->accelScale = this->info->accelMid;
+        accelScale = info->accelMid;
     } else if (dist > -800.0f) {
-        this->accelScale =
-            (800.0f + dist) / 300.0f * (this->info->accelMid - this->info->accelFar) + this->info->accelFar;
+        accelScale =
+            (800.0f + dist) / 300.0f * (info->accelMid - info->accelFar) + info->accelFar;
     } else {
-        this->accelScale = this->info->accelFar;
+        accelScale = info->accelFar;
     }
 
-    {
-        f = this->follower;
-        lane = f->lane;
-        if (dist > 300.0f || dist < -300.0f) {
-            if (this->laneCooldown == 0) {
-                RivalRun_SetLane(f, 1);
-                this->laneCooldown = 120;
+    f = follower;
+    lane = f->lane;
+    if (dist > 300.0f || dist < -300.0f) {
+        if (laneCooldown == 0) {
+            RR_SetLane(f, 1);
+            laneCooldown = 120;
+        }
+    } else if (dist > 0.0f) {
+        if (dot > 0.0f && dot < 50.0f) {
+            if (f->lane == 2) {
+                lane = f->lane - 1;
+            } else {
+                lane = f->lane + 1;
             }
-        } else if (dist > 0.0f) {
-            if (dot > 0.0f && dot < 50.0f) {
-                if (f->lane == 2) {
-                    lane = f->lane - 1;
-                } else {
-                    lane = f->lane + 1;
-                }
-            }
-            if (dot < 0.0f && dot > -50.0f) {
-                if (lane == 0) {
-                    lane++;
-                } else {
-                    lane--;
-                }
+        }
+        if (dot < 0.0f && dot > -50.0f) {
+            if (lane == 0) {
+                lane++;
+            } else {
+                lane--;
             }
         }
     }
-    if (this->laneCooldown > 0) {
-        this->laneCooldown--;
-    } else if (lane != this->follower->lane) {
-        RivalRun_SetLane(this->follower, lane);
-        this->laneCooldown = 120;
+    if (laneCooldown > 0) {
+        laneCooldown--;
+    } else if (lane != follower->lane) {
+        RR_SetLane(follower, lane);
+        laneCooldown = 120;
     }
 
     if (g_raceEnded) {
         return;
     }
-    if (this->itemCooldown > 0) {
-        this->itemCooldown--;
+    if (itemCooldown > 0) {
+        itemCooldown--;
         return;
     }
-    if (this->item == 0) {
+    if (item == 0) {
         if (dist < -50.0f) {
-            this->item = ITEM_BANANA;
+            item = ITEM_BANANA;
         } else if (dist > 50.0f) {
             if (dist < 500.0f) {
                 r = (int)OSTicksToMilliseconds(OSGetTick()) %
-                    (this->info->nearWeight[0] + this->info->nearWeight[1] + this->info->nearWeight[2]);
-                if (r < this->info->nearWeight[0]) {
-                    this->item = ITEM_BLACK_KOURA;
-                } else if (r - this->info->nearWeight[0] < this->info->nearWeight[1]) {
-                    this->item = ITEM_BANANA_HOU_2;
+                    (info->nearWeight[0] + info->nearWeight[1] + info->nearWeight[2]);
+                if (r < info->nearWeight[0]) {
+                    item = ITEM_BLACK_KOURA;
+                } else if (r - info->nearWeight[0] < info->nearWeight[1]) {
+                    item = ITEM_BANANA_HOU_2;
                 } else {
-                    this->item = ITEM_MIDORI_KOURA;
+                    item = ITEM_MIDORI_KOURA;
                 }
             } else {
                 r = (int)OSTicksToMilliseconds(OSGetTick()) %
-                    (this->info->farWeight[0] + this->info->farWeight[1] + this->info->farWeight[2]);
-                if (r < this->info->farWeight[0]) {
-                    this->item = ITEM_BLACK_KOURA;
-                } else if (r - this->info->farWeight[0] < this->info->farWeight[1]) {
-                    this->item = ITEM_BANANA_HOU_2;
+                    (info->farWeight[0] + info->farWeight[1] + info->farWeight[2]);
+                if (r < info->farWeight[0]) {
+                    item = ITEM_BLACK_KOURA;
+                } else if (r - info->farWeight[0] < info->farWeight[1]) {
+                    item = ITEM_BANANA_HOU_2;
                 } else {
-                    this->item = ITEM_MIDORI_KOURA;
+                    item = ITEM_MIDORI_KOURA;
                 }
             }
         }
-        if (this->item != 0) {
-            {
-                RaceContextSlot *slot = GetRaceContextPtr()->GetIfAlive(this->raceSlot);
-                slot->target = 0;
-            }
-            if (this->car->GetDriver()->EquipItem(this->item)) {
-                this->aimFrames = this->info->aimFrames;
+        if (item != 0) {
+            GetRaceContextPtr()->GetIfAlive(raceSlot)->SetTarget(0);
+            if (car->GetDriver()->EquipItem(item)) {
+                aimFrames = info->aimFrames;
             } else {
-                this->item = 0;
+                item = 0;
             }
         }
     } else if (dist < 50.0f && dist > -50.0f) {
-        this->car->GetDriver()->CancelHeldItem();
-        this->car->GetDriver()->ResetHoldPose();
-        this->item = 0;
-        this->itemCooldown = this->info->itemCooldown + (int)(60.0f * RivalRun_RandF());
-    } else if (this->aimFrames > 0) {
-        this->aimFrames--;
+        car->GetDriver()->CancelHeldItem();
+        car->GetDriver()->ResetHoldPose();
+        item = 0;
+        itemCooldown = info->itemCooldown + (int)(60.0f * RR_RandF());
+    } else if (aimFrames > 0) {
+        aimFrames--;
         fwd.x = mtx[0][2];
         fwd.y = 0.0f;
         fwd.z = mtx[2][2];
         PSVECNormalize(&fwd, &fwd);
         if (PSVECDotProduct(&n, &fwd) > 0.98f) {
-            this->aimFrames = 0;
-        } else if (this->item != ITEM_BANANA && dist > 50.0f) {
+            aimFrames = 0;
+        } else if (item != ITEM_BANANA && dist > 50.0f) {
             if (!Terrain_RaycastWall(&other, &me, &hit, &nrm)) {
-                this->aim = other;
+                aim = other;
             }
         }
-    } else if (this->car->GetDriver()->UseItem(0, 0)) {
-        this->item = 0;
-        this->itemCooldown = this->info->itemCooldown + (int)(60.0f * RivalRun_RandF());
+    } else if (car->GetDriver()->UseItem(0, 0)) {
+        item = 0;
+        itemCooldown = info->itemCooldown + (int)(60.0f * RR_RandF());
     }
 }
 
@@ -1123,7 +1007,6 @@ inline void RRPathFollower::Follow(const Vec *pts, int last, const Vec *pos, Vec
      * 0.0f, z, 150.0f). Locals for them in front of the loop come out as
      * x, z and then the constants, in other registers. */
     for (;;) {
-        float dot;
         target.x = pts[seg].x;
         target.y = 0.0f;
         target.z = pts[seg].z;
@@ -1131,12 +1014,12 @@ inline void RRPathFollower::Follow(const Vec *pts, int last, const Vec *pos, Vec
         relp->x = target.x - pos->x;
         relp->y = 0.0f;
         relp->z = target.z - pos->z;
-        dot = PSVECDotProduct(relp, &dir);
+        float dot = PSVECDotProduct(relp, &dir);
         if (seg == last) {
             if (dot < endDist) {
                 float t = 150.0f - dot;
-                target.x = dir.x * t + target.x;
-                target.z = dir.z * t + target.z;
+                target.x += dir.x * t;
+                target.z += dir.z * t;
             }
             return;
         }
@@ -1149,13 +1032,13 @@ inline void RRPathFollower::Follow(const Vec *pts, int last, const Vec *pos, Vec
 }
 
 void RRPathFollower::Update(const Vec *pos) {
-    const Vec *pts = RR_Routes(this->lane)[this->route].pts;
-    int count = RR_Routes(this->lane)[this->route].count;
+    const Vec *pts = g_rivalRoutes[lane][route].pts;
+    int count = g_rivalRoutes[lane][route].count;
     Vec rel;
 
-    if (this->needsSearch) {
-        this->needsSearch = 0;
-        this->seg = RR_FindNearest(pts, count, pos);
+    if (needsSearch) {
+        needsSearch = 0;
+        seg = RR_FindNearest(pts, count, pos);
     }
     Follow(pts, count - 1, pos, &rel);
 }
@@ -1167,7 +1050,6 @@ void RIRival::Update() {
     float steer;
     float accel;
     float (*mtx)[4];
-    float speed;
     float side;
     float t;
     Vec toAim;
@@ -1176,10 +1058,10 @@ void RIRival::Update() {
 
     accel = steer = 0.0f;
 
-    mtx = this->car->GetDriver()->GetKartRootMtx();
-    speed = this->car->GetCurrentSpeed();
-    this->Tactics();
-    PSVECSubtract(&this->aim, &this->pos, &toAim);
+    mtx = car->GetDriver()->GetKartRootMtx();
+    float speed = car->GetCurrentSpeed();
+    Tactics();
+    PSVECSubtract(&aim, &pos, &toAim);
     toAim.y = 0.0f;
     PSVECNormalize(&toAim, &toAim);
     right.x = mtx[0][0];
@@ -1192,8 +1074,8 @@ void RIRival::Update() {
     PSVECNormalize(&fwd, &fwd);
 
     if (IsRaceStarted() == 1) {
-        if (this->holdFrames > 0) {
-            this->holdFrames--;
+        if (holdFrames > 0) {
+            holdFrames--;
         }
         side = PSVECDotProduct(&toAim, &right);
         if (PSVECDotProduct(&toAim, &fwd) <= 0.0f) {
@@ -1212,38 +1094,37 @@ void RIRival::Update() {
         } else {
             accel = 1.0f;
         }
-        accel *= this->accelScale;
-        if (this->driftDir == 0) {
-            if (speed > 80.0f && !this->car->IsAirborne()) {
+        accel *= accelScale;
+        if (driftDir == 0) {
+            if (speed > 80.0f && !car->IsAirborne()) {
                 if (steer >= g_rivalAiSteerFull || steer <= -g_rivalAiSteerFull) {
-                    this->car->TryHop(1);
+                    car->TryHop(1);
                     if (steer > 0.0f) {
-                        this->driftDir = 1;
+                        driftDir = 1;
                     } else {
-                        this->driftDir = -1;
+                        driftDir = -1;
                     }
                 }
             }
         } else {
-            if (this->driftDir == 1 && steer <= 0.0f) {
-                this->driftDir = 0;
+            if (driftDir == 1 && steer <= 0.0f) {
+                driftDir = 0;
             }
-            if (this->driftDir == -1 && steer >= 0.0f) {
-                this->driftDir = 0;
+            if (driftDir == -1 && steer >= 0.0f) {
+                driftDir = 0;
             }
         }
     }
 
-    if (this->holdFrames != 0) {
-        unsigned char started = IsRaceStarted();
-        this->car->ApplyInput(0.0f, 0.0f, 0.0f, started);
+    if (holdFrames != 0) {
+        car->ApplyInput(0.0f, 0.0f, 0.0f, IsRaceStarted());
     } else {
-        this->car->ApplyInput(steer, accel, 0.0f, IsRaceStarted());
+        car->ApplyInput(steer, accel, 0.0f, IsRaceStarted());
     }
-    this->car->FrameUpdate(0);
-    (this->car->GetDriver()->itemBus)->OrMask(ITEMFX_UNHITTABLE);
-    Mtx_GetTranslation(&this->pos, mtx);
-    if (WarpDashMgr_GetInstance(0)->FindWarpZone(this->pos.x, this->pos.y, this->pos.z) != -1) {
+    car->FrameUpdate(0);
+    (car->GetDriver()->itemBus)->OrMask(ITEMFX_UNHITTABLE);
+    Mtx_GetTranslation(&pos, mtx);
+    if (WarpDashMgr_GetInstance(0)->FindWarpZone(pos.x, pos.y, pos.z) != -1) {
         RRPathFollower *follower = this->follower;
         if (++follower->route >= 2) {
             follower->route = 0;
@@ -1251,7 +1132,7 @@ void RIRival::Update() {
         follower->seg = 0;
     } else {
         this->follower->endDist = speed;
-        this->follower->Update(&this->pos);
+        this->follower->Update(&pos);
     }
 }
 
@@ -1265,34 +1146,13 @@ int clCGameRB::Update() {
         active = 1;
     }
     GetRaceContextPtr()->PerFrameUpdate();
-    {
-        bool flag;
-        clInputInterface *input = GetInputManager()->GetPlayer(0);
-        if (g_raceEnded != 1) {
-            float accelerator;
-            float brake;
-            if (g_autoAccelerate == 0) {
-                accelerator = input->GetAccelerator();
-            } else {
-                accelerator = 0.8f;
-            }
-            brake = input->GetBrake();
-            flag = false;
-            if (Input_IsIdle(accelerator, brake) && IsRaceStarted()) {
-                flag = true;
-            }
-            if (HandleBrakeInput(flag) == 1) {
-                accelerator = 1.0f;
-            }
-            car->ApplyInput(input->GetSteering(), accelerator, brake, IsRaceStarted());
-            car->FrameUpdate(0);
-            car->UpdateCamera(scene, 0);
-        } else {
-            car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
-            car->SetSpeedScale(0.5f);
-            car->FrameUpdate(0);
-            goalCamera->Update(scene, car->GetDriver()->GetKartRootMtx());
-        }
+    bool flag;
+    clInputInterface *input = GetInputManager()->GetPlayer(0);
+    if (g_raceEnded != 1) {
+        Challenge_DriveKart(this, input, car, scene);
+    } else {
+        Challenge_CoastKart(car, 0.5f);
+        goalCamera->Update(scene, car->GetDriver()->GetKartRootMtx());
     }
     this->rival->Update();
     ClSound_UpdateListenerFromCourseCamera();
@@ -1314,7 +1174,7 @@ int clCGameRB::Update() {
             finished = 1;
             car->GetDriver()->ResetOnTimeout();
         } else {
-            g_raceTimeRemaining -= 0.016666668f;
+            g_raceTimeRemaining -= 1.0f / 60.0f;
             if (g_raceTimeRemaining < 0.0f) {
                 g_raceTimeRemaining = 0.0f;
                 finished = 1;
@@ -1329,7 +1189,7 @@ int clCGameRB::Update() {
     if (finished) {
         if (resultFrames == 0) {
             if (won) {
-                SetChallengeCoins(NokoNokoChallenge_GetCoinDivisor()->divisor);
+                SetChallengeCoins(MiniGame_GetCoinTable()->divisor);
                 hud->ShowChallengeResult(1, CalcResultText(1, 0), 15);
                 RaceSound_OnFinish(1);
             } else {
@@ -1346,10 +1206,8 @@ int clCGameRB::Update() {
         resultFrames++;
     }
     teSingleton<clItemBoxManager>::GetInstance()->Update();
-    if (g_raceSound) {
-        g_raceSound->Update();
-    }
-    return -2;
+    RaceSound_UpdateFrame();
+    return FLOWJUMP_STAY;
 }
 
 /* Draws the course, both karts, the items and effects, the HUD and the
@@ -1357,37 +1215,29 @@ int clCGameRB::Update() {
 void clCGameRB::Draw() {
     if (active) {
         if (scene->Ready() == 1) {
-            teSingleton<clDrawManager>::GetInstance()->ResetBuckets();
-            Scene_DrawTransparentAndFog(&scene);
-            car->Render(0);
-            lakitu->RenderJObjIfWithinRange();
-            environment->RenderObjects_Timed();
+            Scene_BeginDraw(scene);
+            Challenge_DrawKartAndCourse(car, lakitu, environment);
             environment->RenderSubsystemPass2_Timed();
             rival->car->Render(0);
             ItemObjectManager_Render();
             teSingleton<clItemBoxManager>::GetInstance()->Draw();
             hud->DrawMasked(g_hudPartMask6);
             DrawEffect_TickAndCull();
-            clDrawMan_EndFrame_NoOp(teSingleton<clDrawManager>::GetInstance());
-            teSingleton<clDrawManager>::GetInstance()->Dispatch();
+            DrawManager_FlushFrame();
             environment->RenderSubsystemPass4_Timed();
-            teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_IRIS);
-            teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_SHAKE);
+            Challenge_DrawScreenEffects();
             teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_ROULETTE);
             hud->DrawMasked(g_hudPartMask14 | g_hudPartMask6);
             scene->Render();
         }
-        hud->DrawMasked(g_hudPartMask16);
-        hud->DrawAll();
-        teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_FADE);
-        HSD_StateInvalidate(0x7F);
+        Challenge_DrawHudAndFade(hud);
     }
 }
 
-/* ASSUMED, not in the target (matching_rules §0, dead-stripped user rule): an uncalled
- * type check puts the RTTI names "clCGameRB",
- * "clCGame" (.sdata2) and "clJobRunner" here in the pool, ahead of the
- * Lakitu file name; mwld strips the function. */
+/* ASSUMED, not in the target (matching_rules §0, dead-stripped user rule): an
+ * uncalled type check puts the RTTI names "clCGameRB", "clCGame" (.sdata2)
+ * and "clJobRunner" here in the pool, ahead of the Lakitu file name; mwld
+ * strips the function. */
 clCGameRB *clCGameRB::CheckType(clJobRunner *p) {
     return dynamic_cast<clCGameRB *>(p);
 }

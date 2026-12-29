@@ -4,16 +4,15 @@
  * countdown, grows for a moment when it changes, and spins out when Finish
  * is called. Deferred: definitions follow reverse target address order.
  */
+#include "game/clRnkDisp.h"
+#include "game/DegToRad.h"
 #include "game/FlowScene.h"
 #include "game/types/clCDispInterface.h"
-#include "game/types/clRnkDisp.h"
 #include "game/SpriteHandle.h"
 #include "game/clGame.h"
 #include "game/CounterPop.h"
-extern "C" {
-#include "game/SpriteHandle.h"
+#include "game/SpriteShowInline.h"
 
-}
 /* Where the rank sits on screen. */
 static const float sRankPos[2] = { 582.5f, 58.5f };
 
@@ -34,8 +33,7 @@ clRnkDisp::clRnkDisp(int layer_)
     res.mode = RESCTRL_TEV_TINT;
     sprites[1] = res.CreateHandle(layer);
     for (int i = 0; i < 2; ++i) {
-        SpriteHandle_SetActiveFlag(sprites[i], 0);
-        SpriteHandle_RecomputeCull(sprites[i]);
+        SpriteHandle_Hide(sprites[i]);
     }
 }
 clRnkDisp::~clRnkDisp() {
@@ -44,6 +42,7 @@ clRnkDisp::~clRnkDisp() {
     }
 }
 extern "C" clRnkDisp *clRnkDisp_Create(int layer) { return new clRnkDisp(layer); }
+/* Sets the place (clamped to 0..7), popping the number when it changes. */
 void clRnkDisp::SetPosition(int newPosition) {
     int p = newPosition;
     if (p >= 8) {
@@ -84,7 +83,7 @@ void clRnkDisp::Update() {
         }
         break;
     case STATE_POP:
-        if (scale->Done() && 1.0f == scale->Value()) {
+        if (scale->Done() && scale->Value() == 1.0f) {
             state = STATE_SHOWN;
         }
         break;
@@ -112,8 +111,7 @@ void clRnkDisp::Update() {
             state = STATE_HIDDEN;
             ReleaseResource(RES_RANK_0);
             for (int i = 0; i < 2; i++) {
-                SpriteHandle_SetActiveFlag(sprites[i], 0);
-                SpriteHandle_RecomputeCull(sprites[i]);
+                SpriteHandle_Hide(sprites[i]);
             }
             return;
         }
@@ -131,7 +129,7 @@ void clRnkDisp::Update() {
             hideTimer = 0;
             state = STATE_SPIN_OUT;
             scale->Set(1.0f, 1.5f, 15);
-            rotation->Set(0.0f, 6.2744584f, 15);
+            rotation->Set(0.0f, MTXDegToRad(359.5f), 15);
         }
     }
     int resource;
@@ -160,7 +158,7 @@ void clRnkDisp::Update() {
     ScaleCounter_ContinuePop(scale);
     alpha->Step();
     if (alpha->Done()) {
-        unsigned char value = (unsigned char)alpha->Value();
+        unsigned char value = alpha->Value();
         if (value == 255) {
             alpha->Set(255, 0, 2);
         } else if (value == 0) {

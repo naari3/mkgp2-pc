@@ -7,7 +7,6 @@
  * (`&RearTargetPicker::FindRangedTarget`, FindTongueTarget and
  * FindMeleeTarget) are the 12-byte records at .data 0x803FE078 (the
  * compiler writes them in the order the function names them). */
-#include "game/ItemEffectState.h"
 #include "game/types/ItemClassRow.h"
 #include "game/KartMovement.h"
 #include "game/KartItem.h"
@@ -18,13 +17,11 @@
 #include "game/types/RearTargetPicker.h"
 #include "game/types/math_fns.h"
 
-
 #include "game/PathCursor.h"
 #include "game/clGame.h"
 #include "game/FlatAxes.h"
 
-
-/* 0x8007B74C: the constructor. */
+/* The constructor. */
 RearTargetPicker::RearTargetPicker(KartDriver *kart) {
     this->kart = kart;
     type = -1;
@@ -33,27 +30,24 @@ RearTargetPicker::RearTargetPicker(KartDriver *kart) {
     cur.Reset();
 }
 
-/* RearTargetPicker::PickNearest @ 0x8007B534: runs the test over every
- * kart slot and picks the nearest hit, keeping the previous pick when it
- * still passes. */
+/* Runs the test over every kart slot and picks the nearest hit, keeping the
+ * previous pick when it still passes. */
 int RearTargetPicker::PickNearest() {
     RearTarget entries[8];
-    int i;
-    int best;
 
-    if (this->kart == 0) {
+    if (kart == 0) {
         return 0;
     }
-    for (i = 0; i < 8; i++) {
-        this->ResetEntry(&entries[i]);
-        if (PMF_IS_SET(this->find)) {
-            PMF_CALL(this, this->find)(RaceSlot_GetDriverPtr(i), &entries[i]);
+    for (int i = 0; i < 8; i++) {
+        ResetEntry(&entries[i]);
+        if (PMF_IS_SET(find)) {
+            PMF_CALL(this, find)(RaceSlot_GetDriverPtr(i), &entries[i]);
         }
     }
-    best = -1;
-    for (i = 0; i < 8; i++) {
+    int best = -1;
+    for (int i = 0; i < 8; i++) {
         if (entries[i].side >= 0) {
-            if (i == this->picked) {
+            if (i == picked) {
                 best = i;
                 break;
             }
@@ -65,53 +59,53 @@ int RearTargetPicker::PickNearest() {
         }
     }
     if (best != -1) {
-        if (this->cur.kart == entries[best].kart) {
-            this->cur.repeat++;
+        if (cur.kart == entries[best].kart) {
+            cur.repeat++;
         } else {
-            this->cur.repeat = 1;
+            cur.repeat = 1;
         }
-        this->cur.kart = entries[best].kart;
-        this->cur.distance = entries[best].distance;
-        this->cur.side = entries[best].side;
+        cur.kart = entries[best].kart;
+        cur.distance = entries[best].distance;
+        cur.side = entries[best].side;
     } else {
-        this->ResetEntry(0);
+        ResetEntry(0);
     }
-    this->picked = best;
+    picked = best;
     return 1;
 }
 
-/* 0x8007B468: start over for an item type and choose its range test. */
+/* Start over for an item type and choose its range test. */
 void RearTargetPicker::Init(int type) {
-    this->cur.Reset();
+    cur.Reset();
     this->type = type;
-    this->picked = -1;
+    picked = -1;
     switch (this->type) {
     case ITEMTARGET_MELEE:
-        this->find = PMF_OF(&RearTargetPicker::FindMeleeTarget);
+        find = PMF_OF(&RearTargetPicker::FindMeleeTarget);
         break;
     case ITEMTARGET_TONGUE:
-        this->find = PMF_OF(&RearTargetPicker::FindTongueTarget);
+        find = PMF_OF(&RearTargetPicker::FindTongueTarget);
         break;
     case ITEMTARGET_RANGED:
-        this->find = PMF_OF(&RearTargetPicker::FindRangedTarget);
+        find = PMF_OF(&RearTargetPicker::FindRangedTarget);
         break;
     default:
-        PMF_CLEAR(this->find);
+        PMF_CLEAR(find);
         break;
     }
 }
 
 /* 0x8007B44C */
 RearTarget *RearTargetPicker::GetTarget() {
-    if (this->cur.kart == 0) {
+    if (cur.kart == 0) {
         return 0;
     }
-    return &this->cur;
+    return &cur;
 }
 
 /* Where the kart is seen: 0 within `limit` of straight behind, 1 to the
  * right, 2 to the left. */
-static inline void SetSide(RearTarget *result, float dot, float limit) {
+static void SetSide(RearTarget *result, float dot, float limit) {
     if (fabsf(dot) < limit) {
         result->side = 0;
     } else if (dot < 0.0f) {
@@ -123,7 +117,7 @@ static inline void SetSide(RearTarget *result, float dot, float limit) {
 
 /* Makes *delta, the target's position, the way to it from the kart at matrix on
  * the ground plane, and its length the result's distance. */
-static inline void SetDistance(RearTarget *result, float (*matrix)[4], Vec *delta) {
+static void SetDistance(RearTarget *result, float (*matrix)[4], Vec *delta) {
     delta->x -= matrix[0][3];
     delta->y = 0.0f;
     delta->z -= matrix[2][3];
@@ -137,7 +131,6 @@ static inline void SetDistance(RearTarget *result, float (*matrix)[4], Vec *delt
 int RearTargetPicker::FindMeleeTarget(KartDriver *target, RearTarget *result) {
     Vec right, forward, delta;
     float(*matrix)[4];
-    float dot;
     if (!target) {
         return 0;
     }
@@ -161,7 +154,7 @@ int RearTargetPicker::FindMeleeTarget(KartDriver *target, RearTarget *result) {
         return 0;
     }
     GetFlatAxes(matrix, delta, right, forward);
-    dot = PSVECDotProduct(&right, &delta);
+    float dot = PSVECDotProduct(&right, &delta);
     if (PSVECDotProduct(&forward, &delta) < 0.0f && fabsf(dot) < 0.5f) {
         return 1;
     }
@@ -174,7 +167,6 @@ int RearTargetPicker::FindMeleeTarget(KartDriver *target, RearTarget *result) {
 int RearTargetPicker::FindTongueTarget(KartDriver *target, RearTarget *result) {
     Vec right, forward, delta;
     float(*matrix)[4];
-    float dot;
     if (!target) {
         return 0;
     }
@@ -198,7 +190,7 @@ int RearTargetPicker::FindTongueTarget(KartDriver *target, RearTarget *result) {
         return 0;
     }
     GetFlatAxes(matrix, delta, right, forward);
-    dot = PSVECDotProduct(&right, &delta);
+    float dot = PSVECDotProduct(&right, &delta);
     if (PSVECDotProduct(&forward, &delta) < 0.0f && fabsf(dot) < 0.5f) {
         return 1;
     }
@@ -213,7 +205,6 @@ int RearTargetPicker::FindTongueTarget(KartDriver *target, RearTarget *result) {
 int RearTargetPicker::FindRangedTarget(KartDriver *target, RearTarget *result) {
     Vec right, forward, delta;
     float(*matrix)[4];
-    float dot;
     if (!target) {
         return 0;
     }
@@ -234,7 +225,7 @@ int RearTargetPicker::FindRangedTarget(KartDriver *target, RearTarget *result) {
         return 0;
     }
     GetFlatAxes(matrix, delta, right, forward);
-    dot = PSVECDotProduct(&right, &delta);
+    float dot = PSVECDotProduct(&right, &delta);
     if (PSVECDotProduct(&forward, &delta) < 0.0f) {
         return 0;
     }

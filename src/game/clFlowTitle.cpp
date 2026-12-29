@@ -1,44 +1,38 @@
 /* clFlowTitle (0x801B76C8..0x801B7B04): the title step of the flow, which
  * runs the attract loop (clAttract) until a player joins. */
 #include "game/InputButtons.h"
-#include "game/types/clFlowProcess.h"
 #include "game/MenuInputReset.h"
 #include "game/types/clInputInterface.h"
-struct InputManager;
 #include "game/InputMgr.h"
 #include "game/PCBCheck.h"
 #include "game/GameIds.h"
 #include "game/StrPcbDevice.h"
-#include "game/singleton.h"
 
 #include "game/types/teSingleton.h"
 #include "game/types/clMenuInput.h"
 
-#include "game/types/clJobRunner.h"
+#include "game/clJobRunner.h"
+#include "game/clGame.h"
+#include "game/CreditMgr.h"
+#include "game/clFlow.h"
+#include "game/types/clFlowTitle.h"
+#include "game/SpriteHandle.h"
 
 extern "C" {
 extern unsigned char g_flowTitleActive;
-#include "game/clGame.h"
-}
 
-extern "C" {
-#include "game/CreditMgr.h"
-#include "game/clFlow.h"
 /* Returns the attract-mode clAttract (clAttract.cpp), a clJobRunner. */
 struct clJobRunner;
-struct clJobRunner *clAttract_Create(void);
+clJobRunner *clAttract_Create(void);
 }
-
-#include "game/types/clFlowTitle.h"
-#include "game/SpriteHandle.h"
 
 clFlowTitle::clFlowTitle() {
     g_flowTitleActive = 1;
     SetSyncTarget(FLOW_TITLE);
     child = clAttract_Create();
     next = -1;
-    timer = 0xF;
-    SetLocalPcbRole(0);
+    timer = 15;
+    SetLocalPcbRole(PCBROLE_NONE);
     g_playConfirmed = 0;
     PlayerData_ResetForFlow();
     SetCardUse(0);
@@ -68,7 +62,7 @@ int clFlowTitle::Update() {
     if (child != 0) {
         child->Update();
     }
-    return this->PollEntry();
+    return PollEntry();
 }
 
 void clFlowTitle::Draw() {
@@ -80,21 +74,17 @@ void clFlowTitle::Draw() {
 /* The entry check: a start press with the coins in, or a linked host that
  * has started. */
 int clFlowTitle::PollEntry() {
-    unsigned char ready;
-    clInputInterface *player;
-    unsigned char confirmed;
-
-    if (this->next != -1) {
-        return this->next;
+    if (next != -1) {
+        return next;
     }
-    ready = 0;
+    unsigned char ready = 0;
     if (PcbSync_AnyJoinedIsHost() && PcbSyncTable_GetMyValue() > 1.5f) {
         ready = 1;
     }
-    player = GetInputManager()->GetPlayer(0);
-    confirmed = 0;
+    clInputInterface *player = GetInputManager()->GetPlayer(0);
+    unsigned char confirmed = 0;
     if (g_creditReadyAtTitle == 1) {
-        if (player->IsPressed(0x2100) && CreditMgr_TryConfirmPlay(0)) {
+        if (player->IsPressed(INPUT_ITEM | INPUT_ACCEL) && CreditMgr_TryConfirmPlay(0)) {
             confirmed = 1;
         }
     } else if (CreditMgr_TryConfirmPlay(0)) {
@@ -105,20 +95,20 @@ int clFlowTitle::PollEntry() {
         if (player->IsHeld(INPUT_CANCEL) || PcbSync_CountJoinedPcbsAdvancedKarts() == 1) {
             g_gameMode = GAMEMODE_GP;
             SetTimerModeEnabled(0);
-            this->next = FLOW_CARD;
+            next = FLOW_CARD;
         } else {
             SetSyncTarget(FLOW_ENTRY);
-            SetLocalPcbRole(1);
-            this->next = FLOW_ENTRY;
+            SetLocalPcbRole(PCBROLE_ENTRY);
+            next = FLOW_ENTRY;
         }
-    } else if (this->timer == 0) {
+    } else if (timer == 0) {
         if (ready) {
-            this->next = FLOW_FIGURE;
+            next = FLOW_FIGURE;
         } else if (PcbSync_AnyPeerConfirmed()) {
-            this->next = FLOW_FIGURE_BT;
+            next = FLOW_FIGURE_BT;
         }
     } else {
-        this->timer--;
+        timer--;
     }
-    return this->next;
+    return next;
 }

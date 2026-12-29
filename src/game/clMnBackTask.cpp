@@ -5,14 +5,16 @@
  * (clMnTimeSprTask with its digits and lights).
  */
 
+#include "game/clMnBackTask.h"
 #include "game/types/clMnTimeSprTask.h"
 #include "game/types/ResCtrl.h"
 #include "game/clNormal3D.h"
 #include "game/types/clMnPedalTasks.h"
 #include "game/GameIds.h"
 #include "game/types/clCamera.h"
-#include "game/types/LObjList.h"
-#include "game/types/clNormal3D.h"
+#include "game/LObjList.h"
+#include "game/clGame.h"
+#include "sysdolphin/baselib/state.h"
 
 extern "C" {
 /* The background files, the wheel and pedal animation steps and the time
@@ -79,14 +81,10 @@ const int kCountdownDigitResIds[10] = {
     RES_SEL_TIMER_DIGIT_0 + 4, RES_SEL_TIMER_DIGIT_0 + 5, RES_SEL_TIMER_DIGIT_0 + 6, RES_SEL_TIMER_DIGIT_0 + 7,
     RES_SEL_TIMER_DIGIT_0 + 8, RES_SEL_TIMER_DIGIT_0 + 9
 };
-const float kCountdownDigitOffsets[2][2] = {
+const Vec2 kCountdownDigitOffsets[2] = {
     { -16.0f, 2.0f },
     { 14.0f, 2.0f }
 };
-#include "game/clGame.h"
-#include "sysdolphin/baselib/state.h"
-#include "game/LObjList.h"
-#include "game/Scene3D.h"
 }
 
 /* Gauge sprite (vtable __vt__14clMnHandleFont). */
@@ -105,8 +103,8 @@ struct clMnHandleFont {
         : layer(layer_), unused08(0), x(0.0f), y(0.0f), mul(1.0f), counter(0),
           scale(new clFloatCounter), fade(new clIntCounter) {
         PreloadResource(RES_SEL_CAPTION_SELECT);
-        scale->Set(0.8f, 0.7f, 0xA);
-        fade->Set(0xCC, 0xCC, 0xA);
+        scale->Set(0.8f, 0.7f, 10);
+        fade->Set(204, 204, 10);
     }
     void SetPos(float px, float py) {
         x = px;
@@ -137,10 +135,10 @@ clMnBackTask::clMnBackTask(int id) : clMnTaskInterface(id), fade(new clFloatCoun
     scene.reset(new clCamera(name));
     lobj.reset(new LObjList(name, 1));
     model0.reset(new clNormal3D(name, 0));
-    model0->SetAnimLoop(0.0f, 0, 0.5f, 0.0f, 0.0f);
+    model0->SetAnimLoop(0.0f, 0, 0.5f);
     name = kSelectBgFiles[1];
     model1.reset(new clNormal3D(name, 1));
-    model1->SetAnimLoop(0.0f, 0, 0.5f, 0.0f, 0.0f);
+    model1->SetAnimLoop(0.0f, 0, 0.5f);
     if (ccClass != 0) {
         fade->Set(1.0f, 1.0f, 1);
         model1->SetColorRGBA(0, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -156,20 +154,20 @@ extern "C" clMnTaskInterface *clMnBackTask_Create(int id) { return new clMnBackT
 
 void clMnBackTask::Finish() { delete this; }
 
+/* Fades the 150 cc background model in or out over 10 frames when the
+ * class changes, and animates both models. */
 void clMnBackTask::Update() {
     int cc = g_ccClass;
     if (ccClass != cc) {
         if (cc != 0) {
-            fade->Set(0.0f, 1.0f, 0xA);
+            fade->Set(0.0f, 1.0f, 10);
         } else {
-            fade->Set(1.0f, 0.0f, 0xA);
+            fade->Set(1.0f, 0.0f, 10);
         }
         ccClass = cc;
     }
-    {
-        clNormal3D *m = model1.get();
-        m->SetModelAlpha(fade->Value());
-    }
+    clNormal3D *m = model1.get();
+    m->SetModelAlpha(fade->Value());
     model0->Exec();
     model1->Exec();
     model0->DriveAnimMatrix();
@@ -177,8 +175,9 @@ void clMnBackTask::Update() {
     fade->Step();
 }
 
+/* Draws both background models through the menu camera and light. */
 void clMnBackTask::Draw() {
-    HSD_StateInvalidate(-1);
+    HSD_StateInvalidate(HSD_STATE_ALL);
     if (scene->Ready()) {
         lobj->ApplyForCObj();
         scene->DebugFlush();
@@ -203,17 +202,17 @@ clDroppedBackTask::clDroppedBackTask() : fades(new clFloatCounter[2]) {}
 
 clMnHandleFont::~clMnHandleFont() {}
 
+/* The "select" caption by the wheel, pulsing in size and brightness on a
+ * 60-frame cycle. */
 void clMnHandleFont::Draw() {
     ResCtrl ctrl;
     float s = mul * scale->Value();
     int col = fade->Value() | ~0xFF;
     ctrl.Clear();
     ctrl.resId = RES_SEL_CAPTION_SELECT;
-    {
-        float px = 60.0f * s + x;
-        float py = -4.0f * s + y;
-        ctrl.Show(px, py, 1.0f);
-    }
+    float px = 60.0f * s + x;
+    float py = -4.0f * s + y;
+    ctrl.Show(px, py);
     ctrl.SetScale(s);
     ctrl.SetColor(col);
     ctrl.DrawOnce(layer);
@@ -225,24 +224,24 @@ void clMnHandleFont::Draw() {
     scale->Step();
     switch (counter) {
     case 0:
-        scale->Set(0.8f, 0.7f, 0xA);
-        fade->Set(0xCC, 0xCC, 0xA);
+        scale->Set(0.8f, 0.7f, 10);
+        fade->Set(204, 204, 10);
         break;
     case 10:
-        scale->Set(0.7f, 1.2f, 0x10);
-        fade->Set(0xCC, 0xFF, 0x10);
+        scale->Set(0.7f, 1.2f, 16);
+        fade->Set(204, 255, 16);
         break;
     case 26:
-        scale->Set(1.2f, 0.7f, 0xE);
-        fade->Set(0xFF, 0xCC, 0xE);
+        scale->Set(1.2f, 0.7f, 14);
+        fade->Set(255, 204, 14);
         break;
     case 40:
-        scale->Set(0.7f, 0.8f, 0xA);
-        fade->Set(0xCC, 0xCC, 0xA);
+        scale->Set(0.7f, 0.8f, 10);
+        fade->Set(204, 204, 10);
         break;
     case 50:
-        scale->Set(0.8f, 0.8f, 0xA);
-        fade->Set(0xCC, 0xCC, 0xA);
+        scale->Set(0.8f, 0.8f, 10);
+        fade->Set(204, 204, 10);
         break;
     }
 }
@@ -255,7 +254,7 @@ clMnHandleTask::clMnHandleTask(int layer_, int id)
     PreloadResource(RES_SEL_WHEEL_0 + 2);
     PreloadResource(RES_SEL_WHEEL_0 + 3);
     PreloadResource(RES_SEL_WHEEL_0 + 4);
-    scale->Set(0.0f, 1.0f, 0xA);
+    scale->Set(0.0f, 1.0f, 10);
 }
 
 clMnHandleTask::~clMnHandleTask() {}
@@ -266,25 +265,27 @@ void clMnHandleTask::Finish() { delete this; }
 
 void clMnHandleTask::Close() {
     if (state <= STATE_OPEN) {
-        scale->Set(1.0f, 0.0f, 0xF);
+        scale->Set(1.0f, 0.0f, 15);
         state = STATE_CLOSING;
     }
 }
 
+/* Draws the wheel turning by kHandleAnimSteps and its caption, opening and
+ * closing by scale. The counter wraps at 60, so the steps from frame 84 on
+ * (the turn the other way) never show (original_bugs.md); +5 is shown
+ * without being preloaded. */
 void clMnHandleTask::Update() {
-    int i;
-    const AnimResStep *e = kHandleAnimSteps;
     int res = 0;
-    for (i = 0; i < 13; i++, e++) {
-        if (counter < e->threshold) {
+    for (int i = 0; i < 13; i++) {
+        if (counter < kHandleAnimSteps[i].threshold) {
             break;
         }
-        res = e->resId;
+        res = kHandleAnimSteps[i].resId;
     }
     ResCtrl ctrl;
     float s = scale->Value();
     ctrl.resId = res;
-    ctrl.Show(x, y, 1.0f);
+    ctrl.Show(x, y);
     ctrl.SetScale(s);
     ctrl.DrawOnce(layer);
     part->SetPos(x, y);
@@ -315,19 +316,22 @@ void clMnHandleTask::Draw() { list->Draw(); }
 
 clMnPedalFontRight::~clMnPedalFontRight() {}
 
+/* The right caption: "skip" or "done" for those types, else "OK". It
+ * pulses on a 120-frame cycle, twice for the OK, skip and done types and
+ * once for the others, whose left caption pulses in the second half. The
+ * offsets of the left captions are never used here. */
 void clMnPedalFontRight::Draw() {
     int type = this->type;
     ResCtrl ctrl;
     float s = mul * scale->Value();
     float offX;
-    float offY;
     int col = fade->Value() | ~0xFF;
-    offY = -4.0f * s;
+    float offY = -4.0f * s;
     offX = 0.0f;
     int res = RES_SEL_CAPTION_OK;
-    if (type == 1) {
+    if (type == PEDALS_SKIP) {
         res = RES_SEL_CAPTION_SKIP;
-    } else if (type == 2) {
+    } else if (type == PEDALS_DONE) {
         res = RES_SEL_CAPTION_DONE;
     }
     if (res == RES_SEL_CAPTION_CANCEL) {
@@ -345,7 +349,7 @@ void clMnPedalFontRight::Draw() {
     }
     ctrl.Clear();
     ctrl.resId = res;
-    ctrl.Show(x + offX, y + offY, 1.0f);
+    ctrl.Show(x + offX, y + offY);
     ctrl.SetScale(s);
     ctrl.SetColor(col);
     ctrl.DrawOnce(layer);
@@ -354,60 +358,60 @@ void clMnPedalFontRight::Draw() {
         counter = 0;
     }
     bool repeat = 0;
-    if (type == 0 || type == 1 || type == 2) {
+    if (type == PEDALS_OK || type == PEDALS_SKIP || type == PEDALS_DONE) {
         repeat = 1;
     }
     fade->Step();
     scale->Step();
     switch (counter) {
-    case 0x0:
-        scale->Set(0.8f, 0.7f, 0xA);
-        fade->Set(0xCC, 0xCC, 0xA);
+    case 0:
+        scale->Set(0.8f, 0.7f, 10);
+        fade->Set(204, 204, 10);
         break;
-    case 0xA:
-        scale->Set(0.7f, 1.2f, 0x10);
-        fade->Set(0xCC, 0xFF, 0x10);
+    case 10:
+        scale->Set(0.7f, 1.2f, 16);
+        fade->Set(204, 255, 16);
         break;
-    case 0x1A:
-        scale->Set(1.2f, 0.7f, 0xE);
-        fade->Set(0xFF, 0xCC, 0xE);
+    case 26:
+        scale->Set(1.2f, 0.7f, 14);
+        fade->Set(255, 204, 14);
         break;
-    case 0x28:
-        scale->Set(0.7f, 0.8f, 0xA);
-        fade->Set(0xCC, 0xCC, 0xA);
+    case 40:
+        scale->Set(0.7f, 0.8f, 10);
+        fade->Set(204, 204, 10);
         break;
-    case 0x32:
-        scale->Set(0.8f, 0.8f, 0xA);
-        fade->Set(0xCC, 0xCC, 0xA);
+    case 50:
+        scale->Set(0.8f, 0.8f, 10);
+        fade->Set(204, 204, 10);
         break;
-    case 0x3C:
+    case 60:
         if (repeat) {
-            scale->Set(0.8f, 0.7f, 0xA);
-            fade->Set(0xCC, 0xCC, 0xA);
+            scale->Set(0.8f, 0.7f, 10);
+            fade->Set(204, 204, 10);
         }
         break;
-    case 0x46:
+    case 70:
         if (repeat) {
-            scale->Set(0.7f, 1.2f, 0x10);
-            fade->Set(0xCC, 0xFF, 0x10);
+            scale->Set(0.7f, 1.2f, 16);
+            fade->Set(204, 255, 16);
         }
         break;
-    case 0x56:
+    case 86:
         if (repeat) {
-            scale->Set(1.2f, 0.7f, 0xE);
-            fade->Set(0xFF, 0xCC, 0xE);
+            scale->Set(1.2f, 0.7f, 14);
+            fade->Set(255, 204, 14);
         }
         break;
-    case 0x64:
+    case 100:
         if (repeat) {
-            scale->Set(0.7f, 0.8f, 0xA);
-            fade->Set(0xCC, 0xCC, 0xA);
+            scale->Set(0.7f, 0.8f, 10);
+            fade->Set(204, 204, 10);
         }
         break;
-    case 0x6E:
+    case 110:
         if (repeat) {
-            scale->Set(0.8f, 0.8f, 0xA);
-            fade->Set(0xCC, 0xCC, 0xA);
+            scale->Set(0.8f, 0.8f, 10);
+            fade->Set(204, 204, 10);
         }
         break;
     }
@@ -415,24 +419,25 @@ void clMnPedalFontRight::Draw() {
 
 clMnPedalFontLeft::~clMnPedalFontLeft() {}
 
+/* The left caption ("cancel", "back" or "erase"), shown only for those
+ * types, pulsing in the second half of the 120-frame cycle. */
 void clMnPedalFontLeft::Draw() {
     int type;
     bool visible = 0;
     type = this->type;
-    if (type == 3 || type == 4 || type == 5) {
+    if (type == PEDALS_CANCEL || type == PEDALS_BACK || type == PEDALS_ERASE) {
         visible = 1;
     }
     ResCtrl ctrl;
     float s = mul * scale->Value();
     float offX;
-    float offY;
     int col = fade->Value() | ~0xFF;
-    offY = -4.0f * s;
+    float offY = -4.0f * s;
     offX = 0.0f;
     int res = RES_SEL_CAPTION_CANCEL;
-    if (type == 4) {
+    if (type == PEDALS_BACK) {
         res = RES_SEL_CAPTION_BACK;
-    } else if (type == 5) {
+    } else if (type == PEDALS_ERASE) {
         res = RES_SEL_CAPTION_ERASE;
     }
     if (res == RES_SEL_CAPTION_CANCEL) {
@@ -451,7 +456,7 @@ void clMnPedalFontLeft::Draw() {
     if (visible) {
         ctrl.Clear();
         ctrl.resId = res;
-        ctrl.Show(x + offX, y + offY, 1.0f);
+        ctrl.Show(x + offX, y + offY);
         ctrl.SetScale(s);
         ctrl.SetColor(col);
         ctrl.DrawOnce(layer);
@@ -463,25 +468,25 @@ void clMnPedalFontLeft::Draw() {
     fade->Step();
     scale->Step();
     switch (counter) {
-    case 0x3C:
-        scale->Set(0.8f, 0.7f, 0xA);
-        fade->Set(0xCC, 0xCC, 0xA);
+    case 60:
+        scale->Set(0.8f, 0.7f, 10);
+        fade->Set(204, 204, 10);
         break;
-    case 0x46:
-        scale->Set(0.7f, 1.2f, 0x10);
-        fade->Set(0xCC, 0xFF, 0x10);
+    case 70:
+        scale->Set(0.7f, 1.2f, 16);
+        fade->Set(204, 255, 16);
         break;
-    case 0x56:
-        scale->Set(1.2f, 0.7f, 0xE);
-        fade->Set(0xFF, 0xCC, 0xE);
+    case 86:
+        scale->Set(1.2f, 0.7f, 14);
+        fade->Set(255, 204, 14);
         break;
-    case 0x64:
-        scale->Set(0.7f, 0.8f, 0xA);
-        fade->Set(0xCC, 0xCC, 0xA);
+    case 100:
+        scale->Set(0.7f, 0.8f, 10);
+        fade->Set(204, 204, 10);
         break;
-    case 0x6E:
-        scale->Set(0.8f, 0.8f, 0x46);
-        fade->Set(0xCC, 0xCC, 0x46);
+    case 110:
+        scale->Set(0.8f, 0.8f, 70);
+        fade->Set(204, 204, 70);
         break;
     }
 }
@@ -508,7 +513,7 @@ clMnPedalSprTask::clMnPedalSprTask(int type_, int layer_, int id)
     PreloadResource(RES_SEL_CAPTION_OK);
     PreloadResource(RES_SEL_CAPTION_SKIP);
     PreloadResource(RES_SEL_CAPTION_BACK);
-    scale->Set(0.0f, 1.0f, 0xA);
+    scale->Set(0.0f, 1.0f, 10);
     fade->Set(0, 0, 1);
 }
 
@@ -518,68 +523,54 @@ extern "C" clMnPedalSprTask *clMnPedalSprTask_Create(int type, int layer, int id
     return new clMnPedalSprTask(type, layer, id);
 }
 
-/*
- * clMnTimeSprTask timer display tasks @ 0x801FEBD8..0x801FF670.
- */
-
-/* Reuse the original RTTI records through the CW cast runtime. */
-
-static inline clMnTimeLightsSpr *CastCountdownDot(clMnTaskInterface *task) {
-    return dynamic_cast<clMnTimeLightsSpr *>(task);
-}
-
-static inline clMnTimeNumSpr *CastCountdownDigit(clMnTaskInterface *task) {
-    return dynamic_cast<clMnTimeNumSpr *>(task);
-}
-
-
-/* Deferred definitions follow reverse target address order. */
 void clMnPedalSprTask::Finish() { delete this; }
 
 void clMnPedalSprTask::Close() {
     if (state <= STATE_OPEN) {
-        scale->Set(1.0f, 0.0f, 0xF);
+        scale->Set(1.0f, 0.0f, 15);
         state = STATE_CLOSING;
     }
 }
 
+/* Draws the pedals stepping by kPedalAnimSteps with the lit accelerator at
+ * frame 18 and the lit brake at frame 78, then both captions; the cycle is
+ * 60 frames (the accelerator only) or 120 for the types with a left
+ * caption. Opens and closes by scale. */
 void clMnPedalSprTask::Update() {
     int count;
     int type;
-    int res;
-    res = RES_SEL_PEDALS_0;
+    int res = RES_SEL_PEDALS_0;
     type = this->type;
     count = counter;
-    int i;
     switch (type) {
-    case 0:
-        for (i = 0; i < 14; i++) {
+    case PEDALS_OK:
+        for (int i = 0; i < 14; i++) {
             if (count < kPedalAnimSteps[i].threshold) {
                 break;
             }
             res = kPedalAnimSteps[i].resId;
         }
         break;
-    case 3:
-    case 4:
-    case 5:
-        for (i = 0; i < 14; i++) {
+    case PEDALS_CANCEL:
+    case PEDALS_BACK:
+    case PEDALS_ERASE:
+        for (int i = 0; i < 14; i++) {
             if (count < kPedalAnimSteps[i].threshold) {
                 break;
             }
             res = kPedalAnimSteps[i].resId;
         }
         break;
-    case 1:
-        for (i = 0; i < 14; i++) {
+    case PEDALS_SKIP:
+        for (int i = 0; i < 14; i++) {
             if (count < kPedalAnimSteps[i].threshold) {
                 break;
             }
             res = kPedalAnimSteps[i].resId;
         }
         break;
-    case 2:
-        for (i = 0; i < 14; i++) {
+    case PEDALS_DONE:
+        for (int i = 0; i < 14; i++) {
             if (count < kPedalAnimSteps[i].threshold) {
                 break;
             }
@@ -587,67 +578,62 @@ void clMnPedalSprTask::Update() {
         }
         break;
     }
-    {
-        ResCtrl ctrl;
-        float s = scale->Value();
-        int col;
-        ctrl.Clear();
-        ctrl.resId = res;
-        ctrl.Show(x, y, 1.0f);
-        ctrl.SetScale(s);
-        ctrl.DrawOnce(layer);
-        switch (count) {
-        case 0x12:
-            resId = RES_SEL_PEDALS_ACCEL_LIT;
-            fade->Set(0, 0xFF, 0xC);
+    ResCtrl ctrl;
+    float s = scale->Value();
+    ctrl.Clear();
+    ctrl.resId = res;
+    ctrl.Show(x, y);
+    ctrl.SetScale(s);
+    ctrl.DrawOnce(layer);
+    switch (count) {
+    case 18:
+        resId = RES_SEL_PEDALS_ACCEL_LIT;
+        fade->Set(0, 255, 12);
+        break;
+    case 78:
+        resId = RES_SEL_PEDALS_BRAKE_LIT;
+        fade->Set(0, 255, 12);
+        break;
+    }
+    int col = fade->Value() | ~0xFF;
+    ctrl.Clear();
+    ctrl.resId = resId;
+    ctrl.Show(x, y);
+    ctrl.SetScale(s);
+    ctrl.SetColor(col);
+    ctrl.DrawOnce(layer);
+    partA->SetPos(x, y);
+    partB->SetPos(x, y);
+    partA->mul = s;
+    partB->mul = s;
+    partA->Draw();
+    partB->Draw();
+    fade->Step();
+    if (fade->Done() && fade->Value() == 0xFF) {
+        fade->Set(255, 0, 14);
+    }
+    scale->Step();
+    if (scale->Done()) {
+        switch (state) {
+        case STATE_OPENING:
+            state = STATE_OPEN;
             break;
-        case 0x4E:
-            resId = RES_SEL_PEDALS_BRAKE_LIT;
-            fade->Set(0, 0xFF, 0xC);
+        case STATE_OPEN:
             break;
-        }
-        col = fade->Value() | ~0xFF;
-        ctrl.Clear();
-        ctrl.resId = resId;
-        ctrl.Show(x, y, 1.0f);
-        ctrl.SetScale(s);
-        ctrl.SetColor(col);
-        ctrl.DrawOnce(layer);
-        partA->SetPos(x, y);
-        partB->SetPos(x, y);
-        partA->mul = s;
-        partB->mul = s;
-        partA->Draw();
-        partB->Draw();
-        fade->Step();
-        if (fade->Done() && fade->Value() == 0xFF) {
-            fade->Set(0xFF, 0, 0xE);
-        }
-        scale->Step();
-        if (scale->Done()) {
-            switch (state) {
-            case STATE_OPENING:
-                state = STATE_OPEN;
-                break;
-            case STATE_OPEN:
-                break;
-            case STATE_CLOSING:
-                finishState = 1;
-                state = STATE_CLOSED;
-                break;
-            }
+        case STATE_CLOSING:
+            finishState = 1;
+            state = STATE_CLOSED;
+            break;
         }
     }
-    {
-        int limit = 60;
-        counter++;
-        int c = counter;
-        if (type == 3 || type == 4 || type == 5) {
-            limit = 120;
-        }
-        if (c >= limit) {
-            counter = 0;
-        }
+    int limit = 60;
+    counter++;
+    int c = counter;
+    if (type == PEDALS_CANCEL || type == PEDALS_BACK || type == PEDALS_ERASE) {
+        limit = 120;
+    }
+    if (c >= limit) {
+        counter = 0;
     }
 }
 
@@ -657,19 +643,18 @@ clMnTimeNumSpr::~clMnTimeNumSpr() {}
 
 void clMnTimeNumSpr::Finish() { delete this; }
 
+/* The two digits of the seconds left, popping from 1.2 and done once the
+ * shrink ends. */
 void clMnTimeNumSpr::Update() {
     ResCtrl ctrl;
     float s = scale->Value();
     int col = (fade->Value() & 0xFF) | ~0xFF;
-    int d;
-    d = Fraction_GetDigit(seconds, 1);
+    int d = Fraction_GetDigit(seconds, 1);
     ctrl.Clear();
     ctrl.resId = kCountdownDigitResIds[d];
-    {
-        float px = kCountdownDigitOffsets[0][0] * s + x;
-        float py = kCountdownDigitOffsets[0][1] * s + y;
-        ctrl.Show(px, py, 1.0f);
-    }
+    float px = kCountdownDigitOffsets[0].x * s + x;
+    float py = kCountdownDigitOffsets[0].y * s + y;
+    ctrl.Show(px, py);
     ctrl.SetScale(s);
     ctrl.SetColor(col);
     ctrl.DrawOnce(layer);
@@ -677,9 +662,9 @@ void clMnTimeNumSpr::Update() {
     ctrl.Clear();
     ctrl.resId = kCountdownDigitResIds[d];
     {
-        float px = kCountdownDigitOffsets[1][0] * s + x;
-        float py = kCountdownDigitOffsets[1][1] * s + y;
-        ctrl.Show(px, py, 1.0f);
+        float px = kCountdownDigitOffsets[1].x * s + x;
+        float py = kCountdownDigitOffsets[1].y * s + y;
+        ctrl.Show(px, py);
     }
     ctrl.SetScale(s);
     ctrl.SetColor(col);
@@ -687,8 +672,8 @@ void clMnTimeNumSpr::Update() {
     scale->Step();
     fade->Step();
     if (scale->Done()) {
-        if (1.2f == scale->Value()) {
-            scale->Set(1.2f, 1.0f, 0x1E);
+        if (scale->Value() == 1.2f) {
+            scale->Set(1.2f, 1.0f, 30);
         } else {
             finishState = 1;
         }
@@ -699,12 +684,10 @@ void clMnTimeNumSpr::Draw() {}
 
 clMnTimeLightsSpr::~clMnTimeLightsSpr() {}
 
-/*
- * clMnTimeSprTask timer display tasks (part 2) @ 0x801FF670..0x8020007C.
- */
-
 void clMnTimeLightsSpr::Finish() { delete this; }
 
+/* One of the 15 lights around the timer: pops in, then fades out over 48
+ * frames. */
 void clMnTimeLightsSpr::Update() {
     ResCtrl c[2];
     float s = scale->Value();
@@ -716,8 +699,8 @@ void clMnTimeLightsSpr::Update() {
     c[1].SetScale(s);
     float px = s * kCountdownLightOffsets[index][0] + x;
     float py = s * kCountdownLightOffsets[index][1] + y;
-    c[0].Show(px, py, 1.0f);
-    c[1].Show(px, py, 1.0f);
+    c[0].Show(px, py);
+    c[1].Show(px, py);
     switch (active) {
     case TIMELIGHT_POP:
         c[1].SetColor(col);
@@ -727,7 +710,7 @@ void clMnTimeLightsSpr::Update() {
             c[0].SetScale(1.0f);
             c[1].SetScale(1.0f);
             c[1].SetColor(0xFFFFFF00);
-            fade->Set(0xFF, 0, 0x30);
+            fade->Set(255, 0, 48);
             active = TIMELIGHT_FADE;
         }
         c[0].DrawOnce(layer);
@@ -757,15 +740,14 @@ clMnTimeSprTask::clMnTimeSprTask(int layer_, int id)
       timer(0), unused28(0) {
     clMnTaskManager *l;
     int lay;
-    int i;
     PreloadResource(RES_SEL_TIMER_RING);
-    for (i = 0; i < 15; i++) {
+    for (int i = 0; i < 15; i++) {
         l = list.get();
         lay = layer;
         l->Add(new clMnTimeLightsSpr(i, lay), 0);
         clMnTaskInterface *t = list->Find(i);
         if (t) {
-            CastCountdownDot(t)->SetPos(x, y);
+            dynamic_cast<clMnTimeLightsSpr *>(t)->SetPos(x, y);
         }
     }
 }
@@ -777,13 +759,12 @@ extern "C" clMnTimeSprTask *clMnTimeSprTask_Create(int layer, int id) { return n
 void clMnTimeSprTask::Finish() { delete this; }
 
 void clMnTimeSprTask::SetPos(float px, float py) {
-    int i;
     x = px;
     y = py;
-    for (i = 0; i < 15; i++) {
+    for (int i = 0; i < 15; i++) {
         clMnTaskInterface *t = list->Find(i);
         if (t) {
-            CastCountdownDot(t)->SetPos(x, y);
+            dynamic_cast<clMnTimeLightsSpr *>(t)->SetPos(x, y);
         }
     }
 }
@@ -795,21 +776,22 @@ void clMnTimeSprTask::SetTimer(int t) {
     timer = t;
 }
 
+/* While time is left: the ring, a light popping every 4 frames around the
+ * second, and the seconds number at each new second. */
 void clMnTimeSprTask::Update() {
     ResCtrl ctrl;
     if (timer > 0) {
-        int frac;
         ctrl.resId = RES_SEL_TIMER_RING;
-        ctrl.Show(x, y, 1.0f);
+        ctrl.Show(x, y);
         ctrl.DrawOnce(this->layer);
-        frac = timer % 60;
+        int frac = timer % 60;
         if (frac % 4 == 0) {
             clMnTaskInterface *t = this->list->Find(frac / 4);
             if (t) {
-                clMnTimeLightsSpr *dot = CastCountdownDot(t);
+                clMnTimeLightsSpr *dot = dynamic_cast<clMnTimeLightsSpr *>(t);
                 dot->active = TIMELIGHT_POP;
                 dot->scale->Set(1.2f, 1.0f, 8);
-                dot->fade->Set(0xFF, 0, 8);
+                dot->fade->Set(255, 0, 8);
             }
         }
         if (frac == 0) {
@@ -822,7 +804,7 @@ void clMnTimeSprTask::Update() {
                 list->Add(new clMnTimeNumSpr(id, layer, secs), 0);
                 clMnTaskInterface *t = this->list->Find(id);
                 if (t) {
-                    CastCountdownDigit(t)->SetPos(x, y);
+                    (dynamic_cast<clMnTimeNumSpr *>(t))->SetPos(x, y);
                 }
             }
         }
@@ -833,4 +815,4 @@ void clMnTimeSprTask::Update() {
     this->list->Update();
 }
 
-void clMnTimeSprTask::Draw() { this->list->Draw(); }
+void clMnTimeSprTask::Draw() { list->Draw(); }

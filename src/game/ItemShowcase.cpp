@@ -3,9 +3,9 @@
  * effect with a sparkle animation set) shown on the item get screen.
  */
 
+#include "game/DegToRad.h"
 #include "game/misc3d/Draw2D.h"
 #include "game/GameIds.h"
-#include "game/types/size_t.h"
 #include "game/CreditHud.h"
 #include "game/types/operator_new.h"
 #include "game/types/clCSModel.h"
@@ -15,18 +15,10 @@
 #include "game/types/ItemShowcase.h"
 #include "game/SpriteHandle.h"
 #include "game/PreviewModel.h"
-#include "game/ItemTables.h"
 #include "game/clGame.h"
-
-extern "C" {
-#include "game/csAnim.h"
-}
-
-extern "C" {
-
 #include "game/CourseTables.h"
-
-}
+#include "game/ItemPoseInline.h"
+#include "game/FloatStep.h"
 
 struct ShowAnimCommand {
     int op, frames;
@@ -36,49 +28,49 @@ struct ShowAnimCommand {
 /* Separate programs share the compiler-generated section base. */
 static const ShowAnimCommand sparkleA[9] = {
     {1, 45, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 241.0f, 156.0f, 0.3f, 0.3f, -1.5707964f, 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 5, 241.0f, 156.0f, 1.0f, 1.0f, -0.5235988f, 1.0f, 1.0f, 1.0f, 1.0f},
+    {2, 10, 241.0f, 156.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
+    {2, 5, 241.0f, 156.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
     {2, 15, 241.0f, 156.0f, 1.125f, 1.125f, 0.0f, 1.0f, 1.0f, 1.0f, 0.75f},
-    {1, 10, 241.0f, 156.0f, 1.5f, 1.5f, 1.5707964f, 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 368.0f, 166.0f, 0.3f, 0.3f, -1.5707964f, 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 5, 368.0f, 166.0f, 1.0f, 1.0f, -0.5235988f, 1.0f, 1.0f, 1.0f, 1.0f},
+    {1, 10, 241.0f, 156.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
+    {2, 10, 368.0f, 166.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
+    {2, 5, 368.0f, 166.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
     {2, 15, 368.0f, 166.0f, 1.125f, 1.125f, 0.0f, 1.0f, 1.0f, 1.0f, 0.75f},
-    {5, 0, 368.0f, 166.0f, 1.5f, 1.5f, 1.5707964f, 1.0f, 1.0f, 1.0f, 0.0f},
+    {5, 0, 368.0f, 166.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
 };
 
 static const ShowAnimCommand sparkleB[19] = {
     {1, 55, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 438.0f, 60.0f, 0.3f, 0.3f, -1.5707964f, 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 5, 438.0f, 60.0f, 1.0f, 1.0f, -0.5235988f, 1.0f, 1.0f, 1.0f, 1.0f},
+    {2, 10, 438.0f, 60.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
+    {2, 5, 438.0f, 60.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
     {2, 15, 438.0f, 60.0f, 1.125f, 1.125f, 0.0f, 1.0f, 1.0f, 1.0f, 0.75f},
-    {1, 30, 438.0f, 60.0f, 1.5f, 1.5f, 1.5707964f, 1.0f, 1.0f, 1.0f, 0.0f},
-    {0, 0, 0.0f, 0.0f, 0.0f, 0.0f, -1.5707964f, 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 10, 350.0f, 100.0f, 0.3f, 0.3f, -1.5707964f, 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 30, 350.0f, 100.0f, 1.0f, 1.0f, -0.5235988f, 1.0f, 1.0f, 1.0f, 1.0f},
-    {1, 20, 350.0f, 100.0f, 2.0f, 2.0f, 1.5707964f, 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 360.0f, 166.0f, 0.3f, 0.3f, -1.5707964f, 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 10, 360.0f, 166.0f, 1.0f, 1.0f, -0.5235988f, 1.0f, 1.0f, 1.0f, 1.0f},
-    {1, 13, 360.0f, 166.0f, 2.0f, 2.0f, 1.5707964f, 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 278.0f, 60.0f, 0.3f, 0.3f, -1.5707964f, 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 10, 278.0f, 60.0f, 1.0f, 1.0f, -0.5235988f, 1.0f, 1.0f, 1.0f, 1.0f},
-    {1, 3, 278.0f, 60.0f, 2.0f, 2.0f, 1.5707964f, 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 368.0f, 166.0f, 0.3f, 0.3f, -1.5707964f, 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 10, 368.0f, 166.0f, 1.0f, 1.0f, -0.5235988f, 1.0f, 1.0f, 1.0f, 1.0f},
-    {1, 4, 368.0f, 166.0f, 2.0f, 2.0f, 1.5707964f, 1.0f, 1.0f, 1.0f, 0.0f},
+    {1, 30, 438.0f, 60.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
+    {0, 0, 0.0f, 0.0f, 0.0f, 0.0f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
+    {2, 10, 350.0f, 100.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
+    {2, 30, 350.0f, 100.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
+    {1, 20, 350.0f, 100.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
+    {2, 10, 360.0f, 166.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
+    {2, 10, 360.0f, 166.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
+    {1, 13, 360.0f, 166.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
+    {2, 10, 278.0f, 60.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
+    {2, 10, 278.0f, 60.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
+    {1, 3, 278.0f, 60.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
+    {2, 10, 368.0f, 166.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
+    {2, 10, 368.0f, 166.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
+    {1, 4, 368.0f, 166.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
     {3, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
 };
 
 static const ShowAnimCommand sparkleC[11] = {
     {1, 65, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 241.0f, 130.0f, 0.3f, 0.3f, -1.5707964f, 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 5, 241.0f, 130.0f, 1.0f, 1.0f, -0.5235988f, 1.0f, 1.0f, 1.0f, 1.0f},
+    {2, 10, 241.0f, 130.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
+    {2, 5, 241.0f, 130.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
     {2, 15, 241.0f, 130.0f, 1.125f, 1.125f, 0.0f, 1.0f, 1.0f, 1.0f, 0.75f},
-    {1, 20, 241.0f, 130.0f, 1.5f, 1.5f, 1.5707964f, 1.0f, 1.0f, 1.0f, 0.0f},
-    {0, 0, 0.0f, 0.0f, 0.0f, 0.0f, -1.5707964f, 1.0f, 1.0f, 1.0f, 0.5f},
-    {1, 15, 241.0f, 130.0f, 1.5f, 1.5f, 1.5707964f, 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 270.0f, 176.0f, 0.3f, 0.3f, -1.5707964f, 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 30, 270.0f, 176.0f, 1.0f, 1.0f, -0.5235988f, 1.0f, 1.0f, 1.0f, 1.0f},
-    {1, 20, 270.0f, 176.0f, 2.0f, 2.0f, 1.5707964f, 1.0f, 1.0f, 1.0f, 0.0f},
+    {1, 20, 241.0f, 130.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
+    {0, 0, 0.0f, 0.0f, 0.0f, 0.0f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
+    {1, 15, 241.0f, 130.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
+    {2, 10, 270.0f, 176.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
+    {2, 30, 270.0f, 176.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
+    {1, 20, 270.0f, 176.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
     {3, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
 };
 
@@ -111,13 +103,7 @@ ItemShowcase::ItemShowcase(int t) {
         pair->SetAlpha(alpha);
     } else {
         stCSItemData *xf = Item_GetDisplayXform(id);
-        model = new clCSModel(ItemRes_LookupByKey_Thunk(itemId), 1);
-        model->SetScreenScale(0.0f, 1.0f);
-        model->SetScreenPos(320.0f, 150.0f);
-        model->SetPos(0.028f * xf->pos.x, 0.028f * xf->pos.y, 0.028f * xf->pos.z);
-        model->SetRotation(0.017453292f * xf->rot.x, 0.017453292f * xf->rot.y, 0.017453292f * xf->rot.z);
-        float s = 0.028f * xf->scale;
-        model->SetScale(s, s, s);
+        Item_ShowModel(model, itemId, xf, 320.0f, 150.0f, 0.028f);
         if (itemId == ITEM_TRIPLE_TERESA) {
             model->SetColor(1.3f, 1.3f, 1.3f, alpha);
         } else {
@@ -127,9 +113,9 @@ ItemShowcase::ItemShowcase(int t) {
     PreloadResource(RES_CP_DEMO_PRIZE);
     loaded = true;
     PreloadResource(RES_RESULT_SPARKLE);
-    anim = new clCSAnim(0x96A, 0, 1, sparkleA, 0);
-    anim->Append(new clCSAnim(0x96A, 0, 1, sparkleB, 0));
-    anim->Append(new clCSAnim(0x96A, 0, 1, sparkleC, 0));
+    anim = new clCSAnim(RES_RESULT_SPARKLE, 0, 1, sparkleA, 0);
+    anim->Append(new clCSAnim(RES_RESULT_SPARKLE, 0, 1, sparkleB, 0));
+    anim->Append(new clCSAnim(RES_RESULT_SPARKLE, 0, 1, sparkleC, 0));
     anim->PlayTrack(-1);
 }
 
@@ -143,14 +129,8 @@ bool ItemShowcase::Update() {
     timer--;
     if (timer < 20.0f) {
         anim->ResetTrack(-1);
-        glow -= 0.05f;
-        if (glow < 0.0f) {
-            glow = 0.0f;
-        }
-        alpha -= 0.05f;
-        if (alpha < 0.0f) {
-            alpha = 0.0f;
-        }
+        Float_StepDown(&glow, 0.05f, 0.0f);
+        Float_StepDown(&alpha, 0.05f, 0.0f);
     } else {
         glow += 0.05f;
         if (1.0f < glow) {
@@ -162,7 +142,7 @@ bool ItemShowcase::Update() {
         }
     }
     if (loaded) {
-        Draw2D_SpriteScaledAlpha(0, 320.0f, 166.0f, 0.9f, 0.9f, glow, RES_CP_DEMO_PRIZE, 0);
+        Draw2D_SpriteScaledAlpha(0, 320.0f, 166.0f, 0.9f, 0.9f, glow, RES_CP_DEMO_PRIZE);
     }
     if (model != 0) {
         model->SetAlpha(alpha);
@@ -182,6 +162,9 @@ bool ItemShowcase::Update() {
     return false;
 }
 
+/* While shown: the sprites, then whichever model set is loaded (one, three
+ * or two models) in layer 7, then the animation track, and the sprites once
+ * more. */
 void ItemShowcase::Draw() {
     if (timer != 0) {
         if (loaded) {

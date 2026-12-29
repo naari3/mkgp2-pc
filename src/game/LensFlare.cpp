@@ -9,103 +9,68 @@
  * tools/extab_user_renames.json.
  */
 
+#include "game/DegToRad.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/clCamera.h"
-#include "game/Scene3D.h"
+#include "game/types/HSD_RenderMode.h"
 #include "game/types/Vec.h"
 #include "game/types/math_fns.h"
 
 #include "game/types/HSD_JObj.h"
 
 #include "game/types/HSD_DObj.h"
+#include "game/types/CameraFrustum.h"
+#include "game/clNormal3D.h"
+#include "game/types/clLensFlare.h"
+#include "game/Debug.h"
+#include "sysdolphin/baselib/jobj.h"
+#include "game/clGame.h"
+#include "game/JObjInline.h"
 
 #include <dolphin/gx/GXStruct.h> /* GXRenderModeObj */
+#include "sysdolphin/baselib/dobj.h"
+#include "game/SafeDelete.h"
+#include "game/types/Vec3c.h"
 
-#include "game/types/CameraFrustum.h"
-
-#include "game/types/clNormal3D.h"
-
-#include "game/types/clLensFlare.h"
-
+#include <dolphin/mtx.h>
 extern "C" {
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
 /* video.c defines HSD_VIData as HSD_VIInfo, which starts with the current
  * render mode (current.vi.rmode); this unit reads only that part. */
 extern GXRenderModeObj HSD_VIData;
-void __assert(char *, int, char *);
-#include "game/Debug.h"
-#include "game/clNormal3D.h"
-#include "sysdolphin/baselib/jobj.h"
-/* baselib/dobj.h would redefine types/HSD_DObj.h */
-void HSD_DObjSetFlags(HSD_DObj *, int);
-void HSD_DObjClearFlags(HSD_DObj *, int);
-#include "game/clGame.h"
-/* SDK and C library prototypes; see the note above */
-#include "game/types/mtx_fns.h"
-#include "game/JObjInline.h"
 }
 
-static inline void *HSD_DObjGetMObj(HSD_DObj *dobj) {
+static HSD_MObj *HSD_DObjGetMObj(HSD_DObj *dobj) {
     return dobj ? dobj->mobj : 0;
 }
 
-static inline HSD_DObj *HSD_DObjGetNext(HSD_DObj *dobj) {
+static HSD_DObj *HSD_DObjGetNext(HSD_DObj *dobj) {
     if (dobj != 0) {
         return dobj->next;
     }
     return 0;
 }
 
-static void SetScreenSize(clLensFlare *self);
-
-clLensFlare::clLensFlare(const char *res, float x, float y, float z, float scale, float spread) {
-    HSD_DObj *dobj;
-
-    DebugPrintf(" CreateMapEffect : clLensFlare\n");
-    model = 0;
-    for (int i = 0; i < 10; i++) {
-        dobjs[i] = 0;
-    }
-    dobjCount = 0;
-    alpha = 0xFF;
-    pos.x = 0.0f;
-    pos.y = 0.0f;
-    pos.z = 0.0f;
-    edge.x = 0.0f;
-    edge.y = 0.0f;
-    edge.z = 0.0f;
-    edgeNeg.x = 0.0f;
-    edgeNeg.y = 0.0f;
-    edgeNeg.z = 0.0f;
-    probe.active = 0;
-    pos.x = x;
-    pos.y = y;
-    pos.z = z;
-    this->scale = scale;
-    this->spread = spread;
-    SetScreenSize(this);
+/* Loads the flare model at 1/100 size; its first ten polygon objects are
+ * the flare's pieces (drawn over everything), the rest are hidden. */
+inline void clLensFlare::LoadModel(const char *res) {
     MObjDefaultClass_Override();
     model = new clNormal3D(res, 0);
     MObjDefaultClass_Restore();
     if (model) {
         model->SetJObjScaleXYZ(0.01f, 0.01f, 0.01f);
-        for (dobj = HSD_JObjGetDObj(model->GetRootJObj()); dobj; dobj = HSD_DObjGetNext(dobj)) {
+        for (HSD_DObj *dobj = HSD_JObjGetDObj(model->GetRootJObj()); dobj; dobj = HSD_DObjGetNext(dobj)) {
             if (dobjCount < 10) {
-                MObj_SetRenderModeFlags((HSD_MObj *)HSD_DObjGetMObj(dobj), 0x28000000);
+                MObj_SetRenderModeFlags(HSD_DObjGetMObj(dobj), RENDER_NO_ZUPDATE | RENDER_ZMODE_ALWAYS);
                 dobjs[dobjCount] = dobj;
                 dobjCount++;
             } else {
-                HSD_DObjSetFlags(dobj, 1);
+                HSD_DObjSetFlags(dobj, DOBJ_HIDDEN);
             }
         }
     }
 }
 
-clLensFlare::clLensFlare(const char *res, HSD_JObj *at, float scale, float spread) {
-    HSD_DObj *dobj;
-
+clLensFlare::clLensFlare(const char *res, float x, float y, float z, float scale, float spread) {
     DebugPrintf(" CreateMapEffect : clLensFlare\n");
     model = 0;
     for (int i = 0; i < 10; i++) {
@@ -113,36 +78,35 @@ clLensFlare::clLensFlare(const char *res, HSD_JObj *at, float scale, float sprea
     }
     dobjCount = 0;
     alpha = 0xFF;
-    pos.x = 0.0f;
-    pos.y = 0.0f;
-    pos.z = 0.0f;
-    edge.x = 0.0f;
-    edge.y = 0.0f;
-    edge.z = 0.0f;
-    edgeNeg.x = 0.0f;
-    edgeNeg.y = 0.0f;
-    edgeNeg.z = 0.0f;
+    SetVec(&pos, 0.0f, 0.0f, 0.0f);
+    SetVec(&edge, 0.0f, 0.0f, 0.0f);
+    SetVec(&edgeNeg, 0.0f, 0.0f, 0.0f);
+    probe.active = 0;
+    SetVec(&pos, x, y, z);
+    this->scale = scale;
+    this->spread = spread;
+    SetScreenSize();
+    LoadModel(res);
+}
+
+clLensFlare::clLensFlare(const char *res, HSD_JObj *at, float scale, float spread) {
+    DebugPrintf(" CreateMapEffect : clLensFlare\n");
+    model = 0;
+    for (int i = 0; i < 10; i++) {
+        dobjs[i] = 0;
+    }
+    dobjCount = 0;
+    alpha = 0xFF;
+    SetVec(&pos, 0.0f, 0.0f, 0.0f);
+    SetVec(&edge, 0.0f, 0.0f, 0.0f);
+    SetVec(&edgeNeg, 0.0f, 0.0f, 0.0f);
     probe.active = 0;
     this->scale = scale;
     this->spread = spread;
     if (at) {
         HSD_JObjGetTranslation(at, &pos);
-        SetScreenSize(this);
-        MObjDefaultClass_Override();
-        model = new clNormal3D(res, 0);
-        MObjDefaultClass_Restore();
-        if (model) {
-            model->SetJObjScaleXYZ(0.01f, 0.01f, 0.01f);
-            for (dobj = HSD_JObjGetDObj(model->GetRootJObj()); dobj; dobj = HSD_DObjGetNext(dobj)) {
-                if (dobjCount < 10) {
-                    MObj_SetRenderModeFlags((HSD_MObj *)HSD_DObjGetMObj(dobj), 0x28000000);
-                    dobjs[dobjCount] = dobj;
-                    dobjCount++;
-                } else {
-                    HSD_DObjSetFlags(dobj, 1);
-                }
-            }
-        }
+        SetScreenSize();
+        LoadModel(res);
     }
 }
 
@@ -151,16 +115,13 @@ clLensFlare::clLensFlare(const char *res, HSD_JObj *at, float scale, float sprea
  * stand-alone copy is generated between the destructor and the second
  * constructor (and dropped by the linker): that pools the unsigned
  * int-to-float double ahead of the "jobj.h" assertion strings. */
-static void SetScreenSize(clLensFlare *self) {
-    self->screenW = HSD_VIData.fbWidth;
-    self->screenH = HSD_VIData.xfbHeight;
+void clLensFlare::SetScreenSize() {
+    screenW = HSD_VIData.fbWidth;
+    screenH = HSD_VIData.xfbHeight;
 }
 
 clLensFlare::~clLensFlare() {
-    if (model) {
-        delete model;
-        model = 0;
-    }
+    SAFE_DELETE(model);
     DebugPrintf(" DeleteMapEffect : clLensFlare\n");
 }
 
@@ -173,10 +134,7 @@ void clLensFlare::Update() {
     clCamera *scene;
     float(*view)[4];
     float(*proj)[4];
-    CameraFrustum *pp;
     Vec v;
-    float halfW;
-    float halfH;
     int a;
 
     if (model == 0) {
@@ -190,7 +148,7 @@ void clLensFlare::Update() {
     }
     view = scene->GetViewMatrix_Cached();
     proj = scene->GetInvViewMatrix();
-    pp = scene->GetFrustum();
+    CameraFrustum *pp = scene->GetFrustum();
     PSMTXMultVec(view, &pos, &v);
     if (v.z > 0.0f) {
         probe.active = 0;
@@ -199,8 +157,8 @@ void clLensFlare::Update() {
         alpha = a < 0 ? 0 : (a > 0xFF ? 0xFF : a);
         return;
     }
-    halfW = -v.z * pp->right.z / pp->right.x;
-    halfH = -v.z * pp->bottom.z / pp->bottom.y;
+    float halfW = -v.z * pp->right.z / pp->right.x;
+    float halfH = -v.z * pp->bottom.z / pp->bottom.y;
     edge.x = pp->right.z / pp->right.x * (v.x / halfW);
     edge.y = pp->bottom.z / pp->bottom.y * (v.y / halfH);
     edge.z = -1.0f;
@@ -210,7 +168,7 @@ void clLensFlare::Update() {
     PSMTXMultVec(proj, &edge, &edge);
     PSMTXMultVec(proj, &edgeNeg, &edgeNeg);
     PSVECSubtract(&edgeNeg, &edge, &edgeNeg);
-    model->SetJObjRotationZ(4.712389f + atan2f(v.y, v.x));
+    model->SetJObjRotationZ(MTXDegToRad(270.0f) + atan2f(v.y, v.x));
     if (probe.z < 0xFFFD34) {
         alpha -= 0x20;
     } else {
@@ -221,8 +179,7 @@ void clLensFlare::Update() {
     if (v.x < halfW || v.x > -halfW || v.y > halfH || v.y < -halfH) {
         probe.active = 0;
     } else {
-        float d;
-        d = (v.x - halfW) / (2.0f * halfW);
+        float d = (v.x - halfW) / (2.0f * halfW);
         if (d < 0.0f) {
             d = -d;
         }
@@ -236,24 +193,24 @@ void clLensFlare::Update() {
     }
 }
 
+/* Draws the pieces one at a time along the line from edge (pieces 0 and 1
+ * at the edge, the rest spread toward the other side), each a bit larger
+ * than the last, at the flare's alpha. */
 void clLensFlare::Draw() {
-    int j;
-    unsigned char frame;
-    int i;
     float t;
 
     if (model != 0 && alpha != 0) {
-        frame = (float)alpha * spread;
-        for (i = 0; i < dobjCount; i++) {
+        unsigned char frame = (float)alpha * spread;
+        for (int i = 0; i < dobjCount; i++) {
             if (dobjs[i]) {
-                for (j = 0; j < dobjCount; j++) {
+                for (int j = 0; j < dobjCount; j++) {
                     if (j == i) {
-                        HSD_DObjClearFlags(dobjs[j], 1);
+                        HSD_DObjClearFlags(dobjs[j], DOBJ_HIDDEN);
                     } else {
-                        HSD_DObjSetFlags(dobjs[j], 1);
+                        HSD_DObjSetFlags(dobjs[j], DOBJ_HIDDEN);
                     }
                 }
-                MObj_SetAdjustColorAlpha((HSD_MObj *)(HSD_DObjGetMObj(dobjs[i])), frame);
+                MObj_SetAdjustColorAlpha(HSD_DObjGetMObj(dobjs[i]), frame);
                 if (i < 2) {
                     t = 0.0f;
                 } else {
@@ -261,7 +218,7 @@ void clLensFlare::Draw() {
                 }
                 model->SetJObjPositionXYZ(edgeNeg.x * t + edge.x, edgeNeg.y * t + edge.y,
                                           edgeNeg.z * t + edge.z);
-                t = scale * (0.01f * (1.5f * ((float)i / (float)dobjCount) + 1.0f));
+                t = 0.01f * (1.5f * ((float)i / (float)dobjCount) + 1.0f) * scale;
                 model->SetJObjScaleXYZ(t, t, t);
                 model->RenderJObjTree(7);
             }

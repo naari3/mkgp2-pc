@@ -1,8 +1,7 @@
-/*
- * SceneFlow cleanup state helpers @ 0x8003B2D8 - 0x8003B314.
- *
- * The cleanup list consists of the two sentinel nodes in BSS.
- */
+#include "game/PathManager.h"
+#include "game/SceneFlow.h"
+/* The scene flow's cleanup state helpers, 0x8003B2D8..0x8003B314. The
+ * cleanup list is the two sentinel nodes in .bss. */
 
 struct SceneCleanupNode {
     SceneCleanupNode *next;
@@ -13,8 +12,6 @@ struct SceneCleanupNode {
 SceneCleanupNode g_sceneCleanupHead;
 SceneCleanupNode g_sceneCleanupTail;
 int g_sceneFlowCleanupTag;
-#include "game/PathManager.h"
-#include "game/SceneFlow.h"
 
 /* Set while clCSScenePlayDemo runs its attract race. PathManager then keeps
  * re-ranking karts that have already reached the goal. */
@@ -25,13 +22,11 @@ extern "C" void SceneFlow_SetPlayDemoActive(unsigned char flag) {
 /* Links the two sentinels to each other: an empty list. Only these
  * helpers touch the list; nothing adds a node between them. */
 void SceneFlow_InitCleanupList() {
-    SceneCleanupNode *first = &g_sceneCleanupHead;
-    SceneCleanupNode *last = &g_sceneCleanupTail;
 
-    first->next = 0;
-    first->prev = last;
-    last->next = first;
-    last->prev = 0;
+    g_sceneCleanupHead.next = 0;
+    g_sceneCleanupHead.prev = &g_sceneCleanupTail;
+    g_sceneCleanupTail.next = &g_sceneCleanupHead;
+    g_sceneCleanupTail.prev = 0;
 }
 
 void SceneFlow_SetCleanupTag(int tag) {

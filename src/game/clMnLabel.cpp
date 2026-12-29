@@ -1,16 +1,16 @@
 /*
  * clMnLabel @ 0x80202180..0x80202CC0: the menu's title label (one of the
  * kMnLabelResIds sprites). clMnLabel_Select switches it, sliding the old
- * title out and the new one in; the card menu (clMnCardT0) picks 0x10..0x12.
+ * title out and the new one in; the card menu (clMnCardT0) picks MNLABEL_RENEW_CARD .. MNLABEL_HAVE_CARD.
  */
 
 #include "game/FlowCountdown.h"
 #include "game/GameIds.h"
 #include "game/clMnLabel.h"
-#include "game/types/clMnTaskInterface.h"
 #include "game/types/clMnTaskManager.h"
 #include "game/SpriteHandle.h"
 #include "game/clGame.h"
+#include "game/SafeDelete.h"
 extern "C" const unsigned int kMnLabelResIds[22] = {
     0x8A9, 0x8A9, 0x8AA, 0x8AB, 0x8AC, 0x8AD, 0x8AE, 0x8AF, 0x8B0, 0x8B1, 0x8B2,
     0x8B3, 0x8B4, 0x8B5, 0x8B6, 0x8B7, 0x8B8, 0x8B9, 0x8BA, 0x8BB, 0x8BC, 0x1ADB
@@ -53,10 +53,7 @@ extern "C" void clMnLabelManager_Load(int layer) {
 }
 
 extern "C" void clMnLabelManager_Free(void) {
-    if (g_labelTasks) {
-        delete g_labelTasks;
-        g_labelTasks = 0;
-    }
+    SAFE_DELETE(g_labelTasks);
     g_labelLayer = 0;
     ReleaseResource(RES_SEL_MARIO_KART_GLOW);
     ReleaseResource(RES_SEL_SPARKLE);
@@ -72,15 +69,16 @@ extern "C" int clMnLabel_Add(int cur) {
     return 1;
 }
 
-static inline clMnLabel *CastMnLabel(clMnTaskInterface *task) { return dynamic_cast<clMnLabel *>(task); }
-
+/* Switches the title to label sel, sliding the old one out. The range
+ * check tests the old label, not sel (original_bugs.md); every caller
+ * passes a valid label. */
 extern "C" int clMnLabel_Select(int sel) {
     if (g_labelTasks == 0) {
         return 0;
     }
     clMnTaskInterface *t = g_labelTasks->Find(0);
     if (t) {
-        clMnLabel *c = CastMnLabel(t);
+        clMnLabel *c = dynamic_cast<clMnLabel *>(t);
         int next = 0;
         int old = c->cur;
         if (old > -1 && old < 22) {
@@ -119,7 +117,7 @@ clMnLabel::clMnLabel(int cur_, int layer_, int id)
     }
     bg = new clFloatCounter[2];
     bg->Set(320.0f, -320.0f, 480);
-    (bg + 1)->Set(960.0f, 320.0f, 480);
+    bg[1].Set(960.0f, 320.0f, 480);
     DimBackground(fade.get());
     HoldZero(slideOut.get());
     HoldZero(slideIn.get());
@@ -140,10 +138,6 @@ void clMnLabel::Finish() { delete this; }
  * ctor that inlines it. */
 static void DimBackground(clFloatCounter *c) { c->Set(1.0f, 0.6f, 60); }
 
-static inline void SetScaleXY(ResCtrl &c, float sx, float sy) {
-    c.SetScaleXY(sx, sy);
-}
-
 /* The menu heading at the top. When the label changes, the old one slides
  * out to the left (in steps, with a squash) while the new one slides in
  * from the right; the first label (kMnLabelResIds[0]) is drawn yellow.
@@ -160,8 +154,8 @@ void clMnLabel::Update() {
         float s = scale->Value();
         ctrl.Clear();
         ctrl.resId = res;
-        ctrl.Show(px, 60.0f, 1.0f);
-        SetScaleXY(ctrl, s, 1.0f);
+        ctrl.Show(px, 60.0f);
+        ctrl.SetScaleXY(s, 1.0f);
         if (prev == 0) {
             ctrl.SetColor(-0x100);
         } else {
@@ -171,14 +165,14 @@ void clMnLabel::Update() {
         res = kMnLabelResIds[cur];
         ctrl.Clear();
         ctrl.resId = res;
-        ctrl.Show(284.0f + slideIn->Value(), 60.0f, 1.0f);
+        ctrl.Show(284.0f + slideIn->Value(), 60.0f);
         ctrl.SetColor(col);
         ctrl.DrawOnce(layer);
     } else {
         int res = kMnLabelResIds[cur];
         ctrl.Clear();
         ctrl.resId = res;
-        ctrl.Show(284.0f, 60.0f, 1.0f);
+        ctrl.Show(284.0f, 60.0f);
         ctrl.SetColor(col);
         ctrl.DrawOnce(layer);
     }
@@ -187,27 +181,27 @@ void clMnLabel::Update() {
     scale->Step();
     if (slideOut->Done()) {
         float v = slideOut->Value();
-        if (50.0f == v) {
+        if (v == 50.0f) {
             slideOut->Set(50.0f, -117.0f, 6);
             scale->Set(0.94f, 1.0f, 6);
-        } else if (-117.0f == v) {
+        } else if (v == -117.0f) {
             slideOut->Set(-117.0f, -309.0f, 4);
             HoldOne(scale.get());
-        } else if (-309.0f == v) {
+        } else if (v == -309.0f) {
             slideOut->Set(-309.0f, -640.0f, 3);
-        } else if (-640.0f == v) {
+        } else if (v == -640.0f) {
             slideOut->Set(-640.0f, -641.0f, 10);
-        } else if (-641.0f == v) {
+        } else if (v == -641.0f) {
             HoldZero(slideOut.get());
         }
     }
     if (slideIn->Done()) {
         float v = slideIn->Value();
-        if (640.0f == v) {
+        if (v == 640.0f) {
             slideIn->Set(640.0f, -20.0f, 15);
-        } else if (-20.0f == v) {
+        } else if (v == -20.0f) {
             slideIn->Set(-2.0f, 0.1f, 5);
-        } else if (0.1f == v) {
+        } else if (v == 0.1f) {
             HoldZero(slideIn.get());
             prev = cur;
         }

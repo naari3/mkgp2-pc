@@ -1,18 +1,18 @@
 --- a/src/game/PathManager.cpp
 +++ b/src/game/PathManager.cpp
-@@ -16,6 +16,9 @@ unsigned char g_playDemoActive;
- #include "game/PathCursor.h"
+@@ -16,6 +16,9 @@ extern "C" {
+ /* Set by SceneFlow while the attract demo runs (.sbss 0x806D1048). */
+ unsigned char g_playDemoActive;
  
- #include "game/KartItem.h"
 +#ifndef __MWERKS__
 +extern "C" void OSPanic(const char *file, int line, const char *msg, ...); /* PC port */
 +#endif
- 
- static inline int FindNode(PathCursor &cursor, PathEntry *e, int start, int from, int to) {
+ static int FindNode(PathCursor &cursor, PathEntry *e, int start, int from, int to) {
      return cursor.FindBestAhead(start, from, to, *e->px, *e->py, *e->pz, &e->distance);
-@@ -83,6 +86,25 @@ int PathManager::RegisterCarObject(float *px, float *py, float *pz, clCarObject
-     e = &this->entries[slot];
-     this->bonusLap = 0;
+ }
+@@ -75,6 +78,25 @@ int PathManager::RegisterCarObject(float *px, float *py, float *pz, clCarObject
+     PathEntry *e = &entries[slot];
+     bonusLap = 0;
      e->node = cursor.FindBestAhead(0, 0, 3, *px, *py, *pz, &e->distance);
 +#ifndef __MWERKS__
 +    /* PC port: the search above covers the first pieces of the path only.

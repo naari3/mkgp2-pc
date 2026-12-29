@@ -1,11 +1,11 @@
 --- a/src/game/dnBress.cpp
 +++ b/src/game/dnBress.cpp
-@@ -159,10 +159,32 @@ float g_dnBressBreathDirX = 0.0f;
+@@ -157,10 +157,32 @@ float g_dnBressBreathDirX = 0.0f;
  float g_dnBressBreathDirY = 0.0f;
  float g_dnBressBreathDirZ = -1.0f;
  
 +#ifdef __MWERKS__
- float g_dnBressSmokeSpread[2][3] = {
+ Vec g_dnBressSmokeSpread[2] = {
      { SmokeEnd()[2].x - SmokeStart()[2].x, SmokeEnd()[2].y - SmokeStart()[2].y, SmokeEnd()[2].z - SmokeStart()[2].z },
      { SmokeEnd()[3].x - SmokeStart()[3].x, SmokeEnd()[3].y - SmokeStart()[3].y, SmokeEnd()[3].z - SmokeStart()[3].z }
  };
@@ -23,7 +23,7 @@
 +    v.u = bits;
 +    return v.f;
 +}
-+float g_dnBressSmokeSpread[2][3] = {
++Vec g_dnBressSmokeSpread[2] = {
 +    { g_dnBressSmokeEnd[6] - g_dnBressSmokeEnd[0], g_dnBressSmokeEnd[7] - g_dnBressSmokeEnd[1],
 +      g_dnBressSmokeEnd[8] - g_dnBressSmokeEnd[2] },
 +    { g_dnBressSmokeEnd[9] - g_dnBressSmokeEnd[3], SmokeEndPast(0x636C444Eu) - g_dnBressSmokeEnd[4],

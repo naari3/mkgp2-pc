@@ -1,6 +1,7 @@
 /* clDKRain (0x8016ACD4..0x8016B0A0): the rain on the DK course. Inside its
  * zones the camera gets the RainScreen streaks and the rain sound; on the
  * long round DK_jungle_rain.dat scrolls down and fades with them. */
+#include "game/SoundIds.h"
 #include "game/RaceSound.h"
 #include "game/clNormal3D.h"
 #include "game/types/clCamera.h"
@@ -8,12 +9,14 @@
 #include "game/types/RainScreen.h"
 #include "../src/game/mapeffect/mapfx16a_private.h"
 #include "game/types/clDKRain.h"
+#include "game/speed_curves.h"
+#include "game/types/operator_new.h"
+#include "game/SoundOnceInline.h"
 
 /* This TU owns its rodata pool (0x8036CF68..0x8036D540): the ctor reaches it
  * through the section anchor, which puts the pool lis ahead of the vtable
  * stores. */
 extern "C" {
-#include "game/speed_curves.h"
 extern const ZoneSrc kDKRainZones[6] = {
     {{{-4945.345f, 292.07117f, -2679.008f}, {-4644.5933f, 292.07117f, -3423.3953f}, {-2331.0068f, 292.07117f, -2488.6455f}, {-2631.7588f, 292.07117f, -1744.2585f}}, 4, 0.0f, 0.0f},
     {{{-5272.824f, 292.07117f, -1868.464f}, {-4934.612f, 292.07117f, -2705.5693f}, {-2785.778f, 292.07117f, -1837.3843f}, {-3123.9912f, 292.07117f, -1000.2788f}}, 4, 0.0f, 0.0f},
@@ -22,14 +25,10 @@ extern const ZoneSrc kDKRainZones[6] = {
     {{{-795.0f, 0.0f, -644.0f}, {453.6f, 0.0f, -139.2f}, {243.6f, 0.0f, 379.8f}, {-1005.0f, 0.0f, -125.0f}}, 1, -5.0f, 0.0f},
     {{{453.6f, 0.0f, -139.2f}, {767.0f, 0.0f, -13.0f}, {557.0f, 0.0f, 506.0f}, {243.6f, 0.0f, 379.8f}}, 0, 0.0f, 0.0f},
 };
-}
-
-extern "C" {
-#include "game/types/operator_new.h"
 
 }
 
-static inline DObj16A *NextDObj(DObj16A *d) {
+static DObj16A *NextDObj(DObj16A *d) {
     return d ? d->next : 0;
 }
 clDKRain::clDKRain() {
@@ -56,7 +55,7 @@ clDKRain::clDKRain() {
 }
 
 clDKRain::~clDKRain() {
-    SoundMgr_Stop(0x3A);
+    SoundMgr_Stop(SE_DK_RAIN);
     delete screen;
     delete zone;
     if (jungleRain) {
@@ -65,29 +64,26 @@ clDKRain::~clDKRain() {
     DebugPrintf(" DeleteMapEffect : clDKRain\n");
 }
 
+/* Tests a point 30 ahead of the camera against the jungle zone: inside,
+ * the rain sound at 70 and the jungle drip shown; outside, the sound at 100
+ * and the screen rain. The drip texture scrolls down. */
 void clDKRain::Update() {
-    clCamera *cam;
-    float *view;
     Vec p;
 
-    cam = GetCourseScene3D();
+    clCamera *cam = GetCourseScene3D();
     if (cam) {
         cam->GetEyePosition(&p);
-        view = cam->GetViewMatrix_Cached()[0];
-        p.x = 30.0f * view[2] + p.x;
-        p.y = 30.0f * view[6] + p.y;
-        p.z = 30.0f * view[10] + p.z;
+        float *view = cam->GetViewMatrix_Cached()[0];
+        p.x += 30.0f * view[2];
+        p.y += 30.0f * view[6];
+        p.z += 30.0f * view[10];
         inZone = zone->Contains(&p);
         if (inZone) {
-            if (!SoundMgr_IsActive(0x3A)) {
-                SoundMgr_PlaySE(0x3A);
-            }
-            SoundMgr_SetVolume(0x3A, 0x46);
+            SoundMgr_PlayIfStopped(SE_DK_RAIN);
+            SoundMgr_SetVolume(SE_DK_RAIN, 70);
         } else {
-            if (!SoundMgr_IsActive(0x3A)) {
-                SoundMgr_PlaySE(0x3A);
-            }
-            SoundMgr_SetVolume(0x3A, 0x64);
+            SoundMgr_PlayIfStopped(SE_DK_RAIN);
+            SoundMgr_SetVolume(SE_DK_RAIN, 100);
             screen->Update(cam->GetFrustum(), (float(*)[4])view);
         }
     }
@@ -103,7 +99,7 @@ void clDKRain::Update() {
 
 void clDKRain::Draw() {
     if (jungleRain && alpha > 0.0f) {
-        jungleRain->SetColorAlphaOnly(alpha, 0);
+        jungleRain->SetColorAlphaOnly(alpha);
         jungleRain->RenderJObjTree(7);
     }
     if (!inZone) {

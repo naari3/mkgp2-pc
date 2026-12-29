@@ -1,8 +1,66 @@
 /* acLib reset handling. */
+#include "game/acLib.h"
 #include "game/types/struct_copy.h"
-#include "game/acLib_private.h"
+#include "triforce/net_reset_state.h"
+#include "triforce/amsys.h"
+#include "triforce/amjvs.h"
+#include "triforce/amcoin.h"
+#include <dolphin/os.h>
+#include <dolphin/vi.h>
+#include <dolphin/gx/GXManage.h>
 
+struct MediaConfig {
+    int busy;
+    unsigned char port0;
+    unsigned char port1;
+    char pad06[2];
+    int (*onReset)(unsigned int error);
+};
+
+/* Request parameters are copied together between the state and length. */
+struct MediaRequestParams {
+    unsigned int port;
+    unsigned int arg;
+};
+
+struct MediaRequest {
+    unsigned int state;
+    MediaRequestParams params;
+    unsigned int len;
+    void CopyFrom(const MediaRequest *src);
+};
+
+struct MediaRequestSlot {
+    MediaRequest req;
+    char pad10[0x1C];
+};
+
+/* The AM library and Triforce disc functions as acLib.cpp calls them (the
+ * plain SDK ones come from the dolphin headers above). Several read
+ * the results through other types than triforce/am*.h gives (AmCoin_PopEvent
+ * as a MediaRequest, AmJvs_GetCoins' counters as ints), so the unit keeps
+ * its own declarations. */
 extern "C" {
+NetResetState *Net_GetResetState(void);
+void DVDCmd67Sync(void *info, int hot);
+void DIKey_Restore(void);
+int AmJvs_GetCoins(unsigned char board, int *a, unsigned char *b);
+int AmJvs_GetSwitches(unsigned char board, unsigned char **data, unsigned char *players, unsigned char *bits);
+void AmCoin_UpdateChute(int id, unsigned char b, int a, unsigned int pressed);
+MediaRequest *AmCoin_PopEvent(void);
+int AmSys_IsReady(void); /* amsys.c returns u32; acLib tests it signed (cmpwi) */
+int AmJvs_DecCoin(unsigned char port, unsigned char arg, unsigned short len);
+int acLibUpdateMedia(void);
+int AcLib_PollBoardCoins(int board, int id);
+
+extern MediaConfig g_mediaConfig;
+extern unsigned int g_coinHistory[8];
+extern unsigned int g_coinPulseTimers[32];
+extern MediaRequestSlot g_mediaRequestSlot;
+extern int g_acLibCoinInputDisabled;
+extern int g_coinHistoryPos;
+extern const char *g_acLibVersion;
+
 /* The banner (the original builds it from __DATE__ and __TIME__). */
 const char *g_acLibVersion = "\nacLib Ver.0.76 Build:Feb  6 2007 22:36:18\n";
 }
@@ -23,12 +81,9 @@ extern "C" void AcLib_DisableCoinInput(void) { g_acLibCoinInputDisabled = 1; }
 /* Starts the AM system and the JVS chain (polling until it is up) and sets
  * the coin chutes by the number of I/O boards: one board, or two with the
  * second board's chute on port 1. Returns 0, or AmSys_Init's error. */
-extern "C" int AcLib_Init(int a, int b, int c) {
-    int i;
-    int boards;
-    int ret;
+extern "C" int AcLib_Init(int a, int b, AmOptions *opts) {
     g_acLibCoinInputDisabled = 0;
-    for (i = 0; i < 8; i++) {
+    for (int i = 0; i < 8; i++) {
         g_coinHistory[i] = 0;
         g_coinPulseTimers[i] = 0;
     }
@@ -38,16 +93,16 @@ extern "C" int AcLib_Init(int a, int b, int c) {
     }
     memset(&g_mediaConfig, 0, sizeof(g_mediaConfig));
     g_mediaConfig.busy = a;
-    ret = AmSys_Init(a, b, c);
+    int ret = AmSys_Init(a, b, opts);
     if (ret != 0) {
         return ret;
     }
     while (AmJvs_InitStep() == 5) {
-        volatile int wait = 0x196E28;
+        volatile int wait = 1666600; /* a busy wait between JVS init steps */
         while (wait-- != 0) {
         }
     }
-    boards = AmJvs_GetNodeCount();
+    int boards = AmJvs_GetNodeCount();
     switch (boards) {
     case 1:
         AmCoin_SetChuteModes(0x20, 0);
@@ -74,7 +129,7 @@ inline void MediaRequest::CopyFrom(const MediaRequest *src) {
 }
 
 /* Takes the next media request from the queue and runs it. */
-static inline void AcLib_RunMediaRequest(void) {
+static void AcLib_RunMediaRequest(void) {
     if (g_mediaRequestSlot.req.state == 0) {
         MediaRequest *req = AmCoin_PopEvent();
         if (req == 0) {
@@ -82,24 +137,22 @@ static inline void AcLib_RunMediaRequest(void) {
         }
         g_mediaRequestSlot.req.CopyFrom(req);
     }
-    {
-        MediaRequest *cur = &g_mediaRequestSlot.req;
-        switch ((int)cur->state) {
-        case 1: {
-            int port;
-            if (cur->params.port == 2) {
-                port = g_mediaConfig.port1;
-            } else {
-                port = g_mediaConfig.port0;
-            }
-            if (AmJvs_DecCoin(port, cur->params.arg, cur->len) == 0) {
-                cur->state = 0;
-            }
-            break;
+    MediaRequest *cur = &g_mediaRequestSlot.req;
+    switch (cur->state) {
+    case 1: {
+        int port;
+        if (cur->params.port == 2) {
+            port = g_mediaConfig.port1;
+        } else {
+            port = g_mediaConfig.port0;
         }
-        case 2:
-            break;
+        if (AmJvs_DecCoin(port, cur->params.arg, cur->len) == 0) {
+            cur->state = 0;
         }
+        break;
+    }
+    case 2:
+        break;
     }
 }
 
@@ -130,7 +183,7 @@ extern "C" int AcLib_Update(void) {
 }
 
 /* acLib JVS coin and service input polling. */
-static inline void ReadCoinPulse(unsigned int service, unsigned int *counts, int channel, unsigned int &pressed) {
+static void ReadCoinPulse(unsigned int service, unsigned int *counts, int channel, unsigned int &pressed) {
     unsigned int mask = 1u << channel;
     if (!(service & mask)) {
         if (counts[channel] != 0) {
@@ -152,10 +205,6 @@ extern "C" int AcLib_PollBoardCoins(int board, int id) {
     unsigned char b;
     unsigned char players;
     unsigned char bits;
-    unsigned int coin;
-    unsigned int u;
-    unsigned int service;
-    unsigned int pressed;
 
     board = (unsigned char)board;
     if (AmJvs_GetCoins(board, &a, &b)) {
@@ -165,9 +214,9 @@ extern "C" int AcLib_PollBoardCoins(int board, int id) {
         return 1;
     }
     bits = (bits + 7) / 8;
-    coin = 0;
-    service = 0;
-    for (u = 0; u < players; u++) {
+    unsigned int coin = 0;
+    unsigned int service = 0;
+    for (unsigned int u = 0; u < players; u++) {
         unsigned char v = data[u * bits + 1];
         if (v & 0x40) {
             coin |= 1u << (u + 4);
@@ -177,29 +226,23 @@ extern "C" int AcLib_PollBoardCoins(int board, int id) {
         }
     }
 
-    int i;
-    int prev;
-    long cur;
     g_coinHistory[g_coinHistoryPos] = coin;
     if (++g_coinHistoryPos >= 8) {
         g_coinHistoryPos = 0;
     }
-    cur = g_coinHistoryPos;
-    {
-        int t = cur - 1;
-        prev = 7;
-        if (t >= 0) {
-            prev = t;
-        }
+    long cur = g_coinHistoryPos;
+    int t = cur - 1;
+    int prev = 7;
+    if (t >= 0) {
+        prev = t;
     }
     cur -= 2;
-    for (i = 0; i < 32; i++) {
+    for (int i = 0; i < 32; i++) {
         unsigned int mask = 1u << i;
         if (!(g_coinHistory[prev] & mask)) {
             int k = cur;
             int n = 7;
-            int j;
-            for (j = 0; j < 7; j++) {
+            for (int j = 0; j < 7; j++) {
                 if (k < 0) {
                     k = 7;
                 }
@@ -214,7 +257,7 @@ extern "C" int AcLib_PollBoardCoins(int board, int id) {
         }
     }
 
-    pressed = 0;
+    unsigned int pressed = 0;
     if (g_acLibCoinInputDisabled == 0) {
         for (int channel = 0; channel < 32; channel++) {
             ReadCoinPulse(service, g_coinPulseTimers, channel, pressed);

@@ -8,16 +8,16 @@
  * clCSPartsInerface's own table is clCSPartsPedal.cpp's.
  * -inline deferred: the functions are written in reverse address order.
  */
-#include "game/sprite/Sprite.h"
 #include "game/CSParts.h"
 #include "game/clGame.h"
 
-#include "game/SpriteAnimHandle_private.h"
+#include "game/types/SpriteAnimHandle.h"
 #include "game/PCBCheck.h"
 #include "game/types/PcbSyncTable.h"
 #include "game/GameIds.h"
 #include "game/types/clCSPartsContPlayerBT.h"
 #include "game/SpriteHandle.h"
+#include "game/SafeDelete.h"
 
 /* Images of the icon animation, one of each per slot (+ slot 0..3). The
  * animation keys its two parts by slot 0's images. State 0 is a slot that
@@ -60,10 +60,7 @@ struct SlotIcon {
         }
     }
     ~SlotIcon() {
-        if (anim != 0) {
-            delete anim;
-            anim = 0;
-        }
+        SAFE_DELETE(anim);
     }
     void SetState(int t);
 };
@@ -71,7 +68,7 @@ struct SlotIcon {
 /* What cabinet i of this group is doing, from the flow step it reports:
  * still on the result or entry screens (preparing), on the next-race
  * screen (ready), or on the figure screen. */
-static inline int QuerySlotState(int i) {
+static int QuerySlotState(int i) {
     int role = g_localPcbRole;
     int t = SLOT_ABSENT;
     int syncRole = PcbSyncTable_Ptr()->roles[i];
@@ -154,17 +151,13 @@ clCSPartsContPlayerBT::clCSPartsContPlayerBT() {
     PreloadResource(RES_SLOT_FRAME_ABSENT_0);
     for (int i = 0; i < 4; i++) {
         icons[i] = new SlotIcon(i);
-        Sprite *o = icons[i]->anim->sprite;
-        o->SetPos(143.0f * i + 105.0f, 387.0f);
+        icons[i]->anim->sprite->SetPos(143.0f * i + 105.0f, 387.0f);
     }
 }
 
 clCSPartsContPlayerBT::~clCSPartsContPlayerBT() {
     for (int i = 0; i < 4; i++) {
-        if (icons[i] != 0) {
-            delete icons[i];
-            icons[i] = 0;
-        }
+        SAFE_DELETE(icons[i]);
     }
     ReleaseResource(RES_VS_STATE_OUT);
     ReleaseResource(RES_VS_STATE_READY);
@@ -176,6 +169,8 @@ clCSPartsContPlayerBT::~clCSPartsContPlayerBT() {
     ReleaseResource(RES_SLOT_FRAME_ABSENT_0);
 }
 
+/* Keeps each of the four slot icons on its slot's state; once closing,
+ * stops after 15 frames. The icons animate in every state. */
 void clCSPartsContPlayerBT::Update() {
     switch (state) {
     case STATE_INIT:
@@ -220,10 +215,11 @@ void clCSPartsContPlayerBT::BeginClose() {
     }
 }
 
+/* The slots waiting or at the entry figure. */
 int clCSPartsContPlayerBT::CountFlagged() {
     int n = 0;
     for (int i = 0; i < 4; i++) {
-        if (slotState[i] == 1 || slotState[i] == 3) {
+        if (slotState[i] == SLOT_WAITING || slotState[i] == SLOT_FIGURE) {
             n++;
         }
     }

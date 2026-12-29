@@ -10,6 +10,8 @@ struct AnimState;
 struct ItemObject;
 struct DebrisResponder;
 struct BurstParticle;
+struct KartFxState;
+struct ItemEffectBus;
 
 /* An effect: one entry of the DrawEffect pool (0x200 entries of 0x1CC
  * bytes at g_drawEffectSlots, DrawEffectPool.h). The callback runs once a
@@ -26,8 +28,8 @@ typedef struct DrawEffectWork {
     /* 0x00 */ union {
         void *target;  /* object the effect follows */
         struct ItemObject *item;  /* item the effect follows (hit and homing effects) */
-        struct DebrisResponder *responder;  /* item-box debris (DebrisArray_Update) */
-        struct BurstParticle *particles;  /* ParticleBurst_Update's 36 particles */
+        struct DebrisResponder *responder;  /* item-box debris (Effect_DebrisArray_Update) */
+        struct BurstParticle *particles;  /* Effect_ParticleBurst_Update's 36 particles */
         struct AnimState *animations[2];
     };
     /* 0x08 */ unsigned char pad_08[0x8];
@@ -45,7 +47,22 @@ typedef struct DrawEffectWork {
     /* 0xA4 */ int handle[2];  /* sprite handles, or texture ids (-1 = none) */
     /* 0xAC */ unsigned char pad_AC[0x8];
     /* 0xB4 */ unsigned int timers[4];
-    /* 0xC4 */ signed char flags[4];  /* per effect: phase, character, mode */
+    /* 0xC4 */ union {
+        signed char flags[4];  /* per effect: phase, character, mode */
+        struct {               /* Effect_SmokePiece_Update */
+            signed char grows; /* 1: grows from nothing; 0: fades in at full size */
+            signed char size;  /* SmokeSize */
+            signed char kind;  /* SmokeKind */
+            signed char shade; /* SmokeShade */
+        } smoke;
+        struct {               /* the flashes, drops and rings of an item hit */
+            signed char strength; /* HitFxStrength */
+            signed char ground;   /* TerrainType */
+        } impact;
+        struct {
+            signed char big;   /* Effect_HitSplash_Update: three times the size */
+        } hitSplash;
+    };
     /* 0xC8 */ unsigned char pad_C8[0x38];
 } DrawEffectWork;
 
@@ -98,18 +115,87 @@ struct DrawEffect {
     void ReleaseSprayChildren(DrawEffectWork *group);
     int AnimDone();
     void ResetShadow();
-    int Expired(float decay);
     int GetDoneFlag();
     void UpdateChild(DrawEffectWork *group, Vec *delta, int i, const DustCurve *curve, const Vec *globalPosition);
     void PlaceAtNozzle(ItemObject *self);
+    /* Members from free functions (tools/helpers/to_member.py). */
+    void GlowTrail_SetVariantAndColor(unsigned char variant, float x, float y, float z);
+    void GlowTrail_FollowItem(Vec position, float scale, float intensity);
+    void SparkSpray_PlaceChildren(Vec position, float scale, float alpha);
+    void OnchiSoundWave_FollowItem(Vec origin, float speed, float alpha);
+    void RainOrSnow_FollowItem(Vec position, float scale, float alpha);
+    void ThunderUp_FollowItem(Vec pos, float scale, float alpha);
+    void TipSparkPair_FollowItem(Vec position, float scale, float alpha);
+    void SmokeCloud_DriveSubslots(Vec pos, Vec dir, float alpha);
+    void Kakukaku_FollowItem(Vec pos, float scale, float alpha);
+    void ChainBuildMatrix(float m[4][4]);
+    void ChainUpdateEnds();
+    void ChainLink(DrawEffect *prev);
+    void DispatchDashFx(KartFxState *fx, ItemEffectBus *bus, int active);
+    void DispatchLandingFx(KartFxState *fx, ItemEffectBus *bus, int active);
+    void DispatchTerrainFx(KartFxState *fx, ItemEffectBus *bus, int active);
+    void DispatchBusFlagFx(KartFxState *fx, ItemEffectBus *bus, int active);
+    void DispatchStateBitFx(KartFxState *fx, ItemEffectBus *bus, int active);
+    void BossGaraga_FollowItem(float matrix[4][4], float phase);
+    void DengekiStickGlow_FollowItem(float (*mtx)[4], float alpha);
+    void FlameTip_FollowItem(float (*mtx)[4]);
+    void GuruSwirl_FollowItem(Vec position, float scale, float alpha);
+    void HeartCompound_PlaceChildren(float (*source)[4], float angle, float scale, float opacity);
+    void KillerFire_FollowItem(float (*matrix)[4]);
+    void Kyuusyuu_FollowItem(Vec position, float scale, float alpha);
+    void MagnetRing_FollowItem(float itemMtx[3][4], float alpha);
+    void MutekiRings_FollowItem(Vec position, float scale, float alpha);
+    void RefreshStandby_FollowItem(Vec position, float scale, float alpha);
+    void ShieldSphere_FollowItem(Vec position, float scale, float alpha);
+    void UsoAlarmLights_FollowItem(float matrix[4][4], float alpha);
+    void WaraiLine_FollowItem(Vec pos, unsigned char visible, float scale, float alpha);
 };
 
-/* The first two values of DrawEffect::state (and step): the first case of an
- * effect's `switch (state)` binds its resources and advances (falling
- * through); the second only waits for the per-frame code after it. */
+/* A smoke puff's size, model and opacity (DrawEffectWork::smoke). */
+enum SmokeSize {
+    SMOKE_SMALL = 1, /* half size */
+    SMOKE_NORMAL,
+    SMOKE_LARGE, /* 1.5 times */
+    SMOKE_HUGE   /* 2.5 times */
+};
+enum SmokeKind {
+    SMOKE_WHITE,    /* FXMODEL_SMOKE_NORMAL_W */
+    SMOKE_SIRATAMA, /* FXMODEL_SMOKE_SIRATAMA_W */
+    SMOKE_CURSE     /* FXMODEL_SMOKE_CURSE_PURPLE */
+};
+enum SmokeShade {
+    SMOKE_HALF, /* half opaque */
+    SMOKE_FULL,
+    SMOKE_THIN /* a fifth */
+};
+
+/* DrawEffect::variant of Effect_HitSplash_Update. */
+enum HitSplashVariant {
+    HITSPLASH_OIL,
+    HITSPLASH_PIE,
+    HITSPLASH_INK,
+    HITSPLASH_MARIO_SPARK, /* the fire balls' sparks */
+    HITSPLASH_LUIGI_SPARK
+};
+
+/* DrawEffect::variant of Effect_GlowTrail_Update. */
+enum GlowTrailVariant {
+    GLOWTRAIL_BLUR, /* a blurred disc (FXMODEL_MARUBOKE_G) */
+    GLOWTRAIL_AURA,
+    GLOWTRAIL_MARIO_SPARK, /* the fire balls' sparks */
+    GLOWTRAIL_LUIGI_SPARK
+};
+
+/* The values of DrawEffect::state (the first two also of step): the first
+ * case of an effect's `switch (state)` binds its resources and advances
+ * (falling through); the second only waits for the per-frame code after it.
+ * In the third most effects fade, shrink or fall away. Effects with other
+ * states name them next to their function. */
 enum DrawEffectStatePhase {
     DRAWEFFECT_STATE_SETUP = 0,
-    DRAWEFFECT_STATE_RUN = 1
+    DRAWEFFECT_STATE_RUN = 1,
+    DRAWEFFECT_STATE_OUT = 2,
+    DRAWEFFECT_STATE_END = 3 /* over: freed, or left idle */
 };
 
 #endif /* GAME_TYPES_DRAWEFFECT_H */

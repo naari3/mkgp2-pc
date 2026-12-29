@@ -7,14 +7,12 @@
  */
 #include "game/FlowScene.h"
 #include "game/GameIds.h"
-#include "game/clMnPopup.h"
 #include "game/clMnPopupText.h"
 
 extern "C" {
 extern const int g_noButtonRes[YESNO_KIND_COUNT];
 extern const int g_yesButtonRes[YESNO_KIND_COUNT];
 extern const int g_popupPictureRes[30];
-#include "game/types/BackupData.h"
 }
 
 /* Message strings and pointer tables share the original read-only pool. */
@@ -56,8 +54,6 @@ extern "C" const char *const g_cardSaveHintsJp[15] = {
 };
 
 static const char *const sWaitPlayersTextJp = "他のプレイヤーを待っています";
-
-
 
 /* clEzNamCam2's shutter hint, two lines (Japanese and English). */
 extern "C" const char *const g_namCamHintJp[2] = { "アイテムボタンで好きなタイミングに", "シャッターをきることもできます。" };
@@ -163,8 +159,6 @@ extern "C" const char *const g_kartStatLabelsEn[3] = {
 };
 
 static const char *const sWaitPlayersTextEn = "        Please wait!        ";
-
-
 
 extern "C" const char *const g_namCamHintEn[2] = { "Press the item button", " to snap a picture." };
 
@@ -395,6 +389,9 @@ extern "C" int MsgPopup_GetPicture(int msg) {
     return g_popupPictureRes[msg];
 }
 
+/* Line 0..3 of popup message msg in the board's language; a bad line
+ * reads line 0, a bad message the fallback text. The yes and no texts
+ * below do the same with two lines. */
 extern "C" const char *MsgPopup_GetText(int msg, int line) {
     int checkedLine = line;
     if (line > 3 || line < 0) {

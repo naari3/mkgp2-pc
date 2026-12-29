@@ -1,15 +1,14 @@
 #ifndef GAME_TYPES_CLNORMAL3DWRAP_SLOT_H
 #define GAME_TYPES_CLNORMAL3DWRAP_SLOT_H
 
-#include "game/types/MtxTypes.h"
 #include "game/types/clRefNode.h"
 #include "game/types/Vec.h"
+#include <dolphin/mtx.h>
 
 struct clNormal3D;
 struct HSD_JObj;
 
 extern "C" {
-#include "game/types/mtx_fns.h"
 extern int g_normal3DWrapActiveCount; /* active slot count */
 extern int g_normal3DWrapPeakCount; /* peak active slot count */
 }
@@ -42,14 +41,13 @@ public:
     inline void ScrollUV(float du, float dv)
     {
         float u;
-        float v;
 
         if (uvMtxValid == 0) {
             PSMTXIdentity(uvMtx);
             uvMtxValid = 1;
         }
         u = uvMtx[0][3] + du;
-        v = uvMtx[1][3] + dv;
+        float v = uvMtx[1][3] + dv;
         if (u > 0.0f) {
             while (u > 1.0f) {
                 u -= 1.0f;

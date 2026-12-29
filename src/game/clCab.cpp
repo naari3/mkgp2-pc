@@ -1,14 +1,15 @@
-/* clCab (0x80039E10..0x8003A154): operator-menu "volume calibration" job.
- * Tracks the raw JVS analog channels (steering / accel / brake), records
- * the min/max excursion of each, and on teardown publishes the calibration
- * to the JVS input layer and the backup shadow block.
+/* clCab (0x80039E10..0x8003A154): the operator menu's volume calibration
+ * page. It follows the raw JVS analog channels (wheel, accelerator, brake),
+ * records each one's lowest and highest value, and when the page closes
+ * hands the calibration to the JVS input layer and the backup block.
  *
- * Built with RTTI: the clJobRunner / clCab type_info objects, the vtable
- * and the TU's string pool (pedal names, "clJobRunner", overlay formats)
- * are all owned here. */
+ * Built with RTTI: the type_info of clJobRunner and clCab, the vtable and
+ * the file's strings (pedal names, "clJobRunner", the page's formats) are
+ * all in this file. */
 
+#include "game/InputButtons.h"
 #include "game/types/InputPlayer.h"
-#include "game/types/clJobRunner.h"
+#include "game/clJobRunner.h"
 #include "game/StrPcbDevice.h"
 
 #include "game/Profiler.h"
@@ -43,14 +44,13 @@ struct clCab : clJobRunner {
 
     clCab() {
         int accel;
-        int brake;
 
         steer = 0x7A40;
-        posData = 0x1FF;
+        posData = STRPCB_POS_CENTER;
         steerRange.min = 0x7A3F;
         steerRange.max = 0x7A41;
         unused0C = 1;
-        brake = g_jvsOperatorBits[6];
+        int brake = g_jvsOperatorBits[6];
         accel = g_jvsOperatorBits[5];
         pedalRange[0].min = accel;
         pedalRange[0].max = accel;
@@ -62,7 +62,7 @@ struct clCab : clJobRunner {
     virtual ~clCab();
 };
 
-extern "C" struct clJobRunner *VolumeCalibration_Ctor()
+extern "C" clJobRunner *VolumeCalibration_Ctor()
 {
     return new clCab;
 }
@@ -71,7 +71,7 @@ clCab::~clCab() {
     clInputJAMMA::SetSteeringCalibration(steer);
     clInputJAMMA::SetAccelCalibration(pedalRange[0].min);
     clInputJAMMA::SetBrakeCalibration(pedalRange[1].min);
-    StrPcb_GetInstance()->SetPositionTarget((short)posData);
+    StrPcb_GetInstance()->SetPositionTarget(posData);
     g_backupData.steerCalib = steer;
     g_backupData.posCalib = posData;
     g_backupData.accelCalib = pedalRange[0].min;
@@ -79,41 +79,38 @@ clCab::~clCab() {
     Backup_PublishShadowCopy_Inline();
 }
 
-/* Reads the wheel and the two pedals and widens their ranges, takes the
- * position data the steering board sent; button 0x40 sends it status bits
- * 0xC. Returns -4 when the page is left (0x401), else -2. */
+/* Reads the wheel and the two pedals and widens their ranges, and takes
+ * the position data the steering board sent; INPUT_UP lights its blue and
+ * red lamps. Returns FLOWJUMP_MENU on DECIDE or CANCEL, else FLOWJUMP_STAY. */
 int clCab::Update() {
-    InputPlayer *pad;
     int pedals[2] = { g_jvsOperatorBits[5], g_jvsOperatorBits[6] };
     int wheel = g_jvsOperatorBits[4];
-    int i;
 
     steer = wheel;
     steerRange.Track(wheel);
-    for (i = 0; i < 2; i++) {
+    for (int i = 0; i < 2; i++) {
         pedalRange[i].Track(pedals[i]);
     }
-    pad = GetInputManager()->GetPlayer(0);
-    if (pad->IsPressed(0x401) == 1) {
-        return -4;
+    InputPlayer *pad = GetInputManager()->GetPlayer(0);
+    if (pad->IsPressed(INPUT_DECIDE | INPUT_CANCEL) == 1) {
+        return FLOWJUMP_MENU;
     }
     posData = StrPcb_GetInstance()->GetReceivedPosData();
-    if (pad->IsPressed(0x40) == 1) {
+    if (pad->IsPressed(INPUT_UP) == 1) {
         StrPcb_GetInstance()->SetStatusBits(STRPCB_LAMP_BLUE | STRPCB_LAMP_RED, 0);
     }
-    return -2;
+    return FLOWJUMP_STAY;
 }
 
 /* The page: the wheel's current value (/64) and each pedal's highest value. */
 void clCab::Draw() {
     const char *const *name;
     int row;
-    int i;
 
     OverlayText(2, 1, 0, "Volume caribration");
     OverlayText(2, 1, 10, "===== Now Setting Parameter");
     OverlayText(2, 1, 11, "HANDLE NOW    %d", steer / 64);
-    i = 0;
+    int i = 0;
     name = s_pedalNames;
     row = 15;
     for (; i < 2; i++, name++, row += 3) {

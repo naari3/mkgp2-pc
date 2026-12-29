@@ -3,16 +3,48 @@
  * GXChannel_PushChannelColors): game-side copies of sysdolphin helpers
  * (HSD_TExpSetReg) and the GXChannel object, 0x8007D11C..0x8007DC08.
  */
+#include "game/extlib.h"
 #include "game/types/GXChannel.h"
-
-#include "game/GXChannelPrivate.h"
-#include "game/types/mtx_fns.h"
+#include "game/types/HSD_PObj.h"
+#include "game/types/HSD_MObj.h"
+#include "sysdolphin/baselib/dobj.h"
+#include "game/types/HSD_JObj.h"
+#include "game/types/HSD_CObj.h"
+#include "sysdolphin/baselib/cobj.h"
+#include <dolphin/gx.h>
+#include <dolphin/mtx.h>
 #include "sysdolphin/baselib/displayfunc.h"
 #include "sysdolphin/baselib/lobj.h"
-#include "game/types/GXColor.h"
 #include "sysdolphin/baselib/debug.h"
 #include "sysdolphin/baselib/state.h"
+#include "game/DObjNav.h"
+
+/* GXChannel binds an HSD JObj/DObj pair (with its MObj and first PObj) as
+ * the current GX render state. The HSD objects are the shared game/types
+ * views of the sysdolphin baselib ones (JOBJ_* flags: game/types/HSD_JObj.h);
+ * GX types are the SDK's. */
+
+/* game/types/VtxDesc.h (HSD_PObj::verts) with the SDK's enum types, for the
+ * GX calls. */
+typedef struct HSD_VtxDescList {
+    GXAttr attr;          /* 0x00 */
+    GXAttrType attr_type; /* 0x04 */
+    GXCompCnt comp_cnt;   /* 0x08 */
+    GXCompType comp_type; /* 0x0C */
+    u8 frac;              /* 0x10 */
+    u16 stride;           /* 0x12 */
+    void *vertex;         /* 0x14 */
+} HSD_VtxDescList;
+
+#define POBJ_CULLFRONT (1 << 14)
+#define POBJ_CULLBACK (1 << 15)
+
+/* sysdolphin functions that no header here declares. */
 extern "C" {
+void HSD_JObjSetCurrent(HSD_JObj *jobj);
+void HSD_MObjSetCurrent(HSD_MObj *mobj);
+void HSD_MObjSetup(HSD_MObj *mobj, u32 renderMode);
+void HSD_StateSetCullMode(GXCullMode mode);
 
 /* Heap the texture palettes are loaded into (texPalette.cpp is its only
  * user), -1 = the current heap. Defined here: it lies in .sdata right behind
@@ -34,16 +66,18 @@ enum PObjSetupFlag {
 extern const int g_lightingSetupFlags;
 
 extern void *_HSD_TObjGetCurrentByType(struct HSD_TObj *tobj, u32 mapping); /* tobj.c; no header declares it */
-struct TECnst;
+struct HSD_TECnst;
 /* Defined below. */
-void GXChannel_PushChannelColors(struct TECnst *clist);
-}
+void GXChannel_PushChannelColors(HSD_TECnst *clist);
 
-extern "C" {
-/* HSD_TECnst (sysdolphin texp.h) */
-struct TECnst {
+/* A TEV constant, as sysdolphin texp.h has it. `type` is HSD_TE_CNST, `comp`
+ * says which components it sets and `ctype` how `val` is stored. */
+enum { HSD_TE_CNST = 4 };
+enum { HSD_TE_RGB = 1 };
+enum HSD_TECnstType { HSD_TE_U8, HSD_TE_U16, HSD_TE_U32, HSD_TE_F32, HSD_TE_F64 };
+struct HSD_TECnst {
     int type;         /* 0x00 */
-    struct TECnst *next; /* 0x04 */
+    HSD_TECnst *next; /* 0x04 */
     void *val;        /* 0x08 */
     u8 comp;          /* 0x0C */
     u8 ctype;         /* 0x0D */
@@ -51,7 +85,7 @@ struct TECnst {
     u8 idx;           /* 0x0F */
 };
 
-/* dolphin/gx/GXTev.h clashes with this unit's own u32 */
+/* The konstant colour registers GXChannel_PushChannelColors loads (.data). */
 GXTevKColorID g_tevKColorIds[4] = { GX_KCOLOR0, GX_KCOLOR1, GX_KCOLOR2, GX_KCOLOR3 };
 
 static const GXTevRegID kTevColorRegs[3] = { GX_TEVREG0, GX_TEVREG1, GX_TEVREG2 };
@@ -62,7 +96,7 @@ extern "C" void HSD_ClearVtxDesc(); /* pobj.c; no header declares it */
 static void SetupArrayDesc(HSD_VtxDescList *list);
 static void SetupVtxDesc(HSD_PObj *pobj);
 
-/* GXChannel::GXChannel @ 0x8007DA5C: the constructor.
+/* The constructor.
  *
  * Stores the JObj, DObj and MObj setup argument, clears the bound state and,
  * when `bind` is 1, binds the channel right away (Bind is inlined by the
@@ -72,8 +106,8 @@ GXChannel::GXChannel(HSD_JObj *jobj, HSD_DObj *dobj, unsigned int renderMode, un
     this->jobj = jobj;
     this->dobj = dobj;
     this->renderMode = renderMode;
-    this->bound = 0;
-    this->viewMtx = 0;
+    bound = 0;
+    viewMtx = 0;
     if (bind == 1) {
         Bind();
     }
@@ -85,28 +119,28 @@ GXChannel::~GXChannel() {
     Unbind();
 }
 
-/* GXChannel::Bind @ 0x8007D834: make a GX channel current.
+/* Make a GX channel current.
  *
  * Selects the channel's HSD JObj/DObj/MObj, sets up the material, loads the
  * vertex arrays and descriptors of the DObj's first PObj (the HSD pobj.c
  * setupArrayDesc/setupVtxDesc loops without the "previous list" cache) and
- * applies its cull mode.  Returns 0 when the channel is already bound.
+ * applies its cull mode. Returns 0 when the channel is already bound.
  */
 int GXChannel::Bind() {
-    if (this->bound == 1) {
+    if (bound == 1) {
         return 0;
     }
 
-    this->viewMtx = HSD_CObjGetCurrent()->view_mtx;
-    HSD_JObjSetCurrent(this->jobj);
-    HSD_DObjSetCurrent(this->dobj);
-    HSD_MObjSetCurrent(this->dobj->mobj);
-    HSD_MObjSetup(this->dobj->mobj, this->renderMode);
+    viewMtx = HSD_CObjGetCurrent()->view_mtx;
+    HSD_JObjSetCurrent(jobj);
+    HSD_DObjSetCurrent(dobj);
+    HSD_MObjSetCurrent(dobj->mobj);
+    HSD_MObjSetup(dobj->mobj, renderMode);
 
-    SetupArrayDesc(this->dobj->pobj->verts);
-    SetupVtxDesc(this->dobj->pobj);
+    SetupArrayDesc((HSD_VtxDescList *)dobj->pobj->verts);
+    SetupVtxDesc(dobj->pobj);
 
-    switch (this->dobj->pobj->flags & (POBJ_CULLFRONT | POBJ_CULLBACK)) {
+    switch (dobj->pobj->flags & (POBJ_CULLFRONT | POBJ_CULLBACK)) {
     case 0:
         HSD_StateSetCullMode(GX_CULL_NONE);
         break;
@@ -120,7 +154,7 @@ int GXChannel::Bind() {
         break;
     }
 
-    this->bound = 1;
+    bound = 1;
     return 1;
 }
 
@@ -128,11 +162,10 @@ int GXChannel::Bind() {
  * setupArrayDesc and setupVtxDesc. With them as functions of their own Bind
  * has 30 statements or fewer, so the compiler inlines it into the
  * constructor by itself (with the loops written out it has 33 and the
- * constructor needed a hand copy). */static void SetupVtxDesc(HSD_PObj *pobj) {
-    HSD_VtxDescList *desc;
-
+ * constructor needed a hand copy). */
+static void SetupVtxDesc(HSD_PObj *pobj) {
     GXClearVtxDesc();
-    for (desc = pobj->verts; desc->attr != GX_VA_NULL; desc++) {
+    for (HSD_VtxDescList *desc = (HSD_VtxDescList *)pobj->verts; desc->attr != GX_VA_NULL; desc++) {
         GXSetVtxDesc(desc->attr, desc->attr_type);
         switch (desc->attr) {
         case GX_VA_PNMTXIDX:
@@ -152,9 +185,7 @@ int GXChannel::Bind() {
 }
 
 static void SetupArrayDesc(HSD_VtxDescList *list) {
-    HSD_VtxDescList *desc;
-
-    for (desc = list; desc->attr != GX_VA_NULL; desc++) {
+    for (HSD_VtxDescList *desc = list; desc->attr != GX_VA_NULL; desc++) {
         if (desc->attr_type != GX_DIRECT) {
             GXSetArray(desc->attr, desc->vertex, desc->stride);
         }
@@ -164,51 +195,45 @@ static void SetupArrayDesc(HSD_VtxDescList *list) {
 /* Unbind a GX channel: let the bound object restore its state, then clear
  * the current HSD MObj/DObj, vertex descriptors and render state. */
 int GXChannel::Unbind() {
-    if (this->bound == 1) {
-        HSD_MObj *mobj = this->dobj->mobj;
-        mobj->class_info->unset(mobj, this->renderMode);
+    if (bound == 1) {
+        HSD_MObj *mobj = dobj->mobj;
+        mobj->class_info->unset(mobj, renderMode);
         HSD_MObjSetCurrent(0);
         HSD_DObjSetCurrent(0);
         HSD_ClearVtxDesc();
-        HSD_StateInvalidate(-1);
-        this->bound = 0;
+        HSD_StateInvalidate(HSD_STATE_ALL);
+        bound = 0;
     }
     return 1;
 }
 
-/*
- * GXChannel_PushChannelColors @ 0x8007D2AC: the game's copy of sysdolphin's
- * HSD_TExpSetReg (texp.c), built in extlib.cpp. Collects the constant
+/* The game's copy of sysdolphin's HSD_TExpSetReg (texp.c). Collects the constant
  * colour registers of a TEV constant list and pushes the changed ones with
  * GXSetTevKColor / GXSetTevColor.
  *
  * Matching notes: the one-component clamps are written
  * `val = (clamp) & 0xFF` with an int `val` (the target clamps into a temp,
- * then clrlwi into val), and the r/g/b broadcast stores `g = r = val` so .r
- * uses the early-loaded register index. The TU owns its .rodata (string
+ * then clrlwi into val). The TU owns its .rodata (string
  * pool at 0x80311C68, -rostr).
  */
-void GXChannel_PushChannelColors(TECnst *clist) {
+void GXChannel_PushChannelColors(HSD_TECnst *clist) {
     int i;
     GXColor reg[8];
-    u32 changed;
 
-    changed = 0;
+    u32 changed = 0;
     while (clist != 0) {
-        if (!(clist->type == 4)) {
-            __assert("extlib.cpp", 0x368, "clist->type == HSD_TE_CNST");
-        }
+        HSD_ASSERT(872, clist->type == HSD_TE_CNST);
         if (clist->reg < 8) {
             changed |= 1 << clist->reg;
-            if (clist->comp == 1) {
+            if (clist->comp == HSD_TE_RGB) {
                 switch (clist->ctype) {
-                case 0: {
+                case HSD_TE_U8: {
                     GXColor col = *(GXColor *)clist->val;
                     col.a = reg[clist->reg].a;
                     reg[clist->reg] = col;
                     break;
                 }
-                case 2: {
+                case HSD_TE_U32: {
                     u32 *ptr = (u32 *)clist->val;
                     reg[clist->reg].r = ptr[0] < 0x100 ? ptr[0] : 0xFF;
                     reg[clist->reg].g = ptr[1] < 0x100 ? ptr[1] : 0xFF;
@@ -220,14 +245,14 @@ void GXChannel_PushChannelColors(TECnst *clist) {
                     int g;
                     int b;
                     switch (clist->ctype) {
-                    case 1: {
+                    case HSD_TE_U16: {
                         u16 *ptr = (u16 *)clist->val;
                         r = ptr[0];
                         g = ptr[1];
                         b = ptr[2];
                         break;
                     }
-                    case 3: {
+                    case HSD_TE_F32: {
                         float *ptr = (float *)clist->val;
                         r = 255.0f * ptr[0];
                         g = 255.0f * ptr[1];
@@ -251,19 +276,19 @@ void GXChannel_PushChannelColors(TECnst *clist) {
                 int x;
                 int val;
                 switch (clist->ctype) {
-                case 0:
+                case HSD_TE_U8:
                     x = *(u8 *)clist->val;
                     val = x;
                     break;
-                case 1:
+                case HSD_TE_U16:
                     x = *(u16 *)clist->val;
                     val = (x > 0xFF ? 0xFF : x < 0 ? 0 : x) & 0xFF;
                     break;
-                case 2:
+                case HSD_TE_U32:
                     x = *(u32 *)clist->val;
                     val = (x > 0xFF ? 0xFF : x < 0 ? 0 : x) & 0xFF;
                     break;
-                case 3:
+                case HSD_TE_F32:
                     x = 255.0f * *(float *)clist->val;
                     val = (x > 0xFF ? 0xFF : x < 0 ? 0 : x) & 0xFF;
                     break;
@@ -290,7 +315,8 @@ void GXChannel_PushChannelColors(TECnst *clist) {
                 } else if (clist->idx == 3) {
                     reg[clist->reg].a = val;
                 } else {
-                    reg[clist->reg].g = reg[clist->reg].r = val;
+                    reg[clist->reg].r = val;
+                    reg[clist->reg].g = val;
                     reg[clist->reg].b = val;
                 }
             }
@@ -309,15 +335,12 @@ void GXChannel_PushChannelColors(TECnst *clist) {
                 GXSetTevColor(kTevColorRegs[i - 4], reg[i]);
             }
         }
-        HSD_StateInvalidate(0x10);
+        HSD_StateInvalidate(HSD_STATE_TEV_REGISTER);
         GXPixModeSync();
     }
 }
 
-#include "game/DObjNav.h"
-
-/* GXChannel::PushTransform @ 0x8007D11C: draw a bound GX channel with a
- * new model matrix.
+/* Draw a bound GX channel with a new model matrix.
  *
  * Copies `mtx` into the channel's JObj, builds the position matrix against
  * the current camera view, loads position/normal(/texture) matrices the way
@@ -327,18 +350,15 @@ void GXChannel_PushChannelColors(TECnst *clist) {
  */
 int GXChannel::PushTransform(Mtx mtx) {
     HSD_JObj *jobj;
-    HSD_PObj *pobj;
-    HSD_DObj *dobj;
-    PObjSetupFlag flags;
     Mtx pmtx;
     Mtx n;
 
-    if (!this->bound) {
+    if (!bound) {
         return 0;
     }
 
     PSMTXCopy(mtx, this->jobj->mtx);
-    HSD_JObjMakePositionMtx(this->jobj, this->viewMtx, pmtx);
+    HSD_JObjMakePositionMtx(this->jobj, viewMtx, pmtx);
     jobj = this->jobj;
     if (jobj->flags & JOBJ_SPECULAR) {
         HSD_LObjSetupSpecularInit(pmtx);
@@ -347,7 +367,7 @@ int GXChannel::PushTransform(Mtx mtx) {
     GXSetCurrentMtx(GX_PNMTX0);
     GXLoadPosMtxImm(pmtx, GX_PNMTX0);
 
-    flags = SETUP_NONE;
+    PObjSetupFlag flags = SETUP_NONE;
     if (jobj->flags & JOBJ_LIGHTING) {
         flags = (PObjSetupFlag)g_lightingSetupFlags;
     }
@@ -370,10 +390,10 @@ int GXChannel::PushTransform(Mtx mtx) {
         }
     }
 
-    GXChannel_PushChannelColors((struct TECnst *)this->dobj->mobj->colors);
+    GXChannel_PushChannelColors((HSD_TECnst *)this->dobj->mobj->texp);
 
-    for (dobj = this->dobj; dobj != 0; dobj = HSD_DObjGetNext(dobj)) {
-        for (pobj = dobj->pobj; pobj != 0; pobj = pobj->next) {
+    for (HSD_DObj *dobj = this->dobj; dobj != 0; dobj = HSD_DObjGetNext(dobj)) {
+        for (HSD_PObj *pobj = dobj->pobj; pobj != 0; pobj = pobj->next) {
             GXCallDisplayList(pobj->display, pobj->n_display << 5);
         }
     }

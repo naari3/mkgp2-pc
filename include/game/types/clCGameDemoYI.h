@@ -10,14 +10,14 @@ struct CollisionFile;
 struct KartDriver;
 struct KartVisual;
 struct HSD_JObj;
-#include "game/types/MtxTypes.h"
+#include <dolphin/mtx.h>
 
 /* The YI challenge cup's opening demo (clCGameDemoYI.cpp). */
 struct clCGameDemoYI : clCGameDemo {
     unsigned char first;
     float time;
     clACamera *scene;
-    int drawHandle;
+    int lightsOwner;
     clNormal3D *normal;
     CollisionFile *collision;
     KartDriver *driver;

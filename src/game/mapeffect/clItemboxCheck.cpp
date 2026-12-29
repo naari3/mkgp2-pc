@@ -4,12 +4,10 @@
 
 #include "game/types/Vec.h"
 #include "game/mapeffect/clItemboxCheck.h"
-
-extern "C" {
-#include "game/types/mtx_fns.h"
+#include <dolphin/mtx.h>
 #include "game/Debug.h"
 #include "game/types/operator_new.h"
-}
+#include "game/SafeDelete.h"
 
 clItemboxCheck *g_itemboxCheck;
 
@@ -28,10 +26,7 @@ extern "C" void clItemboxCheck_Create(const SpawnRow *table) {
 }
 
 extern "C" void clItemboxCheck_Destroy(void) {
-    if (g_itemboxCheck) {
-        delete g_itemboxCheck;
-        g_itemboxCheck = 0;
-    }
+    SAFE_DELETE(g_itemboxCheck);
 }
 
 extern "C" clItemboxCheck *clItemboxCheck_Get(void) {
@@ -44,13 +39,12 @@ clItemboxCheck::clItemboxCheck(const SpawnRow *spawn) {
     Vec points[20];
     Vec delta;
     int j, n;
-    const SpawnRow *cur;
     count = 0;
     pts = 0;
     if (!spawn) {
         return;
     }
-    cur = spawn;
+    const SpawnRow *cur = spawn;
     n = 0;
     while (!cur->IsEnd()) {
         for (j = 0; j < n; ++j) {
@@ -87,8 +81,7 @@ clItemboxCheck::clItemboxCheck(const SpawnRow *spawn) {
     for (j = 0; j < count; ++j) {
         pts[j] = points[j];
     }
-    int k;
-    for (k = 0; k < count; ++k) {
+    for (int k = 0; k < count; ++k) {
         DebugPrintf(" ****** clItemboxCheck : %f %f %f \n", pts[k].x, pts[k].y, pts[k].z);
     }
     return;
@@ -97,12 +90,11 @@ clItemboxCheck::clItemboxCheck(const SpawnRow *spawn) {
 /* The position is read inside the loop: through a pointer to const the
  * compiler moves the two reads and the two constants in front of it. */
 int clItemboxCheck::FindWithinRadiusXZ(const Vec *pos) {
-    int i;
     Vec d;
     if (count == 0) {
         return -1;
     }
-    for (i = 0; i < count; i++) {
+    for (int i = 0; i < count; i++) {
         d.x = pos->x - pts[i].x;
         d.y = 0.0f;
         d.z = pos->z - pts[i].z;

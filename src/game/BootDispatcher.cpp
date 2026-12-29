@@ -10,58 +10,56 @@
 #include "game/clstream/ClStream.h"
 #include "game/StrPcbDevice.h"
 #include "game/clsound/ClSound.h"
-#include "game/types/size_t.h"
 #include <dolphin/gx/GXEnum.h>
-#include "game/BootDispatcher_private.h"
+#include "triforce/amsys.h"
+#include "game/types/BootTimer.h"
+
+#include "game/types/clCallback.h"
+#include "game/types/BootHooks.h"
+#include "game/types/BootColor.h"
+struct BootVI { unsigned char pad00[0x48]; BootColor color; };
 #include "game/TestMenuPage.h"
 #include "game/SpriteHandle.h"
-#include "game/types/clTestMode.h"
+#include "game/clTestMode.h"
 #include <dolphin/gx.h>
 
-extern "C" {
 #include "game/types/operator_new.h"
 #include "game/Debug.h"
 #include "game/Profiler.h"
 #include "game/types/BootCheckManager.h"
-void BootStateStruct_RefreshIfDue(); /* defined below */
-#include "dolphin/base/PPCArch.h"
-#include "triforce/amboot.h"
-int AcLib_Init(int, int, BootError *); /* acLib.cpp takes three ints; the third is this error record */
-unsigned int AmJvs_GetBaseStatus(); /* triforce/amjvs.h returns unsigned char, and with it the code changes */
-const GXRenderModeObj* AmBoot_GetRenderMode(unsigned long i); /* triforce/amboot.h leaves it out */
-#include "triforce/amcoin.h"
-int AmSys_IsStarted(); /* triforce/amsys.c; triforce/amsys.h leaves it out */
 #include "game/acLib.h"
 #include "game/SceneFlow.h"
-#include "dolphin/os/OSAlloc.h"
-void HSD_InitComponent(GXRenderModeObj *); /* initialize.c */
-#include <dolphin/vi.h>
 #include "game/Backup.h"
 #include "game/PlayStats.h"
 #include "game/Sci2CardRW.h"
 #include "game/InputMgr.h"
 #include "game/clInputJAMMA.h"
 #include "game/types/InputManager.h"
-#include "sysdolphin/baselib/video.h"
 #include "game/TextRenderer_Draw.h"
-
-
-#include "sysdolphin/baselib/initialize.h"
 #include "game/types/ZProbe.h"
 #include "game/Sci2Card.h"
 #include "game/CreditMgr.h"
 #include "game/Sci2Card_Status.h"
 #include "game/clGame.h"
-#include "game/types/clGame.h"
 #include "game/TCPConn.h"
-void *DVDGetFSTLocation(); /* with dolphin/dvd.h the code changes */
+#include "game/PCBCheck.h"
+extern "C" {
+void BootStateStruct_RefreshIfDue(); /* defined below */
+#include "dolphin/base/PPCArch.h"
+#include "triforce/amboot.h"
+unsigned int AmJvs_GetBaseStatus(); /* triforce/amjvs.h returns unsigned char, and with it the code changes */
+#include "triforce/amcoin.h"
+#include "dolphin/os/OSAlloc.h"
+void HSD_InitComponent(GXRenderModeObj *); /* initialize.c */
+#include <dolphin/vi.h>
+#include "sysdolphin/baselib/video.h"
+
+#include "sysdolphin/baselib/initialize.h"
+#include "dolphin/dvd.h"
 #include "triforce/acsocket.h"
 #include "triforce/amsrv.h"
 unsigned char BootPCBCheck_Poll(void); /* defined int; read as int (PCBCheck.h form) the caller changes */
-#include "game/PCBCheck.h"
-#include "game/DisplayContext.h"
 extern void (*g_dvdLoadCallback)(); /* .sbss 0x806D2238, a stretch no unit owns yet: no owner header */
-
 
 }
 static const char *g_bootNoticeLines[10] = {
@@ -72,7 +70,8 @@ static const char *g_bootNoticeLines[10] = {
 #include "game/types/NamCamCapture.h"
 #include "game/speed_curves.h"
 extern "C" {
-/* The file's zero data, in address order (.bss 0x804FE060, .sbss 0x806D0F88). */
+/* The file's zero data, in address order (.bss 0x804FE060, .sbss
+ * 0x806D0F88). */
 GXTexObj g_backupBufferTexObj;
 /* One 640x480 RGB565 frame. */
 char g_backupBufferTexture[640 * 480 * 2];
@@ -99,8 +98,6 @@ unsigned char g_backupBufferCopyEnabled = 1;
  * (current.vi.clear_clr at 0x48), without the sysdolphin video header. */
 extern BootVI HSD_VIData;
 BootColor g_frameClearColor = { 0, 0, 0, 0xFF };
-extern char *g_bootTextChars;
-extern unsigned int g_bootTextCols, g_bootTextRows, g_bootTextCells;
 
 }
 
@@ -109,35 +106,18 @@ extern unsigned int g_bootTextCols, g_bootTextRows, g_bootTextCells;
 static const unsigned char sUnreadBootBytes[0x10] = {1,42,0,10,1,1,1,1,2,1,1,1,1,1,1,1};
 /* The two messages of Frame_PostDraw_BackupBuffer keep their names: as
  * literals they come out behind the "BD ID" strings of the overlay, whose
- * function is compiled first; the target has them ahead (docs/thread_tips.md). */
+ * function is compiled first; the target has them ahead
+ * (docs/thread_tips.md). */
 static const char sBackupBufferAlignError[0x2C] = "clLibrary::backupBuffer error align no 32b\n";
 static const char sBackupBufferSizeError[0x30] = "clLibrary::backupBuffer error buffer size over\n";
 
-#ifdef __MWERKS__
-#include "game/types/operator_new.h"
-#else
-#endif
-
 #include "game/types/ScopedTimer.h"
 #include "game/BootDispatcher_classes.h"
-/* The boot text screen's cell size: width and height are a character cell
- * in pixels (the columns and rows of g_bootTextCols / g_bootTextRows come
- * from them). The first four words are zeroed by the constructor (fieldC
- * not even that) and nothing reads them. */
-struct BootTextBuffer {
-    unsigned int field0, field4, field8, fieldC, width, height;
-    BootTextBuffer() { field4=0; field8=0; width=11; height=14; field0=0; }
-};
-extern "C" BootTextBuffer *g_bootTextBuffer;
-
-/* Keep this block here: a declaration behind BootDispatcher makes the
- * compiler emit the queued destructors of BootNotice and Stopwatch now, which
- * is where their exception tables are (docs/thread_tips.md). */
-extern "C" {
+#include "game/BootText.h"
+/* This block stands here because a declaration behind BootDispatcher makes
+ * the compiler emit the queued destructors of BootNotice and Stopwatch now,
+ * which is where their exception tables are (docs/thread_tips.md). */
 #include "game/OSAlloc_Game.h"
-}
-
-extern "C" void CameraAvailable_Set(unsigned char enable); /* also in game/types/nsWakeup.h, which this unit does not include */
 
 /* ASSUMED: a memory report nothing calls (the linker drops it); only its
  * three format strings are left in the target. */
@@ -171,13 +151,13 @@ extern "C" int HeapStats_DumpForTag(const char *tag, int previous)
     MemoryHeap_GetStats(__OSCurrHeap, &total, &used, &count);
     total /= 1024;
     used /= 1024;
-    DebugPrintf("all   %d[kb] %f[Mb] %s\n", total, tag, (float)total / 1024.0f);
+    DebugPrintf("all   %d[kb] %f[Mb] %s\n", total, (float)total / 1024.0f, tag);
     DebugPrintf("max   %d[kb]\n", used);
     DebugPrintf("block %d\n", count);
     return 0;
 }
 
-static inline unsigned char BootState_IsDue(void)
+static unsigned char BootState_IsDue(void)
 {
     BootTimer *timer = g_bootTimer;
     if ((float)OSTicksToMicroseconds(OSGetTick() - timer->lastTick) / 1000000.0f >= SAFE) {
@@ -212,6 +192,14 @@ static void SetBootColor(BootColor color) {
     HSD_VIData.color=color;
 }
 
+/* The end of a frame while the linked cabinets are served. */
+static inline void EndLinkedFrame() {
+    Timer_Decrement();
+    PCBComm_Process(1,1);
+    Frame_PostDrawOverlay();
+    Frame_UpdatePerFrameState();
+}
+
 /* The boot sequence before the main loop: the AM libraries, memory, HSD and
  * video, then waits for the system to start, loads the backup and play
  * statistics, sets up input, the steering board (calibration, power, the
@@ -234,17 +222,17 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
     int isService = bootInfo[0];
     isService = (unsigned char)(isService == 1);
     if (isService==1) { DebugPrintf("wake test mode\n"); service=1; }
-    BootError error;
-    memset(&error,0,24);
+    AmOptions opts;
+    memset(&opts,0,24);
     int mode;
-    int serviceArg = (int)isService; /* the cast keeps this a copy of its own */
+    const int serviceArg = isService;
     int enabled = mode = 1;
-    error.code[0]=99;
-    error.code[1]=99;
-    error.code[2]=enabled;
-    error.enabled=enabled;
+    opts.coinA=99;
+    opts.coinB=99;
+    opts.numCoin=enabled;
+    opts.clearCoin=enabled;
     if (isService) mode=2;
-    if (AcLib_Init(serviceArg, mode, &error) == 0) {
+    if (AcLib_Init(serviceArg, mode, &opts) == 0) {
         component=(GXRenderModeObj *)AmBoot_GetRenderMode((~AmJvs_GetBaseStatus()>>5)&1);
         AmInfo *state=AmSys_GetInfo();
         AmCoin_SetCreditMax(255);
@@ -286,13 +274,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
     else g_cameraOff = 1;
     InputMgr_Init();
     StrPcb_EnsureInstance();
-    /* The cast keeps the address in a register instead of folding it into
-     * each load. */
-    BackupData *calibration = (BackupData *)&g_backupData;
+    /* A const local: a plain one is replaced by the address it holds. */
+    BackupData *const calibration = &g_backupData;
     clInputJAMMA::SetSteeringCalibration(calibration->steerCalib);
     clInputJAMMA::SetAccelCalibration(calibration->accelCalib);
     clInputJAMMA::SetBrakeCalibration(calibration->brakeCalib);
-    StrPcb_GetInstance()->SetPositionTarget((short)calibration->posCalib);
+    StrPcb_GetInstance()->SetPositionTarget(calibration->posCalib);
     StrPcb_GetInstance()->SetIntensityMode(config->options.steeringPower);
     ClSound_InitSoundSystem();
     clSound_setSystemVolume((unsigned char)((g_backupData.sound.volume<<7)/15));
@@ -310,7 +297,7 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
         g_bootTextChars=new char[g_bootTextCells];
         memset(g_bootTextChars,0,g_bootTextCells);
     }
-    TextRenderer_GetInstance();
+    TextRenderer::GetInstance();
     int effect=g_backupData.options.cabinet-1;
     StrPcb_GetInstance()->BeginCabinetIdOutput(effect);
     StrPcb_GetInstance()->DrainInputBuffer();
@@ -368,9 +355,7 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
         Frame_Begin();
         BootPCBCheck_Display();
         Frame_PostDraw_BackupBuffer();
-        Timer_Decrement(); PCBComm_Process(1,1);
-        Frame_PostDrawOverlay();
-            Frame_UpdatePerFrameState();
+        EndLinkedFrame();
         if (ServiceButton_Handler()==1) Game_Shutdown();
     }
     BootPCBCheck_Exit();
@@ -382,9 +367,7 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
             notice.Draw();
             for (int i=0;i<8;++i) SpriteHandle_DrawSingleLayer(i);
             Frame_PostDraw_BackupBuffer();
-            Timer_Decrement(); PCBComm_Process(1,1);
-            Frame_PostDrawOverlay();
-            Frame_UpdatePerFrameState();
+            EndLinkedFrame();
         }
     }
 }
@@ -395,7 +378,7 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
 extern "C" void Game_Shutdown(void)
 {
     GXDrawDone();
-    PcbComm_Shutdown();
+    PCBComm_Shutdown();
     FreeMediaBuffers();
     delete g_bootCheckManager;
     g_bootCheckManager=0;
@@ -469,7 +452,7 @@ extern "C" void Frame_PostDrawOverlay(void)
  * backup write and frame counters (FrameUpdate) and the coins. */
 extern "C" void Frame_UpdatePerFrameState(void)
 {
-    struct Sci2Card *card = Sci2Card_Singleton_Get();
+    Sci2Card *card = Sci2Card_Singleton_Get();
     if (card) {
         unsigned char active;
         if (!g_cardRwAvailable) active=0;
@@ -480,7 +463,7 @@ extern "C" void Frame_UpdatePerFrameState(void)
     RefreshBootState();
     InputManager *input=GetInputManager();
     if (input) input->TickAndDispatch();
-    struct StrPcb *pcb=StrPcb_GetInstance();
+    StrPcb *pcb=StrPcb_GetInstance();
     if (pcb) pcb->OutputTick();
     ClSound_Update();
     FrameUpdate();
@@ -495,9 +478,9 @@ extern "C" GXTexObj *BackupBuffer_InitAsTexture(void) {
 }
 
 /* ASSUMED: a function the linker dropped. The file's pool has the profile
- * timer's constants (1000000.0f and the tick conversion double) in front of the
- * 0.0f of BackupBuffer_InitAsTexture, and the first surviving function with
- * a ScopedTimer (Frame_PostDraw_BackupBuffer) comes after it. A timed
+ * timer's constants (1000000.0f and the tick conversion double) in front of
+ * the 0.0f of BackupBuffer_InitAsTexture, and the first surviving function
+ * with a ScopedTimer (Frame_PostDraw_BackupBuffer) comes after it. A timed
  * function generated here explains that order; a dropped function leaves no
  * code and no exception table. Its name and body are not known. */
 extern "C" void BackupBuffer_Unused(void) {
@@ -518,18 +501,15 @@ extern "C" clCallback *Frame_SetHook(int idx, clCallback *hook) {
 extern "C" unsigned char ServiceButton_Handler() {
     if (g_currentSceneState==SYNC_SERVICE_MENU) return 0;
     if (g_serviceMenuOpen==1) return 0;
-    struct Sci2Card *card = Sci2Card_Singleton_Get();
+    Sci2Card *card = Sci2Card_Singleton_Get();
     if (card && !card->IsIdleOrExhausted()) return 0;
     if (GetInputManager()->GetPlayer(0)->IsHeld(INPUT_SERVICE)) {
         if (GetInputManager()->GetPlayer(0)->IsPressed(INPUT_TEST)) {
             AcLib_DisableCoinInput();
             clTestMode *menu=new clTestMode(11);
             SetSyncTarget(SYNC_SERVICE_MENU);
-            while (menu->pageId!=0x20) {
-                Timer_Decrement();
-                PCBComm_Process(1,1);
-                Frame_PostDrawOverlay();
-                Frame_UpdatePerFrameState();
+            while (menu->next!=TESTPAGE_NONE) {
+                EndLinkedFrame();
                 menu->Update();
                 menu->Draw();
             }
@@ -540,10 +520,7 @@ extern "C" unsigned char ServiceButton_Handler() {
     } else if (GetInputManager()->GetPlayer(0)->IsPressed(INPUT_TEST)) {
         SetSyncTarget(SYNC_SERVICE_MENU);
         for (int i=0;i<6;i++) {
-            Timer_Decrement();
-            PCBComm_Process(1,1);
-            Frame_PostDrawOverlay();
-            Frame_UpdatePerFrameState();
+            EndLinkedFrame();
         }
         return 1;
     }

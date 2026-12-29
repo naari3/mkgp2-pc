@@ -12,13 +12,15 @@
 #include "game/CreditMgr.h"
 #include "game/clMnPopup.h"
 #include "game/clMnYesNoWindow.h"
+#include "game/Debug.h"
+#include "game/SafeDelete.h"
 /* clMnCdAllow's start position, and the x / y offsets of the two button
  * sprites (RES_SEL3_SHADOW, then RES_SEL3_WINDOW): named objects, the head of the .sdata2 pool
  * (0x806DAAF8..0x806DAB10). */
 const YesNoPos g_yesNoArrowStartPos = { 314.0f, 242.0f };
 const float g_yesNoButtonSpriteX[2] = { 10.0f, 0.0f };
 const float g_yesNoButtonSpriteY[2] = { 10.0f, 0.0f };
-static inline clMnYesNoWindow *CastYesNoTask(clMnTaskInterface *task) { return dynamic_cast<clMnYesNoWindow *>(task); }
+static clMnYesNoWindow *CastYesNoTask(clMnTaskInterface *task) { return dynamic_cast<clMnYesNoWindow *>(task); }
 extern "C" {
 extern const float kYesLabelOffsetX[3] = {
     -4.0f, -14.0f, 0.0f
@@ -33,13 +35,11 @@ extern const float kNoLabelOffsetY[3] = {
     -94.0f, 7.0f, 90.0f
 };
 }
-static inline clMnYesNoInterface *CastYesNoButton(clMnTaskInterface *task) {
+static clMnYesNoInterface *CastYesNoButton(clMnTaskInterface *task) {
     return dynamic_cast<clMnYesNoInterface *>(task);
 }
-static inline clMnCdAllow *CastYesNoCursor(clMnTaskInterface *task) { return dynamic_cast<clMnCdAllow *>(task); }
-static inline clMnSelYes *CastYesNoButtonL(clMnTaskInterface *task) { return dynamic_cast<clMnSelYes *>(task); }
-static inline clMnSelNo *CastYesNoButtonR(clMnTaskInterface *task) { return dynamic_cast<clMnSelNo *>(task); }
-
+static clMnCdAllow *CastYesNoCursor(clMnTaskInterface *task) { return dynamic_cast<clMnCdAllow *>(task); }
+static clMnSelYes *CastYesNoButtonL(clMnTaskInterface *task) { return dynamic_cast<clMnSelYes *>(task); }
 /* Not called, but it names clMnCdAllowDraw's constructor: without it the
  * unit's string pool loses three entries. */
 inline void clMnTaskManager::SpawnSpark(int id, int layer, float x, float y, unsigned char toRight) {
@@ -49,9 +49,6 @@ inline void clMnTaskManager::SpawnSpark(int id, int layer, float x, float y, uns
 /*
  * Selector sparkle and right-hand button drawing (0x802052E0..0x80205DCC).
  */
-
-extern "C" {
-}
 
 inline float clMnYesNoInterface::ButtonX(float offset) const {
     return scaleX * offset + (x + slideX);
@@ -66,9 +63,8 @@ inline void clMnYesNoInterface::PlaceButton(ResCtrl &c, unsigned int col, float 
     c.SetScaleXY(scaleX, scaleY);
     float px = ButtonX(ox);
     float py = ButtonY(oy);
-    c.Show(px, py, 1.0f);
+    c.Show(px, py);
 }
-
 
 inline float clMnYesNoInterface::SpriteX(float offset) const {
     return offset * scaleX + (x + slideX);
@@ -81,13 +77,12 @@ inline float clMnYesNoInterface::SpriteY(float offset) const {
 inline void clMnYesNoInterface::PlaceButtonSprite(ResCtrl &c, unsigned int col, float ox, float oy) {
     c.SetColor(col);
     c.SetScaleXY(scaleX, scaleY);
-    float py;
-    float px;
-    px = SpriteX(ox);
-    py = SpriteY(oy);
-    c.Show(px, py, 1.0f);
+    float px = SpriteX(ox);
+    float py = SpriteY(oy);
+    c.Show(px, py);
 }
 
+/* The button's shadow and its window, the window slid by the fade. */
 inline void clMnSelNo::DrawButtonSprites() {
     ResCtrl c;
     int lay = layer;
@@ -103,11 +98,11 @@ inline void clMnSelNo::DrawButtonSprites() {
     c.SetScaleXY(scaleX, scaleY);
     float px = ButtonX(g_yesNoButtonSpriteX[1] + f);
     float py = SpriteY(g_yesNoButtonSpriteY[1]);
-    c.Show(px, py, 1.0f);
+    c.Show(px, py);
     c.DrawOnce(lay);
 }
 
-static inline float TextRow(float row, float origin) { return row + origin; }
+static float TextRow(float row, float origin) { return row + origin; }
 
 /*
  * Left-hand selector button background and update (0x80205DCC..0x8020615C).
@@ -117,6 +112,7 @@ inline float clMnYesNoInterface::SlidingX(float offset, float slide) const {
     return scaleX * (offset + slide) + (x + slideX);
 }
 
+/* The button's shadow and its window, the window slid by the fade. */
 inline void clMnSelYes::DrawBackground() {
     ResCtrl c;
     int lay = layer;
@@ -128,7 +124,7 @@ inline void clMnSelYes::DrawBackground() {
     c.SetScaleXY(scaleX, scaleY);
     float px = SpriteX(g_yesNoButtonSpriteX[0]);
     float py = SpriteY(g_yesNoButtonSpriteY[0]);
-    c.Show(px, py, 1.0f);
+    c.Show(px, py);
     c.DrawOnce(lay);
     c.Clear();
     c.resId = RES_SEL3_WINDOW;
@@ -136,7 +132,7 @@ inline void clMnSelYes::DrawBackground() {
     c.SetScaleXY(scaleX, scaleY);
     float px2 = SlidingX(g_yesNoButtonSpriteX[1], f);
     float py2 = SpriteY(g_yesNoButtonSpriteY[1]);
-    c.Show(px2, py2, 1.0f);
+    c.Show(px2, py2);
     c.DrawOnce(lay);
 }
 
@@ -146,23 +142,22 @@ inline void clMnSelYes::DrawBackground() {
  */
 
 extern "C" {
-#include "game/Debug.h"
 clMnYesNoWindow *clMnYesNoWindow_Create(int kind, unsigned char defYes, int layer, int id);
 
 }
 
 /* The closing animation: the chosen button pops, the other shrinks away. */
-static inline void CloseButton(clMnYesNoInterface *b) {
-    if (b && b->state <= 1) {
-        if (b->selected) {
-            b->appear->Set(1.0f, 0.8f, 5);
-            b->offX->Set(0.0f, 0.0f, 0xA);
-            b->offY->Set(0.0f, 0.0f, 0xA);
-            b->alphaF->Set(0xFF, 0xFF, 0xA);
+inline void clMnYesNoInterface::Close() {
+    if (state <= YESNO_OPEN) {
+        if (selected) {
+            appear->Set(1.0f, 0.8f, 5);
+            offX->Set(0.0f, 0.0f, 0xA);
+            offY->Set(0.0f, 0.0f, 0xA);
+            alphaF->Set(0xFF, 0xFF, 0xA);
         } else {
-            b->appear->Set(1.0f, 0.0f, 0xA);
+            appear->Set(1.0f, 0.0f, 0xA);
         }
-        b->state = 2;
+        state = YESNO_CLOSING;
     }
 }
 
@@ -186,10 +181,7 @@ void clMnYesNoManager_Load(int layer) {
 }
 
 void clMnYesNoManager_Free(void) {
-    if (g_yesNoTasks) {
-        delete g_yesNoTasks;
-        g_yesNoTasks = 0;
-    }
+    SAFE_DELETE(g_yesNoTasks);
     g_yesNoLayer = 0;
     ReleaseResource(RES_SEL3_WINDOW);
     ReleaseResource(RES_SEL_HAVE_IT);
@@ -209,7 +201,7 @@ int YesNo_SetChoice(int choice) {
     return 0;
 }
 
-/* Whether the yes button's glowing prompt is shown (see SetButtonPrompt). */
+/* Whether the yes button's glowing prompt is shown (see clMnSelYes::FadePrompt). */
 unsigned char YesNo_GetPromptActive(void) {
     if (g_yesNoTasks == 0) {
         return 0;
@@ -220,8 +212,6 @@ unsigned char YesNo_GetPromptActive(void) {
     }
     return 0;
 }
-
-static void SetButtonPrompt(clMnSelYes *l, unsigned char v);
 
 /* Turns the "yes" side's highlight of the open yes/no window on or off.
  * Returns 0 when no window is open. */
@@ -236,7 +226,7 @@ int YesNo_SetPromptActive(unsigned char v) {
         clMnSelYes *l = CastYesNoButtonL(task->list->Find(0));
         if (l) {
             if (l->promptActive != v) {
-                SetButtonPrompt(l, v);
+                l->FadePrompt(v);
             }
             l->promptActive = v;
         }
@@ -259,9 +249,13 @@ int YesNo_Close(void) {
     if (t) {
         clMnYesNoWindow *task = CastYesNoTask(t);
         clMnSelYes *l = CastYesNoButtonL(task->list->Find(0));
-        clMnSelNo *r = CastYesNoButtonR(task->list->Find(1));
-        CloseButton(l);
-        CloseButton(r);
+        clMnSelNo *r = dynamic_cast<clMnSelNo *>(task->list->Find(1));
+        if (l) {
+            l->Close();
+        }
+        if (r) {
+            r->Close();
+        }
         task->list->Kill(0xA);
         return 1;
     }
@@ -298,14 +292,14 @@ void YesNo_ShowButtonText(bool show) {
     if (t) {
         clMnYesNoWindow *task = CastYesNoTask(t);
         clMnSelYes *l = CastYesNoButtonL(task->list->Find(0));
-        clMnSelNo *r = CastYesNoButtonR(task->list->Find(1));
+        clMnSelNo *r = dynamic_cast<clMnSelNo *>(task->list->Find(1));
         l->showText = show;
         r->showText = show;
     }
 }
 
 clMnYesNoInterface::clMnYesNoInterface(int kind_, bool yes, int layer_, int id)
-    : clMnTaskInterface(id), layer(layer_), kind(kind_), state(0), fade(new clFloatCounter), x(0.0f), y(-10.0f),
+    : clMnTaskInterface(id), layer(layer_), kind(kind_), state(YESNO_OPENING), fade(new clFloatCounter), x(0.0f), y(-10.0f),
       slideX(0.0f), slideY(0.0f), scale(1.0f), scaleX(1.0f), scaleY(1.0f), alpha(0xFF), selected(0),
       appear(new clFloatCounter), offX(new clFloatCounter), offY(new clFloatCounter),
       alphaF(new clIntCounter), pulse(new clFloatCounter), zoomX(new clFloatCounter),
@@ -361,7 +355,7 @@ void clMnYesNoInterface::Animate() {
     pulse->Step();
     if (pulse->Done()) {
         float v = pulse->Value();
-        if (1.06f == v) {
+        if (v == 1.06f) {
             if (sel) {
                 fade->Set(30.0f, 20.0f, 5);
                 pulse->Set(1.06f, 1.0f, 5);
@@ -369,7 +363,7 @@ void clMnYesNoInterface::Animate() {
                 fade->Set(30.0f, -1.0f, 5);
                 pulse->Set(1.06f, 0.73f, 5);
             }
-        } else if (0.73f == v) {
+        } else if (v == 0.73f) {
             if (sel) {
                 fade->Set(-1.0f, 30.0f, 5);
                 pulse->Set(0.73f, 1.06f, 5);
@@ -384,16 +378,16 @@ void clMnYesNoInterface::Animate() {
     if (sel) {
         if (zoomX->Done()) {
             float v = zoomX->Value();
-            if (1.06f == v) {
+            if (v == 1.06f) {
                 zoomX->Set(1.06f, 1.04f, 5);
                 zoomY->Set(1.04f, 1.06f, 5);
-            } else if (1.04f == v) {
+            } else if (v == 1.04f) {
                 zoomX->Set(1.04f, 0.96f, 0xF);
                 zoomY->Set(1.06f, 0.94f, 0xF);
-            } else if (0.96f == v) {
+            } else if (v == 0.96f) {
                 zoomX->Set(0.96f, 0.94f, 5);
                 zoomY->Set(0.94f, 0.96f, 5);
-            } else if (0.94f == v) {
+            } else if (v == 0.94f) {
                 zoomX->Set(0.94f, 1.0f, 0xA);
                 zoomY->Set(0.96f, 1.0f, 0xA);
             } else {
@@ -409,31 +403,31 @@ void clMnYesNoInterface::Animate() {
     if (appear->Done()) {
         float v = appear->Value();
         switch (state) {
-        case 0:
-            if (1.1f == v) {
+        case YESNO_OPENING:
+            if (v == 1.1f) {
                 appear->Set(1.1f, 1.0f, 5);
                 return;
             }
             appear->Set(1.0f, 1.0f, 1);
-            state = 1;
+            state = YESNO_OPEN;
             return;
-        case 2:
-            if (0.8f == v) {
+        case YESNO_CLOSING:
+            if (v == 0.8f) {
                 appear->Set(0.8f, 0.75f, 5);
                 return;
             }
-            if (0.75f == v) {
+            if (v == 0.75f) {
                 appear->Set(0.75f, 2.5f, 0xF);
                 offX->Set(0.0f, 320.0f - x, 0xF);
                 offY->Set(0.0f, 262.0f - y, 0xF);
                 alphaF->Set(0xFF, 0, 0xF);
                 return;
             }
-            state = 3;
+            state = YESNO_CLOSED;
             return;
-        case 3:
+        case YESNO_CLOSED:
             finishState = 1;
-            state = -1;
+            state = YESNO_GONE;
             break;
         }
     }
@@ -455,7 +449,7 @@ void clMnSelYes::DrawLabel() {
     if (kind == YESNO_MAKE_CARD) {
         oy = 16.0f;
     }
-    if (promptActive && state <= 1) {
+    if (promptActive && state <= YESNO_OPEN) {
         c.Clear();
         c.resId = RES_SEL3_GLOW;
         c.SetColor((col & ~0xFF) | fader70->Value());
@@ -464,15 +458,13 @@ void clMnSelYes::DrawLabel() {
         c.SetScaleXY(sx, sy);
         float px = scaleX * (kYesLabelOffsetX[0] + f) + (x + slideX);
         float py = scaleY * (kYesLabelOffsetY[0] + oy) + (y + slideY);
-        c.Show(px, py, 1.0f);
+        c.Show(px, py);
         c.DrawOnce(lay);
     }
     if (!isEnglishVersion()) {
         int res = RES_SEL3_YES;
-        float px;
-        float py;
-        px = scaleX * (kYesLabelOffsetX[1] + f) + (x + slideX);
-        py = scaleY * (kYesLabelOffsetY[1] + oy) + (y + slideY);
+        float px = scaleX * (kYesLabelOffsetX[1] + f) + (x + slideX);
+        float py = scaleY * (kYesLabelOffsetY[1] + oy) + (y + slideY);
         if (kind == YESNO_HAVE_CARD) {
             res = RES_SEL_HAVE_IT;
             px += 14.0f * scaleX;
@@ -483,8 +475,7 @@ void clMnSelYes::DrawLabel() {
         PutAbs(c, res, col, px, py, lay);
     } else {
         float py;
-        float px;
-        px = scaleX * (kYesLabelOffsetX[1] + f) + (x + slideX);
+        float px = scaleX * (kYesLabelOffsetX[1] + f) + (x + slideX);
         py = scaleY * (kYesLabelOffsetY[1] + oy) + (y + slideY);
         PutAbs(c, RES_SEL3_YES, col, px, py, lay);
     }
@@ -494,7 +485,7 @@ void clMnSelYes::DrawLabel() {
     c.SetScaleXY(scaleX, scaleY);
     float px = ButtonX(kYesLabelOffsetX[2] + f);
     float py = ButtonY(kYesLabelOffsetY[2] + oy);
-    c.Show(px, py, 1.0f);
+    c.Show(px, py);
     c.DrawOnce(lay);
 }
 
@@ -502,9 +493,8 @@ void clMnSelYes::DrawLabel() {
  * unless that credit slot is on free play. */
 void clMnSelYes::DrawCredits() {
     int lay = layer;
-    float oy;
     float f = -fade->Value();
-    oy = 0.0f;
+    float oy = 0.0f;
     unsigned int col = Color();
     if (kind == YESNO_MAKE_CARD) {
         oy = 8.0f;
@@ -547,12 +537,12 @@ void clMnSelYes::DrawCredits() {
         if (!creditReady) {
             if (!isEnglishVersion()) {
                 if (g_backupData.options.coin == 0) {
-                    if (CreditMgr_GetCoinCount(0, -1) == 0) {
+                    if (CreditMgr_GetCoinCount(0) == 0) {
                         texts[0].SetTexture("　コインを%d枚", coinsNeeded);
                     } else {
                         texts[0].SetTexture("　コインをあと%d枚", coinsNeeded);
                     }
-                } else if (CreditMgr_GetCoinCount(0, -1) == 0) {
+                } else if (CreditMgr_GetCoinCount(0) == 0) {
                     texts[0].SetTexture("　%d00円", coinsNeeded);
                 } else {
                     texts[0].SetTexture("　あと%d00円", coinsNeeded);
@@ -574,7 +564,7 @@ void clMnSelYes::DrawCredits() {
         texts[i].color = col;
         texts[i].SetPos(scaleX * tx + (x + slideX), scaleY * (dy + oy) + (y + slideY));
         texts[i].SetScale(scaleX, scaleY);
-        TextRenderer_Draw(TextRenderer_GetInstance(), &texts[i], lay);
+        TextRenderer::GetInstance()->Draw(&texts[i], lay);
     }
 }
 
@@ -593,23 +583,23 @@ void clMnSelYes::Update() {
         fader78->Step();
         if (fader74->Done()) {
             float v = fader74->Value();
-            if (2.65f == v) {
+            if (v == 2.65f) {
                 fader74->Set(2.65f, 2.6f, 5);
                 fader78->Set(2.6f, 2.65f, 5);
                 return;
             }
-            if (2.6f == v) {
+            if (v == 2.6f) {
                 fader74->Set(2.6f, 2.4f, 0xF);
                 fader78->Set(2.65f, 2.35f, 0xF);
                 return;
             }
-            if (2.4f == v) {
+            if (v == 2.4f) {
                 fader70->Set(0xFF, 0, 0xF);
                 fader74->Set(2.4f, 2.35f, 5);
                 fader78->Set(2.35f, 2.4f, 5);
                 return;
             }
-            if (2.35f == v) {
+            if (v == 2.35f) {
                 fader70->Set(0xFF, 0, 0xF);
                 fader74->Set(2.35f, 2.47f, 0xA);
                 fader78->Set(2.4f, 2.47f, 0xA);
@@ -655,8 +645,7 @@ void clMnSelNo::DrawLabel() {
         PutAbs(c, res, col, px, py, lay);
     } else {
         float py;
-        float px;
-        px = scaleX * (kNoLabelOffsetX[0] + f) + (x + slideX);
+        float px = scaleX * (kNoLabelOffsetX[0] + f) + (x + slideX);
         py = scaleY * (kNoLabelOffsetY[0] + oy) + (y + slideY);
         PutAbs(c, RES_SEL3_NO, col, px, py, lay);
     }
@@ -672,7 +661,7 @@ void clMnSelNo::DrawLabel() {
             texts[i].SetPos(scaleX * tx + (x + slideX),
                           scaleY * TextRow((float)(i * 0x1C), oy) + (y + slideY));
             texts[i].SetScale(scaleX, scaleY);
-            TextRenderer_Draw(TextRenderer_GetInstance(), &texts[i], lay);
+            TextRenderer::GetInstance()->Draw(&texts[i], lay);
         }
     }
 }
@@ -702,7 +691,7 @@ void clMnCdAllowDraw::Update() {
         px = x - off;
     }
     c.resId = RES_SEL_ARROW_RIGHT_ORANGE;
-    c.Show(px, y, 1.0f);
+    c.Show(px, y);
     c.SetColor(col);
     c.SetScale(s);
     c.flipX = toRight == 0;
@@ -712,7 +701,7 @@ void clMnCdAllowDraw::Update() {
     scale->Step();
     alpha->Step();
     if (alpha->Done()) {
-        if (1.0f == alpha->Value()) {
+        if (alpha->Value() == 1.0f) {
             alpha->Set(1.0f, 0.3f, 0xA);
             return;
         }
@@ -734,15 +723,12 @@ void clMnCdAllow::Update() {
     int t = timer->Value();
     if (t % 15 == 0) {
         int id = (t / 15) * 2;
-        clMnTaskManager *l;
         bool f;
-        int lay;
         float px;
-        float py;
-        l = list.get();
-        lay = layer;
+        clMnTaskManager *l = list.get();
+        int lay = layer;
         f = visible;
-        py = y;
+        float py = y;
         px = x;
         l->SpawnSpark(id, lay, px, py, f);
     }
@@ -757,12 +743,10 @@ void clMnCdAllow::Draw() { list->Draw(); }
 
 /* Puts the two buttons in place and shows the preset choice. */
 inline void clMnYesNoWindow::InitButtons(int kind_) {
-    {
-        clMnYesNoInterface *b = CastYesNoButton(list->Find(0));
-        if (b) {
-            b->Place(kind_, 216.0f);
-            b->SetSelected(choice == 0);
-        }
+    clMnYesNoInterface *b = CastYesNoButton(list->Find(0));
+    if (b) {
+        b->Place(kind_, 216.0f);
+        b->SetSelected(choice == 0);
     }
     {
         clMnYesNoInterface *b = CastYesNoButton(list->Find(1));
@@ -776,10 +760,8 @@ inline void clMnYesNoWindow::InitButtons(int kind_) {
 clMnYesNoWindow::clMnYesNoWindow(int kind_, unsigned char defYes, int layer_, int id)
     : clMnTaskInterface(id), list(new clMnTaskManager), layer(layer_), kind(kind_), choice(defYes ? 0 : 1),
       promptActive(0) {
-    {
-        clMnTaskManager *l = list.get();
-        l->Add(new clMnSelYes(kind_, layer_), 0);
-    }
+    clMnTaskManager *l = list.get();
+    l->Add(new clMnSelYes(kind_, layer_), 0);
     {
         clMnTaskManager *l = list.get();
         l->Add(new clMnSelNo(kind_, layer_), 0);
@@ -797,19 +779,19 @@ clMnYesNoWindow::clMnYesNoWindow(int kind_, unsigned char defYes, int layer_, in
 }
 
 /* Fades the yes button's "insert card" prompt in or out (YesNo_SetPromptActive).
- * A plain static defined here, between the constructor and the destructor:
- * -inline deferred generates it just before the constructor, which is where
- * the target pools its 2.5 / 2.65 / 2.6 / 0.5; it is inlined and the
- * out-of-line copy is dropped at link. */
-static void SetButtonPrompt(clMnSelYes *l, unsigned char v) {
-    if (v) {
-        l->fader70->Set(0, 0xFF, 0x14);
-        l->fader74->Set(2.5f, 2.65f, 0xF);
-        l->fader78->Set(2.5f, 2.6f, 0xF);
+ * Defined here, between the constructor and the destructor: -inline deferred
+ * generates it just before the constructor, which is where the target pools
+ * its 2.5 / 2.65 / 2.6 / 0.5; it is inlined, and the out-of-line copy is
+ * dropped at link. */
+void clMnSelYes::FadePrompt(unsigned char on) {
+    if (on) {
+        fader70->Set(0, 0xFF, 0x14);
+        fader74->Set(2.5f, 2.65f, 0xF);
+        fader78->Set(2.5f, 2.6f, 0xF);
     } else {
-        l->fader70->Set(0, 0, 1);
-        l->fader74->Set(0.5f, 0.5f, 1);
-        l->fader78->Set(0.5f, 0.5f, 1);
+        fader70->Set(0, 0, 1);
+        fader74->Set(0.5f, 0.5f, 1);
+        fader78->Set(0.5f, 0.5f, 1);
     }
 }
 
@@ -824,10 +806,8 @@ void clMnYesNoWindow::Finish() { delete this; }
 /* Keeps the buttons' selection and the arrows in step with choice; the window
  * finishes once its buttons have gone. */
 void clMnYesNoWindow::Update() {
-    clMnTaskInterface *t0 = list->Find(0);
-    clMnSelYes *l = CastYesNoButtonL(t0);
-    clMnTaskInterface *t1 = list->Find(1);
-    clMnSelNo *r = CastYesNoButtonR(t1);
+    clMnSelYes *l = CastYesNoButtonL(list->Find(0));
+    clMnSelNo *r = dynamic_cast<clMnSelNo *>(list->Find(1));
     int sel = choice;
     if (l && r) {
         YESNO_SET_SELECTED(l, sel == 0);
@@ -835,8 +815,7 @@ void clMnYesNoWindow::Update() {
     }
     clMnTaskInterface *c = list->Find(0xA);
     if (c) {
-        clMnCdAllow *cur = CastYesNoCursor(c);
-        cur->visible = sel == 0;
+        CastYesNoCursor(c)->visible = sel == 0;
     }
     if (list->Count() <= 0) {
         finishState = 1;

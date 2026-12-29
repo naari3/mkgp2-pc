@@ -1,22 +1,22 @@
 /* Frees the global model bank and every model pair it holds. */
-#include "game/types/clNormal3D.h"
-#include "game/types/ModelBank.h"
+#include "game/ModelBank.h"
+#include "game/clNormal3D.h"
+#include "game/types/HSD_JObj.h"
 #include "game/GameIds.h"
-#include "game/mapobject/mapobject.h"
-#include "game/types/shared_data.h"
 #include "game/types/ObjEntry.h"
 #include "sysdolphin/baselib/aobj.h"
 #include "game/types/ItemModelSet.h"
 #include "game/types/operator_new.h"
 #include "game/speed_curves.h"
+#include "game/Debug.h"
+#include "game/BootDispatcher.h"
+#include "game/ItemUnlockGrid.h"
+#include "game/HideJointInline.h"
+#include "game/SafeDelete.h"
 
 static const char *const characterNames[CHARA_COUNT] = {"MARIO", "LUIGI", "WARIO", "PEACH", "KOOPA", "KINOPIO", "DONKEY", "YOSHI", "PACMAN", "MSPACMAN", "MONSTER", "WALUIGI", "MAMETCH"};
 static const char *const demoModels[CHARA_COUNT] = {"kart_demo_mario.dat", "kart_demo_luigi.dat", "kart_demo_wario.dat", "kart_demo_peach.dat", "kart_demo_koopa.dat", "kart_demo_kinopio.dat", "kart_demo_donkey.dat", "kart_demo_yoshi.dat", "kart_demo_pacman.dat", "kart_demo_mspacman.dat", "kart_demo_monster.dat", "kart_demo_waluigi.dat", "kart_demo_mametch.dat"};
 static const char *const selectModels[CHARA_COUNT] = {"select_mario.dat", "select_luigi.dat", "select_wario.dat", "select_peach.dat", "select_koopa.dat", "select_kinopio.dat", "select_donkey.dat", "select_yoshi.dat", "select_pacman.dat", "select_mspacman.dat", "select_monster.dat", "select_waluigi.dat", "select_mametch.dat"};
-
-extern "C" {
-#include "game/Debug.h"
-}
 
 struct ItemModelSet;
 extern "C" {
@@ -83,31 +83,26 @@ extern "C" ObjEntry *g_itemModelSetsService[3] = { sServiceModels0, sServiceMode
 extern "C" ObjEntry *g_itemModelSetsDefault[3] = { sDefaultModels0, sDefaultModels1, sDefaultModels2 };
 
 extern "C" {
-#include "game/clNormal3D.h"
-#include "game/BootDispatcher.h"
-#include "game/Debug.h"
-}
-
-extern "C" {
 extern ItemModelSet *g_itemModelSet;
+
 }
 
-extern "C" {
-#include "game/ItemUnlockGrid.h"
+static void ItemModelList(ObjEntry **e, int i) {
+    if (CardRwAvailable_Get() && !CardRwOff_Get()) {
+        *e = g_itemModelSetsService[i];
+    } else {
+        *e = g_itemModelSetsDefault[i];
+    }
 }
 
+/* Deletes each set's item box and its item models. */
 inline ItemModelSet::~ItemModelSet() {
     ObjEntry *e;
     clNormal3D **o;
-    int i;
-    for (i = 0; i < 3; i++) {
+    for (int i = 0; i < 3; i++) {
         delete extra[i];
         extra[i] = 0;
-        if (CardRwAvailable_Get() && !CardRwOff_Get()) {
-            e = g_itemModelSetsService[i];
-        } else {
-            e = g_itemModelSetsDefault[i];
-        }
+        ItemModelList(&e, i);
         for (o = objs[i]; e->id != -1; o++, e++) {
             if (*o != 0) {
                 delete *o;
@@ -125,11 +120,7 @@ inline ItemModelSet::ItemModelSet() {
     for (int i = 0; i < 3; i++) {
         clNormal3D **o;
         ObjEntry *e;
-        if (CardRwAvailable_Get() && !CardRwOff_Get()) {
-            e = g_itemModelSetsService[i];
-        } else {
-            e = g_itemModelSetsDefault[i];
-        }
+        ItemModelList(&e, i);
         o = objs[i];
         for (; e->id != -1; e++, o++) {
             const void *desc = ItemRes_GetDatPathByKey(e->id);
@@ -139,11 +130,11 @@ inline ItemModelSet::ItemModelSet() {
                 *o = 0;
             }
             if (*o) {
-                (*o)->SetColorAlphaOnly(1.0f, 0);
+                (*o)->SetColorAlphaOnly(1.0f);
             }
         }
         extra[i] = new clNormal3D("./item_box.dat", 1);
-        extra[i]->HideJObj(extra[i]->ResolveJointByName("item_box_hahen_null1_joint"), 0x10);
+        Model_HideJoint(extra[i], "item_box_hahen_null1_joint");
     }
     DebugPrintf("Create item model...\n");
 }
@@ -156,28 +147,19 @@ extern "C" ItemModelSet *ItemModelSet_GetInstance() {
 }
 
 extern "C" void ItemModelSet_Destroy(void) {
-    if (g_itemModelSet != 0) {
-        delete g_itemModelSet;
-        g_itemModelSet = 0;
-    }
+    SAFE_DELETE(g_itemModelSet);
 }
 
 inline ModelPair::~ModelPair() {
-    int i;
-
-    for (i = 0; i < 2; i++) {
-        if (models[i]) {
-            delete models[i];
-            models[i] = 0;
-        }
+    for (int i = 0; i < 2; i++) {
+        SAFE_DELETE(models[i]);
     }
 }
 
 inline ModelBank::~ModelBank() {
     ModelPair *p;
-    int i;
 
-    for (i = 12; i >= 0; i--) {
+    for (int i = 12; i >= 0; i--) {
         p = pairs[i];
         delete p;
         pairs[i] = 0;
@@ -230,8 +212,5 @@ extern "C" ModelBank *ModelBank_GetInstance() {
 }
 
 extern "C" void ModelBank_Destroy(void) {
-    if (g_modelBank) {
-        delete g_modelBank;
-        g_modelBank = 0;
-    }
+    SAFE_DELETE(g_modelBank);
 }

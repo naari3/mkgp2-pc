@@ -1,13 +1,12 @@
 #ifndef GAME_TYPES_CLFACEEFFECT_H
 #define GAME_TYPES_CLFACEEFFECT_H
 
-#include "game/sprite/Sprite.h"
 /* clFaceEffect (game/FaceEffect.cpp): the mark an item leaves on a kart's
  * face icon (tpl2_cp_namCAM_ef_*: a pen scribble, a pie, the pump, Wario's
  * and Waluigi's faces, the giant pencil, the masks). */
 #include "game/ItemEffectBusPrivate.h"
 #include "game/types/KartDriver.h"
-#include "game/types/Sprite.h"
+#include "game/sprite/Sprite.h"
 struct clNormal3D;
 
 class clFaceEffect {
