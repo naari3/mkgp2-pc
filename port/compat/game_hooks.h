@@ -1,0 +1,84 @@
+#ifndef MKGP2PC_GAME_HOOKS_H
+#define MKGP2PC_GAME_HOOKS_H
+
+/*
+ * The port's functions that the patched game sources call
+ * (port/patches/src). Force-included through mwcc_compat.h, so that a patch
+ * holds only the lines where the game calls into the port: declarations at
+ * the top of a file broke whenever upstream moved its includes.
+ *
+ * Everything here has C linkage and is defined in port/platform (C) or in a
+ * patch. A patch must not declare these names again with C++ linkage.
+ */
+
+#include "game/types/port_hooks.h" /* PORT_DATA_LOADED */
+#include "../platform/include/mkgp2pc/nav.h" /* MKGP2PC_FLOW_*, MKGP2PC_SCENE_*, mkgp2pc_nav_* */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The game's own panic and report (src/game/Debug.cpp). */
+void OSPanic(const char *file, int line, const char *msg, ...);
+
+/* port/platform/debug/debug.c. vreport and vpanic are the bodies of OSReport
+ * and OSPanic, which the retail build emptied (Debug.cpp's patch); overlay
+ * text is the drawing OverlayText lost (Profiler.cpp's patch). */
+void mkgp2pc_debug_vreport(const char *fmt, __builtin_va_list args);
+void mkgp2pc_debug_vpanic(const char *file, int line, const char *fmt, __builtin_va_list args);
+void mkgp2pc_debug_overlay_text(int layer, int column, int row, const char *text);
+int mkgp2pc_debug_start_scene(int mode);
+
+/* port/platform/runtime/boot_skip.c */
+void mkgp2pc_boot_phase(int on);
+int mkgp2pc_boot_skip(void);
+
+/* port/platform/triforce/netlink.c */
+void mkgp2pc_boot_cabinet(signed char *id);
+int mkgp2pc_netlink_address_ok(void);
+int mkgp2pc_netlink_socket_open(int s);
+int mkgp2pc_link_backlog(int kart, int queued);
+int mkgp2pc_link_kart(int kart, int own, int host, void *slot, const float *matrix);
+void mkgp2pc_link_kart_done(const float *matrix, float value, int part);
+int mkgp2pc_link_kart_part(int kart, int host);
+int mkgp2pc_link_start_due(int host, const void *ownSlot);
+
+/* port/platform/triforce/linkflow.c */
+void mkgp2pc_linkflow_boot(void);
+int mkgp2pc_boot_check_frames(int arcade);
+float mkgp2pc_linkflow_lobby_timer(float timer, int pressed);
+void mkgp2pc_linkflow_lobby_empty(void);
+void mkgp2pc_linkflow_idle(void);
+void mkgp2pc_linkflow_draw(void);
+int mkgp2pc_linkflow_on_demand(void);
+int mkgp2pc_linkflow_preset(void);
+int mkgp2pc_linkflow_choosing(void);
+void mkgp2pc_linkflow_ask(void);
+int mkgp2pc_linkflow_choose(int left, int right, int decide);
+int mkgp2pc_linkflow_begin(int taken);
+int mkgp2pc_linkflow_network(void);
+int mkgp2pc_linkflow_lobby_over(float timer);
+int mkgp2pc_linkflow_lobby_button(void);
+void mkgp2pc_linkflow_lobby_closed(void);
+void mkgp2pc_linkflow_lobby_draw(void);
+
+/* src/triforce/acsocket.c (its patch) */
+void mkgp2pc_acsock_forget(long s); /* s32 */
+
+/* port/platform/nav/nav.c (the hooks of the flows are in nav.h): a race of
+ * the developers' set-up page that cannot start */
+void mkgp2pc_nav_refused(int flow, int character, int ccClass);
+void mkgp2pc_nav_refused_course(int flow, int cup, const char *file);
+
+/* port/platform/ui/gamemenu.c */
+int mkgp2pc_gamemenu_frame(void);
+
+/* port/platform/platform.c: pool index and resource of the sprite being
+ * drawn (wide picture), set by SpriteHandle::DrawDefault */
+extern int mkgp2pc_wide_sprite, mkgp2pc_wide_sprite_res;
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

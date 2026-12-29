@@ -1,11 +1,6 @@
 --- a/src/game/CalcSoundDirection.cpp
 +++ b/src/game/CalcSoundDirection.cpp
-@@ -1,3 +1,4 @@
-+#include "game/types/port_hooks.h"
- /* Auto drive, 0x80064D28..0x80064F58: the steering and accelerator that
-  * drive a kart along the course path (the attract demo, a finished kart in
-  * VS, the TA ghost), and the load and release of the course's
-@@ -29,6 +30,7 @@ void AutoDrivePath_Load(void) {
+@@ -29,6 +29,7 @@ void AutoDrivePath_Load(void) {
      const char *path = GetCourseAutoDrivePath();
      if (path != 0) {
          g_autoDrivePath = (int *)DVDFile_LoadSync(path);

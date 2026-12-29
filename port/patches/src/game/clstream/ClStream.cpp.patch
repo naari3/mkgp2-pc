@@ -1,14 +1,6 @@
 --- a/src/game/clstream/ClStream.cpp
 +++ b/src/game/clstream/ClStream.cpp
-@@ -3,6 +3,7 @@
- #include <musyx/musyx.h>
- #include "dolphin/os.h"
- #include "game/clstream/ClStream.h"
-+#include "game/types/port_hooks.h"
- #include "game/OSAlloc_Game.h"
- #include "game/types/mem_fns.h"
- #include "dolphin/dvd.h"
-@@ -480,6 +481,7 @@ extern "C" void ClStream_UpdateAll(void) {
+@@ -480,6 +480,7 @@ extern "C" void ClStream_UpdateAll(void) {
              switch (s->state) {
              case CLSTREAM_OPEN:
                  if ((unsigned int)DVDReadPrio(&s->file, g_clStreamReadBuffer, 0x60, 0, 2) != 0x60) break;

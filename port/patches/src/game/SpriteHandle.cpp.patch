@@ -1,15 +1,6 @@
 --- a/src/game/SpriteHandle.cpp
 +++ b/src/game/SpriteHandle.cpp
-@@ -1093,6 +1093,8 @@ extern "C" void SpriteHandle_DrawLayer(int type) {
-     }
- }
- 
-+extern "C" int mkgp2pc_wide_sprite, mkgp2pc_wide_sprite_res; /* port: pool index and resource of the sprite being drawn (wide picture, port/platform/platform.c) */
-+
- /* Draws handle h as a textured (or plain colour, RESCTRL_TEV_COLOR) quad with its
-  * corner colours, flip and blend mode, setting only the GX state that
-  * changed since the last one. */
-@@ -1107,6 +1109,8 @@ void SpriteHandle::DrawDefault() {
+@@ -1107,6 +1107,8 @@ void SpriteHandle::DrawDefault() {
      GXTexCoordID coord;
      GXTexMapID map;
  

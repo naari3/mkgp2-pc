@@ -1,14 +1,6 @@
 --- a/src/game/sprite/SpriteAnimData.cpp
 +++ b/src/game/sprite/SpriteAnimData.cpp
-@@ -5,6 +5,7 @@
-  * Sprite's members call SpriteAnimData_Free and SpriteAnimData_Preload where
-  * a function of the same file would have been expanded. */
- #include "game/sprite/Sprite.h"
-+#include "game/types/port_hooks.h"
- #include "game/clRom.h"
- #include "game/types/SpriteAnimData.h"
- #include "game/SpriteHandle.h"
-@@ -71,6 +72,7 @@ SpriteAnimData *SpriteAnimData_Load(const char *name, unsigned char preload, sho
+@@ -71,6 +71,7 @@ SpriteAnimData *SpriteAnimData_Load(const char *name, unsigned char preload, sho
      g_spriteAnimDataRefCount++;
      if (name == 0) return 0;
      SpriteAnimData *d = (SpriteAnimData *)DVDFile_LoadSync(name);

@@ -1,17 +1,6 @@
 --- a/src/game/BootDispatcher.cpp
 +++ b/src/game/BootDispatcher.cpp
-@@ -60,6 +60,10 @@ void HSD_InitComponent(GXRenderModeObj *); /* initialize.c */
- #include "triforce/amsrv.h"
- unsigned char BootPCBCheck_Poll(void); /* defined int; read as int (PCBCheck.h form) the caller changes */
- extern void (*g_dvdLoadCallback)(); /* .sbss 0x806D2238, a stretch no unit owns yet: no owner header */
-+#ifndef __MWERKS__
-+void mkgp2pc_boot_phase(int on);
-+int mkgp2pc_boot_skip(void);
-+#endif
- 
- }
- static const char *g_bootNoticeLines[10] = {
-@@ -316,6 +320,11 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+@@ -316,6 +316,11 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
          DebugPrintf("no device check\n");
      } else g_bootDeviceCheck=1;
      SpriteHandle_InitSystem();
@@ -23,7 +12,7 @@
      if (g_bootDeviceCheck==1) {
          unsigned char card=1, other=1;
          if (!g_cardRwAvailable || g_cardRwOff==1) card=0;
-@@ -359,6 +368,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+@@ -359,6 +364,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
          if (ServiceButton_Handler()==1) Game_Shutdown();
      }
      BootPCBCheck_Exit();
@@ -36,7 +25,7 @@
      if (!g_backupData.options.debugDisplay) {
          SetSyncTarget(SYNC_BOOT_NOTICE);
          BootNotice notice;
-@@ -370,6 +385,9 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+@@ -370,6 +381,9 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
              EndLinkedFrame();
          }
      }

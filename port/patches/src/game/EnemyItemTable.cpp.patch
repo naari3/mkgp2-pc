@@ -1,6 +1,6 @@
 --- a/src/game/EnemyItemTable.cpp
 +++ b/src/game/EnemyItemTable.cpp
-@@ -188,18 +188,34 @@ void EnemyItemTable::Release(void) {
+@@ -188,18 +188,33 @@ void EnemyItemTable::Release(void) {
      g_enemyItemTableInstance = 0;
  }
  
@@ -10,7 +10,6 @@
 + * developers' race set-up page offers them all) read the data behind the
 + * table as a steering action number.  Such an item gets entry 0 (no
 + * reaction) and a line in the log. */
-+extern "C" void OSPanic(const char *file, int line, const char *msg, ...);
 +static int mkgp2pc_entry(int idx)
 +{
 +    if (idx < 0 || idx >= 159) {
