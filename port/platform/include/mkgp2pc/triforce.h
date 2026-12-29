@@ -55,6 +55,11 @@ void mkgp2pc_card_serial_write(const uint8_t* data, int n);
 int mkgp2pc_card_serial_read(uint8_t* out, int max);
 /* The player puts the card (the card file) into the unit's slot. */
 void mkgp2pc_card_insert(void);
+/* For tests: the next `times` replies to command cmd (-1: any) carry the
+ * three status characters of status ('-' keeps the real one), or, with
+ * status NULL, its frames are not answered. Returns times. */
+int mkgp2pc_card_fault(int cmd, const char* status, int times);
+int mkgp2pc_card_fault_left(void);
 /* 0 with MKGP2PC_CARD=0: the game is then started with the DIP switch that
  * turns its card service off (jvs_si.c). */
 int mkgp2pc_card_enabled(void);

@@ -62,6 +62,8 @@ void mkgp2pc_jvs_set_switches(const uint8_t* bytes, int count);
 void mkgp2pc_jvs_set_analog(int channel, uint16_t value);
 void mkgp2pc_baseboard_set_operator_switches(uint8_t pressed);
 int mkgp2pc_card_enabled(void);
+int mkgp2pc_card_fault(int cmd, const char* status, int times);
+int mkgp2pc_card_fault_left(void);
 
 /* the game's own (read only) */
 extern void* g_carObjects[4];
@@ -801,6 +803,28 @@ static void command(Client* c, char* line) {
       return;
     }
     say(c, "ok");
+  } else if (strcmp(word, "cardfault") == 0) {
+    /* For tests of the game's card errors (port/platform/triforce/
+     * card_reader.c): "cardfault <cmd hex|any> <three status chars|mute>
+     * [times]", "cardfault off". */
+    char which[16] = "", status[16] = "";
+    int times = 1;
+    int n = sscanf(arg, "%15s %15s %d", which, status, &times);
+    if (n >= 1 && strcmp(which, "off") == 0) {
+      mkgp2pc_card_fault(-1, "---", 0);
+    } else if (n >= 2) {
+      int cmd = strcmp(which, "any") == 0 ? -1 : (int)strtol(which, NULL, 16);
+      if (strcmp(status, "mute") != 0 && strlen(status) != 3) {
+        say(c, "error cardfault <cmd hex|any> <status chars, 3, '-' keeps one|mute> [times] | cardfault off");
+        return;
+      }
+      mkgp2pc_card_fault(cmd, strcmp(status, "mute") == 0 ? NULL : status, times < 1 ? 1 : times);
+    } else if (n >= 1) {
+      say(c, "error cardfault <cmd hex|any> <status chars, 3, '-' keeps one|mute> [times] | cardfault off");
+      return;
+    }
+    say(c, "= cardfault left %d", mkgp2pc_card_fault_left());
+    say(c, "ok");
   } else if (strcmp(word, "steer") == 0 || strcmp(word, "accel") == 0 || strcmp(word, "brake") == 0) {
     int axis = word[0] == 's' ? 0 : word[0] == 'a' ? 1 : 2;
     if (sscanf(arg, "%lf", &value) != 1 || !(value >= (axis == 0 ? -1.0 : 0.0) && value <= 1.0)) {
@@ -980,6 +1004,7 @@ static void command(Client* c, char* line) {
     say(c, "= status karts overlay | press <button> [frames] hold <button> release <button|all>");
     say(c, "= steer <-1..1> accel <0..1> brake <0..1> | wait <frames> pause resume step | shot <file>");
     say(c, "= autodrive on|off: this copy's kart follows the course by itself");
+    say(c, "= cardfault <cmd hex|any> <status chars|mute> [times] | off: the card unit answers with an error");
     say(c, "= sym <name> read|u32|u16|f32 <name[+off]|addr> [count] | w32 <name[+off]|addr> <value> | quit");
     say(c, "= and the script commands: coin card back flow=<n>,<e> menu dump debug debugpage sw= an<ch>= op=");
     say(c, "ok");
