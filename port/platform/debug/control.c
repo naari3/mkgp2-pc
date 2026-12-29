@@ -681,6 +681,26 @@ static void cmd_karts(Client* c) {
   }
 }
 
+/* A byte of game memory for `read`/`u32`: in the sanitizer build the
+ * script may look at a heap block that has just been freed (poisoned by
+ * port/sanitize/heap_redzones.c), which is not the game's fault, so these
+ * loads are not checked (and memcpy, which the sanitizer checks, is not
+ * used on game memory). */
+#if defined(__clang__) || defined(__GNUC__)
+__attribute__((no_sanitize("address")))
+#endif
+static uint8_t peek8(const uint8_t* p) {
+  return *(const volatile uint8_t*)p;
+}
+
+static void peek(void* out, const uint8_t* p, int n) {
+  uint8_t b[4];
+  for (int k = 0; k < n; k++) {
+    b[k] = peek8(p + k);
+  }
+  memcpy(out, b, (size_t)n);
+}
+
 static void cmd_read(Client* c, const char* where, unsigned count, int kind) {
   uintptr_t addr;
   static const unsigned width[] = {1, 4, 4, 2};
@@ -709,10 +729,10 @@ static void cmd_read(Client* c, const char* where, unsigned count, int kind) {
       uint16_t v16;
       float f;
       switch (kind) {
-      case 0: n += snprintf(line + n, sizeof(line) - (size_t)n, "%s%02x", k % 4 == 0 ? " " : "", p[0]); break;
-      case 1: memcpy(&v32, p, 4); n += snprintf(line + n, sizeof(line) - (size_t)n, " %08x", (unsigned)v32); break;
-      case 2: memcpy(&f, p, 4); n += snprintf(line + n, sizeof(line) - (size_t)n, " %.6g", (double)f); break;
-      default: memcpy(&v16, p, 2); n += snprintf(line + n, sizeof(line) - (size_t)n, " %04x", (unsigned)v16); break;
+      case 0: n += snprintf(line + n, sizeof(line) - (size_t)n, "%s%02x", k % 4 == 0 ? " " : "", peek8(p)); break;
+      case 1: peek(&v32, p, 4); n += snprintf(line + n, sizeof(line) - (size_t)n, " %08x", (unsigned)v32); break;
+      case 2: peek(&f, p, 4); n += snprintf(line + n, sizeof(line) - (size_t)n, " %.6g", (double)f); break;
+      default: peek(&v16, p, 2); n += snprintf(line + n, sizeof(line) - (size_t)n, " %04x", (unsigned)v16); break;
       }
     }
     say(c, "%s", line);
