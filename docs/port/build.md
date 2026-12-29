@@ -680,6 +680,9 @@ was started from (`MKGP2PC_DUMP_DIR` names another place; the folder is in
   frame is drawn for the picture. Not written on Linux without readback.
 - `input.txt`: every input since the start, from the keyboard and from a
   script alike, as `<frame> <command>` lines in the `MKGP2PC_SCRIPT` syntax.
+  The game keeps this record in memory for the whole session on purpose, so
+  that a crash can be replayed from the start; it grows by about 1.5 MB an
+  hour of driving (about 35 MB a day).
 - `state.txt`: frame number, paused or not, the `MKGP2PC_*` settings.
 - `frame_small.jpg`, `stacks.txt`, `memory.txt`, `mem1.bin.gz`,
   `image.bin.gz`, `symbols.txt.gz`, `gx_fifo.bin.gz`: a small copy of the
