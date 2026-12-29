@@ -99,14 +99,22 @@ void* __register_global_object(void* object, void* destructor, void* regmem) {
 /* pointer to member function {this delta, vtable offset, function}: non-null? */
 int32_t __ptmf_test(const int32_t* pmf) { return pmf[0] != 0 || pmf[1] != 0 || pmf[2] != 0; }
 
+/* MWCC's float/double to unsigned int (src/Runtime.PPCEABI.H/runtime.c);
+ * port/tools/mwcc_fp_conv.py routes every such conversion of the game here.
+ * Its branches: below 0 gives 0; not below 2^32 (a NaN too: the unordered
+ * compare leaves LT clear and `bge` is taken) gives 0xFFFFFFFF; from 2^31 on
+ * fctiwz of d - 2^31, plus 0x80000000. */
 uint32_t __cvt_fp2unsigned(double d) {
-  if (!(d > 0.0)) {
+  if (d < 0.0) {
     return 0;
   }
-  if (d >= 4294967296.0) {
+  if (!(d < 4294967296.0)) {
     return 0xFFFFFFFFu;
   }
-  return (uint32_t)d;
+  if (d >= 2147483648.0) {
+    return (uint32_t)(int32_t)(d - 2147483648.0) + 0x80000000u;
+  }
+  return (uint32_t)(int32_t)d;
 }
 
 /* Integer division as the console's CPU does it (port/tools/mwcc_int_div.py

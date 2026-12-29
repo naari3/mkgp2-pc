@@ -36,6 +36,7 @@ import mwcc_cxx_abi
 import mwcc_byvalue
 import mwcc_data_layout  # noqa: E402
 import mwcc_int_div  # noqa: E402
+import mwcc_fp_conv  # noqa: E402
 import mwcc_struct_return  # noqa: E402
 import mwcc_fifo  # noqa: E402
 import win_toolchain as tc  # noqa: E402
@@ -450,7 +451,7 @@ def tools_key(target):
                      _WIN_LINKAGE.pattern, _WIN_COMDAT.pattern):
             h.update(part.encode() + b"\0")
         for mod in (cc, source_patches, sjis_literals, mwcc_cxx_abi, mwcc_byvalue, mwcc_data_layout,
-                    mwcc_int_div, mwcc_struct_return, mwcc_fifo, tc):
+                    mwcc_int_div, mwcc_fp_conv, mwcc_struct_return, mwcc_fifo, tc):
             h.update((file_hash(mod.__file__) or "").encode() + b"\0")
         for fn in (compile_unit, win_ir, win_plain_names, asm_name):
             h.update(inspect.getsource(fn).encode() + b"\0")
@@ -739,6 +740,7 @@ def compile_unit(path, target, obj, dep, generated):
         text, _ = mwcc_data_layout.rewrite(text, DATA_OBJECTS, mwcc_data_layout.unit_ranges(ROOT).get(path.replace(os.sep, "/"), ()),
                                         mwcc_data_layout.unit_renames(ROOT, path.replace(os.sep, "/")))
         text, _ = mwcc_int_div.rewrite(text)
+        text, _ = mwcc_fp_conv.rewrite(text)
         text, _ = mwcc_struct_return.rewrite(text)
         text, _ = mwcc_byvalue.rewrite(text)
         if WIN:
@@ -771,6 +773,7 @@ def compile_unit(path, target, obj, dep, generated):
                                         mwcc_data_layout.unit_ranges(ROOT).get(path.replace(os.sep, "/"), ()),
                                         mwcc_data_layout.unit_renames(ROOT, path.replace(os.sep, "/")))
     text, _ = mwcc_int_div.rewrite(text)
+    text, _ = mwcc_fp_conv.rewrite(text)
     text, _ = mwcc_struct_return.rewrite(text)
     text, _ = mwcc_byvalue.rewrite(text)
     if GFX:
