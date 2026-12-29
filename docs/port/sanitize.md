@@ -216,7 +216,9 @@ meet by chance:
 - `netplays`: two linked copies continue after the race, a third joins
   after the first race, one copy is killed in the race or on the selection
   screens. The cabinet left alone in a race shows the link error
-  (`g_pcbLinkError`) until the TEST button.
+  (`g_pcbLinkError`) until the TEST button. `bonus` turns the operator's
+  VS BONUS on, so the winner races again for free (the linked next race
+  screens, `clCSSceneNextRaceBT`) while a third copy puts in its coin.
 
 They found, besides reports already known: `KartDriver::ItemStateMachine`
 reads `parts[-1]` (the ponytail model, null for all but Peach) when an item
