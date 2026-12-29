@@ -17,10 +17,14 @@ eight rounds of a cup name 4 to 6 courses (short, long, variants, reverse).
 
 ch plays the eight challenge games (cups 9 to 16): g_cupId on GP_PLEASE
 makes GameMode_DispatchSceneInit start the cup's demo, which leads to the
-game (flow 15, MiniGame_CreateByCupId). Those have no course path for the
-automatic driver, so the play holds the accelerator and weaves the wheel
-until the time runs out (KP's coin game ends without the race-ended flag),
-then waits for the attract loop like the others.
+game (flow 15, MiniGame_CreateByCupId). Those have no course path, so the
+automatic driver gets its goals from port/tools/challenge_goals.py (the
+watermelon and the checkpoints, the goal lines and gates, the coins, the
+NokoNokos, the rival's path) ten times a second; these plays run in real
+time (MKGP2PC_HZ=60) for that. Where driving does not win, the play writes
+the game's win state after a few seconds (marked "assisted" in the result),
+so that the code after a win is played too. Then it waits for the attract
+loop like the others.
 
 The report (report.txt in --work, also printed) gives each place a sanitizer
 named once, with how many plays reached it, the first play and the first
@@ -37,6 +41,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mkgp2ctl import Control  # noqa: E402
+import challenge_goals  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # CupCourse_GetRoundEntry: the table row of each cup id
@@ -80,8 +85,10 @@ def play(args, k, spec):
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     env = dict(os.environ, MKGP2_ISO=os.path.abspath(args.iso), MKGP2PC_CONTROL=str(port), MKGP2PC_CARD="0",
-               MKGP2PC_LINK="0", SDL_AUDIODRIVER="dummy", MKGP2PC_FAST="1",
+               MKGP2PC_LINK="0", SDL_AUDIODRIVER="dummy",
                ASAN_OPTIONS="halt_on_error=0:detect_leaks=0", UBSAN_OPTIONS="print_stacktrace=1")
+    # the challenge games' driver steers from outside the game: real time there
+    env["MKGP2PC_HZ" if mode == "ch" else "MKGP2PC_FAST"] = "60" if mode == "ch" else "1"
     log = open(os.path.join(work, "log.txt"), "w")
     p = subprocess.Popen([os.path.abspath(args.exe)], cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT,
                          start_new_session=True)
@@ -104,6 +111,10 @@ def play(args, k, spec):
 
         def st():
             return dict(re.findall(r"(\w+) (-?[\d.]+)", " ".join(c.send("status")[1])))
+
+        def player():
+            m = re.search(r"player (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)", " ".join(c.send("status")[1]))
+            return (float(m.group(1)), float(m.group(3))) if m else None
 
         c.send("wait 600")
         c.send("coin")
@@ -130,25 +141,36 @@ def play(args, k, spec):
             if held:
                 c.send("release cancel")
         if mode == "ch":
-            nodes, k = "challenge game", 0
+            goals, game_start, assisted, won = challenge_goals.Goals(c, cup), None, None, None
+            nodes = "challenge game"
         else:
             c.send("wait 200")
             c.send("autodrive on")
             nodes = " ".join(c.send("path")[1])
         start, ended, back = time.time(), False, False
         while time.time() - start < args.limit and p.poll() is None:
-            time.sleep(2)
+            time.sleep(0.1 if mode == "ch" else 2)
             d = st()
+            if mode == "ch" and d.get("flow") == "15" and not ended:
+                if game_start is None:
+                    game_start = time.time()
+                    c.send("autodrive on 300 1.6 %d" % challenge_goals.SIGN.get(cup, 1))
+                if d.get("race_ended") == "1":
+                    won = goals.won()
+                    c.send("autodrive off")
+                elif assisted is None and time.time() - game_start > challenge_goals.ASSIST_AFTER.get(cup, 1e9):
+                    assisted = goals.assist()
+                else:
+                    goals.steer(player())
             ended = ended or d.get("race_ended") == "1"
-            if mode == "ch" and d.get("flow") == "15":
-                k += 1
-                c.send("accel 1")
-                c.send("steer %s" % ("0.6" if k % 4 < 2 else "-0.6"))
             if d.get("flow") == "3" and d.get("scene") == "2":
                 back = True
                 c.send("wait 300")
                 break
         alive = p.poll() is None
+        if mode == "ch":
+            nodes = "%s%s" % ("won" if won else "NOT WON" if won is not None else "win flag not read",
+                              ", assisted: " + assisted if assisted else ", driven")
         result = "%s, %s, %s (%s)" % ("race ended" if ended else "RACE NOT ENDED",
                                       "back in the attract loop" if back else "NOT BACK in the attract loop",
                                       "alive" if alive else f"ENDED with status {p.returncode}", nodes)

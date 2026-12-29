@@ -81,7 +81,7 @@ Looking:
 
 | Command | Answer |
 |---|---|
-| `status` | `retrace` (frame counter), `paused`, `menu` (the port's Esc menu is open), `flow` and `scene` (numbers of `port/platform/include/mkgp2pc/nav.h`: flow 3 = attract and selection screens, 4 = race), `cabinet` (number in a link), `host` (1: this copy leads the linked race), `debug`, `race_started` (the countdown is over), `race_ended`, `autodrive`, `time` (the race's TIME in seconds) |
+| `status` | `retrace` (frame counter), `paused`, `menu` (the port's Esc menu is open), `flow` and `scene` (numbers of `port/platform/include/mkgp2pc/nav.h`: flow 3 = attract and selection screens, 4 = race, 15 = challenge game), `cabinet` (number in a link), `host` (1: this copy leads the linked race), `debug`, `race_started` (the countdown is over), `race_ended`, `autodrive`, `time` (the race's TIME in seconds) |
 | `karts` | one line per kart object of the race: its number, `own` for the kart this copy drives, its position `x y z`, and from the game's own ranking the path `node` it is at, its `lap` (-1 before the line is first crossed, then 0 for the first lap) and its `rank` (0 = first) |
 | `path` / `path <first> [count]` | during a race: how many nodes the course's path has; each node's place `x y z` and flag |
 | `overlay` | the text of the game's debug overlay on the last frame (only with debugging on, see [`debug.md`](debug.md)) |
@@ -109,6 +109,8 @@ Controls:
 | `coin`, `card`, `back` | a coin; the card into the card unit; one selection screen back |
 
 | `autodrive on` / `autodrive off` | this copy's kart drives itself round the course, see below |
+| `autodrive goto <x> <z> [pedal]` / `autodrive goto off` | in a challenge game: the kart heads for the point (x, z) with the accelerator at `pedal` (default 1), see below |
+| `autodrive path <addr>` / `autodrive path off` | in a challenge game: the kart follows the path manager at `addr` (RB's rival path) |
 | `clock hold` / `clock run` | the race's TIME stops counting down / counts again, see below |
 
 Buttons: `item` (the item button, "decide" in the selection screens),
@@ -205,6 +207,16 @@ frame, the `angle` to its target in radians, the `target` distance and
 radian (default 1.6), which way the wheel turns the kart (1 or -1) and how
 much of the kart's own direction is its nose's (0: only the way it moves,
 1: only its nose; default 0.5).
+
+The challenge games (cups 9 to 16, flow 15) have no course path. There
+`autodrive goto` and `autodrive path` give the driver its target instead:
+a point the client moves as the game goes on, or a path manager of the game
+(`PathManager*`, such as RB's `participants`). Both are dropped when the
+game's kart (`g_playerCarObj`) goes. In flow 15 `status` also gives
+`player x y z axis ax az`: the kart's position and the direction of its
+nose. `port/tools/challenge_goals.py` reads the goals of each game
+(watermelon, goal lines, gates, coins, NokoNokos) and is what
+`sanitize_play.py ch` drives with (sanitizer build only: it reads memory).
 
 `autodrive trace <file>` writes one line per frame of a race to a file on
 the game's machine until `autodrive trace` without a name: frame counter,

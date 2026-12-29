@@ -118,17 +118,23 @@ Reports that are not faults: pointers formed past an array and not used
 (`BaseSpeedEntry` picks the race table afterwards; `acsocket.c`'s
 `Buf + off - base`), whole-matrix copies through the first row
 (`car.cpp` `PerFrameStep`, `Matrix4_Copy`), float to `unsigned char`
-outside 0..255 (same result on both), `rand() % counts[...]` with an empty
+outside 0..255 (same result on both; the wheel vibration levels of
+`StrPcb::StartShake`/`StartPulse` are signed, a typing error corrected in
+mkgp2-decomp 03af97be4, which ends those two at the next upstream sync), `rand() % counts[...]` with an empty
 entry in `clDNFlash` (`mwcc_int_div.py` gives the console's result already).
 
 Challenge games: `port/tools/sanitize_play.py ch` plays the eight of them
 (cups 9 to 16, written as `g_cupId` on GP_PLEASE): the cup's demo, then the
-game in flow 15 with the accelerator held and the wheel weaving, until the
-time runs out, then the result screens and the attract loop. All eight
-went round (2026-12-29, after PR 134) and reported nothing that the races
-had not reported already. The automatic driver does not drive them: they
-have no course path (only the Rainbow game builds a `PathManager`, for its
-rival, and keeps it in the game object), and each has its own aim (push the
-watermelon over the goal line, drive backwards to it, pass the gates, jump
-from the ramp, race the rival, collect coins), so no play reaches a goal
-and the code after one (the winning result, its coins) is not covered.
+game in flow 15, then the result screens and the attract loop. The
+automatic driver steers there with goals from
+`port/tools/challenge_goals.py`, which reads each game's object through the
+control port (`autodrive goto` / `autodrive path`, docs/port/control.md):
+the goal line driven backwards (WC), the gates (PC) and the ramp (DN) are
+won by driving; the watermelon (MR), the NokoNokos (DK), the coins (YI),
+the rival (RB) and Koopa (KP, no kart) are not, and there the play writes
+the game's win state after 8 to 15 seconds, so that the code after a win
+(the winning result, its coins, Koopa's defeat demo) runs too. All eight
+were won and went round to the attract loop (2026-12-29, after PR 136) and
+reported nothing new: the reports are those of the races and of the
+earlier challenge plays (and `OjamaScreen_Render` when an item hits the
+player in KP).

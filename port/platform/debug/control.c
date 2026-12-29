@@ -71,6 +71,12 @@ extern void* g_carObjects[4];
  * after loading frames (ProcessSystemTick) have run with them freed. */
 extern struct { void* begin; void* end; } g_frameHooks;
 static int race_objects_live(void) { return g_frameHooks.begin != NULL; }
+/* The kart the player drives (SetPlayerCarObject, clGame.cpp). A challenge
+ * game sets it after making its kart and clears it before freeing it. */
+extern void* g_playerCarObj;
+static void* challenge_kart(void) {
+  return mkgp2pc_nav_current_flow() == MKGP2PC_FLOW_CHALLENGE ? g_playerCarObj : NULL;
+}
 float* GetTransformMatrix__11clCarObjectFv(void* car);
 extern int g_vsMyPcb; /* this cabinet's kart */
 extern unsigned char g_isCommHost;
@@ -131,18 +137,21 @@ typedef struct {
 /* The path manager of the race that runs and the entry of the kart whose
  * transform matrix is `m`: found by the entry's pointer into that matrix,
  * so a manager left over from an earlier race is never taken. */
+static int entry_in(void* manager, const float* m, int* entry) {
+  for (int i = 0; i < 8; i++) {
+    const PathEntryView* e = (const PathEntryView*)((const char*)manager + 0x10 + i * 0x98);
+    if (e->node >= 0 && e->px == m + 12) {
+      *entry = i;
+      return 1;
+    }
+  }
+  return 0;
+}
 static void* path_of(const float* m, int* entry) {
   void* const managers[3] = {g_vsPathManager, g_pathManager, g_taPathManager};
   for (int k = 0; k < 3; k++) {
-    if (managers[k] == NULL) {
-      continue;
-    }
-    for (int i = 0; i < 8; i++) {
-      const PathEntryView* e = (const PathEntryView*)((const char*)managers[k] + 0x10 + i * 0x98);
-      if (e->node >= 0 && e->px == m + 12) {
-        *entry = i;
-        return managers[k];
-      }
+    if (managers[k] != NULL && entry_in(managers[k], m, entry)) {
+      return managers[k];
     }
   }
   return NULL;
@@ -185,6 +194,14 @@ static struct {
   int active, node, lap, rank;
   float angle, speed, targetDistance;
 } s_auto = {0, 300.0f, 1.6f, 1, {0, 0, 0}, 0, 0.0f, 0, {0, 0}, 0, 0, 0.5f, NULL, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f};
+/* "autodrive goto <x> <z>": in a challenge game, which has no course path,
+ * the automatic driver aims at this point; a script moves it. */
+static struct {
+  int set;
+  float x, z;
+  float accel; /* the pedal while aiming at it, 0..1 */
+  void* path;  /* "autodrive path <addr>": a challenge game's own PathManager to follow */
+} s_goal;
 static int s_clockHeld; /* "clock hold": the race's TIME stays where it is */
 static float s_clockAt;
 
@@ -226,7 +243,38 @@ static void auto_tick(void) {
   const float* target = NULL;
   float vx, vz, speed, hx, hz, tx = 0, tz = 0, distance = 0, angle, steer, accel, brake = 0;
   s_auto.active = 0;
-  if (own < 0 || own > 3 || mkgp2pc_nav_current_flow() != MKGP2PC_FLOW_RACE || !race_objects_live() ||
+  if (challenge_kart() == NULL) {
+    s_goal.set = 0, s_goal.path = NULL; /* they belong to the game that set them */
+  }
+  if (s_goal.set && (car = challenge_kart()) != NULL && (m = GetTransformMatrix__11clCarObjectFv(car)) != NULL) {
+    static float point[4];
+    vx = s_auto.haveLast ? m[12] - s_auto.last[0] : 0;
+    vz = s_auto.haveLast ? m[14] - s_auto.last[2] : 0;
+    speed = sqrtf(vx * vx + vz * vz);
+    s_auto.last[0] = m[12], s_auto.last[1] = m[13], s_auto.last[2] = m[14];
+    s_auto.haveLast = 1;
+    s_auto.speed = speed;
+    if (!IsRaceStarted() || g_raceEnded) {
+      auto_axes(0, 0, 0);
+      return;
+    }
+    point[1] = s_goal.x, point[3] = s_goal.z;
+    target = point;
+    tx = s_goal.x - m[12], tz = s_goal.z - m[14];
+    distance = sqrtf(tx * tx + tz * tz);
+    goto steer;
+  }
+  if (s_goal.path != NULL && (car = challenge_kart()) != NULL) {
+    /* a challenge game with a path (the Rainbow race): its kart on it; the
+     * game frees the path only after it has cleared the kart */
+    m = GetTransformMatrix__11clCarObjectFv(car);
+    manager = m != NULL && entry_in(s_goal.path, m, &entry) ? s_goal.path : NULL;
+    if (manager == NULL) {
+      s_auto.haveLast = 0;
+      auto_axes(0, 0, 0);
+      return;
+    }
+  } else if (own < 0 || own > 3 || mkgp2pc_nav_current_flow() != MKGP2PC_FLOW_RACE || !race_objects_live() ||
       (car = g_carObjects[own]) == NULL ||
       (m = GetTransformMatrix__11clCarObjectFv(car)) == NULL || (manager = path_of(m, &entry)) == NULL) {
     s_auto.haveLast = 0;
@@ -336,6 +384,7 @@ static void auto_tick(void) {
       distance = sqrtf(tx * tx + tz * tz);
     }
   }
+steer:
   if (target == NULL || distance < 1e-3f) {
     auto_axes(0, 1, 0);
     return;
@@ -377,7 +426,7 @@ static void auto_tick(void) {
    * a turn and pressing it again starts a slide that takes the kart from
    * top speed down to walking pace, and getting the speed back takes
    * seconds; a kart that never lets go only runs a little wide. */
-  accel = 1.0f;
+  accel = s_goal.set && challenge_kart() != NULL ? s_goal.accel : 1.0f;
   if (s_auto.trace != NULL) {
     if (!s_auto.on) {
       steer = s_axis[0], accel = s_axis[1], brake = s_axis[2];
@@ -603,6 +652,13 @@ static void cmd_status(Client* c) {
   say(c, "= race_ended %d", (int)g_raceEnded);
   say(c, "= time %.2f", (double)g_raceTimeRemaining);
   say(c, "= autodrive %d", s_auto.on);
+  {
+    void* car = challenge_kart();
+    const float* m = car != NULL ? GetTransformMatrix__11clCarObjectFv(car) : NULL;
+    if (m != NULL) { /* the challenge game's kart: where it is and its third axis */
+      say(c, "= player %.2f %.2f %.2f axis %.3f %.3f", (double)m[12], (double)m[13], (double)m[14], (double)m[8], (double)m[10]);
+    }
+  }
 }
 
 static void cmd_karts(Client* c) {
@@ -753,6 +809,23 @@ static void command(Client* c, char* line) {
           say(c, "error cannot write %s", file);
           return;
         }
+      }
+      say(c, "ok");
+      return;
+    }
+    if (n >= 1 && strcmp(sw, "path") == 0) { /* "path <addr>" / "path off" */
+      unsigned long a = 0;
+      s_goal.path = sscanf(arg, "%*s %lx", &a) == 1 ? (void*)(uintptr_t)a : NULL;
+      say(c, "ok");
+      return;
+    }
+    if (n >= 1 && strcmp(sw, "goto") == 0) { /* "goto <x> <z>" / "goto off" */
+      float x, z, pedal = 1.0f;
+      if (sscanf(arg, "%*s %f %f %f", &x, &z, &pedal) >= 2) {
+        s_goal.set = 1, s_goal.x = x, s_goal.z = z;
+        s_goal.accel = pedal < 0.0f ? 0.0f : pedal > 1.0f ? 1.0f : pedal;
+      } else {
+        s_goal.set = 0;
       }
       say(c, "ok");
       return;
