@@ -63,6 +63,10 @@ void __real_GXSetChanMatColor(GXChannelID, GXColor);
 uint32_t mkgp2pc_array_extent(const void* base);
 void mkgp2pc_array_forget(const void* base, uint32_t size);
 void* __real_OSAllocFromHeap(int heap, u32 size);
+#ifdef __linux__
+/* the sanitizer build's heap red zones (port/sanitize/heap_redzones.c) */
+void* mkgp2pc_san_OSAllocFromHeap(int heap, u32 size) __attribute__((weak));
+#endif
 extern unsigned mkgp2pc_data_generation;
 }
 
@@ -216,7 +220,11 @@ void __wrap_GXLoadTlut(const GameTlutObj* o, u32 idx) {
  * conversion recorded about those addresses belongs to an archive that has
  * been freed since. */
 void* __wrap_OSAllocFromHeap(int heap, u32 size) {
+#ifdef __linux__
+  void* p = mkgp2pc_san_OSAllocFromHeap != nullptr ? mkgp2pc_san_OSAllocFromHeap(heap, size) : __real_OSAllocFromHeap(heap, size);
+#else
   void* p = __real_OSAllocFromHeap(heap, size);
+#endif
   if (p != nullptr) {
     mkgp2pc_array_forget(p, size);
   }
