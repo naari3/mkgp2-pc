@@ -575,6 +575,29 @@ typedef struct {
   const char* note; /* why it could not be read */
 } Shot;
 
+/* A copy of memory the program does not own as objects: the words above a
+ * stack pointer up to the end of the mapping, which past the thread's own
+ * stack are other memory (in the sanitizer build, docs/port/sanitize.md,
+ * AddressSanitizer took that for an overflow of a neighbouring block). */
+#if defined(__clang__) || defined(__GNUC__)
+__attribute__((no_sanitize("address")))
+#endif
+static void raw_copy(uintptr_t* dst, uintptr_t src, size_t words) {
+  const volatile uintptr_t* from = (const volatile uintptr_t*)src;
+  for (size_t i = 0; i < words; i++) {
+    dst[i] = from[i];
+  }
+}
+#if defined(__clang__) || defined(__GNUC__)
+__attribute__((no_sanitize("address")))
+#endif
+static void raw_bytes(uint8_t* dst, uintptr_t src, size_t n) {
+  const volatile uint8_t* from = (const volatile uint8_t*)src;
+  for (size_t i = 0; i < n; i++) {
+    dst[i] = from[i];
+  }
+}
+
 static void shot_copy_stack(Shot* t) {
   size_t span = mem_span(t->sp & ~(uintptr_t)(sizeof(uintptr_t) - 1));
   t->sp &= ~(uintptr_t)(sizeof(uintptr_t) - 1);
@@ -585,7 +608,7 @@ static void shot_copy_stack(Shot* t) {
   if (t->stack == NULL) {
     t->words = 0;
   }
-  memcpy(t->stack, (const void*)t->sp, t->words * sizeof(uintptr_t));
+  raw_copy(t->stack, t->sp, t->words);
 }
 
 static void shot_print(const Shot* t, const char* what) {
@@ -900,10 +923,14 @@ static void write_memory(gzFile z, uintptr_t addr, size_t size) {
       if (n > size) {
         n = size;
       }
-      if (n > (1u << 24)) {
-        n = 1u << 24;
+      /* (through a buffer: the images take whole mappings, data the
+       * program does not own as objects included, see raw_copy) */
+      static uint8_t chunk[1u << 16];
+      if (n > sizeof(chunk)) {
+        n = sizeof(chunk);
       }
-      gzwrite(z, (const void*)addr, (unsigned)n);
+      raw_bytes(chunk, addr, n);
+      gzwrite(z, chunk, (unsigned)n);
     }
     addr += n;
     size -= n;
