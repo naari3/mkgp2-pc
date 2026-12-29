@@ -1423,8 +1423,9 @@ def main():
                     help="objects and link inputs for the rendering executable in build/pc-gfx "
                          "(needs Aurora's libraries, built first from port/gfx; see docs/port/build.md)")
     ap.add_argument("--sanitize", metavar="LIST", default="",
-                    help="Linux, no graphics only: build/pc-census-san/mkgp2-nogfx with these sanitizers "
-                         "(clang's -fsanitize list, e.g. address or address,bounds; docs/port/sanitize.md)")
+                    help="Linux only: build/pc-census-san/mkgp2-nogfx with these sanitizers "
+                         "(clang's -fsanitize list, e.g. address or address,bounds; docs/port/sanitize.md); "
+                         "with --gfx the link inputs of mkgp2-gfx-san in build/pc-gfx-san")
     ap.add_argument("--coverage", action="store_true",
                     help="with --sanitize: build/pc-census-cov/mkgp2-nogfx, which also records the game functions "
                          "reached (ASAN_OPTIONS=coverage=1; port/tools/coverage_report.py)")
@@ -1442,11 +1443,17 @@ def main():
         WIN, target = True, WIN_TARGET
         OUT = os.path.join(ROOT, "build", "pc-gfx-win" if GFX else "pc-census-win")
     if args.sanitize:
-        if GFX or WIN:
-            raise SystemExit("--sanitize: only the Linux build without graphics")
+        if WIN:
+            raise SystemExit("--sanitize: only the Linux builds")
         SAN = args.sanitize
         COV = args.coverage
-        OUT = os.path.join(ROOT, "build", "pc-census-cov" if COV else "pc-census-san")
+        if GFX:
+            # the rendering executable: CMake links it as mkgp2-gfx-san
+            # (port/gfx/CMakeLists.txt, MKGP2_SANITIZE) with Aurora's
+            # libraries of build/pc-gfx/cmake, which have no sanitizers
+            OUT = os.path.join(ROOT, "build", "pc-gfx-cov" if COV else "pc-gfx-san")
+        else:
+            OUT = os.path.join(ROOT, "build", "pc-census-cov" if COV else "pc-census-san")
     elif args.coverage:
         raise SystemExit("--coverage: only with --sanitize")
     os.makedirs(OUT, exist_ok=True)
@@ -2021,8 +2028,14 @@ def main():
                     return 1
                 gen.append(o)
             link = os.path.join(OUT, "gfx_link.rsp")
+            # (the sanitizer build's heap wrappers, port/sanitize/heap_redzones.c:
+            # OSAllocFromHeap is wrapped for gx_shim.cpp already, which hands
+            # it on to them)
+            wraps = GFX_WRAPPED + GAME_WRAPPED + ("main",) + (
+                tuple(n for n in SAN_WRAPPED if n not in GAME_WRAPPED) if "address" in SAN else ())
             write_link_inputs(link, "\n".join(["-no-pie", "-fcommon", "-Wl,--version-script=" + private, "-Wl,-T," + script, "-Wl,-T," + bss_ld]
-                                  + gen + port_objs + objs + defsyms + ["-Wl,--wrap=" + n for n in GFX_WRAPPED + GAME_WRAPPED + ("main",)]
+                                  + (["-fsanitize=" + SAN] if SAN else [])
+                                  + gen + port_objs + objs + defsyms + ["-Wl,--wrap=" + n for n in wraps]
                                   + [musyx_lib, "-lz", "-lm", "-lpthread", "-Wl,--allow-multiple-definition", "-Wl,--no-warn-rwx-segments"]) + "\n")
             return 0
         if WIN:

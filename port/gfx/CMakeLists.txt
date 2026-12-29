@@ -50,3 +50,20 @@ endif ()
 target_link_libraries(mkgp2-gfx PRIVATE aurora::core aurora::gx aurora::vi)
 target_link_options(mkgp2-gfx PRIVATE "@${MKGP2_LINK_RSP}")
 set_property(TARGET mkgp2-gfx PROPERTY LINK_DEPENDS "${MKGP2_LINK_RSP}")
+
+# The same executable with sanitizers (docs/port/sanitize.md):
+# -DMKGP2_SANITIZE=<clang's -fsanitize list> adds the target mkgp2-gfx-san,
+# whose game objects and link inputs come from
+# `link_census.py <dirs> --gfx --link --sanitize <list>` (build/pc-gfx-san).
+# Aurora's libraries are the same as mkgp2-gfx's, without sanitizers.
+set(MKGP2_SANITIZE "" CACHE STRING "sanitizers of mkgp2-gfx-san (empty: no such target)")
+if (MKGP2_SANITIZE AND NOT MINGW)
+  set(MKGP2_SAN_LINK_RSP "${MKGP2_ROOT}/build/pc-gfx-san/gfx_link.rsp" CACHE FILEPATH "link inputs from link_census.py --gfx --sanitize")
+  get_target_property(_mkgp2_srcs mkgp2-gfx SOURCES)
+  add_executable(mkgp2-gfx-san ${_mkgp2_srcs})
+  target_include_directories(mkgp2-gfx-san PRIVATE "${MKGP2_ROOT}/port/platform/include")
+  target_compile_options(mkgp2-gfx-san PRIVATE -fno-omit-frame-pointer -fsanitize=${MKGP2_SANITIZE} -fsanitize-recover=all -O1)
+  target_link_libraries(mkgp2-gfx-san PRIVATE aurora::core aurora::gx aurora::vi)
+  target_link_options(mkgp2-gfx-san PRIVATE "@${MKGP2_SAN_LINK_RSP}")
+  set_property(TARGET mkgp2-gfx-san PROPERTY LINK_DEPENDS "${MKGP2_SAN_LINK_RSP}")
+endif ()

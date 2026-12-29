@@ -59,11 +59,40 @@ typedef struct {
 } Range;
 static Range s_heaps[MAX_HEAPS];
 
+#define CALLERS 4
 typedef struct {
   uintptr_t ptr;
   uint32_t size;
   int32_t heap;
+  uintptr_t freer[CALLERS]; /* who freed it, for the reports (describe) */
 } Held;
+
+/* the last heaps OSDestroyHeap ended, for the reports */
+typedef struct {
+  uintptr_t lo, hi;
+  int32_t heap;
+  uintptr_t by[CALLERS];
+} Ended;
+#define ENDED_SLOTS 16u
+static Ended s_ended[ENDED_SLOTS];
+static uint32_t s_endedNext;
+
+/* The return addresses of the caller's callers, by the frame pointers
+ * (the game's units are compiled without optimisation). */
+__attribute__((no_sanitize("address"), noinline)) static void callers(uintptr_t* out) {
+  uintptr_t* fp = (uintptr_t*)__builtin_frame_address(0);
+  memset(out, 0, CALLERS * sizeof(*out));
+  for (int i = 0; i < CALLERS + 1 && fp != NULL && ((uintptr_t)fp & 3u) == 0; i++) {
+    uintptr_t* next = (uintptr_t*)fp[0];
+    if (i > 0) {
+      out[i - 1] = fp[1];
+    }
+    if (next <= fp || (uintptr_t)next - (uintptr_t)fp > (1u << 20)) {
+      break;
+    }
+    fp = next;
+  }
+}
 #define HELD_SLOTS 65536u
 static Held s_held[HELD_SLOTS];
 static uint32_t s_heldHead, s_heldCount, s_heldBytes;
@@ -136,6 +165,11 @@ static void release_heap(int heap, int dropOnly) {
   }
 }
 
+/* With rendering the link wraps OSAllocFromHeap for port/gfx/gx_shim.cpp,
+ * whose wrapper hands the call on to this one. */
+#ifdef MKGP2PC_GFX
+#define __wrap_OSAllocFromHeap mkgp2pc_san_OSAllocFromHeap
+#endif
 void* __wrap_OSAllocFromHeap(int heap, unsigned long size) {
   unsigned long ask = ((size + 7u) & ~7ul) + RIGHT_RZ;
   pthread_mutex_lock(&s_lock);
@@ -172,6 +206,7 @@ void __wrap_OSFreeToHeap(int heap, void* ptr) {
   }
   Held* h = &s_held[(s_heldHead + s_heldCount) % HELD_SLOTS];
   h->ptr = (uintptr_t)ptr, h->size = size, h->heap = heap;
+  callers(h->freer);
   s_heldCount++;
   s_heldBytes += size;
   pthread_mutex_unlock(&s_lock);
@@ -216,6 +251,11 @@ static void forget_heap(int heap) {
 
 void __wrap_OSDestroyHeap(int heap) {
   pthread_mutex_lock(&s_lock);
+  if (heap >= 0 && heap < MAX_HEAPS && s_heaps[heap].hi != 0) {
+    Ended* e = &s_ended[s_endedNext++ % ENDED_SLOTS];
+    e->lo = s_heaps[heap].lo, e->hi = s_heaps[heap].hi, e->heap = heap;
+    callers(e->by);
+  }
   forget_heap(heap);
   __real_OSDestroyHeap(heap);
   pthread_mutex_unlock(&s_lock);
@@ -243,3 +283,57 @@ void __wrap_AcLib_Shutdown(void) {
   pthread_mutex_unlock(&s_lock);
   __real_AcLib_Shutdown();
 }
+
+/* ---- what an AddressSanitizer report's address was, in the game's heaps -- */
+static void print_callers(const uintptr_t* pcs) {
+  for (int i = 0; i < CALLERS && pcs[i] != 0; i++) {
+    char text[256];
+    __sanitizer_symbolize_pc((void*)(pcs[i] - 1), "%F %L", text, sizeof(text));
+    fprintf(stderr, "    #%d %p %s\n", i, (void*)pcs[i], text);
+  }
+}
+
+/* Called by AddressSanitizer with the text of each report: an address in a
+ * game heap gets a line on what is there (the report itself only knows
+ * the memory is poisoned). No lock: the report may come from inside the
+ * wrappers, and the tables are only read. */
+static void describe(const char* text) {
+  const char* at = strstr(text, " on address 0x");
+  if (at == NULL) {
+    at = strstr(text, " address 0x");
+  }
+  if (at == NULL) {
+    return;
+  }
+  uintptr_t a = (uintptr_t)strtoul(strstr(at, "0x"), NULL, 16);
+  int heap = -1;
+  for (int k = 0; k < MAX_HEAPS; k++) {
+    if (s_heaps[k].hi != 0 && a >= s_heaps[k].lo && a < s_heaps[k].hi) {
+      heap = k;
+    }
+  }
+  for (uint32_t k = 0; k < s_heldCount; k++) {
+    const Held* h = &s_held[(s_heldHead + k) % HELD_SLOTS];
+    if (h->ptr != 0 && a >= h->ptr && a < h->ptr + h->size + RIGHT_RZ) {
+      fprintf(stderr, "==heap_redzones== %p is %u bytes into a block of %u bytes of heap %d, freed (held back) by:\n", (void*)a,
+              (unsigned)(a - h->ptr), (unsigned)h->size, (int)h->heap);
+      print_callers(h->freer);
+      return;
+    }
+  }
+  for (uint32_t k = 0; k < ENDED_SLOTS; k++) {
+    const Ended* e = &s_ended[(s_endedNext - 1 - k) % ENDED_SLOTS];
+    if (e->hi != 0 && a >= e->lo && a < e->hi) {
+      fprintf(stderr, "==heap_redzones== %p is in heap %d (%p..%p), ended by OSDestroyHeap%s from:\n", (void*)a, (int)e->heap,
+              (void*)e->lo, (void*)e->hi, heap == e->heap ? " (made again since)" : "");
+      print_callers(e->by);
+      return;
+    }
+  }
+  if (heap >= 0) {
+    fprintf(stderr, "==heap_redzones== %p is in heap %d but not in a live block (an allocator header, a red zone, free space, or a block given back)\n",
+            (void*)a, heap);
+  }
+}
+
+__attribute__((constructor)) static void describe_install(void) { __asan_set_error_report_callback(describe); }

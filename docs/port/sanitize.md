@@ -30,6 +30,10 @@ report, and UndefinedBehaviorSanitizer reports each place once.
   (4 MB in all) before it really goes back to the heap. A free of a pointer
   that is not a live block is reported (`==heap_redzones==`) and not passed
   on. `OSDestroyHeap` (HSD between scenes) ends every block of the heap.
+  A report whose address is in a game heap gets a `==heap_redzones==` line
+  after it: the block it is in, freed and held back, with who freed it (four
+  callers by the frame pointers), a heap `OSDestroyHeap` ended and who
+  ended it, or a heap's free space.
   The allocator's own unit is compiled without instrumentation. In this
   build the arena ends 16 MB higher (`port/nogfx/os_min.c`); the game is
   still told it has 48 MB.
@@ -66,6 +70,37 @@ executable's symbol table and `/proc/self/maps`. `w32 <name[+off]|addr>
 screen before the race
 (`MKGP2PC_SCENE_GP_PLEASE` 37, `MKGP2PC_SCENE_TA_PLEASE` 38) to race every
 course, the reverse ones too, without a card that opens them.
+
+## With graphics
+
+The graphics build (Linux, `port/docker/build-linux32.sh` done once) has a
+sanitizer copy too, `mkgp2-gfx-san`, for the port's own graphics code
+(`port/gfx`: the GX shim, wide screen, anti-aliasing, high-resolution
+textures, the dumps, the window), the sound and the in-game menu. Aurora,
+Dawn, SDL and the other libraries are not instrumented (their code is
+compiled with the target's flags, but their libraries were built before).
+
+```sh
+SAN=address,array-bounds,shift-exponent,integer-divide-by-zero,float-cast-overflow,vla-bound,builtin
+python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --gfx --link --sanitize $SAN
+cmake -S port/gfx -B build/pc-gfx/cmake -DMKGP2_SANITIZE=$SAN
+cmake --build build/pc-gfx/cmake --target mkgp2-gfx-san
+ASAN_OPTIONS=halt_on_error=0:detect_leaks=0:alloc_dealloc_mismatch=0:quarantine_size_mb=16:thread_local_quarantine_size_kb=256:malloc_context_size=8 \
+    MKGP2_ISO=/path/to/the.iso build/pc-gfx/cmake/mkgp2-gfx-san
+```
+
+The game's link inputs go to `build/pc-gfx-san/gfx_link.rsp`; the normal
+`mkgp2-gfx` does not change. Its `OSAllocFromHeap` wrapper (the vertex
+array extents of `gx_shim.cpp`) calls the red zones' allocator when that is
+linked in.
+
+- The smaller quarantine is needed: with the default one the 32-bit address
+  space runs out within minutes (Dawn and llvmpipe map a lot).
+- `alloc_dealloc_mismatch=0`: Aurora frees ImGui's draw lists with
+  `delete` (a `std::unique_ptr<ImDrawList>`) that ImGui allocated with its
+  `MallocWrapper`; reported every frame (`aurora/lib/imgui.cpp`), harmless
+  with the same heap underneath.
+- Under the software renderer a race takes about 9 minutes.
 
 ## Findings (2026-12-29, mkgp2-pc main d3f83295 + this build)
 
