@@ -109,7 +109,7 @@ Faults of the PC port:
 |---|---|
 | float to `unsigned int` | MWCC calls `__cvt_fp2unsigned` (negative: 0, from 2^32 on: 0xFFFFFFFF); clang's conversion gives the two's complement or wraps. 26 places in the game's IR (`fptoui float ... to i32`); seen: `TransitionIris::Tick` alpha (console 0 at the end of the wipe, PC 0xFFFFFFE4), the time attack password seed. Float to `int` from 2^31 on: the PowerPC saturates, x86 gives 0x80000000. Conversions to 8 and 16 bits agree (both convert to a 32-bit int and keep the low bits). **Fixed**: `port/tools/mwcc_fp_conv.py` sends every one of the 27 conversions to the port's `__cvt_fp2unsigned`, which follows MWCC's branches (NaN gives 0xFFFFFFFF too). In 16 GP and time attack plays, a versus race and two card plays only two of them gave another value than before: the iris wipe's `alpha` (nothing draws it) and the password seed |
 | `OSGetTime` (`port/nogfx/os_min.c`) | counts from the host's boot (`CLOCK_MONOTONIC`), the console from its own: the password seed above is far larger here |
-| `goods_lists` (`port/platform/data/data_loaded.c`) | reads six ids of every sprite animation's resource list without stopping at its end marker: reads past the loaded file |
+| `goods_lists` (`port/platform/data/data_loaded.c`) | reads six ids of every sprite animation's resource list without stopping at its end marker: reads past the loaded file. **Fixed**: the comparison stops at 0xFFFF or once the list matches neither popup |
 | `auto_tick` (`port/platform/debug/control.c`, the automatic driver) | reads `g_carObjects[own]` and the path managers after the race has freed them, while the flow is still the race's |
 
 Reports that are not faults: pointers formed past an array and not used
