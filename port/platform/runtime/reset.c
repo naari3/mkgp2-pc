@@ -46,6 +46,9 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#ifdef MKGP2PC_SANITIZE
+#include <sanitizer/common_interface_defs.h>
+#endif
 #include <dirent.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -289,6 +292,11 @@ static void restart(void) {
   mkgp2pc_baseboard_flush();
   fflush(NULL);
   close_on_exec_all();
+#ifdef MKGP2PC_SANITIZE
+  /* the coverage build (link_census.py --coverage) writes what this image
+   * reached: the exec skips the exit handlers that would */
+  __sanitizer_cov_dump();
+#endif
   execv("/proc/self/exe", argv);
   perror("reset: execv");
   _exit(1);

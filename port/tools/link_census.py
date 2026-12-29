@@ -92,6 +92,10 @@ SAN = ""
 # compiled without them: the heap allocator, whose headers and free lists sit
 # in memory port/sanitize/heap_redzones.c keeps poisoned
 SAN_SKIP = ("src/game/OSAlloc_Game.cpp",)
+# --coverage (with --sanitize): every game function also gets a coverage guard
+# (SanitizerCoverage func,trace-pc-guard); ASAN_OPTIONS=coverage=1 writes the
+# functions reached to a .sancov file at exit (port/tools/coverage_report.py)
+COV = False
 SAN_WRAPPED = ("OSAllocFromHeap", "OSFreeToHeap", "OSCreateHeap", "OSDestroyHeap", "OSInitAlloc")
 
 
@@ -108,7 +112,8 @@ def san_flags(path, backend):
     f = ["-fsanitize=" + SAN, "-fsanitize-recover=all"]
     if not backend:
         return f + ["-Xclang", "-disable-llvm-passes"]
-    return f + (["-mllvm", "-asan-globals=0"] if "address" in SAN else [])
+    return f + (["-mllvm", "-asan-globals=0"] if "address" in SAN else []) + (
+        ["-fsanitize-coverage=func,trace-pc-guard"] if COV else [])
 # port/nogfx files that port/gfx replaces
 GFX_REPLACED = ("video_min.c", "gx_min.c")
 # GX functions whose objects the game sizes differently from Aurora; the
@@ -1417,11 +1422,14 @@ def main():
     ap.add_argument("--sanitize", metavar="LIST", default="",
                     help="Linux, no graphics only: build/pc-census-san/mkgp2-nogfx with these sanitizers "
                          "(clang's -fsanitize list, e.g. address or address,bounds; docs/port/sanitize.md)")
+    ap.add_argument("--coverage", action="store_true",
+                    help="with --sanitize: build/pc-census-cov/mkgp2-nogfx, which also records the game functions "
+                         "reached (ASAN_OPTIONS=coverage=1; port/tools/coverage_report.py)")
     ap.add_argument("--no-cache", action="store_true",
                     help="compile every unit, also those whose inputs did not change (same as MKGP2PC_NO_UNIT_CACHE=1)")
     args = ap.parse_args()
     target = cc.TARGET
-    global OUT, WIN, GFX, UNIT_CACHE, SAN
+    global OUT, WIN, GFX, UNIT_CACHE, SAN, COV
     if args.no_cache:
         UNIT_CACHE = False
     if args.gfx:
@@ -1434,7 +1442,10 @@ def main():
         if GFX or WIN:
             raise SystemExit("--sanitize: only the Linux build without graphics")
         SAN = args.sanitize
-        OUT = os.path.join(ROOT, "build", "pc-census-san")
+        COV = args.coverage
+        OUT = os.path.join(ROOT, "build", "pc-census-cov" if COV else "pc-census-san")
+    elif args.coverage:
+        raise SystemExit("--coverage: only with --sanitize")
     os.makedirs(OUT, exist_ok=True)
 
     # literals of included files (headers, .inc files): converted copies
@@ -1767,6 +1778,10 @@ def main():
         cxxrt = sorted(n for n in missing if n.startswith(("__cxa_", "__gxx_personality", "_Unwind_")))
         missing = {n: u for n, u in missing.items()
                    if not n.startswith(("__cxa_", "__gxx_personality", "_Unwind_")) and n != "__dso_handle"}
+        # the sanitizers' runtime has these; some of them are weak there
+        # (__sanitizer_cov_trace_pc_guard), so a stub would take their place
+        if SAN:
+            missing = {n: u for n, u in missing.items() if not n.startswith(("__asan_", "__ubsan_", "__sanitizer_"))}
         # Names the Windows compiler runtime owns. `__main` runs the static
         # constructors: a stub in its place and nothing is constructed
         # (the first Windows run died in EnterCriticalSection on a mutex
