@@ -60,6 +60,66 @@ The executable without graphics has no `port/gfx/diag.c`; in this build
 `port/sanitize/control_host.c` answers `sym`, `read`, `u32` ... from the
 executable's symbol table and `/proc/self/maps`. `w32 <name[+off]|addr>
 <value>` (docs/port/control.md) writes a word: a play-through script sets
-`g_cupId` and `g_roundIndex` on the screen before the race
+`g_cupId`, `g_roundIndex` and what `SetCourseParams` would set from
+`g_cupCourseEntries` (`g_longRoundFlag`, `g_courseVariantIdx`,
+`g_reverseRoundFlag`; the round alone does not change the course) on the
+screen before the race
 (`MKGP2PC_SCENE_GP_PLEASE` 37, `MKGP2PC_SCENE_TA_PLEASE` 38) to race every
 course, the reverse ones too, without a card that opens them.
+
+## Findings (2026-12-29, mkgp2-pc main d3f83295 + this build)
+
+Played: GP on all 55 distinct courses (8 cups, short / long / variants /
+reverse), time attack on 16, one linked versus race (`sync_smoke.py
+versus --exe build/pc-census-san/mkgp2-nogfx`), a play that bought a card
+and one with that card inserted. Every play went round to the attract loop;
+nothing crashed. No heap overflow and no use after a free of a heap block
+was reported in the game's code. Uninitialised values: only where a garbage
+float reached a conversion (below); valgrind does not start here (the
+32-bit libc's debug symbols do not match), MemorySanitizer has no i386
+runtime.
+
+Errors in the restoration (fixed in mkgp2-decomp, main.dol unchanged):
+
+- `JvsCmd.req` is three banks per node, not two plus padding
+  (`include/triforce/jvsio_private.h`; `JvsReq_Begin` cycles 0 to 2).
+  Fixed in mkgp2-decomp 19dcba2c0; arrives with the next upstream sync.
+
+The game's own faults. The data around them is laid out as on the console,
+so the PC reads and writes the same neighbours unless noted:
+
+| Where | What |
+|---|---|
+| `ClStream_PlayStereo` (ClStream.cpp) | with no free stream (`i` or `j` is -1) it writes `g_ClStreams[-1].state`, 4 bytes in front of the array (result and accolade music) |
+| `ItemClass_LookupBounded` (KartItem.cpp `ItemStateMachine`) | with no item (`-1`) reads `g_itemClassTable[-1].targetPick` every frame |
+| `ResourceTable_Find` | the cache key starts at -1, so id -1 gives `&kResourceTableMain[-1]`; `ResourceTable_GetSizeXY` reads it (`ResCtrl::IsOnScreen`, the coin mileage item window) |
+| `HitMessageOverlay_Show` | `g_hitCharaSE` has 11 entries; characters 11 and 12 read the next table's floats (1.3f, 1.0f) as sound ids |
+| `clDNFlash::clDNFlash` | clears 20 entries of `counts[9]`, i.e. the first 11 words of `points` (filled afterwards) |
+| `sRankKeys` (FaceEffect.cpp) | the static initializer copies `sRankKeys[26].value`, one past the end. On the console that is the word after the table (0); here whatever the host puts there |
+| `clFaceEffect::UpdateSpecial` | `kModeRes[-1]` for mode -1 |
+| `TextManager::ApplyAlign` | `glyphs[-1]` for an empty text |
+| `OjamaScreen_Render` (DrawEffectSpriteFx.cpp) | binds its local `m34` to the sprite's model; the next frame's `SpriteSlot::TickAnim` reads the dead stack frame through it (Render binds again before drawing) |
+| `ChoicePanel::PlaceTexts` | `Sprite::Sample` leaves the sample untouched when the animation has no joint 0x23E5 / 0x1ECD (the card read panel): the label alpha comes from an uninitialised stack value |
+| `TaPassword_Build` | the seed `(unsigned)(1000 * ms since boot)` passes 2^32 after 71.6 minutes; the console then saturates to 0xFFFFFFFF |
+| `course_update::PeerCourse` (flow_course.cpp, versus) | a peer's round 127 (all bits of the host snapshot's track field) indexes `g_courseRowLayouts[127]`. Not known whether a cabinet sends 127 there too |
+
+Faults of the PC port:
+
+| Where | What |
+|---|---|
+| float to `unsigned int` | MWCC calls `__cvt_fp2unsigned` (negative: 0, from 2^32 on: 0xFFFFFFFF); clang's conversion gives the two's complement or wraps. 26 places in the game's IR (`fptoui float ... to i32`); seen: `TransitionIris::Tick` alpha (console 0 at the end of the wipe, PC 0xFFFFFFE4), the time attack password seed. Float to `int` from 2^31 on: the PowerPC saturates, x86 gives 0x80000000. Conversions to 8 and 16 bits agree (both convert to a 32-bit int and keep the low bits) |
+| `OSGetTime` (`port/nogfx/os_min.c`) | counts from the host's boot (`CLOCK_MONOTONIC`), the console from its own: the password seed above is far larger here |
+| `goods_lists` (`port/platform/data/data_loaded.c`) | reads six ids of every sprite animation's resource list without stopping at its end marker: reads past the loaded file |
+| `auto_tick` (`port/platform/debug/control.c`, the automatic driver) | reads `g_carObjects[own]` and the path managers after the race has freed them, while the flow is still the race's |
+
+Reports that are not faults: pointers formed past an array and not used
+(`BaseSpeedEntry` picks the race table afterwards; `acsocket.c`'s
+`Buf + off - base`), whole-matrix copies through the first row
+(`car.cpp` `PerFrameStep`, `Matrix4_Copy`), float to `unsigned char`
+outside 0..255 (same result on both), `rand() % counts[...]` with an empty
+entry in `clDNFlash` (`mwcc_int_div.py` gives the console's result already).
+
+Challenge games: a play with `g_cupId` 9 written before the race, and the
+GP plays of round 3 of cups 5 and 6 that won the cup, entered the challenge
+flow (flow 15) and left it to the attract loop after about 18 seconds
+without input; they are not played through.
