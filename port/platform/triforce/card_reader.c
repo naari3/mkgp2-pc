@@ -29,6 +29,14 @@
  * dispenser when the game asks for one; the first write then creates the
  * file, and a file already there is kept as card.bin.bak<n>.
  *
+ * Faults, for tests of the game's error paths (the control port's
+ * `cardfault`, docs/port/control.md): mkgp2pc_card_fault() makes the unit
+ * fail the next jobs of one command (or of any): it does not do them and
+ * answers with other status characters, or leaves their frames
+ * unanswered (no ACK, so the game sends them again and at last gives up),
+ * as a broken or empty unit would. MKGP2PC_CARD_FAULT="<cmd hex|any>
+ * <status|mute> <times>" sets one from the start (for the power-on check).
+ *
  * MKGP2PC_CARD=0 switches the unit off: the game is started with the DIP
  * switch that skips its card, printer and camera checks, as before this
  * file existed. MKGP2PC_TRACE_CARD=1 logs every command.
@@ -58,6 +66,14 @@ static int s_fresh;       /* the card in the unit came from the dispenser */
 static int s_ejectPolls;  /* answers left before an ejected card counts as taken */
 static uint8_t s_card[kFileMax];
 static int s_cardLen;
+
+/* mkgp2pc_card_fault: for the next s_faultTimes replies to s_faultCmd
+ * (-1: any), these status characters ('-' keeps the real one), or no ACK
+ * at all */
+static int s_faultCmd = -1, s_faultTimes, s_faultMute;
+static int s_faultNow; /* the reply to the command just received carries the fault */
+static int s_busyReplies; /* a "busy" fault (status --3): replies still saying the job runs */
+static char s_faultStatus[3] = {'-', '-', '-'};
 
 static const char* card_path(void) {
   const char* p = getenv("MKGP2PC_CARD_FILE");
@@ -122,6 +138,21 @@ static void file_save(void) {
   }
 }
 
+int mkgp2pc_card_fault(int cmd, const char* status, int times) {
+  s_faultCmd = cmd;
+  s_faultTimes = times;
+  s_faultMute = status == NULL;
+  for (int k = 0; k < 3; k++) {
+    s_faultStatus[k] = status != NULL && status[k] != 0 ? status[k] : '-';
+    if (status != NULL && status[k] == 0) {
+      break;
+    }
+  }
+  return s_faultTimes;
+}
+
+int mkgp2pc_card_fault_left(void) { return s_faultTimes; }
+
 void mkgp2pc_card_insert(void) {
   if (present()) {
     fprintf(stderr, "card: there is a card in the unit already\n");
@@ -172,6 +203,16 @@ static void reply(void) {
   p[3] = s_pos;
   p[4] = s_err;
   p[5] = s_job;
+  if (s_busyReplies > 0) {
+    p[5] = '3';
+    s_busyReplies--;
+  } else if (s_faultNow) {
+    for (int k = 0; k < 3; k++) {
+      if (s_faultStatus[k] != '-') {
+        p[3 + k] = (uint8_t)s_faultStatus[k];
+      }
+    }
+  }
   memcpy(&p[6], data, (size_t)n);
   p[6 + n] = 0x03;
   uint8_t sum = 0;
@@ -262,6 +303,17 @@ static void command(uint8_t cmd, const uint8_t* data, int n) {
 }
 
 void mkgp2pc_card_serial_write(const uint8_t* bytes, int n) {
+  static int s_envDone;
+  if (!s_envDone) {
+    s_envDone = 1;
+    const char* e = getenv("MKGP2PC_CARD_FAULT");
+    char which[16], status[16];
+    int times = 1;
+    if (e != NULL && sscanf(e, "%15s %15s %d", which, status, &times) >= 2) {
+      mkgp2pc_card_fault(strcmp(which, "any") == 0 ? -1 : (int)strtol(which, NULL, 16),
+                         strcmp(status, "mute") == 0 ? NULL : status, times);
+    }
+  }
   for (int i = 0; i < n; i++) {
     uint8_t b = bytes[i];
     if (s_txLen == 0) {
@@ -283,7 +335,26 @@ void mkgp2pc_card_serial_write(const uint8_t* bytes, int n) {
       if (len < 6 || sum != s_tx[len + 1] || s_rxLen >= (int)sizeof(s_rx)) {
         continue; /* no ACK: the game sends the frame again */
       }
+      if (s_faultTimes > 0 && s_faultMute && (s_faultCmd < 0 || s_faultCmd == s_tx[2])) {
+        s_faultTimes--;
+        continue; /* as if the frame was lost */
+      }
       s_rx[s_rxLen++] = 0x06;
+      s_faultNow = 0;
+      if (s_faultTimes > 0 && (s_faultCmd < 0 || s_faultCmd == s_tx[2]) && memcmp(s_faultStatus, "--3", 3) == 0) {
+        /* busy: the job is done, but the unit says it still runs twice */
+        s_faultTimes--;
+        s_busyReplies = 2;
+      } else if (s_faultTimes > 0 && (s_faultCmd < 0 || s_faultCmd == s_tx[2])) {
+        /* the unit fails this job: it answers with the fault and does
+         * nothing (no card read, written, printed or dispensed) */
+        s_faultTimes--;
+        s_faultNow = 1;
+        s_lastCmd = s_tx[2];
+        s_err = '0';
+        s_job = '0';
+        continue;
+      }
       command(s_tx[2], &s_tx[6], len - 6);
     }
   }

@@ -196,6 +196,36 @@ place in the source). What these plays found:
   with 3 copies: the angle of a `ChoicePanel` field never set, the known
   `ChoicePanel` case in `original_bugs.md`.
 
+Later the same day `extra_plays.py` got plays for what the races do not
+meet by chance:
+
+- `giveitems` hands every item (all of `ItemId` but the hit forms) in turn to
+  the player through the roulette's given-item slot, the way
+  `ItemSelect::PutGivenItem` does, with `w32` (nothing in the game is
+  changed for it), uses it, and gives the same item to two computer karts
+  (`clEnemyThink` pendingItem, as an item box does), which use it on the
+  others and on the player; every eighth round the player holds a shield.
+  `giveversus` does the same in a linked race of two copies, which take
+  turns, so that each item hits the other player, and both continue after
+  every race.
+- `cardfaults` runs a race with the card unit failing one kind of job
+  (`cardfault` above: read, write, eject, print, dispense, the power-on
+  check, no answer, busy) and with cards of the first game (versions 0 and
+  1, which the game converts). A failed dispense or power-on check stops
+  the game on its card error screen, as the cabinet does.
+- `netplays`: two linked copies continue after the race, a third joins
+  after the first race, one copy is killed in the race or on the selection
+  screens. The cabinet left alone in a race shows the link error
+  (`g_pcbLinkError`) until the TEST button.
+
+They found, besides reports already known: `KartDriver::ItemStateMachine`
+reads `parts[-1]` (the ponytail model, null for all but Peach) when an item
+pose ends, in `original_bugs.md`; `ClStream_PlayStereo` with no free stream
+(already there); and two faults of the port's own tools, fixed: the
+sanitizer builds did not compile after the coverage change (#140), and the
+control port's memory reads made the sanitizer report a freed block the
+script looked at (#141).
+
 The functions not reached, each with the reason, are listed in the report of
 that day (kept with the project's files, not in this repository): developer
 screens and debug menus, the parts of HSD and the Triforce libraries the game

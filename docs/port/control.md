@@ -112,6 +112,7 @@ Controls:
 | `autodrive goto <x> <z> [pedal]` / `autodrive goto off` | in a challenge game: the kart heads for the point (x, z) with the accelerator at `pedal` (default 1), see below |
 | `autodrive path <addr>` / `autodrive path off` | in a challenge game: the kart follows the path manager at `addr` (RB's rival path) |
 | `clock hold` / `clock run` | the race's TIME stops counting down / counts again, see below |
+| `cardfault <cmd> <status> [times]` / `cardfault off` | the card unit fails its next `times` jobs (default 1) of command `cmd` (hex, as in `port/platform/triforce/card_reader.c`: `33` read, `53` write, `7C` print, `80` eject, `B0` dispense, ...; or `any`): it does nothing and answers with the three status characters `status` (position, error, job; `-` keeps the real one, e.g. `-2-` a write error, `--5` no new cards), or with `mute` does not answer at all. `--3` (busy) is the exception: the job is done but the unit says twice that it still runs. `cardfault` alone says how many faults are left. For the game's card error screens; `MKGP2PC_CARD_FAULT="<cmd> <status> <times>"` sets one from the start, for the power-on check |
 
 Buttons: `item` (the item button, "decide" in the selection screens),
 `cancel`, `left`, `right` (the wheel to its end, as the arrow keys),
