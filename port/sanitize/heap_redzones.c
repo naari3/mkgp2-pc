@@ -51,6 +51,7 @@ typedef struct {
   uintptr_t ptr; /* 0: empty (linear probing, deletion by shifting back) */
   uint32_t size;
   int32_t heap;
+  uintptr_t by[6]; /* (CALLERS) who allocated it, for the reports (describe) */
 } Live;
 static Live s_live[LIVE_SLOTS];
 
@@ -59,7 +60,7 @@ typedef struct {
 } Range;
 static Range s_heaps[MAX_HEAPS];
 
-#define CALLERS 4
+#define CALLERS 6
 typedef struct {
   uintptr_t ptr;
   uint32_t size;
@@ -115,6 +116,7 @@ static void live_add(uintptr_t p, uint32_t size, int heap) {
   for (uint32_t i = slot_of(p);; i = (i + 1) & (LIVE_SLOTS - 1)) {
     if (s_live[i].ptr == 0) {
       s_live[i].ptr = p, s_live[i].size = size, s_live[i].heap = heap;
+      callers(s_live[i].by);
       return;
     }
   }
@@ -142,12 +144,19 @@ static void report(const char* what, int heap, const void* p) {
   __sanitizer_print_stack_trace();
 }
 
+/* blocks that went back to their heap after being held, for the reports */
+#define GONE_SLOTS 16384u
+static Held s_gone[GONE_SLOTS];
+static uint32_t s_goneNext;
+static void gone(const Held* h) { s_gone[s_goneNext++ % GONE_SLOTS] = *h; }
+
 static void release_oldest(void) {
   Held* h = &s_held[s_heldHead];
   s_heldHead = (s_heldHead + 1) % HELD_SLOTS;
   s_heldCount--;
   s_heldBytes -= h->size;
   if (h->ptr != 0) {
+    gone(h);
     __real_OSFreeToHeap(h->heap, (void*)h->ptr);
   }
 }
@@ -158,6 +167,7 @@ static void release_heap(int heap, int dropOnly) {
     Held* h = &s_held[(s_heldHead + k) % HELD_SLOTS];
     if (h->ptr != 0 && (heap < 0 || h->heap == heap)) {
       if (!dropOnly) {
+        gone(h);
         __real_OSFreeToHeap(h->heap, (void*)h->ptr);
       }
       h->ptr = 0;
@@ -284,6 +294,7 @@ void __wrap_AcLib_Shutdown(void) {
   __real_AcLib_Shutdown();
 }
 
+void mkgp2pc_san_describe(uintptr_t a);
 /* ---- what an AddressSanitizer report's address was, in the game's heaps -- */
 static void print_callers(const uintptr_t* pcs) {
   for (int i = 0; i < CALLERS && pcs[i] != 0; i++) {
@@ -305,11 +316,39 @@ static void describe(const char* text) {
   if (at == NULL) {
     return;
   }
-  uintptr_t a = (uintptr_t)strtoul(strstr(at, "0x"), NULL, 16);
+  mkgp2pc_san_describe((uintptr_t)strtoul(strstr(at, "0x"), NULL, 16));
+}
+
+static void describe_live(uintptr_t a, const Live* l) {
+  long off = (long)(a - l->ptr);
+  fprintf(stderr, "==heap_redzones== %p is %ld bytes %s a live block of %u bytes of heap %d (%p), allocated by:\n", (void*)a,
+          off < 0 ? -off : off >= (long)l->size ? off - (long)l->size : off,
+          off < 0 ? "before" : off >= (long)l->size ? "past the end of" : "into", (unsigned)l->size, (int)l->heap, (void*)l->ptr);
+  print_callers(l->by);
+}
+
+/* What is at a game heap address: a live block (with who allocated it), a
+ * block freed (held back, or given back since) with who freed it, a heap
+ * that was ended, a red zone next to a live block, or free space. Prints
+ * nothing outside the heaps. */
+void mkgp2pc_san_describe(uintptr_t a) {
   int heap = -1;
   for (int k = 0; k < MAX_HEAPS; k++) {
     if (s_heaps[k].hi != 0 && a >= s_heaps[k].lo && a < s_heaps[k].hi) {
       heap = k;
+    }
+  }
+  const Live* near = NULL; /* the live block a is in or next to */
+  if (heap >= 0) {
+    for (uint32_t k = 0; k < LIVE_SLOTS; k++) {
+      const Live* l = &s_live[k];
+      if (l->ptr != 0 && l->ptr <= a + 64 && a < l->ptr + l->size + RIGHT_RZ && (near == NULL || l->ptr > near->ptr)) {
+        near = l;
+      }
+    }
+    if (near != NULL && a >= near->ptr && a < near->ptr + near->size) {
+      describe_live(a, near);
+      return;
     }
   }
   for (uint32_t k = 0; k < s_heldCount; k++) {
@@ -317,6 +356,15 @@ static void describe(const char* text) {
     if (h->ptr != 0 && a >= h->ptr && a < h->ptr + h->size + RIGHT_RZ) {
       fprintf(stderr, "==heap_redzones== %p is %u bytes into a block of %u bytes of heap %d, freed (held back) by:\n", (void*)a,
               (unsigned)(a - h->ptr), (unsigned)h->size, (int)h->heap);
+      print_callers(h->freer);
+      return;
+    }
+  }
+  for (uint32_t k = 1; k <= GONE_SLOTS && k <= s_goneNext; k++) {
+    const Held* h = &s_gone[(s_goneNext - k) % GONE_SLOTS];
+    if (h->ptr != 0 && a >= h->ptr && a < h->ptr + h->size + RIGHT_RZ) {
+      fprintf(stderr, "==heap_redzones== %p is %u bytes into a block of %u bytes of heap %d, freed and given back (%u frees ago) by:\n",
+              (void*)a, (unsigned)(a - h->ptr), (unsigned)h->size, (int)h->heap, (unsigned)k);
       print_callers(h->freer);
       return;
     }
@@ -329,6 +377,10 @@ static void describe(const char* text) {
       print_callers(e->by);
       return;
     }
+  }
+  if (near != NULL) {
+    describe_live(a, near);
+    return;
   }
   if (heap >= 0) {
     fprintf(stderr, "==heap_redzones== %p is in heap %d but not in a live block (an allocator header, a red zone, free space, or a block given back)\n",

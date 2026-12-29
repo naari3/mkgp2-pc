@@ -31,9 +31,11 @@ report, and UndefinedBehaviorSanitizer reports each place once.
   that is not a live block is reported (`==heap_redzones==`) and not passed
   on. `OSDestroyHeap` (HSD between scenes) ends every block of the heap.
   A report whose address is in a game heap gets a `==heap_redzones==` line
-  after it: the block it is in, freed and held back, with who freed it (four
-  callers by the frame pointers), a heap `OSDestroyHeap` ended and who
-  ended it, or a heap's free space.
+  after it: the live block it is in or next to, with who allocated it; the
+  block it was in, freed (held back, or among the last 16384 given back),
+  with who freed it; a heap `OSDestroyHeap` ended and who ended it; or a
+  heap's free space (six callers each, by the frame pointers).
+  `mkgp2pc_san_describe(address)` prints the same from a debugger.
   The allocator's own unit is compiled without instrumentation. In this
   build the arena ends 16 MB higher (`port/nogfx/os_min.c`); the game is
   still told it has 48 MB.
