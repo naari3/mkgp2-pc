@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Plays every course on the sanitizer build and lists what the sanitizers
+reported (docs/port/sanitize.md).
+
+    python3 port/tools/sanitize_play.py --iso /path/to/the.iso [gp] [ta] [--jobs 3]
+    python3 port/tools/sanitize_play.py --report build/sanitize_play
+
+Each play is one copy of build/pc-census-san/mkgp2-nogfx in its own folder
+under --work: two coins, the selection screens with the item button (time
+attack: the cancel button held on the class screen, as clFlowClass wants),
+then on the screen before the race (GP_PLEASE 37 / TA_PLEASE 38) the course
+is written into the game's choice (g_cupId, g_roundIndex and what
+SetCourseParams sets from g_cupCourseEntries, src/game/clFlow.cpp) with the
+control port's w32, the automatic driver races, and no input follows until
+the attract loop is back. One play per distinct course of each cup: the
+eight rounds of a cup name 4 to 6 courses (short, long, variants, reverse).
+
+The report (report.txt in --work, also printed) gives each place a sanitizer
+named once, with how many plays reached it, the first play and the first
+frames of its stack.
+"""
+import argparse
+import concurrent.futures
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mkgp2ctl import Control  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# CupCourse_GetRoundEntry: the table row of each cup id
+CUP_ROW = {7: 0, 1: 1, 8: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7}
+
+
+def say(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def course_table():
+    text = open(os.path.join(ROOT, "src", "game", "clFlow.cpp"), encoding="utf-8").read()
+    body = text.split("g_cupCourseEntries[9][8] = {", 1)[1].split("};", 1)[0]
+    rows = [[tuple(int(x) for x in e) for e in re.findall(r"\{\s*(\d+),\s*(\d+),\s*(\d+)\s*\}", line)]
+            for line in body.splitlines() if "{" in line]
+    return [r for r in rows if len(r) == 8]
+
+
+def plays(modes):
+    table = course_table()
+    out = []
+    for mode in modes:
+        for cup in range(1, 9):
+            seen = set()
+            for rnd in range(8):
+                e = table[CUP_ROW[cup]][rnd]
+                if e in seen:
+                    continue
+                seen.add(e)
+                out.append((f"{mode}_cup{cup}_round{rnd}", mode, cup, rnd, e))
+    return out
+
+
+def play(args, k, spec):
+    name, mode, cup, rnd, (long_round, variant, reverse) = spec
+    port = args.control + k
+    work = os.path.join(args.work, name)
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    env = dict(os.environ, MKGP2_ISO=os.path.abspath(args.iso), MKGP2PC_CONTROL=str(port), MKGP2PC_CARD="0",
+               MKGP2PC_LINK="0", SDL_AUDIODRIVER="dummy", MKGP2PC_FAST="1",
+               ASAN_OPTIONS="halt_on_error=0:detect_leaks=0", UBSAN_OPTIONS="print_stacktrace=1")
+    log = open(os.path.join(work, "log.txt"), "w")
+    p = subprocess.Popen([os.path.abspath(args.exe)], cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT,
+                         start_new_session=True)
+    before = {"gp": "37", "ta": "38"}[mode]
+    choice = {"g_cupId": cup, "g_roundIndex": rnd, "g_longRoundFlag": long_round,
+              "g_courseVariantIdx": variant, "g_reverseRoundFlag": reverse}
+    result = "the control port did not answer"
+    try:
+        c = None
+        for _ in range(600):
+            try:
+                c = Control(port=port, timeout=900.0)
+                break
+            except Exception:
+                if p.poll() is not None:
+                    break
+                time.sleep(0.5)
+        if c is None:
+            return name, result
+
+        def st():
+            return dict(re.findall(r"(\w+) (-?[\d.]+)", " ".join(c.send("status")[1])))
+
+        c.send("wait 600")
+        c.send("coin")
+        c.send("coin")
+        c.send("wait 300")
+        start = time.time()
+        while True:
+            if p.poll() is not None:
+                return name, f"ended in the menus (status {p.returncode})"
+            if time.time() - start > 300:
+                return name, "the race did not start"
+            d = st()
+            if d.get("flow") == "4":
+                break
+            if d.get("scene") == before:
+                for n, v in choice.items():
+                    c.send(f"w32 {n} {v}")
+            held = mode == "ta" and d.get("scene") == "11"
+            if held:
+                c.send("hold cancel")
+                c.send("wait 30")
+            c.send("press item 4")
+            c.send("wait 40")
+            if held:
+                c.send("release cancel")
+        c.send("wait 200")
+        c.send("autodrive on")
+        nodes = " ".join(c.send("path")[1])
+        start, ended, back = time.time(), False, False
+        while time.time() - start < args.limit and p.poll() is None:
+            time.sleep(2)
+            d = st()
+            ended = ended or d.get("race_ended") == "1"
+            if d.get("flow") == "3" and d.get("scene") == "2":
+                back = True
+                c.send("wait 300")
+                break
+        alive = p.poll() is None
+        result = "%s, %s, %s (%s)" % ("race ended" if ended else "RACE NOT ENDED",
+                                      "back in the attract loop" if back else "NOT BACK in the attract loop",
+                                      "alive" if alive else f"ENDED with status {p.returncode}", nodes)
+        try:
+            c.send("quit")
+        except Exception:
+            pass
+        time.sleep(3)
+    finally:
+        try:
+            os.killpg(p.pid, 9)
+        except Exception:
+            pass
+    return name, result
+
+
+def report(work):
+    seen = {}
+    order = []
+    for name in sorted(os.listdir(work)):
+        path = os.path.join(work, name, "log.txt")
+        if not os.path.exists(path):
+            continue
+        lines = open(path, errors="replace").read().replace(ROOT + "/", "").splitlines()
+        for i, line in enumerate(lines):
+            m = re.search(r"((?:src|port|include)/\S+?:\d+):\d+: runtime error: (.*)", line)
+            m2 = re.search(r"ERROR: AddressSanitizer: (\S+)", line)
+            m3 = re.search(r"==heap_redzones== (.*)", line)
+            if not (m or m2 or m3):
+                continue
+            frames = []
+            for f in lines[i + 1:i + 40]:
+                if frames and not f.strip().startswith("#"):
+                    break   # (the end of this stack)
+                fm = re.search(r"#\d+ 0x\w+ in (.+?) ((?:src|port|include|/)\S*)", f)
+                if fm:
+                    frames.append(f"{fm.group(1)} {fm.group(2)}")
+            if m:
+                key = (m.group(1), re.sub(r"-?\d+(\.\d+)?", "N", m.group(2)))
+                what = m.group(2)
+            elif m2:
+                key = (m2.group(1), frames[0] if frames else "?")
+                what = m2.group(1) + ": " + (lines[i + 1].split(" at ")[0] if i + 1 < len(lines) else "")
+            else:
+                key = (m3.group(1)[:60], frames[1] if len(frames) > 1 else "?")
+                what = m3.group(1)
+            if key not in seen:
+                seen[key] = [set(), name, what, frames[:6]]
+                order.append(key)
+            seen[key][0].add(name)
+    out = []
+    for key in order:
+        plays_, first, what, frames = seen[key]
+        out.append(f"{key[0]}: {what}\n  {len(plays_)} play(s), first {first}\n    " + "\n    ".join(frames))
+    return "\n".join(out) + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("modes", nargs="*", default=["gp", "ta"], help="gp, ta")
+    ap.add_argument("--iso", default=os.environ.get("MKGP2_ISO", ""))
+    ap.add_argument("--exe", default=os.path.join(ROOT, "build", "pc-census-san", "mkgp2-nogfx"))
+    ap.add_argument("--work", default=os.path.join(ROOT, "build", "sanitize_play"))
+    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--control", type=int, default=29900, help="control port of the first copy")
+    ap.add_argument("--limit", type=int, default=400, help="seconds from the race to the attract loop")
+    ap.add_argument("--only", help="plays whose name contains this")
+    ap.add_argument("--report", metavar="WORK", help="only the report of an earlier run")
+    args = ap.parse_args()
+    if args.report:
+        sys.stdout.write(report(args.report))
+        return 0
+    todo = [s for s in plays(args.modes) if args.only is None or args.only in s[0]]
+    os.makedirs(args.work, exist_ok=True)
+    say(f"{len(todo)} plays, {args.jobs} at a time")
+    bad = 0
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as ex:
+        for name, result in ex.map(lambda ks: play(args, ks[0], ks[1]), enumerate(todo)):
+            say(name, result)
+            bad += "NOT" in result or "ENDED with" in result or "did not" in result
+    text = report(args.work)
+    open(os.path.join(args.work, "report.txt"), "w").write(text)
+    sys.stdout.write(text)
+    say(f"{len(todo) - bad} of {len(todo)} plays went round to the attract loop")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

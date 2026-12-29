@@ -86,6 +86,28 @@ def win_zlib():
 # --gfx: objects for the rendering executable, which CMake links with Aurora
 # (port/gfx/CMakeLists.txt). Set in main().
 GFX = False
+# --sanitize: the sanitizers given (clang's -fsanitize list), docs/port/sanitize.md
+SAN = ""
+# compiled without them: the heap allocator, whose headers and free lists sit
+# in memory port/sanitize/heap_redzones.c keeps poisoned
+SAN_SKIP = ("src/game/OSAlloc_Game.cpp",)
+SAN_WRAPPED = ("OSAllocFromHeap", "OSFreeToHeap", "OSCreateHeap", "OSDestroyHeap", "OSInitAlloc")
+
+
+def san_flags(path, backend):
+    """Flags of a game unit's two compiler steps in the sanitizer build: the
+    front end puts in UndefinedBehaviorSanitizer's checks and marks the
+    functions for AddressSanitizer (no LLVM passes yet, so that the IR the
+    rewriters read has no instrumentation in it); the step from the
+    rewritten IR to the object adds AddressSanitizer's. Global variables get
+    no red zones: the data of the game is laid out as on the console
+    (mwcc_data_layout.py), which red zones would move."""
+    if not SAN or path in SAN_SKIP:
+        return []
+    f = ["-fsanitize=" + SAN, "-fsanitize-recover=all"]
+    if not backend:
+        return f + ["-Xclang", "-disable-llvm-passes"]
+    return f + (["-mllvm", "-asan-globals=0"] if "address" in SAN else [])
 # port/nogfx files that port/gfx replaces
 GFX_REPLACED = ("video_min.c", "gx_min.c")
 # GX functions whose objects the game sizes differently from Aurora; the
@@ -438,7 +460,7 @@ def tools_key(target):
 
 def unit_key(path, target):
     patch = source_patches.patch_for(path)
-    parts = [tools_key(target), path, json.dumps(cc.base_flags(path)),
+    parts = [tools_key(target), path, json.dumps(cc.base_flags(path) + san_flags(path, False)),
              str(path in cc.configure_lang_cxx()), (file_hash(patch) or "") if patch else "no patch"]
     return hashlib.sha256("\0".join(parts).encode()).hexdigest()
 
@@ -642,7 +664,7 @@ def compile_unit(path, target, obj, dep, generated):
     # after the per-unit renames two different classes called DemoScene
     # shared one `.refptr.__ZTV9DemoScene` and one of them was constructed
     # with the other's vtable (census section 26).
-    cmd = ["clang", "-target", target, "-c", "-O0", "-g", "-fno-exceptions", "-fno-rtti", "-fcommon", "-fshort-wchar", "-fkeep-static-consts", "-fkeep-persistent-storage-variables"] + (["-mno-ms-bitfields", "-fpcc-struct-return", "-fno-auto-import"] if WIN else ["-malign-double"]) + (["-DMKGP2PC_GFX"] if GFX else []) + cc.base_flags(path)[1:]
+    cmd = ["clang", "-target", target, "-c", "-O0", "-g", "-fno-exceptions", "-fno-rtti", "-fcommon", "-fshort-wchar", "-fkeep-static-consts", "-fkeep-persistent-storage-variables"] + (["-mno-ms-bitfields", "-fpcc-struct-return", "-fno-auto-import"] if WIN else ["-malign-double"]) + (["-DMKGP2PC_GFX"] if GFX else []) + cc.base_flags(path)[1:] + san_flags(path, False)
     if SJIS_OVERLAY:
         cmd += ["-ivfsoverlay", SJIS_OVERLAY]
     # port-side corrections (port/tools/source_patches.py): the unit is
@@ -727,7 +749,7 @@ def compile_unit(path, target, obj, dep, generated):
         if notes:
             with open(obj[:-2] + ".abi-notes", "w") as f:
                 f.write("\n".join(sorted(set(notes))) + "\n")
-        r = subprocess.run(["clang", "-target", target, "-c", "-Wno-override-module", ll, "-o", obj], cwd=ROOT, capture_output=True, text=True, errors="replace")
+        r = subprocess.run(["clang", "-target", target, "-c", "-Wno-override-module"] + san_flags(path, True) + [ll, "-o", obj], cwd=ROOT, capture_output=True, text=True, errors="replace")
         if r.returncode != 0:
             with open(obj[:-2] + ".abi-error", "w") as f:
                 f.write(r.stderr)
@@ -754,7 +776,7 @@ def compile_unit(path, target, obj, dep, generated):
     if GFX:
         text, _ = mwcc_fifo.rewrite(text)
     open(ll, "w", encoding="utf-8", errors="surrogateescape").write(text)
-    r = subprocess.run(["clang", "-target", target, "-c", "-Wno-override-module", ll, "-o", obj], cwd=ROOT, capture_output=True, text=True, errors="replace")
+    r = subprocess.run(["clang", "-target", target, "-c", "-Wno-override-module"] + san_flags(path, True) + [ll, "-o", obj], cwd=ROOT, capture_output=True, text=True, errors="replace")
     if WIN and r.returncode == 0:
         win_plain_names(obj)
     return path, (obj if r.returncode == 0 else None)
@@ -1389,11 +1411,14 @@ def main():
     ap.add_argument("--gfx", action="store_true",
                     help="objects and link inputs for the rendering executable in build/pc-gfx "
                          "(needs Aurora's libraries, built first from port/gfx; see docs/port/build.md)")
+    ap.add_argument("--sanitize", metavar="LIST", default="",
+                    help="Linux, no graphics only: build/pc-census-san/mkgp2-nogfx with these sanitizers "
+                         "(clang's -fsanitize list, e.g. address or address,bounds; docs/port/sanitize.md)")
     ap.add_argument("--no-cache", action="store_true",
                     help="compile every unit, also those whose inputs did not change (same as MKGP2PC_NO_UNIT_CACHE=1)")
     args = ap.parse_args()
     target = cc.TARGET
-    global OUT, WIN, GFX, UNIT_CACHE
+    global OUT, WIN, GFX, UNIT_CACHE, SAN
     if args.no_cache:
         UNIT_CACHE = False
     if args.gfx:
@@ -1402,6 +1427,11 @@ def main():
     if args.os == "windows":
         WIN, target = True, WIN_TARGET
         OUT = os.path.join(ROOT, "build", "pc-gfx-win" if GFX else "pc-census-win")
+    if args.sanitize:
+        if GFX or WIN:
+            raise SystemExit("--sanitize: only the Linux build without graphics")
+        SAN = args.sanitize
+        OUT = os.path.join(ROOT, "build", "pc-census-san")
     os.makedirs(OUT, exist_ok=True)
 
     # literals of included files (headers, .inc files): converted copies
@@ -1613,8 +1643,10 @@ def main():
         HOSTCC = ["-target", WIN_TARGET, WIN_VERSION, "-femulated-tls"] if WIN else ["-m32", "-malign-double"]
         if GFX:
             HOSTCC.append("-DMKGP2PC_GFX")
+        if SAN:
+            HOSTCC += ["-fsanitize=" + SAN, "-fsanitize-recover=all", "-DMKGP2PC_SANITIZE"]
         port_objs, port_jobs = [], []
-        for sub in ("sdk", "platform", "compat", "nogfx"):
+        for sub in ("sdk", "platform", "compat", "nogfx") + (("sanitize",) if "address" in SAN else ()):
             for base, _, names in os.walk(os.path.join(ROOT, "port", sub)):
                 for n in sorted(names):
                     if GFX and sub == "nogfx" and n in GFX_REPLACED:
@@ -1622,7 +1654,10 @@ def main():
                     if n.endswith(".c"):
                         src = os.path.join(base, n)
                         obj = os.path.join(OUT, "port__" + os.path.relpath(src, ROOT).replace(os.sep, "__") + ".o")
-                        port_jobs.append((["clang"] + HOSTCC + ["-O0", "-g", "-c", src, "-o", obj,
+                        # (no red zones round the literals placed at the
+                        # console's distances from each other)
+                        placed = ["-mllvm", "-asan-globals=0"] if "address" in SAN and n == "exported_literals.c" else []
+                        port_jobs.append((["clang"] + HOSTCC + placed + ["-O0", "-g", "-c", src, "-o", obj,
                                            "-I" + os.path.join(ROOT, "port", "sdk", "include"),
                                            "-I" + os.path.join(ROOT, "port", "platform", "include")], src, obj))
         # Matrix and vector maths come from Aurora, as in the full build (its
@@ -1991,7 +2026,8 @@ def main():
             cmd = ["clang", "-target", WIN_TARGET] + (["-fuse-ld=bfd"] if os.name == "nt" else []) + ["-g", "-static", "-Wl,--large-address-aware", "-Wl,--disable-dynamicbase", "-Wl,-T," + script, "-Wl,-T," + bss_ld,
                    "-o", exe] + gen + port_objs + ["@" + rsp] + defsyms + ([win_zlib()] if os.path.exists(win_zlib()) else []) + ["-lstdc++", "-lwinpthread", "-lws2_32", "-lwinhttp", "-Wl,--allow-multiple-definition"]
         else:
-          cmd = ["clang", "-m32", "-O0", "-g", "-fcommon", "-no-pie", "-Wl,--version-script=" + private, "-Wl,-T," + script, "-Wl,-T," + bss_ld, "-o", exe, stubs, thunks] + port_objs + [
+          cmd = ["clang", "-m32", "-O0", "-g", "-fcommon", "-no-pie"] + (["-fsanitize=" + SAN] if SAN else []) + (
+                 ["-Wl,--wrap=" + n for n in SAN_WRAPPED] if "address" in SAN else []) + ["-Wl,--version-script=" + private, "-Wl,-T," + script, "-Wl,-T," + bss_ld, "-o", exe, stubs, thunks] + port_objs + [
                  "@" + rsp] + defsyms + ["-lm", "-lpthread", "-lstdc++"] + (["-lz"] if os.path.exists("/usr/lib32/libz.so") else []) + [ "-Wl,--allow-multiple-definition", "-Wl,--no-warn-rwx-segments"]
         r = subprocess.run(cmd, capture_output=True, text=True)
         errs = [l for l in r.stderr.splitlines() if "error" in l or "undefined" in l]

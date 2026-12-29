@@ -854,11 +854,28 @@ static void command(Client* c, char* line) {
     count = kind == 0 ? 16 : 1;
     sscanf(arg, "%159s %u", where, &count);
     cmd_read(c, where, count, kind);
+  } else if (strcmp(word, "w32") == 0) {
+    /* a 32-bit word into the game's memory (host byte order): for test
+     * scripts that set a choice the menus cannot reach */
+    char where[160] = "";
+    long value = 0;
+    uintptr_t addr;
+    if (sscanf(arg, "%159s %li", where, &value) != 2) {
+      say(c, "error w32 <name[+off]|addr> <value>");
+    } else if (s_hooks == NULL || s_hooks->readable == NULL || !address_of(where, &addr)) {
+      say(c, "error no such symbol or address: %s", where);
+    } else if (!readable(addr, 4)) {
+      say(c, "error 0x%08lx is not memory", (unsigned long)addr);
+    } else {
+      uint32_t v = (uint32_t)value;
+      memcpy((void*)addr, &v, 4);
+      say(c, "ok");
+    }
   } else if (strcmp(word, "help") == 0) {
     say(c, "= status karts overlay | press <button> [frames] hold <button> release <button|all>");
     say(c, "= steer <-1..1> accel <0..1> brake <0..1> | wait <frames> pause resume step | shot <file>");
     say(c, "= autodrive on|off: this copy's kart follows the course by itself");
-    say(c, "= sym <name> read|u32|u16|f32 <name[+off]|addr> [count] | quit");
+    say(c, "= sym <name> read|u32|u16|f32 <name[+off]|addr> [count] | w32 <name[+off]|addr> <value> | quit");
     say(c, "= and the script commands: coin card back flow=<n>,<e> menu dump debug debugpage sw= an<ch>= op=");
     say(c, "ok");
   } else if (arg[0] == 0 && mkgp2pc_script_try(word, s_at)) {
