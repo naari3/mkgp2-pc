@@ -8,22 +8,12 @@
  * 0x80495E80..0x80495EA8 and .sdata 0x806CFC30..0x806CFC40; the compiler
  * emits the class name, RTTI, base list and vtable.
  */
+#include "game/DegToRad.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/JObjNav.h"
 #include "game/types/HSD_JObj.h"
-
-extern "C" {
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
-void __assert(char *, int, char *);
-#include "sysdolphin/baselib/jobj.h"
-}
-
 #include "game/JObjInline.h"
-
 #include "game/types/clRBSatellite.h"
-#include "game/JObjInline.h"
 
 /* Definitions in reverse address order: -inline deferred emits them backwards. */
 
@@ -32,12 +22,11 @@ clRBSatellite::clRBSatellite(HSD_JObj *root) : root(root), angle(0.0f) {}
 clRBSatellite::~clRBSatellite() {}
 
 void clRBSatellite::Update() {
-    HSD_JObj *j;
     angle += 0.005f;
-    if (angle >= 6.2831855f) {
-        angle -= 6.2831855f;
+    if (angle >= MTXDegToRad(360.0f)) {
+        angle -= MTXDegToRad(360.0f);
     }
-    for (j = HSD_JObjGetChild(root); j != 0; j = HSD_JObjGetNext(j)) {
+    for (HSD_JObj *j = HSD_JObjGetChild(root); j != 0; j = HSD_JObjGetNext(j)) {
         HSD_JObjSetRotationY(j, angle);
     }
 }

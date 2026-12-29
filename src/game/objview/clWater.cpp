@@ -15,20 +15,17 @@
 #include "game/types/HSD_JObj.h"
 #include "game/GameIds.h"
 #include "game/types/clWater.h"
-#include "game/types/clNormal3D.h"
-#include "game/types/Vec.h"
-
-struct HSD_JObj;
-
-extern "C" {
-#include "game/Debug.h"
 #include "game/clNormal3D.h"
-#include "game/types/mtx_fns.h"
+#include "game/types/Vec.h"
+#include "game/Debug.h"
+#include <dolphin/mtx.h>
 #include "sysdolphin/baselib/jobj.h"
 #include "game/Cull_SphereInFrustum.h"
 #include "game/clGame.h"
 #include "game/KartItem.h"
-}
+#include "game/speed_curves.h"
+
+struct HSD_JObj;
 
 /* One joint of a water model and its texture scroll. */
 struct WaterJointParams {
@@ -108,11 +105,10 @@ struct WaterGroup {
     WaterItem *items;
 
     WaterGroup(WaterModelParams *p) {
-        int i;
         next = 0;
         items = 0;
         model = new clNormal3D(p->model, 0);
-        for (i = 0; i < p->count; i++) {
+        for (int i = 0; i < p->count; i++) {
             WaterItem *it = new WaterItem(&p->joints[i], model);
             if (items != 0) {
                 items->Append(it);
@@ -137,15 +133,12 @@ struct WaterGroup {
 
 inline void clWater::DrawAll() {
     WaterItem *it;
-    WaterGroup *g;
-    for (g = groups; g != 0; g = g->next) {
+    for (WaterGroup *g = groups; g != 0; g = g->next) {
         for (it = g->items; it != 0; it = it->next) {
             it->Draw();
         }
     }
 }
-
-#include "game/speed_curves.h"
 
 /* DK Jungle puddle */
 static const WaterJointParams sPuddleJoints[1] = {
@@ -177,21 +170,23 @@ static const WaterJointParams sDinoJoints[1] = {
 static const WaterModelParams sDino[1] = {
     { "ef_st_dino_sazanami.dat", sDinoJoints, 1 },
 };
-/* x min, x max, z min, z max of the area where cup 8's water is hidden */
-static const float sBounds[4] = { 2000.0f, 5000.0f, -8000.0f, -2000.0f };
+/* The area where cup 8's water is hidden. */
+struct WaterHideBounds {
+    float minX;
+    float maxX;
+    float minZ;
+    float maxZ;
+};
+static const WaterHideBounds sBounds = { 2000.0f, 5000.0f, -8000.0f, -2000.0f };
 
 /* Definitions in reverse address order: -inline deferred emits them backwards. */
 
 clWater::clWater() {
-    const WaterModelParams *params;
-    int count;
-    int i;
-
     DebugPrintf(" CreateMapEffect : clWater\n");
     groups = 0;
     type = g_cupId;
-    params = 0;
-    count = 0;
+    const WaterModelParams *params = 0;
+    int count = 0;
     switch (g_cupId) {
     case 0:
         break;
@@ -224,7 +219,7 @@ clWater::clWater() {
     if (params == 0 || count == 0) {
         return;
     }
-    for (i = 0; i < count; i++) {
+    for (int i = 0; i < count; i++) {
         WaterGroup *g = new WaterGroup((WaterModelParams *)&params[i]);
         if (groups) {
             groups->Append(g);
@@ -245,54 +240,51 @@ clWater::~clWater() {
  * player's kart is within sBounds on x and z; Draw then skips the water.
  * The loops over the items do nothing. */
 void clWater::Update() {
-    struct KartDriver *kart;
+    KartDriver *kart;
     float(*m)[4];
-    WaterGroup *g;
-    WaterItem *e;
 
     if (type == CUP_DN) {
         if ((kart = g_playerRenderObj) != 0 && IsRaceStarted() == 1) {
             m = kart->GetKartRootMtx();
             inside = 1;
-            if (m[0][3] < sBounds[0]) {
+            if (m[0][3] < sBounds.minX) {
                 return;
             }
-            if (m[0][3] > sBounds[1]) {
+            if (m[0][3] > sBounds.maxX) {
                 return;
             }
-            if (m[2][3] < sBounds[2]) {
+            if (m[2][3] < sBounds.minZ) {
                 return;
             }
-            if (m[2][3] > sBounds[3]) {
+            if (m[2][3] > sBounds.maxZ) {
                 return;
             }
         }
         inside = 0;
-        for (g = groups; g != 0; g = g->next) {
-            for (e = g->items; e != 0; e = e->next) {
+        for (WaterGroup *g = groups; g != 0; g = g->next) {
+            for (WaterItem *e = g->items; e != 0; e = e->next) {
             }
         }
     } else {
         WaterItem *item;
-        WaterGroup *group;
-        for (group = groups; group != 0; group = group->next) {
+        for (WaterGroup *group = groups; group != 0; group = group->next) {
             for (item = group->items; item != 0; item = item->next) {
             }
         }
     }
 }
 
+/* Dino stadium's water as one, unless the camera is inside it; elsewhere
+ * every water item. */
 void clWater::Draw() {
-    WaterGroup *g;
-    WaterItem *it;
     if (type == CUP_DN) {
         if (inside == 1) {
             return;
         }
         DrawAll();
     } else {
-        for (g = groups; g != 0; g = g->next) {
-            for (it = g->items; it != 0; it = it->next) {
+        for (WaterGroup *g = groups; g != 0; g = g->next) {
+            for (WaterItem *it = g->items; it != 0; it = it->next) {
                 it->Draw();
             }
         }

@@ -4,44 +4,32 @@
  * get-or-create).
  */
 
-#include "game/sprite/Sprite.h"
+#include "game/GameIds.h"
 #include "game/ItemDisplay.h"
-#include "game/types/Sprite.h"
+#include "game/sprite/Sprite.h"
+#include "game/types/operator_new.h"
+#include "game/SafeDelete.h"
+
+/* The roulette animation; its parameter is the item shown. */
+enum { ITEM_DISPLAY_ANIM = 0xC8 };
 
 extern "C" {
 ItemDisplay *g_pItemDisplay;
-#include "game/types/operator_new.h"
+}
+
+inline ItemDisplay::ItemDisplay() : sprite(0), state(STATE_IDLE), styleId(4), currentItemId(0), pendingItemId(-1) {}
+
+inline ItemDisplay::~ItemDisplay() {
+    if (sprite) delete sprite;
 }
 
 extern "C" ItemDisplay *ItemDisplay_GetOrCreate(void) {
-    ItemDisplay *self;
-    if (g_pItemDisplay == 0) {
-        self = new ItemDisplay;
-        if (self != 0) {
-            self->sprite = 0;
-            self->state = ItemDisplay::STATE_IDLE;
-            self->styleId = 4;
-            self->currentItemId = 0;
-            self->pendingItemId = -1;
-        }
-        g_pItemDisplay = self;
-    }
+    if (g_pItemDisplay == 0) g_pItemDisplay = new ItemDisplay;
     return g_pItemDisplay;
 }
 
-/* The local must be declared inside the outer `if`: then the global is
- * loaded straight into r31 (see the deleting-destructor `if (self)` idiom). */
 extern "C" void ItemDisplay_Destroy(void) {
-    if (g_pItemDisplay) {
-        ItemDisplay *self = g_pItemDisplay;
-        if (self) {
-            if (self->sprite) {
-                delete self->sprite;
-            }
-            delete self;
-        }
-        g_pItemDisplay = 0;
-    }
+    SAFE_DELETE(g_pItemDisplay);
 }
 
 /* Plays the open animation, then shows currentItemId; a new item waiting in
@@ -52,8 +40,8 @@ void ItemDisplay::Update() {
         break;
     case STATE_OPEN:
         if (!sprite->IsPlaying()) {
-            sprite->SetupAnim(0x1DD, 1, 0);
-            sprite->SetAnimParam(0x1AD4, currentItemId);
+            sprite->SetupAnim(0x1DD);
+            sprite->SetAnimParam(RES_TITLE_CARD_QUESTION, currentItemId);
             state = STATE_SHOWN;
         }
         break;
@@ -85,6 +73,8 @@ void ItemDisplay::Draw() {
     }
 }
 
+/* Opens the roulette on item, or keeps the item for later while the window
+ * is busy. */
 void ItemDisplay::Start(int item) {
     if (state != STATE_IDLE) {
         pendingItemId = item;
@@ -92,12 +82,12 @@ void ItemDisplay::Start(int item) {
     }
     state = STATE_OPEN;
     if (sprite == 0) {
-        sprite = new Sprite(0xC8, 0, 0);
-        sprite->SetAnimParam(0x1AD4, item);
+        sprite = new Sprite(ITEM_DISPLAY_ANIM, 0);
+        sprite->SetAnimParam(RES_TITLE_CARD_QUESTION, item);
         sprite->Preload();
     } else {
-        sprite->SetupAnim(0xC8, 1, 0);
-        sprite->SetAnimParam(0x1AD4, item);
+        sprite->SetupAnim(ITEM_DISPLAY_ANIM);
+        sprite->SetAnimParam(RES_TITLE_CARD_QUESTION, item);
     }
     currentItemId = item;
     pendingItemId = -1;
@@ -110,8 +100,8 @@ void ItemDisplay::Hide() {
         return;
     }
     state = STATE_CLOSE;
-    sprite->SetupAnim(0xC7, 1, 0);
-    sprite->SetAnimParam(0x1AD4, currentItemId);
+    sprite->SetupAnim(0xC7);
+    sprite->SetAnimParam(RES_TITLE_CARD_QUESTION, currentItemId);
 }
 
 void ItemDisplay::Stop() {

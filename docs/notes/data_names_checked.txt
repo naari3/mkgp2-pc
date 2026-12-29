@@ -884,7 +884,7 @@ g_challengeMapMHFile
 g_challengeDemoMHPlayerJoint
 g_challengeMapPLFile
 g_challengeDemoPLPlayerJoint
-g_challengeMapFile
+g_challengeMapRLFile
 g_challengeDemoRLPlayerJoint
 g_roboMarioBFile
 g_roboMarioWFile
@@ -1052,7 +1052,7 @@ g_raceCounter
 g_isPcbHost
 g_humanPlayerCount
 g_ccClass
-g_consecutiveWinsTier
+g_namCamFrameChoice
 g_finalLapCoinJumpEnabled
 g_nonFirstFinishFlag
 g_rankSlotCount
@@ -2158,10 +2158,10 @@ g_opDemoJointNames
 g_podiumCamEyeAt
 g_podiumCamPhaseFrames
 g_podiumCharacterNames
-g_podiumPropA
-g_podiumPropB
-g_podiumPropJointA
-g_podiumPropJointB
+g_podiumTrophy
+g_podiumFlower
+g_podiumTrophyJoint
+g_podiumFlowerJoint
 g_podiumPropRefs
 g_podiumSetModelFiles
 g_roundMirrorLabels
@@ -2671,7 +2671,7 @@ g_courseRowLayouts
 g_cupArrowPositions
 g_cupIconIds
 g_cupMapIds
-g_cupMusicIds
+g_cupBannerIds
 g_cupNames
 g_dbgConsoleBuf
 g_dbgConsoleCols
@@ -2875,3 +2875,5 @@ g_popupPictureRes
 g_adjustPatternRes
 DefaultOutputCfg
 g_amUartTxChunk
+FaceEffect_rodata_803DB4B8
+kNamCamBlankName

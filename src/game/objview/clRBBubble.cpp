@@ -9,43 +9,36 @@
  * 0x80495E50..0x80495E80 and .sdata 0x806CFC18..0x806CFC30; the compiler
  * emits the class names, RTTI, base list and vtable.
  */
+#include "game/SoundIds.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clCamera.h"
-#include "game/Scene3D.h"
-#include "game/types/HSD_TObj.h"
-#include "game/types/HSD_DObj.h"
-
-#include "game/types/MtxTypes.h"
+#include "game/types/HSD_RenderMode.h"
 
 #include "game/types/Vec.h"
 #include "game/RaceSound.h"
 #include "game/miyazakishare/DListUtil.h"
 struct HSD_JObj;
-struct HSD_MObj;
 struct HSD_CObj;
 
 #include "game/types/HSD_JObj.h"
 
 #include "game/types/GXChannel.h"
-
-extern "C" {
 #include "game/clNormal3D.h"
 #include "sysdolphin/baselib/jobj.h"
-/* SDK and sysdolphin prototypes on the game-side types this file uses:
- * baselib/dobj.h redefines types/HSD_DObj.h, and dolphin/mtx.h needs the
- * MSL C headers, which this unit builds without. */
-#include "sysdolphin/baselib/mobj.h"
-/* as above */
-void HSD_DObjSetFlags(HSD_DObj *dobj, unsigned int flags);
-void HSD_DObjClearFlags(HSD_DObj *dobj, unsigned int flags);
-#include "game/types/mtx_fns.h"
+#include <dolphin/mtx.h>
 #include "sysdolphin/baselib/cobj.h"
 #include "game/Cull_SphereInFrustum.h"
 #include "game/clGame.h"
-void __assert(char *, int, char *);
 #include "game/JObjInline.h"
 #include "game/types/operator_new.h"
 #include "game/Debug.h"
+#include "game/types/clRBBubble.h"
+#include "game/JObjNav.h"
+#include "sysdolphin/baselib/dobj.h"
+
+extern "C" {
+#include "sysdolphin/baselib/mobj.h"
+#include "game/SoundOnceInline.h"
 }
 
 /* Bubble resources, particle parameters, and shared nearest-position origin.
@@ -80,10 +73,6 @@ struct BubbleParticle {
     Vec pos;
     float age, scale, speed, frequency, amplitude, offset, alpha;
 };
-
-#include "game/types/clRBBubble.h"
-
-#include "game/JObjNav.h"
 
 /* Definitions in reverse address order: -inline deferred emits them backwards. */
 
@@ -127,15 +116,12 @@ clRBBubble::clRBBubble(clNormal3D *root) {
 }
 
 clRBBubble::~clRBBubble() {
-    int i;
-    if (SoundMgr_IsActive(0x38)) {
-        SoundMgr_Stop(0x38);
-    }
+    SoundMgr_StopIfPlaying(SE_RB_BUBBLE);
     if (emitters != 0) {
         delete[] emitters;
     }
     if (models != 0) {
-        for (i = 0; i < BUBBLE_SIZES; i++) {
+        for (int i = 0; i < BUBBLE_SIZES; i++) {
             if (models[i] != 0) {
                 delete models[i];
             }
@@ -149,14 +135,13 @@ clRBBubble::~clRBBubble() {
 }
 
 void clRBBubble::Enable(bool on) {
-    if (!on && SoundMgr_IsActive(0x38)) {
-        SoundMgr_Stop(0x38);
+    if (!on && SoundMgr_IsActive(SE_RB_BUBBLE)) {
+        SoundMgr_Stop(SE_RB_BUBBLE);
     }
 }
 
 inline BubbleParticle *clRBBubble::FreeParticle() {
-    int i;
-    for (i = 0; i < BUBBLE_PARTICLES; i++) {
+    for (int i = 0; i < BUBBLE_PARTICLES; i++) {
         if (parts[i].type == BUBBLE_FREE) {
             return &parts[i];
         }
@@ -167,25 +152,21 @@ inline BubbleParticle *clRBBubble::FreeParticle() {
  * out between its type's fade start and end ages, then is freed. */
 inline void clRBBubble::UpdateParticles() {
     BubbleParticle *p;
-    int i;
-    for (i = 0; i < BUBBLE_PARTICLES; i++) {
-        float start;
+    for (int i = 0; i < BUBBLE_PARTICLES; i++) {
         p = &parts[i];
         if (p->type == BUBBLE_FREE) {
             continue;
         }
         p->pos.y += p->speed;
         p->offset = p->amplitude * LUT_Sin12Bit(p->age * p->frequency);
-        start = fadeStart[p->type];
+        float start = fadeStart[p->type];
         if (p->age < start) {
             p->alpha = 1.0f;
         } else {
             p->alpha = 1.0f - (p->age - start) / (fadeEnd[p->type] - start);
         }
-        {
-            if ((p->age += 1.0f) >= fadeEnd[p->type]) {
-                p->type = BUBBLE_FREE;
-            }
+        if ((p->age += 1.0f) >= fadeEnd[p->type]) {
+            p->type = BUBBLE_FREE;
         }
     }
 }
@@ -194,24 +175,22 @@ inline void clRBBubble::UpdateParticles() {
  * and sway vary by up to 10 percent from the size's. Sound 0x38 plays
  * from the vent nearest the camera. */
 void clRBBubble::Update() {
-    clCamera *camera;
     Vec eye, pos, delta;
-    float best, dist, r;
     if (!count) {
         return;
     }
-    camera = GetCourseScene3D();
+    clCamera *camera = GetCourseScene3D();
     if (!camera) {
         return;
     }
     camera->GetEyePosition(&eye);
     Vec nearest = {0.0f, 0.0f, 0.0f};
-    best = -1.0f;
+    float best = -1.0f;
     for (int i = 0; i < count; i++) {
         BubbleEmitter *e = &emitters[i];
         e->GetPosition(&pos);
         PSVECSubtract(&pos, &eye, &delta);
-        dist = PSVECSquareMag(&delta);
+        float dist = PSVECSquareMag(&delta);
         if (best < 0.0f || dist < best) {
             best = dist;
             nearest = pos;
@@ -227,14 +206,10 @@ void clRBBubble::Update() {
         if (!p) {
             continue;
         }
-        if (++rand64 >= 64) {
-            rand64 = 0;
-        }
-        r = 0.2f * g_randTable64[rand64] - 0.1f;
+        StepRand64(rand64);
+        float r = 0.2f * g_randTable64[rand64] - 0.1f;
         p->pos = pos;
-        if (++rand48 >= 48) {
-            rand48 = 0;
-        }
+        StepRand48(rand48);
         p->type = (int)(3.0f * g_randTable48[rand48]);
         p->age = 0.0f;
         p->scale = r * scale[p->type] + scale[p->type];
@@ -251,44 +226,40 @@ void clRBBubble::Update() {
             e->delay = 10;
         }
     }
-    if (!SoundMgr_IsActive(0x38)) {
-        SoundMgr_PlaySE(0x38);
-    }
-    SoundMgr_SetPos(0x38, &nearest);
+    SoundMgr_PlayIfStopped(SE_RB_BUBBLE);
+    SoundMgr_SetPos(SE_RB_BUBBLE, &nearest);
     UpdateParticles();
 }
 
+/* Draws the bubbles by size: each one in view faces the camera, at its
+ * scale and alpha, pushed sideways along the camera's x by its offset. */
 void clRBBubble::Draw() {
-    HSD_CObj *cobj;
     Mtx inv;
     Mtx m;
     Mtx sc;
-    int i;
-    int j;
-    BubbleParticle *p;
 
     if (count == 0) {
         return;
     }
-    cobj = HSD_CObjGetCurrent();
+    HSD_CObj *cobj = HSD_CObjGetCurrent();
     if (cobj == 0) {
         return;
     }
     PSMTXCopy(HSD_CObjGetInvViewingMtxPtr(cobj), inv);
-    inv[0][3] = 0.0f;
-    inv[1][3] = 0.0f;
-    inv[2][3] = 0.0f;
-    for (i = 0; i < BUBBLE_SIZES; i++) {
-        GXChannel ch(models[i]->GetRootJObj(), HSD_JObjGetDObj(models[i]->GetRootJObj()), 0x40000000, 1);
-        for (j = 0; j < BUBBLE_PARTICLES; j++) {
-            p = &parts[j];
+    for (int i = 0; i < 3; i++) {
+        inv[i][3] = 0.0f;
+    }
+    for (int i = 0; i < BUBBLE_SIZES; i++) {
+        GXChannel ch(models[i]->GetRootJObj(), HSD_JObjGetDObj(models[i]->GetRootJObj()), RENDER_XLU, 1);
+        for (int j = 0; j < BUBBLE_PARTICLES; j++) {
+            BubbleParticle *p = &parts[j];
             if (p->type == i && Cull_SphereVisible(&p->pos, 10.0f)) {
                 PSMTXScale(sc, p->scale, p->scale, p->scale);
                 PSMTXConcat(sc, inv, m);
                 m[0][3] = p->offset * inv[0][0] + p->pos.x;
                 m[1][3] = p->pos.y;
                 m[2][3] = p->offset * inv[2][0] + p->pos.z;
-                models[i]->SetColorAlphaOnly(p->alpha, 0);
+                models[i]->SetColorAlphaOnly(p->alpha);
                 ch.PushTransform(m);
             }
         }

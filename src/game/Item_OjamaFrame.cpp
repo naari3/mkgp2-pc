@@ -1,11 +1,13 @@
-/* The nuisance frame (ITEM_OJAMA_FRAME, it_w_01_ojama.dat): held in the
- * hand, thrown, then homes on a kart and circles it. It carries a board
- * (OjamaFrameBoard_Update) that shows the thrower's name sprites; the item
- * always faces the camera and copies its matrix and alpha to the board. */
+/* The nuisance frame (ITEM_OJAMA_FRAME, it_w_01_ojama.dat): held in the hand,
+ * thrown, then homes on a kart and circles it. It carries a board
+ * (Effect_OjamaFrameBoard_Update) that shows the thrower's name sprites; the
+ * item always faces the camera and copies its matrix and alpha to the board. */
+#include "game/DrawEffectCallbacks.h"
+#include "game/DegToRad.h"
+#include "game/SoundIds.h"
 #include "game/voice/RaceVoice.h"
 #include "game/ItemMotionInline.h"
 #include "game/ItemReactInline.h"
-#include "game/ItemOrbitInline.h"
 #include "game/types/DrawEffect.h"
 #include "game/Item.h"
 #include "game/MathLib.h"
@@ -15,8 +17,7 @@
 #include "game/types/ItemWorkCommon.h"
 #include "game/ItemEffectBusPrivate.h"
 #include "game/types/Vec.h"
-#include "game/types/MtxTypes.h"
-#include "game/types/CameraView.h"
+#include <dolphin/mtx.h>
 #include "game/types/SpriteSlot.h"
 #include "game/JointByName.h"
 #include "game/KartItem.h"
@@ -36,6 +37,11 @@
 #include "game/ItemSpriteInline.h"
 #include "game/DrawEffectPool.h"
 #include "game/ItemTicks.h"
+#include "game/ItemChaseInline.h"
+#include "game/ItemHitVoice.h"
+#include "game/AngleTurnInline.h"
+#include "game/KartJointPosition.h"
+#include "game/KartPosition.h"
 
 /* Defined below. */
 static void Item_OjamaFrame_GroundFade(ItemObject *self, ItemWorkCommon *sub);
@@ -49,14 +55,11 @@ void Item_OjamaFrame_Homing(ItemObject *self, ItemWorkCommon *sub);
 void Item_Tick_OjamaFrame(ItemObject *self) {
     ItemWorkCommon *sub = &self->common;
     Mtx44 m;
-    Vec *cam;
-    float pitch;
-    float yaw;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         self->sprite.Init(ITEMMODEL_IT_W_01_OJAMA);
-        sub->fx = DrawEffect_SpawnDirect(OjamaFrameBoard_Update);
+        sub->fx = DrawEffect_SpawnDirect(Effect_OjamaFrameBoard_Update);
         if (sub->fx != 0) {
             sub->fx->work.driver = sub->driver;
         }
@@ -71,7 +74,7 @@ void Item_Tick_OjamaFrame(ItemObject *self) {
                 Item_BeginFadeIn(self);
                 self->subStep++;
             case ITEM_STEP_RUN:
-                Item_BuildLocalTransformFromHandJoint(0.0f, 0.0f, 1.5f, self, 1);
+                Item_BuildLocalTransformFromHandJoint(0.0f, 0.0f, 1.5f, self, ITEMHOLD_FADE_IN);
                 Item_HideInFirstPerson(self, sub->driver);
                 switch (sub->launch) {
                 case ITEM_LAUNCH_RELEASE:
@@ -84,7 +87,7 @@ void Item_Tick_OjamaFrame(ItemObject *self) {
                     Item_Discard(self, &sub->launch);
                     break;
                 default:
-                    Mtx44_GetTranslation_RowMajor(&sub->anchor, KartDriver_GetJointByIdx(sub->driver, 0xC));
+                    KartDriver_GetJointPosition(&sub->anchor, sub->driver, KARTJOINT_HAND);
                     break;
                 }
                 break;
@@ -125,16 +128,16 @@ void Item_Tick_OjamaFrame(ItemObject *self) {
         return;
     }
     Item_Move(self);
-    cam = &g_drawEffectCamera.eye;
-    pitch = Vec3_PitchTo(&self->position, cam);
-    yaw = Vec3_HorizontalYawTo(&self->position, cam);
+    Vec *cam = &g_drawEffectCamera.eye;
+    float pitch = Vec3_PitchTo(&self->position, cam);
+    float yaw = Vec3_HorizontalYawTo(&self->position, cam);
     Matrix4_Identity(m);
     Mtx44_Scale_Uniform(self->scale, m, m);
     Matrix4_PreMultiplyRotZ(self->rotation.z, m, m);
     Matrix4_PreMultiplyRotX(pitch, m, m);
     Matrix4_PreMultiplyRotY(yaw, m, m);
     Mtx44_Translate(m, m, self->position);
-    Mtx_TransposeFromMtx44(self->sprite.matrix, m);
+    self->sprite.SetMatrix(m);
     if (sub->fx != 0) {
         Vec3_Copy(&sub->fx->pos, &self->position);
         Mtx_Copy(sub->fx->slot.mtx, self->sprite.matrix);
@@ -148,15 +151,14 @@ void Item_Tick_OjamaFrame(ItemObject *self) {
 }
 
 /* Flies at its target, bouncing off walls, and turns into the reaction its
- * collision gives (sound 0xCB on a hit). */
+ * collision gives (SE_ITEM_HIT on a hit). */
 void Item_OjamaFrame_Homing(ItemObject *self, ItemWorkCommon *sub) {
     Vec wallResult;
-    ItemObject *o;
 
     switch (self->subStep) {
     case ITEM_STEP_SETUP:
         Item_HitOnWithShadow(self);
-        ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY, 0);
+        ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
         sub->timers[0] = 300;
         sub->timers[1] = 0;
@@ -164,44 +166,36 @@ void Item_OjamaFrame_Homing(ItemObject *self, ItemWorkCommon *sub) {
     case ITEM_STEP_RUN:
         break;
     }
-    Item_HomingScanAndSteer(self, &self->rotation.y, 0);
-    Item_AccelForClass(self, 17.0f, 22.0f);
-    RaceVoice_OnItemMove(&self->position.x);
-    Item_EaseScale(self, 2.0f);
-    switch (ItemCollision_Check(self)) {
+    Item_ChaseKart(self, 17.0f, 22.0f);
+    self->EaseScale(2.0f);
+    switch (self->CheckCollision()) {
     case ITEMCOLL_HIT:
-        RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self), ITEM_OJAMA_FRAME, 0);
+        RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self), ITEM_OJAMA_FRAME);
         Item_HitOffKeepTarget(self, &sub->target);
-        ItemHit_Dispatch(self, 0, &self->position, sub->target);
+        self->DispatchHit(0, &self->position, sub->target);
         if (sub->target->effectsEnabled != 0) {
-            o = ItemObject_AllocFromPool(OjamaScreen_Update);
-            OjamaScreen_BindKarts(o, sub->driver, sub->target);
+            ItemObject *o = ItemObject_AllocFromPool(Item_OjamaScreen_Update);
+            Item_OjamaScreen_BindKarts(o, sub->driver, sub->target);
         }
         if (sub->target->effectsEnabled == 0) {
-            self->state = ITEM_STATE_REACT;
-            self->step = ITEM_STEP_SETUP;
-            self->mode = 0;
+            Item_React(self, ITEM_REACT_HIT_KART);
             return;
         }
         Item_Finish(self);
         return;
     case ITEMCOLL_BLOCKED:
-        RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
+        Item_SayBlocked(self, sub->driver);
         Item_HitOff(self);
-        self->velocity.x *= 0.2f;
-        self->velocity.z *= 0.2f;
-        self->velocity.y = 2.0f;
-        self->state = ITEM_STATE_REACT;
-        self->step = ITEM_STEP_SETUP;
-        self->mode = 1;
+        Item_SlowAndThrowUp(self, 0.2f, 2.0f);
+        Item_React(self, ITEM_REACT_BLOCKED);
         return;
     case ITEMCOLL_DEFLECTED:
-        RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
+        Item_SayDeflected(self, sub->driver);
         sub->homing = 0;
         Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
                                         self->velocity);
         self->rotation.y = Vec3_ToYaw(&self->velocity);
-        SoundMgr_PlaySE_Positional(0xcb, self->position, 0);
+        SoundMgr_PlaySE_Positional(SE_ITEM_HIT, self->position);
         ItemTracker_SetTrackPhase(self, 0);
         sub->timers[1] = 5;
         break;
@@ -209,34 +203,24 @@ void Item_OjamaFrame_Homing(ItemObject *self, ItemWorkCommon *sub) {
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
-    if (sub->timers[1] == 0) {
-        ItemTracker_SetTrackPhase(self, 1);
-    }
+    Item_BackOnTrackAfter(self, sub->timers[1]);
     if (self->hitState == ITEMHIT_HIT) {
         Item_HitOff(self);
         if (self->hitSource == ITEMHIT_SRC_ITEM) {
             Item_ApplyHitImpulse(self);
-            self->velocity.x *= 0.2f;
-            self->velocity.z *= 0.2f;
-            self->velocity.y = 2.0f;
-            SoundMgr_PlaySE_Positional(0xcb, self->position, 0);
-            self->state = ITEM_STATE_REACT;
-            self->step = ITEM_STEP_SETUP;
-            self->mode = 4;
+            Item_SlowAndThrowUp(self, 0.2f, 2.0f);
+            SoundMgr_PlaySE_Positional(SE_ITEM_HIT, self->position);
+            Item_React(self, ITEM_REACT_ITEM_HIT);
             return;
         }
-        self->state = ITEM_STATE_REACT;
-        self->step = ITEM_STEP_SETUP;
-        self->mode = 6;
+        Item_React(self, ITEM_REACT_PUSHED);
         return;
     }
-    if (Item_CheckWallCollision(self, &wallResult, 0) != 0) {
+    if (self->CheckWallCollision(&wallResult) != 0) {
         Item_HitOff(self);
-        Item_BounceOffWall(0.2f, 2.0f, self, wallResult, 0, 0);
-        SoundMgr_PlaySE_Positional(0xcb, self->position, 0);
-        self->state = ITEM_STATE_REACT;
-        self->step = ITEM_STEP_SETUP;
-        self->mode = 7;
+        Item_BounceOffWall(0.2f, 2.0f, self, wallResult, 0, HITFX_NONE);
+        SoundMgr_PlaySE_Positional(SE_ITEM_HIT, self->position);
+        Item_React(self, ITEM_REACT_WALL);
         return;
     }
     if (Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &sub->u14.groundY) == 0) {
@@ -247,10 +231,7 @@ void Item_OjamaFrame_Homing(ItemObject *self, ItemWorkCommon *sub) {
     if (sub->timers[0] != 0) {
         return;
     }
-    Item_HitOff(self);
-    self->state = ITEM_STATE_REACT;
-    self->step = ITEM_STEP_SETUP;
-    self->mode = 5;
+    Item_HitOffAndReact(self, ITEM_REACT_TIMEOUT);
 }
 
 /* On the kart it hit: circles it for up to 600 frames, until
@@ -258,7 +239,6 @@ void Item_OjamaFrame_Homing(ItemObject *self, ItemWorkCommon *sub) {
 void Item_OjamaFrame_OrbitKart(ItemObject *self, ItemWorkCommon *sub) {
     float m[4][4];
     Vec v;
-    float t;
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
@@ -279,7 +259,7 @@ void Item_OjamaFrame_OrbitKart(ItemObject *self, ItemWorkCommon *sub) {
         }
     }
     if (sub->timers[2] == 0) {
-        if (!(sub->target->itemBus->mask & ITEMFX_OJAMA_FRAME)) {
+        if (!sub->target->itemBus->HasFlag(ITEMFX_OJAMA_FRAME)) {
             sub->timers[0] = 0;
         }
     }
@@ -292,26 +272,26 @@ void Item_OjamaFrame_OrbitKart(ItemObject *self, ItemWorkCommon *sub) {
             return;
         }
     }
-    sub->u14.angle = Angle_Wrap(0.087266445f + sub->u14.angle);
+    Angle_TurnBy(sub->u14.angle, 5.0f);
     v.x = 10.0f * cosf(sub->u14.angle);
-    t = sinf(2.0f * sub->u14.angle);
+    float t = sinf(2.0f * sub->u14.angle);
     v.y = 5.0f * t + 5.0f;
     v.z = 10.0f * sinf(sub->u14.angle);
-    Mtx_TransposeToMtx44(m, sub->target->GetKartRootMtx());
+    KartDriver_ReadMatrix(m, sub->target);
     Mtx44_TransformVec3(&self->position, m, v);
-    Item_EaseScale(self, 2.0f);
+    self->EaseScale(2.0f);
 }
 
 /* Blocked, hit by an item or pushed: spins and fades after 10 frames. */
 static void Item_TickSpinFall(ItemObject *self, ItemWorkCommon *sub) {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        self->rotation.z = 0.785398f;
+        self->rotation.z = DEG_TO_RAD(45.0f);
         sub->timers[0] = 10;
         self->step++;
     case ITEM_STEP_RUN:
         self->velocity.y += -0.1f;
-        Item_EaseScale(self, 2.0f);
+        self->EaseScale(2.0f);
         if (sub->timers[0] == 0) {
             Item_FadeOut(self, 0.1f);
         }
@@ -321,7 +301,7 @@ static void Item_TickSpinFall(ItemObject *self, ItemWorkCommon *sub) {
 
 /* Pushed by a kart (ITEM_REACT_PUSHED): circles it for 30 frames. */
 static void Item_OjamaFrame_OrbitBack(ItemObject *self, ItemWorkCommon *sub) {
-    Item_OrbitHitter(self, &sub->anchor, &sub->timers[0], 2.0f, 0.26179934f, 0.26179934f);
+    Item_OrbitHitter(self, &sub->anchor, &sub->timers[0], 2.0f, DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
 }
 
 /* Out of time: settles on the ground and fades. */

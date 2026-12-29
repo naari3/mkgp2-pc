@@ -9,19 +9,20 @@
  * C++; the functions and data the rest of the game names unmangled are in
  * extern "C" blocks. */
 #include "game/clGame.h"
+#include "libc/wchar.h"
 #include "game/types/KartModelFiles.h"
 #include "game/GameIds.h"
 #include "game/InputButtons.h"
 #include "game/CreditMgr.h"
-extern "C" {
-/* .rodata 0x80318270: the speed table every includer of the shared header
- * carries; nothing in this file reads it. */
+#include "game/types/NameDelimiterPair.h"
 #include "game/speed_curves.h"
-#include "game/types/SpawnRow.h"
 #include "game/types/SpawnRow.h"
 #include "game/types/Vec.h"
 #include "game/TaDemoCamera.h"
 #include "game/types/CourseObject.h"
+extern "C" {
+/* .rodata 0x80318270: the speed table every includer of the shared header
+ * carries; nothing in this file reads it. */
 
 /* ==== per-course tables (0x80401118..0x8040E1C4) ==== */
 /* The original TU owned the race/course data .data block
@@ -29,7 +30,6 @@ extern "C" {
  * tables, so the compiler addresses them off the pooled section base. The
  * data below is emitted from the target in order (pointers kept as
  * relocations). */
-
 
 extern const char *g_mrHighwayChallengeJointNames[];
 extern const char *mario_handle_dat[];
@@ -3164,7 +3164,7 @@ SpawnRow *g_courseCoinTables[8][2][2][2] = {
     g_dnStadiumShortCoins, g_dnStadiumShortCoinsClass2, g_dnStadiumShortRevCoins, g_dnStadiumShortRevCoinsClass2,
     g_dnStadiumLongCoins, g_dnStadiumLongCoinsClass2, g_dnStadiumLongRevCoins, g_dnStadiumLongRevCoinsClass2,
 };
-char *g_debugCupLabels[17] = {
+const char *g_debugCupLabels[17] = {
     "TEST", "MR highway", "DK jungle", "WC dcity",
     "PC land", "KP castle", "RB road", "YI land",
     "DN stadium", "MR highway Challenge", "DK jungle Challenge", "WC dcity Challenge",
@@ -4320,7 +4320,7 @@ typedef struct RaceKartSlot {
     int charId;                 /* 0x04 */
     int unused08;                 /* 0x08 */
     int unused0C;                 /* 0x0C */
-    struct KartDriver *driver;  /* 0x10: RaceSlot_SetDriverPtr */
+    KartDriver *driver;  /* 0x10: RaceSlot_SetDriverPtr */
     unsigned char items[3];     /* 0x14 */
     unsigned char pad17;
 } RaceKartSlot;
@@ -4342,14 +4342,14 @@ unsigned char g_roundItemChoices[3]; /* 806D1264 */
 int g_longRoundFlag; /* 806D1268 */
 int g_courseVariantIdx; /* 806D126C */
 int g_reverseRoundFlag; /* 806D1270 */
-struct clCamera *g_courseScene3D; /* 806D1274 */
-struct clCarObject *g_playerCarObj; /* 806D1278 */
+clCamera *g_courseScene3D; /* 806D1274 */
+clCarObject *g_playerCarObj; /* 806D1278 */
 int g_timerModeEnabled; /* 806D127C */
 void *g_raceResultLatest; /* 806D1280 */
 int g_countdownPhase; /* 806D1284 */
 unsigned char g_lakituStartAnimDone; /* 806D1288 */
 unsigned char g_raceEnded; /* 806D1289 */
-struct clShadow *g_raceCamera; /* 806D128C */
+clShadow *g_raceCamera; /* 806D128C */
 unsigned char g_autoAccelerate; /* 806D1290 */
 int g_gameMode; /* 806D1294 */
 int g_roundIndex; /* 806D1298 */
@@ -4362,7 +4362,7 @@ unsigned char g_cardUse; /* 806D12AD */
 unsigned char g_pcbSendStateFlag0; /* 806D12AE: the same; only the cold init clears it */
 unsigned char g_cardHasUra; /* 806D12AF */
 unsigned char g_playConfirmed; /* 806D12B0 */
-struct KartDriver *g_playerRenderObj; /* 806D12B4 */
+KartDriver *g_playerRenderObj; /* 806D12B4 */
 int g_battleRouletteCounter; /* 806D12B8 */
 int g_pcbSlotMode; /* 806D12BC */
 int g_raceCounter; /* 806D12C0 */
@@ -4370,7 +4370,7 @@ unsigned char g_pcbSendStatusFlag2; /* 806D12C4: the same, nothing sets it */
 signed char g_isPcbHost; /* 806D12C5 */
 int g_raceRewardItem; /* 806D12C8: the item of this race's card reward (ItemShowcase), -1 or 0 for none */
 enum CcClass g_ccClass; /* 806D12CC */
-int g_consecutiveWinsTier; /* 806D12D0 */
+int g_namCamFrameChoice; /* 806D12D0: the NamCam photo frame picked (0 the character's, 1-10 a wig) */
 unsigned char g_firstPersonView; /* 806D12D4 */
 unsigned char g_nonFirstFinishFlag; /* 806D12D5 */
 int g_rankSlotCount; /* 806D12D8 */
@@ -4379,12 +4379,12 @@ int g_rankSlotCount; /* 806D12D8 */
  * destructor (0x800A4D34 / 0x800A4CD4, another unit): the unit's static
  * initializer constructs it and registers it for destruction. */
 #include "game/types/RaceContextArray.h"
+#include "game/PlayerData.h"
 extern "C" {
 RaceContextArray g_raceContexts;
 RankEntry g_raceResultRankEntries[2][5];          /* best five per round length */
 LatestResult g_latestRaceResult;
 unsigned char g_displayContextBanks[0x20000]; /* four 0x8000 banks */
-#include "game/types/PlayerData.h"
 PlayerData g_playerData;
 PlayerData g_playerDataBackup;
 unsigned char g_raceSlotCounters[0x10];    /* per-slot counters (written 8 wide) */
@@ -4394,7 +4394,6 @@ RankSlot g_rankSlots[8];
 #include "game/types/teSingleton.h"
 /* -sym on: ~teSingleton is the header's .text, behind this file's, and
  * the static initializer follows it. */
-#include "game/types/clGame.h"
 inline void RankEntry::Clear(int position) {
     charId = 0;
     this->position = position;
@@ -4402,9 +4401,8 @@ inline void RankEntry::Clear(int position) {
     time = 1000.0f;
 }
 
-static inline void SetDefaultCourseParams(void);
+static inline int ApplyCourse(int cup, int longRound, int variant, int reverse);
 extern "C" {
-#include "game/singleton.h"
 /* Lazily created race context singleton. */
 }
 
@@ -4428,26 +4426,19 @@ extern "C" clGame *clGame_GetOrCreate(void)
     return teSingleton<clGame>::GetInstance();
 }
 
-extern "C" {
-
-}
-
-extern "C" {
 #include "game/ItemAlias.h"
 #include "game/RankLog.h"
 #include "game/types/mem_fns.h"
-extern unsigned char g_displayContextBanksInit, g_autoAccelerate;
 #include "game/types/BackupData.h"
+extern "C" {
+extern unsigned char g_displayContextBanksInit, g_autoAccelerate;
 }
-
 
 /* The game's reset at boot: display context banks filled once, the default
  * course at 50cc with seven CPU karts and Mario in slot 7 holding a Boo, a
  * pufferfish and a banana as the three item choices, GP mode, no link, the
  * flow's player data, the title tracker, and whether credits are ready. */
 clGame::clGame() {
-    bool creditReady;
-
     ItemTable_PopulateAliasedSlots();
     if (g_displayContextBanksInit != 1) {
         for (int bank = 0; bank <= 3; ++bank) {
@@ -4459,7 +4450,7 @@ clGame::clGame() {
     }
 
     g_timerModeEnabled = 1;
-    SetDefaultCourseParams();
+    ApplyCourse(CUP_MR, 0, 0, 0);
 
     g_ccClass = CCCLASS_50;
     RaceSlot_InitSlot(0, RACESLOT_CPU_KART, CHARA_LUIGI, 1, 0);
@@ -4483,28 +4474,24 @@ clGame::clGame() {
     g_isCommHost = 0;
     g_currentSceneState = FLOW_TITLE;
     g_isPcbHost = 0;
-    g_localPcbRole = 0;
+    g_localPcbRole = PCBROLE_NONE;
     g_playConfirmed = 0;
     g_kartVariant = -1;
     g_raceRewardItem = -1;
-    g_consecutiveWinsTier = 0;
+    g_namCamFrameChoice = 0;
     g_syncCupId = -1;
     PlayerData_ResetForFlow();
     TaPassword_Clear();
     TitleTracker_GetOrCreateSingleton();
-    creditReady = CreditMgr_GetCoinsNeeded(0) <= 0;
+    bool creditReady = CreditMgr_GetCoinsNeeded(0) <= 0;
     g_attractKind13Seen = 0;
     g_creditReadyAtTitle = creditReady;
     g_gameOverReturned = 0;
-    g_allCupsComplete[0] = 0;
-    g_allCupsComplete[1] = 0;
-    g_allCupsComplete[2] = 0;
+    for (int i = 0; i < 3; i++) {
+        g_allCupsComplete[i] = 0;
+    }
 }
 
-
-extern "C" {
-
-}
 /* The title tracker singleton; only its virtual destructor is used here. */
 #include "game/types/clRankLog.h"
 
@@ -4512,8 +4499,11 @@ clGame::~clGame()
 {
     teSingleton<clRankLog>::DeleteInstance();
 }
+#include "game/BootDispatcher.h"
+#include "game/SpriteHandle.h"
+#include "game/TCPConn.h"
+#include "game/PCBCheck.h"
 extern "C" {
-
 /*
  * ProcessSystemTick @ 0x8009D5F8 (size 0x40).
  *
@@ -4524,10 +4514,6 @@ extern "C" {
  * The TU sits in `game` lib (CW 1.3.2).
  */
 
-#include "game/BootDispatcher.h"
-#include "game/SpriteHandle.h"
-#include "game/TCPConn.h"
-#include "game/PCBCheck.h"
 
 void ProcessSystemTick(const char *msg) {
     Frame_Begin();
@@ -4539,17 +4525,14 @@ void ProcessSystemTick(const char *msg) {
     Frame_UpdatePerFrameState();
 }
 
-
-
-#include "game/ItemSelectAllowedPrivate.h"
+#include "game/ItemSelectAllowed.h"
 extern int g_rankSlotCount;
 extern unsigned char g_courseRanksInitialized;
 extern void *g_raceResultLatest;
 extern int SetCourseParams_data_806CF10C;
 extern unsigned char g_raceStarted;
 
-
-static inline void ResetRankSlot(RankSlot *slot, float zero, int finished)
+static void ResetRankSlot(RankSlot *slot, float zero, int finished)
 {
     slot->localPlayer = 0;
     slot->name[0] = 0;
@@ -4563,11 +4546,9 @@ static inline void ResetRankSlot(RankSlot *slot, float zero, int finished)
     slot->finished = finished;
 }
 
-
-static inline void ResetCourseRanks(RankSlot *rank, float zero, int enabled)
+static void ResetCourseRanks(RankSlot *rank, float zero, int enabled)
 {
-    int i;
-    for (i = 0; i < 8; ++i) {
+    for (int i = 0; i < 8; ++i) {
         ResetRankSlot(&rank[i], zero, enabled);
     }
     g_rankSlotCount = 0;
@@ -4591,20 +4572,18 @@ void RaceFlow_ResetState_FullColdInit(void)
     g_isCommHost = 0;
     g_currentSceneState = FLOW_TITLE;
     g_isPcbHost = 0;
-    g_localPcbRole = 0;
-    g_consecutiveWinsTier = 0;
+    g_localPcbRole = PCBROLE_NONE;
+    g_namCamFrameChoice = 0;
     g_playConfirmed = 0;
-    SetDefaultCourseParams();
+    ApplyCourse(CUP_MR, 0, 0, 0);
 
     g_ccClass = CCCLASS_50;
     g_nonFirstFinishFlag = 0;
     g_firstPersonView = 0;
-    g_allCupsComplete[0] = 0;
-    g_allCupsComplete[1] = 0;
-    g_allCupsComplete[2] = 0;
+    for (int i = 0; i < 3; i++) {
+        g_allCupsComplete[i] = 0;
+    }
 }
-
-
 
 void PlayerData_ResetForFlow(void)
 {
@@ -4613,20 +4592,15 @@ void PlayerData_ResetForFlow(void)
 }
 
 
-#include "game/PlayerData.h"
-
 unsigned char PlayerData_GetUnlockedItemIdByIndex_U8(int index)
 {
     return PlayerData_ResolveUnlockedIdByIndex(&g_playerData, index);
 }
 
-
-
 void PlayerData_ApplyItemUnlockById(int id)
 {
     g_playerData.GrantItem(id, 1);
 }
-
 
 }
 /* SetCourseParams (0x8009CBFC): select cup/round/variant and reset the
@@ -4638,73 +4612,15 @@ void PlayerData_ApplyItemUnlockById(int id)
  */
 
 extern "C" {
-
-/* SetCourseParams and the default reset below are two copies of one
- * routine in the image; they differ in how the compiler numbered their
- * locals, which the declaration order here reproduces.
+/* The one routine behind SetCourseParams and the default course: the target
+ * holds it expanded in SetCourseParams, in the power-on reset and in
+ * clGame's constructor.
  *
- * Measured 12-24 (trials outside the tree, no pragma anywhere): with
- * SetCourseParams itself declared `inline` and both callers written
- * `SetCourseParams(CUP_MR, 0, 0, 0);` there is no second routine, and the
- * two expanded copies come out byte for byte when
- *  - the rank block declares `RankEntry *p; RankSlot *rank;` and then an
- *    enum-typed local for the long round (`enum RoundLength { ROUND_SHORT,
- *    ROUND_LONG }; RoundLength length;`, `length = ROUND_LONG;` before the
- *    second loop, `p->position = length;` in it, both loops `i = 0; i < 5`). An
- *    int local or the literal 1 is propagated and leaves p and the 1 in
- *    each other's registers (53 lines); the enum local stays a variable,
- *    which is all `opt_dead_assignments off` was doing here;
- *  - the constructor reads the cabinet into a plain `char` and fills with
- *    a second one: the target sign-extends twice, and the pragma was
- *    keeping the first extension as well.
- * The enum local and the cabinet read are now in the source below, and the
- * two pragmas are gone. Two things keep the second routine in place. (1) An `inline`
- * SetCourseParams is not generated out of line, and the image has it at
- * 0x8009CBFC in the middle of this file; a plain function is not expanded
- * by automatic inlining (also with always_inline) when it is defined
- * after its callers. (2) With the enum local the out-of-line copy loads
- * the 1 twice (249 instructions for 248); only the literal form above
- * matches it. */
-/* The long-round value of the second rank row. As an enum-typed local it
- * stays a variable in the expanded copies (an int local or the literal is
- * propagated, and the cursor and the 1 then trade registers). */
+ * The long-round value of the second rank row is an enum-typed local. That
+ * keeps it a variable in the expanded copies; an int local or the literal 1
+ * is propagated, and the cursor and the 1 then trade registers. */
 enum RoundLength { ROUND_SHORT, ROUND_LONG };
-static inline void SetDefaultCourseParams(void)
-{
-    int i;
-
-    g_cupId = CUP_MR;
-    g_longRoundFlag = 0;
-    g_courseVariantIdx = 0;
-    g_reverseRoundFlag = 0;
-    RaceSlot_ResetAll();
-    if (g_cupId >= 0 && g_longRoundFlag >= 0) {
-        g_raceStarted = 0;
-    }
-    SetCourseParams_data_806CF10C = 0;
-    if (!g_courseRanksInitialized) {
-        RankEntry *p = g_raceResultRankEntries[0];
-        RankSlot *rank = g_rankSlots;
-        RoundLength longRound;
-
-        for (i = 0; i < 5; ++i, ++p) {
-            p->Clear(0);
-        }
-        longRound = ROUND_LONG;
-        for (i = 0; i < 5; ++i, ++p) {
-            p->Clear(longRound);
-        }
-        g_latestRaceResult.entry.Clear(0);
-        g_raceResultLatest = (void *)4;
-        g_courseRanksInitialized = 1;
-        ResetCourseRanks(rank, 0.0f, 1);
-    }
-}
-
-/* Sets the course of the next race (cup, short or long round, variant,
- * reverse) and clears the race slots; the first time also the rank tables.
- * 0 for a cup or round length out of range. */
-int SetCourseParams(int cup, int longRound, int variant, int reverse)
+static inline int ApplyCourse(int cup, int longRound, int variant, int reverse)
 {
     int i;
 
@@ -4724,14 +4640,15 @@ int SetCourseParams(int cup, int longRound, int variant, int reverse)
     }
     SetCourseParams_data_806CF10C = 0;
     if (!g_courseRanksInitialized) {
-        RankSlot *rank = g_rankSlots;
         RankEntry *p = g_raceResultRankEntries[0];
+        RankSlot *rank = g_rankSlots;
 
         for (i = 0; i < 5; ++i, ++p) {
             p->Clear(0);
         }
-        for (i = 1; i <= 5; ++i, ++p) {
-            p->Clear(1);
+        RoundLength longRow = ROUND_LONG;
+        for (i = 0; i < 5; ++i, ++p) {
+            p->Clear(longRow);
         }
         g_latestRaceResult.entry.Clear(0);
         g_raceResultLatest = (void *)4;
@@ -4741,13 +4658,25 @@ int SetCourseParams(int cup, int longRound, int variant, int reverse)
     return 1;
 }
 
-
+/* Sets the course of the next race (cup, short or long round, variant,
+ * reverse) and clears the race slots; the first time also the rank tables.
+ * 0 for a cup or round length out of range. */
+int SetCourseParams(int cup, int longRound, int variant, int reverse)
+{
+    return ApplyCourse(cup, longRound, variant, reverse);
 }
 
-extern "C" {
-
 /* ==== constant data of the whole file, .rodata 0x80318270.. (address order) ==== */
-#include "game/NameCheck_ScanBanned_private.h"
+
+typedef unsigned short NameCode;
+typedef unsigned char NameBool;
+typedef struct NameCharacterSets {
+    const NameCode *first;
+    int first_count;
+    const NameCode *second;
+    int second_count;
+} NameCharacterSets;
+
 /* .rodata 0x8031866C..0x8031B7C0: the file names of the course tables above,
  * as literals there. */
 /* --- .rodata 0x8031B7C0..0x8032061C (moved from RaceData_8009BEF4) --- */
@@ -5821,8 +5750,8 @@ static const char *const sBannedWords[1067] = {
     "ｗｈｏｒｅ",
     "ｙｏｔｓｕ"
 };
-char *g_debugLongRoundLabels[2] = { "SHORT", "LONG" };
-char *g_debugDaytimeLabels[4] = {
+const char *g_debugLongRoundLabels[2] = { "SHORT", "LONG" };
+const char *g_debugDaytimeLabels[4] = {
     "DAYTIME",
     "EVENING",
     "NIGHT",
@@ -5887,7 +5816,6 @@ static const NameCharacterSets sCharacterSets[10] = {
     { sUpper, LETTER_CODES, sSymbols, 24 },
     { sLower, LETTER_CODES, sSymbols, 24 },
 };
-
 
 /* --- owned .data 0x8040E1C4..0x8040E450 (tools/own_data.py) --- */
 /* --- owned .sdata 0x806CF100..0x806CF130 --- */
@@ -5958,26 +5886,18 @@ int g_itemTripleTable[49][3] = {
     { ITEM_MIDORI_KOURA, ITEM_BLACK_KOURA, ITEM_GOLD_KOURA },
     { ITEM_MIDORI_KOURA, ITEM_BLACK_KOURA, ITEM_GOLD_KOURA },
 };
-/* Race/course data accessors (0x8009BEF4..0x8009CBFC): display buffers,
+/* Race/course data accessors (0x8009BDC0..0x8009CBFC): display buffers,
  * race result ranking, the per-course data table (g_courseParamTable, indexed
  * [cup][longRound], with per-reverse and per-variant sub-arrays), kart
- * slots and debug overlay labels. */
-
-
-#include "game/types/RankEntry.h"
-
-
-#include "game/types/CharacterData.h"
+ * slots, the random CPU fill and debug overlay labels. */
 
 extern int g_timerModeEnabled;
-extern struct clCarObject *g_playerCarObj;
+extern clCarObject *g_playerCarObj;
 
+extern const char *g_debugLongRoundLabels[2];
+extern const char *g_debugCupLabels[17];
 
-extern char *g_debugLongRoundLabels[2];
-extern char *g_debugCupLabels[17];
-
-
-static inline Vec *GetStartPositionPtr(int i)
+static Vec *GetStartPositionPtr(int i)
 {
     if (i < 0) {
         return 0;
@@ -5990,7 +5910,6 @@ static inline Vec *GetStartPositionPtr(int i)
     }
     return &g_courseParamTable[g_cupId][g_longRoundFlag].dir[g_reverseRoundFlag].startPos[i];
 }
-
 
 void SetReverseRoundFlag(int v)
 {
@@ -6045,9 +5964,7 @@ int IsTimerModeEnabled(void)
  * (star, coins L and M) and counters 0. */
 void RaceSlot_ResetAll(void)
 {
-    int i;
-
-    for (i = 0; i < RACE_KART_SLOTS; i++) {
+    for (int i = 0; i < RACE_KART_SLOTS; i++) {
         g_raceKartSlots[i].driverId = -1;
         g_raceKartSlots[i].charId = -1;
         g_raceKartSlots[i].unused08 = 1;
@@ -6103,7 +6020,7 @@ int RaceSlot_SetItemSlotByte(int i, int slot, unsigned char v)
     return 1;
 }
 
-int RaceSlot_SetDriverPtr(int i, struct KartDriver *driver)
+int RaceSlot_SetDriverPtr(int i, KartDriver *driver)
 {
     if (i < 0 || i >= RACE_KART_SLOTS) {
         return 0;
@@ -6112,7 +6029,7 @@ int RaceSlot_SetDriverPtr(int i, struct KartDriver *driver)
     return 1;
 }
 
-struct KartDriver *RaceSlot_GetDriverPtr(int i)
+KartDriver *RaceSlot_GetDriverPtr(int i)
 {
     if (i < 0 || i >= RACE_KART_SLOTS) {
         return 0;
@@ -6158,12 +6075,10 @@ const char *GetCharacterName(int i)
  * though this table has only CHARA_COUNT columns. */
 KartModelFiles *GetKartModelNameEntry(int chara, int kart)
 {
-    int k;
-
     if (chara < 0 || chara >= 15) {
         return 0;
     }
-    k = kart;
+    int k = kart;
     if (kart == -1) {
         k = KART_NORMAL;
     }
@@ -6176,12 +6091,10 @@ KartModelFiles *GetKartModelNameEntry(int chara, int kart)
 /* The race slot of driver 0 to 5, or -1. */
 int GetKartStartSlot(int driver)
 {
-    int i;
-
     if (driver <= -1 || driver >= 6) {
         return -1;
     }
-    for (i = 0; i < RACE_KART_SLOTS; i++) {
+    for (int i = 0; i < RACE_KART_SLOTS; i++) {
         if (driver == g_raceKartSlots[i].driverId) {
             return i;
         }
@@ -6299,7 +6212,7 @@ float *GetFinishLineSegment(void)
     return g_courseParamTable[g_cupId][g_longRoundFlag].dir[g_reverseRoundFlag].finishLine;
 }
 
-char *CourseVariantTableLookup(void)
+const char *CourseVariantTableLookup(void)
 {
     if (g_cupId < 0) {
         return 0;
@@ -6315,7 +6228,7 @@ char *CourseVariantTableLookup(void)
 
 /* The course's item box placement table, passed to
  * clItemBoxManager_GetOrCreate. */
-struct SpawnRow *GetCourseItemBoxes(void)
+SpawnRow *GetCourseItemBoxes(void)
 {
     if (g_cupId < 0) {
         return 0;
@@ -6356,7 +6269,7 @@ SpawnRow *GetCoinSpawnTable(void)
     return g_courseCoinTables[cup][lr][rev][0];
 }
 
-void *GetCourseAutoDrivePath(void)
+const char *GetCourseAutoDrivePath(void)
 {
     if (g_cupId < 0) {
         return 0;
@@ -6392,22 +6305,22 @@ void SetRaceStartFlag(unsigned char v)
     g_raceStarted = v;
 }
 
-struct clCamera *GetCourseScene3D(void)
+clCamera *GetCourseScene3D(void)
 {
     return g_courseScene3D;
 }
 
-void SetCourseScene3D(struct clCamera *p)
+void SetCourseScene3D(clCamera *p)
 {
     g_courseScene3D = p;
 }
 
-struct clCarObject *GetPlayerCarObject(void)
+clCarObject *GetPlayerCarObject(void)
 {
     return g_playerCarObj;
 }
 
-void SetPlayerCarObject(struct clCarObject *p)
+void SetPlayerCarObject(clCarObject *p)
 {
     g_playerCarObj = p;
 }
@@ -6424,10 +6337,9 @@ int RaceResult_InsertSortedRank(int charId, int pos, float score, float time)
 {
     int round = g_longRoundFlag;
     int i;
-    int j;
 
     for (i = 0; i < 5; i++) {
-        if (0.0f == g_raceResultRankEntries[round][i].time || time <= g_raceResultRankEntries[round][i].time) {
+        if (g_raceResultRankEntries[round][i].time == 0.0f || time <= g_raceResultRankEntries[round][i].time) {
             break;
         }
     }
@@ -6435,7 +6347,7 @@ int RaceResult_InsertSortedRank(int charId, int pos, float score, float time)
         return -1;
     }
     if (i != 4) {
-        for (j = 4; j > i; j--) {
+        for (int j = 4; j > i; j--) {
             g_raceResultRankEntries[round][j].charId = g_raceResultRankEntries[round][j - 1].charId;
             g_raceResultRankEntries[round][j].position = g_raceResultRankEntries[round][j - 1].position;
             g_raceResultRankEntries[round][j].score = g_raceResultRankEntries[round][j - 1].score;
@@ -6483,10 +6395,9 @@ void *GetDisplayContext(int i)
     return g_displayContextBanks + (i << 15);
 }
 
-
 #include "libc/stdlib.h"
 
-static inline void KartSlot_Set(int i, int driver, int chr)
+static void KartSlot_Set(int i, int driver, int chr)
 {
     if (i < 0 || i >= RACE_KART_SLOTS || chr < 0 || chr >= 15) {
         return;
@@ -6506,14 +6417,13 @@ static inline void KartSlot_Set(int i, int driver, int chr)
 int RaceSlot_FillRandomCpus(int slot, int exclude, int count)
 {
     unsigned char used[CHARA_COUNT];
-    int i;
     int chr;
 
-    for (i = 0; i < CHARA_COUNT; i++) {
+    for (int i = 0; i < CHARA_COUNT; i++) {
         used[i] = 0;
     }
     used[exclude] = 1;
-    for (i = 0; i < count; i++) {
+    for (int i = 0; i < count; i++) {
         do {
             chr = rand() % CHARA_COUNT;
         } while (used[chr]);
@@ -6524,18 +6434,15 @@ int RaceSlot_FillRandomCpus(int slot, int exclude, int count)
     return slot;
 }
 
-
 typedef struct RankSlotName {
     unsigned short v[5];
 } RankSlotName;
-
 
 int RankSlot_AppendOrUpdate(unsigned char localPlayer, int slotIndex, int character, RankSlotName *name,
                             unsigned char flag18, unsigned char flag19, int icon, unsigned char finished,
                             float value20, float value24, int index)
 {
     int slot = g_rankSlotCount;
-    RankSlot *p;
 
     if (index > -1) {
         slot = index;
@@ -6543,7 +6450,7 @@ int RankSlot_AppendOrUpdate(unsigned char localPlayer, int slotIndex, int charac
     if (slot >= 8) {
         return -1;
     }
-    p = &g_rankSlots[slot];
+    RankSlot *p = &g_rankSlots[slot];
     g_rankSlotCount = slot + 1;
     p->localPlayer = localPlayer;
     p->slot = slotIndex;
@@ -6557,20 +6464,16 @@ int RankSlot_AppendOrUpdate(unsigned char localPlayer, int slotIndex, int charac
     if (name == 0) {
         p->name[0] = 0;
     } else {
-        p->name[0] = name->v[0];
-        p->name[1] = name->v[1];
-        p->name[2] = name->v[2];
-        p->name[3] = name->v[3];
-        p->name[4] = name->v[4];
+        for (int i = 0; i < 5; i++) {
+            p->name[i] = name->v[i];
+        }
         p->name[5] = 0;
     }
     return slot;
 }
 
-
-/* Race/session accessors and setters (0x8009BAC4..0x8009BD04). */
-
-
+/* Rank slots, PCB role and session setters, the item button test and the
+ * course far plane (0x8009B9D0..0x8009BDC0). */
 
 RankSlot *RankSlot_GetByIndex(int i)
 {
@@ -6602,7 +6505,7 @@ int PcbRole_PromoteToClientConfirmed(void)
     if (g_localPcbRole < 2 || g_localPcbRole > 4) {
         return 0;
     }
-    g_localPcbRole = 5;
+    g_localPcbRole = PCBROLE_ENTRY_BT;
 }
 
 void SetKartVariant(int v)
@@ -6628,7 +6531,7 @@ int BattleRoulette_TickAndGetCounter(void)
  * also the plain ITEM bit. */
 unsigned char Input_IsItemButtonPressed(int buttons)
 {
-    if ((g_currentSceneState == 4 || g_currentSceneState == 5) && (buttons & INPUT_ITEM)) {
+    if ((g_currentSceneState == SYNC_ATTRACT || g_currentSceneState == SYNC_NAMCAM_END) && (buttons & INPUT_ITEM)) {
         return 1;
     }
     if (buttons & (INPUT_ITEM_BLUE | INPUT_ITEM_RED)) {
@@ -6636,7 +6539,6 @@ unsigned char Input_IsItemButtonPressed(int buttons)
     }
     return 0;
 }
-
 
 /* GetCourseFarPlane (0x8009B9D0): per-cup far-plane table lookup; the
  * callers pass the value to clCamera::SetFarClip, which stores it as the
@@ -6666,13 +6568,9 @@ float GetCourseFarPlane(void)
     }
     return 65535.0f;
 }
-
-/* Race/session accessors and setters (0x8009B98C..0x8009B9D0). */
-
-#include "game/types/RankSlot.h"
-
-
-struct TaBookend *TaMode_GetDemoCameraBookend(void)
+/* The time attack demo camera's eye and target for the current course. */
+/* The time attack demo camera's bookend pair of the current course. */
+TaBookend *TaMode_GetDemoCameraBookend(void)
 {
     if (g_cupId < 0) {
         return 0;
@@ -6693,12 +6591,8 @@ struct TaBookend *TaMode_GetDemoCameraBookend(void)
  * static objects, everything referenced from other TUs keeps its global name.
  * docs/mwcc_internals.md "Vreg numbering" (NameCheck_CardName).
  */
-#include "game/NameCheck_ScanBanned_private.h"
 
-extern NameCode *wcscpy(NameCode *, const NameCode *); /* MSL_C/wstring.h needs MSL's cstddef, not on the game units' include path */
 #include "game/Debug.h"
-extern unsigned int wcslen(const unsigned short *); /* the same as wcscpy above */
-
 
 #include "game/types/namecode_str.h"
 /* The bracket pairs and the separators the banned-word scan looks for. */
@@ -6716,7 +6610,7 @@ NameDelimiterPair g_nameDelimiterPairs[12] = {
     { "ＳＨ", "Ｔ" },
     { "ｓｈ", "ｔ" }
 };
-char *g_bannedNameWords[5] = {
+const char *g_bannedNameWords[5] = {
     "＊",
     "×",
     "◇",
@@ -6729,33 +6623,29 @@ static const NameCode sNameMarks[4] = {
     0x8196, 0x8197, 0x817E, 0,  /* ＊＠× */
 };
 
-
-static inline NameBool contains(unsigned int c, const NameCode *set, int count)
+static NameBool contains(unsigned int c, const NameCode *set, int count)
 {
-    int i;
-    for (i = 0; i < count; i++) {
+    for (int i = 0; i < count; i++) {
         if (c == *set) return 1;
         set++;
     }
     return 0;
 }
 
-static inline NameCode *find_code(NameCode *s, const void *t) { return (NameCode *)NAMECODE_STRSTR(s, t); }
-static inline NameBool contains_at(const NameCode *p, const NameCode *set, int count)
+static NameCode *find_code(NameCode *s, const void *t) { return (NameCode *)NAMECODE_STRSTR(s, t); }
+static NameBool contains_at(const NameCode *p, const NameCode *set, int count)
 {
     NameBool found;
-    int i;
-    const NameCode *q;
-    q = set;
+    const NameCode *q = set;
     found = 0;
-    for (i = 0; i < count; i++) {
+    for (int i = 0; i < count; i++) {
         if (*p == *q) { found = 1; break; }
         q++;
     }
     return found;
 }
 
-static inline int extract_one(const NameCode *buf, NameCode *out, int position,
+static int extract_one(const NameCode *buf, NameCode *out, int position,
                              const NameCode *set, int count)
 {
     int cursor;
@@ -6766,7 +6656,7 @@ static inline int extract_one(const NameCode *buf, NameCode *out, int position,
     }
     return cursor;
 }
-static inline int extract_two(const NameCode *buf, NameCode *out, int position,
+static int extract_two(const NameCode *buf, NameCode *out, int position,
                              const NameCode *a, int na, const NameCode *b, int nb)
 {
     int cursor;
@@ -6815,7 +6705,7 @@ static inline int extract_two(const NameCode *buf, NameCode *out, int position,
         if (NAMECODE_STRCMP(sBannedWords[word], (WORD)) == 0) return 1; \
     }
 
-static inline void PrintParts(NameCode (*parts)[NAME_CHARS]) {
+static void PrintParts(NameCode (*parts)[NAME_CHARS]) {
     DebugPrintf("no1:%s\n", parts[0]);
     DebugPrintf("no2:%s\n", parts[1]);
     DebugPrintf("no3:%s\n", parts[2]);
@@ -6860,7 +6750,7 @@ NameBool NameCheck_ScanBannedWords(NameCode *name)
     NameCode *close, *p, *next;
     int j;
     NameBool found, invalid;
-    int word, i, k, position, count;
+    int word, k, position, count;
     unsigned int group;
     int boundary_count;
     wcscpy(buf, name);
@@ -6879,12 +6769,9 @@ NameBool NameCheck_ScanBannedWords(NameCode *name)
         }
         DebugPrintf("nameCheck %2d 1st : %s\n", group, first);
         DebugPrintf("nameCheck %2d 2nd : %s\n", group, second);
-        {
-            int word;
-            for (word = 0; word < 1067; word++) {
-                if (NAMECODE_STRCMP(sBannedWords[word], first) == 0) return 1;
-                if (NAMECODE_STRCMP(sBannedWords[word], second) == 0) return 1;
-            }
+        for (int word = 0; word < 1067; word++) {
+            if (NAMECODE_STRCMP(sBannedWords[word], first) == 0) return 1;
+            if (NAMECODE_STRCMP(sBannedWords[word], second) == 0) return 1;
         }
     }
     for (group = 0; group < 12; group++) {
@@ -6910,24 +6797,19 @@ NameBool NameCheck_ScanBannedWords(NameCode *name)
                 DebugPrintf("check[%d] - top:%s end:%s\n", group, open, close);
                 invalid = 0;
                 for (p = open + 1; *p != *close; p++) {
-                    NameBool found;
                     single[0] = *p;
                     single[1] = 0;
                     DebugPrintf("%s\n", single);
-                    found = 0;
+                    NameBool found = 0;
                     for (j = 0; j < 25; j++) {
                         if (*p == sSymbols[j]) { found = 1; break; }
                     }
                     if (!found) { invalid = 1; break; }
                 }
                 if (invalid == 1) break;
-                {
-                    NameCode *p;
-                    int j;
-                    for (p = open + 1; *p != *close; p++) {
-                        for (j = 0; (unsigned int)j < 5; j++) {
-                            if (NAMECODE_STRNCMP(p, g_bannedNameWords[j], 2) == 0) return 1;
-                        }
+                for (NameCode *p = open + 1; *p != *close; p++) {
+                    for (int j = 0; (unsigned int)j < 5; j++) {
+                        if (NAMECODE_STRNCMP(p, g_bannedNameWords[j], 2) == 0) return 1;
                     }
                 }
                 break;
@@ -6937,15 +6819,13 @@ NameBool NameCheck_ScanBannedWords(NameCode *name)
     open = (NameCode *)NAMECODE_STRSTR(buf, "Ｓ");
     if (open) {
         NameCode *p;
-        int count;
-        NameBool prefix_found;
         const NameCode *q;
         NameBool found;
         int j;
         const NameCode *set;
         int bcount;
-        count = 0;
-        prefix_found = 0;
+        int count = 0;
+        NameBool prefix_found = 0;
         for (p = buf; *p != *open; p++) {
             for (j = 0; j < 3; j++) {
                 if (*p == sNameMarks[j]) { count++; break; }
@@ -6966,10 +6846,8 @@ NameBool NameCheck_ScanBannedWords(NameCode *name)
             if (prefix_found == 1) { set = sLower; bcount = LETTER_CODES; }
             found = 0;
             if (open + 1) {
-                q = set;
-                for (i = 0; i < bcount; i++) {
-                    if (open[1] == *q) { found = 1; break; }
-                    q++;
+                for (int i = 0; i < bcount; i++) {
+                    if (open[1] == set[i]) { found = 1; break; }
                 }
             }
             if (!found) return 1;
@@ -6979,15 +6857,13 @@ NameBool NameCheck_ScanBannedWords(NameCode *name)
     DebugPrintf("SS: %s\n", open);
     if (open) {
         NameCode *p;
-        int count;
-        NameBool prefix_found;
         const NameCode *q;
         NameBool found;
         int j;
         const NameCode *set;
         int bcount;
-        count = 0;
-        prefix_found = 0;
+        int count = 0;
+        NameBool prefix_found = 0;
         for (p = buf; *p != *open; p++) {
             for (j = 0; j < 3; j++) {
                 if (*p == sNameMarks[j]) { count++; break; }
@@ -7009,10 +6885,8 @@ NameBool NameCheck_ScanBannedWords(NameCode *name)
             if (prefix_found == 1) { set = sLower; bcount = LETTER_CODES; }
             found = 0;
             if (open + 2) {
-                q = set;
-                for (i = 0; i < bcount; i++) {
-                    if (open[2] == *q) { found = 1; break; }
-                    q++;
+                for (int i = 0; i < bcount; i++) {
+                    if (open[2] == set[i]) { found = 1; break; }
                 }
             }
             if (!found) return 1;
@@ -7075,31 +6949,28 @@ NameBool NameCheck_ScanBannedWords(NameCode *name)
 unsigned char NameCheck_CardName(const unsigned short *name)
 {
     unsigned short buf[6];
-    unsigned short *cursor;
     int leading;
-    int i;
-    int j;
     if (wcslen(name) > NAME_CHARS) {
         DebugPrintf("checkCardName over name string %d\n", wcslen(name));
         return 0;
     }
     wcscpy(buf, name);
     buf[NAME_CHARS] = 0;
-    cursor = buf;
+    unsigned short *cursor = buf;
     for (leading = 0; leading < NAME_CHARS; leading++) {
         if (buf[leading] != 0x8140) break;
     }
     if (leading > 0) {
-        for (i = leading; i < 6; i++) buf[i - leading] = buf[i];
+        for (int i = leading; i < 6; i++) buf[i - leading] = buf[i];
     }
-    for (i = 4; i >= 0; i--) {
+    for (int i = 4; i >= 0; i--) {
         if (buf[i] != 0x8140 && buf[i] != 0) break;
         buf[i] = 0;
     }
     if (NameCheck_ScanBannedWords(buf) == 1) return 1;
     /* full-width katakana -> hiragana */
-    for (i = 0; i < NAME_CHARS; i++) {
-        for (j = 0; j < KANA_CODES; j++) {
+    for (int i = 0; i < NAME_CHARS; i++) {
+        for (int j = 0; j < KANA_CODES; j++) {
             if (cursor[i] == sKatakana[j]) {
                 cursor[i] = sHiragana[j];
                 break;
@@ -7108,8 +6979,8 @@ unsigned char NameCheck_CardName(const unsigned short *name)
     }
     if (NameCheck_ScanBannedWords(buf) == 1) return 1;
     /* full-width lower case -> upper case */
-    for (i = 0; i < NAME_CHARS; i++) {
-        for (j = 0; j < LETTER_CODES; j++) {
+    for (int i = 0; i < NAME_CHARS; i++) {
+        for (int j = 0; j < LETTER_CODES; j++) {
             if (*cursor == sLower[j]) {
                 *cursor = sUpper[j];
                 break;

@@ -3,6 +3,7 @@
 #include "game/SpritePairOwner.h"
 #include "game/types/ResCtrl.h"
 #include "game/types/SpritePairOwner.h"
+#include "game/SafeDelete.h"
 
 /* SpritePairOwner: alpha fade speed per tick. */
 
@@ -14,12 +15,12 @@ SpritePairOwner::SpritePairOwner(int back, int front, int backHandle, int frontH
     handles[0] = -1;
     handles[1] = -1;
     if (back >= 0) {
-        sprites[1] = new Sprite(back, 1, 0);
+        sprites[1] = new Sprite(back);
         sprites[1]->SetLoop(1);
         sprites[1]->layer = layer;
     }
     if (front >= 0) {
-        sprites[0] = new Sprite(front, 1, 0);
+        sprites[0] = new Sprite(front);
         sprites[0]->SetLoop(1);
         sprites[0]->layer = layer;
     }
@@ -39,10 +40,7 @@ SpritePairOwner::SpritePairOwner(int back, int front, int backHandle, int frontH
 
 SpritePairOwner::~SpritePairOwner() {
     for (int i = 0; i < 2; ++i) {
-        if (sprites[i]) {
-            delete sprites[i];
-            sprites[i] = 0;
-        }
+        SAFE_DELETE(sprites[i]);
     }
     for (int i = 0; i < 2; ++i) {
         if (handles[i] >= 0) {
@@ -61,6 +59,8 @@ void SpritePairOwner::Reset() {
     Tick();
 }
 
+/* Moves the alpha by the fade speed (stopping at 0 and 1) and gives it to
+ * both animations and both sprites, advancing the animations a frame. */
 void SpritePairOwner::Tick() {
     alpha += speed;
     if (alpha > 1.0f) {

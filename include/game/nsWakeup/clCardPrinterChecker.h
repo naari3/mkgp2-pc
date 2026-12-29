@@ -1,5 +1,7 @@
 #ifndef GAME_NSWAKEUP_CLCARDPRINTERCHECKER_H
 #define GAME_NSWAKEUP_CLCARDPRINTERCHECKER_H
+#include "game/InputButtons.h"
+#include "game/types/nsWakeup.h"
 extern "C" {
 extern const char *const g_printerCheckerTexts[26] = {
     "係員を呼んでください",
@@ -37,7 +39,7 @@ struct clCardPrinterChecker : clInterface {
     void DrawLeftChoice() {
         ResCtrl rc;
         rc.resId = RES_SEL_BLUE_DISC_0 + (frames >> 4) % 5;
-        rc.Show(leftX, y, 1.0f);
+        rc.Show(leftX, y);
         rc.DrawOnce(0);
     }
     int StepStart() {
@@ -113,8 +115,8 @@ struct clCardPrinterChecker : clInterface {
         ++frames;
         if (!selected) {
             clInputInterface *input=GetInputManager()->GetPlayer(0);
-            if (input->IsPressed(0x2000)==1) choice=0;
-            else if (input->IsPressed(0x400)==1) choice=1;
+            if (input->IsPressed(INPUT_ITEM)==1) choice=0;
+            else if (input->IsPressed(INPUT_CANCEL)==1) choice=1;
             if (choice!=-1) selected=1;
         }
         if (choice==0) {
@@ -136,12 +138,12 @@ struct clCardPrinterChecker : clInterface {
     }
     int Finish() { return state; }
     int WaitHandle() {
-        if (!GetInputManager()->GetPlayer(0)->IsPressed(0x1000)) return CHECK_ERROR;
+        if (!GetInputManager()->GetPlayer(0)->IsPressed(INPUT_TEST)) return CHECK_ERROR;
         step=PMF_OF_AS(CardStep, &clCardPrinterChecker::ReadCleaningChoice); result=2;
         return CHECK_ERROR;
     }
     int ReadCleaningChoice() {
-        return GetInputManager()->GetPlayer(0)->IsPressed(0x2400) == 0 ? 3 : 4;
+        return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_ITEM | INPUT_CANCEL) == 0 ? 3 : 4;
     }
     int CleaningError() {
         error=Sci2Card_ClassifyStatusToCode();
@@ -194,7 +196,7 @@ inline void nsWakeup::clCardPrinterChecker::Draw() {
     case 4: {
         TexMgr_DrawText_Format_Variant2(1,212.0f,256.0f,"%s",g_printerCheckerTexts[8+isEnglishVersion()]);
         ResCtrl rc;
-        rc.resId=RES_SEL3_CARD_INSERT; rc.Show(320.0f,348.0f,1.0f);
+        rc.resId=RES_SEL3_CARD_INSERT; rc.Show(320.0f,348.0f);
         rc.DrawOnce(0);
         break;
     }
@@ -219,7 +221,7 @@ inline void nsWakeup::clCardPrinterChecker::Draw() {
         DrawLeftChoice();
         { ResCtrl right;
         right.resId=RES_SEL_RED_BUTTON_0+(frames>>4)%4;
-        right.Show(rightX,y,1.0f);
+        right.Show(rightX,y);
         right.DrawOnce(0); }
         break;
     }

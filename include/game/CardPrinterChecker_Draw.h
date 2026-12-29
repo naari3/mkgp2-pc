@@ -1,10 +1,8 @@
 #ifndef GAME_CARDPRINTERCHECKER_DRAW_H
 #define GAME_CARDPRINTERCHECKER_DRAW_H
 
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
-
-
+/* src/game/CardPrinterChecker_Draw.cpp: the printer status text that
+ * PrintState.cpp also draws. */
 extern "C" {
 
 void CardPrinterChecker_DrawResponseStatusBytes(unsigned char s1, unsigned char s2, unsigned char s3);

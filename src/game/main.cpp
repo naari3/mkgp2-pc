@@ -1,26 +1,18 @@
 /* The program's main file: the scene table, main() and the three small
  * scenes defined with it (clTitle, clStageSelect, clSeqEnding; one header
- * each). SceneTable.c, DemoFlow_ResetTwoFlags.c, main.c and
- * GameMode_TitleSelect.cpp until 2026-12-27: the scene names and the last
- * scene's text share one run of .sdata2 (0x806D4EE8..0x806D4F3C, no 8-byte
- * boundary between them).
+ * each). One file because the scene names and the last scene's text share
+ * one run of .sdata2 (0x806D4EE8..0x806D4F3C, no 8-byte boundary between
+ * them).
  *
  * Built with -sym on: each scene header gets its own .text, its inline
  * virtuals are generated after every create function, last scene first, and
  * the class data comes out in reverse. */
-#include "game/sprite/Sprite.h"
-#include "game/singleton.h"
 
-#include "game/types/clSceneInterface.h"
 
-#include "game/types/clMenuInput.h"
 
-#include "game/types/clJobRunner.h"
 #include "game/types/size_t.h"
-#include "game/types/operator_new.h"
 #include "game/types/FlowDispatcher.h"
 #include "game/SceneCreators.h"
-extern "C" {
 #include "game/main.h"
 #include "game/BootDispatcher.h"
 #include "game/Profiler.h"
@@ -30,14 +22,8 @@ extern "C" {
 #include "game/RaceHudTransition.h"
 #include "game/clSpriteViewer.h"
 #include "game/clYokome.h"
-/* dolphin/demo/DEMOPuts.h needs MSL's <stdarg.h>, which is not on the game units' include path */
+extern "C" {
 #include "dolphin/demo/DEMOPuts.h"
-#include "game/clCSSceneCreators.h"
-#include "game/SpriteHandle.h"
-#include "game/clTestMode.h"
-#include "game/types/teSingleton.h"
-#include "game/types/clMenuInput.h"
-#include "game/clGame.h"
 }
 
 /* The scene table main() hands to FlowDispatcher_Create: each entry is a
@@ -88,24 +74,19 @@ int
 main(void)
 {
     unsigned char serviceMode[16]; /* BootDispatcher sets [0] to 1 for test mode */
-    FlowDispatcher *dispatcher;
-    int mode;
 
     BootDispatcher(serviceMode);
     DeadCounters_PostBootReset();
-    mode = 3;
+    int mode = SCENE_KART2;
     if (serviceMode[0] == 1) {
-        mode = 12;
+        mode = SCENE_TEST_MODE;
     }
-    dispatcher = FlowDispatcher_Create(g_sceneDefs, mode);
+    FlowDispatcher *dispatcher = FlowDispatcher_Create(g_sceneDefs, mode);
     dispatcher->MainLoop();
     delete dispatcher;
     Game_Shutdown();
 }
 
-/* Nothing calls input_state or CreateInputState, but removing either one
- * changes the build (tried 12-27): the definitions are part of the unit's
- * shape, and `new clMenuInput` makes it emit the class's weak tables. */
 #include "game/types/clTitle.h"
 #include "game/types/clStageSelect.h"
 #include "game/types/clSeqEnding.h"

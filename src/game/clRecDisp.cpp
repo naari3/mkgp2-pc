@@ -3,52 +3,54 @@
  * the static initializer of the digit tables (0x80248028), with the
  * std::list<float> functions between. Deferred inlining: functions are
  * defined in reverse address order. */
-#include "game/RaceDigitsPrivate.h"
+#include "game/types/Vec2.h"
+#include "game/clRecDisp.h"
 #include "game/types/ResCtrl.h"
 #include "game/GameIds.h"
-#include "game/RaceDigitGapPrivate.h"
+#include "game/Sci2CardRW.h"
+#include "game/RaceClock.h"
 #include "game/types/clCDispInterface.h"
-#include "game/types/clRecDisp.h"
+#include "game/SpriteShowInline.h"
 
 extern "C" {
 /* Each digit starts where the one before it ends, so the x offsets after the
  * first are computed at startup (the static initializer). */
-float g_recDigitOffsets[3][10][2] = {
+Vec2 g_recDigitOffsets[3][10] = {
     {
         { 0.0f, 0.0f },
-        { 11.0f + g_recDigitOffsets[0][0][0], 0.0f },
-        { 11.0f + g_recDigitOffsets[0][1][0], 0.0f },
-        { 7.0f + g_recDigitOffsets[0][2][0], 0.0f },
-        { 11.0f + g_recDigitOffsets[0][3][0], 0.0f },
-        { 11.0f + g_recDigitOffsets[0][4][0], 0.0f },
-        { 7.0f + g_recDigitOffsets[0][5][0], 0.0f },
-        { 11.0f + g_recDigitOffsets[0][6][0], 0.0f },
-        { 11.0f + g_recDigitOffsets[0][7][0], 0.0f },
-        { 11.0f + g_recDigitOffsets[0][8][0], 0.0f }
+        { 11.0f + g_recDigitOffsets[0][0].x, 0.0f },
+        { 11.0f + g_recDigitOffsets[0][1].x, 0.0f },
+        { 7.0f + g_recDigitOffsets[0][2].x, 0.0f },
+        { 11.0f + g_recDigitOffsets[0][3].x, 0.0f },
+        { 11.0f + g_recDigitOffsets[0][4].x, 0.0f },
+        { 7.0f + g_recDigitOffsets[0][5].x, 0.0f },
+        { 11.0f + g_recDigitOffsets[0][6].x, 0.0f },
+        { 11.0f + g_recDigitOffsets[0][7].x, 0.0f },
+        { 11.0f + g_recDigitOffsets[0][8].x, 0.0f }
     },
     {
         { 0.0f, 0.0f },
-        { 11.0f + g_recDigitOffsets[1][0][0], 0.0f },
-        { 11.0f + g_recDigitOffsets[1][1][0], 0.0f },
-        { 7.0f + g_recDigitOffsets[1][2][0], 0.0f },
-        { 11.0f + g_recDigitOffsets[1][3][0], 0.0f },
-        { 11.0f + g_recDigitOffsets[1][4][0], 0.0f },
-        { 7.0f + g_recDigitOffsets[1][5][0], 0.0f },
-        { 11.0f + g_recDigitOffsets[1][6][0], 0.0f },
-        { 11.0f + g_recDigitOffsets[1][7][0], 0.0f },
-        { 11.0f + g_recDigitOffsets[1][8][0], 0.0f }
+        { 11.0f + g_recDigitOffsets[1][0].x, 0.0f },
+        { 11.0f + g_recDigitOffsets[1][1].x, 0.0f },
+        { 7.0f + g_recDigitOffsets[1][2].x, 0.0f },
+        { 11.0f + g_recDigitOffsets[1][3].x, 0.0f },
+        { 11.0f + g_recDigitOffsets[1][4].x, 0.0f },
+        { 7.0f + g_recDigitOffsets[1][5].x, 0.0f },
+        { 11.0f + g_recDigitOffsets[1][6].x, 0.0f },
+        { 11.0f + g_recDigitOffsets[1][7].x, 0.0f },
+        { 11.0f + g_recDigitOffsets[1][8].x, 0.0f }
     },
     {
         { 0.0f, 0.0f },
-        { 24.0f + g_recDigitOffsets[2][0][0], 0.0f },
-        { 18.0f + g_recDigitOffsets[2][1][0], 0.0f },
-        { 18.0f + g_recDigitOffsets[2][2][0], 0.0f },
-        { 24.0f + g_recDigitOffsets[2][3][0], 0.0f },
-        { 18.0f + g_recDigitOffsets[2][4][0], 0.0f },
-        { 12.0f + g_recDigitOffsets[2][5][0], 0.0f },
-        { 16.8f + g_recDigitOffsets[2][6][0], 4.0f },
-        { 16.8f + g_recDigitOffsets[2][7][0], 4.0f },
-        { 16.8f + g_recDigitOffsets[2][8][0], 4.0f }
+        { 24.0f + g_recDigitOffsets[2][0].x, 0.0f },
+        { 18.0f + g_recDigitOffsets[2][1].x, 0.0f },
+        { 18.0f + g_recDigitOffsets[2][2].x, 0.0f },
+        { 24.0f + g_recDigitOffsets[2][3].x, 0.0f },
+        { 18.0f + g_recDigitOffsets[2][4].x, 0.0f },
+        { 12.0f + g_recDigitOffsets[2][5].x, 0.0f },
+        { 16.8f + g_recDigitOffsets[2][6].x, 4.0f },
+        { 16.8f + g_recDigitOffsets[2][7].x, 4.0f },
+        { 16.8f + g_recDigitOffsets[2][8].x, 4.0f }
     }
 };
 /* Where the panels stand: in the other modes, and in time attack. The lap
@@ -120,8 +122,7 @@ DigitPanel::DigitPanel(int layer_)
     ctrl.resId = RES_CP_REC_DIGIT_0;
     for (int i = 0; i < 10; i++) {
         sprites[i] = ctrl.CreateHandle(layer);
-        SpriteHandle_SetActiveFlag(sprites[i], 0);
-        SpriteHandle_RecomputeCull(sprites[i]);
+        SpriteHandle_Hide(sprites[i]);
     }
     SpriteHandle_SetActiveFlag(sprites[0], 0);
 }
@@ -186,8 +187,7 @@ void DigitPanel::Update() {
             state = STATE_HIDDEN;
             offset = 220.0f;
             for (int i = 0; i < 4; i++) {
-                SpriteHandle_SetActiveFlag(sprites[i], 0);
-                SpriteHandle_RecomputeCull(sprites[i]);
+                SpriteHandle_Hide(sprites[i]);
             }
             return;
         }
@@ -215,20 +215,17 @@ void DigitPanel::Update() {
             if (i >= 5) {
                 size *= 0.7f;
             }
+        } else if (map.digits[i] >= 0) {
+            resource = RecTime_GetDigit(map.digits[i], number) + RES_CP_REC_DIGIT_0;
         } else {
-            if (map.digits[i] >= 0) {
-                resource = RecTime_GetDigit(map.digits[i], number) + RES_CP_REC_DIGIT_0;
-            } else {
-                resource = RES_CP_REC_SEPARATOR;
-            }
+            resource = RES_CP_REC_SEPARATOR;
         }
         float value = tweens[i].Value();
-        SpriteHandle_SetPos(sprites[i], position.x + g_recDigitOffsets[style][i][0] - value,
-                            position.y + g_recDigitOffsets[style][i][1]);
+        SpriteHandle_SetPos(sprites[i], position.x + g_recDigitOffsets[style][i].x - value,
+                            position.y + g_recDigitOffsets[style][i].y);
         SpriteHandle_SetScale(sprites[i], size, size);
         SpriteLayer_SetResource(sprites[i], resource);
-        SpriteHandle_SetActiveFlag(sprites[i], 1);
-        SpriteHandle_RecomputeCull(sprites[i]);
+        SpriteHandle_Show(sprites[i]);
     }
 }
 
@@ -276,8 +273,7 @@ clRecDisp::clRecDisp(int mode_, int layer_)
         sprites[1] = d.CreateHandle(layer);
     }
     for (int i = 0; i < 4; i++) {
-        SpriteHandle_SetActiveFlag(sprites[i], 0);
-        SpriteHandle_RecomputeCull(sprites[i]);
+        SpriteHandle_Hide(sprites[i]);
     }
     int variant = 0;
     if (g_gameMode == GAMEMODE_TA) {
@@ -329,6 +325,7 @@ void clRecDisp::SetLapTime(int lap, float input) {
     }
 }
 
+/* Slides the panel and its ten digits out to the right. */
 inline void DigitPanel::BeginHide() {
     if (state < DigitPanel::STATE_SLIDE_OUT) {
         state = DigitPanel::STATE_SLIDE_OUT;
@@ -339,6 +336,7 @@ inline void DigitPanel::BeginHide() {
         reveal->Set(10, 0, 20);
     }
 }
+/* Shows the four sprites at the variant's places, slid left by offset. */
 inline void clRecDisp::ShowHudSprites(int variant) {
     for (int renderIndex = 0; renderIndex < 4; renderIndex++) {
         float x;
@@ -402,8 +400,7 @@ void clRecDisp::Update() {
             state = STATE_HIDDEN;
             offset = 220.0f;
             for (int i = 0; i < 4; i++) {
-                SpriteHandle_SetActiveFlag(sprites[i], 0);
-                SpriteHandle_RecomputeCull(sprites[i]);
+                SpriteHandle_Hide(sprites[i]);
             }
         }
         break;

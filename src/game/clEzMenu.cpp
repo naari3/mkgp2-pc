@@ -131,7 +131,7 @@ static clEzMenuMethod liveB[clEzMenu::STATE_COUNT] = {
 
 /* GC/2.6: `0xFFFFFF00 | alpha` gives the target's li -0x100 + rlwimi / or
  * (regalloc_patterns §11); 1.3.2 needs __rlwimi and colors it differently. */
-static inline unsigned int WithAlpha(unsigned int color, unsigned char alpha) { return color | alpha; }
+static unsigned int WithAlpha(unsigned int color, unsigned char alpha) { return color | alpha; }
 
 /* Loops in a static inline: only an inlined loop gets the target's
  * `mr rOff, rI` strength-reduction init (see DrawTitle). */
@@ -200,11 +200,11 @@ void clEzMenu::Draw() {
     G2D_End();
 }
 
+/* Fades the title (sprites 0..6) in from black like TickSelectFadeIn. */
 void clEzMenu::TickTitleFadeIn() {
     unsigned int v = fade->Value();
     unsigned int c = (v << 24) | ((v & 255) << 16) | ((v & 255) << 8) | 255;
-    int i;
-    for (i = 0; i < 6; ++i) {
+    for (int i = 0; i < 6; ++i) {
         sprites[i].SetColor(c);
     }
     fade->Step();
@@ -224,10 +224,11 @@ void clEzMenu::TickTitleWait() {
 
 void clEzMenu::DrawTitle() { DrawFirstSprites(); }
 
+/* Fades the title (sprites 0..6) out and the choices (12..19) in, then
+ * resets the steering board's commands and waits on the page. */
 void clEzMenu::TickTitleToSelect() {
     unsigned char v = fade->Value();
-    unsigned int c = WithAlpha(0xFFFFFF00, v);
-    SetColorRange(0, 6, c);
+    SetColorRange(0, 6, WithAlpha(0xFFFFFF00, v));
     SetAlphaRange(12, 19, (unsigned char)(255 - v));
     fade->Step();
     if (fade->Done()) {
@@ -240,10 +241,10 @@ void clEzMenu::TickTitleToSelect() {
     }
 }
 
+/* The reverse of TickTitleToSelect, back to waiting on the title. */
 void clEzMenu::TickSelectToTitle() {
     unsigned char v = fade->Value();
-    unsigned int c = WithAlpha(0xFFFFFF00, (unsigned char)(255 - v));
-    SetColorRange(0, 6, c);
+    SetColorRange(0, 6, WithAlpha(0xFFFFFF00, (unsigned char)(255 - v)));
     SetAlphaRange(12, 19, v);
     fade->Step();
     if (fade->Done()) {
@@ -258,11 +259,13 @@ void clEzMenu::DrawTitleAndSelect() {
     DrawFirstSprites();
 }
 
+/* Fades the choice page (sprites 6..19) in from black (the fade value is
+ * the brightness, the sprites stay opaque); then resets the steering
+ * board's commands and waits on the page. */
 void clEzMenu::TickSelectFadeIn() {
     unsigned int v = fade->Value();
     unsigned int c = (v << 24) | ((v & 255) << 16) | ((v & 255) << 8) | 255;
-    int i;
-    for (i = 6; i < 19; ++i) {
+    for (int i = 6; i < 19; ++i) {
         sprites[i].SetColor(c);
     }
     fade->Step();
@@ -275,6 +278,8 @@ void clEzMenu::TickSelectFadeIn() {
     }
 }
 
+/* The two-choice page: steering picks a choice; button 2 fades back to the
+ * title, the accelerator goes on to the option page. */
 void clEzMenu::TickSelect() {
     InputPlayer *input = GetInputManager()->GetPlayer(0);
     if (input->IsPressed(INPUT_STEER_MINUS) == 1) {
@@ -283,7 +288,7 @@ void clEzMenu::TickSelect() {
         selection = 1;
     }
     sprites[18].SetCenter((Vec2f *)&menuSelectRects[selection], 1.0f);
-    if (input->IsPressed(2) == 1) {
+    if (input->IsPressed(INPUT_BUTTON2) == 1) {
         fade->Set(255, 0, 22);
         SetColorRange(0, 6, 0xFFFFFF00);
         state = STATE_SELECT_TO_TITLE;
@@ -303,8 +308,7 @@ void clEzMenu::DrawSelect() {
 
 void clEzMenu::TickSelectToOption() {
     unsigned char v = fade->Value();
-    unsigned int c = WithAlpha(0xFFFFFF00, (unsigned char)(255 - v));
-    SetColorRange(12, 19, c);
+    SetColorRange(12, 19, WithAlpha(0xFFFFFF00, (unsigned char)(255 - v)));
     SetAlphaRange(19, 26, v);
     fade->Step();
     if (fade->Done()) {
@@ -315,8 +319,7 @@ void clEzMenu::TickSelectToOption() {
 
 void clEzMenu::TickOptionToSelect() {
     unsigned char v = fade->Value();
-    unsigned int c = WithAlpha(0xFFFFFF00, v);
-    SetColorRange(12, 19, c);
+    SetColorRange(12, 19, WithAlpha(0xFFFFFF00, v));
     SetAlphaRange(19, 26, (unsigned char)(255 - v));
     fade->Step();
     if (fade->Done()) {
@@ -330,6 +333,8 @@ void clEzMenu::DrawSelectAndOption() {
     DrawRange(12, 19, -1.0f);
 }
 
+/* The option page: steering picks one of two options; button 2 goes back
+ * to the choice page, the accelerator on to the level page. */
 void clEzMenu::TickOption() {
     InputPlayer *input = GetInputManager()->GetPlayer(0);
     if (input->IsPressed(INPUT_STEER_MINUS) == 1) {
@@ -338,7 +343,7 @@ void clEzMenu::TickOption() {
         option = 1;
     }
     SetOption();
-    if (input->IsPressed(2) == 1) {
+    if (input->IsPressed(INPUT_BUTTON2) == 1) {
         fade->Set(0, 255, 22);
         SetColorRange(12, 19, 0xFFFFFF00);
         state = STATE_OPTION_TO_SELECT;
@@ -356,11 +361,12 @@ void clEzMenu::DrawOption() {
     DrawRange(19, 26, -1.0f);
 }
 
+/* Fades the option page (sprites 6..26) out and the level page (26..35) in,
+ * then waits on the level page. */
 void clEzMenu::TickOptionToLevel() {
     unsigned int c;
     unsigned int c2;
-    unsigned char v;
-    v = fade->Value();
+    unsigned char v = fade->Value();
     c = 0xFFFFFF00 | (unsigned char)(255 - v);
     SetColorRange(6, 12, c);
     SetColorRange(19, 26, c);
@@ -377,11 +383,11 @@ void clEzMenu::TickOptionToLevel() {
     }
 }
 
+/* The reverse of TickOptionToLevel. */
 void clEzMenu::TickLevelToOption() {
     unsigned int c;
     unsigned int c2;
-    unsigned char v;
-    v = fade->Value();
+    unsigned char v = fade->Value();
     c = 0xFFFFFF00 | v;
     SetColorRange(6, 12, c);
     SetColorRange(19, 26, c);
@@ -403,6 +409,9 @@ void clEzMenu::DrawOptionAndLevel() {
     DrawLevel();
 }
 
+/* The steering wheel's position picks one of the six levels (each a sixth
+ * of its travel); button 2 goes back to the options, the accelerator
+ * confirms and fades out. */
 void clEzMenu::TickLevel() {
     InputPlayer *input = GetInputManager()->GetPlayer(0);
     float v = input->GetSteering();
@@ -422,7 +431,7 @@ void clEzMenu::TickLevel() {
     sprites[32].SetRect(&menuLevelLabel[level], 0, 0);
     sprites[33].SetPos((Vec2f *)&menuLevelGauge[level], 1.0f);
     sprites[34].SetRect(&menuLevelIcon[level], 0, 0);
-    if (input->IsPressed(2) == 1) {
+    if (input->IsPressed(INPUT_BUTTON2) == 1) {
         fade->Set(0, 255, 22);
         SetColorRange(6, 12, 0xFFFFFF00);
         SetColorRange(19, 26, 0xFFFFFF00);

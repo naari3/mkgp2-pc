@@ -8,15 +8,95 @@ inline double fabs(double f)
 {
     return __fabs(f);
 }
-#include "cobj_private.h"
+#include "cobj.h"
+
+#include <math.h>
+extern double atan2(double, double);
+extern double tan(double);
+#include <placeholder.h>
+
+#include "aobj.h"
+#include "class.h"
+#include "debug.h"
+#include "displayfunc.h"
+#include "initialize.h"
+#include "mtx.h"
+#include "util.h"
+
+extern float __float_min[];
+#undef FLT_MIN
+#define FLT_MIN (__float_min[0])
+
+static inline int cobj_normalize_check(Vec3* src, Vec3* dst)
+{
+    if (!src || !dst) return -1;
+    if (fabs(src->x) <= FLT_MIN && fabs(src->y) <= FLT_MIN &&
+        fabs(src->z) <= FLT_MIN) return -1;
+    PSVECNormalize(src, dst);
+    return 0;
+}
+#define vec_normalize_check cobj_normalize_check
+#include "video.h"
+#include "wobj.h"
+#include <dolphin/gx.h>
+#include <dolphin/gx/GXTransform.h>
+#include <dolphin/mtx.h>
+#include <dolphin/vi.h> // IWYU pragma: keep
+
+
+#define default_class cobj_default_class
+#define current cobj_current
+extern HSD_CObj* current;
+#define orig upvec2roll_orig
+#define uy upvec2roll_uy
+#define DegToRad(a) ((a) * 0.01745329252F)
+#undef __FILE__
+#define __FILE__ "cobj.c"
+void CObjUpdateFunc(void*, int, HSD_ObjData*);
+int CObjInit(HSD_Class*);
+int CObjLoad(HSD_CObj*, HSD_CObjDesc*);
+void CObjInfoInit(void);
+void CObjRelease(HSD_Class*);
+void CObjAmnesia(HSD_ClassInfo*);
+bool setupTopHalfCamera(HSD_CObj*);
+bool setupBottomHalfCamera(HSD_CObj*);
+float upvec2roll(HSD_CObj*, Vec3*);
+int roll2upvec(HSD_CObj*, Vec3*, float);
+#include "displayfunc.h"
 
 int ref_width = 640;
 int ref_height = 480;
 
 HSD_CObjInfo hsdCObj = { CObjInfoInit };
-/* Assert texts of the dead-stripped HSD_CObjSetRefSize-style setter. */
-char lbl_804FC50C[14] = "ref_width > 0";
-char lbl_804FC51C[15] = "ref_height > 0";
+/* ASSUMED: the setter of the reference size. The linker drops it, only its two
+ * assert texts are in the image. */
+void HSD_CObjSetRefSize(int width, int height)
+{
+    ref_width = width;
+    ref_height = height;
+    HSD_ASSERT(100, ref_width > 0);
+    HSD_ASSERT(101, ref_height > 0);
+}
+
+/* ASSUMED: melee's cobj.h declares this function ahead of the others, and the
+ * unit's constants start with a 0.5 that no function left in the image reads
+ * there, so it was the first one of the file and the linker dropped it. The
+ * body is ours: the rectangle the camera sees, halfway between the planes. */
+void HSD_CObjEraseScreen(HSD_CObj* cobj, s32 enable_color, s32 enable_alpha,
+                         s32 enable_depth)
+{
+    f32 z;
+
+    if (!enable_color && !enable_alpha && !enable_depth) {
+        return;
+    }
+    z = -(cobj->near + cobj->far) * 0.5;
+    HSD_EraseRect(cobj->projection_param.frustum.top,
+                  cobj->projection_param.frustum.bottom,
+                  cobj->projection_param.frustum.left,
+                  cobj->projection_param.frustum.right, z, enable_color,
+                  enable_alpha, enable_depth);
+}
 
 void HSD_CObjAddAnim(HSD_CObj* cobj, HSD_CameraAnim* canim)
 {
@@ -115,6 +195,99 @@ void HSD_CObjReqAnim(HSD_CObj* cobj, float startframe)
     HSD_AObjReqAnim(cobj->aobj, startframe);
     HSD_WObjReqAnim(cobj->eyepos, startframe);
     HSD_WObjReqAnim(cobj->interest, startframe);
+}
+
+GXProjectionType makeProjectionMtx(HSD_CObj* cobj, Mtx44 mtx)
+{
+    GXProjectionType projection_type;
+    switch (cobj->projection_type) {
+    case PROJ_PERSPECTIVE:
+        projection_type = GX_PERSPECTIVE;
+        MTXPerspective(mtx, cobj->projection_param.perspective.fov,
+                       cobj->projection_param.perspective.aspect, cobj->near,
+                       cobj->far);
+        break;
+    case PROJ_FRUSTUM:
+        projection_type = GX_PERSPECTIVE;
+        MTXFrustum(mtx, cobj->projection_param.perspective.fov,
+                   cobj->projection_param.perspective.aspect,
+                   cobj->projection_param.frustum.left,
+                   cobj->projection_param.frustum.right, cobj->near,
+                   cobj->far);
+        break;
+    case PROJ_ORTHO:
+        projection_type = GX_ORTHOGRAPHIC;
+        MTXOrtho(mtx, cobj->projection_param.perspective.fov,
+                 cobj->projection_param.perspective.aspect,
+                 cobj->projection_param.frustum.left,
+                 cobj->projection_param.frustum.right, cobj->near, cobj->far);
+        break;
+    }
+    return projection_type;
+}
+
+static bool setupOffscreenCamera(HSD_CObj* cobj)
+{
+    Mtx44 mtx;
+
+    GXSetViewport(cobj->viewport.xmin, cobj->viewport.ymin,
+                  cobj->viewport.xmax - cobj->viewport.xmin,
+                  cobj->viewport.ymax - cobj->viewport.ymin, 0.0f, 1.0f);
+    GXSetScissor(cobj->scissor.left, cobj->scissor.top,
+                 cobj->scissor.right - cobj->scissor.left,
+                 cobj->scissor.bottom - cobj->scissor.top);
+    GXSetProjection(mtx, makeProjectionMtx(cobj, mtx));
+    return true;
+}
+
+static bool setupNormalCamera(HSD_CObj* cobj)
+{
+    GXProjectionType projection_type;
+    Mtx44 p;
+
+    f64 x_scale;
+    f64 y_scale;
+
+    f32 top;
+    f32 bottom;
+    f32 left;
+    f32 right;
+
+    f32 width;
+    f32 height;
+
+    GXRenderModeObj* rmode = HSD_VIGetRenderMode();
+
+    x_scale = (f64) rmode->fbWidth / ref_width;
+    y_scale = (f64) rmode->efbHeight / ref_height;
+
+    left = cobj->viewport.xmin * x_scale;
+    right = cobj->viewport.xmax * x_scale;
+    top = cobj->viewport.ymin * y_scale;
+    bottom = cobj->viewport.ymax * y_scale;
+
+    width = right - left;
+    height = bottom - top;
+
+    if (rmode->field_rendering) {
+        GXSetViewportJitter(left, top, width, height, 0.0f, 1.0f,
+                            VIGetNextField());
+    } else {
+        GXSetViewport(left, top, width, height, 0.0f, 1.0f);
+    }
+
+    left = cobj->scissor.left * x_scale;
+    right = cobj->scissor.right * x_scale;
+    top = cobj->scissor.top * y_scale;
+    bottom = cobj->scissor.bottom * y_scale;
+    width = right - left;
+    height = bottom - top;
+    GXSetScissor(left, top, width, height);
+
+    projection_type = makeProjectionMtx(cobj, p);
+    GXSetProjection(p, projection_type);
+
+    return true;
 }
 
 bool setupTopHalfCamera(HSD_CObj* cobj)
@@ -279,99 +452,6 @@ bool setupBottomHalfCamera(HSD_CObj* cobj)
         }
     }
 
-    GXSetProjection(p, projection_type);
-
-    return true;
-}
-
-GXProjectionType makeProjectionMtx(HSD_CObj* cobj, Mtx44 mtx)
-{
-    GXProjectionType projection_type;
-    switch (cobj->projection_type) {
-    case PROJ_PERSPECTIVE:
-        projection_type = GX_PERSPECTIVE;
-        MTXPerspective(mtx, cobj->projection_param.perspective.fov,
-                       cobj->projection_param.perspective.aspect, cobj->near,
-                       cobj->far);
-        break;
-    case PROJ_FRUSTUM:
-        projection_type = GX_PERSPECTIVE;
-        MTXFrustum(mtx, cobj->projection_param.perspective.fov,
-                   cobj->projection_param.perspective.aspect,
-                   cobj->projection_param.frustum.left,
-                   cobj->projection_param.frustum.right, cobj->near,
-                   cobj->far);
-        break;
-    case PROJ_ORTHO:
-        projection_type = GX_ORTHOGRAPHIC;
-        MTXOrtho(mtx, cobj->projection_param.perspective.fov,
-                 cobj->projection_param.perspective.aspect,
-                 cobj->projection_param.frustum.left,
-                 cobj->projection_param.frustum.right, cobj->near, cobj->far);
-        break;
-    }
-    return projection_type;
-}
-
-static bool setupOffscreenCamera(HSD_CObj* cobj)
-{
-    Mtx44 mtx;
-
-    GXSetViewport(cobj->viewport.xmin, cobj->viewport.ymin,
-                  cobj->viewport.xmax - cobj->viewport.xmin,
-                  cobj->viewport.ymax - cobj->viewport.ymin, 0.0f, 1.0f);
-    GXSetScissor(cobj->scissor.left, cobj->scissor.top,
-                 cobj->scissor.right - cobj->scissor.left,
-                 cobj->scissor.bottom - cobj->scissor.top);
-    GXSetProjection(mtx, makeProjectionMtx(cobj, mtx));
-    return true;
-}
-
-static bool setupNormalCamera(HSD_CObj* cobj)
-{
-    GXProjectionType projection_type;
-    Mtx44 p;
-
-    f64 x_scale;
-    f64 y_scale;
-
-    f32 top;
-    f32 bottom;
-    f32 left;
-    f32 right;
-
-    f32 width;
-    f32 height;
-
-    GXRenderModeObj* rmode = HSD_VIGetRenderMode();
-
-    x_scale = (f64) rmode->fbWidth / ref_width;
-    y_scale = (f64) rmode->efbHeight / ref_height;
-
-    left = cobj->viewport.xmin * x_scale;
-    right = cobj->viewport.xmax * x_scale;
-    top = cobj->viewport.ymin * y_scale;
-    bottom = cobj->viewport.ymax * y_scale;
-
-    width = right - left;
-    height = bottom - top;
-
-    if (rmode->field_rendering) {
-        GXSetViewportJitter(left, top, width, height, 0.0f, 1.0f,
-                            VIGetNextField());
-    } else {
-        GXSetViewport(left, top, width, height, 0.0f, 1.0f);
-    }
-
-    left = cobj->scissor.left * x_scale;
-    right = cobj->scissor.right * x_scale;
-    top = cobj->scissor.top * y_scale;
-    bottom = cobj->scissor.bottom * y_scale;
-    width = right - left;
-    height = bottom - top;
-    GXSetScissor(left, top, width, height);
-
-    projection_type = makeProjectionMtx(cobj, p);
     GXSetProjection(p, projection_type);
 
     return true;

@@ -14,6 +14,8 @@
 #include "game/types/ConfettiField.h"
 #include "game/types/ResCtrl.h"
 #include <memory>
+#include "game/clGame.h"
+#include "game/Debug.h"
 
 struct ResultKartSet;
 struct ResultFade;
@@ -106,6 +108,9 @@ struct clStaffrollTask : clCSSceneEnding::clTaskInterface {
     ResCtrl fadeQuad;       /* black quad of the fade out */
 };
 
+/* clMessageTask::phase */
+enum MessagePhase { MESSAGE_FADE_IN, MESSAGE_HOLD, MESSAGE_FADE_OUT };
+
 /* The closing message card, held until a button or the pedal. */
 struct clMessageTask : clCSSceneEnding::clTaskInterface {
     clMessageTask(int idx);
@@ -113,9 +118,10 @@ struct clMessageTask : clCSSceneEnding::clTaskInterface {
     virtual void Update();
     virtual void Draw();
     virtual unsigned char IsFinished();
+    void SetAlpha(float t);
     int idx;
     int timer;
-    int phase;              /* 0 fade in, 1 hold, 2 fade out */
+    int phase;              /* enum MessagePhase */
     unsigned char done;
     ResCtrl message;        /* the message picture (0x179F or 0x17A0) */
     std::auto_ptr<Sprite> sprite;

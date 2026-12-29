@@ -6,9 +6,9 @@
   */
 +#include "game/types/port_hooks.h"
  #include "game/types/le.h"
- #include "game/types/DVDFileInfo.h"
- #include "game/types/TEXHeader.h"
-@@ -121,6 +122,7 @@ void TEXLoadPalette(TEXPalette **pal, const char *path)
+ #include "dolphin/dvd.h"
+ #include "game/texPalette.h"
+@@ -112,6 +113,7 @@ void TEXLoadPalette(TEXPalette **pal, const char *path)
          OSFreeToHeap(__OSCurrHeap, compressed);
      }
      if (g_texPaletteCompressed == 0) DVDClose(&file);

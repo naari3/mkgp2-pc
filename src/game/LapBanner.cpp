@@ -1,8 +1,9 @@
+#include "game/DegToRad.h"
 #include "game/Scene3D.h"
-/* clNormal3D and FinalLapBanner are C++ classes: declare them before the C part names them. */
-#include "game/types/clNormal3D.h"
+/* clNormal3D and FinalLapBanner are C++ classes: declare them before the C
+ * part names them. */
+#include "game/clNormal3D.h"
 #include "game/types/FinalLapBanner.h"
-#include "game/LapBanner.h"
 #include "game/KartItem.h"
 /*
  * The final-lap banner (FinalLapBanner, types/FinalLapBanner.h),
@@ -17,20 +18,12 @@
  */
 
 #include "game/speed_curves.h"
-#include "game/types/HSD_JObj.h"
-
 
 #include "game/types/Vec.h"
 
-
-#include "sysdolphin/baselib/debug.h"
-#include "sysdolphin/baselib/jobj.h"
-struct clNormal3D;
-#include "game/clNormal3D.h"
-#include "game/types/JyugemuReverseFlag.h"
-struct HSD_JObj;
+#include "game/JyugemuReverseFlag.h"
 #include "game/clGame.h"
-#include "game/types/mtx_fns.h"
+#include <dolphin/mtx.h>
 #include "game/types/math_fns.h"
 #include "game/types/operator_new.h"
 
@@ -40,7 +33,10 @@ struct HSD_JObj;
  * constructor's scale template is made when it is read, so it stands in
  * front of every string of the file. */
 #include "game/JObjInline.h"
+#include "game/BootDispatcher.h"
 
+/* The banner shows for 150 frames; then Lakitu's reverse sign may show
+ * again. */
 inline void FinalLapBanner::AdvanceTimer() {
     timer += 1.0f;
     if (timer >= 150.0f) {
@@ -65,15 +61,8 @@ inline void clNormal3D::SetRotationY(float v) {
     HSD_JObjSetRotationY(GetRootJObj(), v);
 }
 
-/* FinalLapBanner ctor @ 0x80088700..0x80088880. Builds the final-lap banner
- * model (Japanese or overseas variant) used by FinalLapBanner and places
- * its root JObj. */
-#include "game/types/size_t.h"
-#include "game/BootDispatcher.h"
-#include "game/types/operator_new.h"
-
-
-
+/* Loads the final-lap banner model (the Japanese or the overseas one) at
+ * 0.8 scale, for the kart `drv`. */
 FinalLapBanner::FinalLapBanner(KartDriver *drv)
 {
     obj = 0;
@@ -87,8 +76,8 @@ FinalLapBanner::FinalLapBanner(KartDriver *drv)
         return;
     }
     obj->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 150.0f);
-    Vec pos = { 0.8f, 0.8f, 0.8f };
-    HSD_JObjSetScale(obj->GetRootJObj(), &pos);
+    Vec scale = { 0.8f, 0.8f, 0.8f };
+    HSD_JObjSetScale(obj->GetRootJObj(), &scale);
     driver = drv; /* the constructor takes a void * (__ct__14FinalLapBannerFPv) */
 }
 
@@ -102,51 +91,50 @@ FinalLapBanner::~FinalLapBanner() {
  * kart. */
 int FinalLapBanner::UpdateAndDriveAnim() {
     float (*mtx)[4];
-    struct clCamera *cobj;
     Vec at;
     Vec eye;
     Vec dir;
 
-    if (this->obj == 0) {
+    if (obj == 0) {
         return 0;
     }
-    if (this->driver == 0) {
+    if (driver == 0) {
         return 0;
     }
-    if (this->active == 0) {
+    if (active == 0) {
         return 0;
     }
 
     AdvanceTimer();
 
-    mtx = this->driver->GetKartRootMtx();
+    mtx = driver->GetKartRootMtx();
 
-    this->obj->SetPositionX(mtx[0][3]);
-    this->obj->SetPositionY(28.0f + mtx[1][3]);
-    this->obj->SetPositionZ(mtx[2][3]);
+    obj->SetPositionX(mtx[0][3]);
+    obj->SetPositionY(28.0f + mtx[1][3]);
+    obj->SetPositionZ(mtx[2][3]);
 
-    cobj = GetCourseScene3D();
+    clCamera *cobj = GetCourseScene3D();
     if (cobj != 0) {
         cobj->GetEyePosition(&eye);
         cobj->GetInterest(&at);
         PSVECSubtract(&at, &eye, &dir);
         dir.y = 0.0f;
         PSVECNormalize(&dir, &dir);
-        this->obj->SetRotationY(3.1415927f + atan2f(dir.x, dir.z));
+        obj->SetRotationY(MTXDegToRad(180.0f) + atan2f(dir.x, dir.z));
     }
 
-    this->obj->Exec();
-    this->obj->DriveAnimMatrix();
+    obj->Exec();
+    obj->DriveAnimMatrix();
     return 1;
 }
 
 int FinalLapBanner::RenderIfActive() {
-    struct clNormal3D *obj = this->obj;
+    clNormal3D *obj = this->obj;
 
     if (obj == 0) {
         return 0;
     }
-    if (this->active == 0) {
+    if (active == 0) {
         return 0;
     }
     obj->RenderJObjTree(7);
@@ -154,8 +142,8 @@ int FinalLapBanner::RenderIfActive() {
 }
 
 void FinalLapBanner::TriggerBannerAnim() {
-    this->active = 1;
-    this->timer = 0.0f;
-    this->obj->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 150.0f);
+    active = 1;
+    timer = 0.0f;
+    obj->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 150.0f);
     JyugemuReverseFlag::SetEnable(0);
 }

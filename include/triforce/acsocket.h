@@ -20,7 +20,7 @@ enum AcMediaCmdResult {
 };
 
 /* acGetLastError's codes besides the AcMediaCmdResult values, named after
- * the BSD errno each message in NamCam.c's AcError_LogIfError describes. */
+ * the BSD errno each message in NamCam.cpp's AcError_LogIfError describes. */
 enum AcSocketError {
     AC_EINTR = 4,         /* interrupted before the data was received */
     AC_EBADF = 9,         /* invalid descriptor */
@@ -57,6 +57,7 @@ typedef struct AcSockAddrIn {
 } AcSockAddrIn;
 
 enum { AC_AF_INET = 2 };
+enum { AC_SOCK_STREAM = 1 }; /* the socket type every caller asks for */
 
 #ifdef __cplusplus
 extern "C" {

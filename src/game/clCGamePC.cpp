@@ -1,57 +1,45 @@
 /* 0x801341E4..0x8013558C: clCGamePC, the challenge game of the PAC-MAN STAGE
  * (CUP_PC_CHALLENGE, MiniGame_CreateByCupId): a run to the finish line through
  * obstacle gates, some with electric (biribiri) poles. */
-#include "game/types/RaceSound.h"
+#include "game/DegToRad.h"
+#include "game/SoundIds.h"
+#include "game/RaceSound.h"
 #include "game/GameIds.h"
 #include "game/DrawManagerFrame.h"
-#include "game/types/clItemBoxManager.h"
+#include "game/clItemBoxManager.h"
 #include "game/ClRomTable_PurgeAll.h"
-#include "game/Scene3D.h"
 #include "game/clNormal3D.h"
 #include "game/types/clCarObject.h"
-#include "game/types/clNormal3D.h"
 #include "game/HudManager.h"
-#include "game/types/clDrawManager.h"
+#include "game/clDrawManager.h"
 #include "game/types/clScreenEffect.h"
-#include "game/HudPartMask.h"
-#include "game/types/size_t.h"
-#include "game/BiribiriLand_private.h"
-#include "game/singleton.h"
 #include "game/CourseEnvironment.h"
 #include "game/DrawEffectPoolFns.h"
 #include "game/ItemObjectManager.h"
 #include "game/types/ItemObject.h"
 #include "game/car.h"
 #include "game/TransitionEffect.h"
-#include "game/TransparentDraw.h"
-#include "game/clDrawManager.h"
 #include "sysdolphin/baselib/state.h"
 #include "game/speed_curves.h"
-#include "game/SceneFog.h"
-#include "game/RaceSound.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/clsound/ClSound.h"
 #include "game/types/LakituStart.h"
-#include "game/types/ChallengeGoalCamera.h"
+#include "game/ChallengeGoalCamera.h"
 #include "game/types/clShadow.h"
 #include "game/types/clCamera.h"
-#include "game/types/CourseEnvironment.h"
-#include "game/types/clJobRunner.h"
+#include "game/clJobRunner.h"
 #include "game/types/clCGame.h"
 #include "game/types/clCGamePC.h"
 #include "game/types/clInputInterface.h"
-#include "game/ChallengeGoalCamera.h"
 #include "game/InputMgr.h"
 #include "game/RaceContext.h"
 #include "game/KartItem.h"
 #include "game/MiniGame.h"
 #include "game/types/CoinTable.h"
 #include "game/CoinMilage.h"
-#include "game/PathCursor.h"
-#include "game/types/mtx_fns.h"
+#include <dolphin/mtx.h>
 #include "game/types/mem_fns.h"
 #include "game/clGame.h"
-#include "game/types/KartModelFiles.h"
 #include "game/types/teSingleton.h"
 #include "game/RaceClock.h"
 #include "game/SceneDrawInline.h"
@@ -63,15 +51,38 @@
 #include "sound/SoundChannels.h"
 #include "game/clGameMain.h"
 #include "sysdolphin/baselib/lobj.h"
-#include "game/clItemBoxManager.h"
 #include "game/PreloadEffectResources.h"
 #include "game/RaceSelection.h"
 #include "game/types/KartDriver.h"
 #include "game/RaceGameSetup.h"
 #include "game/MtxTranslationInline.h"
 #include "game/ChallengeSetup.h"
-extern "C" {
+#include "game/types/Vec.h"
+#include "game/ChallengeFrame.h"
+#include "game/ChallengeDrive.h"
+#include "game/RaceSoundInline.h"
+#include "game/SoundOnceInline.h"
+#include "game/SafeDelete.h"
 
+typedef struct BiribiriObstacle {
+    Vec a, b, center, direction;
+    float phase;
+    unsigned char hit;
+    unsigned char pad[3];
+} BiribiriObstacle;
+/* The course's electric (biribiri) obstacles. */
+enum { BIRIBIRI_OBSTACLES = 9 };
+typedef struct BiribiriObstacles {
+    clNormal3D *model[7];
+    BiribiriObstacle obstacles[BIRIBIRI_OBSTACLES];
+    unsigned char CheckHit(Vec *pos);
+    void DrawObstacles();
+
+    void Update();
+    ~BiribiriObstacles();
+} BiribiriObstacles;
+
+extern "C" {
 float g_biribiriGlowYOffset = -20.0f;
 
 struct BiribiriObstacleDesc {
@@ -82,11 +93,9 @@ struct BiribiriObstacleDesc {
     unsigned char glow;
 };
 
-/* --- .rodata of this scene (0x80357B00..0x803580F8) --- */
-/* Table at the start of this scene's .rodata (0x80357B00); no code reference. */
+/* This unit's .rodata, 0x80357B00..0x803580F8. */
 
-/* Model archives (referenced from the scene's .data table). */
-/* Model archive table (the scene's .data). */
+/* The obstacles' model archives (the table is .data). */
 extern const char *g_biribiriObjFiles[7] = {
     "obj_red.dat", "obj_blue.dat", "obj_yellow.dat", "obj_pink.dat", "obj_purple.dat", "obj_UFO.dat", "packland_biribiri.dat",
 };
@@ -97,40 +106,33 @@ extern const BiribiriObstacleDesc g_biribiriObstacles[BIRIBIRI_OBSTACLES] = {
     {{113.0f, 0.0f, -3900.0f}, {-113.0f, 0.0f, -3900.0f}, 0.0f, 1, 0},
     {{113.0f, 0.0f, -5800.0f}, {-113.0f, 0.0f, -5800.0f}, 0.0f, 2, 0},
     {{113.0f, 0.0f, -7400.0f}, {-113.0f, 0.0f, -7400.0f}, 0.0f, 3, 0},
-    {{1450.0f, 0.0f, -8724.0f}, {1450.0f, 0.0f, -8950.0f}, -1.5707964f, 2, 0},
-    {{2735.0f, 0.0f, -8724.0f}, {2735.0f, 0.0f, -8950.0f}, -1.5707964f, 0, 1},
-    {{4035.0f, 0.0f, -8724.0f}, {4035.0f, 0.0f, -8950.0f}, -1.5707964f, 1, 0},
-    {{5100.0f, 0.0f, -8724.0f}, {5100.0f, 0.0f, -8950.0f}, -1.5707964f, 3, 1},
-    {{6000.0f, 0.0f, -8724.0f}, {6000.0f, 0.0f, -8950.0f}, -1.5707964f, 0, 1},
+    {{1450.0f, 0.0f, -8724.0f}, {1450.0f, 0.0f, -8950.0f}, MTXDegToRad(-90.0f), 2, 0},
+    {{2735.0f, 0.0f, -8724.0f}, {2735.0f, 0.0f, -8950.0f}, MTXDegToRad(-90.0f), 0, 1},
+    {{4035.0f, 0.0f, -8724.0f}, {4035.0f, 0.0f, -8950.0f}, MTXDegToRad(-90.0f), 1, 0},
+    {{5100.0f, 0.0f, -8724.0f}, {5100.0f, 0.0f, -8950.0f}, MTXDegToRad(-90.0f), 3, 1},
+    {{6000.0f, 0.0f, -8724.0f}, {6000.0f, 0.0f, -8950.0f}, MTXDegToRad(-90.0f), 0, 1},
 };
 
-} /* extern "C" */
-
-extern "C" {
-
-/* BiribiriObstacles::Update (0x80134A8C): the obstacles' own update, an
- * inline function like their Draw, hit test and destroy helpers. It is too large to be expanded, so its one copy is emitted behind
- * its first user, clCGamePC::Update, while its two local initialisers are
- * written here, where it is parsed: ahead of the class names in .rodata. */
-
+/* The obstacles' own update, an inline function like their Draw, hit test and
+ * destroy helpers. It is too large to be expanded, so its one copy is emitted
+ * behind its first user, clCGamePC::Update, while its two local initialisers
+ * are written here, where it is parsed: ahead of the class names in .rodata. */
 inline void BiribiriObstacles::Update() {
     Vec nearest = { 0.0f, 0.0f, 0.0f };
     Vec camera = { 0.0f, 0.0f, 0.0f };
     Vec d;
     float best = -1.0f;
     float dist;
-    unsigned int i;
 
     if (GetCourseScene3D() != 0) {
         GetCourseScene3D()->GetEyePosition(&camera);
     }
-    for (i = 0; i < BIRIBIRI_OBSTACLES; i++) {
-        float lift;
+    for (unsigned int i = 0; i < BIRIBIRI_OBSTACLES; i++) {
         obstacles[i].phase += 1.0f;
         if (obstacles[i].phase >= 120.0f) {
             obstacles[i].phase = 0.0f;
         }
-        lift = 0.0f;
+        float lift = 0.0f;
         if (g_biribiriObstacles[i].glow) {
             lift = 5.0f * LUT_Sin12Bit(3.0f * obstacles[i].phase) + 5.0f;
         }
@@ -158,28 +160,15 @@ inline void BiribiriObstacles::Update() {
     }
     model[6]->Exec();
     if (dist >= 0.0f) {
-        if (!SoundMgr_IsActive(0x91)) {
-            SoundMgr_PlaySE(0x91);
-        }
-        SoundMgr_SetPos(0x91, &nearest);
-    } else if (SoundMgr_IsActive(0x91)) {
-        SoundMgr_Stop(0x91);
-    }
+        SoundMgr_PlayIfStopped(SE_ELECTRIC_LOOP);
+        SoundMgr_SetPos(SE_ELECTRIC_LOOP, &nearest);
+    } else SoundMgr_StopIfPlaying(SE_ELECTRIC_LOOP);
 }
 
-
-/* === clCGamePC::Update === */
-} /* extern "C" */
-
-extern "C" {
-struct InputManager;
 /* clCGame.cpp's challenge helpers, as MiniGame.h declares them, except that
  * the brake flag is a bool here: this unit passes its condition directly
  * (no mask before the call), the others pass an int. */
-struct clCGame;
 
-class clScreenEffect;
-class clDrawManager;
 Vec g_biribiriCamEye;
 Vec g_biribiriCamInterest;
 }
@@ -207,14 +196,6 @@ struct BLGoalLine {
 };
 
 extern "C" {
-
-/* --- Lakitu archive (tail of the scene's .rodata) --- */
-
-} /* extern "C" */
-
-/* === clCGamePC::clCGamePC: C++ ctor (same template as clCGameWC::clCGameWC / clCGameRB::clCGameRB) === */
-
-extern "C" {
 extern const char *g_biribiriObjFiles[];
 }
 
@@ -222,16 +203,14 @@ struct BLObstacles {
     clNormal3D *model[7];
     BiribiriObstacle obstacles[BIRIBIRI_OBSTACLES];
     BLObstacles() {
-        int i;
-        unsigned int j;
-        for (i = 0; i < 7; i++) {
+        for (int i = 0; i < 7; i++) {
             model[i] = new clNormal3D(g_biribiriObjFiles[i], 0);
             if (i <= 5) {
                 model[i]->SetJObjScaleXYZ(12.5f, 12.5f, 12.5f);
             }
         }
-        model[6]->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
-        for (j = 0; j < BIRIBIRI_OBSTACLES; j++) {
+        model[6]->SetAnimLoop();
+        for (unsigned int j = 0; j < BIRIBIRI_OBSTACLES; j++) {
             Vec d;
             obstacles[j].a = g_biribiriObstacles[j].a;
             obstacles[j].b = g_biribiriObstacles[j].b;
@@ -251,14 +230,14 @@ struct BLObstacles {
     }
 };
 
-/* ASSUMED, not in the target (matching_rules §0, dead-stripped user rule): never called. dynamic_cast builds the type
- * records while it is parsed, so the class names land here in .rodata, in
- * front of the Lakitu archive name, as in the target
- * (docs/notes/rtti_classes.md, clCGameDK precedent). It stands ahead of
- * Draw, the first function generated: "clCGame", the one name short enough
- * for .sdata2, is the first object of the unit's pool (0x806D7318), ahead
- * of Draw's 0x806D7320. */
-static inline clCGamePC *clCGamePC_CheckType(clJobRunner *p) {
+/* ASSUMED, not in the target (matching_rules §0, dead-stripped user rule):
+ * never called. dynamic_cast builds the type records while it is parsed, so
+ * the class names land here in .rodata, in front of the Lakitu archive name,
+ * as in the target (docs/notes/rtti_classes.md, clCGameDK precedent). It
+ * stands ahead of Draw, the first function generated: "clCGame", the one name
+ * short enough for .sdata2, is the first object of the unit's pool
+ * (0x806D7318), ahead of Draw's 0x806D7320. */
+static clCGamePC *clCGamePC_CheckType(clJobRunner *p) {
     return dynamic_cast<clCGamePC *>(p);
 }
 
@@ -286,124 +265,62 @@ clCGamePC::clCGamePC() {
     unused.y = 0.0f;
     unused.z = 0.0f;
     RaceGame_InitManagers();
-    environment = new CourseEnvironment;
-    lights = HSD_LObjLoadDesc(GetCourseLightDesc());
-    shadow = new clShadow(1000.0f, 0.1f, 0x100, 0x100, lights);
-    RaceGame_StartWithCamera(&shadow);
+    ChallengeGame_CreateCourse(environment, lights, shadow);
     GetStartPosition(0, &pos.x, &pos.y, &pos.z);
     car = new clCarObject(GetDisplayBufferIndex(), GetChara(), pos.x, pos.z, GetCourseStartYaw(), 0, 0, 1, 3,
                           0, 0);
     car->SetPosition(&pos);
-    {
-        KartDriver *r = car->GetDriver();
-        r->effectsEnabled = 1;
-    }
+    car->GetDriver()->EnableEffects();
     SetPlayerCarObject(car);
-    lakitu = new LakituStart("jyugemu_start.dat", 0, 0.0f, 0.0f, 0.0f);
-    scene = new clCamera(GetKartModelNameEntry(g_characterId, -1)->full);
-    goalCamera = new ChallengeGoalCamera;
-    ProcessSystemTick(0);
-    ChallengeGame_WidenView(&scene);
-    ChallengeGame_CreateHud(&hud);
+    ChallengeGame_CreateCameras(lakitu, scene, goalCamera, 0.0f);
+    ChallengeGame_FinishView(&scene, &hud);
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
     g_raceEnded = 0;
     g_raceTimeRemaining = MiniGame_GetTimerValue();
-    PreloadEffectResources(1);
-    PreloadEffectResources(9);
-    PreloadEffectResources(0xA);
+    PreloadEffectResources(FXSET_CUP_MR);
+    PreloadRaceEffects();
     obstacles = (BiribiriObstacles *)new BLObstacles;
     goal = new BLGoalLine;
-    if (g_raceSound == 0) {
-        g_raceSound = new RaceSound(1);
-    }
+    RaceSound_Create();
     SetResourceLoadingFlag(1);
 }
 
-/* ref_DEC follows the canonical HSD object.h inline. */
-static inline int BiribiriRefDec(BiribiriLight *obj) {
-    unsigned char unreferenced;
-    if ((unreferenced = (obj->references == (unsigned short)0xFFFF))) {
-        return unreferenced;
-    }
-    return obj->references-- == 0;
-}
-
-static inline void BiribiriLightDelete(BiribiriLight *obj) {
-    if (obj) {
-        obj->info->release(obj);
-        obj->info->destroy(obj);
-    }
-}
-
-static inline void BiribiriLightUnref(BiribiriLight *obj) {
-    if (obj && BiribiriRefDec(obj)) {
-        BiribiriLightDelete(obj);
-    }
-}
-
-static inline void BiribiriCameraRelease(clShadow *camera) {
-    if (camera) {
-        delete camera;
-    }
-}
-
-static inline void BiribiriDestroyObstacles(BiribiriObstacles *obstacles) {
-    if (obstacles) {
-        int i;
-        for (i = 0; i < 7; i++) {
-            delete obstacles->model[i];
-        }
-        delete obstacles;
+inline BiribiriObstacles::~BiribiriObstacles() {
+    for (int i = 0; i < 7; i++) {
+        delete model[i];
     }
 }
 
 /* Frees all of it again (the car through its virtual destructor) and purges
  * the ROM cache. */
 clCGamePC::~clCGamePC() {
-    {
-        if (g_raceSound) {
-            delete g_raceSound;
-            g_raceSound = 0;
-        }
-        Frame_SetHook(0, 0);
-        delete this->scene;
-        delete this->lakitu;
-        delete this->goalCamera;
-        SetPlayerCarObject(0);
-        delete this->car;
-        g_raceCamera = 0;
-        BiribiriCameraRelease(this->shadow);
-        if (this->lights) {
-            BiribiriLightUnref(this->lights);
-        }
-        delete this->environment;
-        delete this->hud;
-        BiribiriDestroyObstacles(this->obstacles);
-        if (this->goal) {
-            delete this->goal;
-        }
-        RaceGame_ReleaseManagers();
-        SetResourceLoadingFlag(0);
-        clRom_PurgeAll();
-        teSingleton<clDrawManager>::DeleteInstance();
+    SAFE_DELETE(g_raceSound);
+    Frame_SetHook(0, 0);
+    ChallengeGame_DeleteCameras(lakitu, scene, goalCamera);
+    SetPlayerCarObject(0);
+    delete car;
+    ChallengeGame_DeleteCourse(environment, lights, shadow);
+    delete hud;
+    delete obstacles;
+    if (goal) {
+        delete goal;
     }
+    ChallengeGame_ReleaseAll();
 }
 
 /* 1 when pos passes under the bar of a gate not touched yet, within 10 of
- * its line; marks that gate touched and plays sound 0x90. */
+ * its line; marks that gate touched and plays its sound. */
 inline unsigned char BiribiriObstacles::CheckHit(Vec *pos) {
-    unsigned int i;
     Vec d;
 
-    for (i = 0; i < BIRIBIRI_OBSTACLES; i++) {
+    for (unsigned int i = 0; i < BIRIBIRI_OBSTACLES; i++) {
         if (obstacles[i].hit == 0) {
-            float dot;
             PSVECSubtract(pos, &obstacles[i].a, &d);
-            dot = PSVECDotProduct(&d, &obstacles[i].direction);
+            float dot = PSVECDotProduct(&d, &obstacles[i].direction);
             if (dot < 10.0f && dot > (-10.0f) && pos->y < obstacles[i].center.y) {
                 obstacles[i].hit = 1;
-                SoundMgr_PlaySE(0x90);
+                SoundMgr_PlaySE(SE_ELECTRIC_GATE_HIT);
                 return 1;
             }
         }
@@ -423,86 +340,61 @@ inline unsigned char BLGoalLine::CheckGoal(Vec *pos) {
  * bar, and at the goal or when time runs out pays the coins for the time
  * taken and shows the result. */
 int clCGamePC::Update() {
-    clInputInterface *input;
-
-    if (this->visible == 0) {
-        this->visible = 1;
+    if (visible == 0) {
+        visible = 1;
     }
     GetRaceContextPtr()->PerFrameUpdate();
-    input = GetInputManager()->GetPlayer(0);
+    clInputInterface *input = GetInputManager()->GetPlayer(0);
     if (g_raceEnded != 1) {
-        float accelerator;
-        float brake;
-        if (g_autoAccelerate == 0) {
-            accelerator = input->GetAccelerator();
-        } else {
-            accelerator = 0.8f;
-        }
-        brake = input->GetBrake();
-        if (HandleBrakeInput(accelerator < 0.1f && brake < 0.1f && IsRaceStarted()) == 1) {
-            accelerator = 1.0f;
-        }
-        this->car->ApplyInput(input->GetSteering(), accelerator, brake, IsRaceStarted());
-        this->car->FrameUpdate(0);
-        this->car->UpdateCamera(this->scene, 0);
+        Challenge_DriveKart(this, input, car, scene);
     } else {
-        this->car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
-        this->car->SetSpeedScale(0.5f);
-        this->car->FrameUpdate(0);
-        this->goalCamera->Update(this->scene, this->car->GetDriver()->GetKartRootMtx());
+        Challenge_CoastKart(car, 0.5f);
+        goalCamera->Update(scene, car->GetDriver()->GetKartRootMtx());
     }
-    ClSound_UpdateListenerFromCourseCamera();
-    this->lakitu->UpdateCountdown();
-    this->environment->UpdateAndCullZones_Timed();
-    this->obstacles->Update();
-    if (this->finished == 0) {
+    Challenge_UpdateSurroundings(lakitu, environment);
+    obstacles->Update();
+    if (finished == 0) {
         Vec pos;
-        float(*mtx)[4] = this->car->GetDriver()->GetKartRootMtx();
+        float(*mtx)[4] = car->GetDriver()->GetKartRootMtx();
         Mtx_GetTranslation(&pos, mtx);
-        if (this->obstacles->CheckHit(&pos)) {
+        if (obstacles->CheckHit(&pos)) {
             ItemObject info;
-            this->car->GetDriver()->ReactRear();
+            car->GetDriver()->ReactRear();
             memset(&info, 0, sizeof(info));
             info.position = pos;
             info.kind = ITEM_DENGEKI_STICK;
-            this->car->HandleObstacleHit(
+            car->HandleObstacleHit(
                 &info);
         }
-        if (this->goal->CheckGoal(&pos)) {
-            this->success = 1;
-            this->finished = 1;
-            this->car->CancelEffects();
-            this->car->GetDriver()->ResetOnGoal();
+        if (goal->CheckGoal(&pos)) {
+            success = 1;
+            finished = 1;
+            car->CancelEffects();
+            car->GetDriver()->ResetOnGoal();
         }
     }
-    this->scene->GetEyePosition(&g_biribiriCamEye);
-    this->scene->GetInterest(&g_biribiriCamInterest);
+    scene->GetEyePosition(&g_biribiriCamEye);
+    scene->GetInterest(&g_biribiriCamInterest);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(g_biribiriCamEye, g_biribiriCamInterest);
-    if (IsRaceStarted() && this->finished == 0 && g_raceTimeRemaining >= 0.0f) {
-        g_raceTimeRemaining -= 0.016666668f;
+    if (IsRaceStarted() && finished == 0 && g_raceTimeRemaining >= 0.0f) {
+        g_raceTimeRemaining -= 1.0f / 60.0f;
         if (g_raceTimeRemaining < 0.0f) {
             g_raceTimeRemaining = 0.0f;
-            this->finished = 1;
-            this->car->CancelEffects();
-            this->car->GetDriver()->ResetOnTimeout();
+            finished = 1;
+            car->CancelEffects();
+            car->GetDriver()->ResetOnTimeout();
         }
     }
-    this->hud->SetTimeLeft(g_raceTimeRemaining);
-    this->hud->SetSpeedPercent(100.0f * this->car->GetSpeedRatio());
-    this->hud->SetKartSpeed(this->car->GetCurrentSpeed());
-    this->hud->FrameUpdate();
+    Challenge_UpdateHud(hud, car);
     teSingleton<clScreenEffect>::GetInstance()->Tick();
-    if (this->finished) {
-        if (this->resultTimer == 0) {
-            int time;
-            int coins;
-            time = (int)(MiniGame_GetTimerValue() - g_raceTimeRemaining);
-            coins = 0;
-            CoinTable *ranks = NokoNokoChallenge_GetCoinDivisor();
-            if (ranks != 0 && this->success == 1) {
-                int i;
-                for (i = 0; ranks->steps[i].coins > 0; i++) {
+    if (finished) {
+        if (resultTimer == 0) {
+            int time = (int)(MiniGame_GetTimerValue() - g_raceTimeRemaining);
+            int coins = 0;
+            CoinTable *ranks = MiniGame_GetCoinTable();
+            if (ranks != 0 && success == 1) {
+                for (int i = 0; ranks->steps[i].coins > 0; i++) {
                     if (time <= ranks->steps[i].threshold) {
                         coins = ranks->steps[i].coins;
                         break;
@@ -510,37 +402,33 @@ int clCGamePC::Update() {
                 }
             }
             SetChallengeCoins(coins);
-            if (this->success) {
-                this->hud->ShowChallengeResult(1, CalcResultText(1, 0), (int)g_raceTimeRemaining);
-                this->scene->SetMode(CAMERA_ORBIT);
+            if (success) {
+                hud->ShowChallengeResult(1, CalcResultText(1, 0), (int)g_raceTimeRemaining);
+                scene->SetMode(CAMERA_ORBIT);
             } else {
-                this->hud->ShowChallengeResult(0, CalcResultText(0, 0), (int)g_raceTimeRemaining);
-                this->scene->SetMode(CAMERA_ORBIT);
+                hud->ShowChallengeResult(0, CalcResultText(0, 0), (int)g_raceTimeRemaining);
+                scene->SetMode(CAMERA_ORBIT);
             }
-            SaveResult(coins, this->success);
+            SaveResult(coins, success);
             g_raceEnded = 1;
             g_lakituStartAnimDone = 0;
-        } else if (this->hud->ResultOverlayDone()) {
+        } else if (hud->ResultOverlayDone()) {
             return TransitionToResult();
         }
-        this->resultTimer++;
+        resultTimer++;
     }
-    if (g_raceSound) {
-        g_raceSound->Update();
-    }
-    return -2;
+    RaceSound_UpdateFrame();
+    return FLOWJUMP_STAY;
 }
 
 /* Draws each gate's two poles (with their glow on the gates that have one)
  * and, until the kart has touched it, the electric bar between them. */
 inline void BiribiriObstacles::DrawObstacles() {
-    unsigned int i;
-
-    for (i = 0; i < BIRIBIRI_OBSTACLES; i++) {
+    for (unsigned int i = 0; i < BIRIBIRI_OBSTACLES; i++) {
         int model = g_biribiriObstacles[i].model;
         float yaw = g_biribiriObstacles[i].yaw;
         if (model != 0) {
-            yaw += 3.141592f;
+            yaw += DEG_TO_RAD(180.0f);
         }
         this->model[model]->SetJObjPositionVec(&obstacles[i].a);
         this->model[model]->SetJObjRotationY(yaw);
@@ -572,25 +460,18 @@ inline void BiribiriObstacles::DrawObstacles() {
 
 /* Draws the course, kart, Lakitu, gates and items, then the HUD. */
 void clCGamePC::Draw() {
-    if (this->visible == 0) {
+    if (visible == 0) {
         return;
     }
-    if (this->scene->Ready() == 1) {
-        teSingleton<clDrawManager>::GetInstance()->ResetBuckets();
-        Scene_DrawTransparentAndFog(&this->scene);
-        this->car->Render(0);
-        this->lakitu->RenderJObjIfWithinRange();
-        this->environment->RenderObjects_Timed();
-        this->environment->RenderSubsystemPass2_Timed();
-        this->obstacles->DrawObstacles();
+    if (scene->Ready() == 1) {
+        Scene_BeginDraw(scene);
+        Challenge_DrawKartAndCourse(car, lakitu, environment);
+        environment->RenderSubsystemPass2_Timed();
+        obstacles->DrawObstacles();
         Scene_DrawItemsAndFlush();
-        this->environment->RenderSubsystemPass4_Timed();
-        teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_IRIS);
-        teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_SHAKE);
-        this->scene->Render();
+        environment->RenderSubsystemPass4_Timed();
+        Challenge_DrawScreenEffects();
+        scene->Render();
     }
-    this->hud->DrawMasked(g_hudPartMask16);
-    this->hud->DrawAll();
-    teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_FADE);
-    HSD_StateInvalidate(0x7f);
+    Challenge_DrawHudAndFade(hud);
 }

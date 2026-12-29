@@ -1,6 +1,15 @@
-#include "game/GameIds.h"
 #ifndef GAME_TYPES_CLSEQENDING_H
 #define GAME_TYPES_CLSEQENDING_H
+
+#include "game/GameIds.h"
+#include "game/clJobRunner.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clMenuInput.h"
+#include "game/types/clSceneInterface.h"
+#include "game/clGame.h"
+#include "game/clCSSceneCreators.h"
+#include "game/SpriteHandle.h"
+#include "game/sprite/Sprite.h"
 
 /* One of the three game modes of main.cpp, which includes
  * this file after its helpers (input_state, DEMOPuts, ...). Every function
@@ -26,9 +35,9 @@ struct clSeqEnding : clJobRunner {
             }
             break;
         case 2:
-            return -4;
+            return FLOWJUMP_MENU;
         }
-        return -2;
+        return FLOWJUMP_STAY;
     }
     virtual void Draw()
     {

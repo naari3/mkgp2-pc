@@ -20,37 +20,27 @@
 #include "game/GameIds.h"
 #include "game/sprite/Sprite.h"
 #include "game/Rumble.h"
-#include "game/types/size_t.h"
-#include "game/types/PlayerData.h"
-#include "game/types/clFlowProcess.h"
-#include "game/types/clMenuInput.h"
+#include "game/PlayerData.h"
 #include "game/types/SpriteAnimSample.h"
 
 #include "game/types/operator_new.h"
 
-#include "game/SpriteAnimHandle_private.h"
+#include "game/types/SpriteAnimHandle.h"
 #include "game/types/ResCtrl.h"
 #include "game/types/TextManager.h"
 #include "game/types/SpritePairOwner.h"
 #include "game/types/clFlowRoulette.h"
-struct WeightedEntry { int id, weight; };
-
 #include "game/UISeHelpers.h"
-extern "C" {
 #include "game/clGame.h"
-#include "game/types/clMenuInput.h"
-
 #include "game/SpriteHandle.h"
 #include "game/SpriteGroupCreate.h"
-
 #include "game/ItemTables.h"
-#include "game/PlayerData.h"
-/* SpritePairOwner.h cannot be included here (the unit no longer builds
- * with it), so its tick is declared locally */
-/* An SDK or C library function that no game header declares. */
-unsigned int OSGetTick();
 #include "game/Rand.h"
+#include "dolphin/os.h"
+#include "game/SafeDelete.h"
+struct WeightedEntry { int id, weight; };
 
+extern "C" {
 /* Weighted item tables of the three reels (id < 0: the character's own
    unlocked items, resolved through unlocked[]). */
 WeightedEntry g_itemReel0Weights[10] = {
@@ -82,7 +72,7 @@ int sRouletteResultId = 85;
 
 /* A reel entry's item: ids -2 to -6 stand for the character's own items
  * (unlocked[1], [2], [0], [3], [4]). */
-static inline int resolve_item(int id, const int *unlocked) {
+static int resolve_item(int id, const int *unlocked) {
     switch (id) {
     case -2:
         return unlocked[1];
@@ -114,6 +104,7 @@ struct RandomState {
         choose();
     }
     ~RandomState() {}
+    void Step();
     void choose()
     {
         if (active != 1) {
@@ -134,7 +125,6 @@ inline void RandomState::StopRoll() {
     last = selected;
 }
 
-/* clFlowRoulette::clFlowRoulette @ 0x801CC2EC */
 clFlowRoulette::clFlowRoulette() :
     timeLeft(-1.0f), child(new SpritePairOwner(0x74, -1, RES_JOU_CAPTION_SELECT, -1, 5)) {
     int i, j, character;
@@ -149,26 +139,24 @@ clFlowRoulette::clFlowRoulette() :
             textures[i][j] = new TextManager;
             textures[i][j]->SetTexture("test");
         }
-        textures[i][1]->advance = -1.0f;
-        textures[i][2]->advance = -1.0f;
-        textures[i][3]->advance = -1.0f;
+        for (int k = 1; k < 4; k++) {
+            textures[i][k]->advance = -1.0f;
+        }
     }
-    if (teSingleton<clMenuInput>::GetInstance()) {
-        teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
-    }
+    MenuInput_Enable();
     InitBGM();
     SetupBgSprites(1);
     ItemDisplay_GetOrCreate();
-    ItemDisplay_GetOrCreate()->Start(0x1AE7);
-    PreloadResource(0x17AB);
+    ItemDisplay_GetOrCreate()->Start(RES_TITLE_ROULETTE);
+    PreloadResource(RES_ITEMINFO_HOW_TO_GET);
     ticks = 0;
     stage = STAGE_SPIN;
     result = -1;
     intro = 0;
     countdown = 0;
-    selected[0] = 0x2B;
-    selected[1] = 0x3D;
-    selected[2] = 0x32;
+    selected[0] = ITEM_TERESA;
+    selected[1] = ITEM_MIDORI_KOURA;
+    selected[2] = ITEM_BANANA;
     for (int i = 0; i < 5; ++i) {
         groups[i] = 0;
     }
@@ -177,9 +165,9 @@ clFlowRoulette::clFlowRoulette() :
     SpriteGroup_CreateOrInit(&groups[2], &sRouletteSlotRightId, 0, 524.0f, 160.0f);
     SpriteGroup_CreateOrInit(&groups[3], &sRouletteBottomId, 0, 320.0f, 360.0f);
     for (i = 0; i < 3; ++i) {
-        groups[i]->SetAnimParamCached(0x1ECF, RES_BLANK);
-        groups[i]->SetAnimParamCached(0x1ED1, RES_BLANK);
-        groups[i]->SetAnimParamCached(0x1ED3, RES_BLANK);
+        groups[i]->SetAnimParamCached(RES_SYSFONT_DIGIT_0, RES_BLANK);
+        groups[i]->SetAnimParamCached(RES_SYSFONT_DIGIT_0 + 2, RES_BLANK);
+        groups[i]->SetAnimParamCached(RES_SYSFONT_DIGIT_0 + 4, RES_BLANK);
         for (int j = 0; j < 4; ++j) {
             textures[i][j]->color = 0xFFFFFF00;
             textures[i][j]->ApplyAlign();
@@ -187,25 +175,27 @@ clFlowRoulette::clFlowRoulette() :
     }
     ResCtrl local;
     local.Clear();
-    local.resId = 0x17AB;
-    local.Show(320.0f, 360.0f, 1.0f);
+    local.resId = RES_ITEMINFO_HOW_TO_GET;
+    local.Show(320.0f, 360.0f);
     sprite[0] = local.CreateHandle(5);
     if ((character = g_characterId) < 0 || character >= CHARA_COUNT) {
         character = 0;
     }
-    {
-        PlayerData *pd = &g_playerData;
-        for (i = 0; i < 5; ++i) {
-            unlocked[i] = PlayerData_ResolveUnlockedIdByIndex(pd, ItemUnlock_Get(character, i + 1));
-        }
+    PlayerData *pd = &g_playerData;
+    for (i = 0; i < 5; ++i) {
+        unlocked[i] = PlayerData_ResolveUnlockedIdByIndex(pd, ItemUnlock_Get(character, i + 1));
     }
     child->SetFrontPos(346.0f, 454.0f);
     child->SetFrontHandlePos(400.0f, 450.0f);
     resource.Clear();
-    resource.resId = 0x17A3;
+    resource.resId = RES_ITEMINFO_PANEL_RED;
     Rand_SetSeedDebug((unsigned char)OSGetTick());
     for (i = 0; i < 3; ++i) {
         random[i] = new RandomState(g_itemSelectWeights[i], g_itemReelSizes[i], unlocked);
+        /* Each table's weights add up to 100. An own item (id < 0) that
+         * does not resolve to a real item passes its share on to the next
+         * entry; the last entries are plain items, so a pick is always made
+         * and the defaults above are never kept. */
         int sum = 0;
         int roll = Rand15() % 100 + 1;
         for (int j = 0; j < g_itemReelSizes[i]; ++j) {
@@ -229,7 +219,7 @@ clFlowRoulette::clFlowRoulette() :
                     selected[i] = unlocked[4];
                     break;
                 }
-                if (selected[i] >= 0 && selected[i] < 0x115) {
+                if (selected[i] >= 0 && selected[i] < ITEM_COUNT) {
                     random[i]->selected = selected[i];
                     break;
                 }
@@ -248,12 +238,12 @@ clFlowRoulette::clFlowRoulette() :
     for (i = 0; i < 3; ++i) {
         for (j = 0; j < g_itemReelSizes[i]; ++j) {
             int id = g_itemSelectWeights[i][j].id;
-            PreloadResource(Item_GetIconSprite(id, 0));
-            PreloadResource(Item_GetOverlayIcon(id) + 0x1E1D);
-            PreloadResource(Item_GetTier(id) + 0x17A3);
+            PreloadResource(Item_GetIconSprite(id));
+            PreloadResource(Item_GetOverlayIcon(id) + RES_ITEM_OVERLAY_0);
+            PreloadResource(Item_GetTier(id) + RES_ITEMINFO_PANEL_RED);
         }
     }
-    PreloadResource(0x17AB);
+    PreloadResource(RES_ITEMINFO_HOW_TO_GET);
     InitRumbleController(1);
 }
 
@@ -265,278 +255,269 @@ clFlowRoulette::~clFlowRoulette() {
     ItemDisplay_Destroy();
     for (int i = 0; i < 3; ++i) {
         for (int j = 0; j < 4; ++j) {
-            if (textures[i][j]) {
-                delete textures[i][j];
-                textures[i][j] = 0;
-            }
+            SAFE_DELETE(textures[i][j]);
         }
     }
     MenuInput_Disable();
-    g_roundItemChoices[0] = selected[0];
-    g_roundItemChoices[1] = selected[1];
-    g_roundItemChoices[2] = selected[2];
+    for (int k = 0; k < 3; k++) {
+        g_roundItemChoices[k] = selected[k];
+    }
     for (int i = 0; i < 5; ++i) {
-        if (groups[i]) {
-            delete groups[i];
-            groups[i] = 0;
-        }
+        SAFE_DELETE(groups[i]);
     }
     for (int i = 0; i < SPRITE_COUNT; ++i) {
         SpriteHandle_Destroy(sprite[i]);
     }
     for (int i = 0; i < 3; ++i) {
-        if (random[i]) {
-            delete random[i];
-            random[i] = 0;
-        }
+        SAFE_DELETE(random[i]);
     }
     SpriteHandle_ResetAll();
 }
 
-/* While the reel spins, every 6 frames shows another weighted random item,
- * never the same one twice running. */
-static inline void RandomState_Step(RandomState *roll) {
+/* While the reel spins, every 6 frames shows another entry of its table,
+ * never the same item twice running. The entries are drawn evenly: the
+ * weights only decide the item the reel stops on (the constructor). */
+void RandomState::Step() {
     int item;
-    if (--roll->counter == 0 && roll->active != 1) {
+    if (--counter == 0 && active != 1) {
         do {
-            item = roll->table[Rand15() % roll->count].id;
+            item = table[Rand15() % count].id;
             switch (item) {
             case -2:
-                item = roll->unlocked[1];
+                item = unlocked[1];
                 break;
             case -3:
-                item = roll->unlocked[2];
+                item = unlocked[2];
                 break;
             case -4:
-                item = roll->unlocked[0];
+                item = unlocked[0];
                 break;
             case -5:
-                item = roll->unlocked[3];
+                item = unlocked[3];
                 break;
             case -6:
-                item = roll->unlocked[4];
+                item = unlocked[4];
                 break;
             }
-        } while (item == roll->last);
-        roll->last = item;
-        roll->counter = 6;
+        } while (item == last);
+        last = item;
+        counter = 6;
     }
 }
 
-/* clFlowRoulette::Update @ 0x801CBD58 */
+/* The intro: for 8 frames the three reels fade in (with the spin sound each
+ * frame), then the frame sprite fades in by frame 15, and at 16 the lever
+ * loops, the result slot appears and the 5 second timer starts. Every frame
+ * the reels step and show their item's tile, overlay and tier panel. */
 int clFlowRoulette::Update() {
-    int i;
     RumbleUpdate();
-    ++this->ticks;
-    if (this->intro <= 15) {
-        if (++this->intro >= 9) {
-            SpriteHandle_SetActiveFlag(this->sprite[0], 1);
-            SpriteHandle_SetCornerAlpha(this->sprite[0], 255.0f * (((float)this->intro - 9.0f) / 6.0f));
+    ++ticks;
+    if (intro <= 15) {
+        if (++intro >= 9) {
+            SpriteHandle_SetActiveFlag(sprite[0], 1);
+            SpriteHandle_SetCornerAlpha(sprite[0], 255.0f * (((float)intro - 9.0f) / 6.0f));
         } else {
-            float alpha, y;
             UI_PlayRouletteSpinSE();
-            y = 160.0f + 45.0f * (float)(this->intro / 8);
-            this->groups[0]->sprite->y = y;
-            this->groups[1]->sprite->y = y;
-            this->groups[2]->sprite->y = y;
-            alpha = (float)this->intro / 8.0f;
-            this->groups[0]->sprite->alpha = alpha;
-            this->groups[1]->sprite->alpha = alpha;
-            this->groups[2]->sprite->alpha = alpha;
-        }
-        if (this->intro == 16) {
-            this->groups[3]->Reload(70);
-            this->groups[3]->sprite->SetLoop(1);
-            if (this->stage == STAGE_SPIN) {
-                SpriteGroup_CreateOrInit(&this->groups[4], &sRouletteResultId, 1, 320.0f, 210.0f);
-                this->groups[4]->sprite->layer = 6;
+            /* original slip, probably: intro / 8 is integer division (asm:
+             * srawi 3), so the reels sit at 160 and jump to 205 on frame 8
+             * instead of sliding down with the fade */
+            float y = 160.0f + 45.0f * (float)(intro / 8);
+            for (int i = 0; i < 3; i++) {
+                groups[i]->sprite->y = y;
             }
-            SpriteHandle_SetCornerAlpha(this->sprite[0], 255);
-            this->timeLeft = 5.0f;
+            float alpha = (float)intro / 8.0f;
+            for (int i = 0; i < 3; i++) {
+                groups[i]->sprite->alpha = alpha;
+            }
+        }
+        if (intro == 16) {
+            groups[3]->Reload(70);
+            groups[3]->sprite->SetLoop(1);
+            if (stage == STAGE_SPIN) {
+                SpriteGroup_CreateOrInit(&groups[4], &sRouletteResultId, 1, 320.0f, 210.0f);
+                groups[4]->sprite->layer = 6;
+            }
+            SpriteHandle_SetCornerAlpha(sprite[0], 255);
+            timeLeft = 5.0f;
             SetRumbleOutput(0, 1);
         }
     }
-    for (i = 0; i < 3; ++i) {
-        RandomState_Step(this->random[i]);
-        int item, value;
-        item = this->random[i]->last;
-        this->groups[i]->SetKey(RES_ITEM_TILE_MIDORI_KOURA, Item_GetIconSprite(item, 0));
-        value = Item_GetOverlayIcon(item);
-        this->groups[i]->SetKey(0x1e1d, value < 0 ? -1 : value + 0x1e1d);
+    for (int i = 0; i < 3; ++i) {
+        random[i]->Step();
+        int item = random[i]->last;
+        groups[i]->SetKey(RES_ITEM_TILE_MIDORI_KOURA, Item_GetIconSprite(item));
+        int value = Item_GetOverlayIcon(item);
+        groups[i]->SetKey(RES_ITEM_OVERLAY_0, value < 0 ? -1 : value + RES_ITEM_OVERLAY_0);
         value = Item_GetTier(item);
-        this->groups[i]->SetKey(0x17a4, value < 0 ? -1 : value + 0x17a3);
+        groups[i]->SetKey(RES_ITEMINFO_PANEL_GREEN, value < 0 ? -1 : value + RES_ITEMINFO_PANEL_RED);
     }
-    for (i = 0; i < 5; ++i) {
-        if (this->groups[i]) {
-            this->groups[i]->sprite->AdvanceAnim(0.0165f);
+    for (int i = 0; i < 5; ++i) {
+        if (groups[i]) {
+            groups[i]->sprite->AdvanceAnim(0.0165f);
         }
     }
-    SpriteHandle_RecomputeCull(this->sprite[0]);
-    this->child->Tick();
-    if (this->stage <= STAGE_PRESSED) {
-        this->timeLeft -= 0.016666668f;
-        if (this->timeLeft < 0.0f) {
-            this->timeLeft = -1.0f;
+    SpriteHandle_RecomputeCull(sprite[0]);
+    child->Tick();
+    if (stage <= STAGE_PRESSED) {
+        timeLeft -= 1.0f / 60.0f;
+        if (timeLeft < 0.0f) {
+            timeLeft = -1.0f;
         }
     } else {
-        this->timeLeft = -1.0f;
+        timeLeft = -1.0f;
     }
-    FlowTimer_Set(this->timeLeft);
+    FlowTimer_Set(timeLeft);
     FlowTimer_UpdateDigits();
     ItemDisplay_GetOrCreate()->Update();
-    return this->Decide();
+    return Decide();
 }
 
-/* clFlowRoulette::Draw @ 0x801CBCAC. Local declaration order drives
-   register allocation. */
+/* Local declaration order drives register allocation. */
 void clFlowRoulette::Draw() {
     int k;
-    void *ctx;
-    int i;
-    int j;
 
     for (k = 0; k < 5; k++) {
-        if (this->groups[k]) {
-            this->groups[k]->sprite->Draw();
+        if (groups[k]) {
+            groups[k]->sprite->Draw();
         }
     }
-    ctx = TextRenderer_GetInstance();
-    for (i = 0; i < 3; i++) {
-        for (j = 0; j < 4; j++) {
-            TextRenderer_Draw(ctx, this->textures[i][j], 5);
+    TextRenderer *ctx = TextRenderer::GetInstance();
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 4; j++) {
+            ctx->Draw(textures[i][j], 5);
         }
     }
-    this->child->Draw();
+    child->Draw();
     ItemDisplay_GetOrCreate()->Draw();
 }
 
-/* clFlowRoulette::Decide @ 0x801CB818: stop the reels one by one (button or
-   timeout), fade the labels in, and return the next scene id (-1 = stay). */
-int clFlowRoulette::Decide() {
-    if (this->result != -1) {
-        return this->result;
+/* Fades the texts of a row out over the 10 frames that end at start. */
+inline void clFlowRoulette::FadeOutRow(int row, int start) {
+    unsigned char alpha = (int)(255.0f * (1.0f - (float)(countdown - start) / 10.0f));
+    textures[row][0]->color = 0xE0202000 | alpha;
+    for (int i = 1; i < 4; i++) {
+        textures[row][i]->color = 0xFFFFFF00 | alpha;
     }
-    if (this->intro <= 15) {
+}
+
+/* A row's texts at full colour. */
+inline void clFlowRoulette::ShowRow(int row) {
+    textures[row][0]->color = 0xE02020FF;
+    for (int i = 1; i < 4; i++) {
+        textures[row][i]->color = 0xFFFFFFFF;
+    }
+}
+
+inline void clFlowRoulette::StopSlot(int slot) {
+    random[slot]->StopRoll();
+    CommitSlotAnim(slot, selected[slot]);
+}
+
+
+
+
+/* Stops the reels one by one (button or timeout), fades the labels in, and
+ * returns the next scene id (-1 = stay). */
+int clFlowRoulette::Decide() {
+    if (result != -1) {
+        return result;
+    }
+    if (intro <= 15) {
         return -1;
     }
     clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
     unsigned char automatic = 0;
-    if (this->timeLeft <= 0.0f && this->stage < STAGE_STOP1) {
+    if (timeLeft <= 0.0f && stage < STAGE_STOP1) {
         automatic = 1;
     }
-    if (input->held == 1 || automatic) {
+    if (input->held == MENUCMD_DECIDE || automatic) {
         SetRumbleMode(0, RUMBLE_FLASH, 1);
-        ++this->stage;
-        if (this->stage == STAGE_PRESSED) {
-            if (this->groups[4]) {
-                this->groups[4]->Reload(0x54);
-                this->groups[4]->sprite->layer = 6;
-                this->groups[4]->sprite->SetLoop(0);
+        ++stage;
+        if (stage == STAGE_PRESSED) {
+            if (groups[4]) {
+                groups[4]->Reload(84);
+                groups[4]->sprite->layer = 6;
+                groups[4]->sprite->SetLoop(0);
             }
-            this->stage = STAGE_STOP1;
+            stage = STAGE_STOP1;
         }
-        if (this->stage == STAGE_STOP1) {
+        if (stage == STAGE_STOP1) {
             UI_StopRouletteSpinSE();
-            this->random[0]->StopRoll();
-            this->CommitSlotAnim(0, this->selected[0]);
-            this->countdown = 180;
+            StopSlot(0);
+            countdown = 180;
         }
-        if (this->stage == STAGE_HURRY2 && this->countdown > 151) {
-            this->countdown = 151;
+        if (stage == STAGE_HURRY2 && countdown > 151) {
+            countdown = 151;
         }
-        if (this->stage == STAGE_HURRY3 && this->countdown > 121) {
-            this->countdown = 121;
+        if (stage == STAGE_HURRY3 && countdown > 121) {
+            countdown = 121;
         }
     }
-    if (this->countdown != 0) {
-        if (150.0f == (float)--this->countdown) {
-            this->random[1]->StopRoll();
-            this->CommitSlotAnim(1, this->selected[1]);
-            this->textures[0][0]->color = 0xE02020FF;
-            this->textures[0][1]->color = 0xFFFFFFFF;
-            this->textures[0][2]->color = 0xFFFFFFFF;
-            this->textures[0][3]->color = 0xFFFFFFFF;
-        } else if (120.0f == (float)this->countdown) {
-            this->random[2]->StopRoll();
-            this->CommitSlotAnim(2, this->selected[2]);
-            this->textures[1][0]->color = 0xE02020FF;
-            this->textures[1][1]->color = 0xFFFFFFFF;
-            this->textures[1][2]->color = 0xFFFFFFFF;
-            this->textures[1][3]->color = 0xFFFFFFFF;
-            this->groups[3]->Reload(0x45);
-            SpriteHandle_SetCornerAlpha(this->sprite[0], 0);
-        } else if (this->countdown == 0) {
+    if (countdown != 0) {
+        if (150.0f == (float)--countdown) {
+            StopSlot(1);
+            ShowRow(0);
+        } else if (120.0f == (float)countdown) {
+            StopSlot(2);
+            ShowRow(1);
+            groups[3]->Reload(69);
+            SpriteHandle_SetCornerAlpha(sprite[0], 0);
+        } else if (countdown == 0) {
             SetRumbleOutput(0, 0);
             if (g_gameMode == GAMEMODE_GP) {
-                this->result = FLOW_GP_PLEASE;
+                result = FLOW_GP_PLEASE;
             } else {
-                this->result = FLOW_BT_PLEASE;
+                result = FLOW_BT_PLEASE;
             }
         }
-        if (this->countdown <= 170 && this->countdown >= 160) {
-            unsigned char alpha = (int)(255.0f * (1.0f - (float)(this->countdown - 160) / 10.0f));
-            this->textures[0][0]->color = 0xE0202000 | alpha;
-            this->textures[0][1]->color = 0xFFFFFF00 | alpha;
-            this->textures[0][2]->color = 0xFFFFFF00 | alpha;
-            this->textures[0][3]->color = 0xFFFFFF00 | alpha;
-        } else if (this->countdown <= 140 && this->countdown >= 130) {
-            unsigned char alpha = (int)(255.0f * (1.0f - (float)(this->countdown - 130) / 10.0f));
-            this->textures[1][0]->color = 0xE0202000 | alpha;
-            this->textures[1][1]->color = 0xFFFFFF00 | alpha;
-            this->textures[1][2]->color = 0xFFFFFF00 | alpha;
-            this->textures[1][3]->color = 0xFFFFFF00 | alpha;
-        } else if (this->countdown <= 110 && this->countdown >= 100) {
-            unsigned char alpha = (int)(255.0f * (1.0f - (float)(this->countdown - 100) / 10.0f));
-            this->textures[2][0]->color = 0xE0202000 | alpha;
-            this->textures[2][1]->color = 0xFFFFFF00 | alpha;
-            this->textures[2][2]->color = 0xFFFFFF00 | alpha;
-            this->textures[2][3]->color = 0xFFFFFF00 | alpha;
+        if (countdown <= 170 && countdown >= 160) {
+            FadeOutRow(0, 160);
+        } else if (countdown <= 140 && countdown >= 130) {
+            FadeOutRow(1, 130);
+        } else if (countdown <= 110 && countdown >= 100) {
+            FadeOutRow(2, 100);
         }
     }
-    return this->result;
+    return result;
 }
 
-/* clFlowRoulette::CommitSlotAnim @ 0x801CB620: rebuild the slot's sprite
-   animation keys from the item descriptor, recolour the slot's four labels,
-   and pin each label to its layout anchor (evaluated at the anim's end time,
-   then the anim time is restored). */
+/* Rebuilds the slot's sprite animation keys from the item descriptor,
+ * recolours the slot's four labels, and pins each label to its layout anchor
+ * (evaluated at the anim's end time, then the anim time is restored). */
 void clFlowRoulette::CommitSlotAnim(int slot, int item) {
     Sprite *sprite;
-    float savedTime;
     SpriteAnimSample pos;
-    int n;
-    int i;
 
-    this->groups[slot]->Reload(0x53);
-    this->groups[slot]->sprite->Preload();
-    this->groups[slot]->SetKey(RES_ITEM_TILE_MIDORI_KOURA, Item_GetIconSprite(item, 0));
-    n = Item_GetOverlayIcon(item);
-    n = n < 0 ? -1 : n + 0x1E1D;
-    this->groups[slot]->SetKey(0x1E1D, n);
+    groups[slot]->Reload(83);
+    groups[slot]->sprite->Preload();
+    groups[slot]->SetKey(RES_ITEM_TILE_MIDORI_KOURA, Item_GetIconSprite(item));
+    int n = Item_GetOverlayIcon(item);
+    n = n < 0 ? -1 : n + RES_ITEM_OVERLAY_0;
+    groups[slot]->SetKey(RES_ITEM_OVERLAY_0, n);
     n = Item_GetTier(item);
-    n = n < 0 ? -1 : n + 0x17A3;
-    this->groups[slot]->SetKey(0x17A4, n);
+    n = n < 0 ? -1 : n + RES_ITEMINFO_PANEL_RED;
+    groups[slot]->SetKey(RES_ITEMINFO_PANEL_GREEN, n);
 
-    for (i = 0; i < 4; i++) {
-        this->textures[slot][i]->color = 0xFFFFFF00;
+    for (int i = 0; i < 4; i++) {
+        textures[slot][i]->color = 0xFFFFFF00;
     }
-    this->textures[slot][0]->color = 0xE0202000;
+    textures[slot][0]->color = 0xE0202000;
 
-    savedTime = this->groups[slot]->sprite->GetTime();
-    sprite = this->groups[slot]->sprite;
+    float savedTime = groups[slot]->sprite->GetTime();
+    sprite = groups[slot]->sprite;
     sprite->SetAnimTime(sprite->GetLength());
 
-    this->groups[slot]->sprite->Sample(RES_BLANK, &pos);
-    this->textures[slot][0]->SetPos(pos.x, pos.y);
-    this->groups[slot]->sprite->Sample(0x1ECF, &pos);
-    this->textures[slot][1]->SetPos(pos.x, pos.y);
-    this->groups[slot]->sprite->Sample(0x1ED1, &pos);
-    this->textures[slot][2]->SetPos(pos.x, pos.y);
-    this->groups[slot]->sprite->Sample(0x1ED3, &pos);
-    this->textures[slot][3]->SetPos(pos.x, pos.y);
+    groups[slot]->sprite->Sample(RES_BLANK, &pos);
+    textures[slot][0]->SetPos(pos.x, pos.y);
+    groups[slot]->sprite->Sample(RES_SYSFONT_DIGIT_0, &pos);
+    textures[slot][1]->SetPos(pos.x, pos.y);
+    groups[slot]->sprite->Sample(RES_SYSFONT_DIGIT_0 + 2, &pos);
+    textures[slot][2]->SetPos(pos.x, pos.y);
+    groups[slot]->sprite->Sample(RES_SYSFONT_DIGIT_0 + 4, &pos);
+    textures[slot][3]->SetPos(pos.x, pos.y);
 
-    this->groups[slot]->sprite->SetAnimTime(savedTime);
-    this->groups[slot]->SetAnimParamCached(0x1ECF, RES_BLANK);
-    this->groups[slot]->SetAnimParamCached(0x1ED1, RES_BLANK);
-    this->groups[slot]->SetAnimParamCached(0x1ED3, RES_BLANK);
+    groups[slot]->sprite->SetAnimTime(savedTime);
+    groups[slot]->SetAnimParamCached(RES_SYSFONT_DIGIT_0, RES_BLANK);
+    groups[slot]->SetAnimParamCached(RES_SYSFONT_DIGIT_0 + 2, RES_BLANK);
+    groups[slot]->SetAnimParamCached(RES_SYSFONT_DIGIT_0 + 4, RES_BLANK);
 }

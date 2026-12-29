@@ -1,8 +1,9 @@
-extern "C" {
 #include "game/DisplayContext.h"
-#include <game/DebugTextPrivate.h>
+extern "C" {
+#include <dolphin/mtx.h>
+
+#include <dolphin/os/OSFont.h>
 #include <dolphin/gx.h>
-#include "game/types/DisplayContext.h"
 
 /* The boot code's console (BootDispatcher, PCBCheck, the card screens use
  * it); defined here although this file does not read it, the .sbss slot
@@ -24,13 +25,9 @@ static const GXVtxAttrFmtList sDebugVtxFmt[] = {
     {GX_VA_NULL, GX_POS_XYZ, GX_S16, 0}
 };
 
-#include "game/types/mtx_fns.h"
-
-
 #include <dolphin/os.h>
 
 #include "game/OSAlloc_Game.h"
-#include "game/types/operator_new.h"
 
 }
 
@@ -40,48 +37,49 @@ static const GXVtxAttrFmtList sDebugVtxFmt[] = {
  * text entry table. Note: current is set up (colour 0xFF, scale 1) and then
  * cleared to zero again before the table is allocated. */
 DisplayContext::DisplayContext() {
-    this->font = 0;
-    this->current.x = 0;
-    this->current.y = 0;
-    this->current.color = 0xFF;
-    this->current.scale = 1.0f;
-    memset(this->current.text, 0, sizeof(this->current.text));
-    this->count = 0;
-    if (this->font == 0) {
+    font = 0;
+    current.x = 0;
+    current.y = 0;
+    current.color = 0xFF;
+    current.scale = 1.0f;
+    memset(current.text, 0, sizeof(current.text));
+    count = 0;
+    if (font == 0) {
         if (OSGetFontEncode() == 1) {
-            this->font = (OSFontHeader *)OSAllocFromHeap(__OSCurrHeap, OS_FONT_SIZE_SJIS);
+            font = (OSFontHeader *)OSAllocFromHeap(__OSCurrHeap, OS_FONT_SIZE_SJIS);
         } else {
-            this->font = (OSFontHeader *)OSAllocFromHeap(__OSCurrHeap, OS_FONT_SIZE_ANSI);
+            font = (OSFontHeader *)OSAllocFromHeap(__OSCurrHeap, OS_FONT_SIZE_ANSI);
         }
-        if (OSInitFont(this->font) == 0) {
-            OSFreeToHeap(__OSCurrHeap, this->font);
-            this->font = 0;
+        if (OSInitFont(font) == 0) {
+            OSFreeToHeap(__OSCurrHeap, font);
+            font = 0;
         }
     }
-    memset(&this->current, 0, sizeof(this->current));
-    this->entries = (TextEntry *)OSAllocFromHeap(__OSCurrHeap, DISPLAY_TEXT_ENTRIES * sizeof(TextEntry));
+    memset(&current, 0, sizeof(current));
+    entries = (TextEntry *)OSAllocFromHeap(__OSCurrHeap, DISPLAY_TEXT_ENTRIES * sizeof(TextEntry));
 
 }
 
 /* The destructor frees the entry table and the font buffer. */
 DisplayContext::~DisplayContext() {
-    if (this->entries != 0) {
-        OSFreeToHeap(__OSCurrHeap, this->entries);
-        this->entries = 0;
+    if (entries != 0) {
+        OSFreeToHeap(__OSCurrHeap, entries);
+        entries = 0;
     }
-    if (this->font != 0) {
-        OSFreeToHeap(__OSCurrHeap, this->font);
-        this->font = 0;
+    if (font != 0) {
+        OSFreeToHeap(__OSCurrHeap, font);
+        font = 0;
     }
 }
 
+/* Formats a text line and queues it for Flush; the queue takes one line
+ * less than it has room for (count < DISPLAY_TEXT_ENTRIES - 1). */
 void DrawText(DisplayContext *ctx, int x, int y, int color, float scale, const char *fmt, ...) {
     char buf[sizeof(ctx->current.text)];
     va_list args;
-    int enabled;
 
     if (ctx->count < DISPLAY_TEXT_ENTRIES - 1) {
-        enabled = OSDisableInterrupts();
+        int enabled = OSDisableInterrupts();
         va_start(args, fmt);
         vsprintf(buf, fmt, args);
         va_end(args);
@@ -95,14 +93,15 @@ void DrawText(DisplayContext *ctx, int x, int y, int color, float scale, const c
     }
 }
 
+/* Draws the queued text lines with the IPL font on a 640x480 screen and
+ * empties the queue, saving the cull mode, projection, viewport and scissor
+ * first and setting them back after. */
 void DisplayContext::Flush()
 {
     Mtx texture;
     Mtx position;
     Mtx44 projection;
     OSFontHeader *font;
-    int count;
-    int i;
 
     if (this->count > 0) {
         /* DisplayContext.h keeps cull and scissor as int / unsigned int: the
@@ -140,8 +139,8 @@ void DisplayContext::Flush()
         GXSetVtxDescv(sDebugVtxDesc);
         GXSetVtxAttrFmtv(GX_VTXFMT0, sDebugVtxFmt);
         GXSetArray(GX_VA_CLR0, (void *)sDebugColors, sizeof(sDebugColors[0]));
-        count = EntryCount();
-        for (i = 0; i < count; i++) {
+        int count = EntryCount();
+        for (int i = 0; i < count; i++) {
             DrawEntry(&entries[i]);
         }
         GXSetChanCtrl(GX_COLOR0A0, GX_TRUE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHT0, GX_DF_CLAMP, GX_AF_NONE);
@@ -154,6 +153,10 @@ void DisplayContext::Flush()
     }
 }
 
+/* Draws one line glyph by glyph, loading the font sheet a glyph is on when
+ * it changes; '\n' starts a new line and a space only advances. The case
+ * 0x8140 (the full-width space) can never match a char, so that space is
+ * drawn as a glyph (original_bugs.md). */
 void DisplayContext::DrawEntry(TextEntry *entry)
 {
     GXTexObj texture;
@@ -162,21 +165,19 @@ void DisplayContext::DrawEntry(TextEntry *entry)
     char *text;
     int dx;
     int dy;
-    int height;
-    void *loaded;
 
     OSFontHeader *font = this->font;
     if (entry->color > 8) entry->color = 8;
-    height = font->cellHeight;
+    int height = font->cellHeight;
     text = entry->text;
     dx = 0;
     dy = 0;
-    loaded = 0;
+    void *loaded = 0;
     while (*text) {
         switch (*text) {
         case '\n':
             dx = 0;
-            dy = height * entry->scale + dy;
+            dy += height * entry->scale;
             text++;
             break;
         case ' ':
@@ -184,7 +185,7 @@ void DisplayContext::DrawEntry(TextEntry *entry)
             /* The int * arguments: this code is C at heart, where they pass
              * for s32 * (long *); s32 locals change the register use. */
             text = OSGetFontTexture(text, &image, (s32 *)&s, (s32 *)&t, (s32 *)&width);
-            dx = width * entry->scale + dx;
+            dx += width * entry->scale;
             break;
         default:
             text = OSGetFontTexture(text, &image, (s32 *)&s, (s32 *)&t, (s32 *)&width);
@@ -196,13 +197,13 @@ void DisplayContext::DrawEntry(TextEntry *entry)
                 loaded = image;
             }
             DrawGlyph(entry, s, t, dx, dy);
-            dx = width * entry->scale + dx;
+            dx += width * entry->scale;
             break;
         }
     }
 }
 
-static inline void EmitTextVertex(short x, short y, unsigned char color, short s, short t)
+static void EmitTextVertex(short x, short y, unsigned char color, short s, short t)
 {
     GXPosition2s16(x, y);
     GXColor1x8(color);

@@ -2,39 +2,30 @@
  * kart drives backwards (clCarObject::SetReverse), with the camera turned
  * round, through a field of bananas to the goal line before time runs out.
  * The class's RTTI is emitted here. */
+#include "game/DegToRad.h"
 #include "game/types/ItemObject.h"
 #include "game/MtxTranslationInline.h"
 #include "game/DrawManagerFrame.h"
 #include "game/ClRomTable_PurgeAll.h"
-#include "game/Scene3D.h"
 #include "game/ItemObjectManager.h"
 #include "game/types/clCarObject.h"
 #include "game/HudManager.h"
 #include "game/GameIds.h"
-#include "game/SceneFog.h"
 #include "game/RaceSound.h"
 #include "game/clsound/ClSound.h"
-#include "game/singleton.h"
 #include "game/HudPartMask.h"
-#include "game/types/LakituStart.h"
-#include "game/types/ChallengeGoalCamera.h"
+#include "game/ChallengeGoalCamera.h"
 #include "game/types/clCamera.h"
 #include "game/types/clShadow.h"
-#include "game/types/clJobRunner.h"
 #include "game/types/clCGame.h"
 #include "game/types/operator_new.h"
 #include "game/RaceContext.h"
 #include "game/SceneDrawList.h"
 #include "game/clRom.h"
 #include "game/clGame.h"
-#include "game/types/KartModelFiles.h"
 #include "game/types/clScreenEffect.h"
-#include "game/types/clDrawManager.h"
-#include "game/types/clItemBoxManager.h"
-#include "game/types/HSD_LObj.h"
-#include "game/HsdRefInline.h"
 #include "game/clDrawManager.h"
-#include "game/TransparentDraw.h"
+#include "game/clItemBoxManager.h"
 #include "game/car.h"
 #include "game/DrawEffectPoolFns.h"
 #include "game/TransitionEffect.h"
@@ -44,7 +35,6 @@
 #include "game/types/clInputInterface.h"
 #include "game/types/BananaField.h"
 #include "game/KartMovement.h"
-#include "game/ChallengeGoalCamera.h"
 #include "game/CourseEnvironment.h"
 #include "game/InputMgr.h"
 #include "game/KartItem.h"
@@ -52,19 +42,15 @@
 #include "game/MiniGame.h"
 #include "game/CoinMilage.h"
 #include "game/PathCursor.h"
-#include "game/types/mtx_fns.h"
+#include <dolphin/mtx.h>
 #include "game/DrawEffectPool.h"
 #include "game/RaceClock.h"
-#include "game/types/size_t.h"
 #include "game/clGameMain.h"
 #include "game/PreloadEffectResources.h"
 #include "sysdolphin/baselib/lobj.h"
 #include "sound/SoundChannels.h"
-#include "game/clItemBoxManager.h"
-#include "game/types/CourseEnvironment.h"
 #include "game/RaceSelection.h"
 #include "game/types/KartDriver.h"
-#include "game/types/RaceSound.h"
 #include "game/types/clCGameWC.h"
 #include "game/BootDispatcher.h"
 #include "game/types/teSingleton.h"
@@ -73,19 +59,13 @@
 #include "game/SceneDrawInline.h"
 #include "game/RaceGameTeardown.h"
 #include "game/ChallengeSetup.h"
+#include "game/ChallengeFrame.h"
+#include "game/RaceSoundInline.h"
+#include "game/SafeDelete.h"
 
 struct RaceSound; extern RaceSound *g_raceSound;
 
-
-static inline void RCCameraRelease(clShadow *camera) {
-    if (camera) {
-        delete camera;
-    }
-}
-
 extern "C" {
-
-struct InputManager;
 
 extern const RCQuadPtsC g_reverseStartQuad = {
     { {1045.0f,-340.0f}, {913.4f,250.0f}, {650.0f,330.9f}, {650.0f,-150.0f} }
@@ -95,7 +75,7 @@ Vec g_reverseChallengeCamInterest;
 
 /* Whether p is inside g_reverseStartQuad seen from above (n: the four
  * edge normals). */
-static inline unsigned char RC_InsideStartQuad(Vec *p, float *n) {
+static unsigned char RC_InsideStartQuad(Vec *p, float *n) {
     float dx = p->x - g_reverseStartQuad.p[1][0];
     float dz = -(p->z - g_reverseStartQuad.p[1][1]);
     if (dz * n[0] + dx * n[1] > 0.0f) {
@@ -115,7 +95,6 @@ static inline unsigned char RC_InsideStartQuad(Vec *p, float *n) {
     return 1;
 }
 }
-
 
 struct RCDirLine {
     Vec a;
@@ -137,7 +116,7 @@ struct RCDirLine {
     }
 };
 
-static inline int RC_PastGoal(Vec *p, RCDirLine *goal) {
+static int RC_PastGoal(Vec *p, RCDirLine *goal) {
     Vec v;
     PSVECSubtract(p, &goal->a, &v);
     return PSVECDotProduct(&v, &goal->normal) > 0.0f;
@@ -146,19 +125,14 @@ static inline int RC_PastGoal(Vec *p, RCDirLine *goal) {
 struct RCQuadEdges {
     float e[4][2];
     RCQuadEdges() {
-        e[0][0] = g_reverseStartQuad.p[1][0] - g_reverseStartQuad.p[0][0];
-        e[0][1] = g_reverseStartQuad.p[1][1] - g_reverseStartQuad.p[0][1];
-        e[1][0] = g_reverseStartQuad.p[2][0] - g_reverseStartQuad.p[1][0];
-        e[1][1] = g_reverseStartQuad.p[2][1] - g_reverseStartQuad.p[1][1];
-        e[2][0] = g_reverseStartQuad.p[3][0] - g_reverseStartQuad.p[2][0];
-        e[2][1] = g_reverseStartQuad.p[3][1] - g_reverseStartQuad.p[2][1];
+        for (int i = 0; i < 3; i++) {
+            e[i][0] = g_reverseStartQuad.p[i + 1][0] - g_reverseStartQuad.p[i][0];
+            e[i][1] = g_reverseStartQuad.p[i + 1][1] - g_reverseStartQuad.p[i][1];
+        }
         e[3][0] = g_reverseStartQuad.p[0][0] - g_reverseStartQuad.p[3][0];
         e[3][1] = g_reverseStartQuad.p[0][1] - g_reverseStartQuad.p[3][1];
     }
 };
-
-class clScreenEffect;
-class clDrawManager;
 
 /* Builds the challenge: course, light and shadow, the kart (driving
  * backwards) at the start, Lakitu, camera, HUD, the timer, the banana field
@@ -167,32 +141,21 @@ clCGameWC::clCGameWC() {
     Vec pos;
 
     RaceGame_InitManagers();
-    environment = new CourseEnvironment;
-    lights = HSD_LObjLoadDesc(GetCourseLightDesc());
-    shadow = new clShadow(1000.0f, 0.1f, 0x100, 0x100, lights);
-    RaceGame_StartWithCamera(&shadow);
+    ChallengeGame_CreateCourse(environment, lights, shadow);
     Vec3_Set(&pos, 0.0f, 0.0f, 0.0f);
     car = new clCarObject(GetDisplayBufferIndex(), GetChara(), pos.x, pos.z,
-                          Angle_Wrap(GetCourseStartYaw() + 3.141592f), 0, 0, 1, 0, 0, 0);
+                          Angle_Wrap(GetCourseStartYaw() + DEG_TO_RAD(180.0f)), 0, 0, 1, 0, 0, 0);
     car->SetPosition(&pos);
-    {
-        KartDriver *r = car->GetDriver();
-        r->effectsEnabled = 1;
-    }
+    car->GetDriver()->EnableEffects();
     SetPlayerCarObject(car);
-    lakitu = new LakituStart("jyugemu_start.dat", 0, 0.0f, 0.0f, 0.0f);
-    scene = new clCamera(GetKartModelNameEntry(g_characterId, -1)->full);
-    goalCam = new ChallengeGoalCamera;
-    ProcessSystemTick(0);
-    ChallengeGame_WidenView(&scene);
-    ChallengeGame_CreateHud(&hud);
+    ChallengeGame_CreateCameras(lakitu, scene, goalCam, 0.0f);
+    ChallengeGame_FinishView(&scene, &hud);
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
     g_raceEnded = 0;
     g_raceTimeRemaining = MiniGame_GetTimerValue();
-    PreloadEffectResources(1);
-    PreloadEffectResources(9);
-    PreloadEffectResources(0xA);
+    PreloadEffectResources(FXSET_CUP_MR);
+    PreloadRaceEffects();
     started = 0;
     finished = 0;
     cleared = 0;
@@ -205,17 +168,15 @@ clCGameWC::clCGameWC() {
     car->SetReverse(1);
     dirLine = new RCDirLine;
     edges = new RCQuadEdges;
-    if (g_raceSound == 0) {
-        g_raceSound = new RaceSound(1);
-    }
+    RaceSound_Create();
     SetResourceLoadingFlag(1);
 }
 
-/* clCGameWC::Update (0x800AD134..0x800AD910): one frame. Inside the start
- * quad the game steers the kart round to face yaw 170..190 at full throttle;
- * the camera is turned 180 degrees about the kart; a banana of the field
- * hits it as an ITEM_BANANA would; the goal line or the end of time ends it
- * and pays coins for the time taken. Same frame as clCGameYI::Update. */
+/* One frame. Inside the start quad the game steers the kart round to face yaw
+ * 170..190 at full throttle; the camera is turned 180 degrees about the kart;
+ * a banana of the field hits it as an ITEM_BANANA would; the goal line or the
+ * end of time ends it and pays coins for the time taken. Same frame as
+ * clCGameYI::Update. */
 /* The idle test is an inline helper: written in Update's body, its 0.1f is
  * CSE'd early and lands before 1.0f in .sdata2. */
 int clCGameWC::Update() {
@@ -229,7 +190,6 @@ int clCGameWC::Update() {
     Vec delta;
     Vec cur;
     Vec p;
-    clInputInterface *input;
     float accel;
     float brake;
     float steer;
@@ -240,7 +200,7 @@ int clCGameWC::Update() {
         started = 1;
     }
     GetRaceContextPtr()->PerFrameUpdate();
-    input = GetInputManager()->GetPlayer(0);
+    clInputInterface *input = GetInputManager()->GetPlayer(0);
     if (g_raceEnded != 1) {
         if (g_autoAccelerate == 0) {
             a = input->GetAccelerator();
@@ -281,40 +241,32 @@ int clCGameWC::Update() {
         Vec3_Subtract_DestFirst(&dir, &at, &eye);
         Mtx44_GetTranslation_RowMajor(&kartPos, car->GetDriver()->GetKartRootMtx());
         Vec3_Subtract_DestFirst(&off, &eye, &kartPos);
-        Vec2_RotateY(&off, &off, 3.141592f);
+        Vec2_RotateY(&off, &off, DEG_TO_RAD(180.0f));
         Vec3_Add_DestFirst(&eye, &kartPos, &off);
-        Vec2_RotateY(&dir, &dir, 3.141592f);
+        Vec2_RotateY(&dir, &dir, DEG_TO_RAD(180.0f));
         Vec3_Add_DestFirst(&at, &eye, &dir);
         scene->SetEyePosition(&eye);
         scene->SetInterest(&at);
     } else {
-        car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
-        car->SetSpeedScale(0.5f);
-        car->FrameUpdate(0);
+        Challenge_CoastKart(car, 0.5f);
         goalCam->Update(scene, car->GetDriver()->GetKartRootMtx());
     }
-    ClSound_UpdateListenerFromCourseCamera();
-    lakitu->UpdateCountdown();
-    environment->UpdateAndCullZones_Timed();
-    {
-        float(*m)[4] = (float(*)[4])car->GetDriver()->GetKartRootMtx();
-        Mtx_GetTranslation(&cur, m);
-        PSVECSubtract(&cur, &prevPos, &delta);
-        prevPos = cur;
-        banana->CheckCollision(m, &delta);
-        if (banana->hit) {
-            memset(&info, 0, sizeof(info));
-            info.position = cur;
-            info.kind = ITEM_BANANA;
-            car->HandleObstacleHit(
-                &info);
-        }
+    Challenge_UpdateSurroundings(lakitu, environment);
+    float(*m)[4] = (float(*)[4])car->GetDriver()->GetKartRootMtx();
+    Mtx_GetTranslation(&cur, m);
+    PSVECSubtract(&cur, &prevPos, &delta);
+    prevPos = cur;
+    banana->CheckCollision(m, &delta);
+    if (banana->hit) {
+        memset(&info, 0, sizeof(info));
+        info.position = cur;
+        info.kind = ITEM_BANANA;
+        car->HandleObstacleHit(
+            &info);
     }
     if (finished == 0) {
-        RCDirLine *goal;
         Mtx44_GetTranslation_RowMajor(&p, car->GetDriver()->GetKartRootMtx());
-        goal = dirLine;
-        if (RC_PastGoal(&p, goal)) {
+        if (RC_PastGoal(&p, dirLine)) {
             cleared = 1;
             finished = 1;
             car->GetDriver()->ResetOnGoal();
@@ -326,7 +278,7 @@ int clCGameWC::Update() {
     VfxSlotMgr_Update(g_reverseChallengeCamEye, g_reverseChallengeCamInterest);
     if (IsRaceStarted() && finished == 0) {
         if (0.0f <= g_raceTimeRemaining) {
-            g_raceTimeRemaining -= 0.016666668f;
+            g_raceTimeRemaining -= 1.0f / 60.0f;
             if (g_raceTimeRemaining < 0.0f) {
                 g_raceTimeRemaining = 0.0f;
                 finished = 1;
@@ -334,21 +286,15 @@ int clCGameWC::Update() {
             }
         }
     }
-    hud->SetTimeLeft(g_raceTimeRemaining);
-    hud->SetSpeedPercent(100.0f * car->GetSpeedRatio());
-    hud->SetKartSpeed(car->GetCurrentSpeed());
-    hud->FrameUpdate();
+    Challenge_UpdateHud(hud, car);
     teSingleton<clScreenEffect>::GetInstance()->Tick();
     if (finished) {
         if (resultFrame == 0) {
-            int t;
-            int coins;
-            t = (float)MiniGame_GetTimerValue() - g_raceTimeRemaining;
-            coins = 0;
-            CoinTable *tbl = NokoNokoChallenge_GetCoinDivisor();
+            int t = (float)MiniGame_GetTimerValue() - g_raceTimeRemaining;
+            int coins = 0;
+            CoinTable *tbl = MiniGame_GetCoinTable();
             if (tbl != 0 && cleared == 1) {
-                int i;
-                for (i = 0; tbl->steps[i].coins > 0; i++) {
+                for (int i = 0; tbl->steps[i].coins > 0; i++) {
                     if (t <= tbl->steps[i].threshold) {
                         coins = tbl->steps[i].coins;
                         break;
@@ -371,21 +317,16 @@ int clCGameWC::Update() {
         }
         resultFrame++;
     }
-    if (g_raceSound != 0) {
-        g_raceSound->Update();
-    }
-    return -2;
+    RaceSound_UpdateFrame();
+    return FLOWJUMP_STAY;
 }
 
 /* Draws the course, kart, Lakitu, items and bananas, then the HUD. */
 void clCGameWC::Draw() {
     if (started) {
         if (scene->Ready() == 1) {
-            teSingleton<clDrawManager>::GetInstance()->ResetBuckets();
-            Scene_DrawTransparentAndFog(&scene);
-            car->Render(0);
-            lakitu->RenderJObjIfWithinRange();
-            environment->RenderObjects_Timed();
+            Scene_BeginDraw(scene);
+            Challenge_DrawKartAndCourse(car, lakitu, environment);
             environment->RenderSubsystemPass2_Timed();
             ItemObjectManager_Render();
             banana->Render();
@@ -393,42 +334,25 @@ void clCGameWC::Draw() {
             DrawEffect_TickAndCull();
             DrawManager_FlushFrame();
             environment->RenderSubsystemPass4_Timed();
-            teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_IRIS);
-            teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_SHAKE);
+            Challenge_DrawScreenEffects();
             hud->DrawMasked(g_hudPartMask14 | g_hudPartMask6);
             scene->Render();
         }
-        hud->DrawMasked(g_hudPartMask16);
-        hud->DrawAll();
-        teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_FADE);
-        HSD_StateInvalidate(0x7f);
+        Challenge_DrawHudAndFade(hud);
     }
 }
 
 /* Frees all of it again and purges the ROM cache. */
 clCGameWC::~clCGameWC() {
-    if (g_raceSound) {
-        delete g_raceSound;
-        g_raceSound = 0;
-    }
+    SAFE_DELETE(g_raceSound);
     Frame_SetHook(0, 0);
-    delete scene;
-    delete lakitu;
-    delete goalCam;
+    ChallengeGame_DeleteCameras(lakitu, scene, goalCam);
     SetPlayerCarObject(0);
     delete car;
-    g_raceCamera = 0;
-    RCCameraRelease(shadow);
-    if (lights) {
-        HsdRef_Unref(lights);
-    }
-    delete environment;
+    ChallengeGame_DeleteCourse(environment, lights, shadow);
     delete hud;
     if (dirLine) {
         delete dirLine;
     }
-    RaceGame_ReleaseManagers();
-    SetResourceLoadingFlag(0);
-    clRom_PurgeAll();
-    teSingleton<clDrawManager>::DeleteInstance();
+    ChallengeGame_ReleaseAll();
 }

@@ -16,7 +16,6 @@
  * gives the target's .text order with no reorder tool.
  */
 #include "game/types/KartVisual.h"
-#include <deque>
 #include "game/MathLib.h"
 #include "game/types/Vec.h"
 #include "game/types/ItemObject.h"
@@ -26,14 +25,11 @@
 #include "game/types/DriveBehavior.h"
 #include "game/DegToRad.h"
 #include "game/types/math_fns.h"
-
-extern "C" {
-
-#include "game/MathLib.h"
-
 #include "game/EnemyItemTable.h"
 #include "game/GameIds.h"
+#include <deque>
 
+extern "C" {
 /* Tuning values, set up by the static initializer at the end of the file. */
 extern const float g_enemyHitSmallAngle, g_enemyHitMediumAngle, g_enemyHitLargeAngle, g_enemyHitFuttobiAngle, g_enemyUnusedAngle360;
 extern const float g_enemyHitGaragaScale, g_enemyHitSlipAngle, g_enemyWeaveLimit, g_enemyWeaveStep, g_enemyUnusedAngle8;
@@ -45,7 +41,6 @@ extern const float g_enemyUnusedAngle0_8, g_enemyVeer20Yaw, g_enemyVeer40Yaw, g_
 /* ------------------------------------------------------------------------ */
 
 extern "C" {
-
 extern const float kEnemyKartExtent[3] = {9.6f, 9.6f, 12.0f};
 }
 
@@ -68,20 +63,26 @@ public:
     float scale;
 
 protected:
+    /* Where the posture moves the kart to. */
+    void MoveTo(float x, float y, float z) {
+        trans.m[3][0] = x;
+        trans.m[3][1] = y;
+        trans.m[3][2] = z;
+    }
+
     /* Raise the kart by its rolled height: |h sin(ang)| while it leans less
      * than 90 degrees either way, the full height otherwise. The wrapped
      * angle n is computed but not used, in all three hit postures. */
     void LiftForRoll(float ang) {
         float n = ang;
-        float h;
-        while (6.2831855f <= n) {
-            n -= 6.2831855f;
+        while (MTXDegToRad(360.0f) <= n) {
+            n -= MTXDegToRad(360.0f);
         }
         while (n < 0.0f) {
-            n += 6.2831855f;
+            n += MTXDegToRad(360.0f);
         }
-        h = kEnemyKartExtent[1];
-        if (ang < 1.5707964f || 4.712389f < ang) {
+        float h = kEnemyKartExtent[1];
+        if (ang < MTXDegToRad(90.0f) || MTXDegToRad(270.0f) < ang) {
             float sv = sinf(ang);
             trans.m[3][0] = 0.0f;
             trans.m[3][1] = fabsf(h * sv);
@@ -129,18 +130,18 @@ class clEnemyHitTornado : public clEnemyHitPostureInterface {
 
 ENEMY_HIT_POSTURE(clEnemyHitJump)
 
-static inline float Mul2(float a, float b) { return a * b; }
+static float Mul2(float a, float b) { return a * b; }
 
 /* Scales its own by-value parameter. Unlike Mul2, the parameter is a named
  * copy of the argument: the copy coalesces during register allocation, so
  * the block is scheduled again afterwards (regalloc_patterns, rule
  * coalesced-copy-reschedules-block). */
-static inline float Scaled(float v, float k) {
+static float Scaled(float v, float k) {
     v *= k;
     return v;
 }
 
-static inline float Lerp(float a, float b, float t) {
+static float Lerp(float a, float b, float t) {
     t *= b - a;
     t += a;
     return t;
@@ -173,13 +174,12 @@ unsigned char clEnemyHitSmall::IsDone() { return 0; }
 void clEnemyHitSmall::Update() {
     float x = (float)(30 - timer);
     float f;
-    float ang;
     if (x < 15.0f) {
         f = x / 15.0f;
     } else {
         f = (15.0f - (x - 15.0f)) / 15.0f;
     }
-    ang = g_enemyHitSmallAngle * f;
+    float ang = g_enemyHitSmallAngle * f;
     rot.RotateX(ang);
     LiftForRoll(ang);
 }
@@ -232,15 +232,10 @@ unsigned char clEnemyHitFuttobi::IsDone() { return 0; }
 
 /* Thrown up in an arc 70 high while rolling a full turn, over 60 frames. */
 void clEnemyHitFuttobi::Update() {
-    float angle;
-    float f;
-    angle = g_enemyHitFuttobiAngle;
-    f = (1.0f / 60.0f) * (float)(60 - timer);
+    float angle = g_enemyHitFuttobiAngle;
+    float f = (1.0f / 60.0f) * (float)(60 - timer);
     rot.RotateX(angle * f);
-    {
-        float s = sinf(Scaled(f, 3.1415927f));
-        trans.SetTranslation(0.0f, Scaled(s, 70.0f), 0.0f);
-    }
+    trans.SetTranslation(0.0f, Scaled(sinf(Scaled(f, MTXDegToRad(180.0f))), 70.0f), 0.0f);
 }
 
 clEnemyHitGaraga::~clEnemyHitGaraga() {}
@@ -263,7 +258,7 @@ void clEnemyHitGaraga::Update() {
     int e = d - timer;
     float scale = 1.0f;
     float h;
-    float ang = k * ((1.0f / (float)d) * (float)e);
+    float ang = (1.0f / (float)d) * (float)e * k;
     if (e < 0) {
         h = 0.0f;
         scale -= h;
@@ -280,9 +275,7 @@ void clEnemyHitGaraga::Update() {
     }
     rot.RotateY(ang);
     rot.Scale(scale);
-    trans.m[3][0] = 0.0f;
-    trans.m[3][1] = h;
-    trans.m[3][2] = 0.0f;
+    MoveTo(0.0f, h, 0.0f);
 }
 
 clEnemyHitPress::~clEnemyHitPress() {}
@@ -303,25 +296,19 @@ void clEnemyHitPress::Update() {
     int e = 30 - timer;
     if (e < 30) {
         rot.m[1][1] = Lerp(0.2f, 1.0f, (1.0f / 30.0f) * (float)(30 - e));
-        {
-            float v = Lerp(1.0f, 1.2f, Mul2((float)e, 1.0f / 30.0f));
-            rot.m[0][0] = v;
-            rot.m[2][2] = v;
-        }
+        float v = Lerp(1.0f, 1.2f, Mul2((float)e, 1.0f / 30.0f));
+        rot.m[0][0] = v;
+        rot.m[2][2] = v;
     } else if (e < 50) {
         rot.m[1][1] = Lerp(0.2f, 1.2f, 0.05f * (float)(e - 30));
-        {
-            float v = Lerp(0.8f, 1.2f, 0.05f * (float)(50 - e));
-            rot.m[0][0] = v;
-            rot.m[2][2] = v;
-        }
+        float v = Lerp(0.8f, 1.2f, 0.05f * (float)(50 - e));
+        rot.m[0][0] = v;
+        rot.m[2][2] = v;
     } else if (e < 30) {
         rot.m[1][1] = Lerp(1.0f, 1.2f, -0.05f * (float)(30 - e));
-        {
-            float v = Lerp(0.8f, 1.0f, -0.05f * (float)(e - 50));
-            rot.m[0][0] = v;
-            rot.m[2][2] = v;
-        }
+        float v = Lerp(0.8f, 1.0f, -0.05f * (float)(e - 50));
+        rot.m[0][0] = v;
+        rot.m[2][2] = v;
     }
 }
 
@@ -357,9 +344,12 @@ void clEnemyHitSlip::Update() {
 
 clEnemyHitTornado::~clEnemyHitTornado() {}
 
+/* clEnemyHitTornado::phase */
+enum EnemyTornadoPhase { TORNADO_OVER = -1, TORNADO_RISE, TORNADO_DROP, TORNADO_GROW };
+
 int clEnemyHitTornado::Start(int item) {
     timer = 120;
-    phase = 0;
+    phase = TORNADO_RISE;
     return 120;
 }
 
@@ -371,45 +361,30 @@ unsigned char clEnemyHitTornado::IsDone() { return 0; }
  * from half height back to full in 15. */
 void clEnemyHitTornado::Update() {
     int e = 120 - timer;
-    if (phase == 0) {
-        float sn;
-        float f;
-        float spin;
-        float r;
-        float cs;
-        float a;
-        f = (float)e / 90.0f;
-        a = 3.1415927f;
+    if (phase == TORNADO_RISE) {
+        float f = (float)e / 90.0f;
+        float a = MTXDegToRad(180.0f);
         a *= f;
-        spin = 37.699112f;
+        float spin = MTXDegToRad(2160.0f);
         spin *= f;
-        r = 20.0f * sinf(a);
-        sn = sinf(spin);
-        cs = cosf(spin);
-        trans.m[3][0] = r * sn;
-        trans.m[3][1] = 50.0f * f;
-        trans.m[3][2] = r * cs;
+        float r = 20.0f * sinf(a);
+        float sn = sinf(spin);
+        float cs = cosf(spin);
+        MoveTo(r * sn, 50.0f * f, r * cs);
         if (e >= 90) {
-            phase = 1;
-            trans.m[3][0] = 0.0f;
-            trans.m[3][1] = 50.0f;
-            trans.m[3][2] = 0.0f;
+            phase = TORNADO_DROP;
+            MoveTo(0.0f, 50.0f, 0.0f);
         }
-    } else if (phase == 1) {
+    } else if (phase == TORNADO_DROP) {
         float f = (float)(e - 90) / 15.0f;
-        float a = 1.5707964f;
+        float a = MTXDegToRad(90.0f);
         a *= f;
-        float c = cosf(a);
-        trans.m[3][0] = 0.0f;
-        trans.m[3][1] = 50.0f * c;
-        trans.m[3][2] = 0.0f;
+        MoveTo(0.0f, 50.0f * cosf(a), 0.0f);
         if (e >= 105) {
-            phase = 2;
-            trans.m[3][0] = 0.0f;
-            trans.m[3][1] = 0.0f;
-            trans.m[3][2] = 0.0f;
+            phase = TORNADO_GROW;
+            MoveTo(0.0f, 0.0f, 0.0f);
         }
-    } else if (phase == 2) {
+    } else if (phase == TORNADO_GROW) {
         float f = (float)(e - 105) / 15.0f;
         float v = 0.5f;
         float base = v;
@@ -418,7 +393,7 @@ void clEnemyHitTornado::Update() {
         rot.m[1][1] = v;
         if (e >= 120) {
             rot.m[1][1] = 1.0f;
-            phase = -1;
+            phase = TORNADO_OVER;
         }
     }
 }
@@ -438,12 +413,10 @@ unsigned char clEnemyHitJump::IsDone() { return 0; }
 
 /* A hop 5 high over 20 frames. */
 void clEnemyHitJump::Update() {
-    float s = sinf(Mul2((float)(20 - timer) / 20.0f, 3.1415927f));
-    trans.SetTranslation(0.0f, Scaled(s, 5.0f), 0.0f);
+    trans.SetTranslation(0.0f, Scaled(sinf(Mul2((float)(20 - timer) / 20.0f, MTXDegToRad(180.0f))), 5.0f), 0.0f);
 }
 
 HitPostureMgr::HitPostureMgr(KartDriver *kart, KartVisual *effect) {
-    int i;
     EnemyItemTable::Get();
     this->kart = kart;
     this->effect = effect;
@@ -470,7 +443,7 @@ HitPostureMgr::HitPostureMgr(KartDriver *kart, KartVisual *effect) {
     slip.reset(new clEnemyHitSlip);
     tornado.reset(new clEnemyHitTornado);
     jump.reset(new clEnemyHitJump);
-    for (i = 0; i < 11; i++) {
+    for (int i = 0; i < 11; i++) {
         actions[i] = 0;
     }
     actions[0] = normal.get();
@@ -484,9 +457,9 @@ HitPostureMgr::HitPostureMgr(KartDriver *kart, KartVisual *effect) {
     actions[8] = slip.get();
     actions[9] = tornado.get();
     actions[10] = jump.get();
-    push[0] = 0.0f;
-    push[1] = 0.0f;
-    push[2] = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        push[i] = 0.0f;
+    }
 }
 
 HitPostureMgr::~HitPostureMgr() { EnemyItemTable::Release(); }
@@ -495,7 +468,6 @@ HitPostureMgr::~HitPostureMgr() { EnemyItemTable::Release(); }
  * item effect when the item's timer does. A kart that was hit while held
  * (POSTURE_AIR) is pressed flat once it is let go, for the item's duration + 30. */
 void HitPostureMgr::Update() {
-    clEnemyHitPostureInterface *a;
     rot.Identity();
     trans.Identity();
     if (state == POSTURE_AIR && !hold) {
@@ -506,7 +478,7 @@ void HitPostureMgr::Update() {
         timer += 30;
         savedItem = 0;
     }
-    a = cur;
+    clEnemyHitPostureInterface *a = cur;
     if (a) {
         int active = 0;
         a->rot.Identity();
@@ -530,9 +502,9 @@ void HitPostureMgr::Update() {
             ClearItem();
         }
     }
-    push[0] = 0.0f;
-    push[1] = 0.0f;
-    push[2] = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        push[i] = 0.0f;
+    }
 }
 
 Matrix44 *HitPostureMgr::GetRotMatrix() { return &rot; }
@@ -590,10 +562,6 @@ void HitPostureMgr::ForcePosture(int state) {
  * object's velocity. While held the kart only waits in POSTURE_AIR.
  * Ignored unless the kart is in POSTURE_NORMAL. */
 void HitPostureMgr::ApplyItemHit(int item, ItemObject *other) {
-    ItemEffectBus *bus;
-    EnemyItemTable *tbl;
-    int st;
-    int t;
     if (state != POSTURE_NORMAL) {
         return;
     }
@@ -601,11 +569,11 @@ void HitPostureMgr::ApplyItemHit(int item, ItemObject *other) {
         ClearItem();
     }
     this->item = item;
-    if (item <= 0 || item >= 0x115) {
+    if (item <= 0 || item >= ITEM_COUNT) {
         this->item = 0;
         return;
     }
-    bus = kart->itemBus;
+    ItemEffectBus *bus = kart->itemBus;
     bus->ApplyItemEventSet(this->item, 0);
     effect->SetSecondaryItemVisual(this->item, 1);
     /* 0x102 is ITEM_BOSS_GARAGA's third value in g_itemAliasTable */
@@ -619,21 +587,21 @@ void HitPostureMgr::ApplyItemHit(int item, ItemObject *other) {
         cur->Start(0);
         return;
     }
-    tbl = EnemyItemTable::Get();
+    EnemyItemTable *tbl = EnemyItemTable::Get();
     if (tbl->HasPushBack(this->item) && other) {
         Vec v;
         Vec3_Copy(&v, &other->velocity);
-        Vec tmp = v;
-        Vec3_Normalize_SafeXZY(&v, &tmp);
+        Vec raw = v;
+        Vec3_NormalizeOrForward(&v, &raw);
         Vec3_Scale(6.0f, &v, &v);
         push[0] = -v.x;
         push[1] = -v.y;
         push[2] = -v.z;
     }
-    st = tbl->GetPosture(this->item);
+    int st = tbl->GetPosture(this->item);
     state = st;
     cur = actions[st];
-    t = cur->Start(this->item);
+    int t = cur->Start(this->item);
     if (st == POSTURE_SLIP) {
         bus->slipYawRate = g_enemyHitSlipAngle / 60.0f;
     }
@@ -777,8 +745,6 @@ void DriveBehavior::QueueItemReaction(int id) {
     }
 }
 
-static inline float DriveWave(float phase) { return sinf(3.1415927f * phase); }
-
 /* The next yaw of a weave between -limit and limit. */
 inline float DriveBehavior::Weave(float limit, float step) {
     float current = yawBias;
@@ -792,17 +758,15 @@ inline float DriveBehavior::Weave(float limit, float step) {
 }
 
 /* Sets this frame's yaw bias, scale matrix, item lock, no-spin and spin flags
- * and speed factor from the item's drive type. Note: the yaw bias set when a
- * step starts is overwritten here every frame. */
+ * and speed factor from the item's drive type. The yaw bias set when a step
+ * starts is set again here every frame, to the same value for the veer steps
+ * (the weave steps build on it). */
 void DriveBehavior::ApplyDriveType(int item) {
     float yaw;
-    float turnStep;
-    float limit;
-    float step;
-    turnStep = g_enemyDriveTurnStep;
+    float turnStep = g_enemyDriveTurnStep;
     yaw = 0.0f;
-    limit = g_enemyWeaveLimit;
-    step = g_enemyWeaveStep;
+    float limit = g_enemyWeaveLimit;
+    float step = g_enemyWeaveStep;
     switch (EnemyItemTable::Get()->GetDriveType(item)) {
     case DRIVE_WEAVE: 
         yaw = Weave(limit, step);
@@ -826,19 +790,17 @@ void DriveBehavior::ApplyDriveType(int item) {
         noSpin = 1;
         break;
     case DRIVE_SHRINK:
-        mtx.m[0][0] = 0.75f;
-        mtx.m[1][1] = 0.75f;
-        mtx.m[2][2] = 0.75f;
+        for (int i = 0; i < 3; i++) {
+            mtx.m[i][i] = 0.75f;
+        }
         break;
     case DRIVE_SQUASH: {
-        float wave;
-        float first;
-        phase += 0.008333334f;
+        phase += 1.0f / 120.0f;
         if (phase > 1.0f) {
             phase -= 1.0f;
         }
-        wave = DriveWave(phase);
-        first = 1.1f * wave + 0.1f;
+        float wave = sinf(MTXDegToRad(180.0f) * phase);
+        float first = 1.1f * wave + 0.1f;
         wave = 1.0f - wave;
         wave = 1.1f * wave + 0.1f;
         mtx.m[0][0] = first;
@@ -875,7 +837,6 @@ void DriveBehavior::ApplyDriveType(int item) {
  * them at run time; the product itself is folded. */
 
 extern "C" {
-
 extern const float g_enemyHitSmallAngle = DegToRad(45.0f);
 extern const float g_enemyHitMediumAngle = DegToRad(360.0f);
 extern const float g_enemyHitLargeAngle = DegToRad(720.0f);

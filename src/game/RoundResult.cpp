@@ -8,15 +8,15 @@
 
 #include "game/RoundResult.h"
 #include "game/GameIds.h"
-#include "game/types/size_t.h"
-extern "C" {
-unsigned char g_roundResultBuffer[0x24] __attribute__((aligned(32))); /* the one RoundResult */
+#include "game/PlayerDataCard.h"
 #include "game/RaceClock.h"
-#include "game/types/PlayerData.h"
+#include "game/PlayerData.h"
 #include "game/Debug.h"
 #include "game/types/mem_fns.h"
 #include "game/PlayerData_IsUraUnlocked.h"
-unsigned char RoundCupIsCompleted(PlayerData *data, int cc, int cup, int ura);
+#include "game/SafeDelete.h"
+extern "C" {
+unsigned char g_roundResultBuffer[0x24] __attribute__((aligned(32))); /* the one RoundResult */
 }
 
 #define ROUNDRESULT_IMPL
@@ -38,16 +38,13 @@ extern "C" RoundResult *RoundResult_GetInstance(void) {
 }
 
 extern "C" void RoundResult_Destroy(void) {
-    if (g_roundResult) {
-        delete g_roundResult;
-        g_roundResult = 0;
-    }
+    SAFE_DELETE(g_roundResult);
 }
 
 /* Whether the round result screen follows: in GP after winning one of the
  * first three rounds of a cup, or for a challenge cup not yet completed once
  * its race is over; in versus after winning. */
-static inline bool ShouldShowResult() {
+static bool ShouldShowResult() {
     PlayerData *pd = &g_playerData;
     int mode = g_gameMode;
     int cup = g_cupId;
@@ -59,7 +56,7 @@ static inline bool ShouldShowResult() {
             }
         } else {
             CcClass cc = g_ccClass;
-            if (!RoundCupIsCompleted(pd, cc, cup, PlayerData_IsUraUnlocked(pd, cc)) && g_raceEnded) {
+            if (!pd->RoundCupIsCompleted(cc, cup, PlayerData_IsUraUnlocked(pd, cc)) && g_raceEnded) {
                 return 1;
             }
         }

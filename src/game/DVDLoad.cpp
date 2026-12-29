@@ -1,6 +1,20 @@
+/* 0x8007DC08..0x8007E390: reading files from the disc. The TevStageHook_*
+ * functions run a callback from the TEV stage callback while a read is in
+ * flight; DVDLoad_OpenAllocReadRelocSync loads and relocates an archive,
+ * DVDLoad_ReadFileTimed / ReadChunkHandle read with a time limit and keep
+ * the longest and last read times, and DVDLoad_WaitIfSamePage spins while a
+ * read lands on the 1 KiB page of the last one, until 66 us after it. */
 #include "game/DVDLoad.h"
-#include "game/types/DVDFileInfo.h"
-#include "game/DVDLoad_ReadChunkHandle_private.h"
+#include "dolphin/dvd.h"
+#include "dolphin/os.h"
+#include "sysdolphin/baselib/state.h"
+#include "dolphin/types.h"
+#include "sysdolphin/baselib/memory.h"
+#include "sysdolphin/baselib/archive.h"
+#include "game/types/mem_fns.h"
+#include "game/types/str_fns.h"
+#include <dolphin/os/OSTime.h>
+#include "sysdolphin/baselib/mobj.h"
 
 /* A hook on the TEV stage callback: `stage` runs from it with the stage
  * result, `done` runs once when the hook is removed. (The DVDLoad_ names of
@@ -14,8 +28,6 @@ TevStageHookFunc g_tevStageHook; /* stage */
 TevStageHookFunc g_tevStageHookDone; /* done */
 int g_tevStageHookArg;             /* arg */
 int g_tevStageHookResult;             /* last stage result */
-#include "sysdolphin/baselib/mobj.h"
-#include "sysdolphin/baselib/state.h"
 
 void TevStageHook_Dispatch(int result)
 {
@@ -31,9 +43,12 @@ void TevStageHook_End(void)
     HSD_MObjSetTevStageCallback(0);
     g_tevStageHook = 0;
     g_tevStageHookDone = 0;
-    HSD_StateInvalidate(-1);
+    HSD_StateInvalidate(HSD_STATE_ALL);
 }
 
+/* Installs a TEV stage hook for the next materials drawn (one at a time; 0
+ * when one is already set): `stage` runs from each material's TEV setup with
+ * `arg`, `done` at TevStageHook_End. */
 int TevStageHook_Begin(TevStageHookFunc stage, TevStageHookFunc done, int arg)
 {
     if (stage == 0 || g_tevStageHook != 0) {
@@ -46,15 +61,11 @@ int TevStageHook_Begin(TevStageHookFunc stage, TevStageHookFunc done, int arg)
     return 1;
 }
 
-/*
- * DVDLoad_OpenAllocReadRelocSync, 0x8007DD00..0x8007DFD4: loads a relocatable
- * archive synchronously. It reads the 0x20-byte header, checks the file size,
- * reads the data block, the relocation/public/extern tables and the symbol
- * strings into separate 32-byte rounded buffers, keeps a copy of the path and
- * applies the relocations. The idle callback is told the current stage.
- */
-
-#include "dolphin/types.h"
+/* Loads a relocatable archive synchronously. It reads the 0x20-byte header,
+ * checks the file size, reads the data block, the relocation/public/extern
+ * tables and the symbol strings into separate 32-byte rounded buffers, keeps
+ * a copy of the path and applies the relocations. The idle callback is told
+ * the current stage. */
 
 typedef struct ArchiveHeader {
     u32 file_size;  /* 0x00 */
@@ -79,28 +90,25 @@ typedef struct Archive {
     void Relocate();
 } Archive;
 
-/* dolphin/dvd.h needs MSL's <stdarg.h>, which is not on the game units' include path */
-extern "C" int DVDOpen(const char *path, DVDFileInfo *info);
-extern "C" int DVDClose(DVDFileInfo *info);
-#include "sysdolphin/baselib/memory.h"
-#include "sysdolphin/baselib/archive.h"
-#include "game/types/mem_fns.h"
-#include "game/types/str_fns.h"
 extern void (*g_dvdLoadCallback)(int stage); /* idle callback while reading */
 
-static inline unsigned int RoundUp32(unsigned int x) {
+static unsigned int RoundUp32(unsigned int x) {
     return (x + 0x1F) & ~0x1F;
 }
 
 inline void Archive::Relocate() {
-    u32 i;
-
-    for (i = 0; i < header.nb_reloc; i++) {
+    for (u32 i = 0; i < header.nb_reloc; i++) {
         *(u32 *)(data + reloc_info[i]) += (u32)data;
     }
 }
 
-
+/* Loads an HSD archive in pieces: the 0x20-byte header (its file size must
+ * match the disc's), the data, the relocation, public and extern tables and
+ * the symbol names, each in its own 32-byte-rounded allocation, then a copy
+ * of the path, and relocates the data. g_dvdLoadCallback hears steps 0 and
+ * 1, 2..7 from the reads, and 8 at the end. Any failure frees what was
+ * loaded and returns 0 (a file that will not open returns 0 and leaks the
+ * header block). */
 Archive *DVDLoad_OpenAllocReadRelocSync(const char *path)
 {
     Archive *archive;
@@ -201,7 +209,6 @@ fail:
     return 0;
 }
 
-
 float DVDLoad_GetMaxReadSec(void) {
     return g_dvdMaxReadSec;
 }
@@ -210,32 +217,17 @@ float DVDLoad_GetLastReadSec(void) {
     return g_dvdLastReadSec;
 }
 
-/*
- * DVDLoad_ReadFileTimed, 0x8007DFE4..0x8007E178: opens a DVD file, reads a range of
- * it with priority 2 while polling the callback, and records how long the
- * read took (DVDLoad_GetLastReadSec / DVDLoad_GetMaxReadSec).
- */
-
-
-#include "game/os_time.h"
-
-extern "C" int DVDReadAsyncPrio(void *info, void *buf, long len, long offset, void *cb, long prio);
-/* dolphin/dvd.h needs MSL's <stdarg.h>, which is not on the game units' include path */
-extern "C" long DVDGetCommandBlockStatus(void *block);
-extern "C" u32 OSGetTick(void);
-
-
+/* Opens a DVD file, reads a range of it with priority 2 while polling the
+ * callback, and records how long the read took (DVDLoad_GetLastReadSec /
+ * DVDLoad_GetMaxReadSec). */
 unsigned char DVDLoad_ReadFileTimed(const char *path, void *buf, long len, long offset, int stage)
 {
     DVDFileInfo info;
-    u32 end;
-    int count;
-    s64 start;
 
     if (DVDOpen(path, &info) == 0) {
         return 0;
     }
-    end = info.startAddr + info.length - 1;
+    u32 end = info.startAddr + info.length - 1;
     if (g_dvdLastReadPage == info.startAddr >> 10) {
         while (OSTicksToMicroseconds(OSGetTick() - g_dvdLastReadTick) < 66) {
         }
@@ -243,9 +235,9 @@ unsigned char DVDLoad_ReadFileTimed(const char *path, void *buf, long len, long 
     if (DVDReadAsyncPrio(&info, buf, len, offset, 0, 2) == 0) {
         return 0;
     }
-    count = 16;
-    start = OSGetTime();
-    while (DVDGetCommandBlockStatus(&info) == 1) {
+    int count = 16;
+    s64 start = OSGetTime();
+    while (DVDGetCommandBlockStatus(&info.cb) == DVD_STATE_BUSY) {
         if (--count < 0) {
             g_dvdLoadCallback(stage);
             count = 16;
@@ -262,17 +254,19 @@ unsigned char DVDLoad_ReadFileTimed(const char *path, void *buf, long len, long 
     return 1;
 }
 
-/* Narrow DVD file ABI view: the SDK aggregate header imports unavailable MSL headers. */
-extern "C" int DVDLoad_ReadChunkHandle(DVDLoadFile *file, void *dst, s32 length, s32 offset, int stage)
+/* Reads a piece of an open file: when the last read ended in the 1 KiB
+ * page this file starts in, it first waits until 66 microseconds have
+ * passed since then. While the read runs, g_dvdLoadCallback hears `stage`
+ * every 16 polls and once at the end. 0 when the read cannot start. */
+extern "C" int DVDLoad_ReadChunkHandle(DVDFileInfo *file, void *dst, s32 length, s32 offset, int stage)
 {
     u32 end = file->startAddr + file->length - 1;
-    int countdown;
     if (g_dvdLastReadPage == (file->startAddr >> 10)) {
         while (OSTicksToMicroseconds(OSGetTick() - g_dvdLastReadTick) < 66) {}
     }
     if (!DVDReadAsyncPrio(file, dst, length, offset, 0, 2)) return 0;
-    countdown = 16;
-    while (DVDGetCommandBlockStatus(file) == 1) {
+    int countdown = 16;
+    while (DVDGetCommandBlockStatus(&file->cb) == DVD_STATE_BUSY) {
         if (--countdown < 0) {
             g_dvdLoadCallback(stage);
             countdown = 16;
@@ -292,14 +286,13 @@ void DVDLoad_RecordOpStart(unsigned int offset)
 
 /* If the read lands on the same 1 KiB page as the previous one, spin until
  * 66 us have passed since it. Returns the number of spins. */
-
 int DVDLoad_WaitIfSamePage(unsigned int offset)
 {
     int spins = 0;
 
     if (g_dvdLastReadPage == (offset >> 10)) {
         while (1) {
-            if (OSTicksToMicroseconds(OSGetTick() - g_dvdLastReadTick) >= 0x42) {
+            if (OSTicksToMicroseconds(OSGetTick() - g_dvdLastReadTick) >= 66) {
                 break;
             }
             spins++;
@@ -308,7 +301,7 @@ int DVDLoad_WaitIfSamePage(unsigned int offset)
     return spins;
 }
 
-/* 0x8007E344: length of a disc file, or -1 if it cannot be opened. */
+/* Length of a disc file, or -1 if it cannot be opened. */
 int DVDLoad_GetFileLength(const char *path)
 {
     DVDFileInfo info;

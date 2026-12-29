@@ -6,12 +6,12 @@
  * destructor and constructor in target order. */
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/clKPThunder.h"
-extern "C" {
 #include "game/Debug.h"
 #include "game/clNormal3D.h"
-}
-
 #include "game/JObjNav.h"
+#include "sysdolphin/baselib/jobj.h"
+#include "game/JObjInline.h"
+#include "game/ModelJointInline.h"
 
 clKPThunder::clKPThunder(HSD_JObj *at) {
     DebugPrintf(" CreateMapEffect : clKPThunder\n");
@@ -53,26 +53,27 @@ clKPThunder::~clKPThunder() {
     DebugPrintf(" DeleteMapEffect : clKPThunder\n");
 }
 
+/* Each of the five strikes lasts 80 frames; a free one starts at a random
+ * strike point not already struck, then waits 0..9 frames (from the same
+ * random value) before the next. */
 void clKPThunder::Update() {
-    int i;
-    int j;
     int v;
     unsigned char found;
     CourseSpark *s;
-    if (this->thunder == 0) {
+    if (thunder == 0) {
         return;
     }
-    for (i = 0; i < 5; i++) {
-        s = &this->sparks[i];
+    for (int i = 0; i < 5; i++) {
+        s = &sparks[i];
         if (s->active) {
-            if (++s->timer > 0x50) {
+            if (++s->timer > 80) {
                 s->active = 0;
             }
-        } else if (this->cooldown == 0) {
-            v = (int)((float)this->count * g_randTable64[this->randomIndex]);
+        } else if (cooldown == 0) {
+            v = (int)((float)count * g_randTable64[randomIndex]);
             found = 0;
-            for (j = 0; j < 5; j++) {
-                if (this->sparks[j].active && this->sparks[j].index == v) {
+            for (int j = 0; j < 5; j++) {
+                if (sparks[j].active && sparks[j].index == v) {
                     found = 1;
                 }
             }
@@ -80,52 +81,37 @@ void clKPThunder::Update() {
                 s->active = 1;
                 s->timer = 0;
                 s->index = v;
-                this->cooldown = 5;
-                this->cooldown = (int)(10.0f * g_randTable64[this->randomIndex]);
+                cooldown = 5;  /* overwritten at once */
+                cooldown = (int)(10.0f * g_randTable64[randomIndex]);
             }
         }
     }
-    this->randomIndex++;
-    if (this->randomIndex >= 0x40) {
-        this->randomIndex = 0;
+    randomIndex++;
+    if (randomIndex >= 64) {
+        randomIndex = 0;
     }
-    if (this->cooldown > 0) {
-        this->cooldown--;
+    if (cooldown > 0) {
+        cooldown--;
     }
 }
 
-extern "C" {
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
-void __assert(char *, int, char *);
 #include "game/Cull_SphereInFrustum.h"
-#include "sysdolphin/baselib/jobj.h"
-}
-#include "game/JObjInline.h"
 #define Clamp01(value) ((value) < 0.0f ? 0.0f : ((value) > 1.0f ? 1.0f : (value)))
 inline void clKPThunder::ApplyTransform(HSD_JObj *j) {
-    thunder->SetJObjPositionX(HSD_JObjGetTranslationX(j));
-    thunder->SetJObjPositionY(HSD_JObjGetTranslationY(j));
-    thunder->SetJObjPositionZ(HSD_JObjGetTranslationZ(j));
-    thunder->SetJObjRotationX(HSD_JObjGetRotationX(j));
-    thunder->SetJObjRotationY(HSD_JObjGetRotationY(j));
-    thunder->SetJObjRotationZ(HSD_JObjGetRotationZ(j));
-    volcano->SetJObjPositionX(HSD_JObjGetTranslationX(j));
-    volcano->SetJObjPositionY(HSD_JObjGetTranslationY(j));
-    volcano->SetJObjPositionZ(HSD_JObjGetTranslationZ(j));
-    volcano->SetJObjRotationX(HSD_JObjGetRotationX(j));
-    volcano->SetJObjRotationY(HSD_JObjGetRotationY(j));
-    volcano->SetJObjRotationZ(HSD_JObjGetRotationZ(j));
+    Model_MatchJoint(thunder, j);
+    Model_MatchJoint(volcano, j);
 }
+/* Draws each strike in view at its point: two of the four bolt joints
+ * (picked by the point's index) fade out after 5 and 10 frames, and the
+ * volcano glow follows the brighter one. */
 void clKPThunder::Draw() {
-    if (this->thunder == 0 || this->volcano == 0) {
+    if (thunder == 0 || volcano == 0) {
         return;
     }
     for (int i = 0; i < 5; i++) {
-        CourseSpark *spark = &this->sparks[i];
+        CourseSpark *spark = &sparks[i];
         if (spark->active) {
-            HSD_JObj *j = HSD_JObjGetChild(this->root);
+            HSD_JObj *j = HSD_JObjGetChild(root);
             for (int n = 0; n < spark->index; n++) {
                 j = HSD_JObjGetNext(j);
             }
@@ -133,26 +119,26 @@ void clKPThunder::Draw() {
             HSD_JObjGetTranslation(j, &pos);
             if (Cull_SphereVisible(&pos, 2200.0f)) {
                 for (int k = 0; k < 4; k++) {
-                    HSD_JObjSetFlags(this->joints[k], JOBJ_HIDDEN);
+                    HSD_JObjSetFlags(joints[k], JOBJ_HIDDEN);
                 }
                 unsigned char alphaA, alphaB;
                 HSD_JObj *a, *b;
                 switch (spark->index & 3) {
                 case 0:
-                    a = this->joints[0];
-                    b = this->joints[1];
+                    a = joints[0];
+                    b = joints[1];
                     break;
                 case 1:
-                    a = this->joints[2];
-                    b = this->joints[3];
+                    a = joints[2];
+                    b = joints[3];
                     break;
                 case 2:
-                    a = this->joints[0];
-                    b = this->joints[2];
+                    a = joints[0];
+                    b = joints[2];
                     break;
                 case 3:
-                    a = this->joints[3];
-                    b = this->joints[1];
+                    a = joints[3];
+                    b = joints[1];
                     break;
                 default:
                     a = 0;
@@ -172,11 +158,11 @@ void clKPThunder::Draw() {
                 if (j) {
                     ApplyTransform(j);
                 }
-                this->thunder->RenderJObjTree(7);
+                thunder->RenderJObjTree(7);
                 unsigned char alpha = alphaA > alphaB ? alphaA : alphaB;
                 float opacity = (float)alpha / 255.0f;
-                this->volcano->SetColorAlphaOnly(opacity, 0);
-                this->volcano->RenderJObjTree(7);
+                volcano->SetColorAlphaOnly(opacity);
+                volcano->RenderJObjTree(7);
             }
         }
     }

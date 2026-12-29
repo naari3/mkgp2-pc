@@ -9,18 +9,13 @@
  * 0x806DA6B0..0x806DA710, .bss 0x80679698..0x806796F0), compiled with -inline deferred: the definitions
  * are in reverse address order. docs/notes/rtti_classes.md, "clTPLLoad". */
 #include "game/clTPLLoad.h"
-#include "game/types/size_t.h"
-#include "game/types/clTPLLoad.h"
 #include "game/types/operator_new.h"
-#include "game/types/TEXHeader.h"
-#include "game/types/TEXDescriptor.h"
-#include <dolphin/gx.h>
-#include "game/types/GXStateSaver.h"
-#include <dolphin/mtx.h>
-extern "C" {
 #include "game/texPalette.h"
-#include "game/types/operator_new.h"
-}
+#include "game/types/GXStateSaver.h"
+#include "game/types/Vec3c.h"
+#include <dolphin/gx.h>
+#include <dolphin/mtx.h>
+
 clTPLexp::~clTPLexp() {
     refs--;
     if (refs <= 0 && palette != 0) {
@@ -39,9 +34,8 @@ clTPLLoad::clTPLLoad(const char *name) : clTPLexp(name) {
     int i;
     TEXPalette *pal = palette;
     int num = count;
-    TPLTexture *out;
     textures = new TPLTexture[num];
-    out = textures;
+    TPLTexture *out = textures;
     for (i = 0; i < num; i++, out++) {
         TEXDescriptor *entry = TEXGetPaletteEntry(pal, i);
         if (entry->clut) {
@@ -53,9 +47,8 @@ clTPLLoad::clTPLLoad(const char *name) : clTPLexp(name) {
         out->y = 0;
         out->width = entry->tex->width;
         out->height = entry->tex->height;
-        float invH;
         float invW = 1.0f / (float)out->width;
-        invH = InvSize(out->height);
+        float invH = InvSize(out->height);
         float u0 = 0.5f + out->x;
         u0 *= invW;
         out->u0 = u0;
@@ -149,31 +142,21 @@ extern "C" void OverlayView_Setup(unsigned int mode) {
     g_overlayView.width = 640;
     g_overlayView.height = 480;
     GXSetScissor(0, 0, 640, 480);
-    {
-        float dy;
-        float dx;
-        float cosine;
-        float sine;
-        OverlayRotation rotation(320.0f, 240.0f, 0.0f, -1.0f);
-        dx = ((640 - g_overlayView.width) >> 1) - g_overlayView.x;
-        dy = ((480 - g_overlayView.height) >> 1) - g_overlayView.y;
-        Vec target;
-        Vec up;
-        Vec eye;
-        g_overlayRotation = rotation;
-        up.x = 0.0f;
-        up.y = -1.0f;
-        up.z = 0.0f;
-        sine = g_overlayRotation.values[2];
-        cosine = g_overlayRotation.values[3];
-        eye.x = 320.0f - sine * dy - cosine * dx;
-        eye.y = 240.0f + sine * dx - cosine * dy;
-        eye.z = -300.0f;
-        target.x = eye.x;
-        target.y = eye.y;
-        target.z = 0.0f;
-        C_MTXLookAt(g_overlayViewMtx, &eye, &up, &target);
-    }
+    float dx;
+    float cosine;
+    OverlayRotation rotation(320.0f, 240.0f, 0.0f, -1.0f);
+    dx = ((640 - g_overlayView.width) >> 1) - g_overlayView.x;
+    float dy = ((480 - g_overlayView.height) >> 1) - g_overlayView.y;
+    Vec target;
+    Vec up;
+    Vec eye;
+    g_overlayRotation = rotation;
+    SetVec(&up, 0.0f, -1.0f, 0.0f);
+    float sine = g_overlayRotation.values[2];
+    cosine = g_overlayRotation.values[3];
+    SetVec(&eye, 320.0f - sine * dy - cosine * dx, 240.0f + sine * dx - cosine * dy, -300.0f);
+    SetVec(&target, eye.x, eye.y, 0.0f);
+    C_MTXLookAt(g_overlayViewMtx, &eye, &up, &target);
     GXLoadPosMtxImm(g_overlayViewMtx, GX_PNMTX0);
     GXSetCurrentMtx(GX_PNMTX0);
 }

@@ -1,6 +1,7 @@
 /* 0x800DF56C..0x800DFC9C: how the shell-type items (barrel, eggs, Kuppa
  * shell, blocks, ...) break into flying pieces: the piece tables,
- * ShellPile_Spawn and the pieces' tick. */
+ * Item_ShellPile_Spawn and the pieces' tick. */
+#include "game/DegToRad.h"
 #include "game/ItemFinish.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemSpriteInline.h"
@@ -21,8 +22,11 @@
 #include "game/DrawEffectSpawn.h"
 #include "game/DrawEffectHitFx.h"
 #include "game/ShellPile.h"
+#include "game/DrawEffectScatter.h"
+#include "game/RandAngleInline.h"
 
-/* How each shell-type item breaks into pieces (.data 0x8041EEC0..0x80420808). */
+/* How each shell-type item breaks into pieces (.data
+ * 0x8041EEC0..0x80420808). */
 /* ITEM_TARU */
 static ShellPilePieceDef sPieces37[18] = {
     { "item_hahen_taru_futa_joint", { -1.85f, 0.0f, 0.0f }, 0.0f },
@@ -113,21 +117,18 @@ static ShellPilePieceDef sPieces44[11] = {
 static ShellPileConfig sPile44 = { 72 /* it_l_03_m_block.dat */, "item_m_center_joint", "item_m_block_joint", 11, 0, { 0 }, sPieces44, 1.0f };
 
 /* Defined below. */
-void ShellPilePiece_Tick(ItemObject *self);
+void Item_ShellPilePiece_Tick(ItemObject *self);
 
-/* ShellPile_Spawn (0x800DF974): breaks a shell-type item (by its kind)
- * into its configured pieces (ShellPilePiece_Tick). Each piece starts at
- * its rest pose in the item's (or a named joint's) matrix and is flung away
- * from the item's center. Not used in game mode 2. */
-void ShellPile_Spawn(ItemObject *item, ItemWorkCommon *owner) {
+/* Breaks a shell-type item (by its kind) into its configured pieces
+ * (Item_ShellPilePiece_Tick). Each piece starts at its rest pose in the
+ * item's (or a named joint's) matrix and is flung away from the item's
+ * center. Not used in game mode 2. */
+void Item_ShellPile_Spawn(ItemObject *item, ItemWorkCommon *owner) {
     float root[4][4];
     float m[4][4];
     float scale[4][4];
     Vec center;
     ShellPileConfig *cfg;
-    ItemObject *e;
-    DrawEffect *fx;
-    int i;
 
     if (item == 0) {
         return;
@@ -174,54 +175,52 @@ void ShellPile_Spawn(ItemObject *item, ItemWorkCommon *owner) {
         Mtx_TransposeToMtx44(root, item->sprite.matrix);
     }
     Mtx44_GetTranslation_ColMajor(&center, root);
-    for (i = 0; i < cfg->count; i++) {
-        e = ItemObject_AllocFromPool(ShellPilePiece_Tick);
+    for (int i = 0; i < cfg->count; i++) {
+        ItemObject *e = ItemObject_AllocFromPool(Item_ShellPilePiece_Tick);
         if (e != 0) {
             e->common.u00.kind = item->kind;
             e->variant = (unsigned char)i;
             Matrix4_Identity(m);
-            Matrix4_PreMultiplyRotX(0.017453289f * cfg->pieces[i].rotX, m, m);
+            Matrix4_PreMultiplyRotX(DEG_TO_RAD(cfg->pieces[i].rotX), m, m);
             Mtx44_Translate(m, m, cfg->pieces[i].offset);
             Matrix4_Multiply(m, m, root);
             Mtx44_GetTranslation_ColMajor(&e->position, m);
             Matrix4_Identity(scale);
             Mtx44_Scale_Uniform(cfg->scale, scale, scale);
             Matrix4_Multiply(m, scale, m);
-            Mtx_TransposeFromMtx44(e->sprite.matrix, m);
+            e->sprite.SetMatrix(m);
             Vec3_Subtract_DestFirst(&e->velocity, &e->position, &center);
             e->scale = item->scale;
             e->common.target = owner->target;
         }
     }
-    for (i = 0; i < 0; i++) {
-        fx = DrawEffect_SpawnDirect(Effect_SmokePiece_Update);
+    for (int i = 0; i < 0; i++) {
+        DrawEffect *fx = DrawEffect_SpawnDirect(Effect_SmokePiece_Update);
         if (fx != 0) {
             Vec3_Copy(&fx->pos, &item->position);
             Vec3_Set(&fx->vel, 0.0f, 0.0f, Rand_RangeFloat(0.7f, 1.3f));
-            Vec2_RotateX(&fx->vel, &fx->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
-            Vec2_RotateY(&fx->vel, &fx->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
-            fx->work.flags[0] = 0;
-            fx->work.flags[1] = 3;
-            fx->work.flags[2] = 0;
+            DrawEffect_Scatter(fx, -180.0f, 180.0f);
+            fx->work.smoke.grows = 0;
+            fx->work.smoke.size = SMOKE_LARGE;
+            fx->work.smoke.kind = SMOKE_WHITE;
             fx->work.driver = owner->target;
             Vec3_Set(&fx->work.offset, 1.0f, 1.0f, 1.0f);
-            fx->work.flags[3] = 0;
+            fx->work.smoke.shade = SMOKE_HALF;
         }
     }
 }
 
-/* ShellPilePiece_Tick (0x800DF56C): one shell fragment from a shell pile.
- * The model (per item kind in the work area) shows only this piece's joint. The
- * piece is flung outward and tumbles while dropping, rides along with the
- * owning kart's motion, and fades out after 30 frames. */
-void ShellPilePiece_Tick(ItemObject *self) {
+/* One shell fragment from a shell pile. The model (per item kind in the work
+ * area) shows only this piece's joint. The piece is flung outward and tumbles
+ * while dropping, rides along with the owning kart's motion, and fades out
+ * after 30 frames. */
+void Item_ShellPilePiece_Tick(ItemObject *self) {
     ItemWorkCommon *w = &self->common;
     float m[4][4];
     Vec cur;
     Vec delta;
     Vec half;
     ShellPileConfig *cfg;
-    int i;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
@@ -249,16 +248,16 @@ void ShellPilePiece_Tick(ItemObject *self) {
         }
         self->sprite.Init(cfg->modelIndex);
         self->sprite.SetJointVisibilityByName(cfg->mainJoint, JOBJ_HIDDEN, 1);
-        for (i = 0; i < cfg->count; i++) {
+        for (int i = 0; i < cfg->count; i++) {
             self->sprite.SetJointVisibilityByName(cfg->pieces[i].joint, JOBJ_HIDDEN, 1);
         }
         self->sprite.SetJointVisibilityByName(cfg->pieces[self->variant].joint, JOBJ_HIDDEN, 0);
         self->sprite.SetMatrixSourceEnabled(1);
-        Vec2_RotateY(&self->velocity, &self->velocity, 0.017453289f * Rand_RangeFloat(-15.0f, 15.0f));
+        Vec2_RotateY(&self->velocity, &self->velocity, Rand_Angle(-15.0f, 15.0f));
         w->u14.spin = Vec3_Magnitude(&self->velocity);
         w->u18.angle = Vec3_ToYaw(&self->velocity);
         Vec3_Scale(0.2f * Rand_RangeFloat(0.7f, 1.3f), &self->velocity, &self->velocity);
-        self->velocity.y = FAbs_FloatAsDouble(self->velocity.y);
+        self->velocity.y = Math_FAbs(self->velocity.y);
         w->timers[0] = 30;
         if (w->target != 0) {
             Mtx44_GetTranslation_RowMajor(&w->anchor, w->target->GetKartRootMtx());
@@ -272,7 +271,7 @@ void ShellPilePiece_Tick(ItemObject *self) {
     self->velocity.y -= 0.01f * w->u14.spin;
     if (w->timers[0] == 0) {
         if (Item_FadeStep(self, 0.05f)) {
-            ItemObject_FreeToPool(self);
+            self->FreeToPool();
             return;
         }
     }
@@ -288,9 +287,9 @@ void ShellPilePiece_Tick(ItemObject *self) {
     Vec3_Scale(-1.0f, &half, &self->position);
     Mtx44_Translate(m, m, half);
     Matrix4_PreMultiplyRotY(-w->u18.angle, m, m);
-    Matrix4_PreMultiplyRotX(0.005235987f * w->u14.spin, m, m);
+    Matrix4_PreMultiplyRotX(DEG_TO_RAD(0.3f) * w->u14.spin, m, m);
     Matrix4_PreMultiplyRotY(w->u18.angle, m, m);
     Mtx44_Translate(m, m, self->position);
-    Mtx_TransposeFromMtx44(self->sprite.matrix, m);
+    self->sprite.SetMatrix(m);
     ItemObject_TickTimers(w->timers);
 }

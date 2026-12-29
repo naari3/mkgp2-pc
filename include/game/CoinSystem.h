@@ -1,8 +1,7 @@
 #ifndef GAME_COINSYSTEM_H
 #define GAME_COINSYSTEM_H
 
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
+#include "game/types/KartDriver.h"
 
 /* CoinSystem_Init's kind and Coin::mode: which coin the course shows. Only
  * Mario coins count for the card (g_coinsCollectedBySlot); without a valid
@@ -22,18 +21,8 @@ int CoinSystem_Init(const struct SpawnRow *table, int kind);
 void CoinSystem_Shutdown();
 void CoinSystem_TimedUpdate();
 
-}
-
-/* Data of this unit that other units use (tools/data_header.py, from the
- * users' own declarations). */
-extern "C" {
 extern unsigned char g_coinChallengeBonusPending[8];
 extern int g_coinsCollectedBySlot[4];
-}
-
-#include "game/types/KartDriver.h"
-
-extern "C" {
 
 void CoinRows_CollectAll();
 int CoinSystem_RemoveCoins(KartDriver *owner, int n);

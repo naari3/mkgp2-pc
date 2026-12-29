@@ -5,17 +5,14 @@
  * the functions are written in reverse address order.
  */
 #include "game/sprite/Sprite.h"
-#include "game/types/Sprite.h"
-#include "game/types/SpriteAnimData.h"
-#include "game/SpriteAnimHandle_private.h"
+#include "game/types/SpriteAnimHandle.h"
 #include "game/SpritePairOwner.h"
 #include "game/types/SpriteResourceId.h"
 #include "game/SpriteGroupCreate.h"
-extern "C" {
 #include "game/types/BackupData.h"
 #include "game/PCBCheck.h"
 #include "game/types/PcbLinkSlot.h"
-}
+#include "game/SafeDelete.h"
 
 /* The VS bonus setting: this cabinet's link status, or the saved setting
  * while the link is not ready. */
@@ -28,25 +25,24 @@ unsigned char VsBonus_IsEnabled(void) {
 }
 
 /* Whether this cabinet plays with cards now, from the operator settings
- * (region 2 never does; region 1 needs the card reader switched on and
+ * (REGION_ENG never does; REGION_ENG_A needs the card reader switched on and
  * present) and, when linked, from the first cabinet's reader. No card is
  * looked at. */
 unsigned char IsCardPlayAvailable(void) {
-    BackupData *p = &g_backupData;
-    int state = p->options.region;
+    int region = g_backupData.options.region;
 
-    if (state == 2) {
+    if (region == REGION_ENG) {
         return 0;
     }
-    if (state == 1) {
-        if (p->options.cardRw == 0) {
+    if (region == REGION_ENG_A) {
+        if (g_backupData.options.cardRw == 0) {
             return 0;
         }
-        if (p->options.cardRwAvailable == 0) {
+        if (g_backupData.options.cardRwAvailable == 0) {
             return 0;
         }
-        if (p->options.cabinet != 1 && (int)PcbSlot_GetSceneByIndex(0) > 0 && (int)PcbSlot_GetSceneByIndex(0) < 0x35 &&
-            PcbSlot_GetByIndex(0)->hdr.bytes.status.cardRw == 0) {
+        if (g_backupData.options.cabinet != 1 && (int)PcbSlot_GetSceneByIndex(0) > 0 &&
+            (int)PcbSlot_GetSceneByIndex(0) < 0x35 && PcbSlot_GetByIndex(0)->hdr.bytes.status.cardRw == 0) {
             return 0;
         }
     }
@@ -55,7 +51,7 @@ unsigned char IsCardPlayAvailable(void) {
 
 extern "C" void Sprite_CreateOnce(Sprite **self, const SpriteResourceId *resource, int enabled, float x, float y) {
     if (!*self) {
-        *self = new Sprite(resource->id, 1, 0);
+        *self = new Sprite(resource->id);
         (*self)->SetPos(x, y);
         (*self)->SetLoop(enabled);
     }
@@ -70,7 +66,7 @@ void SpriteGroup_CreateOrInit(SpriteAnimHandle **out, const int *resource, int m
 }
 
 SpriteAnimHandle::SpriteAnimHandle(int resource) : sprite(0) {
-    sprite = new Sprite(resource, 1, 0);
+    sprite = new Sprite(resource);
     short *src = sprite->data->params;
     for (int i = 0; i < 50; ++i) {
         keys[i] = src[i];
@@ -81,12 +77,11 @@ SpriteAnimHandle::SpriteAnimHandle(int resource) : sprite(0) {
 
 SpriteAnimHandle::~SpriteAnimHandle() {
     Flush();
-    if (sprite) {
-        delete sprite;
-        sprite = 0;
-    }
+    SAFE_DELETE(sprite);
 }
 
+/* Passes the parameters that changed (up to 50, ending at -1) to the
+ * sprite, then releases it. */
 void SpriteAnimHandle::Flush() {
     if (sprite) {
         for (int i = 0; i < 50; ++i) {
@@ -111,10 +106,8 @@ void SpriteAnimHandle::Reload(int resource) {
 /* Swaps the picture oldParam for newParam on the first key currently
  * showing it, and remembers the new one. */
 void SpriteAnimHandle::SetAnimParamCached(int oldParam, int newParam) {
-    int i;
-
     if (sprite) {
-        for (i = 0; i < 50; i++) {
+        for (int i = 0; i < 50; i++) {
             if (keys[i] == -1) {
                 break;
             }
@@ -129,10 +122,8 @@ void SpriteAnimHandle::SetAnimParamCached(int oldParam, int newParam) {
 
 /* Sets key's picture to param, whatever it shows now. */
 void SpriteAnimHandle::SetKey(int key, int param) {
-    int i;
-
     if (sprite) {
-        for (i = 0; i < 50; i++) {
+        for (int i = 0; i < 50; i++) {
             if (keys[i] == -1) {
                 break;
             }

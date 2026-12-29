@@ -3,10 +3,10 @@
  * 0x80081184..0x8008299C. -inline deferred: the functions are written in
  * reverse address order.
  */
+#include "game/SoundIds.h"
 #include "game/CreditMgr.h"
 
-#include "game/types/CoinCounters.h"
-
+#include "triforce/amcoin.h"
 #include "triforce/coin_config.h"
 
 #include "game/types/BackupData.h"
@@ -20,19 +20,7 @@
 extern int g_creditActiveSlot;
 extern int g_creditQueriedSlot;
 
-extern "C" {
-/* triforce/amcoin.h declares AmCoin_GetCreditString as char *(unsigned long) and the counters as CoinStats; this unit uses unsigned int (int) and its own counter views */
-unsigned int AmCoin_GetCreditString(int ch);
-int AmCoin_StartGame(unsigned long slot, unsigned long game);
-unsigned long AmCoin_CanStart(unsigned long slot, unsigned long game);
-void AmCoin_GetStats(CoinCounters *out);
-void AmCoin_GetSlots(CoinSlot *out);
-void AmCoin_GetConfig(CoinConfig *out);
-
-}
-
 /* Sprite draw request (ResCtrl). */
-
 static void DrawBannerSprite(int id, float x, float y, unsigned int color);
 
 extern "C" {
@@ -45,8 +33,8 @@ int CreditMgr_ResetState(int initialized) {
     return 1;
 }
 
-/* CreditMgr_PollInsertAndPlay: what came in since the last poll. A coin
- * that completes a credit counts as a credit (the credit sound plays). */
+/* What CreditMgr_PollInsertAndPlay found since the last poll. A coin that
+ * completes a credit counts as a credit (the credit sound plays). */
 enum InsertEvent {
     INSERT_NONE = 0,
     INSERT_COIN = 1,
@@ -58,12 +46,9 @@ enum InsertEvent {
  * the coin completes a credit, the credit sound (2); nothing plays in free
  * play, nothing at all happens in test mode. */
 void CreditMgr_PollInsertAndPlay(unsigned char silent) {
-    CoinCounters cnt;
-    BackupData *cfg;
+    CoinStats cnt;
     int event = INSERT_NONE;
     unsigned char sound = 1;
-    int coins;
-    int per;
 
     if (g_testModeActive == 1) {
         return;
@@ -71,7 +56,7 @@ void CreditMgr_PollInsertAndPlay(unsigned char silent) {
     if (AmCoin_GetCreditString(0) == 0) {
         sound = 0;
     }
-    cfg = &g_backupData;
+    BackupData *cfg = &g_backupData;
     AmCoin_GetStats(&cnt);
     while (cfg->coinsSeen != cnt.totalCoins) {
         PlayStats_IncCoinInserted();
@@ -87,8 +72,8 @@ void CreditMgr_PollInsertAndPlay(unsigned char silent) {
         return;
     }
     if (event == INSERT_COIN) {
-        coins = CreditMgr_GetCoinCount(1, -1);
-        per = CreditMgr_GetCoinsPerCredit(g_creditQueriedSlot);
+        int coins = CreditMgr_GetCoinCount(1);
+        int per = CreditMgr_GetCoinsPerCredit(g_creditQueriedSlot);
         if (per == -1) {
             event = INSERT_CREDIT;
         } else if (coins % per == 0) {
@@ -97,9 +82,9 @@ void CreditMgr_PollInsertAndPlay(unsigned char silent) {
     }
     if (sound && event > INSERT_NONE) {
         if (event == INSERT_COIN) {
-            SoundMgr_Play(1);
+            SoundMgr_Play(SE_COIN_INSERTED);
         } else if (event == INSERT_CREDIT) {
-            SoundMgr_Play(2);
+            SoundMgr_Play(SE_CREDIT_ADDED);
         }
     }
     if (event != INSERT_NONE) {
@@ -112,14 +97,13 @@ void CreditMgr_PollInsertAndPlay(unsigned char silent) {
  * FREE_PLAY. */
 int CreditMgr_GetPlayState(int slot) {
     int state = PLAYSTATE_CAN_START;
-    unsigned int canStart;
 
     if (AmCoin_GetCreditString(0) != 0) {
         int game = 0;
         if (slot == CREDIT_SLOT_NEXT_RACE) {
             game = 1;
         }
-        canStart = AmCoin_CanStart(0, game);
+        unsigned int canStart = AmCoin_CanStart(0, game);
         if (canStart == 0) {
             state = PLAYSTATE_NO_COIN;
         }
@@ -142,7 +126,7 @@ bool CreditMgr_AcceptorIsAbsent() {
 
 /* AmCoin_GetCreditString(0) as it is (0 in free play). */
 int CreditMgr_PollAcceptor() {
-    return AmCoin_GetCreditString(0);
+    return (int)AmCoin_GetCreditString(0);
 }
 
 /* The slot CREDIT_SLOT_ACTIVE stands for (1 when it changed). */
@@ -155,19 +139,23 @@ bool CreditMgr_SetActiveSlot(int slot) {
     return 1;
 }
 
+static void ResolveSlot(int &slot) {
+    if (slot == CREDIT_SLOT_ACTIVE) {
+        slot = g_creditActiveSlot;
+    }
+    g_creditQueriedSlot = slot;
+}
+
 /* The coins still needed to start (0 once the credit is enough or the card
  * service is free, -1 in free play, at most 99). */
 int CreditMgr_GetCoinsNeeded(int slot) {
     CoinConfig cfg;
     CoinSlot st[4];
-    unsigned int ok;
-    int n;
-    int count;
     int r;
 
-    ok = AmCoin_GetCreditString(0);
+    char *credits = AmCoin_GetCreditString(0);
     AmCoin_GetSlots(st);
-    if (ok == 0) {
+    if (credits == 0) {
         return -1;
     }
     if (slot == CREDIT_SLOT_CARD_BUY && g_backupData.freeCard.buy == 1) {
@@ -180,15 +168,12 @@ int CreditMgr_GetCoinsNeeded(int slot) {
         return 0;
     }
     AmCoin_GetConfig(&cfg);
-    if (slot == CREDIT_SLOT_ACTIVE) {
-        slot = g_creditActiveSlot;
-    }
-    g_creditQueriedSlot = slot;
-    if ((unsigned int)st[0].credit >= cfg.startCost[slot]) {
+    ResolveSlot(slot);
+    if (st[0].credit >= cfg.startCost[slot]) {
         return 0;
     }
-    n = st[0].credit;
-    count = 0;
+    int n = st[0].credit;
+    int count = 0;
     while (n < cfg.startCost[slot]) {
         n += cfg.coinMul[0];
         count++;
@@ -213,12 +198,11 @@ int CreditMgr_GetCoinsNeeded(int slot) {
 int CreditMgr_GetCoinsPerCredit(int slot) {
     CoinConfig cfg;
     CoinSlot st[4];
-    unsigned int ok;
     int n;
 
-    ok = AmCoin_GetCreditString(0);
+    char *credits = AmCoin_GetCreditString(0);
     AmCoin_GetSlots(st);
-    if (ok == 0) {
+    if (credits == 0) {
         return -1;
     }
     if (slot == CREDIT_SLOT_CARD_BUY && g_backupData.freeCard.buy == 1) {
@@ -231,10 +215,7 @@ int CreditMgr_GetCoinsPerCredit(int slot) {
         return 0;
     }
     AmCoin_GetConfig(&cfg);
-    if (slot == CREDIT_SLOT_ACTIVE) {
-        slot = g_creditActiveSlot;
-    }
-    g_creditQueriedSlot = slot;
+    ResolveSlot(slot);
     if (cfg.coinMul[0] > 1) {
         n = cfg.startCost[slot];
     } else {
@@ -251,12 +232,11 @@ int CreditMgr_GetCoinsPerCredit(int slot) {
 int CreditMgr_GetCoinCount(bool noClamp, int player) {
     CoinConfig cfg;
     CoinSlot st[4];
-    unsigned int ok;
     int n;
 
-    ok = AmCoin_GetCreditString(0);
+    char *credits = AmCoin_GetCreditString(0);
     AmCoin_GetSlots(st);
-    if (ok == 0) {
+    if (credits == 0) {
         return 99;
     }
     AmCoin_GetConfig(&cfg);
@@ -274,18 +254,18 @@ int CreditMgr_GetCoinCount(bool noClamp, int player) {
 /* Pays for slot (a free card service pays nothing) and counts it in the
  * play statistics; 0 when AmCoin_StartGame refuses. */
 bool CreditMgr_TryConfirmPlay(int slot) {
-    int kind; /* AmCoin_StartGame's kind: the slot, 4 for any other */
+    int kind; /* AmCoin_StartGame's game: the slot, CREDIT_SLOT_CARD_REWRITE for any other */
 
     if (slot == CREDIT_SLOT_GAME) {
-        kind = 0;
+        kind = CREDIT_SLOT_GAME;
     } else if (slot == CREDIT_SLOT_NEXT_RACE) {
-        kind = 1;
+        kind = CREDIT_SLOT_NEXT_RACE;
     } else if (slot == CREDIT_SLOT_CARD_BUY) {
-        kind = 2;
+        kind = CREDIT_SLOT_CARD_BUY;
     } else if (slot == CREDIT_SLOT_CARD_RENEW) {
-        kind = 3;
+        kind = CREDIT_SLOT_CARD_RENEW;
     } else {
-        kind = 4;
+        kind = CREDIT_SLOT_CARD_REWRITE;
     }
 
     if (slot == CREDIT_SLOT_CARD_BUY && g_backupData.freeCard.buy == 1) {
@@ -329,20 +309,21 @@ bool CreditMgr_TryConfirmPlay(int slot) {
     return 1;
 }
 
-enum { RES_BANNER_JP_DIGIT_0 = 0x1B54, RES_BANNER_EN_DIGIT_0 = 0x3BA };
-/* The coin banner of the attract screen, Japanese images 0x1B4E.. or English
- * ones 0x3B5..; the digits 0..9 start at the two RES_BANNER_*_DIGIT_0. joined is how many
- * linked cabinets have karts in (PcbSync_CountJoinedPcbsAdvancedKarts): with
- * two or more nothing is drawn and the blink only keeps time; otherwise the
- * blink alternates the joined count with the coins still needed, or with
- * one fixed image once no more coins are needed or a game can start. */
+enum { RES_BANNER_JP_DIGIT_0 = 6996, RES_BANNER_EN_DIGIT_0 = 954 };
+/* The coin banner of the attract screen, Japanese images 6990.. or English
+ * ones 949.. (decimal, as ResourceTable.cpp's rows give them); the digits
+ * 0..9 start at the two RES_BANNER_*_DIGIT_0. joined is
+ * PcbSync_CountJoinedPcbsAdvancedKarts (the linked cabinets whose scene has
+ * not reached FLOW_ENTRY + 1): with two or more nothing is drawn and the
+ * blink only keeps time; otherwise the blink alternates the joined count with
+ * the coins still needed, or with one fixed image once no more coins are
+ * needed or a game can start. */
 void CreditMgr_DrawCoinCreditBanner(int slot, unsigned int color, int joined) {
     static unsigned char sLatched = 0;
     static unsigned char sBlinkOn = 1;
     unsigned char showIdle = 0;
-    int state;
 
-    state = CreditMgr_GetPlayState(slot);
+    int state = CreditMgr_GetPlayState(slot);
     if (state < PLAYSTATE_CAN_START) {
         if (CreditMgr_GetCoinsNeeded(slot) <= 0) {
             showIdle = 1;
@@ -369,9 +350,9 @@ void CreditMgr_DrawCoinCreditBanner(int slot, unsigned int color, int joined) {
         if (showIdle) {
             if (sBlinkOn) {
                 DrawBannerSprite(joined + RES_BANNER_JP_DIGIT_0, 226.0f, 345.0f, color);
-                DrawBannerSprite(0x1B53, 333.0f, 345.0f, color);
+                DrawBannerSprite(6995, 333.0f, 345.0f, color);
             } else {
-                DrawBannerSprite(0x1B4E, 320.0f, 345.0f, color);
+                DrawBannerSprite(6990, 320.0f, 345.0f, color);
             }
             return;
         }
@@ -379,92 +360,89 @@ void CreditMgr_DrawCoinCreditBanner(int slot, unsigned int color, int joined) {
         int tens = credits / 10 + RES_BANNER_JP_DIGIT_0;
         int ones = credits % 10 + RES_BANNER_JP_DIGIT_0;
         if (g_backupData.options.coin == 0) {
-            if (CreditMgr_GetCoinCount(0, -1) == 0) {
+            if (CreditMgr_GetCoinCount(0) == 0) {
                 if (sBlinkOn) {
                     DrawBannerSprite(joined + RES_BANNER_JP_DIGIT_0, 226.0f, 345.0f, color);
-                    DrawBannerSprite(0x1B53, 333.0f, 345.0f, color);
+                    DrawBannerSprite(6995, 333.0f, 345.0f, color);
                 } else {
-                    DrawBannerSprite(0x1B4F, 215.0f, 345.0f, color);
+                    DrawBannerSprite(6991, 215.0f, 345.0f, color);
                     if (tens != RES_BANNER_JP_DIGIT_0) {
                         DrawBannerSprite(tens, 275.0f, 345.0f, color);
                     }
                     DrawBannerSprite(ones, 291.0f, 345.0f, color);
-                    DrawBannerSprite(0x1B51, 395.0f, 345.0f, color);
+                    DrawBannerSprite(6993, 395.0f, 345.0f, color);
                 }
             } else {
-                DrawBannerSprite(0x1B4F, 189.0f, 345.0f, color);
-                DrawBannerSprite(0x1B50, 265.0f, 345.0f, color);
+                DrawBannerSprite(6991, 189.0f, 345.0f, color);
+                DrawBannerSprite(6992, 265.0f, 345.0f, color);
                 if (tens != RES_BANNER_JP_DIGIT_0) {
                     DrawBannerSprite(tens, 301.0f, 345.0f, color);
                 }
                 DrawBannerSprite(ones, 317.0f, 345.0f, color);
-                DrawBannerSprite(0x1B51, 421.0f, 345.0f, color);
+                DrawBannerSprite(6993, 421.0f, 345.0f, color);
+            }
+        } else if (CreditMgr_GetCoinCount(0) == 0) {
+            if (sBlinkOn) {
+                DrawBannerSprite(joined + RES_BANNER_JP_DIGIT_0, 226.0f, 345.0f, color);
+                DrawBannerSprite(6995, 333.0f, 345.0f, color);
+            } else {
+                if (tens != RES_BANNER_JP_DIGIT_0) {
+                    DrawBannerSprite(tens, 208.0f, 345.0f, color);
+                }
+                DrawBannerSprite(ones, 224.0f, 345.0f, color);
+                DrawBannerSprite(6994, 347.0f, 345.0f, color);
             }
         } else {
-            if (CreditMgr_GetCoinCount(0, -1) == 0) {
-                if (sBlinkOn) {
-                    DrawBannerSprite(joined + RES_BANNER_JP_DIGIT_0, 226.0f, 345.0f, color);
-                    DrawBannerSprite(0x1B53, 333.0f, 345.0f, color);
-                } else {
-                    if (tens != RES_BANNER_JP_DIGIT_0) {
-                        DrawBannerSprite(tens, 208.0f, 345.0f, color);
-                    }
-                    DrawBannerSprite(ones, 224.0f, 345.0f, color);
-                    DrawBannerSprite(0x1B52, 347.0f, 345.0f, color);
-                }
-            } else {
-                DrawBannerSprite(0x1B50, 199.0f, 345.0f, color);
-                if (tens != RES_BANNER_JP_DIGIT_0) {
-                    DrawBannerSprite(tens, 235.0f, 345.0f, color);
-                }
-                DrawBannerSprite(ones, 251.0f, 345.0f, color);
-                DrawBannerSprite(0x1B52, 374.0f, 345.0f, color);
+            DrawBannerSprite(6992, 199.0f, 345.0f, color);
+            if (tens != RES_BANNER_JP_DIGIT_0) {
+                DrawBannerSprite(tens, 235.0f, 345.0f, color);
             }
+            DrawBannerSprite(ones, 251.0f, 345.0f, color);
+            DrawBannerSprite(6994, 374.0f, 345.0f, color);
         }
     } else {
         if (showIdle) {
             if (sBlinkOn) {
                 DrawBannerSprite(joined + RES_BANNER_EN_DIGIT_0, 184.0f, 345.0f, color);
-                DrawBannerSprite(0x3B9, 332.0f, 345.0f, color);
+                DrawBannerSprite(953, 332.0f, 345.0f, color);
             } else {
-                DrawBannerSprite(0x3B5, 322.0f, 346.0f, color);
+                DrawBannerSprite(949, 322.0f, 346.0f, color);
             }
             return;
         }
         int enCredits = CreditMgr_GetCoinsNeeded(slot);
         int enTens = enCredits / 10 + RES_BANNER_EN_DIGIT_0;
         int enOnes = enCredits % 10 + RES_BANNER_EN_DIGIT_0;
-        if (CreditMgr_GetCoinCount(0, -1) == 0) {
+        if (CreditMgr_GetCoinCount(0) == 0) {
             if (sBlinkOn) {
                 DrawBannerSprite(joined + RES_BANNER_EN_DIGIT_0, 184.0f, 345.0f, color);
-                DrawBannerSprite(0x3B9, 332.0f, 345.0f, color);
+                DrawBannerSprite(953, 332.0f, 345.0f, color);
             } else {
-                DrawBannerSprite(0x3B8, 269.0f, 346.0f, color);
+                DrawBannerSprite(952, 269.0f, 346.0f, color);
                 if (enTens != RES_BANNER_EN_DIGIT_0) {
                     DrawBannerSprite(enTens, 355.0f, 346.0f, color);
                 }
                 DrawBannerSprite(enOnes, 371.0f, 346.0f, color);
-                DrawBannerSprite(0x3B6, 421.0f, 346.0f, color);
+                DrawBannerSprite(950, 421.0f, 346.0f, color);
             }
         } else {
-            DrawBannerSprite(0x3B8, 237.0f, 346.0f, color);
-            DrawBannerSprite(0x3B7, 344.0f, 346.0f, color);
+            DrawBannerSprite(952, 237.0f, 346.0f, color);
+            DrawBannerSprite(951, 344.0f, 346.0f, color);
             if (enTens != RES_BANNER_EN_DIGIT_0) {
                 DrawBannerSprite(enTens, 388.0f, 346.0f, color);
             }
             DrawBannerSprite(enOnes, 404.0f, 346.0f, color);
-            DrawBannerSprite(0x3B6, 454.0f, 346.0f, color);
+            DrawBannerSprite(950, 454.0f, 346.0f, color);
         }
     }
 }
-
 } /* extern "C" */
 
 static void DrawBannerSprite(int id, float x, float y, unsigned int color) {
     ResCtrl ctrl;
     ctrl.Clear();
     ctrl.resId = id;
-    ctrl.Show(x, y, 1.0f);
+    ctrl.Show(x, y);
     ctrl.SetColor(color);
     ctrl.DrawOnce(6);
 }

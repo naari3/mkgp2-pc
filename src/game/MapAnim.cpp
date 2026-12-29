@@ -2,6 +2,7 @@
  * clMapAnim (key-frame joint tracks) and clMapAnimHSD, with the course track
  * tables. */
 #include "game/clNormal3D.h"
+#include "game/DegToRad.h"
 #include "game/GameIds.h"
 #include "game/types/clMapAnim.h"
 /* --- owned .rodata 0x803E5D38..0x803EEE30 (tools/own_data.py) --- */
@@ -524,43 +525,37 @@ static float StepTrack(const TrackKey *keys, TrackState *state);
 /* Steps the joint's nine key tracks (translation, rotation in degrees, scale). */
 void clMapAnim::Update() {
     if (tracks->channels[0]) {
-        float v = StepTrack(tracks->channels[0], &state[0]);
-        HSD_JObjSetTranslateX(joint, v);
+        HSD_JObjSetTranslateX(joint, StepTrack(tracks->channels[0], &state[0]));
     }
     if (tracks->channels[1]) {
-        float v = StepTrack(tracks->channels[1], &state[1]);
-        HSD_JObjSetTranslateY(joint, v);
+        HSD_JObjSetTranslateY(joint, StepTrack(tracks->channels[1], &state[1]));
     }
     if (tracks->channels[2]) {
-        float v = StepTrack(tracks->channels[2], &state[2]);
-        HSD_JObjSetTranslateZ(joint, v);
+        HSD_JObjSetTranslateZ(joint, StepTrack(tracks->channels[2], &state[2]));
     }
     if (tracks->channels[3]) {
         float v = StepTrack(tracks->channels[3], &state[3]);
-        v = 0.017453292f * v;
+        v = MTXDegToRad(v);
         HSD_JObjSetRotationX(joint, v);
     }
     if (tracks->channels[4]) {
         float v = StepTrack(tracks->channels[4], &state[4]);
-        v = 0.017453292f * v;
+        v = MTXDegToRad(v);
         HSD_JObjSetRotationY(joint, v);
     }
     if (tracks->channels[5]) {
         float v = StepTrack(tracks->channels[5], &state[5]);
-        v = 0.017453292f * v;
+        v = MTXDegToRad(v);
         HSD_JObjSetRotationZ(joint, v);
     }
     if (tracks->channels[6]) {
-        float v = StepTrack(tracks->channels[6], &state[6]);
-        HSD_JObjSetScaleX(joint, v);
+        HSD_JObjSetScaleX(joint, StepTrack(tracks->channels[6], &state[6]));
     }
     if (tracks->channels[7]) {
-        float v = StepTrack(tracks->channels[7], &state[7]);
-        HSD_JObjSetScaleY(joint, v);
+        HSD_JObjSetScaleY(joint, StepTrack(tracks->channels[7], &state[7]));
     }
     if (tracks->channels[8]) {
-        float v = StepTrack(tracks->channels[8], &state[8]);
-        HSD_JObjSetScaleZ(joint, v);
+        HSD_JObjSetScaleZ(joint, StepTrack(tracks->channels[8], &state[8]));
     }
 }
 
@@ -606,7 +601,8 @@ void clMapAnim::Draw() {
     }
 }
 
-static inline int TrackLength(const TrackKey *keys) {
+/* The frame of a track's last key (the keys end with frame -1). */
+static int TrackLength(const TrackKey *keys) {
     const TrackKey *cursor = keys;
     int count = 0;
     int length;
@@ -622,7 +618,7 @@ static inline int TrackLength(const TrackKey *keys) {
 }
 
 /* Moves a track to frame (taken modulo its length). */
-static inline void SeekTrack(const TrackKey *keys, TrackState *state, int frame) {
+static void SeekTrack(const TrackKey *keys, TrackState *state, int frame) {
     if (keys) {
         int i;
         int key = 0;
@@ -643,8 +639,12 @@ static inline void SeekTrack(const TrackKey *keys, TrackState *state, int frame)
     }
 }
 
-static inline const TrackKey *GetTrack(const TrackSet *tracks, int channel) { return tracks->channels[channel]; }
+static const TrackKey *GetTrack(const TrackSet *tracks, int channel) { return tracks->channels[channel]; }
 
+/* Moves the nine tracks (position, rotation, scale) to frame.
+ * fakematch (unrolled): nine calls written out.
+ * natural: `for (int i = 0; i < 9; i++) SeekTrack(GetTrack(tracks, i),
+ * &state[i], frame);`, which stays a loop (12-29). */
 void clMapAnim::Seek(int frame) {
     SeekTrack(GetTrack(tracks, 0), &state[0], frame);
     SeekTrack(GetTrack(tracks, 1), &state[1], frame);
@@ -690,9 +690,6 @@ int clMapAnimManager::LoadCupGroup(const char *name, int group, clNormal3D *mode
     return LoadGroup(name, group, model, groups);
 }
 
-static void AddTracks(clMapAnimManager *self, const TrackGroup *entry, int group, clNormal3D *model);
-static void AddAnimated(clMapAnimManager *self, const char *const *animated, int group, clNormal3D *model);
-
 /* Adds the key-track, HSD-animated and instanced joints of the named entry to
  * bucket group; 0 if the name is not in groups. */
 int clMapAnimManager::LoadGroup(const char *name, int group, clNormal3D *model, const TrackGroup *groups) {
@@ -709,10 +706,10 @@ int clMapAnimManager::LoadGroup(const char *name, int group, clNormal3D *model, 
     int index = 0;
     for (; cursor->name; ++cursor, ++index) {
         if (strcmp(cursor->name, name) == 0) {
-            DebugPrintf("[ clMapAnimManager ] - imamura/MapAnim.cpp %d\n", 0x164);
+            DebugPrintf("[ clMapAnimManager ] - imamura/MapAnim.cpp %d\n", 356);
             DebugPrintf("  %d : %s\n", group, name);
-            AddTracks(this, &groups[index], group, model);
-            AddAnimated(this, groups[index].animated, group, model);
+            AddTracks(&groups[index], group, model);
+            AddAnimated(groups[index].animated, group, model);
             AddInstances(groups[index].children, group, model);
             return 1;
         }
@@ -720,10 +717,11 @@ int clMapAnimManager::LoadGroup(const char *name, int group, clNormal3D *model, 
     return 0;
 }
 
-static void AddTracks(clMapAnimManager *self, const TrackGroup *entry, int group, clNormal3D *model) {
+/* A task per named joint of the group's track list, animating that joint;
+ * a name the model lacks is reported and skipped. */
+void clMapAnimManager::AddTracks(const TrackGroup *entry, int group, clNormal3D *model) {
     const TrackBinding *cursor;
-    const TrackBinding *first;
-    first = entry->tracks;
+    const TrackBinding *first = entry->tracks;
     if (!first) {
         return;
     }
@@ -732,11 +730,11 @@ static void AddTracks(clMapAnimManager *self, const TrackGroup *entry, int group
         HSD_JObj *joint = model->ResolveJointByName(cursor->name);
         if (!joint) {
             DebugPrintf("  [ Anim Data ] getJoint Error! - joint[ %s ] - imamura/MapAnim.cpp %d\n", cursor->name,
-                        0x18E);
+                        398);
             continue;
         }
         clMapAnim *task = new clMapAnim(joint, cursor->tracks);
-        self->buckets[group].push_back(task);
+        buckets[group].push_back(task);
     }
 }
 
@@ -744,17 +742,16 @@ static void AddTracks(clMapAnimManager *self, const TrackGroup *entry, int group
 void clMapAnimManager::AddInstances(const ChildBinding *binding, int group, clNormal3D *model) {
     const char *const *name;
     const ChildBinding *cursor;
-    TaskBucket *bucket;
     if (!binding) {
         return;
     }
-    bucket = &buckets[group];
+    TaskBucket *bucket = &buckets[group];
     cursor = binding;
     for (; cursor->name; ++cursor) {
         HSD_JObj *joint = model->ResolveJointByName(cursor->name);
         if (!joint) {
             DebugPrintf("  [ Instance Original ] getJoint Error! - joint[ %s ] - imamura/MapAnim.cpp %d\n",
-                        cursor->name, 0x1B1);
+                        cursor->name, 433);
             continue;
         }
         clMapAnim *task = new clMapAnim(joint, &kTrk_None);
@@ -762,7 +759,7 @@ void clMapAnimManager::AddInstances(const ChildBinding *binding, int group, clNo
         for (name = cursor->children; *name; ++name) {
             HSD_JObj *child = model->ResolveJointByName(*name);
             if (!child) {
-                DebugPrintf("  [ Instance ] getJoint Error! - joint[ %s ] - imamura/MapAnim.cpp %d\n", *name, 0x1C7);
+                DebugPrintf("  [ Instance ] getJoint Error! - joint[ %s ] - imamura/MapAnim.cpp %d\n", *name, 455);
                 continue;
             }
             task->AddChild(child);
@@ -770,7 +767,9 @@ void clMapAnimManager::AddInstances(const ChildBinding *binding, int group, clNo
     }
 }
 
-static void AddAnimated(clMapAnimManager *self, const char *const *animated, int group, clNormal3D *model) {
+/* A task per named joint that plays the model's own (HSD) animation; a
+ * name the model lacks is reported and skipped. */
+void clMapAnimManager::AddAnimated(const char *const *animated, int group, clNormal3D *model) {
     const char *const *cursor;
     if (!animated) {
         return;
@@ -779,12 +778,11 @@ static void AddAnimated(clMapAnimManager *self, const char *const *animated, int
     for (; *cursor; ++cursor) {
         HSD_JObj *joint = model->ResolveJointByName(*cursor);
         if (!joint) {
-            DebugPrintf("  [ Anim HSD Data ] getJoint Error! - joint[ %s ] - imamura/MapAnim.cpp %d\n", *cursor, 0x1ED);
+            DebugPrintf("  [ Anim HSD Data ] getJoint Error! - joint[ %s ] - imamura/MapAnim.cpp %d\n", *cursor, 493);
             continue;
         }
         clMapAnimHSD *task = new clMapAnimHSD(joint);
-        TaskBucket *bucket = &self->buckets[group];
-        bucket->push_back(task);
+        buckets[group].push_back(task);
     }
 }
 }
@@ -821,8 +819,11 @@ void clMapAnimManager::DrawGroup(int group) {
         }
     }
 }
+/* Moves every track task of the group to frame value. The range check
+ * compares group with the size of that group's list rather than with the
+ * 32 groups (original_bugs.md); the only callers pass group 0. */
 void clMapAnimManager::SeekMapAnims(int group, int value) {
-    if (group < 0 || (unsigned int)group >= buckets[group].size()) {
+    if (group < 0 || group >= buckets[group].size()) {
         return;
     }
     TaskBucket *bucket = &buckets[group];

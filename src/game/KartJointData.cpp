@@ -1,6 +1,6 @@
 /*
  * Kart animation tuning and the per-character joint names: data without
- * code. KartItem.cpp and KPPlayerKart.cpp (and Items.cpp through KartDriver.h)
+ * code. KartItem.cpp and KPPlayerKart.cpp (and CardSaveData_Parser.cpp through KartDriver.h)
  * read it; none of them can define it, because it lies in link order between
  * CardPrinterChecker_Draw.cpp and CardSaveData_Parser.cpp:
  *   .rodata 0x80313648..0x80315378  the 258 joint names
@@ -13,6 +13,7 @@
  * The table names are the first string of each table.
  */
 
+#include "game/KartJointData.h"
 /* --- .sdata 0x806CF018 --- */
 float g_kartSteerStep = 0.06f;
 float g_kartAnimDamageSpeed = 2.0f;

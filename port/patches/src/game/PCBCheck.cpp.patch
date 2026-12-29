@@ -1,6 +1,6 @@
 --- a/src/game/PCBCheck.cpp
 +++ b/src/game/PCBCheck.cpp
-@@ -818,6 +818,14 @@ int BootPCBCheck_Init(void) {
+@@ -759,6 +759,14 @@ int BootPCBCheck_Init(void) {
      SetSyncTarget(SYNC_BOOT_PCB_CHECK);
      g_pcbListener->Rearm();
      g_bootPcbCheckFrames = 0xE10;
@@ -15,8 +15,8 @@
      return 1;
  }
  
-@@ -1007,6 +1015,14 @@ int PCBComm_UpdateSyncPhase1(void)
-         g_pcbSyncPhaseTimers[0] -= 0.016666668f;
+@@ -949,6 +957,14 @@ int PCBComm_UpdateSyncPhase1(void)
+         g_pcbSyncPhaseTimers[0] -= 1.0f / 60.0f;
          if (truncate) g_pcbSyncPhaseTimers[0] = (int)g_pcbSyncPhaseTimers[0];
          if (reset) g_pcbSyncPhaseTimers[0] = 15.0f;
 +#ifndef __MWERKS__
@@ -27,10 +27,10 @@
 +            g_pcbSyncPhaseTimers[0] = mkgp2pc_linkflow_lobby_timer(g_pcbSyncPhaseTimers[0], truncate);
 +        }
 +#endif
-         for (i = 0; i < 4; ++i) {
-             if (g_pcbSyncPhasePerPcb[i] == 1) {
+         for (int i = 0; i < 4; ++i) {
+             if (g_pcbSyncPhasePerPcb[i] == PCBROLE_ENTRY) {
                  g_pcbSyncTable.timers[i] = g_pcbSyncPhaseTimers[0];
-@@ -1015,6 +1031,12 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -957,6 +973,12 @@ int PCBComm_UpdateSyncPhase1(void)
          }
      }
      if (idle) g_pcbSyncPhaseTimers[0] = 15.0f;

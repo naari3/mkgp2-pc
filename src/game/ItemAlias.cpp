@@ -1,32 +1,23 @@
-/* g_itemAliasTable: 0x9B entries, each 0xC bytes (3 ints).
- *   +0x0: src item id
- *   +0x4: remap (hit context) id
- *   +0x8: dest item id
- */
+/* Lookups in g_itemAliasTable (0x9B rows of ItemAliasEntry: an item, the
+ * id it hits a kart as, and its alias id) and in the item class table. */
 #include "game/GameIds.h"
 #include "game/ItemClassTable.h"
 
-#include "game/types/ItemAliasEntry.h"
 #include "game/types/ItemClassRow.h"
 
-#include "game/types/size_t.h"
 
 #include "game/types/mem_fns.h"
 #include "game/ItemAlias.h"
 
-struct ItemObject;
-
 /* The functions, written last first: with -inline deferred the compiler emits
  * them in reverse order, and inlines the ones defined further down. */
 
-/* ItemTable_PopulateAliasedSlots: copies the class entry of each alias
- * source into item ids 0x9F..0x114, then fills the fixed extra slots
- * 0x109..0x114 from the hit forms (ItemObject_CreateSpecial spawns 0x10E as
- * an aliased ITEM_HONOO_NO_MOTO_HIT). */
+/* Copies the class entry of each alias source into item ids 0x9F..0x114, then
+ * fills the fixed extra slots 0x109..0x114 from the hit forms
+ * (ItemObject_CreateSpecial spawns 0x10E as an aliased
+ * ITEM_HONOO_NO_MOTO_HIT). */
 void ItemTable_PopulateAliasedSlots() {
-    int id;
-
-    for (id = 0x9F; id < 0x115; id++) {
+    for (int id = 0x9F; id < ITEM_COUNT; id++) {
         signed char found;
         int src = ItemAlias_DestToSource(id, &found);
         if (found) {
@@ -60,10 +51,9 @@ signed char ItemClass_GetCategory(int id) {
     return g_itemClassTable[id].category;
 }
 
+/* The row whose hit id (dest) is id, or row 0. */
 int ItemAliasTable_LookupSlotIndex(int id) {
-    int i;
-
-    for (i = 0; i < 155; i++) {
+    for (int i = 0; i < 0x9b; i++) {
         if (id == g_itemAliasTable[i].dest) {
             return i;
         }
@@ -71,21 +61,21 @@ int ItemAliasTable_LookupSlotIndex(int id) {
     return 0;
 }
 
-static inline int ItemAlias_SourceAtIndex(int i) {
+static int ItemAlias_SourceAtIndex(int i) {
     if (i >= 0x9b) {
         return 0;
     }
     return g_itemAliasTable[i].source;
 }
 
-int ItemAlias_HitRemapLookup(int srcId) {
-    return ItemAlias_SourceAtIndex(ItemAliasTable_LookupSlotIndex(srcId));
+/* The item whose hit id is hitId: the item an item-hit came from. */
+int ItemAlias_HitRemapLookup(int hitId) {
+    return ItemAlias_SourceAtIndex(ItemAliasTable_LookupSlotIndex(hitId));
 }
 
 /* ItemAlias_FindSource out of line: the item whose alias id is destId. */
 int ItemAlias_DestToSource(int destId, signed char *foundOut) {
-    int i;
-    for (i = 0; i < 0x9b; i++) {
+    for (int i = 0; i < 0x9b; i++) {
         if (destId == g_itemAliasTable[i].alias) {
             if (foundOut != 0) {
                 *foundOut = 1;
@@ -101,8 +91,7 @@ int ItemAlias_DestToSource(int destId, signed char *foundOut) {
 
 /* The alias id of item srcId, or 0. */
 int ItemAlias_SourceToDest(int srcId) {
-    int i;
-    for (i = 0; i < 0x9b; i++) {
+    for (int i = 0; i < 0x9b; i++) {
         if (srcId == g_itemAliasTable[i].source) {
             return g_itemAliasTable[i].alias;
         }
@@ -110,4 +99,4 @@ int ItemAlias_SourceToDest(int srcId) {
     return 0;
 }
 
-void ItemObject_NullTick(ItemObject *self) {}
+void Item_Tick_Null(ItemObject *self) {}

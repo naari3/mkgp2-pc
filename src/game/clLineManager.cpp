@@ -1,18 +1,11 @@
 /* Course path-table constructor; memory-table and file loading paths. */
-#include "game/types/size_t.h"
-#include "game/types/operator_new.h"
-extern "C" {
 #include "game/types/operator_new.h"
 #include "game/types/mem_fns.h"
 #include "game/Debug.h"
-struct Waypoint;
 #include "game/PathCursor.h"
 #include "game/DVDLoad.h"
-}
 #include "game/types/teSingleton.h"
-#include "game/types/PathCursor.h"
 #include "game/clLineManager.h"
-#include "game/types/clLineManager.h"
 struct CoursePathSource { const void *data; unsigned long size; };
 static const char *const pathFiles[9][2][2] = {
  {{0,0},{0,0}},
@@ -59,10 +52,9 @@ Waypoint *clLineManager::GetDefaultPathKey() {
 
 int clLineManager::ResolveByKey(const Waypoint *path) {
     Waypoint **keys = this->keys;
-    int i;
-    for (i = 0; keys[i] != 0; i++) {
+    for (int i = 0; keys[i] != 0; i++) {
         if (keys[i] == path) {
-            return this->values[i];
+            return values[i];
         }
     }
     return -1;
@@ -72,8 +64,6 @@ clLineManager::~clLineManager() {
     delete[] values;
     delete[] keys;
 }
-
-
 
 clLineManager::clLineManager(int course, int variant, int alternate) : keys(0) {
     const char *pool = "mr_highway_short_line.bin";
@@ -90,7 +80,6 @@ inline void clLineManager::LoadFileTable(int course, int variant, int alternate,
     else file = pathFiles[course][variant][1];
     LoadFileData(file, size);
 }
-
 
 inline void clLineManager::LoadFileData(const char *file, unsigned long &size) {
     if (file) {

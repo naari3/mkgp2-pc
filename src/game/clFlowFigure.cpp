@@ -2,72 +2,59 @@
  * or the start button to choose solo play or the battle entry. */
 #include "game/GameIds.h"
 #include "game/InputButtons.h"
-extern "C" {
-int g_figurePeerAnimIds[5] = {RES_VS_WAIT_DIGIT_0, RES_VS_WAIT_DIGIT_0 + 1, RES_VS_WAIT_DIGIT_0 + 2,
-                             RES_VS_WAIT_DIGIT_0 + 3, RES_VS_WAIT_DIGIT_4};
-}
 #include "game/clFlow.h"
 #include "game/types/InputManager.h"
-#include "game/GameIds.h"
 #include "game/sprite/Sprite.h"
 #include "game/voice/RaceVoice.h"
 #include "game/Rumble.h"
-#include "game/os_time.h"
-#include "game/types/Sprite.h"
+#include <dolphin/os/OSTime.h>
 #include "game/types/clMenuInput.h"
 #include "game/MenuInputReset.h"
-#include "game/types/clFlowProcess.h"
-#include "game/singleton.h"
 #include "game/types/clFlowFigure.h"
-
-extern "C" {
 #include "game/PCBCheck.h"
 #include "game/CreditMgr.h"
 #include "game/SpriteHandle.h"
 #include "game/clGame.h"
 #include "game/types/teSingleton.h"
-#include "game/types/clMenuInput.h"
-#include "game/types/clMenuInput.h"
-}
+#include "game/TestMenuPage.h"
+#include "game/PlayStats.h"
+#include "game/PeerDigitAnims.h"
 
 clFlowFigure::clFlowFigure() {
     SetSyncTarget(FLOW_FIGURE);
-    SetLocalPcbRole(0);
+    SetLocalPcbRole(PCBROLE_NONE);
     PreloadResource(RES_VS_ENTRY_OPEN);
     PreloadResource(RES_PLATE_BLUE);
-    sprites[0] = new Sprite(0x1E2, 1, 0);
-    sprites[1] = new Sprite(0x1E4, 1, 180.0f, 56.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-    sprites[2] = new Sprite(0x5B, 0, 320.0f, 240.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-    sprites[3] = new Sprite(0x10, 0, 320.0f, 223.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-    sprites[4] = new Sprite(0x14, 1, 57.0f, 402.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    background = new Sprite(0x1E2);
+    peerDigit = new Sprite(0x1E4, 1, 180.0f, 56.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    fade = new Sprite(0x5B, 0, 320.0f, 240.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    openingAnim = new Sprite(0x10, 0, 320.0f, 223.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    skipButton = new Sprite(0x14, 1, 57.0f, 402.0f, 1.0f, 1.0f, 0.0f, 1.0f);
     peerCount = CountPeersWithRole(1);
     next = -1;
     timeLeft = PcbSyncTable_GetMyValue();
-    coins = CreditMgr_GetCoinCount(0, -1);
+    coins = CreditMgr_GetCoinCount(0);
     startTime = OSGetTime();
     inputDelay = 2;
     InitRumbleController(1);
     SetRumbleOutput(0, 1);
     SetRumbleOutput(1, 1);
-    sprites[1]->SetAnimParam(6936, g_figurePeerAnimIds[peerCount]);
-    if (teSingleton<clMenuInput>::GetInstance()) {
-        teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
-    }
+    peerDigit->SetAnimParam(6936, kPeerDigitAnims[peerCount]);
+    MenuInput_Enable();
 }
 
 clFlowFigure::~clFlowFigure() {
     MenuInput_Disable();
-    SetRumbleOutput(0, 0);
-    SetRumbleOutput(1, 0);
+    StopRumble();
     DestroyRumbleController();
     ReleaseResource(RES_VS_ENTRY_OPEN);
     ReleaseResource(RES_PLATE_BLUE);
-    sprites[1]->SetAnimParam(g_figurePeerAnimIds[peerCount], 6936);
-    delete sprites[0];
-    delete sprites[1];
-    delete sprites[2];
-    delete sprites[3];
-    delete sprites[4];
+    peerDigit->SetAnimParam(kPeerDigitAnims[peerCount], 6936);
+    delete background;
+    delete peerDigit;
+    delete fade;
+    delete openingAnim;
+    delete skipButton;
     FlowTimer_Set(-1.0f);
 }
 
@@ -75,73 +62,71 @@ clFlowFigure::~clFlowFigure() {
  * linked one waits for opponents (role 1). Plays sound 0x271 every 4 seconds
  * and shows how many have joined and the time left. */
 int clFlowFigure::Update() {
-    OSTime now;
-    int peers;
-
     RumbleUpdate();
-    now = OSGetTime();
+    OSTime now = OSGetTime();
     if ((float)OSTicksToMilliseconds(now - startTime) / 1000.0f >= 4.0f) {
         startTime = now;
         PlaySoundDSP(0x271);
     }
-    if (sprites[0] != 0) {
-        sprites[0]->AdvanceAnim(0.0165f);
+    if (background != 0) {
+        background->AdvanceAnim(0.0165f);
     }
-    if (sprites[3] != 0 && sprites[3]->AdvanceAnim(0.0165f) == 0) {
-        delete sprites[3];
-        sprites[3] = 0;
+    if (openingAnim != 0 && openingAnim->AdvanceAnim(0.0165f) == 0) {
+        delete openingAnim;
+        openingAnim = 0;
     }
-    if (sprites[4] != 0) {
-        sprites[4]->AdvanceAnim(0.0165f);
+    if (skipButton != 0) {
+        skipButton->AdvanceAnim(0.0165f);
     }
-    peers = CountPeersWithRole(1);
+    int peers = CountPeersWithRole(1);
     if (peerCount != peers) {
-        if (sprites[1] != 0) {
-            sprites[1]->SetAnimParam(g_figurePeerAnimIds[peerCount], g_figurePeerAnimIds[peers]);
+        if (peerDigit != 0) {
+            peerDigit->SetAnimParam(kPeerDigitAnims[peerCount], kPeerDigitAnims[peers]);
         }
         peerCount = peers;
     }
     timeLeft = PcbSyncTable_GetMyValue();
     FlowTimer_Set(timeLeft);
-    if (timeLeft < 6.0f && sprites[2] != 0) {
-        sprites[2]->SetAnimTime(6.0f - timeLeft);
+    if (timeLeft < 6.0f && fade != 0) {
+        fade->SetAnimTime(6.0f - timeLeft);
     }
     return PollJoin();
 }
 
+/* Sprite 0, the entry plate (animation 0x10, or the still plate
+ * with "entry open" and, when the hint is up, the skip hint),
+ * the sprite at (180, 56), and the full-screen fade in the last 6 seconds. */
 void clFlowFigure::Draw() {
-    if (sprites[0] != 0) {
-        sprites[0]->Draw();
+    if (background != 0) {
+        background->Draw();
     }
-    if (sprites[3] != 0) {
-        sprites[3]->Draw();
+    if (openingAnim != 0) {
+        openingAnim->Draw();
     } else {
-        SprSlot_Create(RES_PLATE_BLUE, 4, 0, 0, 0);
+        SprSlot_Create(RES_PLATE_BLUE, 4);
         SprSlot_SetPos(320.0f, 223.0f);
         SprSlot_Commit();
-        SprSlot_Create(RES_VS_ENTRY_OPEN, 4, 0, 0, 0);
+        SprSlot_Create(RES_VS_ENTRY_OPEN, 4);
         SprSlot_SetPos(320.0f, 226.0f);
         SprSlot_Commit();
-        if (sprites[4] != 0) {
-            SprSlot_Create(RES_VS_SKIP_ENTRY_HINT, 4, 0, 0, 0);
+        if (skipButton != 0) {
+            SprSlot_Create(RES_VS_SKIP_ENTRY_HINT, 4);
             SprSlot_SetPos(160.0f, 403.0f);
             SprSlot_Commit();
-            sprites[4]->Draw();
+            skipButton->Draw();
         }
     }
-    if (sprites[1] != 0) {
-        sprites[1]->Draw();
+    if (peerDigit != 0) {
+        peerDigit->Draw();
     }
-    if (timeLeft < 6.0f && sprites[2] != 0) {
-        sprites[2]->Draw();
+    if (timeLeft < 6.0f && fade != 0) {
+        fade->Draw();
     }
 }
 
 /* PollJoin comes first in .text: -inline deferred emits in reverse order. */
 #include "game/FlowScene.h"
-#include "game/TestMenuPage.h"
 extern "C" {
-#include "game/PlayStats.h"
 /* Start (or a coin going in) pays for a play and joins the versus entry;
  * with cancel held, or under half a second left, the player starts a GP game
  * alone instead. Back to the title when the time runs out or nobody is
@@ -157,11 +142,11 @@ int clFlowFigure::PollJoin() {
     unsigned char pressed = 0;
     if (inputDelay != 0) {
         inputDelay--;
-    } else if (teSingleton<clMenuInput>::GetInstance()->held == 1) {
+    } else if (teSingleton<clMenuInput>::GetInstance()->held == MENUCMD_DECIDE) {
         pressed = 1;
     }
     if (g_creditReadyAtTitle == 0) {
-        if (coins != (float)CreditMgr_GetCoinCount(0, -1)) {
+        if (coins != (float)CreditMgr_GetCoinCount(0)) {
             pressed = 1;
         }
     }
@@ -184,21 +169,17 @@ int clFlowFigure::PollJoin() {
                 next = FLOW_CARD;
             } else {
                 g_pcbCreditChanged = 1;
-                SetLocalPcbRole(1);
+                SetLocalPcbRole(PCBROLE_ENTRY);
                 next = FLOW_ENTRY;
             }
             SetSyncTarget(next);
-        } else {
-            if (coins != (float)CreditMgr_GetCoinCount(0, -1)) {
-                g_pcbCreditChanged = 1;
-            }
-        }
-    } else {
-        if (coins != (float)CreditMgr_GetCoinCount(0, -1)) {
+        } else if (coins != (float)CreditMgr_GetCoinCount(0)) {
             g_pcbCreditChanged = 1;
         }
+    } else if (coins != (float)CreditMgr_GetCoinCount(0)) {
+        g_pcbCreditChanged = 1;
     }
-    coins = (float)CreditMgr_GetCoinCount(0, -1);
+    coins = (float)CreditMgr_GetCoinCount(0);
     return next;
 }
 }

@@ -1,16 +1,22 @@
 #ifndef GAME_TYPES_VFXSLOT_H
 #define GAME_TYPES_VFXSLOT_H
 
+/* VfxSlot::kind. */
+enum VfxSlotKind {
+    VFXSLOT_BILLBOARD = 0x10, /* BindResourceEx */
+    VFXSLOT_MODEL = 0x11
+};
+
 #include "game/types/Vec.h"
+#include "game/MathLib.h"
 
 /* An effect model slot of VfxSlot.cpp: the layout of SpriteSlot up to
  * 0x64, then its draw callback and a fixed position. */
 typedef struct VfxSlot VfxSlot;
 struct VfxSlot {
-    /* 0x000 */ unsigned char flags;  /* VfxSlot_RegisterDraw: 1 sorted without depth bias, 2 hidden,
-                                       * 8 placed at fixedPos; a slot with its own draw callback
+    /* 0x000 */ signed char flags;  /* SpriteSlotFlag; a slot with its own draw callback
                                        * may use it otherwise (TireSprite_Queue: the terrain variant) */
-    /* 0x001 */ unsigned char kind;  /* never read: 0x10 = billboard (BindResourceEx), 0x11 = model */
+    /* 0x001 */ unsigned char kind;  /* enum VfxSlotKind, never read */
     /* 0x002 */ unsigned char pad_002[0x2];
     /* 0x004 */ struct cLNormal3DWrap_Slot *slot;  /* the model slot VfxSlot::BindResource acquires */
     /* 0x008 */ signed char resource;
@@ -30,6 +36,9 @@ struct VfxSlot {
     /* 0x068 */ void *drawArg;  /* passed to draw instead of the slot */
     /* 0x06C */ Vec fixedPos;
 
+    /* Draws the model with the matrix `m` (4x4, rows and columns swapped). */
+    void SetMatrix(float m[4][4]) { Mtx_TransposeFromMtx44(mtx, m); }
+    void SetVisible(unsigned char on) { visible = on; }
     void ResolveJoint(const char *joint);
     void SetUVScroll(float dx, float dy);
     void SetMatrixSourceEnabled(signed char enable);
@@ -43,7 +52,7 @@ struct VfxSlot {
     void Release();
     void TickAnim(int update);
     void BindResource(int resource);
-    void BindResourceEx(unsigned int resource, int noBillboard);
+    void BindResourceEx(unsigned int resource, int noBillboard = 0);
     void StartVisible();
 
     void SetPositionFromVec(Vec pos);

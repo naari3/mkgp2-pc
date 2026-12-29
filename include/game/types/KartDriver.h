@@ -108,7 +108,7 @@ struct KartDriver {
     /* 0x248 */ int raceSlot;  /* index into the race entry / AI item slot tables */
     /* 0x24C */ int lapSegment;  /* which of the two alternating paths (CUP_YI) the kart is on; KartDriver::ToggleLapSegment flips it, PathManager, clCGameRB and clCrsDisp read it */
     /* 0x250 */ unsigned char pad_250[0x40];
-    /* 0x290 */ int itemResult;  /* 1 = an item it fired hit a kart; the demo resets it to -1; the item effect stages and KartDriver::TickKlaxon also count it down */
+    /* 0x290 */ int usesLeft;  /* how often the held item can still be used, set by UseItem and counted down by the item's stages; -1 no limit; 1 once the bero (ITEM_BERO) caught a kart. For the klaxon KLAXON_SE_STOPPED plus the frames its sound goes on */
     /* 0x294 */ float stageLength;  /* item effect stage length (KartDriver::TickHammerAttack) */
     /* 0x298 */ unsigned char stageArmed;
     /* 0x29C */ struct HomingMarker *homingMarker;  /* lock-on marker over the homing target */
@@ -147,7 +147,7 @@ struct KartDriver {
     /* 0x330 */ unsigned char pad_330[0x8];
     /* 0x338 */ float velocity[3];
     /* 0x344 */ struct ItemUseStats *itemStats;
-    /* 0x348 */ unsigned char chargeIconPending;  /* KartFx_MasterTick pops the boost charge icon and clears it */
+    /* 0x348 */ unsigned char chargeIconPending;  /* KartFx_Master_Update pops the boost charge icon and clears it */
     /* 0x34A */ unsigned short playerName[6];  /* from PlayerData or the peer's info; copied into the rank slot */
     /* 0x358 */ int rankIcon;  /* RankSlot icon: the display buffer index or the camera peer */
     /* 0x35C */ struct clFAllDisp *fAllDisp;  /* (localPlayer == 1 only) */
@@ -212,10 +212,22 @@ struct KartDriver {
     unsigned char CanReceiveItem(unsigned char checkNoItems);
     int GetAnimState();
     int ResetHoldPose();
+    /* The kart shows its effects; it is this cabinet's player's. */
+    void EnableEffects() { effectsEnabled = 1; }
+    void SetLocalPlayer() { localPlayer = 1; }
+    /* The slow motion of the jump challenge (JumpGauge). */
+    void SetAnimStep(float step) { animStep = step; }
+    void SetTimeStep(float step) { dt = step; }
+    void SetSpeed(float v) { speed = v; }
+    void AddSway(float phase) { swayPhase += phase; }
     unsigned char UseItem(unsigned char force, unsigned char throwBack);
     unsigned char EquipItem(int item);
     int CancelHeldItem();
     int GetCurrentItemId();
+    void ClearCurrentItem();
+    void CancelCurrentItem();
+    void ShowHead(HSD_JObj *head);
+    void HideHead(HSD_JObj *head);
     void ResetOnTimeout();
     void ResetOnGoal();
     int Cheer(int victimSlot); /* JOY pose when this driver's item hits another kart (Item.cpp); victimSlot is unused */
@@ -250,16 +262,24 @@ struct KartDriver {
     float GetVfxBindHeightOffset() const;
     float GetHeldItemScale() const;
     int GetCharaIndex() const;
-    int GetItemCollision();
+    int GetItemCollision() const;
     int GetMaskVariant();
     void RecordItemHit(int item, int modelIndex);
     void TickStage(float hit, float rearm);
     void FindSpecialJoints(int characterId, int kartType);
+    void FindBaseJoints(int characterId);
+    void FindHandJoints(int characterId);
     void FindModelJoints(int characterId);
     void BlendRoots(struct HSD_JObj *to);
+    void ApplyPose();
+    void BlendFromPart(const int &from, const float &blend);
     void StepLoop();
     void StepTransition();
-    int CheckItemCollision();
+    /* Members from free functions (tools/helpers/to_member.py). */
+    int IsRacer();
+    int EffectsEnabled();
+    unsigned char InFirstPersonView();
+    unsigned char IsFirstPersonViewer();
 };
 
 #endif /* GAME_TYPES_KARTDRIVER_H */

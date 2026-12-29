@@ -5,27 +5,23 @@
  * the first, so the source runs against the addresses and ~TerrainStepper, the
  * unit's last function, comes first. Indexed cell and triangle traversal keeps
  * the original array bases. */
-#include "game/types/clPlaneHitManager.h"
+#include "game/clPlaneHitManager.h"
 #include "game/types/TerrainTri.h"
 #include "game/types/TerrainCell.h"
 #include "game/types/TerrainGrid.h"
 #include "game/types/TerrainSegment.h"
-#include "game/types/TerrainVertex.h"
 #include "game/types/TerrainSample.h"
 #include "game/types/TerrainStepper.h"
 #include "game/types/ScopedTimer.h"
 #include "game/types/Vec.h"
-#include "libc/stddef.h"
 #include "game/Terrain.h"
 #include "game/MathInline.h"
-#include "game/clPlaneHitManager.h"
 #include "game/types/math_fns.h"
 #include "game/types/Vec3c.h"
 
 struct clPlaneHitManager;
 
 extern "C" {
-
 /* The course's collision data. An aggregate initialised with zeros, which
  * is why it lies in .sdata (0x806CED58) and not in .sbss. */
 CollisionGlobals g_collisionData = { 0, 0 };
@@ -52,6 +48,14 @@ inline int TerrainTri::OutsideEdges(float x, float z) {
     return outside;
 }
 
+static inline void NormalizeInPlace(Vec &normal) {
+    float len = Car_Vec3Length(&normal);
+    float inv = 1.0f / len;
+    normal.x *= inv;
+    normal.y *= inv;
+    normal.z *= inv;
+}
+
 inline float TerrainTri::PlaneSide(float x, float y, float z) {
     return plane[2] * (z - verts[0].z) +
            (plane[0] * (x - verts[0].x) + plane[1] * (y - verts[0].y));
@@ -74,17 +78,10 @@ inline unsigned char TerrainStepper::TriangleEdgeTest(TerrainTri *tri, const Ter
 
             if (SegmentIntersection2D(seg.ax, seg.az, seg.bx, seg.bz, tri->verts[e].x, tri->verts[e].z,
                                       tri->verts[next].x, tri->verts[next].z, &pos.x) == 1) {
-                float len;
-                float inv;
-
                 normal.x = -(tri->verts[next].z - tri->verts[e].z);
                 normal.y = 0.0f;
                 normal.z = tri->verts[next].x - tri->verts[e].x;
-                len = Car_Vec3Length(&normal);
-                inv = 1.0f / len;
-                normal.x *= inv;
-                normal.y *= inv;
-                normal.z *= inv;
+                NormalizeInPlace(normal);
                 return 1;
             }
         }
@@ -124,18 +121,16 @@ unsigned char TerrainStepper::StepAndResolve()
     float dx = from->x - to->x;
     float dz = from->z - to->z;
     float lenSq = dx * dx + dz * dz;
-    float inv;
-    unsigned char hit;
 
     if (lenSq <= 0.0f) {
         pos.x = 0.0f;
         pos.z = 0.0f;
-        delta[0] = 0.0f;
-        delta[1] = 0.0f;
-        delta[2] = 0.0f;
+        for (int i = 0; i < 3; i++) {
+            delta[i] = 0.0f;
+        }
         return 0;
     }
-    inv = 1.0f / sqrtf(lenSq);
+    float inv = 1.0f / sqrtf(lenSq);
     dx *= inv;
     dz *= inv;
     pos.x += 2.0f * dx;
@@ -145,15 +140,15 @@ unsigned char TerrainStepper::StepAndResolve()
     delta[2] = pos.z - samples[index].z;
     samples[index].x = pos.x;
     samples[index].z = pos.z;
-    hit = FindTriangleAtPosition(samples[index].x,
-                                         samples[index].y, samples[index].z);
+    unsigned char hit = FindTriangleAtPosition(samples[index].x,
+                                                       samples[index].y, samples[index].z);
     if (!hit) {
         samples[index].x = from->x;
         samples[index].y = samples[prev].y;
         samples[index].z = from->z;
-        delta[0] = 0.0f;
-        delta[1] = 0.0f;
-        delta[2] = 0.0f;
+        for (int j = 0; j < 3; j++) {
+            delta[j] = 0.0f;
+        }
         hit = FindTriangleAtPosition(samples[index].x,
                                              samples[index].y,
                                              samples[index].z);
@@ -174,7 +169,6 @@ unsigned char TerrainStepper::WallSegmentTest(TerrainCell *list, TerrainSegment 
     float loX;
     float hiX;
     float hiZ;
-    int i;
 
     if (list == 0) {
         return 0;
@@ -196,23 +190,16 @@ unsigned char TerrainStepper::WallSegmentTest(TerrainCell *list, TerrainSegment 
         loX = seg->ax;
         hiX = seg->bx;
     }
-    for (i = 0; i < list->wallCount; i++) {
+    for (int i = 0; i < list->wallCount; i++) {
         TerrainWall *wall = &list->walls[i];
 
         if (loZ <= wall->maxZ && hiZ >= wall->minZ && loX <= wall->maxX && hiX >= wall->minX) {
             if (SegmentIntersection2D(seg->ax, seg->az, seg->bx, seg->bz, wall->x0, wall->z0,
                                            wall->x1, wall->z1, &pos.x) == 1) {
-                float len;
-                float inv;
-
                 normal.x = -(wall->z1 - wall->z0);
                 normal.y = 0.0f;
                 normal.z = wall->x1 - wall->x0;
-                len = Car_Vec3Length(&normal);
-                inv = 1.0f / len;
-                normal.x *= inv;
-                normal.y *= inv;
-                normal.z *= inv;
+                NormalizeInPlace(normal);
                 return 1;
             }
         }
@@ -228,11 +215,6 @@ unsigned char TerrainStepper::SegmentIntersection2D(float ax, float az, float bx
     float abz = bz - az;
     float cdx = dx - cx;
     float cdz = dz - cz;
-    float den;
-    float ex;
-    float ez;
-    float t;
-    float u;
 
     if (ax == bx && az == bz) {
         return 0;
@@ -240,14 +222,14 @@ unsigned char TerrainStepper::SegmentIntersection2D(float ax, float az, float bx
     if (cx == dx && cz == dz) {
         return 0;
     }
-    den = abx * cdz - cdx * abz;
-    if (0.0f == den) {
+    float den = abx * cdz - cdx * abz;
+    if (den == 0.0f) {
         return 0;
     }
-    ex = ax - cx;
-    ez = az - cz;
-    t = abx * ez - abz * ex;
-    u = cdx * ez - cdz * ex;
+    float ex = ax - cx;
+    float ez = az - cz;
+    float t = abx * ez - abz * ex;
+    float u = cdx * ez - cdz * ex;
     if ((den > 0.0f && 0.0f <= u && u <= den) || (den < 0.0f && den <= u && u <= 0.0f)) {
         if ((den > 0.0f && 0.0f <= t && t <= den) || (den < 0.0f && den <= t && t <= 0.0f)) {
             u /= den;
@@ -265,35 +247,29 @@ unsigned char TerrainStepper::FindTriangleAtPosition(float x, float y, float z)
 {
     int col = (x + g_collisionData.grid->offsetX) / g_collisionData.grid->cellWidth;
     int row = (z + g_collisionData.grid->offsetZ) / g_collisionData.grid->cellDepth;
-    TerrainTri *tri;
-    TerrainTri *triangles;
-    int count;
-    int i;
 
     samples[index].cell = 0;
     samples[index].triangle = 0;
     if (col < 0 || row < 0 || col >= g_collisionData.grid->width || row >= g_collisionData.grid->height) {
         return 0;
     }
-    samples[index].cell = &g_collisionData.grid->cells[row * g_collisionData.grid->width + col];
-    triangles = g_collisionData.grid->cells[row * g_collisionData.grid->width + col].tris;
-    count = g_collisionData.grid->cells[row * g_collisionData.grid->width + col].triCount;
-    for (i = 0; i < count; i++) {
-        tri = &triangles[i];
+    samples[index].cell = &g_collisionData.grid->cells[g_collisionData.grid->Index(row, col)];
+    TerrainTri *triangles = g_collisionData.grid->cells[g_collisionData.grid->Index(row, col)].tris;
+    int count = g_collisionData.grid->cells[g_collisionData.grid->Index(row, col)].triCount;
+    for (int i = 0; i < count; i++) {
+        TerrainTri *tri = &triangles[i];
         if (tri->minX <= x && tri->maxX >= x && tri->minZ <= z && tri->maxZ >= z) {
             if (tri->OutsideEdges(x, z) == 0) {
                 float b = tri->plane[1];
                 float inv = b;
 
-                if (0.0f != b) {
+                if (b != 0.0f) {
                     inv = 1.0f / b;
                 }
-                {
-                    float h = inv * (tri->plane[3] + (tri->plane[2] * z + (tri->plane[0] * x + b * y)));
+                float h = inv * (tri->plane[2] * z + (tri->plane[0] * x + b * y) + tri->plane[3]);
 
-                    samples[index].x = x;
-                    samples[index].y = y - h;
-                }
+                samples[index].x = x;
+                samples[index].y = y - h;
                 samples[index].z = z;
                 samples[index].triangle = tri;
                 return 1;
@@ -310,7 +286,7 @@ unsigned char TerrainStepper::FindTriangleAtPosition(float x, float y, float z)
 extern "C" unsigned char Terrain_RaycastWall(const Vec *from, const Vec *to, Vec *outPos, Vec *outNormal)
 {
     ScopedTimer timer(METRIC_GRCHK);
-    struct clPlaneHitManager *mesh = teSingleton<clPlaneHitManager>::GetInstance();
+    clPlaneHitManager *mesh = teSingleton<clPlaneHitManager>::GetInstance();
 
     if (mesh != 0) {
         Vec a = *from;
@@ -323,89 +299,59 @@ extern "C" unsigned char Terrain_RaycastWall(const Vec *from, const Vec *to, Vec
             return 1;
         }
     }
-    {
-        TerrainStepper st(from->x, from->y, from->z);
-        st.Advance(to->x, to->y, to->z);
-        if (st.samples[st.index].onTriangle == 1) {
-            return 0;
-        }
-        if (!st.WallEdgeTest()) {
-            return 0;
-        }
-        if (!st.StepAndResolve()) {
-            return 0;
-        }
-        *outPos = st.pos;
-        *outNormal = st.normal;
-        Terrain_GetGroundHeightWithPenetration(outPos, &outPos->y, 0, 0, 0.0f);
-        return 1;
+    TerrainStepper st(from->x, from->y, from->z);
+    st.Advance(to->x, to->y, to->z);
+    if (st.samples[st.index].onTriangle == 1) {
+        return 0;
     }
+    if (!st.WallEdgeTest()) {
+        return 0;
+    }
+    if (!st.StepAndResolve()) {
+        return 0;
+    }
+    *outPos = st.pos;
+    *outNormal = st.normal;
+    Terrain_GetGroundHeightWithPenetration(outPos, &outPos->y, 0, 0, 0.0f);
+    return 1;
 }
 
-/* The height reported when there is no ground. */
-static const float kNoGround = -1e+05f;
-
-/* fakematch: read the sentinel before X, then read Z before the grid.
- * Natural form: plain reads schedule both pairs in the opposite order (98.91%).
- * Capture X before writing through the potentially aliasing height.
- * Retried 2026-12-04 under GC/2.6 with plain reads in the orders
- * (store, x, z), (x, z, store) and (x, store, z): none gives the target's
- * K, x, store, z sequence.
- * 12-25: 192 forms with pointers advanced by hand and self-assigned locals:
- * none is closer. */
-static inline float Terrain_InitHeight(const float *pos, float *height) {
-    const volatile float &sentinel = kNoGround;
-    float initial = sentinel;
-    float x = pos[0];
-    *height = initial;
-    return x;
-}
-
-static inline TerrainGrid *Terrain_ReadGrid(const volatile float *pos, float &z) {
-    TerrainGrid *volatile &grid = g_collisionData.grid;
-    z = pos[2];
-    return grid;
-}
+/* Read through this, x is loaded after the no-ground height and before its
+ * store, as in the image. */
+static float GetX(const Vec &v) { return v.x; }
 
 /* The ground under pos (above or below it): the first collision triangle of
  * pos's grid cell that pos lies over gives the height of its plane at pos's
  * x and z, its normal and its attribute. 0 outside the grid or with no
  * triangle there. */
-extern "C" unsigned char Terrain_GetGroundHeight(Vec *pos, float *outHeight, Vec *outNormal, unsigned int *outAttr)
+extern "C" unsigned char Terrain_GetGroundHeight(const Vec *pos, float *outHeight, Vec *outNormal, unsigned int *outAttr)
 {
     ScopedTimer timer(METRIC_GRCHK);
     TerrainGrid *grid = g_collisionData.grid;
-    int col;
-    int row;
-    TerrainTri *tri;
-    TerrainTri *triangles;
-    int count;
-    int i;
 
     if (grid == 0) {
         return 0;
     }
-    col = (pos->x + grid->offsetX) / grid->cellWidth;
-    row = (pos->z + grid->offsetZ) / grid->cellDepth;
+    int col = (pos->x + grid->offsetX) / grid->cellWidth;
+    int row = (pos->z + grid->offsetZ) / grid->cellDepth;
     if (col < 0 || row < 0 || col >= grid->width || row >= grid->height) {
         return 0;
     }
-    triangles = grid->cells[row * grid->width + col].tris;
-    count = grid->cells[row * grid->width + col].triCount;
-    for (i = 0; i < count; i++) {
-        tri = &triangles[i];
+    TerrainTri *triangles = grid->cells[grid->Index(row, col)].tris;
+    int count = grid->cells[grid->Index(row, col)].triCount;
+    for (int i = 0; i < count; i++) {
+        TerrainTri *tri = &triangles[i];
         if (tri->minX <= pos->x && tri->maxX >= pos->x && tri->minZ <= pos->z && tri->maxZ >= pos->z) {
             if (tri->OutsideEdges(pos->x, pos->z) == 0) {
                 float y;
                 float b = tri->plane[1];
                 float inv = b;
-                float h;
 
-                if (0.0f != b) {
+                if (b != 0.0f) {
                     inv = 1.0f / b;
                 }
                 y = pos->y;
-                h = inv * (tri->plane[3] + (tri->plane[2] * pos->z + (tri->plane[0] * pos->x + b * y)));
+                float h = inv * (tri->plane[2] * pos->z + (tri->plane[0] * pos->x + b * y) + tri->plane[3]);
                 *outHeight = y - h;
                 if (outNormal != 0) {
                     outNormal->x = tri->plane[0];
@@ -422,21 +368,17 @@ extern "C" unsigned char Terrain_GetGroundHeight(Vec *pos, float *outHeight, Vec
     return 0;
 }
 
-extern "C" unsigned char Terrain_GetGroundHeightWithPenetration(Vec *pos, float *outHeight, Vec *outNormal,
+/* The ground under pos, probing from `penetration` above it: of the
+ * collision cell's triangles under pos, the highest one the probe point is
+ * on or above gives the height, normal and attribute; with none, the one
+ * whose plane is nearest to the probe point. Returns 0 with the height at
+ * -1e5 off the grid or with no triangle under pos. Timed as METRIC_GRCHK. */
+extern "C" unsigned char Terrain_GetGroundHeightWithPenetration(const Vec *pos, float *outHeight, Vec *outNormal,
                                                                 unsigned int *outAttr, float penetration)
 {
     ScopedTimer timer(METRIC_GRCHK);
     TerrainGrid *grid;
-    float x;
-    int col;
-    int row;
-    TerrainTri *tri;
-    TerrainTri *triangles;
-    int count;
-    int i;
     unsigned char found;
-    unsigned char haveBest;
-    float best;
     float bestHeight;
     float bestNormal[3];
     unsigned int bestAttr;
@@ -444,53 +386,21 @@ extern "C" unsigned char Terrain_GetGroundHeightWithPenetration(Vec *pos, float 
     if (g_collisionData.grid == 0) {
         return 0;
     }
-    x = Terrain_InitHeight(&pos->x, outHeight);
-    float z;
-    grid = Terrain_ReadGrid(&pos->x, z);
-    /* fakematch (volatile): reading offsetX through a volatile view gives the
-     * target's FPR numbering. natural: col = (x + grid->offsetX) / ...
-     * Tried 12-23 with every volatile of this function and its two helpers
-     * removed: plain `x = pos->x; *outHeight = -1e+05f; z = pos->z;`
-     * gives the target's load and store order and size (1176), with the
-     * sentinel in f0 and x in f1 where the target has f1 and f0 (41 lines
-     * follow from that). A const `pos`, a named local for the sentinel and
-     * the store written first change nothing.
-     * 12-24 (lane 1, colouring trace): the 41 lines come from z. As a
-     * named local it gets the lowest FPR vreg and is coloured last, so it
-     * takes f5 around offsetX's f2; the target's z f2 / offsetX f3 needs z
-     * coloured before the offsetX load, i.e. a fresh value. With no
-     * volatile anywhere, `float initial = K; float x = pos->x; *height =
-     * initial;` in Terrain_InitHeight, `grid = g_collisionData.grid;` and
-     * `row = (pos->z + grid->offsetZ) / ...` (as Terrain_GetGroundHeight
-     * writes it) every register matches and only two pairs are scheduled
-     * the other way: x before K, and the grid reload before z (4 lines,
-     * size equal). Row before col gives 28. A text permuter seeded with
-     * that form (12 minutes, 3 workers) found nothing better that is still
-     * correct code. The sentinel as the literal -1e+05f instead of the extern
-     * gives the same two pairs (measured 12-24).
-     * 12-25 (fable thread): the same two pairs with every compiler from GC/1.3
-     * to 2.7, with the sentinel as this file's own static const, and in 1280
-     * combinations of small inlines for the store and for the cell indices.
-     * Later that day: with the sentinel's local assigned twice (`k = k;`) its
-     * load comes first, as in the target, and one difference is left, the grid
-     * reload before the z load (2 lines); about 10900 forms of the two reads
-     * (double assignments, references, pointers, helpers) keep it.
-     * 12-28: the sentinel, z and grid held in locals that the loop below
-     * assigns again (h, y, best, z; what fitted clEzNamCam2): same two pairs. */
-    const volatile TerrainGrid *gridForOffset = grid;
-    float offsetX = gridForOffset->offsetX;
-    col = (x + offsetX) / grid->cellWidth;
-    row = (z + grid->offsetZ) / grid->cellDepth;
+    float x = GetX(*pos);
+    *outHeight = -100000.0f; /* no ground */
+    grid = g_collisionData.grid;
+    int col = (x + grid->offsetX) / grid->cellWidth;
+    int row = (pos->z + grid->offsetZ) / grid->cellDepth;
     if (col < 0 || row < 0 || col >= grid->width || row >= grid->height) {
         return 0;
     }
-    best = 1e+12f;
+    float best = 1e12f;
     found = 0;
-    haveBest = 0;
-    triangles = grid->cells[row * grid->width + col].tris;
-    count = grid->cells[row * grid->width + col].triCount;
-    for (i = 0; i < count; i++) {
-        tri = &triangles[i];
+    unsigned char haveBest = 0;
+    TerrainTri *triangles = grid->cells[grid->Index(row, col)].tris;
+    int count = grid->cells[grid->Index(row, col)].triCount;
+    for (int i = 0; i < count; i++) {
+        TerrainTri *tri = &triangles[i];
         if (tri->minX <= x && tri->maxX >= x && tri->minZ <= pos->z && tri->maxZ >= pos->z) {
             float z = pos->z;
             if (tri->OutsideEdges(x, z) == 0) {
@@ -498,12 +408,11 @@ extern "C" unsigned char Terrain_GetGroundHeightWithPenetration(Vec *pos, float 
                 float d = tri->PlaneSide(x, y, z);
                 float b = tri->plane[1];
                 float inv = b;
-                float h;
 
-                if (0.0f != b) {
+                if (b != 0.0f) {
                     inv = 1.0f / b;
                 }
-                h = inv * (tri->plane[3] + (tri->plane[2] * z + (tri->plane[0] * x + b * y)));
+                float h = inv * (tri->plane[2] * z + (tri->plane[0] * x + b * y) + tri->plane[3]);
 
                 y -= h;
                 if (d >= 0.0f && *outHeight <= y) {

@@ -8,15 +8,12 @@
  * Built with GC/2.7: the zone ctors schedule src loads across the stores
  * to `this`, which GC/1.3.2 never does.
  */
-#include "game/ZoneList.h"
-#include "game/types/size_t.h"
 
 #include "game/types/Vec.h"
 #include "game/types/ZoneVolume.h"
 #include "game/types/operator_new.h"
 
-#include "game/types/mtx_fns.h"
-#include "game/clCSSceneCreators.h"
+#include <dolphin/mtx.h>
 
 struct clAreaData {
     clAreaData *next;
@@ -46,7 +43,6 @@ struct clAreaDataSimple : clAreaData {
     virtual ~clAreaDataSimple() {}
     virtual unsigned char Contains(Vec *pos) {
         Vec d;
-        float t;
         if (pos->x < minX || pos->x > maxX || pos->z < minZ || pos->z > maxZ) {
             return 0;
         }
@@ -57,7 +53,7 @@ struct clAreaDataSimple : clAreaData {
             return 0;
         }
         PSVECSubtract(pos, &origin, &d);
-        t = PSVECDotProduct(&u, &d);
+        float t = PSVECDotProduct(&u, &d);
         if (t < 0.0f || t > lenU) {
             return 0;
         }
@@ -82,7 +78,6 @@ struct clAreaDataExact : clAreaData {
     virtual ~clAreaDataExact() {}
     virtual unsigned char Contains(Vec *pos) {
         Vec d;
-        int i;
         if (pos->x < minX || pos->x > maxX || pos->z < minZ || pos->z > maxZ) {
             return 0;
         }
@@ -92,7 +87,7 @@ struct clAreaDataExact : clAreaData {
         if ((flags & 2) && pos->y < bottom) {
             return 0;
         }
-        for (i = 0; i < 4; i++) {
+        for (int i = 0; i < 4; i++) {
             PSVECSubtract(pos, &p[i], &d);
             if (PSVECDotProduct(&n[i], &d) < 0.0f) {
                 return 0;
@@ -102,7 +97,6 @@ struct clAreaDataExact : clAreaData {
     }
     clAreaDataExact(const ZoneSrc *src);
 };
-
 
 ZoneVolume::ZoneVolume(const ZoneSrc *src, int count) {
     head = 0;
@@ -204,18 +198,17 @@ clAreaDataSimple::clAreaDataSimple(const ZoneSrc *src) {
 }
 
 void clAreaData::Append(clAreaData *add) {
-    if (this->next) {
-        this->next->Append(add);
+    if (next) {
+        next->Append(add);
     } else {
-        this->next = add;
+        next = add;
     }
 }
 
 /* Makes a zone for each of the count sources (a quad zone with flag 4,
  * else a box) and chains them onto the list. */
 void ZoneVolume::Build(const ZoneSrc *src, int count) {
-    int i;
-    for (i = 0; i < count; i++) {
+    for (int i = 0; i < count; i++) {
         clAreaData *z;
         if (src[i].flags & 4) {
             z = new clAreaDataExact(&src[i]);
@@ -231,8 +224,7 @@ void ZoneVolume::Build(const ZoneSrc *src, int count) {
 }
 
 unsigned char ZoneVolume::Contains(Vec *pos) {
-    clAreaData *z;
-    for (z = head; z; z = z->next) {
+    for (clAreaData *z = head; z; z = z->next) {
         if (z->Contains(pos)) {
             return 1;
         }

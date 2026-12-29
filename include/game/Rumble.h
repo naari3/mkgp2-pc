@@ -8,7 +8,7 @@
  * SetRumbleOutput takes a bool: C++ callers normalise the flag at the
  * call. */
 
-/* SetRumbleMode's modes, as Rumble_Tick plays them; a mode ends after
+/* SetRumbleMode's modes, as RumbleState::Tick plays them; a mode ends after
  * duration frames (a negative duration never ends it). */
 enum RumbleMode {
     RUMBLE_STEADY = 0,      /* the held on/off state (SetRumbleOutput) */
@@ -29,6 +29,12 @@ void RumbleUpdate(void);
 void SetRumbleMode(unsigned int ch, unsigned int mode, int duration);
 void SetRumbleOutput(unsigned int ch, bool on);
 
+}
+
+/* Stops both rumble motors of the wheel. */
+static inline void StopRumble() {
+    SetRumbleOutput(0, 0);
+    SetRumbleOutput(1, 0);
 }
 
 #endif /* GAME_RUMBLE_H */

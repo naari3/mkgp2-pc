@@ -8,10 +8,8 @@
 #include "game/types/CSAnimKey.h"
 
 #include "game/CSParts.h"
-
-extern "C" {
 #include "game/clGame.h"
-}
+#include "game/types/clCSPartsResultStage.h"
 
 static const CSAnimKey kStageUraStarAnimKeys[3] = {
     { CSANIM_WAIT, 37, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1.0f, 1.0f, 1.0f, 0.0f },
@@ -71,8 +69,6 @@ static const int kStageCourseSprites[17][2] = {
     {0x1A7C, 0x1A7D} /* CUP_DN_CHALLENGE */
 };
 
-#include "game/types/clCSPartsResultStage.h"
-
 clCSPartsResultStage::clCSPartsResultStage() {
     if (g_gameMode == GAMEMODE_GP) {
         mode = 0;
@@ -85,7 +81,7 @@ clCSPartsResultStage::clCSPartsResultStage() {
     Add(new clCSAnim(kStageCupSprites[cup][mode], 0, 0, kStageCupAnimKeys, 0));
     PreloadResource(kStageCourseSprites[cup][longRound]);
     Add(new clCSAnim(kStageCourseSprites[cup][longRound], 0, 0, kStageCourseAnimKeys, 0));
-    if (g_roundIndex >= 4 && g_gameMode == GAMEMODE_GP) {
+    if (g_roundIndex >= ROUND_INDEX_URA_FIRST && g_gameMode == GAMEMODE_GP) {
         PreloadResource(RES_CARDINFO_URA_STAR);
         Add(new clCSAnim(RES_CARDINFO_URA_STAR, 0, 0, kStageUraStarAnimKeys, 0));
     }

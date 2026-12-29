@@ -1,31 +1,26 @@
 #ifndef GAME_TYPES_CL_MAP_ANIM_H
 #define GAME_TYPES_CL_MAP_ANIM_H
-#include <vector>
-#include "game/types/size_t.h"
 
-extern "C" {
+#include "game/Debug.h"
+
+#include <vector>
+
 #include "sysdolphin/baselib/jobj.h"
 #include "game/types/operator_new.h"
 #include "game/clNormal3D.h"
+#include <dolphin/mtx.h>
+#include "game/clGame.h"
+extern "C" {
 HSD_JObj *HSD_JObjAlloc();
 void HSD_JObjReqAnim(HSD_JObj *, float);
 void HSD_JObjDestroy(HSD_JObj *);
-#include "game/types/mtx_fns.h"
-void __assert(const char *, int, const char *);
-void DebugPrintf(const char *, ...);
 int strcmp(const char *, const char *);
 void HSD_JObjAnim(HSD_JObj *);
-#include "game/clGame.h"
 }
 
 extern "C++" {
 }
 
-// The canonical JObj header leaves the transform portion opaque.
-#include "game/types/JointTransform.h"
-static inline JointTransform *Transform(HSD_JObj *j) {
-    return (JointTransform *)&j->rotate;
-}
 #include "game/JObjInline.h"
 
 static inline void DirtyMatrix(HSD_JObj *j) {

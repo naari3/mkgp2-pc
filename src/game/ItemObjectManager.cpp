@@ -2,15 +2,13 @@
  * (0x800D78FC..0x800D8840): one TU, the pieces share one float pool.
  * clNormal3D is the C++ class; it is declared before the C part so the C
  * headers see the same tag. */
-#include "game/types/clNormal3D.h"
+#include "game/DegToRad.h"
+#include "game/clNormal3D.h"
 #include "game/AnimState.h"
 #include "game/JointByName.h"
-#include "game/clNormal3D.h"
 #include "game/MathLib.h"
 #include "game/GameIds.h"
-#include "game/os_time.h"
 #include "game/types/ScopedTimer.h"
-#include "game/types/size_t.h"
 #include "game/ItemModelTables.h"
 #include "game/types/ItemObjectManager.h"
 #include "game/types/operator_new.h"
@@ -18,49 +16,54 @@
 #include "game/Terrain.h"
 #include "game/ItemGroundProbe.h"
 #include "game/ItemObjectPool.h"
-#include "game/types/ItemAliasEntry.h"
 #include "game/types/ItemClassRow.h"
 #include "game/ItemClassTable.h"
-#include "game/ItemAliasInline.h"
 #include "game/Item.h"
 #include "game/types/SpriteSlot.h"
 #include "game/Cull_SphereInFrustum.h"
-extern "C" {
-/* Item pool rendering, frame updates and explicit resource cleanup. */
-} /* extern "C" */
+#include "game/ItemObjectManager.h"
 
+/* Looking an item id up in the alias table (g_itemAliasTable, 155 rows).
+ * In its own header so that only its users carry the inline. */
 
-/* Item-object slot pool initialization, 0x800D81E0 (168 bytes).
- * clNormal3D allocation cleanup is emitted by the C++ new expression.
- */
-
-extern "C" {
-ItemObjectManager g_itemObjectManager;
+/* The source item of alias `id`, with *found (when given) set to whether
+ * `id` is an alias; `id` itself when it is not. */
+static inline int ItemAlias_FindSource(int id, signed char *found)
+{
+    for (int i = 0; i < 155; i++) {
+        if (id == g_itemAliasTable[i].alias) {
+            if (found) {
+                *found = 1;
+            }
+            return g_itemAliasTable[i].source;
+        }
+    }
+    if (found) {
+        *found = 0;
+    }
+    return id;
 }
 
 extern "C" {
+ItemObjectManager g_itemObjectManager;
+
 int g_itemPoolCursor;
 } /* extern "C" */
 
-/* ---- reset, update and render ---- */
-
-/* ItemObjectManager::TickActiveItems (0x800D85B8): per-frame update of the
- * 256 item objects: run each live item's tick callbacks and sprite anim,
- * refresh its world position (optionally from a named joint) and collision
- * radius, then test every live pair once for item/item or item/kart hits. */
+/* Per-frame update of the 256 item objects: run each live item's tick
+ * callbacks and sprite anim, refresh its world position (optionally from a
+ * named joint) and collision radius, then test every live pair once for
+ * item/item or item/kart hits. */
 void ItemObjectManager::TickActiveItems() {
     ItemObject *a;
-    ItemObject *b;
-    int i;
-    int j;
 
-    for (i = 0; i < ITEM_OBJECT_SLOTS; i++) {
-        a = &this->slots[i];
+    for (int i = 0; i < ITEM_OBJECT_SLOTS; i++) {
+        a = &slots[i];
         if (a->inUse) {
             if (a->tick) {
                 a->tick(a);
             }
-            if (!(a->sprite.flags & 4)) {
+            if (!(a->sprite.flags & SPRITE_OWN_ANIM)) {
                 a->sprite.TickAnim();
             }
             if (a->postTick) {
@@ -69,8 +72,8 @@ void ItemObjectManager::TickActiveItems() {
         }
     }
 
-    for (i = 0; i < ITEM_OBJECT_SLOTS; i++) {
-        a = &this->slots[i];
+    for (int i = 0; i < ITEM_OBJECT_SLOTS; i++) {
+        a = &slots[i];
         if (a->inUse) {
             const ItemModelRow *desc = &g_itemDescriptorTable[a->sprite.modelIndex];
             if (desc->hasJoint) {
@@ -87,13 +90,13 @@ void ItemObjectManager::TickActiveItems() {
         }
     }
 
-    for (i = 0; i < 255; i++) {
-        a = &this->slots[i];
+    for (int i = 0; i < 255; i++) {
+        a = &slots[i];
         if (!a->inUse || !a->hitPriority || !a->hitState) {
             continue;
         }
-        for (j = i + 1; j < ITEM_OBJECT_SLOTS; j++) {
-            b = &this->slots[j];
+        for (int j = i + 1; j < ITEM_OBJECT_SLOTS; j++) {
+            ItemObject *b = &slots[j];
             if (!b->inUse || !b->hitPriority || !b->hitState) {
                 continue;
             }
@@ -122,16 +125,12 @@ void ItemObjectManager::TickActiveItems() {
         }
     }
 
-    this->frame++;
+    frame++;
     ItemHitRegistry_PruneStale();
 }
-/* Defined below. */
-extern "C" signed char ItemObject_GetGroundTypeAt(Vec position, float *height, Vec *normal);
-
-
-/* Item object manager: draw every active item slot and its ground shadow. */
-static inline signed char ItemGround_RenderType(Vec pos, float *height) {
-    return ItemObject_GetGroundTypeAt(pos, height, 0);
+/* The ground type and height under pos, for the shadow. */
+static signed char ItemGround_RenderType(Vec pos, float *height) {
+    return ItemObject_GetGroundTypeAt(pos, height);
 }
 
 /* Ground pitch along the slot's forward and lateral axes. */
@@ -150,9 +149,9 @@ inline void ItemObjectManager::DrawShadow(ItemObject *slot, float scale, float a
     float mtx[3][4];
 
     slot->center.y += 1.0f;
-    shadowObj->BindMatrixSource(mtx, 0);
+    shadowObj->BindMatrixSource(mtx);
     Matrix4_Identity(m);
-    Matrix4_PreMultiplyRotX(-1.570796f, m, m);
+    Matrix4_PreMultiplyRotX(DEG_TO_RAD(-90.0f), m, m);
     Mtx44_Scale_Uniform(scale, m, m);
     Matrix4_PreMultiplyRotZ(lat, m, m);
     Matrix4_PreMultiplyRotX(fwd, m, m);
@@ -167,19 +166,16 @@ inline void ItemObjectManager::DrawShadow(ItemObject *slot, float scale, float a
  * draw callback if it has one, and its ground shadow, smaller and fainter
  * the higher it is (none past 200). */
 void ItemObjectManager::RenderImpl() {
-    ItemObject *slot = this->slots;
-    int i;
-    float fwd;
-    float lat;
     float scale;
     float alpha;
     float y;
 
-    for (i = 0; i < ITEM_OBJECT_SLOTS; i++, slot++) {
+    for (int i = 0; i < ITEM_OBJECT_SLOTS; i++) {
+        ItemObject *slot = &slots[i];
         if (!slot->inUse) {
             continue;
         }
-        if (slot->sprite.flags & 1) {
+        if (slot->sprite.flags & SPRITE_ALWAYS_VISIBLE) {
             slot->visible = 1;
         } else {
             slot->visible = Cull_SphereInFrustum(&slot->center, slot->radius);
@@ -195,15 +191,15 @@ void ItemObjectManager::RenderImpl() {
                 slot->sprite.RegisterDraw();
             }
         }
-        if (this->shadowObj != 0 && slot->visible && slot->sprite.animated && slot->sprite.castShadow) {
+        if (shadowObj != 0 && slot->visible && slot->sprite.animated && slot->sprite.castShadow) {
             y = slot->center.y;
             if (ItemGround_RenderType(slot->center, &slot->center.y)) {
                 scale = 0.5f * slot->radius * ((200.0f - (y - slot->center.y)) / 200.0f);
                 if (0.0f < scale) {
                     alpha = 1.0f - 0.005f * (y - slot->center.y);
                     if (0.0f < alpha) {
-                        fwd = slot->ProbeForward();
-                        lat = slot->ProbeLateral();
+                        float fwd = slot->ProbeForward();
+                        float lat = slot->ProbeLateral();
                         DrawShadow(slot, scale, alpha, fwd, lat);
                     }
                 }
@@ -213,7 +209,7 @@ void ItemObjectManager::RenderImpl() {
 }
 
 /* Each slot is reset independently before the shared model is created. */
-static inline void ResetSlots(ItemObject *slot) {
+static void ResetSlots(ItemObject *slot) {
     int i = 0;
     do {
         memset(slot, 0, sizeof(*slot));
@@ -237,9 +233,8 @@ extern "C" void ItemObjectManager_Update() {
 
 inline void ItemObject::DestroySlots() {
     ItemObject *slot = this;
-    int i;
 
-    for (i = 0; i < ITEM_OBJECT_SLOTS; ++i, ++slot) {
+    for (int i = 0; i < ITEM_OBJECT_SLOTS; ++i, ++slot) {
         ItemPool_Release(slot);
     }
 }
@@ -263,17 +258,17 @@ extern "C" ItemObject *ItemObject_AllocFromPool(void (*tick)(ItemObject *)) {
     return ItemPool_SetTick(ItemPool_Alloc(), tick);
 }
 
-extern "C" void ItemObject_FreeToPool(ItemObject *item) {
-    if (item != 0) {
-        ItemPool_Release(item);
+void ItemObject::FreeToPool() {
+    if (this != 0) {
+        ItemPool_Release(this);
     }
 }
 
-static inline ItemObject *ItemObject_Create(void (*tick)(ItemObject *)) {
+static ItemObject *ItemObject_Create(void (*tick)(ItemObject *)) {
     return ItemPool_SetTick(ItemPool_Alloc(), tick);
 }
 
-static inline ItemObject *ItemObject_CreateSpecial(int id, int aliasKind) {
+static ItemObject *ItemObject_CreateSpecial(int id, int aliasKind) {
     ItemObject *obj = 0;
 
     if (id == 0x10E || (id == ITEM_HONOO_NO_MOTO_HIT && aliasKind == 0x10E)) {
@@ -286,13 +281,10 @@ static inline ItemObject *ItemObject_CreateSpecial(int id, int aliasKind) {
 
 /* Creates an item of id (an alias id becomes its source item, the item
  * marked as aliased), keeping aliasKind. */
-static inline ItemObject *ItemObject_CreateAliased(int id, int aliasKind) {
-    ItemObject *obj;
-    signed char found;
-
-    found = 0;
+static ItemObject *ItemObject_CreateAliased(int id, int aliasKind) {
+    signed char found = 0;
     id = ItemAlias_FindSource(id, &found);
-    obj = ItemObject_Create(g_itemClassTable[id].tick);
+    ItemObject *obj = ItemObject_Create(g_itemClassTable[id].tick);
     if (obj) {
         obj->released = 0;
         obj->kind = id;
@@ -306,10 +298,9 @@ static inline ItemObject *ItemObject_CreateAliased(int id, int aliasKind) {
     return obj;
 }
 
-/* ItemObject_SpawnWithAlias: allocates an item object for an item id,
- * resolving alias ids to their source item first. Id 0x10E (or
- * ITEM_HONOO_NO_MOTO_HIT spawned with arg 0x10E) is forced to a plain
- * ITEM_HONOO_NO_MOTO_HIT item. */
+/* Allocates an item object for an item id, resolving alias ids to their
+ * source item first. Id 0x10E (or ITEM_HONOO_NO_MOTO_HIT spawned with arg
+ * 0x10E) is forced to a plain ITEM_HONOO_NO_MOTO_HIT item. */
 extern "C" ItemObject *ItemObject_SpawnWithAlias(int id, int aliasKind) {
     ItemObject *obj = ItemObject_CreateSpecial(id, aliasKind);
     if (obj) {
@@ -326,9 +317,8 @@ extern "C" unsigned char ItemObject_RaycastWall(Vec from, Vec to, Vec *outPos, V
     return Terrain_RaycastWall(&from, &to, outPos, outNormal);
 }
 
-/* 0x800D7ACC->CheckPairCollision(): sphere test between two item
- * objects; on overlap the lower-priority one (or both on a tie) is pushed out
- * along the centre line and flagged as hit. */
+/* Sphere test between two item objects; on overlap the lower-priority one (or
+ * both on a tie) is pushed out along the centre line and flagged as hit. */
 void ItemObject::CheckPairCollision(ItemObject *b) {
     ItemObject *obj[2];
     Vec d;
@@ -342,7 +332,7 @@ void ItemObject::CheckPairCollision(ItemObject *b) {
     }
     obj[0] = this;
     obj[1] = b;
-    if (this->hitPriority == 1 && b->hitPriority == 1) {
+    if (hitPriority == 1 && b->hitPriority == 1) {
         return;
     }
 
@@ -351,7 +341,7 @@ void ItemObject::CheckPairCollision(ItemObject *b) {
         rad[i] = obj[i]->radius;
     }
 
-    if (Vec3_DistanceSqrt(&pos[0], &pos[1]) - rad[0] - rad[1] < 0.0f) {
+    if (Vec3_Distance(&pos[0], &pos[1]) - rad[0] - rad[1] < 0.0f) {
         if (obj[0]->hitPriority < obj[1]->hitPriority) {
             hit[0] = 1;
             hit[1] = 0;
@@ -368,17 +358,18 @@ void ItemObject::CheckPairCollision(ItemObject *b) {
                 obj[i]->hitState = ITEMHIT_HIT;
                 obj[i]->hitSource = ITEMHIT_SRC_ITEM;
                 Vec3_Subtract_DestFirst(&d, &pos[i], &pos[1 - i]);
-                Vec3_Scale(rad[1 - i] * (1.0f / Vec3_Magnitude(&d)), &d, &d);
+                Vec3_SetLength(&d, &d, rad[1 - i]);
                 Vec3_Add_DestFirst(&obj[i]->hitImpulse, &d, &obj[1 - i]->velocity);
             }
         }
     }
 }
 
-/* 0x800D78FC->CheckKartCollision(): item sphere vs kart cone hull.
- * The kart is a vertical cone of height 60*scale whose radius blends from
- * 10*scale*k at the base to 40*scale*k at the top. On contact, collision priorities
- * (hitPriority) 1..3 are knocked upward and remember the kart; 4 stops the kart. */
+/* 0x800D78FC->CheckKartCollision(): item sphere vs kart cone hull. The kart
+ * is a vertical cone of height 60*scale whose radius blends from 10*scale*k
+ * at the base to 40*scale*k at the top. On contact, collision priorities
+ * (hitPriority) 1..3 are knocked upward and remember the kart; 4 stops the
+ * kart. */
 void ItemObject::CheckKartCollision(ItemObject *item) {
     Vec kartPos;
     Vec itemPos;
@@ -390,17 +381,14 @@ void ItemObject::CheckKartCollision(ItemObject *item) {
     float y;
     float scale;
     float radiusScale;
-    float itemY;
-    float top;
-    float dist;
 
     if (this == 0 || item == 0) {
         return;
     }
 
-    Vec3_Copy(&kartPos, &this->position);
+    Vec3_Copy(&kartPos, &position);
     scale = this->scale;
-    radiusScale = this->kartCollision.radiusScale;
+    radiusScale = kartCollision.radiusScale;
     height = 60.0f * scale;
     baseR = (10.0f * scale) * radiusScale;
     topR = (40.0f * scale) * radiusScale;
@@ -408,8 +396,8 @@ void ItemObject::CheckKartCollision(ItemObject *item) {
 
     kartY = kartPos.y;
     itemR = item->radius;
-    itemY = itemPos.y;
-    top = kartY + height;
+    float itemY = itemPos.y;
+    float top = kartY + height;
     if (top < itemY - itemR) {
         return;
     }
@@ -424,7 +412,7 @@ void ItemObject::CheckKartCollision(ItemObject *item) {
         y = itemY;
     }
 
-    dist = Vec3_HorizontalDistance(&kartPos, &itemPos);
+    float dist = Vec3_HorizontalDistance(&kartPos, &itemPos);
     if (0.0f < dist - ((topR - baseR) / height * (y - kartY) + baseR) - itemR) {
         return;
     }
@@ -435,8 +423,8 @@ void ItemObject::CheckKartCollision(ItemObject *item) {
         Vec3_Set(&item->hitImpulse, 0.0f, 1.0f, 0.0f);
         item->hitBy = this;
     } else if (item->hitPriority == 4) {
-        this->hitState = ITEMHIT_HIT;
-        this->hitSource = ITEMHIT_SRC_ITEM;
-        Vec3_Set(&this->hitImpulse, 0.0f, 0.0f, 0.0f);
+        hitState = ITEMHIT_HIT;
+        hitSource = ITEMHIT_SRC_ITEM;
+        Vec3_Set(&hitImpulse, 0.0f, 0.0f, 0.0f);
     }
 }

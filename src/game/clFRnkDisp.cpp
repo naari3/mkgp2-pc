@@ -4,25 +4,27 @@
  * clFaceEffect plays that reaction. Built with -inline deferred, so the
  * functions come out in reverse source order: clFRnkDisp::UpdateReaction,
  * the first in .text, is the last function of the file. */
-#include "game/ItemEffectFlags.h"
+#include "game/types/Vec2.h"
 #include "game/types/clFRnkDisp.h"
 #include "game/types/ResCtrl.h"
 #include "game/types/clCarObject.h"
 #include "game/GameIds.h"
-#include "game/KartChoiceOwnerPrivate.h"
+#include "game/types/clFaceRank.h"
 #include "game/CounterPop.h"
+#include "game/SpriteShowInline.h"
+#include "game/SafeDelete.h"
 
-extern "C" const float g_faceRankHudPos[2][2] = {
+extern "C" const Vec2 g_faceRankHudPos[2] = {
     {64.399994f, 372.8f},
     {64.399994f, 408.2f}
 };
 /* Where the face moves while a reaction plays; the head of the
  * unit's .sdata2 pool (8 bytes, so a named object there, before the code's
  * literals). */
-extern "C" const float g_faceRankCenterPos[2] = { 320.0f, 100.0f };
+extern "C" const Vec2 g_faceRankCenterPos = { 320.0f, 100.0f };
 
 clFaceRank::clFaceRank(KartDriver *render_, int layer_)
-    : hidden(0), render(render_), layer(layer_), x(0.0f), y(0.0f), variant(render_->slot), texture(0xc24), photo(-1),
+    : hidden(0), render(render_), layer(layer_), x(0.0f), y(0.0f), variant(render_->slot), texture(RES_CP_FACE_FRAME_RED), photo(-1),
       scale(1.0f) {
     unsigned char special = 0;
     if (g_gameMode == GAMEMODE_VS) {
@@ -30,14 +32,14 @@ clFaceRank::clFaceRank(KartDriver *render_, int layer_)
     }
     if (FaceEffect_GetRes(&photo, &resource, &texture, render_->slot, render_->chara, special) == 1) {
         if (!special) {
-            texture = 0xc24;
+            texture = RES_CP_FACE_FRAME_RED;
         }
         value = FaceEffect_IsEmblemId(resource);
     } else {
         resource = FaceEffect_GetNameRes(6, render_->chara, 0);
         texture = FaceEffect_GetEmblemRes(render_->slot);
         if (!special) {
-            texture = 0xc24;
+            texture = RES_CP_FACE_FRAME_RED;
         }
     }
     PreloadResource(resource);
@@ -66,8 +68,7 @@ clFaceRank::clFaceRank(KartDriver *render_, int layer_)
     res.resId = RES_CP_CROWN;
     sprites[3] = res.CreateHandle(layer);
     for (int i = 0; i < 4; ++i) {
-        SpriteHandle_SetActiveFlag(sprites[i], 0);
-        SpriteHandle_RecomputeCull(sprites[i]);
+        SpriteHandle_Hide(sprites[i]);
     }
 }
 
@@ -77,13 +78,15 @@ clFaceRank::~clFaceRank() {
     }
 }
 
+/* Places the face panel: the card photo if there is one, the frame, the
+ * face or emblem (larger without a photo, 10 higher over a photo when it is
+ * not an emblem) and, outside time attack, the crown over first place. */
 void clFaceRank::Draw() {
     if (hidden == 1) {
         return;
     }
     float sy;
-    float sx;
-    sx = this->scale * (1.4f * g_faceIconScaleX);
+    float sx = this->scale * (1.4f * g_faceIconScaleX);
     sy = this->scale * (1.4f * g_faceIconScaleY);
     unsigned char active = 0;
     if (photo != -1) {
@@ -94,12 +97,11 @@ void clFaceRank::Draw() {
     }
     SpriteHandle_SetActiveFlag(sprites[0], active);
     SpriteHandle_RecomputeCull(sprites[0]);
-    float width = 0.9644444f * this->scale;
+    float width = 310.0f / (450.0f / 1.4f) * this->scale;
     float scale = this->scale;
     SpriteHandle_SetPos(sprites[2], x, y);
-    SpriteHandle_SetScale(sprites[2], width, 0.9761468f * scale);
-    SpriteHandle_SetActiveFlag(sprites[2], 1);
-    SpriteHandle_RecomputeCull(sprites[2]);
+    SpriteHandle_SetScale(sprites[2], width, 1.4f * 380.0f / 545.0f * scale);
+    SpriteHandle_Show(sprites[2]);
     int offset = 0;
     float size = this->scale;
     if (photo < 0) {
@@ -109,8 +111,7 @@ void clFaceRank::Draw() {
     }
     SpriteHandle_SetPos(sprites[1], x, y + offset);
     SpriteHandle_SetScale(sprites[1], size, size);
-    SpriteHandle_SetActiveFlag(sprites[1], 1);
-    SpriteHandle_RecomputeCull(sprites[1]);
+    SpriteHandle_Show(sprites[1]);
     active = 0;
     if (g_gameMode != GAMEMODE_TA && render->rank == 0) {
         SpriteHandle_SetPos(sprites[3], x, y - 57.7f);
@@ -141,14 +142,8 @@ clFRnkDisp::clFRnkDisp(int layer_)
 }
 
 clFRnkDisp::~clFRnkDisp() {
-    if (faceEffect) {
-        delete faceEffect;
-        faceEffect = 0;
-    }
-    if (faceRank) {
-        delete faceRank;
-        faceRank = 0;
-    }
+    SAFE_DELETE(faceEffect);
+    SAFE_DELETE(faceRank);
 }
 
 extern "C" clFRnkDisp *clFRnkDisp_Create(int layer) { return new clFRnkDisp(layer); }
@@ -156,8 +151,7 @@ extern "C" clFRnkDisp *clFRnkDisp_Create(int layer) { return new clFRnkDisp(laye
 inline void clFaceRank::HideFaceRank() {
     hidden = 1;
     for (int i = 0; i < 4; ++i) {
-        SpriteHandle_SetActiveFlag(sprites[i], 0);
-        SpriteHandle_RecomputeCull(sprites[i]);
+        SpriteHandle_Hide(sprites[i]);
     }
 }
 /* The player's face with the rank in the HUD: slides in during the countdown,
@@ -184,7 +178,7 @@ void clFRnkDisp::Update() {
         }
         break;
     case PHASE_POP:
-        if (scale->Done() && 1.0f == scale->Value()) {
+        if (scale->Done() && scale->Value() == 1.0f) {
             phase = PHASE_SHOWN;
         }
         break;
@@ -193,8 +187,8 @@ void clFRnkDisp::Update() {
     case PHASE_SLIDE_OUT: {
         this->faceRank->HideFaceRank();
         phase = PHASE_HIDDEN;
-        this->x = g_faceRankHudPos[hudRow][0];
-        this->y = g_faceRankHudPos[hudRow][1];
+        this->x = g_faceRankHudPos[hudRow].x;
+        this->y = g_faceRankHudPos[hudRow].y;
         selected = 0;
         state = STATE_IDLE;
         break;
@@ -213,9 +207,9 @@ void clFRnkDisp::Update() {
         }
     }
     float value = slide->Value();
-    float x, y;
-    y = g_faceRankHudPos[hudRow][1];
-    x = g_faceRankHudPos[hudRow][0] - value;
+    float x;
+    float y = g_faceRankHudPos[hudRow].y;
+    x = g_faceRankHudPos[hudRow].x - value;
     UpdateReaction();
     if (state != STATE_IDLE) {
         value = slide->Value();
@@ -257,6 +251,7 @@ void clFRnkDisp::Start(int delay) {
 /* Keep the bus test and the reaction check in the same inline operation. */
 #include "game/ItemEffectBusPrivate.h"
 
+/* Whether an item struck the kart and set a reaction. */
 inline unsigned char ItemEffectBus::ReactionChanged(int reaction) {
     unsigned char changed = HasFlag(ITEMFX_ITEM_STRUCK);
     if (changed) {
@@ -310,10 +305,10 @@ void clFRnkDisp::UpdateReaction() {
     case STATE_IDLE:
         if (changed) {
             selected = reaction;
-            x = g_faceRankHudPos[hudRow][0];
-            y = g_faceRankHudPos[hudRow][1];
-            vx = 0.2f * (g_faceRankCenterPos[0] - x);
-            vy = 0.2f * (g_faceRankCenterPos[1] - y);
+            x = g_faceRankHudPos[hudRow].x;
+            y = g_faceRankHudPos[hudRow].y;
+            vx = 0.2f * (g_faceRankCenterPos.x - x);
+            vy = 0.2f * (g_faceRankCenterPos.y - y);
             state = STATE_MOVE_IN;
             faceEffect->SetMode(selected);
         }
@@ -323,9 +318,9 @@ void clFRnkDisp::UpdateReaction() {
         vy *= 0.9f;
         x += vx;
         y += vy;
-        if (x >= g_faceRankCenterPos[0]) {
-            x = g_faceRankCenterPos[0];
-            y = g_faceRankCenterPos[1];
+        if (x >= g_faceRankCenterPos.x) {
+            x = g_faceRankCenterPos.x;
+            y = g_faceRankCenterPos.y;
             state = STATE_SHOW;
             faceEffect->Force(selected);
         }
@@ -335,32 +330,32 @@ void clFRnkDisp::UpdateReaction() {
             faceEffect->Request(selected);
         }
         if (faceEffect->IsIdle() == 1) {
-            vx = 0.2f * (g_faceRankHudPos[hudRow][0] - x);
-            vy = 0.2f * (g_faceRankHudPos[hudRow][1] - y);
+            vx = 0.2f * (g_faceRankHudPos[hudRow].x - x);
+            vy = 0.2f * (g_faceRankHudPos[hudRow].y - y);
             state = STATE_MOVE_BACK;
         }
         break;
     case STATE_MOVE_BACK:
         if (changed) {
-            vx = 0.2f * (g_faceRankCenterPos[0] - x);
-            vy = 0.2f * (g_faceRankCenterPos[1] - y);
+            vx = 0.2f * (g_faceRankCenterPos.x - x);
+            vy = 0.2f * (g_faceRankCenterPos.y - y);
             state = STATE_MOVE_IN;
         } else {
             vx *= 0.9f;
             vy *= 0.9f;
             x += vx;
             y += vy;
-            if (x <= g_faceRankHudPos[hudRow][0]) {
-                x = g_faceRankHudPos[hudRow][0];
-                y = g_faceRankHudPos[hudRow][1];
+            if (x <= g_faceRankHudPos[hudRow].x) {
+                x = g_faceRankHudPos[hudRow].x;
+                y = g_faceRankHudPos[hudRow].y;
                 state = STATE_RESET;
                 faceEffect->FadeOut();
             }
         }
         break;
     case STATE_RESET:
-        x = g_faceRankHudPos[hudRow][0];
-        y = g_faceRankHudPos[hudRow][1];
+        x = g_faceRankHudPos[hudRow].x;
+        y = g_faceRankHudPos[hudRow].y;
         state = STATE_IDLE;
         selected = 0;
         break;

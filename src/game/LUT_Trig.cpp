@@ -1,8 +1,6 @@
 #include "game/LUT_Trig.h"
 /* Sine and cosine by table: g_cosineTable holds cos over half a period in
- * 0x8000 steps, angles in degrees (the *Deg pair) or radians. Until 12-27
- * these were named the other way round (Sinf_LUT_Wrap / LUT_Sine returned
- * the cosine); the callers already used them as cos and sin. */
+ * 0x8000 steps, angles in degrees (the *Deg pair) or radians. */
 unsigned short g_trigLutIndexMask = 0xFFFF;
 const float g_cosineTable[32769] = {
     1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
@@ -4104,62 +4102,59 @@ const float g_cosineTable[32769] = {
     -1.0f
 };
 
-
 /* Table steps per degree and per radian. */
 #define INDEX_PER_DEGREE (65536.0f / 360.0f)
 #define INDEX_PER_RADIAN ((float)(65536.0 / 6.283185307179586))
 
-/* Angle to 16-bit table index, rounded to nearest. The rounding term has to
- * stand inside the one expression: as a local of its own the code is the
- * same but its constants come in front of `scale` in the literal pool. */
-static inline int AngleToIndex(float angle, float scale) {
+/* Angle to 16-bit table index, cut towards zero after a nudge of half a
+ * 65536th away from it (far less than half a step, so this is not rounding to
+ * the nearest index). The nudge has to stand inside the one expression: as a
+ * local of its own the code is the same but its constants come in front of
+ * `scale` in the literal pool. */
+static int AngleToIndex(float angle, float scale) {
     return (int)(scale * angle + ((angle > 0.0f) ? 0.5f / 65536.0f : -0.5f / 65536.0f));
 }
 
-/* Cosine of an angle in radians. `idx &= g_trigLutIndexMask` as a compound
- * assignment keeps the AND in the register the mask was loaded to. */
-float LUTTrig_CosRad(float angle) {
-    unsigned int idx = AngleToIndex(angle, INDEX_PER_RADIAN);
-    idx &= g_trigLutIndexMask;
+/* The table holds half a period; the upper half of the index range is
+ * mirrored. */
+static float ReadTable(unsigned int idx) {
     if ((unsigned short)idx > 0x7FFF) {
         idx = (0x10000 - idx) & 0xFFFF;
     }
     return g_cosineTable[(unsigned short)idx];
+}
+
+static float Cosine(float angle, float scale) {
+    unsigned int idx = AngleToIndex(angle, scale);
+    idx &= g_trigLutIndexMask;
+    return ReadTable(idx);
+}
+
+/* The cosine table read a quarter turn back. */
+static float Sine(float angle, float scale) {
+    unsigned int idx = AngleToIndex(angle, scale);
+    idx &= g_trigLutIndexMask;
+    idx = (unsigned short)(idx - 0x4000);
+    idx &= g_trigLutIndexMask;
+    return ReadTable(idx);
+}
+
+/* Cosine of an angle in radians. */
+float LUTTrig_CosRad(float angle) {
+    return Cosine(angle, INDEX_PER_RADIAN);
 }
 
 /* Sine of an angle in radians. */
 float LUTTrig_SinRad(float angle) {
-    unsigned int idx = AngleToIndex(angle, INDEX_PER_RADIAN);
-    unsigned int mask = g_trigLutIndexMask;
-    idx &= mask;
-    idx = (unsigned short)(idx - 0x4000);
-    idx &= mask;
-    if ((unsigned short)idx > 0x7FFF) {
-        idx = (0x10000 - idx) & 0xFFFF;
-    }
-    return g_cosineTable[(unsigned short)idx];
+    return Sine(angle, INDEX_PER_RADIAN);
 }
 
-/* Cosine of an angle in degrees. The table holds half a period; the upper
- * half of the index range is mirrored. */
+/* Cosine of an angle in degrees. */
 float LUTTrig_CosDeg(float angle) {
-    unsigned int idx = AngleToIndex(angle, INDEX_PER_DEGREE);
-    idx &= g_trigLutIndexMask;
-    if ((unsigned short)idx > 0x7FFF) {
-        idx = (0x10000 - idx) & 0xFFFF;
-    }
-    return g_cosineTable[(unsigned short)idx];
+    return Cosine(angle, INDEX_PER_DEGREE);
 }
 
-/* Sine of an angle in degrees: the cosine table read a quarter turn back. */
+/* Sine of an angle in degrees. */
 float LUTTrig_SinDeg(float angle) {
-    unsigned int idx = AngleToIndex(angle, INDEX_PER_DEGREE);
-    unsigned int mask = g_trigLutIndexMask;
-    idx &= mask;
-    idx = (unsigned short)(idx - 0x4000);
-    idx &= mask;
-    if ((unsigned short)idx > 0x7FFF) {
-        idx = (0x10000 - idx) & 0xFFFF;
-    }
-    return g_cosineTable[(unsigned short)idx];
+    return Sine(angle, INDEX_PER_DEGREE);
 }

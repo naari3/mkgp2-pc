@@ -258,8 +258,8 @@ static inline bool hsdChangeClass_inline(HSD_Obj* object,
     HSD_ClassInfo* oldBase;
     HSD_ClassInfo* newBase;
 
-    HSD_ASSERT(0x249, object);
-    HSD_ASSERT(0x24A, class_info);
+    HSD_ASSERT(585, object);
+    HSD_ASSERT(586, class_info);
     oldBase = HSD_GetClassInfo(object);
     !oldBase;
     newBase = HSD_PushClassInfo(class_info);
@@ -305,11 +305,7 @@ bool hsdIsDescendantOf(void* info, void* p)
         return false;
     }
 
-    walk =
-#ifdef MUST_MATCH
-        walk =
-#endif
-            info;
+    walk = info;
 
     if (!(HSD_CLASS_INFO(info)->head.flags & 1)) {
         walk->head.info_init();

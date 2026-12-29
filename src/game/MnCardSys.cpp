@@ -7,61 +7,58 @@
  */
 
 #include "game/FlowScene.h"
-#include "game/types/PlayerData.h"
-#include "game/types/clCardErrCheck.h"
+#include "game/PlayerData.h"
 #include "game/clCardErrCheck.h"
 #include "game/types/clMnCardClasses.h"
+#include "game/Debug.h"
+#include "game/Sci2CardRW.h"
 
 extern "C" {
 extern int g_cardErrorCode;
 extern int g_cardErrorAction;
-#include "game/Debug.h"
-#include "game/Sci2CardRW.h"
 }
 
 /* The device errors every CardErr_Check* shares: sets g_cardErrorCode and
  * g_cardErrorAction (a link error or a jam: CARDACT_ERROR_LINK; a write,
  * printer or system error: CARDACT_ERROR_DEVICE) and returns 1; 0 for any
  * other code. */
-static inline int MapCommonCardError(int code) {
-    int handled;
+static int MapCommonCardError(int code) {
     switch (code) {
     case CARDRW_ERR_LINK:
         g_cardErrorCode = CARDERRNO_LINK;
-        handled = 1;
         g_cardErrorAction = CARDACT_ERROR_LINK;
-        break;
+        return 1;
     case CARDRW_ERR_WRITE:
         g_cardErrorCode = CARDERRNO_WRITE;
-        handled = 1;
         g_cardErrorAction = CARDACT_ERROR_DEVICE;
-        break;
+        return 1;
     case CARDRW_ERR_EJECT_JAM:
     case CARDRW_ERR_JAM:
         g_cardErrorCode = CARDERRNO_JAM;
-        handled = 1;
         g_cardErrorAction = CARDACT_ERROR_LINK;
-        break;
+        return 1;
     case CARDRW_ERR_PRINTER:
         g_cardErrorCode = CARDERRNO_PRINTER;
-        handled = 1;
         g_cardErrorAction = CARDACT_ERROR_DEVICE;
-        break;
+        return 1;
     case CARDRW_ERR_SYSTEM:
         g_cardErrorCode = CARDERRNO_SYSTEM;
-        handled = 1;
         g_cardErrorAction = CARDACT_ERROR_DEVICE;
-        break;
+        return 1;
     default:
-        handled = 0;
-        break;
+        return 0;
     }
-    return handled;
 }
 
-extern "C" int CardErr_CheckInsert(int code, unsigned char retry) {
+static inline void ClearCardError() {
     g_cardErrorCode = CARDERRNO_NONE;
     g_cardErrorAction = CARDACT_NONE;
+}
+
+/* The result of waiting for a card: a device error, or without a card the
+ * insert command sent again (with retry set) and CARDACT_RETRY. */
+extern "C" int CardErr_CheckInsert(int code, unsigned char retry) {
+    ClearCardError();
     if (MapCommonCardError(code)) {
         return g_cardErrorAction;
     }
@@ -71,7 +68,7 @@ extern "C" int CardErr_CheckInsert(int code, unsigned char retry) {
     case CARDRW_NO_CARD:
     default:
         if (retry == 1) {
-            DebugPrintf("%s %d\n", "MnCardSys.cpp", 0x6D);
+            DebugPrintf("%s %d\n", __FILE__, 109);
             card_send_insert_cmd_init();
         }
         g_cardErrorAction = CARDACT_RETRY;
@@ -80,10 +77,12 @@ extern "C" int CardErr_CheckInsert(int code, unsigned char retry) {
     return g_cardErrorAction;
 }
 
+/* The result of cancelling a card command: an eject jam is retried
+ * silently, a device error is reported, any other failure sends the
+ * cancel again. */
 extern "C" int CardErr_CheckCancel(void) {
     int code = Sci2Card_GetJobResult();
-    g_cardErrorCode = CARDERRNO_NONE;
-    g_cardErrorAction = CARDACT_NONE;
+    ClearCardError();
     if (code == CARDRW_ERR_EJECT_JAM) {
         g_cardErrorCode = CARDERRNO_NONE;
         g_cardErrorAction = CARDACT_RETRY;
@@ -99,9 +98,11 @@ extern "C" int CardErr_CheckCancel(void) {
     return g_cardErrorAction;
 }
 
+/* The result of reading a card: unreadable, unusable or waiting for an
+ * update are reported; a used-up card with no update pending passes as
+ * read; an empty card, no card or anything else reads again. */
 extern "C" int CardErr_CheckRead(int code) {
-    g_cardErrorCode = CARDERRNO_NONE;
-    g_cardErrorAction = CARDACT_NONE;
+    ClearCardError();
     if (MapCommonCardError(code)) {
         return g_cardErrorAction;
     }
@@ -125,7 +126,7 @@ extern "C" int CardErr_CheckRead(int code) {
     case CARDRW_CARD_EMPTY:
     case CARDRW_NO_CARD:
     default:
-        DebugPrintf("%s %d\n", "MnCardSys.cpp", 0xD7);
+        DebugPrintf("%s %d\n", __FILE__, 215);
         card_send_read_cmd_init();
         g_cardErrorAction = CARDACT_RETRY;
         break;
@@ -133,9 +134,10 @@ extern "C" int CardErr_CheckRead(int code) {
     return g_cardErrorAction;
 }
 
+/* The result of ejecting a card: a device error, or with the card still
+ * inside the eject sent again. */
 extern "C" int CardErr_CheckEject(int code) {
-    g_cardErrorCode = CARDERRNO_NONE;
-    g_cardErrorAction = CARDACT_NONE;
+    ClearCardError();
     if (MapCommonCardError(code)) {
         return g_cardErrorAction;
     }
@@ -151,9 +153,10 @@ extern "C" int CardErr_CheckEject(int code) {
     return g_cardErrorAction;
 }
 
+/* The result of writing a new card: a device error, the reader out of
+ * blank cards, or the write sent again. */
 extern "C" int CardErr_CheckNewCardSave(int code) {
-    g_cardErrorCode = CARDERRNO_NONE;
-    g_cardErrorAction = CARDACT_NONE;
+    ClearCardError();
     if (MapCommonCardError(code)) {
         return g_cardErrorAction;
     }
@@ -176,8 +179,7 @@ extern "C" int CardErr_CheckNewCardSave(int code) {
  * cards, or for any other failure the write sent again (CARDACT_RETRY).
  * CardErr_CheckNewCardSave is the same for a new card's first write. */
 extern "C" int CardErr_CheckRewrite(int code) {
-    g_cardErrorCode = CARDERRNO_NONE;
-    g_cardErrorAction = CARDACT_NONE;
+    ClearCardError();
     if (MapCommonCardError(code)) {
         return g_cardErrorAction;
     }
@@ -202,7 +204,6 @@ inline clCardErrCheck::~clCardErrCheck() {
 
 clCardErrCheck::clCardErrCheck() : list(new clMnTaskManager) {}
 
-
 /* ASSUMED: nothing calls it, so the linker dropped it. A function that deletes
  * a clCardErrCheck has to stand here: the destructor is inline (its table comes
  * after clMnTaskManager's) and is written out behind its first user, which in
@@ -216,14 +217,10 @@ bool clCardErrCheck::HasEjectTask() {
     return list->Find(100) != 0;
 }
 
-static inline bool IsSceneActive(clCardErrCheck *self) {
-    return self->list->Find(100) != 0;
-}
-
 /* Opens the card error menu (task 100) when a card error asks for one and
  * none is up, then runs the list. */
 void clCardErrCheck::UpdateScenes() {
-    bool active = IsSceneActive(this);
+    bool active = list->Find(100) != 0;
     if (!active) {
         if (g_cardErrorAction == CARDACT_ERROR_DEVICE) {
             card_eject_init();

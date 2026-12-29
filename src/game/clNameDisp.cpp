@@ -15,19 +15,18 @@
  * mwld keeps the copies of HitMessageOverlay.cpp and clCoinDisp.cpp and
  * zero-fills these; only clFloatCounter's base list at 0x804EE898, a local,
  * is left between them. */
-#include "game/RaceDigitGapPrivate.h"
+#include "game/clNameDisp.h"
+#include "game/Sci2CardRW.h"
+#include "game/clRecDisp.h"
 #include "game/GameIds.h"
-#include "game/types/PlayerData.h"
-#include "game/types/clNameDisp.h"
+#include "game/PlayerData.h"
 #include "game/types/HudPosition.h"
 #include "game/types/HudSelectionPosition.h"
 #include "game/SpriteHandle.h"
 #include "game/clGame.h"
 #include "game/CounterPop.h"
-
-extern "C" {
 #include "game/TextRenderer_Draw.h"
-}
+#include "game/SpriteShowInline.h"
 
 /* Draw shows kanaLabels when isEnglishVersion() returns 0, as it always does
  * on this board (BootDispatcher.cpp). */
@@ -67,10 +66,10 @@ clNoDisp::clNoDisp(int layer_)
     PreloadResource(RES_CP_RANK_BADGE_1);
     slide->Set(220.0f, 0.0f, 7);
     scale->Set(1.0f, 1.0f, 1);
-    int resource = 0xC29;
+    int resource = RES_CP_RANK_BADGE_1;
     int idx = GetDisplayBufferIndex();
     if (idx >= 0 && idx <= 3) {
-        resource = idx + 0xC29;
+        resource = idx + RES_CP_RANK_BADGE_1;
     } else {
         state = STATE_HIDDEN;
     }
@@ -80,8 +79,7 @@ clNoDisp::clNoDisp(int layer_)
     ResCtrl ctrl;
     ctrl.resId = resource;
     sprite = ctrl.CreateHandle(layer);
-    SpriteHandle_SetActiveFlag(sprite, 0);
-    SpriteHandle_RecomputeCull(sprite);
+    SpriteHandle_Hide(sprite);
     if (g_gameMode != GAMEMODE_VS) {
         state = STATE_HIDDEN;
     }
@@ -94,6 +92,8 @@ clNoDisp::~clNoDisp() {
 
 extern "C" clNoDisp *clNoDisp_Create(int layer) { return new clNoDisp(layer); }
 
+/* Slides the cabinet-number panel in when the countdown reaches 3, pops it
+ * to 1.2x at 2, then slides it out once hideTimer runs out. */
 void clNoDisp::Update() {
     switch (state) {
     case STATE_WAIT:
@@ -126,8 +126,7 @@ void clNoDisp::Update() {
         slide->Step();
         if (slide->Done()) {
             state = STATE_HIDDEN;
-            SpriteHandle_SetActiveFlag(sprite, 0);
-            SpriteHandle_RecomputeCull(sprite);
+            SpriteHandle_Hide(sprite);
             return;
         }
         break;
@@ -144,8 +143,7 @@ void clNoDisp::Update() {
     float offset = g_nameDispPlatePos[index].x - slide->Value();
     SpriteHandle_SetScale(sprite, scale->Value(), scale->Value());
     SpriteHandle_SetPos(sprite, offset, g_nameDispPlatePos[index].y);
-    SpriteHandle_SetActiveFlag(sprite, 1);
-    SpriteHandle_RecomputeCull(sprite);
+    SpriteHandle_Show(sprite);
     scale->Step();
     ScaleCounter_ContinuePop(scale);
 }
@@ -161,15 +159,14 @@ void clNoDisp::Start(int delay) {
 clNameDisp::clNameDisp(int layer_)
     : layer(layer_), state(STATE_WAIT), index(1), slide(new clFloatCounter), pop(new clFloatCounter) {
     text = new TextManager;
-    context = TextRenderer_GetInstance();
+    context = TextRenderer::GetInstance();
     slide->Set(220.0f, 0.0f, 7);
     pop->Set(1.0f, 1.0f, 1);
     if (Sci2Card_IsCardInReader() == 1) {
         text->SetTextureW(g_playerData.name);
     } else {
         int character = g_characterId;
-        const char *s = isEnglishVersion() == 0 ? kanaLabels[character] : latinLabels[character];
-        text->SetTexture(s);
+        text->SetTexture(isEnglishVersion() == 0 ? kanaLabels[character] : latinLabels[character]);
     }
     if (CardRwAvailable_Get() && !CardRwOff_Get() && Sci2Card_IsCardInReader()) {
         index = 0;
@@ -242,11 +239,10 @@ void clNameDisp::Update() {
             slide->Set(0.0f, 220.0f, 7);
         }
     }
-    float value = slide->Value();
-    text->SetPos(g_nameDispTextPos[index].x - value, g_nameDispTextPos[index].y);
+    text->SetPos(g_nameDispTextPos[index].x - slide->Value(), g_nameDispTextPos[index].y);
     float scale = pop->Value();
     text->SetScale(scale, scale);
-    TextRenderer_Draw(context, text, layer);
+    context->Draw(text, layer);
     pop->Step();
     ScaleCounter_ContinuePop(pop);
 }

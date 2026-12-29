@@ -33,7 +33,7 @@ void clFAllDisp::Draw() {
         r.resId = RES_DROP_POINT;
         float px = x;
         float dy = -19.2f;
-        r.Show(px, (y + dy) + slide->Value(), 1.0f);
+        r.Show(px, (y + dy) + slide->Value());
         r.SetScale(s);
         r.DrawOnce(3);
         r.mode = RESCTRL_TEV_TINT;
@@ -44,7 +44,7 @@ void clFAllDisp::Draw() {
     slide->Step();
     scale->Step();
     if (slide->Done()) {
-        if (32.0f == slide->Value()) {
+        if (slide->Value() == 32.0f) {
             fade->Set(0xFF, 0, 15);
             slide->Set(32.0f, 0.0f, 15);
             scale->Set(1.08f, 0.6f, 15);
@@ -56,5 +56,6 @@ void clFAllDisp::Draw() {
     }
 }
 
-/* Called once per frame from the kart driver; empty. */
+/* Called once per frame from the kart driver; empty: in this class Draw
+ * does the drawing (clMslDisp is the other way round). */
 void clFAllDisp::Update() {}

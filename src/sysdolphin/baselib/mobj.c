@@ -10,7 +10,12 @@
 #include "texp.h"
 #include <dolphin/gx/GXEnum.h>
 
-#include "mobj_private.h"
+void MObjUpdateFunc(void*, enum_t, HSD_ObjData*);
+int MObjLoad(HSD_MObj*, HSD_MObjDesc*);
+HSD_TExp* MObjMakeTExp(HSD_MObj*, HSD_TObj*, HSD_TExp**);
+void MObjSetupTev(HSD_MObj*, HSD_TObj*, u32);
+void MObjRelease(HSD_Class*);
+void MObjAmnesia(HSD_ClassInfo*);
 
 void (*tev_stage_callback)(int);
 int mobj_override_enable;
@@ -26,25 +31,20 @@ void HSD_MObjSetCurrent(HSD_MObj* mobj)
     current_mobj = mobj;
 }
 
-#ifndef MUST_MATCH
 void HSD_MObjSetFlags(HSD_MObj* mobj, u32 flags)
 {
     if (mobj != NULL) {
         mobj->rendermode |= flags;
     }
 }
-#endif
 
-#ifndef MUST_MATCH
 void HSD_MObjClearFlags(HSD_MObj* mobj, u32 flags)
 {
     if (mobj != NULL) {
         mobj->rendermode &= ~flags;
     }
 }
-#endif
 
-#ifndef MUST_MATCH
 void HSD_MObjRemoveAnimByFlags(HSD_MObj* mobj, u32 flags)
 {
     if (mobj == NULL) {
@@ -59,7 +59,6 @@ void HSD_MObjRemoveAnimByFlags(HSD_MObj* mobj, u32 flags)
         HSD_TObjRemoveAnimAll(mobj->tobj);
     }
 }
-#endif
 
 void HSD_MObjAddAnim(HSD_MObj* mobj, HSD_MatAnim* matanim)
 {
@@ -87,12 +86,10 @@ void HSD_MObjReqAnimByFlags(HSD_MObj* mobj, f32 startframe, u32 flags)
     HSD_TObjReqAnimAllByFlags(mobj->tobj, startframe, flags);
 }
 
-#ifndef MUST_MATCH
 void HSD_MObjReqAnim(HSD_MObj* mobj, f32 startframe)
 {
     HSD_MObjReqAnimByFlags(mobj, startframe, ALL_ANIM);
 }
-#endif
 
 static inline f32 MObjClamp(f32 x, f32 lo, f32 hi)
 {
@@ -225,9 +222,8 @@ int MObjLoad(HSD_MObj* mobj, HSD_MObjDesc* desc)
 void HSD_MObjSetDefaultClass(HSD_MObjInfo* info)
 {
     if (info) {
-        if (!hsdIsDescendantOf(HSD_CLASS_INFO(info), HSD_CLASS_INFO(&hsdMObj))) {
-            __assert("mobj.c", 367, "hsdIsDescendantOf(info, &hsdMObj)");
-        }
+        HSD_ASSERTMSG(367, hsdIsDescendantOf(HSD_CLASS_INFO(info), HSD_CLASS_INFO(&hsdMObj)),
+                      "hsdIsDescendantOf(info, &hsdMObj)");
     }
     default_class = HSD_CLASS_INFO(info);
 }
@@ -249,9 +245,7 @@ HSD_MObj* HSD_MObjLoadDesc(HSD_MObjDesc* mobjdesc)
             mobj = HSD_MObjAlloc();
         } else {
             mobj = hsdNew(info);
-            if (!mobj) {
-                __assert("mobj.c", 406, "mobj");
-            }
+            HSD_ASSERT(406, mobj);
         }
 
         HSD_MOBJ_METHOD(mobj)->load(mobj, mobjdesc);
@@ -279,9 +273,7 @@ HSD_TExp* MObjMakeTExp(HSD_MObj* mobj, HSD_TObj* tobj_top, HSD_TExp** list)
 
     u32 diffuse_src, alpha_src;
 
-    if (!list) {
-        __assert("mobj.c", 428, "list");
-    }
+    HSD_ASSERT(428, list);
     *list = NULL;
     for (tobj = tobj_top; tobj != NULL; tobj = tobj->next) {
         if (tobj_coord(tobj) == TEX_COORD_TOON) {
@@ -628,19 +620,13 @@ HSD_TObjDesc tobj_toon_desc = { NULL,
                                        NULL,
                                        NULL };
 
-/* The toon report and assert of HSD_MObjSetToonTextureImage (below), which
- * has no caller. It cannot be compiled for them: this unit is linked without
- * .comment (postprocess_data_alignment.py), so the linker would keep it. */
-char lbl_804FC2DC[] = "cannot allocate tobj for toon.";
-char lbl_804FC2FC[] = "tobj_toon"; /* the assert's condition text */
-
-#ifndef MUST_MATCH
+/* The game calls none of the three setters below; the linker drops them. */
 void HSD_MObjSetToonTextureImage(HSD_ImageDesc* imagedesc)
 {
     if (tobj_toon == NULL) {
         tobj_toon_desc.imagedesc = imagedesc;
         tobj_toon = HSD_TObjLoadDesc(&tobj_toon_desc);
-        HSD_ASSERTREPORT(0x2F8, tobj_toon, "cannot allocate tobj for toon.");
+        HSD_ASSERTREPORT(760, tobj_toon, "cannot allocate tobj for toon.");
     }
     tobj_toon->imagedesc = imagedesc;
 }
@@ -656,8 +642,6 @@ void HSD_MObjSetAlpha(HSD_MObj* mobj, f32 alpha)
 {
     mobj->mat->alpha = alpha;
 }
-
-#endif
 HSD_TObj* HSD_MObjGetTObj(HSD_MObj* mobj)
 {
     if (mobj == NULL) {
@@ -707,10 +691,6 @@ void HSD_MObjAddShadowTexture(HSD_TObj* tobj)
     tobj->next = tobj_shadows;
     tobj_shadows = tobj;
 }
-
-#ifndef MUST_MATCH
-static char unused2[] = "mobj->rendermode&RENDER_SPECULAR";
-#endif
 
 void HSD_MObjDeleteShadowTexture(HSD_TObj* tobj)
 {

@@ -6,14 +6,10 @@
 
 #include "game/types/ItemObject.h"
 
-struct SpriteSlot;
-extern "C" {
-}
-
 /* Start sprite animation `anim` from its first frame, at scale 1. */
 static inline void Item_StartSpriteAnim(ItemObject *item, int anim)
 {
-    item->sprite.SetAnim(anim, 0.0f);
+    item->sprite.SetAnim(anim);
     item->sprite.SetSpeed(1.0f);
 }
 

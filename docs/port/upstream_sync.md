@@ -4,7 +4,7 @@ mkgp2-pc is mkgp2-decomp plus `port/` and `docs/port/`. The decompilation
 keeps moving (units are joined and renamed, data gets names and types,
 classes come back), and the port follows by merging it. This page is the
 procedure; what each sync ran into is in [`census.md`](census.md)
-(sections 42, 48, 49, 53 to 56).
+(sections 42, 48, 49, 53 to 57).
 
 The rule for the result: the merged build gets through everything the build
 before the merge got through. CI in this repository builds the port's own
@@ -113,6 +113,11 @@ sync; the checks below do.
    python3 -I port/tools/arg_order_census.py
    ```
 
+   - The CI job `linux-game` (since 2026-12-29) links the no-graphics build
+     and compares its stubs with the list in `port/tools/stubs_nogfx.txt`.
+     When a sync changes the stubs for a good reason, write the list again
+     in the same pull request:
+     `python3 port/tools/stub_diff.py --list build/pc-census/stubs.c > port/tools/stubs_nogfx.txt`.
    - `stub_diff.py`: LOST DATA and LOST CODE must be empty. Lost data is
      usually a compiler literal the matching build exports under a name;
      write it into `port/platform/runtime/exported_literals.c` with the

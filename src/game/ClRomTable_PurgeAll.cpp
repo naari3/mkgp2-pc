@@ -1,19 +1,17 @@
-/*
- * ClRomTable_PurgeAll, 0x8003AC84..0x8003AD4C: force-destroys every rom in
- * the 40-entry ClRomTable (.bss 0x80598678) and returns how many slots were
- * in use.
- */
+/* ClRomTable_PurgeAll, 0x8003AC84..0x8003AD4C: destroys every rom left in
+ * the 40-entry g_clRomTable (.bss 0x80598678) and returns how many slots
+ * were in use. */
 
 #include "game/ClRomTable_PurgeAll.h"
 #include "game/types/ClRomEntry.h"
-#include "game/types/clRom.h"
+#include "game/clRom.h"
 
 #include "libc/string.h"
 extern "C" {
 ClRomEntry g_clRomTable[40];
 }
 
-static inline ClRomEntry *ClRomTable_Find(const char *path) {
+static ClRomEntry *ClRomTable_Find(const char *path) {
     for (int j = 0; j < 40; j++) {
         if (g_clRomTable[j].path != 0 && strcmp(g_clRomTable[j].path, path) == 0) {
             return &g_clRomTable[j];
@@ -22,7 +20,7 @@ static inline ClRomEntry *ClRomTable_Find(const char *path) {
     return 0;
 }
 
-static inline void ClRomTable_Remove(const char *path) {
+static void ClRomTable_Remove(const char *path) {
     ClRomEntry *found = ClRomTable_Find(path);
     if (found != 0) {
         delete found->rom;

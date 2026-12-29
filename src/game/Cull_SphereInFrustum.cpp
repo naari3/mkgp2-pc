@@ -3,7 +3,6 @@
  * Scene3D builds the frustum and calls Cull_BeginFrame each frame;
  * CourseEnvironment collects the course's occluders and frees them.
  */
-#include "game/types/size_t.h"
 #include "game/Cull_SphereInFrustum.h"
 
 #include "game/types/Vec.h"
@@ -13,10 +12,12 @@
 #include "game/types/HSD_JObj.h"
 #include "game/types/operator_new.h"
 #include "game/JObjNav.h"
-#include "game/types/mtx_fns.h"
-#include "game/PathCursor.h"
+#include <dolphin/mtx.h>
 #include "sysdolphin/baselib/jobj.h"
 #include "game/types/math_fns.h"
+#include "game/DObjNav.h"
+#include "game/PObjNav.h"
+#include "game/types/Vec3c.h"
 struct OccluderShape {
     Vec pts[4];
     float zmax;
@@ -42,8 +43,6 @@ Occluder *g_occluders;
 Occluder *g_activeOccluders;
 Vec g_cullViewCenter;
 
-struct HSD_JObj;
-struct HSD_PObj;
 /* miyazakishare.cpp; no header declares it. */
 unsigned char DList_GetWorldQuad(HSD_JObj *jobj, HSD_PObj *pobj, Vec *corner0, Vec *corner1, Vec *corner2, Vec *corner3);
 
@@ -84,21 +83,16 @@ inline void OccVec::OccVecMin(Vec *p) {
 /* Occluder from four corner points: stores the quad and a bounding sphere
  * (center of the AABB, radius to its max corner). */
 Occluder::Occluder(Vec *a, Vec *b, Vec *c, Vec *d) {
-    OccVec mx;
-    OccVec mn;
-
     next = 0;
     activeNext = 0;
-    center.x = 0.0f;
-    center.y = 0.0f;
-    center.z = 0.0f;
+    SetVec(&center, 0.0f, 0.0f, 0.0f);
     radius = 0.0f;
     shape.pts[0] = *a;
     shape.pts[1] = *b;
     shape.pts[2] = *c;
     shape.pts[3] = *d;
-    mx = *(const OccVec *)a;
-    mn = mx;
+    OccVec mx = *(const OccVec *)a;
+    OccVec mn = mx;
     mx.OccVecMax(b);
     mn.OccVecMin(b);
     mx.OccVecMax(c);
@@ -118,18 +112,22 @@ inline void FrustumPlane::MakePlane(Vec *a, Vec *b, Vec *c) {
     Vec e1;
     Vec e2;
     Vec n;
-    e1.x = b->x - a->x;
-    e1.y = b->y - a->y;
-    e1.z = b->z - a->z;
-    e2.x = c->x - a->x;
-    e2.y = c->y - a->y;
-    e2.z = c->z - a->z;
+    SetVec(&e1, b->x - a->x, b->y - a->y, b->z - a->z);
+    SetVec(&e2, c->x - a->x, c->y - a->y, c->z - a->z);
     PSVECCrossProduct(&e1, &e2, &n);
     PSVECNormalize(&n, &n);
     x = n.x;
     y = n.y;
     z = n.z;
     d = -(n.x * a->x + n.y * a->y + n.z * a->z);
+}
+
+static inline void MirrorY(Vec &mirrored, Vec &corner) {
+    SetVec(&mirrored, corner.x, -corner.y, corner.z);
+}
+
+static inline void MirrorX(Vec &mirrored, Vec &corner) {
+    SetVec(&mirrored, -corner.x, corner.y, corner.z);
 }
 
 /* The view-space frustum of a camera with vertical field of view fovy
@@ -143,42 +141,23 @@ void CameraFrustum::Build(float fovy, float aspect, float znear, float zfar) {
         farZ = -zfar;
         float tanHalfFovY = tanf(0.5f * fovy);
         float tanHalfFovX = tanHalfFovY * aspect;
-        origin.x = 0.0f;
-        origin.y = 0.0f;
-        origin.z = 0.0f;
-        farCorner.x = farZ * tanHalfFovX;
-        farCorner.y = -farZ * tanHalfFovY;
-        farCorner.z = farZ;
-        mirroredCorner.x = farCorner.x;
-        mirroredCorner.y = -farCorner.y;
-        mirroredCorner.z = farCorner.z;
+        SetVec(&origin, 0.0f, 0.0f, 0.0f);
+        SetVec(&farCorner, farZ * tanHalfFovX, -farZ * tanHalfFovY, farZ);
+        MirrorY(mirroredCorner, farCorner);
         right.MakePlane(&origin, &farCorner, &mirroredCorner);
-        farCorner.x = -farZ * tanHalfFovX;
-        farCorner.y = farZ * tanHalfFovY;
-        farCorner.z = farZ;
-        mirroredCorner.x = farCorner.x;
-        mirroredCorner.y = -farCorner.y;
-        mirroredCorner.z = farCorner.z;
+        SetVec(&farCorner, -farZ * tanHalfFovX, farZ * tanHalfFovY, farZ);
+        MirrorY(mirroredCorner, farCorner);
         left.MakePlane(&origin, &farCorner, &mirroredCorner);
         farCorner.x = -farZ * tanHalfFovX;
         farCorner.y = -farZ * tanHalfFovY;
         farCorner.z = farZ;
-        mirroredCorner.x = -farCorner.x;
-        mirroredCorner.y = farCorner.y;
-        mirroredCorner.z = farCorner.z;
+        MirrorX(mirroredCorner, farCorner);
         bottom.MakePlane(&origin, &farCorner, &mirroredCorner);
-        farCorner.x = farZ * tanHalfFovX;
-        farCorner.y = farZ * tanHalfFovY;
-        farCorner.z = farZ;
-        mirroredCorner.x = -farCorner.x;
-        mirroredCorner.y = farCorner.y;
-        mirroredCorner.z = farCorner.z;
+        SetVec(&farCorner, farZ * tanHalfFovX, farZ * tanHalfFovY, farZ);
+        MirrorX(mirroredCorner, farCorner);
         top.MakePlane(&origin, &farCorner, &mirroredCorner);
     }
 }
-
-#include "game/DObjNav.h"
-#include "game/PObjNav.h"
 
 /* Adds an occluder for every quad of the model tree under root (not
  * descending into instances) to g_occluders. */
@@ -271,9 +250,7 @@ unsigned char OccluderShape::ProjectToView() {
         zmax = v3.z;
     }
     Vec origin;
-    origin.x = 0.0f;
-    origin.y = 0.0f;
-    origin.z = 0.0f;
+    SetVec(&origin, 0.0f, 0.0f, 0.0f);
     planes[0].MakePlane(&v0, &v1, &v2);
     if (planes[0].d > 0.0f) {
         planes[1].MakePlane(&origin, &v0, &v1);
@@ -294,7 +271,7 @@ unsigned char OccluderShape::ProjectToView() {
  * frustum: moves center to view space in viewCenter one axis at a time
  * (z, then x, then y), testing near and far, then the side planes, then
  * bottom and top. */
-static inline unsigned char SphereInViewFrustum(Vec *center, Vec *viewCenter, float radius) {
+static unsigned char SphereInViewFrustum(Vec *center, Vec *viewCenter, float radius) {
     viewCenter->z = g_cullViewMtx[2][0] * center->x + g_cullViewMtx[2][1] * center->y + g_cullViewMtx[2][2] * center->z +
            g_cullViewMtx[2][3];
     if (viewCenter->z - radius > g_cullFrustum->nearZ) {
@@ -327,11 +304,10 @@ static inline unsigned char SphereInViewFrustum(Vec *center, Vec *viewCenter, fl
 extern "C" void Cull_BeginFrame(float (*viewMtx)[4], CameraFrustum *frustum)
 {
     Occluder *o;
-    Occluder *tail;
     g_cullViewMtx = viewMtx;
     g_cullFrustum = frustum;
     g_activeOccluders = 0;
-    tail = 0;
+    Occluder *tail = 0;
     for (o = g_occluders; o != 0; o = o->next) {
         Vec viewCenter;
         if (SphereInViewFrustum(&o->center, &viewCenter, o->radius) && o->shape.ProjectToView()) {
@@ -383,8 +359,9 @@ inline unsigned char Occluder::SphereNotOccluded(Vec *viewCenter, float radius) 
     return 0;
 }
 
-/* Same frustum test as SphereInViewFrustum, writing the view-space centre to g_cullViewCenter. */
-static inline unsigned char SphereInViewFrustumGlobal(Vec *center, float radius) {
+/* Same frustum test as SphereInViewFrustum, writing the view-space centre to
+ * g_cullViewCenter. */
+static unsigned char SphereInViewFrustumGlobal(Vec *center, float radius) {
     g_cullViewCenter.z = g_cullViewMtx[2][0] * center->x + g_cullViewMtx[2][1] * center->y +
                          g_cullViewMtx[2][2] * center->z + g_cullViewMtx[2][3];
     if (g_cullViewCenter.z - radius > g_cullFrustum->nearZ) {
@@ -413,6 +390,9 @@ static inline unsigned char SphereInViewFrustumGlobal(Vec *center, float radius)
     return 1;
 }
 
+/* Inside the frustum and behind no active occluder; the occluders test
+ * the view-space centre SphereInViewFrustumGlobal leaves in
+ * g_cullViewCenter. */
 extern "C" unsigned char Cull_SphereVisible(Vec *center, float radius)
 {
     if (!SphereInViewFrustumGlobal(center, radius)) {

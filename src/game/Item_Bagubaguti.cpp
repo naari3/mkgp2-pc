@@ -1,5 +1,7 @@
 /* 0x8011D118..0x8011D890: the bagubaguti item (ITEM_BAGUBAGUTI,
  * it_v_03_bag.dat). */
+#include "game/DegToRad.h"
+#include "game/SoundIds.h"
 #include "game/voice/RaceVoice.h"
 #include "game/ItemMotionInline.h"
 #include "game/ItemLaunchInline.h"
@@ -14,7 +16,6 @@
 #include "game/ItemTracker.h"
 #include "game/MathLib.h"
 
-#include "game/ItemHitRegistry.h"
 #include "game/types/math_fns.h"
 #include "game/ItemAlias.h"
 #include "game/SoundMgr_SE.h"
@@ -24,14 +25,17 @@
 #include "game/ItemDispose.h"
 #include "game/ItemSpriteInline.h"
 #include "game/ItemTicks.h"
+#include "game/ItemHitVoice.h"
+#include "game/AngleTurnInline.h"
 
-/* The bagubaguti (ITEM_BAGUBAGUTI, it_v_03_bag.dat): a biting bag held in
- * the hand and thrown (launch 1) or dropped (launch 2). On the ground it
- * wanders in a slow circle around the spot it landed on, never more than
- * 100 units from it, turning off walls and karts that deflect it. A kart
- * it bites loses its item (KartDriver::CancelItem) as a hit. It goes when
- * the hit registry drops it (ItemHitRegistry_RemoveEntry; the 900-frame
- * timer passed there is not used). */
+/* The bagubaguti (ITEM_BAGUBAGUTI, it_v_03_bag.dat): a biting bag held in the
+ * hand and thrown (ITEM_LAUNCH_RELEASE) or taken away (ITEM_LAUNCH_DISCARD).
+ * On the ground it wanders in a slow circle around the spot it landed on,
+ * never more than 100 units from it, turning off walls and karts that deflect
+ * it. A kart it bites loses its item (KartDriver::CancelItem) as a hit. It
+ * goes when the hit registry drops it (ItemObject::RemoveHitEntry; the
+ * 900-frame timer passed there is not used): the oldest dropped items go
+ * while more than three are on the course. */
 static void Item_Bagubaguti_Fade(ItemObject *self);
 void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub);
 
@@ -52,11 +56,11 @@ void Item_Tick_Bagubaguti(ItemObject *self) {
             switch (self->subStep) {
             case ITEM_STEP_SETUP:
                 self->sprite.SetMatrixSourceEnabled(1);
-                self->sprite.SetAnim(0, 0.0f);
+                self->sprite.SetAnim(0);
                 Item_BeginFadeIn(self);
                 self->subStep++;
             case ITEM_STEP_RUN:
-                Item_BuildLocalTransformFromHandJoint(0.0f, 2.0943947f, 1.0f, self, 1);
+                Item_BuildLocalTransformFromHandJoint(0.0f, DEG_TO_RAD(120.0f), 1.0f, self, ITEMHOLD_FADE_IN);
                 Item_HideInFirstPerson(self, sub->driver);
                 switch (sub->launch) {
                 case ITEM_LAUNCH_RELEASE:
@@ -92,9 +96,9 @@ void Item_Tick_Bagubaguti(ItemObject *self) {
     ItemObject_TickTimers(sub->timers);
 }
 
-/* On the ground for up to 900 frames (counted in the item-hit registry):
- * after 10 frames it walks in a turning circle, turned back when it strays
- * 100 from where it stopped, and reacts to karts and walls. */
+/* On the ground: after 10 frames it walks in a turning circle, turned back
+ * when it strays 100 from where it stopped, and reacts to karts and walls.
+ * It goes once the item-hit registry marks it. */
 void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub) {
     Vec wallN;
     Vec wallPos;
@@ -102,20 +106,19 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub) {
     float d;
     Vec dir;
     float sn;
-    int collision;
 
     switch (self->subStep) {
     case ITEM_STEP_SETUP:
         ItemTracker_AcquireLock(self);
         ItemTracker_SetTrackPhase(self, 1);
         self->sprite.castShadow = 1;
-        self->sprite.SetAnim(10, 0.0f);
+        self->sprite.SetAnim(10);
         sub->timers[0] = 900;
         sub->timers[1] = 0;
         sub->timers[2] = 10;
         sub->seCh = -1;
         self->subStep++;
-        ItemHitRegistry_AddEntry(self);
+        self->AddHitEntry();
     case ITEM_DROPPED_SLIDE:
         if (sub->timers[2] == 0) {
             sub->u14.angle = 0.0f;
@@ -126,8 +129,8 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub) {
         }
         break;
     case ITEM_DROPPED_SETTLED:
-        sub->u14.angle = Angle_Wrap(0.052359864f + sub->u14.angle);
-        sub->u18.angle = Angle_Wrap(0.052359864f + sub->u18.angle);
+        Angle_TurnBy(sub->u14.angle, 3.0f);
+        Angle_TurnBy(sub->u18.angle, 3.0f);
         self->rotation.y = sub->u14.angle;
         sn = sinf(self->rotation.y);
         self->velocity.x = 0.5f * (3.0f * sn);
@@ -141,40 +144,32 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub) {
             dir.z = 100.0f * (dir.z / d);
             self->position.x = sub->anchor.x + dir.x;
             self->position.z = sub->anchor.z + dir.z;
-            sub->u14.angle = Angle_Wrap(1.570796f + sub->u14.angle);
+            Angle_TurnBy(sub->u14.angle, 90.0f);
         }
         break;
     }
     self->velocity.y += -0.1f;
-    Item_EaseScale(self, 2.4f);
-    if (sub->seCh < 0) {
-        sub->seCh = SoundMgr_FindFreeSEChannel(0xD2);
-        if (sub->seCh >= 0) {
-            SoundMgr_PlaySE_Positional(0xD2, self->position, sub->seCh);
-        }
-    } else {
-        SoundMgr_PlaySE_WithChannel(0xD2, self->position, sub->seCh);
-    }
-    collision = ItemCollision_Check(self);
+    self->EaseScale(2.4f);
+    SoundMgr_LoopSE(SE_BAGUBAGUTI, self->position, sub->seCh);
+    int collision = self->CheckCollision();
     switch (collision) {
     case ITEMCOLL_HIT:
-        RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
-                                ItemAlias_HitRemapLookup(self->kind), 0);
+        Item_SayHit(self, sub->driver);
     case ITEMCOLL_BLOCKED:
         if (collision == ITEMCOLL_BLOCKED) {
-            RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
+            Item_SayBlocked(self, sub->driver);
         }
         if (collision == ITEMCOLL_HIT) {
             ItemTracker_GetTargetKart(self)->CancelItem();
-            ItemHit_Dispatch(self, 0, 0, 0);
+            self->DispatchHit(0, 0, 0);
         }
         ItemTracker_SetTrackPhase(self, 0);
-        sub->timers[1] = 5;
+        sub->timers[1] = 5; /* overwritten at once, as in the target */
         sub->timers[1] = 30;
         break;
     case ITEMCOLL_DEFLECTED:
-        RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
-        sub->u14.angle = Angle_Wrap(3.141592f + sub->u14.angle);
+        Item_SayDeflected(self, sub->driver);
+        Angle_TurnBy(sub->u14.angle, 180.0f);
         ItemTracker_SetTrackPhase(self, 0);
         sub->timers[1] = 5;
         break;
@@ -182,22 +177,17 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub) {
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
-    if (sub->timers[1] == 0) {
-        ItemTracker_SetTrackPhase(self, 1);
-    }
-    if (Item_CheckWallCollision(self, &wallN, &wallPos) != 0) {
-        sub->u14.angle = Angle_Wrap(0.17453289f + sub->u14.angle);
+    Item_BackOnTrackAfter(self, sub->timers[1]);
+    if (self->CheckWallCollision(&wallN, &wallPos) != 0) {
+        Angle_TurnBy(sub->u14.angle, 10.0f);
         self->position.x = wallPos.x;
         self->position.z = wallPos.z;
     }
-    if (Item_AdvanceFallingDrop(self, 0.0f, &landed, 0) && landed) {
+    if (self->AdvanceFallingDrop(0.0f, &landed, 0) && landed) {
         self->velocity.y = 0.0f;
     }
-    if (ItemHitRegistry_RemoveEntry(self, (int)sub->timers[0], 0)) {
-        if (sub->seCh >= 0) {
-            SoundMgr_StopSE_OrSpecial(0xD2, sub->seCh);
-            sub->seCh = -1;
-        }
+    if (self->RemoveHitEntry(sub->timers[0])) {
+        SoundMgr_EndSE(SE_BAGUBAGUTI, sub->seCh);
         Item_HitOff(self);
         Item_Dispose(self);
     }
@@ -205,8 +195,8 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub) {
 
 static void Item_Bagubaguti_Fade(ItemObject *self) {
     int landed;
-    Item_EaseScale(self, 2.4f);
-    if (Item_AdvanceFallingDrop(self, 0.0f, &landed, 0) && landed) {
+    self->EaseScale(2.4f);
+    if (self->AdvanceFallingDrop(0.0f, &landed, 0) && landed) {
         self->velocity.y = 0.0f;
     }
     Item_FadeOut(self, 0.1f);

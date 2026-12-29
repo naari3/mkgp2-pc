@@ -8,10 +8,6 @@
 
 #include "game/types/ItemObject.h"
 
-extern "C" {
-void ItemObject_FreeToPool(struct ItemObject *self);
-}
-
 static inline void Item_Finish(ItemObject *item)
 {
     item->sprite.animated = 0;
@@ -51,7 +47,7 @@ static inline void Item_Discard(ItemObject *item, signed char *launch)
  * clear the slot. */
 static inline void Item_FreeAndClear(ItemObject **slot)
 {
-    ItemObject_FreeToPool(*slot);
+    (*slot)->FreeToPool();
     *slot = 0;
 }
 

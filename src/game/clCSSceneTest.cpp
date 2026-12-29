@@ -18,19 +18,11 @@
 #include "game/PreviewModel.h"
 #include "game/GameIds.h"
 #include "game/TestMenuPage.h"
-#include "game/types/PlayerData.h"
-#include "game/types/size_t.h"
+#include "game/PlayerData.h"
 
 #include "game/types/operator_new.h"
-extern "C" {
-#include "game/types/operator_new.h"
 #include "game/Debug.h"
-class clRankLog;
 #include "game/types/teSingleton.h"
-class clRankLog;
-/* Backup.cpp takes the four entries as unsigned char; with that prototype
- * this call would truncate g_characterId, which the target does not. */
-int TaRecord_InsertResult(unsigned short *name, unsigned char title, unsigned char titleParam, unsigned char titleName, int kart, float time);
 #include "game/PlayerData_IsUraUnlocked.h"
 #include "game/clGame.h"
 #include "sysdolphin/baselib/state.h"
@@ -38,37 +30,40 @@ int TaRecord_InsertResult(unsigned short *name, unsigned char title, unsigned ch
 #include "game/types/ItemClassColor.h"
 #include "game/CourseTables.h"
 #include "game/types/stCSItemData.h"
-}
-struct clCSModel;
-
 #include "game/speed_curves.h"
-
 #include "game/types/clSceneInterface.h"
-
 #include "game/types/clYTaskInterface.h"
-
-/* The menu parts the scene shows for scene numbers 0..2 and 11 (their own
- * units), and the model page's parts. */
-#include "game/types/clCSPartsInerface.h"
-#include "game/types/clCSResultGP.h"
+#include "game/clCSResultGP.h"
 #include "game/types/clCSResultTA.h"
-#include "game/types/clCSResultChallenge.h"
+#include "game/clCSResultChallenge.h"
 #include "game/types/clCSPartsChallenge.h"
 #include "game/types/clCSPartsYNWindow.h"
 #include "game/types/clCSPartsMsgWindow.h"
 #include "game/types/clCSPartsTARanking.h"
-
 #include "game/types/clCSModel.h"
 #include "game/SpriteHandle.h"
-
 #include "game/types/clTitleDisp2.h"
 #include "game/TitleNameHudUpdate.h"
+#include "game/ItemPoseInline.h"
+#include "game/SafeDelete.h"
+extern "C" {
+class clRankLog;
+/* Backup.cpp takes the four entries as unsigned char; with that prototype
+ * this call would truncate g_characterId, which the target does not. */
+int TaRecord_InsertResult(unsigned short *name, unsigned char title, unsigned char titleParam, unsigned char titleName, int kart, float time);
+}
+struct clCSModel;
+
+/* The menu parts the scene shows for scene numbers 0..2 and 11 (their own
+ * units), and the model page's parts. */
+#include "game/types/clCSPartsInerface.h"
+
 #include <dolphin/gx/GXManage.h>
 
 /* Sprite/sound id viewer (scene 3). */
 /* Auto-repeat count of the test pages: counts up while the accelerator is
  * held and down while the brake is, wrapping between 18 and 20. */
-static inline void TickPedalRepeat(int *repeat) {
+static void TickPedalRepeat(int *repeat) {
     if (GetInputManager()->GetPlayer(0)->GetAccelerator() > 0.7f) {
         if (*repeat < 0) {
             *repeat = 0;
@@ -112,7 +107,7 @@ public:
         if (soundId <= -1) soundId = 0x2aff;
         if (soundId >= 0x2b00) soundId = 0;
         if (old != soundId) ReleaseResource(old);
-        Draw2D_Sprite(layer, 320.0f, 240.0f, soundId, 0);
+        Draw2D_Sprite(layer, 320.0f, 240.0f, soundId);
         Draw2D_TextF0(layer, 20.0f, 20.0f, "スプライトID %04d", soundId);
     }
     virtual void Draw() {}
@@ -139,10 +134,10 @@ public:
         TickPedalRepeat(&repeat);
         unsigned char changed = 0;
         int step = 0;
-        if (GetInputManager()->GetPlayer(0)->IsPressed(1)) {
+        if (GetInputManager()->GetPlayer(0)->IsPressed(INPUT_DECIDE)) {
             ++cursor;
             if (cursor > 2) cursor = 0;
-        } else if (GetInputManager()->GetPlayer(0)->IsPressed(2)) {
+        } else if (GetInputManager()->GetPlayer(0)->IsPressed(INPUT_BUTTON2)) {
             --cursor;
             if (cursor < 0) cursor = 2;
         } else if (repeat == 1) step = 1;
@@ -169,20 +164,16 @@ public:
             }
         }
         Draw2D_TextF1(layer, 20.0f, 24.0f * cursor + 140.0f, "＞");
-        Draw2D_TextF1(layer, 40.0f, 140.0f, "ＣＨＡＲＡ ： %s", Chara_GetName(character, -1));
+        Draw2D_TextF1(layer, 40.0f, 140.0f, "ＣＨＡＲＡ ： %s", Chara_GetName(character));
         Draw2D_TextF1(layer, 40.0f, 164.0f, "ＴＩＴＬＥ ： %d", title);
         Draw2D_TextF1(layer, 40.0f, 188.0f, "ＰＡＲＡＭ ： %d", variant);
-        clRankLog *db;
-        db = teSingleton<clRankLog>::GetInstance();
+        clRankLog *db = teSingleton<clRankLog>::GetInstance();
         if (db) {
-            char *name = db->GetTitleName(title, variant, character, 0);
+            const char *name = db->GetTitleName(title, variant, character, 0);
             Draw2D_TextF1(layer, 40.0f, 236.0f, "称号「 %s 」", name);
         }
         if (changed) {
-            if (preview) {
-                delete preview;
-                preview = 0;
-            }
+            SAFE_DELETE(preview);
         }
         if (!preview) {
             g_playerData.lastCharacter = character;
@@ -215,9 +206,9 @@ public:
     clCSPartsGetItemTest() : clCTaskInterface(0) {
         PreviewModel_InitLists();
         quit = 0; layer = 0; item = 1; model = 0;
-        table = new stCSItemData[277];
+        table = new stCSItemData[ITEM_COUNT];
         cursor = 0; editRepeat = 0;
-        for (int i = 0; i < 277; i++) table[i] = *Item_GetDisplayXform(i);
+        for (int i = 0; i < ITEM_COUNT; i++) table[i] = *Item_GetDisplayXform(i);
     }
     virtual void Finish() { delete this; }
     virtual ~clCSPartsGetItemTest() {
@@ -226,7 +217,7 @@ public:
             delete model;
         }
         DebugPrintf("static const stCSItemData CSData_ItemData[ SI_END ] = {\n");
-        for (int i = 0; i < 0x115; i++) {
+        for (int i = 0; i < ITEM_COUNT; i++) {
             stCSItemData *e = &table[i];
             DebugPrintf("  ITEM_DATA( %ff,%ff,%ff, %ff,%ff,%ff, %ff ),\n", e->pos.x, e->pos.y, e->pos.z, e->rot.x, e->rot.y, e->rot.z, e->scale);
         }
@@ -234,7 +225,6 @@ public:
         delete[] table;
     }
     virtual void Update() {
-        stCSItemData *p;
         int next;
         int tier;
         int overlay;
@@ -262,12 +252,12 @@ public:
         if (next != item) {
             GXDrawDone();
             PreviewModel_ClearLists();
-            if (model) { delete model; model = 0; }
-            if (next >= 0x115) item = 1;
-            else if (next <= 0) item = 0x114;
+            SAFE_DELETE(model);
+            if (next >= ITEM_COUNT) item = 1;
+            else if (next <= 0) item = ITEM_COUNT - 1;
             else item = next;
         }
-        p = &table[item];
+        stCSItemData *p = &table[item];
         float step = 0.05f;
         if (GetInputManager()->GetPlayer(0)->IsHeld(INPUT_ITEM)) step = 1.0f;
         if (editRepeat == 1 || editRepeat == 20) {
@@ -299,15 +289,12 @@ public:
         if (p->rot.z < 0.0f) p->rot.z += 360.0f;
         if (p->rot.z >= 360.0f) p->rot.z -= 360.0f;
         if (!model) {
-            model = new clCSModel(ItemRes_LookupByKey_Thunk(item), 1);
+            model = new clCSModel(ItemRes_GetModelPathByKey(item), 1);
             model->SetScreenScale(0.0f, 1.0f);
         }
         if (model) {
             model->SetScreenPos(114.0f, 358.0f);
-            model->SetPos(0.02f * p->pos.x, 0.02f * p->pos.y, 0.02f * p->pos.z);
-            model->SetRotation(0.017453292f * p->rot.x, 0.017453292f * p->rot.y, 0.017453292f * p->rot.z);
-            float scale = 0.02f * p->scale;
-            model->SetScale(scale, scale, scale);
+            Item_PoseModel(model, p, 0.02f);
             Draw2D_TextF1(layer, 70.0f, 24.0f * (cursor + 1) + 50.0f, ">");
             Draw2D_TextF1(layer, 100.0f, 50.0f, "アイテムＮＯ %03d", item);
             Draw2D_TextF1(layer, 100.0f, 74.0f, "ＴＸ：%f", p->pos.x);
@@ -320,17 +307,17 @@ public:
             tier = Item_GetTier(item);
             overlay = Item_GetOverlayIcon(item);
             if (tier < 0) tierSprite = -1;
-            else tierSprite = tier + 0x503;
-            overlaySprite = overlay < 0 ? -1 : overlay + 0x4f3;
+            else tierSprite = tier + RES_CARD_ITEM_CLASS_0;
+            overlaySprite = overlay < 0 ? -1 : overlay + RES_CARD_ITEM_OVERLAY_0;
             params = ItemClass_GetColor(tier);
-            Draw2D_SpriteScaledRGBA(layer, 320.0f, 373.0f, 1.1f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0x8c7, 0);
-            Draw2D_SpriteRGBA(layer, 114.0f, 373.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0x8c9, 0);
+            Draw2D_SpriteScaledRGBA(layer, 320.0f, 373.0f, 1.1f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, RES_CEREMONY_BAND, 0);
+            Draw2D_SpriteRGBA(layer, 114.0f, 373.0f, 1.0f, 1.0f, 1.0f, 1.0f, RES_CEREMONY_WREATH);
             int icon = Cup_GetModelResource(g_cupId, 0);
-            Draw2D_SpriteRGBA(layer + 1, 114.0f, 418.0f, 1.0f, 1.0f, 1.0f, 1.0f, icon, 0);
-            Draw2D_SpriteRGBA(layer, 313.0f, 389.0f, 1.0f, 1.0f, 1.0f, 1.0f, tierSprite, 0);
-            Draw2D_SpriteRGBA(layer, 313.0f, 389.0f, 1.0f, 1.0f, 1.0f, 1.0f, overlaySprite, 0);
-            icon = Item_GetIconSprite(item, 0);
-            Draw2D_SpriteRGBA(layer, 377.0f, 395.0f, 1.0f, 1.0f, 1.0f, 1.0f, icon, 0);
+            Draw2D_SpriteRGBA(layer + 1, 114.0f, 418.0f, 1.0f, 1.0f, 1.0f, 1.0f, icon);
+            Draw2D_SpriteRGBA(layer, 313.0f, 389.0f, 1.0f, 1.0f, 1.0f, 1.0f, tierSprite);
+            Draw2D_SpriteRGBA(layer, 313.0f, 389.0f, 1.0f, 1.0f, 1.0f, 1.0f, overlaySprite);
+            icon = Item_GetIconSprite(item);
+            Draw2D_SpriteRGBA(layer, 377.0f, 395.0f, 1.0f, 1.0f, 1.0f, 1.0f, icon);
             Draw2D_TextF1RGBA(layer, 206.0f, 319.0f, 1.0f, 1.0f, 1.0f, 1.0f, "新しいアイテムを獲得しました！！");
             if (params) {
                 const char *name = Item_GetLocalizedName(item);
@@ -358,8 +345,6 @@ public:
     virtual void Finish() { delete this; }
     virtual ~clCSPartsRankTest() { SpriteHandle_ResetAll(); }
     virtual void Update() {
-        clRankLog *db;
-
         if (quit == 1) {
             finishState = 1;
             return;
@@ -385,7 +370,7 @@ public:
         if (titleId > 255) {
             titleId = 0;
         }
-        db = teSingleton<clRankLog>::GetInstance();
+        clRankLog *db = teSingleton<clRankLog>::GetInstance();
         if (db) {
             Draw2D_TextF1(layer, 20.0f, 20.0f, db->GetTitleName(titleId, variant, 0, 0));
         }
@@ -459,7 +444,7 @@ public:
     virtual void Draw();
 };
 
-extern "C" struct clSceneInterface *clCSSceneTest_Create(unsigned int id, unsigned int value) {
+extern "C" clSceneInterface *clCSSceneTest_Create(unsigned int id, unsigned int value) {
     return new clCSSceneTest(id, value);
 }
 
@@ -484,11 +469,11 @@ clCSSceneTest::clCSSceneTest(unsigned int id, unsigned int value) {
         if (!value) {
             panel = new clCSResultChallenge(0, 0, 1, 0);
         } else {
-            int count = PlayerData_IsUraUnlocked(&g_playerData, g_ccClass) == 1 ? (int)CUPRANK_URA_CLEARED
-                                                                                    : (int)CUPRANK_CLEARED;
+            int count = PlayerData_IsUraUnlocked(&g_playerData, g_ccClass) == 1 ? CUPRANK_URA_CLEARED
+                                                                                    : CUPRANK_CLEARED;
             for (int i = 0; i < 3; i++) {
                 for (int j = 0; j < 8; j++) {
-                    if ((unsigned int)j < value) {
+                    if (j < value) {
                         g_playerData.cupRank[i][j] = count;
                     } else {
                         g_playerData.cupRank[i][j] = 1;
@@ -538,6 +523,8 @@ clCSSceneTest::~clCSSceneTest() {
     }
 }
 
+/* Runs the panel under test; the repeated TA result builds a new one each
+ * time the last finishes, the others end the scene with their panel. */
 void clCSSceneTest::Update() {
     if (done != 0) {
         return;
@@ -576,6 +563,7 @@ void clCSSceneTest::Update() {
     }
 }
 
+/* Draws the panel with the sprite layers and models its kind needs. */
 void clCSSceneTest::Draw() {
     if (done != 0) {
         return;
@@ -619,5 +607,5 @@ void clCSSceneTest::Draw() {
         break;
     }
     SpriteHandle_DrawAllLayersThunk2();
-    HSD_StateInvalidate(-1);
+    HSD_StateInvalidate(HSD_STATE_ALL);
 }

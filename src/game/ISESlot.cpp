@@ -8,10 +8,8 @@
 #include "game/clGame.h"
 #include "game/RaceContext.h"
 #include "game/types/KartDriver.h"
-#include "game/types/operator_new.h"
 
 #include "game/ItemObjectManager.h"
-
 
 /* The constructor, for KartItem's ten slots. */
 ISESlot::ISESlot() {
@@ -33,68 +31,53 @@ ISESlot::~ISESlot() {
     }
 }
 
-/*
- * ISESlot lifecycle trio @ 0x80049D78..0x80049EDC.
- *
- *   ISESlot::Init      @ 0x80049D78 (size 0xC8) -- arm a slot. Refuses if
- *       already armed. For mode 6 the slot resolves a secondary race
- *       context slot via the +0x90 link index of the slot indexed by
- *       the owner; a negative link index aborts the init. On success fills
- *       the parameter fields, resets releaseMode to 5 and raises the armed
- *       flag.
- *   ISESlot::~ISESlot @ 0x80049E40 (size 0x84) -- deleting-dtor shaped
- *       teardown: same disarm sequence as ISESlot::Deactivate (notify
- *       the bound ItemObject with byte 2 unless type 0x51), then
- *       optionally operator delete(self) when the short flag
- *       is > 0. Returns self in r3.
- *   ISESlot::ISESlot @ 0x80049EC4 (size 0x18) -- zero the pointer/flag
- *       fields.
- */
-
-/* Literal zero is externalized to 0.0f by postprocess_sdata2. */
+/* Arms the slot for an item of `type` for the kart in ownerSlot; refused
+ * while armed. A CPU kart's slot (RACESLOT_CPU_KART) also takes that kart's
+ * target from the race context, and fails without one. The 0.0f is a
+ * named .sdata2 constant (tools/postprocess_sdata2.py). */
 int ISESlot::Init(KartDriver *owner, int kartSlot, int ownerSlot, int type) {
-    if (this->active == 1) {
+    if (active == 1) {
         return 0;
     }
-    this->item = 0;
-    this->active = 0;
+    item = 0;
+    active = 0;
     if (kartSlot == RACESLOT_CPU_KART) {
-        RaceContextSlot *slot = GetRaceContextPtr()->GetIfAlive(ownerSlot);
-        int index = slot->target;
+        int index = GetRaceContextPtr()->GetIfAlive(ownerSlot)->target;
         if (index < 0) {
             return 0;
         }
-        this->target = GetRaceContextPtr()->GetIfAlive(index);
+        target = GetRaceContextPtr()->GetIfAlive(index);
     } else {
-        this->target = 0;
+        target = 0;
     }
     this->owner = owner;
-    this->kartIdx = ownerSlot;
-    this->typeId = type;
-    this->timer = 0.0f;
-    this->releaseRequested = 0;
-    this->releaseMode = 5;
-    this->active = 1;
-    this->subState = 0;
+    kartIdx = ownerSlot;
+    typeId = type;
+    timer = 0.0f;
+    releaseRequested = 0;
+    releaseMode = 5;
+    active = 1;
+    subState = ISESLOT_WAITING;
     return 1;
 }
 
-/* An active slot releases its item unless it is ITEM_ONARA, which manages its own lifetime. */
+/* An active slot releases its item unless it is ITEM_ONARA, which manages its
+ * own lifetime. */
 int ISESlot::Deactivate() {
-    if (this->active == 0) {
+    if (active == 0) {
         return 0;
     }
-    if (this->typeId != ITEM_ONARA && this->item != 0) {
-        ItemObject_SetLaunch(this->item, ITEM_LAUNCH_DISCARD);
+    if (typeId != ITEM_ONARA && item != 0) {
+        ItemObject_SetLaunch(item, ITEM_LAUNCH_DISCARD);
     }
-    this->item = 0;
-    this->active = 0;
+    item = 0;
+    active = 0;
     return 1;
 }
 
 int ISESlot::SetItemLaunch(char val) {
     ItemObject *item;
-    if (this->active == 0) {
+    if (active == 0) {
         return 0;
     }
     item = this->item;
@@ -129,33 +112,33 @@ inline void ISESlot::AimItem() {
     ItemObject_SetDirection(item, vec);
 }
 
-/*
- * ISESlot::FrameUpdate @ 0x80049B70 (size 0x154)
- * ISESlot::SetItemLaunch  @ 0x80049CC4 (size 0x48)
- */
+/* An armed slot's frame: first the item is spawned (TimedRemapAndSpawn),
+ * then on a release request it is aimed and released, and the slot
+ * disarms. The fire breath is the exception: its release swaps the held
+ * item for the flame (ITEM_HONOO_NO_MOTO_HIT) and the slot stays armed. */
 int ISESlot::FrameUpdate() {
-    if (this->active == 0) {
+    if (active == 0) {
         return 0;
     }
-    switch (this->subState) {
-    case 0:
+    switch (subState) {
+    case ISESLOT_WAITING:
         TimedRemapAndSpawn();
         break;
-    case 1:
-        if (this->releaseRequested != 0) {
-            this->timer = 0.0f;
-            if (this->typeId == ITEM_HONOO_NO_MOTO) {
-                if (this->item != 0) {
-                    ItemObject_SetLaunch(this->item, ITEM_LAUNCH_DISCARD);
+    case ISESLOT_HELD:
+        if (releaseRequested != 0) {
+            timer = 0.0f;
+            if (typeId == ITEM_HONOO_NO_MOTO) {
+                if (item != 0) {
+                    ItemObject_SetLaunch(item, ITEM_LAUNCH_DISCARD);
                 }
-                this->item = ItemObject_SpawnWithAlias(ITEM_HONOO_NO_MOTO_HIT, 0xFF);
-                ItemObject_SetOwner(this->item, this->kartIdx, this->owner);
+                item = ItemObject_SpawnWithAlias(ITEM_HONOO_NO_MOTO_HIT);
+                ItemObject_SetOwner(item, kartIdx, owner);
             } else {
                 AimItem();
-                ItemObject_SetLaunch(this->item, ITEM_LAUNCH_RELEASE);
-                this->item = 0;
-                this->active = 0;
-                this->subState++;
+                ItemObject_SetLaunch(item, ITEM_LAUNCH_RELEASE);
+                item = 0;
+                active = 0;
+                subState++;
             }
         }
         break;
@@ -164,22 +147,22 @@ int ISESlot::FrameUpdate() {
 }
 
 unsigned char ISESlot::IsActive() {
-    return this->active;
+    return active;
 }
 
 int ISESlot::RequestRelease(int mode) {
-    if (this->active == 0) {
+    if (active == 0) {
         return 0;
     }
-    this->releaseRequested = 1;
-    this->releaseMode = mode;
+    releaseRequested = 1;
+    releaseMode = mode;
     return 1;
 }
 
 /* Forward an equipment-slot command to the bound item's work bytes. */
 int ISESlot::StopEffect(int idx, unsigned char value) {
     ItemObject *item;
-    if (this->active == 0) {
+    if (active == 0) {
         return 0;
     }
     item = this->item;
@@ -192,14 +175,14 @@ int ISESlot::StopEffect(int idx, unsigned char value) {
 /* Points the held item's homing at target; not for the kart in slot 6 in
  * versus mode. */
 int ISESlot::SetHomingTarget(KartDriver *target, KartDriver *kart) {
-    if (!this->active) {
+    if (!active) {
         return 0;
     }
     if (kart != 0 && kart->slot == RACESLOT_CPU_KART && g_gameMode == GAMEMODE_VS) {
         return 0;
     }
-    if (this->item != 0) {
-        ItemObject_SetHomingTarget(this->item, target);
+    if (item != 0) {
+        ItemObject_SetHomingTarget(item, target);
     }
     return 1;
 }
@@ -207,15 +190,12 @@ int ISESlot::SetHomingTarget(KartDriver *target, KartDriver *kart) {
 /* The item chain stands in the function: that makes it long enough (over 30
  * statements) for the compiler to keep it as a call in FrameUpdate. */
 void ISESlot::TimedRemapAndSpawn() {
-    int itemId;
-    int result;
-
     timer += 1.0f;
     if (timer <= 10.0f) {
         return;
     }
-    itemId = typeId;
-    result = itemId;
+    int itemId = typeId;
+    int result = itemId;
     if (itemId == ITEM_TRIPLE_SHELL) {
         result = ITEM_MIDORI_KOURA;
     } else if (itemId == ITEM_TRIPLE_BANANA) {
@@ -244,14 +224,14 @@ void ISESlot::TimedRemapAndSpawn() {
         result = ITEM_BLACK_KOURA;
     }
     timer = 0.0f;
-    item = ItemObject_SpawnWithAlias(result, 0xFF);
+    item = ItemObject_SpawnWithAlias(result);
     ItemObject_SetOwner(item, kartIdx, owner);
     subState++;
 }
 
 void ISESlot::Launch() {
-    this->timer = 0.0f;
-    if (this->typeId != ITEM_HONOO_NO_MOTO) {
+    timer = 0.0f;
+    if (typeId != ITEM_HONOO_NO_MOTO) {
         AimItem();
     }
 }

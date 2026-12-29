@@ -1,11 +1,11 @@
 /* clFlashViewer: sprite animation browser, original deferred translation unit. */
+#include "game/clFlashViewer.h"
 #include "game/InputButtons.h"
 #include "game/sprite/Sprite.h"
 #include "game/types/InputManager.h"
-#include "game/SpriteBrowser_private.h"
-#include "game/types/clJobRunner.h"
+#include "game/SpriteBrowser.h"
+#include "game/clJobRunner.h"
 #include "game/BootDispatcher.h"
-
 
 /* The number of sprite animations the viewer steps through. */
 enum FlashViewerLimit { FLASH_ANIMATION_COUNT = 0x1EC };
@@ -23,7 +23,7 @@ struct clFlashViewer : clJobRunner {
         Frame_SetClearColor(0, 0x8F, 0, 0);
         animation = 0;
         repeat = 0;
-        sprite = new Sprite(0, 1, 0);
+        sprite = new Sprite(0);
         sprite->SetLoop(1);
         sprite->SetPos(320.0f, 240.0f);
     }
@@ -33,6 +33,10 @@ extern "C" clJobRunner *clFlashViewer_Create() { return new clFlashViewer; }
 
 clFlashViewer::~clFlashViewer() { delete sprite; }
 
+/* Steps through the animations: item and cancel go one forward or back,
+ * the steering repeats every 10 frames, and with the accelerator held each
+ * step is 10. A new animation starts looping from its first frame; the
+ * service button turns the loop on and off. */
 int clFlashViewer::Update() {
     float dt = 0.016666f;
     unsigned char changed = 0;
@@ -95,7 +99,7 @@ int clFlashViewer::Update() {
         }
     }
     if (changed) {
-        sprite->SetupAnim(animation, 1, 0);
+        sprite->SetupAnim(animation);
         sprite->SetLoop(1);
         dt = 0.0f;
     }
@@ -111,9 +115,12 @@ int clFlashViewer::Update() {
     }
     SprSlot_ClearAll();
     sprite->AdvanceAnim(dt);
-    return -2;
+    return FLOWJUMP_STAY;
 }
 
+/* Shows the animation's number, name, time and loop state with the sprite
+ * in the middle; holding the brake hides the text and moves the sprite to
+ * the top left corner. */
 void clFlashViewer::Draw() {
     const char *states[2] = {"OFF", "ON"};
     if (GetInputManager()->GetPlayer(0)->GetBrake() <= 0.6f) {

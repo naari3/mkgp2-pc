@@ -1,19 +1,16 @@
 /* clCoinDisp: the coin count HUD (two digits, sliding in from the right
  * during the start countdown). */
 #include "game/FlowScene.h"
-#include "game/types/clYTaskInterface.h"
 #include "game/GameIds.h"
 #include "game/types/clCDispInterface.h"
 #include "game/types/CountPos.h"
-#include "game/types/clCoinDisp.h"
+#include "game/clCoinDisp.h"
 #include "game/SpriteHandle.h"
 #include "game/clGame.h"
 #include "game/CounterPop.h"
-
-extern "C" {
 #include "game/clFloatCntScheduler.h"
 #include "game/Tachometer.h"
-}
+#include "game/SpriteShowInline.h"
 
 static const CountPos countPos[2][6] = {
     {
@@ -33,8 +30,6 @@ static const CountPos countPos[2][6] = {
         { 607.0f, 450.0f, 1.0f },
     },
 };
-extern "C" void clCoinDisp_Load(void);
-
 
 /* Deferred code generation: definitions are in reverse address order. */
 clCoinDisp::clCoinDisp(int layer_)
@@ -49,11 +44,9 @@ clCoinDisp::clCoinDisp(int layer_)
             a.resId = RES_CP_COIN_PANEL;
             sprites[4] = a.CreateHandle(layer);
         }
-        {
-            ResCtrl b;
-            b.resId = RES_CP_COIN_PANEL_END;
-            sprites[5] = b.CreateHandle(layer);
-        }
+        ResCtrl b;
+        b.resId = RES_CP_COIN_PANEL_END;
+        sprites[5] = b.CreateHandle(layer);
     } else {
         sprites[4] = 0;
         sprites[5] = 0;
@@ -75,8 +68,7 @@ clCoinDisp::clCoinDisp(int layer_)
         sprites[3] = e.CreateHandle(layer);
     }
     for (int i = 0; i < 6; i++) {
-        SpriteHandle_SetActiveFlag(sprites[i], 0);
-        SpriteHandle_RecomputeCull(sprites[i]);
+        SpriteHandle_Hide(sprites[i]);
     }
 }
 
@@ -126,7 +118,7 @@ void clCoinDisp::Update() {
         }
         break;
     case STATE_POP:
-        if (zoom->Done() && 1.0f == zoom->Value()) {
+        if (zoom->Done() && zoom->Value() == 1.0f) {
             state = STATE_SHOWN;
         }
         break;
@@ -140,8 +132,7 @@ void clCoinDisp::Update() {
             ReleaseResource(RES_CP_COINS);
             ReleaseResource(RES_CP_COIN_PANEL);
             for (int i = 0; i < 6; i++) {
-                SpriteHandle_SetActiveFlag(sprites[i], 0);
-                SpriteHandle_RecomputeCull(sprites[i]);
+                SpriteHandle_Hide(sprites[i]);
             }
             return;
         }
@@ -149,14 +140,7 @@ void clCoinDisp::Update() {
     case STATE_HIDDEN:
         return;
     }
-    if (hideTimer > 0) {
-        hideTimer--;
-        if (hideTimer <= 0) {
-            hideTimer = 0;
-            state = STATE_SLIDE_OUT;
-            slide->Set(0.0f, -220.0f, 7);
-        }
-    }
+    HudPart_CountHideDelay(hideTimer, state, STATE_SLIDE_OUT, slide, -220.0f);
     if (state >= STATE_HIDDEN) {
         return;
     }
@@ -173,8 +157,7 @@ void clCoinDisp::Update() {
         float s = p->scale * zoom->Value();
         SpriteHandle_SetPos(sprites[i], x, p->y);
         SpriteHandle_SetScale(sprites[i], s, s);
-        SpriteHandle_SetActiveFlag(sprites[i], 1);
-        SpriteHandle_RecomputeCull(sprites[i]);
+        SpriteHandle_Show(sprites[i]);
     }
     Tachometer_SetSlideX(off);
     Tachometer_SetScale(zoom->Value());

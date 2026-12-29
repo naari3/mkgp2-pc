@@ -2,29 +2,22 @@
  * (RaceContextSlot, types/RaceContextSlot.h): one slot per race kart, ghost or
  * CPU kart and per live item, which items use to find and lock onto a kart. */
 #include "game/types/RaceContextArray.h"
-#include "game/RaceContext.h"
 #include "game/GameIds.h"
 #include "game/types/RaceContextSlot.h"
 #include "game/types/Vec.h"
 #include "game/MathInline.h"
 #include "game/types/ItemObject.h"
-#include "game/types/MtxTypes.h"
 #include "game/clGame.h"
 #include "game/ItemAlias.h"
-#include "game/types/mtx_fns.h"
+#include <dolphin/mtx.h>
 #include "game/ItemObjectAccess.h"
-#include "game/types/operator_new.h"
 #include "game/PathCursor.h"
 #include "game/types/math_fns.h"
 #include "game/types/Vec3c.h"
-extern "C" {
-
-} /* extern "C" */
 
 /* ---- RaceContextSlot ---- */
 
-RaceContextSlot::RaceContextSlot()
-{
+inline void RaceContextSlot::Clear() {
     type = RACESLOT_FREE;
     id = -1;
     phase = RACESLOT_PHASE_NONE;
@@ -37,26 +30,28 @@ RaceContextSlot::RaceContextSlot()
     lockedBy = -1;
 }
 
+RaceContextSlot::RaceContextSlot()
+{
+    Clear();
+}
+
 RaceContextSlot::~RaceContextSlot() {}
 
 /* ---- the slot array ---- */
 
-/* RaceContextSlot::TryAcquireTarget (0x800A4F64): homing lock-on test. The target
- * must be free, within maxDist and inside +-halfAngle degrees of the item's
- * heading. Karts (RACESLOT_KART_*) that designate this seeker take priority.
- * Other candidates compete on distance. */
+/* Homing lock-on test. The target must be free, within maxDist and inside
+ * +-halfAngle degrees of the item's heading. Karts (RACESLOT_KART_*) that
+ * designate this seeker take priority. Other candidates compete on distance. */
 int RaceContextSlot::TryAcquireTarget(float maxDist, float halfAngle, int selfIndex, int targetIndex, RaceContextSlot *target) {
     Vec d;
     Vec local;
-    float dist;
-    float angle;
 
     d.x = target->pos.x - pos.x;
     d.y = target->pos.y - pos.y;
     d.z = target->pos.z - pos.z;
-    dist = Car_Vec3Length(&d);
+    float dist = Car_Vec3Length(&d);
     PSMTXMultVec(mtx, &d, &local);
-    angle = 180.0f * atan2f(local.z, local.x) / 3.1415f;
+    float angle = 180.0f * atan2f(local.z, local.x) / 3.1415f;
     if (angle < (-90.0f)) {
         angle *= -1.0f;
     } else {
@@ -106,8 +101,8 @@ int RaceContextSlot::GetScaledForward(RaceContextSlot *target, Vec *out, float s
     return 1;
 }
 
-/* The constructor resets every slot with RaceContextArray::ClearSlots, which the
- * compiler inlines. */
+/* The constructor resets every slot with RaceContextArray::ClearSlots, which
+ * the compiler inlines. */
 RaceContextArray::RaceContextArray() {
     ClearSlots();
 }
@@ -117,23 +112,9 @@ RaceContextArray::~RaceContextArray() {}
 
 /* ---- kart slots ---- */
 
-inline void RaceContextSlot::Clear() {
-    type = RACESLOT_FREE;
-    id = -1;
-    phase = RACESLOT_PHASE_NONE;
-    modeTimer = 0;
-    srcMtx = 0;
-    driverIndex = 0;
-    word88 = 0;
-    word8C = 0;
-    target = -1;
-    lockedBy = -1;
-}
-
 void RaceContextArray::ClearSlots() {
-    int index;
-    for (index = 0; index < RACE_CONTEXT_SLOTS; index++) {
-        this->slots[index].Clear();
+    for (int index = 0; index < RACE_CONTEXT_SLOTS; index++) {
+        slots[index].Clear();
     }
 }
 
@@ -141,7 +122,10 @@ inline unsigned char RaceContextSlot::IsAlive() {
     return type != RACESLOT_FREE;
 }
 
-static inline void Slot_InitDriver(RaceContextSlot *slots, int index, int type, int id, float (*srcMtx)[3][4],
+/* Fills a free slot for a driver: its type, id, matrix source, owner kart
+ * and driver index, with no item, owner or target. A live slot is left
+ * alone. */
+static void Slot_InitDriver(RaceContextSlot *slots, int index, int type, int id, float (*srcMtx)[3][4],
                                    KartDriver *ownerKart, int driverIndex) {
     RaceContextSlot *slot = &slots[index];
     if (slot->IsAlive() != 1) {
@@ -162,10 +146,9 @@ static inline void Slot_InitDriver(RaceContextSlot *slots, int index, int type, 
 
 int RaceContextArray::AllocDriver(int type, int id, float (*srcMtx)[3][4], KartDriver *ownerKart,
                                   int driverIndex) {
-    int index;
-    for (index = 0; index < RACE_CONTEXT_SLOTS; index++) {
-        if (this->slots[index].type == RACESLOT_FREE) {
-            Slot_InitDriver(this->slots, index, type, id, srcMtx, ownerKart, driverIndex);
+    for (int index = 0; index < RACE_CONTEXT_SLOTS; index++) {
+        if (slots[index].type == RACESLOT_FREE) {
+            Slot_InitDriver(slots, index, type, id, srcMtx, ownerKart, driverIndex);
             return index;
         }
     }
@@ -174,7 +157,7 @@ int RaceContextArray::AllocDriver(int type, int id, float (*srcMtx)[3][4], KartD
 
 /* ---- item slots, the per-frame pass ---- */
 
-static inline void Slot_InitItem(RaceContextSlot *slots, int index, int id, ItemObject *item,
+static void Slot_InitItem(RaceContextSlot *slots, int index, int id, ItemObject *item,
                                  int ownerIndex, KartDriver *ownerKart) {
     Vec *position = (Vec *)ItemObject_GetPositionPtr(item);
     RaceContextSlot *slot = &slots[index];
@@ -197,10 +180,9 @@ static inline void Slot_InitItem(RaceContextSlot *slots, int index, int id, Item
 
 int RaceContextArray::AllocItem(int id, ItemObject *item, int ownerIndex,
                                 KartDriver *ownerKart) {
-    int index;
-    for (index = 0; index < RACE_CONTEXT_SLOTS; index++) {
-        if (this->slots[index].type == RACESLOT_FREE) {
-            Slot_InitItem(this->slots, index, id, item, ownerIndex, ownerKart);
+    for (int index = 0; index < RACE_CONTEXT_SLOTS; index++) {
+        if (slots[index].type == RACESLOT_FREE) {
+            Slot_InitItem(slots, index, id, item, ownerIndex, ownerKart);
             return index;
         }
     }
@@ -208,18 +190,17 @@ int RaceContextArray::AllocItem(int id, ItemObject *item, int ownerIndex,
 }
 
 int RaceContextArray::Free(int index) {
-    RaceContextSlot *slot;
     if (index < 0 || index >= RACE_CONTEXT_SLOTS) {
         return index;
     }
-    slot = &this->slots[index];
+    RaceContextSlot *slot = &slots[index];
     if (slot->IsAlive() == 1) {
         slot->Clear();
     }
     return -1;
 }
 
-static inline float Vec_Distance(Vec *a, Vec *b) {
+static float Vec_Distance(Vec *a, Vec *b) {
     float dy = b->y - a->y;
     float dx = b->x - a->x;
     float dz = b->z - a->z;
@@ -258,22 +239,17 @@ inline void RaceContextSlot::TryLock(int index, RaceContextSlot *other, float ra
  * units or a CPU kart within 24. Then each slot's modeTimer runs down to
  * RACESLOT_PHASE_NONE. */
 void RaceContextArray::PerFrameUpdate() {
-    int k;
-    int i;
-    int j;
     int type;
-    int otherType;
     RaceContextSlot *slot;
-    RaceContextSlot *other;
 
-    for (k = 0; k < RACE_CONTEXT_SLOTS - 1; k++) {
-        slot = &this->slots[k];
+    for (int k = 0; k < RACE_CONTEXT_SLOTS - 1; k++) {
+        slot = &slots[k];
         if (slot->IsAlive() == 1) {
             if (slot->srcMtx != 0) {
                 PSMTXCopy(*slot->srcMtx, slot->srcCopy);
-                slot->srcCopy[0][3] = 0.0f;
-                slot->srcCopy[1][3] = 0.0f;
-                slot->srcCopy[2][3] = 0.0f;
+                for (int i = 0; i < 3; i++) {
+                    slot->srcCopy[i][3] = 0.0f;
+                }
                 PSMTXTranspose(slot->srcCopy, slot->mtx);
                 slot->pos.x = (*slot->srcMtx)[0][3];
                 slot->pos.y = (*slot->srcMtx)[1][3];
@@ -296,15 +272,15 @@ void RaceContextArray::PerFrameUpdate() {
         return;
     }
 
-    for (i = 0; i < RACE_CONTEXT_SLOTS - 1; i++) {
-        slot = &this->slots[i];
+    for (int i = 0; i < RACE_CONTEXT_SLOTS - 1; i++) {
+        slot = &slots[i];
         if (slot->IsAlive() == 1) {
-            for (j = 0; j < RACE_CONTEXT_SLOTS; j++) {
-                other = &this->slots[j];
+            for (int j = 0; j < RACE_CONTEXT_SLOTS; j++) {
+                RaceContextSlot *other = &slots[j];
                 if (i == j || other->IsAlive() != 1) {
                     continue;
                 }
-                otherType = other->type;
+                int otherType = other->type;
                 type = slot->type;
                 if (type >= RACESLOT_KART_FIRST && type <= RACESLOT_KART_LAST &&
                     otherType == RACESLOT_CPU_KART) {
@@ -345,11 +321,10 @@ void RaceContextArray::PerFrameUpdate() {
 }
 
 RaceContextSlot *RaceContextArray::GetIfAlive(int index) {
-    RaceContextSlot *slot;
     if (index < 0 || index >= RACE_CONTEXT_SLOTS) {
         return 0;
     }
-    slot = &this->slots[index];
+    RaceContextSlot *slot = &slots[index];
     if (slot->IsAlive() & 1) {
         return slot;
     }

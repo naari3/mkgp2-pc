@@ -5,7 +5,8 @@
  */
 #include <dolphin/gx.h>
 
-#include "game/types/MtxTypes.h"
+#include "game/DegToRad.h"
+#include "game/types/HSD_RenderMode.h"
 #include "game/types/Vec.h"
 #include "game/types/text_word.h"
 #include "game/types/math_fns.h"
@@ -20,12 +21,13 @@ const unsigned int kConfettiColors[6] = {
 #include "game/OrthoCam.h"
 #include "game/PreviewLight.h"
 
-/* sysdolphin state function: only another unit's private header declares it */
-#include "game/GXChannelPrivate.h"
+#include <dolphin/gx/GXEnum.h>
+/* sysdolphin/baselib/state.c; state.h does not declare it. */
+extern "C" void HSD_StateSetCullMode(GXCullMode mode);
 #include "sysdolphin/baselib/displayfunc.h"
 #include "sysdolphin/baselib/cobj.h"
-#include "game/types/mtx_fns.h"
-#include "game/objview/part_render_private.h"
+#include <dolphin/mtx.h>
+#include "game/objview/PartRender.h"
 #include "game/types/operator_new.h"
 }
 
@@ -46,22 +48,19 @@ union ConfettiColor {
 };
 
 #include <dolphin/gx/GXVert.h>
-#include <dolphin/gx/GXEnum.h>
 
 /* Pieces in the pieces array. */
 enum { CONFETTI_PIECES = 72 };
 ConfettiField::ConfettiField() {
-    int i;
-
     OrthoCam_Acquire();
     PreviewLight_Acquire();
     size = 0.18f;
     spawnInterval = 10;
-    spinSpeed = 0.017453292f;
+    spinSpeed = MTXDegToRad(1.0f);
     swaySpeed = 0.1f;
     fallSpeed = 0.05f;
     pieces = new Confetti[CONFETTI_PIECES];
-    for (i = 0; i < CONFETTI_PIECES; i++) {
+    for (int i = 0; i < CONFETTI_PIECES; i++) {
         pieces[i].active = 0;
     }
     timer = 0;
@@ -86,19 +85,9 @@ void ConfettiField::Update() {
     Mtx rot;
     Vec v;
     Vec up;
-    float aspect;
-    float t;
-    float tx;
-    float bottom;
-    float d;
     float z;
-    float x;
     float y;
     float lo;
-    float range;
-    float r;
-    int i;
-    CamView *rt;
 
     if (OrthoCam_GetView() == 0) {
         return;
@@ -106,16 +95,16 @@ void ConfettiField::Update() {
     if (PreviewLight_Get() == 0) {
         return;
     }
-    rt = OrthoCam_GetView();
-    aspect = rt->GetAspect();
-    t = tanf(0.5f * rt->GetFov());
+    CamView *rt = OrthoCam_GetView();
+    float aspect = rt->GetAspect();
+    float t = tanf(0.5f * rt->GetFov());
     if (timer != 0) {
         timer--;
     }
-    tx = t * aspect;
-    for (i = 0; i < CONFETTI_PIECES; i++) {
+    float tx = t * aspect;
+    for (int i = 0; i < CONFETTI_PIECES; i++) {
         if (pieces[i].active) {
-            bottom = t * pieces[i].mtx[2][3];
+            float bottom = t * pieces[i].mtx[2][3];
             PSMTXRotRad(rot, 'X', spinSpeed * pieces[i].rot[0]);
             PSMTXConcat(pieces[i].mtx, rot, pieces[i].mtx);
             PSMTXRotRad(rot, 'Y', spinSpeed * pieces[i].rot[1]);
@@ -128,7 +117,7 @@ void ConfettiField::Update() {
             v.x = pieces[i].mtx[0][2];
             v.y = pieces[i].mtx[1][2];
             v.z = pieces[i].mtx[2][2];
-            d = PSVECDotProduct(&v, &up);
+            float d = PSVECDotProduct(&v, &up);
             pieces[i].mtx[1][3] -= fallSpeed * (0.2f + (1.0f - (d < 0.0f ? -d : d)));
             v.x = pieces[i].mtx[0][0];
             v.y = pieces[i].mtx[1][0];
@@ -137,7 +126,7 @@ void ConfettiField::Update() {
             v.x = pieces[i].mtx[0][1];
             v.y = pieces[i].mtx[1][1];
             v.z = pieces[i].mtx[2][1];
-            pieces[i].mtx[0][3] -= swaySpeed * (d * PSVECDotProduct(&v, &up));
+            pieces[i].mtx[0][3] -= d * PSVECDotProduct(&v, &up) * swaySpeed;
             if (pieces[i].mtx[1][3] < bottom - size) {
                 pieces[i].active = 0;
             }
@@ -146,11 +135,11 @@ void ConfettiField::Update() {
             PSMTXIdentity(pieces[i].mtx);
             pieces[i].mtx[2][3] = 15.0f * Rand48() + (-25.0f);
             z = -pieces[i].mtx[2][3];
-            x = z * tx;
+            float x = z * tx;
             y = t * z;
             lo = -x;
-            range = x - lo;
-            r = Rand64();
+            float range = x - lo;
+            float r = Rand64();
             pieces[i].mtx[0][3] = range * r + lo;
             pieces[i].mtx[1][3] = y - size;
             pieces[i].color = (int)(100.0f * r) % 6;
@@ -162,10 +151,11 @@ void ConfettiField::Update() {
     }
 }
 
+/* Draws each live piece as a coloured square of size, in its own matrix,
+ * with the preview light and the orthographic camera. */
 void ConfettiField::Draw() {
     Mtx view;
     Mtx m;
-    int i;
     ConfettiColor c;
     float z = 0.0f;
 
@@ -181,10 +171,10 @@ void ConfettiField::Draw() {
     PreviewLight_Get()->Apply();
     OrthoCam_GetView()->SetupLights();
     HSD_StateSetCullMode(GX_CULL_NONE);
-    HSD_StateInitDirect(0, 0x40000002);
+    HSD_StateInitDirect(0, RENDER_XLU | RENDER_VERTEX);
     HSD_CObjGetViewingMtx(HSD_CObjGetCurrent(), view);
     GXSetCurrentMtx(GX_PNMTX0);
-    for (i = 0; i < CONFETTI_PIECES; i++) {
+    for (int i = 0; i < CONFETTI_PIECES; i++) {
         if (pieces[i].active) {
             PSMTXConcat(view, pieces[i].mtx, m);
             GXLoadPosMtxImm(m, GX_PNMTX0);

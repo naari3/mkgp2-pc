@@ -6,8 +6,8 @@
 struct ItemObject;
 
 /* Work area (ItemObject::work) of the handheld food, mushrooms and kart gear (ITEM_CAKE..ITEM_HANSYA_SHIELD)
- * (ItemObject_Tick_Food, _Mushroom, _KartGear): held
- * by the character's hand or the kart's joint 12 until `release` is set. */
+ * (Item_Tick_Food, _Mushroom, _KartGear): held
+ * by the character's hand or the kart's hand joint (KARTJOINT_HAND) until `release` is set. */
 typedef struct HeldPropWork HeldPropWork;
 struct HeldPropWork {
     /* 0x000 */ unsigned char pad_000[0x4];
@@ -24,7 +24,7 @@ struct HeldPropWork {
     /* 0x060 */ unsigned char pad_060[0x38];
     /* 0x098 */ KartDriver *driver;
     /* 0x09C */ unsigned char pad_09C[0x4];
-    /* 0x0A0 */ signed char release;
+    /* 0x0A0 */ signed char launch;  /* enum ItemLaunch */
 };
 
 #endif /* GAME_TYPES_HELDPROPWORK_H */

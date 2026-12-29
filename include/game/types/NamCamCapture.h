@@ -1,18 +1,20 @@
 #ifndef GAME_TYPES_NAMCAMCAPTURE_H
 #define GAME_TYPES_NAMCAMCAPTURE_H
 
+#include "game/BootDispatcher.h"
+#include "game/DegToRad.h"
+#include "game/types/operator_new.h"
+#include "game/NamCam.h"
+#include "sysdolphin/baselib/state.h"
+#include "game/types/math_fns.h"
+
 /* The NamCam (cabinet camera) capture: a 0x4B000-byte image buffer and its
  * live/ready flags. All inline; used by the NamCam photo flow
  * (clFlowNamcam.cpp), the attract-mode camera pages (clCSSceneAttract.cpp)
  * and the test menu's camera page (clTestMode.cpp).
  */
-#include "game/BootDispatcher.h"
-#include "game/types/operator_new.h"
-#include "game/NamCam.h"
 #include <dolphin/gx.h>
 #include <dolphin/mtx.h>
-#include "sysdolphin/baselib/state.h"
-#include "game/types/math_fns.h"
 
 struct NamCamCapture {
     unsigned char active; /* 0x00: the camera is running */
@@ -79,8 +81,8 @@ struct NamCamCapture {
             Vec eye = {0.0f, 0.0f, -300.0f};
             static float angle = 90.0f;
             Vec up = {0.0f, 0.0f, 0.0f};
-            up.x = cosf(0.017453292519943295 * angle);
-            up.y = -sinf(0.017453292519943295 * angle);
+            up.x = cosf(DEG_TO_RAD_D(angle));
+            up.y = -sinf(DEG_TO_RAD_D(angle));
             Vec target = {0.0f, 0.0f, 0.0f};
             C_MTXLookAt(view, &eye, &up, &target);
             GXLoadPosMtxImm(view, GX_PNMTX0);
@@ -105,9 +107,9 @@ struct NamCamCapture {
             y0 -= 240.0f;
             x1 -= 320.0f;
             y1 -= 240.0f;
-            u0 = 0.003125f * (16.0f - u);
+            u0 = 1.0f / 320.0f * (16.0f - u);
             v0 = (1.0f / 240.0f) * (12.0f - v);
-            pu = 0.003125f * (16.0f + u);
+            pu = 1.0f / 320.0f * (16.0f + u);
             pv = (1.0f / 240.0f) * (12.0f + v);
             u1 = 1.0f - pu;
             v1 = 1.0f - pv;
@@ -126,7 +128,7 @@ struct NamCamCapture {
             GXTexCoord2f32(u0, v1);
             GXEnd();
             GXSetChanCtrl(GX_COLOR0A0, 1, GX_SRC_VTX, GX_SRC_VTX, 1, GX_DF_CLAMP, GX_AF_NONE);
-            HSD_StateInvalidate(0x7F);
+            HSD_StateInvalidate(HSD_STATE_EVERY_GROUP);
         }
     }
 };

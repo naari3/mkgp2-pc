@@ -1,10 +1,9 @@
 #ifndef GAME_TYPES_CLFLOWCHARA_H
 #define GAME_TYPES_CLFLOWCHARA_H
 
-#include "game/types/MtxTypes.h"
+#include <dolphin/mtx.h>
 #include "game/types/clFlowProcess.h"
 #include "game/types/ResCtrl.h"
-
 
 struct Sprite;
 struct clCamera;
@@ -34,7 +33,9 @@ public:
     Sprite* sprites[13];       /* 0x014 */
     Sprite* leftArrow;         /* 0x048 */
     Sprite* rightArrow;        /* 0x04C */
-    Sprite* stats[3];          /* 0x050 */
+    Sprite* accelBar;          /* 0x050 */
+    Sprite* weightBar;         /* 0x054 */
+    Sprite* topSpeedBar;       /* 0x058 */
     Sprite* header;            /* 0x05C */
     int result;                     /* 0x060 */
     unsigned char complete;         /* 0x064 */
@@ -60,6 +61,7 @@ public:
     void SetFrameSprite(int slot, int anim, int index, float scale);
     void SetupCharacterDisplay(int character);
     int CharacterAtSlot(int visualIdx);
+    void SetupModelMatrix();
 };
 
 #endif

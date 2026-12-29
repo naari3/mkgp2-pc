@@ -1,9 +1,10 @@
 #ifndef GAME_CLFLOWCOURSE_H
 #define GAME_CLFLOWCOURSE_H
-#include "game/FlowScene.h"
 
-#include "game/types/Sprite.h"
+#include "game/FlowScene.h"
+#include "game/sprite/Sprite.h"
 #include "game/types/clFlowProcess.h"
+#include "game/types/CourseBanner.h"
 
 struct CoursePulse {
     Sprite *sprite;
@@ -20,8 +21,6 @@ struct CourseIcon {
     int index;
     CourseIcon(int);
 };
-
-#include "game/types/CourseBanner.h"
 
 struct CourseSlot { Sprite *sprite; int state; };
 /* The course select flow scene (game/flow_course.cpp). */
@@ -81,6 +80,8 @@ struct clFlowCourse : clFlowProcess {
     int SetRowState(int index, int state);  /* a course slot's sprite and state */
     int AdvanceRow(int index);
     void SetCourse(int index);
+private:
+    void TickDecision();  /* the selecting state's countdown, inlined into Update */
 };
 
 extern "C" int FlowCourse_GetCup(int);

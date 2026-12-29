@@ -1,7 +1,9 @@
 #ifndef GAME_CREDITHUD_H
 #define GAME_CREDITHUD_H
+
+#include "game/sprite/Sprite.h"
+
 #include <memory>
-#include "game/types/size_t.h"
 
 /*
  * Coin / credit counter HUD (0x80218B5C..0x80218F40): an animated sprite
@@ -10,10 +12,7 @@
  */
 
 extern "C++" {
-#include "game/types/operator_new.h"
 }
-
-#include "game/types/Sprite.h"
 
 struct CreditHud {
     int x0;
@@ -28,9 +27,6 @@ struct CreditHud {
     void Draw();
     void Update();
 };
-
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
 
 struct CreditHud;
 

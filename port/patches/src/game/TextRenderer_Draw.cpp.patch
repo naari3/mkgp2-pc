@@ -1,10 +1,9 @@
 --- a/src/game/TextRenderer_Draw.cpp
 +++ b/src/game/TextRenderer_Draw.cpp
-@@ -1034,11 +1034,65 @@ void TextManager::SetScale(float sx, float sy) {
+@@ -1009,11 +1009,65 @@ void TextManager::SetScale(float sx, float sy) {
  
  void TextManager::SetAngle(float angle) { this->angle = angle; }
  
--static inline unsigned short LookupWide(const char *cursor) {
 +/* PC: this function is given two kinds of text. Card names are 16-bit codes
 + * (native words here). The game also hands it ordinary Shift-JIS char strings
 + * (course names, prompts), which are the same bytes as 16-bit codes on the
@@ -59,16 +58,17 @@
 +    return asBytes < asNative || (asBytes == asNative && narrowNative > 0);
 +}
 +
-+static inline unsigned short LookupWide(const char *cursor, int bytes) {
+ /* The glyph number of the two-byte code at cursor, 0 if not in the table. */
+-static unsigned short LookupWide(const char *cursor) {
++static unsigned short LookupWide(const char *cursor, int bytes) {
      int glyph = 0;
-     int i;
-     for (i = 0; i < 654; ++i) {
+     for (int i = 0; i < GLYPH_WIDE_COUNT; ++i) {
 -        if (*(const unsigned short *)cursor == sGlyphTable[i].code) {
 +        if (PORT_WORD(cursor, bytes) == sGlyphTable[i].code) {
              glyph = sGlyphTable[i].card;
              break;
          }
-@@ -1061,9 +1115,10 @@ static inline unsigned short LookupNarrow(const char *cursor) {
+@@ -1039,9 +1093,10 @@ static unsigned short LookupNarrow(const char *cursor) {
  inline void TextManager::DecodeText(char *cursor) {
      unsigned short *out = glyphs;
      int count = 0;

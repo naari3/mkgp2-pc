@@ -1,5 +1,7 @@
 /* 0x80107B00..0x80108484: the items that are only an effect and a hit area:
  * explosions, smoke clouds (the _HIT forms) and the surprise ball's burst. */
+#include "game/DegToRad.h"
+#include "game/SoundIds.h"
 #include "game/ItemFinish.h"
 #include "game/voice/RaceVoice.h"
 #include "game/ItemMotionInline.h"
@@ -16,7 +18,6 @@
 
 #include "game/DrawEffectSpawn.h"
 #include "game/DrawEffectItemFx.h"
-#include "game/ItemHitRegistry.h"
 #include "game/SoundMgr_SE.h"
 #include "game/types/math_fns.h"
 #include "game/ItemAlias.h"
@@ -25,6 +26,8 @@
 
 #include "game/DrawEffectSmokeFx.h"
 #include "game/ItemTicks.h"
+#include "game/FloatStep.h"
+#include "game/ItemHitVoice.h"
 
 /* The items that are only an effect and a hit area: the explosions
  * (ITEM_BOMB_EXPLOSION, which hits every kart in its radius for one frame,
@@ -33,7 +36,7 @@
  * (ITEM_BIKUURI_BALL_HIT, 10 frames). */
 #define EFFECT (w->fx)
 
-/* An explosion (sound 0x60 and its effect): the bomb's (ITEM_BOMB_EXPLOSION,
+/* An explosion (SE_EXPLOSION and its effect): the bomb's (ITEM_BOMB_EXPLOSION,
  * radius 65) hits every kart in reach for one frame; the smaller one (19.5)
  * only shows the effect. */
 void Item_Tick_Explosion(ItemObject *self) {
@@ -41,7 +44,7 @@ void Item_Tick_Explosion(ItemObject *self) {
 
     switch (self->state) {
     case ITEM_STATE_SPAWN: {
-        self->sprite.modelIndex = 0x9B; /* no_model */
+        self->sprite.modelIndex = ITEMMODEL_NONE_9B;
         if (self->kind == ITEM_BOMB_EXPLOSION) {
             self->scale = 65.0f;
         } else {
@@ -52,7 +55,7 @@ void Item_Tick_Explosion(ItemObject *self) {
         } else {
             w->timers[0] = 0;
         }
-        w->fx = DrawEffect_SpawnDirect(Effect_Explosion_Compound_Update);
+        w->fx = DrawEffect_SpawnDirect(Effect_ExplosionCompound_Update);
         if (w->fx) {
             Vec3_Copy(&w->fx->pos, &self->position);
             if (self->kind == ITEM_BOMB_EXPLOSION) {
@@ -66,20 +69,19 @@ void Item_Tick_Explosion(ItemObject *self) {
                 w->fx->work.flags[0] = 1;
             }
         }
-        Vec pos = self->position;
-        SoundMgr_PlaySE_Positional(0x60, pos, 0);
+        SoundMgr_PlaySE_Positional(SE_EXPLOSION, self->position);
         Item_SetState(self, ITEM_STATE_ACTIVE);
     }
     case ITEM_STATE_ACTIVE:
         if (self->kind == ITEM_BOMB_EXPLOSION && w->timers[0] != 0) {
-            Item_PropagateHitToDriversInRadius(self, 0);
+            self->PropagateHitToDriversInRadius(0);
         }
         if (w->timers[0] == 0) {
             if (w->fx) {
                 w->fx->finished = 1;
             }
             w->fx = 0;
-            ItemObject_FreeToPool(self);
+            self->FreeToPool();
             return;
         }
         break;
@@ -90,9 +92,9 @@ void Item_Tick_Explosion(ItemObject *self) {
 /* ITEM_ENRAKU_HIT, ITEM_KINOKO_NO_KONA_HIT and ITEM_ONARA_HIT, which
  * ITEM_ENRAKU, ITEM_KINOKO_NO_KONA and ITEM_ONARA turn into
  * (g_itemAliasTable): the smoke cloud; it spawns the item smoke effect
- * (DrawEffect_Cb_ItemSmoke_Swarm), hovers about 10 units over the ground
- * for 900 frames and registers as a hit area; ITEM_ONARA_HIT also drifts
- * with the driver's kart. */
+ * (Effect_ItemSmokeSwarm_Update), hovers about 10 units over the ground
+ * until the item-hit registry drops it, and is a hit area; ITEM_ONARA_HIT
+ * also drifts with the driver's kart. */
 void Item_Tick_SmokeCloud(ItemObject *self) {
     ItemWorkCommon *w = &self->common;
     Vec t;
@@ -102,7 +104,7 @@ void Item_Tick_SmokeCloud(ItemObject *self) {
 
     switch (self->state) {
     case ITEM_STATE_SPAWN: {
-        self->sprite.modelIndex = 0x9B; /* no_model */
+        self->sprite.modelIndex = ITEMMODEL_NONE_9B;
         w->active = 1;
         self->sprite.animated = 1;
         self->sprite.alpha = 1.0f;
@@ -112,62 +114,54 @@ void Item_Tick_SmokeCloud(ItemObject *self) {
         self->hitPriority = 1;
         self->hitState = ITEMHIT_ACTIVE;
         self->scale = 40.0f;
-        EFFECT = DrawEffect_SpawnDirect(DrawEffect_Cb_ItemSmoke_Swarm);
+        EFFECT = DrawEffect_SpawnDirect(Effect_ItemSmokeSwarm_Update);
         if (EFFECT) {
             EFFECT->variant = self->kind;
             Vec3_Copy(&EFFECT->pos, &self->position);
         }
         w->timers[0] = 900;
-        ItemHitRegistry_AddEntry(self);
+        self->AddHitEntry();
         Vec3_Scale(0.2f, &self->velocity, &self->velocity);
         if (self->kind == ITEM_ONARA_HIT && w->driver) {
             w->u14.t = 0.0f;
             Mtx44_GetTranslation_RowMajor(&w->anchor, w->driver->GetKartRootMtx());
         }
-        Vec se = self->position;
-        SoundMgr_PlaySE_Positional(0xBC, se, 0);
+        SoundMgr_PlaySE_Positional(SE_ONARA_HIT, self->position);
         Item_SetState(self, ITEM_STATE_ACTIVE);
     }
     case ITEM_STATE_ACTIVE:
         if (self->kind == ITEM_ONARA_HIT && w->driver) {
-            w->u14.t += 0.02f;
-            if (1.0f < w->u14.t) {
-                w->u14.t = 1.0f;
-            }
+            Float_StepUp(&w->u14.t, 0.02f, 1.0f);
             if (w->u14.t < 1.0f) {
                 Mtx44_GetTranslation_RowMajor(&t, w->driver->GetKartRootMtx());
                 Vec3_Subtract_DestFirst(&d, &t, &w->anchor);
-                Vec3_Scale(1.0f - sinf(1.570796f * w->u14.t), &d, &d);
+                Vec3_Scale(1.0f - sinf(DEG_TO_RAD(90.0f) * w->u14.t), &d, &d);
                 Vec3_Add_DestFirst(&self->position, &self->position, &d);
                 Vec3_Copy(&w->anchor, &t);
             }
         }
         Vec3_Scale(0.8f, &self->velocity, &self->velocity);
-        if (ItemObject_GetGroundTypeAt(self->position, &gy, 0)) {
+        if (ItemObject_GetGroundTypeAt(self->position, &gy)) {
             if (self->position.y - gy < 10.0f) {
                 self->velocity.y += 0.05f;
             } else {
                 self->velocity.y -= 0.05f;
             }
         }
-        hit = ItemCollision_Check(self);
+        hit = self->CheckCollision();
         switch (hit) {
         case ITEMCOLL_HIT:
-            RaceVoice_OnItemHitKart(w->driver, ItemTracker_GetTargetKart(self),
-                                    ItemAlias_HitRemapLookup(self->kind), 0);
+            Item_SayHit(self, w->driver);
         case ITEMCOLL_BLOCKED:
             if (hit == ITEMCOLL_BLOCKED) {
-                RaceVoice_OnItemBlocked(w->driver, ItemTracker_GetTargetKart(self));
+                Item_SayBlocked(self, w->driver);
             }
         case ITEMCOLL_DEFLECTED:
             if (hit == ITEMCOLL_DEFLECTED) {
-                RaceVoice_OnItemDeflected(w->driver, ItemTracker_GetTargetKart(self));
+                Item_SayDeflected(self, w->driver);
             }
         case ITEMCOLL_HELD:
-            if (hit == ITEMCOLL_HIT) {
-                ItemHit_Dispatch(self, 0, 0, 0);
-            }
-            Item_HitOffKeepTarget(self, &w->target);
+            Item_StrikeAndEnd(self, hit, &w->target);
             Item_ApplyHitImpulse(self);
             Vec3_Scale(0.2f, &self->velocity, &self->velocity);
             Item_ReactToKart(self, hit);
@@ -187,11 +181,11 @@ void Item_Tick_SmokeCloud(ItemObject *self) {
             Item_React(self, ITEM_REACT_PUSHED);
             return;
         }
-        if (ItemHitRegistry_RemoveEntry(self, (int)w->timers[0], 0)) {
+        if (self->RemoveHitEntry(w->timers[0])) {
             Item_HitOff(self);
             EFFECT->finished = 1;
             EFFECT = 0;
-            ItemObject_FreeToPool(self);
+            self->FreeToPool();
             return;
         }
         break;
@@ -231,7 +225,7 @@ void Item_Tick_SmokeCloud(ItemObject *self) {
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_FreeToPool(self);
+        self->FreeToPool();
         return;
     }
     Item_Move(self);
@@ -241,11 +235,10 @@ void Item_Tick_SmokeCloud(ItemObject *self) {
     ItemObject_TickTimers(w->timers);
 }
 
-/* The surprise ball's burst (radius 40, sound 0xC4): for 10 frames it hits
- * the karts it touches. */
+/* The surprise ball's burst (radius 40, SE_BIKKURI_BALL_BURST): for 10 frames
+ * it hits the karts it touches. */
 void Item_Tick_BikuuriBallBurst(ItemObject *self) {
     ItemWorkCommon *w = &self->common;
-    DrawEffect *e;
     int hit;
 
     switch (self->state) {
@@ -254,16 +247,15 @@ void Item_Tick_BikuuriBallBurst(ItemObject *self) {
         w->timers[0] = 10;
         ItemTracker_AcquireLock(self);
         ItemTracker_SetTrackPhase(self, 1);
-        e = DrawEffect_SpawnDirect(Effect_SurpriseBall_Update);
+        DrawEffect *e = DrawEffect_SpawnDirect(Effect_SurpriseBall_Update);
         if (e) {
             Vec3_Copy(&e->pos, &self->position);
         }
-        Vec se = self->position;
-        SoundMgr_PlaySE_Positional(0xC4, se, 0);
+        SoundMgr_PlaySE_Positional(SE_BIKKURI_BALL_BURST, self->position);
         Item_SetState(self, ITEM_STATE_ACTIVE);
     }
     case ITEM_STATE_ACTIVE:
-        hit = ItemCollision_Check(self);
+        hit = self->CheckCollision();
         switch (hit) {
         case ITEMCOLL_NONE:
             break;
@@ -273,14 +265,14 @@ void Item_Tick_BikuuriBallBurst(ItemObject *self) {
         case ITEMCOLL_HELD:
         case ITEMCOLL_NO_HIT:
             if (hit == ITEMCOLL_HIT) {
-                ItemHit_Dispatch(self, 0, &self->position, 0);
+                self->DispatchHit(0, &self->position, 0);
             }
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
         if (w->timers[0] == 0) {
             ItemTracker_ReleaseLock(self);
-            ItemObject_FreeToPool(self);
+            self->FreeToPool();
             return;
         }
         break;

@@ -7,7 +7,6 @@
 #include "game/OSAlloc_Game.h"
 #include "game/Debug.h"
 
-
 struct Cell {
     Cell *prev;
     Cell *next;
@@ -40,7 +39,7 @@ volatile int __OSCurrHeap = -1;
 #define ASSERTREPORT(line, cond) \
     if (!(cond)) { DebugPrintf("OSCheckHeap: Failed " #cond " in %d", line); return -1; }
 
-static inline Cell *DLAddFront(Cell *list, Cell *cell)
+static Cell *DLAddFront(Cell *list, Cell *cell)
 {
     cell->next = list;
     cell->prev = 0;
@@ -50,7 +49,7 @@ static inline Cell *DLAddFront(Cell *list, Cell *cell)
     return cell;
 }
 
-static inline Cell *DLExtract(Cell *list, Cell *cell)
+static Cell *DLExtract(Cell *list, Cell *cell)
 {
     if (cell->next) {
         cell->next->prev = cell->prev;
@@ -62,7 +61,7 @@ static inline Cell *DLExtract(Cell *list, Cell *cell)
     return list;
 }
 
-static inline Cell *DLInsert(Cell *list, Cell *cell)
+static Cell *DLInsert(Cell *list, Cell *cell)
 {
     Cell *prev;
     Cell *next;
@@ -104,15 +103,12 @@ void *OSAllocFromHeap(int heap, unsigned long size)
 {
     HeapDesc *hd;
     Cell *cell;
-    Cell *best;
-    Cell *newCell;
-    long leftoverSize;
 
     hd = &HeapArray[heap];
     size += HEADERSIZE;
     size = ROUND_UP(size);
 
-    best = 0;
+    Cell *best = 0;
     for (cell = hd->free; cell != 0; cell = cell->next) {
         if ((signed)size <= (signed)cell->size) {
             if (best == 0 || best->size > cell->size) {
@@ -126,12 +122,12 @@ void *OSAllocFromHeap(int heap, unsigned long size)
         return 0;
     }
 
-    leftoverSize = cell->size - size;
+    long leftoverSize = cell->size - size;
     if (leftoverSize < MINOBJSIZE) {
         hd->free = DLExtract(hd->free, cell);
     } else {
         cell->size = size;
-        newCell = (Cell *)((unsigned char *)cell + size);
+        Cell *newCell = (Cell *)((unsigned char *)cell + size);
         newCell->size = leftoverSize;
         newCell->prev = cell->prev;
         newCell->next = cell->next;
@@ -152,9 +148,8 @@ void *OSAllocFromHeap(int heap, unsigned long size)
 void OSFreeToHeap(int heap, void *ptr)
 {
     HeapDesc *hd;
-    Cell *cell;
 
-    cell = (Cell *)((char *)ptr - HEADERSIZE);
+    Cell *cell = (Cell *)((char *)ptr - HEADERSIZE);
     hd = &HeapArray[heap];
     hd->allocated = DLExtract(hd->allocated, cell);
     hd->free = DLInsert(hd->free, cell);
@@ -162,25 +157,19 @@ void OSFreeToHeap(int heap, void *ptr)
 
 extern "C" int OSSetCurrentHeap(int heap)
 {
-    int prev;
-
-    prev = __OSCurrHeap;
+    int prev = __OSCurrHeap;
     __OSCurrHeap = heap;
     return prev;
 }
 
 void *OSInitAlloc(void *arenaStart, void *arenaEnd, int maxHeaps)
 {
-    size_t arraySize;
-    int i;
-    HeapDesc *hd;
-
-    arraySize = maxHeaps * sizeof(HeapDesc);
+    size_t arraySize = maxHeaps * sizeof(HeapDesc);
     HeapArray = (HeapDesc *)arenaStart;
     NumHeaps = maxHeaps;
 
-    for (i = 0; i < NumHeaps; i++) {
-        hd = &HeapArray[i];
+    for (int i = 0; i < NumHeaps; i++) {
+        HeapDesc *hd = &HeapArray[i];
         hd->size = -1;
         hd->free = hd->allocated = 0;
     }
@@ -194,18 +183,14 @@ void *OSInitAlloc(void *arenaStart, void *arenaEnd, int maxHeaps)
 
 extern "C" int OSCreateHeap(void *start, void *end)
 {
-    int heap;
-    HeapDesc *hd;
-    Cell *cell;
-
     start = (void *)ROUND_UP((size_t)start);
     end = (void *)ROUND_DOWN((size_t)end);
 
-    for (heap = 0; heap < NumHeaps; heap++) {
-        hd = &HeapArray[heap];
+    for (int heap = 0; heap < NumHeaps; heap++) {
+        HeapDesc *hd = &HeapArray[heap];
         if (hd->size < 0) {
             hd->size = (char *)end - (char *)start;
-            cell = (Cell *)start;
+            Cell *cell = (Cell *)start;
             cell->prev = 0;
             cell->next = 0;
             cell->size = hd->size;
@@ -227,14 +212,13 @@ extern "C" void OSDestroyHeap(int heap)
 
 extern "C" long OSCheckHeap(int heap)
 {
-    HeapDesc *hd;
     Cell *cell;
     long total = 0;
     long free = 0;
 
     ASSERTREPORT(959, HeapArray);
     ASSERTREPORT(960, 0 <= heap && heap < NumHeaps);
-    hd = &HeapArray[heap];
+    HeapDesc *hd = &HeapArray[heap];
     ASSERTREPORT(963, 0 <= hd->size);
 
     ASSERTREPORT(965, hd->allocated == NULL || hd->allocated->prev == NULL);

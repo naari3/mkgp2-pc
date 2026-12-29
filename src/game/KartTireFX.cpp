@@ -11,74 +11,70 @@
  * parse order. That is what puts the three local {1, 1, 1} scale
  * initializers first in .rodata (SetStage, SetLeftStage, SetRightStage),
  * then the ResolveJoints strings, and the inline assert string last. */
-#include "game/types/size_t.h"
 #include "game/GameIds.h"
 
-#include "game/types/MtxTypes.h"
 
 #include "game/types/Vec.h"
 
 #include "game/types/HSD_JObj.h"
 
-#include "game/types/clNormal3D.h"
+#include "game/clNormal3D.h"
 
 #include "game/types/operator_new.h"
 #include "game/types/KartTireFX.h"
 
-#include "sysdolphin/baselib/debug.h"
 #include "sysdolphin/baselib/jobj.h"
-#include "game/types/mtx_fns.h"
-#include "game/clNormal3D.h"
+#include "game/JObjInline.h"
+#include "game/types/Vec3c.h"
 extern "C" {
-
 /* Wheel scale per CharacterId on the shared cart_tire.dat (Mametchi's are
  * smaller); a character's own tire set is not scaled. */
 float g_kartTireScaleByCharacter[CHARA_COUNT] = {
-    1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.75f
+    1.0f, /* CHARA_MARIO */
+    1.0f, /* CHARA_LUIGI */
+    1.0f, /* CHARA_WARIO */
+    1.0f, /* CHARA_PEACH */
+    1.0f, /* CHARA_BOWSER */
+    1.0f, /* CHARA_TOAD */
+    1.0f, /* CHARA_DK */
+    1.0f, /* CHARA_YOSHI */
+    1.0f, /* CHARA_PACMAN */
+    1.0f, /* CHARA_MSPACMAN */
+    1.0f, /* CHARA_BLINKY */
+    1.0f, /* CHARA_WALUIGI */
+    0.75f /* CHARA_MAMETCH */
 };
-}
-
-#include "game/JObjInline.h"
-
-static inline void HSD_JObjSetUserMtx(HSD_JObj *jobj, Mtx mtx) {
-    HSD_JObjCopyMtx(jobj, mtx);
-    jobj->flags |= (JOBJ_USER_DEFINED_MTX | JOBJ_MTX_INDEPEND_PARNT | JOBJ_MTX_INDEPEND_SRT);
-    HSD_JObjSetMtxDirty(jobj);
 }
 
 KartTireFX::KartTireFX(int characterId, int kartType, HSD_JObj *srcFL, HSD_JObj *srcFR, HSD_JObj *srcRL,
                        HSD_JObj *srcRR) {
-    this->loaded = this->ResolveJoints(characterId, kartType);
-    this->leftStage = 0;
-    this->rightStage = 0;
-    this->SetFrontSpin(0.0f);
-    this->SetRearSpin(0.0f);
-    this->src[0] = srcFL;
-    this->src[1] = srcFR;
-    this->src[2] = srcRL;
-    this->src[3] = srcRR;
+    loaded = ResolveJoints(characterId, kartType);
+    leftStage = 0;
+    rightStage = 0;
+    SetFrontSpin(0.0f);
+    SetRearSpin(0.0f);
+    src[0] = srcFL;
+    src[1] = srcFR;
+    src[2] = srcRL;
+    src[3] = srcRR;
     /* Never true; the target keeps both compares. */
     if (characterId < 0 && characterId >= CHARA_COUNT) {
-        this->scale.x = 1.0f;
-        this->scale.y = 1.0f;
-        this->scale.z = 1.0f;
+        SetVec(&scale, 1.0f, 1.0f, 1.0f);
     } else if (kartType == KART_ORIGINAL || kartType == KART_ORIGINAL_ENHANCED) {
-        this->scale.x = 1.0f;
-        this->scale.y = 1.0f;
-        this->scale.z = 1.0f;
+        SetVec(&scale, 1.0f, 1.0f, 1.0f);
     } else {
-        this->scale.x = g_kartTireScaleByCharacter[characterId];
-        this->scale.y = g_kartTireScaleByCharacter[characterId];
-        this->scale.z = g_kartTireScaleByCharacter[characterId];
+        scale.x = g_kartTireScaleByCharacter[characterId];
+        scale.y = g_kartTireScaleByCharacter[characterId];
+        scale.z = g_kartTireScaleByCharacter[characterId];
     }
 }
 
 KartTireFX::~KartTireFX() {
-    if (this->loaded == 1) {
-        if (this->model) {
-            delete this->model;
+    if (loaded == 1) {
+        if (model) {
+            delete model;
         }
-        this->model = 0;
+        model = 0;
     }
 }
 
@@ -86,127 +82,127 @@ KartTireFX::~KartTireFX() {
  * front and rear spin, shows the joints of each side's stage and draws the
  * model (0 when it did not load). */
 int KartTireFX::ApplyAndRender() {
-    if (this->loaded == 0) {
+    if (loaded == 0) {
         return 0;
     }
-    if (this->tiresetFL) {
-        HSD_JObjSetUserMtx(this->tiresetFL, HSD_JObjGetMtxPtr(this->src[0]));
+    if (tiresetFL) {
+        HSD_JObjSetUserMtx(tiresetFL, HSD_JObjGetMtxPtr(src[0]));
     }
-    if (this->tiresetFR) {
-        HSD_JObjSetUserMtx(this->tiresetFR, HSD_JObjGetMtxPtr(this->src[1]));
+    if (tiresetFR) {
+        HSD_JObjSetUserMtx(tiresetFR, HSD_JObjGetMtxPtr(src[1]));
     }
-    if (this->tiresetRL) {
-        HSD_JObjSetUserMtx(this->tiresetRL, HSD_JObjGetMtxPtr(this->src[2]));
+    if (tiresetRL) {
+        HSD_JObjSetUserMtx(tiresetRL, HSD_JObjGetMtxPtr(src[2]));
     }
-    if (this->tiresetRR) {
-        HSD_JObjSetUserMtx(this->tiresetRR, HSD_JObjGetMtxPtr(this->src[3]));
+    if (tiresetRR) {
+        HSD_JObjSetUserMtx(tiresetRR, HSD_JObjGetMtxPtr(src[3]));
     }
 
-    if (this->rotFL) {
-        HSD_JObjSetRotationX(this->rotFL, this->frontSpin);
+    if (rotFL) {
+        HSD_JObjSetRotationX(rotFL, frontSpin);
     }
-    if (this->rotFR) {
-        HSD_JObjSetRotationX(this->rotFR, this->frontSpin);
+    if (rotFR) {
+        HSD_JObjSetRotationX(rotFR, frontSpin);
     }
-    if (this->rotRL) {
-        HSD_JObjSetRotationX(this->rotRL, this->rearSpin);
+    if (rotRL) {
+        HSD_JObjSetRotationX(rotRL, rearSpin);
     }
-    if (this->rotRR) {
-        HSD_JObjSetRotationX(this->rotRR, this->rearSpin);
+    if (rotRR) {
+        HSD_JObjSetRotationX(rotRR, rearSpin);
     }
-    this->ShowGearStageJObjs();
-    HSD_JObjSetMtxDirty(this->model->GetRootJObj());
-    HSD_JObjCheckDependAll(this->model->GetRootJObj());
-    this->model->RenderJObjTree(7);
+    ShowGearStageJObjs();
+    HSD_JObjSetMtxDirty(model->GetRootJObj());
+    HSD_JObjCheckDependAll(model->GetRootJObj());
+    model->RenderJObjTree(7);
     return 1;
 }
 void KartTireFX::SetFrontSpin(float value) {
-    this->frontSpin = value;
+    frontSpin = value;
 }
 void KartTireFX::SetRearSpin(float value) {
-    this->rearSpin = value;
+    rearSpin = value;
 }
 void KartTireFX::AddSpin(float delta) {
-    this->AddFrontSpin(delta);
-    this->AddRearSpin(delta);
+    AddFrontSpin(delta);
+    AddRearSpin(delta);
 }
 void KartTireFX::AddFrontSpin(float delta) {
-    this->frontSpin += delta;
+    frontSpin += delta;
 }
 void KartTireFX::AddRearSpin(float delta) {
-    this->rearSpin += delta;
+    rearSpin += delta;
 }
 /* The tire stage of all four wheels (SetLeftStage / SetRightStage: one
  * side): the normal tires get the kart's tire scale, the others scale 1. */
 void KartTireFX::SetStage(int stage) {
-    this->leftStage = stage;
-    this->rightStage = stage;
+    leftStage = stage;
+    rightStage = stage;
     if (stage == TIRE_STAGE_NORMAL) {
-        if (this->rotFL) {
-            HSD_JObjSetScale(this->rotFL, &this->scale);
+        if (rotFL) {
+            HSD_JObjSetScale(rotFL, &scale);
         }
-        if (this->rotRL) {
-            HSD_JObjSetScale(this->rotRL, &this->scale);
+        if (rotRL) {
+            HSD_JObjSetScale(rotRL, &scale);
         }
-        if (this->rotFR) {
-            HSD_JObjSetScale(this->rotFR, &this->scale);
+        if (rotFR) {
+            HSD_JObjSetScale(rotFR, &scale);
         }
-        if (this->rotRR) {
-            HSD_JObjSetScale(this->rotRR, &this->scale);
+        if (rotRR) {
+            HSD_JObjSetScale(rotRR, &scale);
         }
     } else {
         Vec one = { 1.0f, 1.0f, 1.0f };
-        if (this->rotFL) {
-            HSD_JObjSetScale(this->rotFL, &one);
+        if (rotFL) {
+            HSD_JObjSetScale(rotFL, &one);
         }
-        if (this->rotRL) {
-            HSD_JObjSetScale(this->rotRL, &one);
+        if (rotRL) {
+            HSD_JObjSetScale(rotRL, &one);
         }
-        if (this->rotFR) {
-            HSD_JObjSetScale(this->rotFR, &one);
+        if (rotFR) {
+            HSD_JObjSetScale(rotFR, &one);
         }
-        if (this->rotRR) {
-            HSD_JObjSetScale(this->rotRR, &one);
+        if (rotRR) {
+            HSD_JObjSetScale(rotRR, &one);
         }
     }
 }
 /* The stage of the left wheels only (a puncture; see SetStage). */
 void KartTireFX::SetLeftStage(int stage) {
-    this->leftStage = stage;
-    if (this->leftStage == TIRE_STAGE_NORMAL) {
-        if (this->rotFL) {
-            HSD_JObjSetScale(this->rotFL, &this->scale);
+    leftStage = stage;
+    if (leftStage == TIRE_STAGE_NORMAL) {
+        if (rotFL) {
+            HSD_JObjSetScale(rotFL, &scale);
         }
-        if (this->rotRL) {
-            HSD_JObjSetScale(this->rotRL, &this->scale);
+        if (rotRL) {
+            HSD_JObjSetScale(rotRL, &scale);
         }
     } else {
         Vec one = { 1.0f, 1.0f, 1.0f };
-        if (this->rotFL) {
-            HSD_JObjSetScale(this->rotFL, &one);
+        if (rotFL) {
+            HSD_JObjSetScale(rotFL, &one);
         }
-        if (this->rotRL) {
-            HSD_JObjSetScale(this->rotRL, &one);
+        if (rotRL) {
+            HSD_JObjSetScale(rotRL, &one);
         }
     }
 }
 /* The stage of the right wheels only (see SetStage). */
 void KartTireFX::SetRightStage(int stage) {
-    this->rightStage = stage;
-    if (this->rightStage == TIRE_STAGE_NORMAL) {
-        if (this->rotFR) {
-            HSD_JObjSetScale(this->rotFR, &this->scale);
+    rightStage = stage;
+    if (rightStage == TIRE_STAGE_NORMAL) {
+        if (rotFR) {
+            HSD_JObjSetScale(rotFR, &scale);
         }
-        if (this->rotRR) {
-            HSD_JObjSetScale(this->rotRR, &this->scale);
+        if (rotRR) {
+            HSD_JObjSetScale(rotRR, &scale);
         }
     } else {
         Vec one = { 1.0f, 1.0f, 1.0f };
-        if (this->rotFR) {
-            HSD_JObjSetScale(this->rotFR, &one);
+        if (rotFR) {
+            HSD_JObjSetScale(rotFR, &one);
         }
-        if (this->rotRR) {
-            HSD_JObjSetScale(this->rotRR, &one);
+        if (rotRR) {
+            HSD_JObjSetScale(rotRR, &one);
         }
     }
 }
@@ -223,249 +219,152 @@ unsigned char KartTireFX::ResolveJoints(int characterId, int kartType) {
     };
 
     if (kartType == KART_ORIGINAL || kartType == KART_ORIGINAL_ENHANCED) {
-        this->model = new clNormal3D(tireSets[characterId], 0);
+        model = new clNormal3D(tireSets[characterId], 0);
     } else {
-        this->model = new clNormal3D("cart_tire.dat", 0);
+        model = new clNormal3D("cart_tire.dat", 0);
     }
-    if (this->model == 0) {
+    if (model == 0) {
         return 0;
     }
-    this->kakuTireFL = this->model->ResolveJointByName("cart_kaku_tire_fl_joint");
-    this->kakuTireFR = this->model->ResolveJointByName("cart_kaku_tire_fr_joint");
-    this->kakuTireRL = this->model->ResolveJointByName("cart_kaku_tire_rl_joint");
-    this->kakuTireRR = this->model->ResolveJointByName("cart_kaku_tire_rr_joint");
-    this->oilTireFL = this->model->ResolveJointByName("cart_oil_tire_fl_joint");
-    this->oilTireFR = this->model->ResolveJointByName("cart_oil_tire_fr_joint");
-    this->oilTireRL = this->model->ResolveJointByName("cart_oil_tire_rl_joint");
-    this->oilTireRR = this->model->ResolveJointByName("cart_oil_tire_rr_joint");
-    this->oilGridFL = this->model->ResolveJointByName("cart_oil_grid_fl_joint");
-    this->oilGridFR = this->model->ResolveJointByName("cart_oil_grid_fr_joint");
-    this->oilGridRL = this->model->ResolveJointByName("cart_oil_grid_rl_joint");
-    this->oilGridRR = this->model->ResolveJointByName("cart_oil_grid_rr_joint");
-    this->nomalTireFL = this->model->ResolveJointByName("cart_nomal_tire_fl_joint");
-    this->nomalTireFR = this->model->ResolveJointByName("cart_nomal_tire_fr_joint");
-    this->nomalTireRL = this->model->ResolveJointByName("cart_nomal_tire_rl_joint");
-    this->nomalTireRR = this->model->ResolveJointByName("cart_nomal_tire_rr_joint");
-    this->tiresetFL = this->model->ResolveJointByName("cart_tireset_fl_joint");
-    this->tiresetFR = this->model->ResolveJointByName("cart_tireset_fr_joint");
-    this->tiresetRL = this->model->ResolveJointByName("cart_tireset_rl_joint");
-    this->tiresetRR = this->model->ResolveJointByName("cart_tireset_rr_joint");
-    this->rotFL = this->model->ResolveJointByName("cart_tire_fl_rot_joint");
-    this->rotFR = this->model->ResolveJointByName("cart_tire_fr_rot_joint");
-    this->rotRL = this->model->ResolveJointByName("cart_tire_rl_rot_joint");
-    this->rotRR = this->model->ResolveJointByName("cart_tire_rr_rot_joint");
-    this->punkTireFL = this->model->ResolveJointByName("cart_punk_tire_fl_joint");
-    this->punkTireFR = this->model->ResolveJointByName("cart_punk_tire_fr_joint");
-    this->punkTireRL = this->model->ResolveJointByName("cart_punk_tire_rl_joint");
-    this->punkTireRR = this->model->ResolveJointByName("cart_punk_tire_rr_joint");
-    this->punkGridFL = this->model->ResolveJointByName("cart_punk_grid_fl_joint");
-    this->punkGridFR = this->model->ResolveJointByName("cart_punk_grid_fr_joint");
-    this->punkGridRL = this->model->ResolveJointByName("cart_punk_grid_rl_joint");
-    this->punkGridRR = this->model->ResolveJointByName("cart_punk_grid_rr_joint");
-    this->snowTireFL = this->model->ResolveJointByName("cart_snow_tire_fl_joint");
-    this->snowTireFR = this->model->ResolveJointByName("cart_snow_tire_fr_joint");
-    this->snowTireRL = this->model->ResolveJointByName("cart_snow_tire_rl_joint");
-    this->snowTireRR = this->model->ResolveJointByName("cart_snow_tire_rr_joint");
+    kakuTireFL = model->ResolveJointByName("cart_kaku_tire_fl_joint");
+    kakuTireFR = model->ResolveJointByName("cart_kaku_tire_fr_joint");
+    kakuTireRL = model->ResolveJointByName("cart_kaku_tire_rl_joint");
+    kakuTireRR = model->ResolveJointByName("cart_kaku_tire_rr_joint");
+    oilTireFL = model->ResolveJointByName("cart_oil_tire_fl_joint");
+    oilTireFR = model->ResolveJointByName("cart_oil_tire_fr_joint");
+    oilTireRL = model->ResolveJointByName("cart_oil_tire_rl_joint");
+    oilTireRR = model->ResolveJointByName("cart_oil_tire_rr_joint");
+    oilGridFL = model->ResolveJointByName("cart_oil_grid_fl_joint");
+    oilGridFR = model->ResolveJointByName("cart_oil_grid_fr_joint");
+    oilGridRL = model->ResolveJointByName("cart_oil_grid_rl_joint");
+    oilGridRR = model->ResolveJointByName("cart_oil_grid_rr_joint");
+    nomalTireFL = model->ResolveJointByName("cart_nomal_tire_fl_joint");
+    nomalTireFR = model->ResolveJointByName("cart_nomal_tire_fr_joint");
+    nomalTireRL = model->ResolveJointByName("cart_nomal_tire_rl_joint");
+    nomalTireRR = model->ResolveJointByName("cart_nomal_tire_rr_joint");
+    tiresetFL = model->ResolveJointByName("cart_tireset_fl_joint");
+    tiresetFR = model->ResolveJointByName("cart_tireset_fr_joint");
+    tiresetRL = model->ResolveJointByName("cart_tireset_rl_joint");
+    tiresetRR = model->ResolveJointByName("cart_tireset_rr_joint");
+    rotFL = model->ResolveJointByName("cart_tire_fl_rot_joint");
+    rotFR = model->ResolveJointByName("cart_tire_fr_rot_joint");
+    rotRL = model->ResolveJointByName("cart_tire_rl_rot_joint");
+    rotRR = model->ResolveJointByName("cart_tire_rr_rot_joint");
+    punkTireFL = model->ResolveJointByName("cart_punk_tire_fl_joint");
+    punkTireFR = model->ResolveJointByName("cart_punk_tire_fr_joint");
+    punkTireRL = model->ResolveJointByName("cart_punk_tire_rl_joint");
+    punkTireRR = model->ResolveJointByName("cart_punk_tire_rr_joint");
+    punkGridFL = model->ResolveJointByName("cart_punk_grid_fl_joint");
+    punkGridFR = model->ResolveJointByName("cart_punk_grid_fr_joint");
+    punkGridRL = model->ResolveJointByName("cart_punk_grid_rl_joint");
+    punkGridRR = model->ResolveJointByName("cart_punk_grid_rr_joint");
+    snowTireFL = model->ResolveJointByName("cart_snow_tire_fl_joint");
+    snowTireFR = model->ResolveJointByName("cart_snow_tire_fr_joint");
+    snowTireRL = model->ResolveJointByName("cart_snow_tire_rl_joint");
+    snowTireRR = model->ResolveJointByName("cart_snow_tire_rr_joint");
     return 1;
 }
+/* Shows or hides a part, when the kart model has it. */
+inline void KartTireFX::ShowPart(HSD_JObj *part)
+{
+    if (part) {
+        model->ShowJObj(part, JOBJ_HIDDEN);
+    }
+}
+
+inline void KartTireFX::HidePart(HSD_JObj *part)
+{
+    if (part) {
+        model->HideJObj(part, JOBJ_HIDDEN);
+    }
+}
+
 /* Shows the tires (and grids) of each side's stage and hides the others. */
 void KartTireFX::ShowGearStageJObjs() {
-    if (this->leftStage == TIRE_STAGE_NORMAL) {
-        if (this->nomalTireFL) {
-            this->model->ShowJObj(this->nomalTireFL, JOBJ_HIDDEN);
-        }
-        if (this->nomalTireRL) {
-            this->model->ShowJObj(this->nomalTireRL, JOBJ_HIDDEN);
-        }
+    if (leftStage == TIRE_STAGE_NORMAL) {
+        ShowPart(nomalTireFL);
+        ShowPart(nomalTireRL);
     } else {
-        if (this->nomalTireFL) {
-            this->model->HideJObj(this->nomalTireFL, JOBJ_HIDDEN);
-        }
-        if (this->nomalTireRL) {
-            this->model->HideJObj(this->nomalTireRL, JOBJ_HIDDEN);
-        }
+        HidePart(nomalTireFL);
+        HidePart(nomalTireRL);
     }
-    if (this->rightStage == TIRE_STAGE_NORMAL) {
-        if (this->nomalTireFR) {
-            this->model->ShowJObj(this->nomalTireFR, JOBJ_HIDDEN);
-        }
-        if (this->nomalTireRR) {
-            this->model->ShowJObj(this->nomalTireRR, JOBJ_HIDDEN);
-        }
+    if (rightStage == TIRE_STAGE_NORMAL) {
+        ShowPart(nomalTireFR);
+        ShowPart(nomalTireRR);
     } else {
-        if (this->nomalTireRR) {
-            this->model->HideJObj(this->nomalTireRR, JOBJ_HIDDEN);
-        }
-        if (this->nomalTireFR) {
-            this->model->HideJObj(this->nomalTireFR, JOBJ_HIDDEN);
-        }
+        HidePart(nomalTireRR);
+        HidePart(nomalTireFR);
     }
-    if (this->leftStage == TIRE_STAGE_KAKU) {
-        if (this->kakuTireFL) {
-            this->model->ShowJObj(this->kakuTireFL, JOBJ_HIDDEN);
-        }
-        if (this->kakuTireRL) {
-            this->model->ShowJObj(this->kakuTireRL, JOBJ_HIDDEN);
-        }
+    if (leftStage == TIRE_STAGE_KAKU) {
+        ShowPart(kakuTireFL);
+        ShowPart(kakuTireRL);
     } else {
-        if (this->kakuTireFL) {
-            this->model->HideJObj(this->kakuTireFL, JOBJ_HIDDEN);
-        }
-        if (this->kakuTireRL) {
-            this->model->HideJObj(this->kakuTireRL, JOBJ_HIDDEN);
-        }
+        HidePart(kakuTireFL);
+        HidePart(kakuTireRL);
     }
-    if (this->rightStage == TIRE_STAGE_KAKU) {
-        if (this->kakuTireFR) {
-            this->model->ShowJObj(this->kakuTireFR, JOBJ_HIDDEN);
-        }
-        if (this->kakuTireRR) {
-            this->model->ShowJObj(this->kakuTireRR, JOBJ_HIDDEN);
-        }
+    if (rightStage == TIRE_STAGE_KAKU) {
+        ShowPart(kakuTireFR);
+        ShowPart(kakuTireRR);
     } else {
-        if (this->kakuTireFR) {
-            this->model->HideJObj(this->kakuTireFR, JOBJ_HIDDEN);
-        }
-        if (this->kakuTireRR) {
-            this->model->HideJObj(this->kakuTireRR, JOBJ_HIDDEN);
-        }
+        HidePart(kakuTireFR);
+        HidePart(kakuTireRR);
     }
-    if (this->leftStage == TIRE_STAGE_SNOW) {
-        if (this->snowTireFL) {
-            this->model->ShowJObj(this->snowTireFL, JOBJ_HIDDEN);
-        }
-        if (this->snowTireRL) {
-            this->model->ShowJObj(this->snowTireRL, JOBJ_HIDDEN);
-        }
+    if (leftStage == TIRE_STAGE_SNOW) {
+        ShowPart(snowTireFL);
+        ShowPart(snowTireRL);
     } else {
-        if (this->snowTireFL) {
-            this->model->HideJObj(this->snowTireFL, JOBJ_HIDDEN);
-        }
-        if (this->snowTireRL) {
-            this->model->HideJObj(this->snowTireRL, JOBJ_HIDDEN);
-        }
+        HidePart(snowTireFL);
+        HidePart(snowTireRL);
     }
-    if (this->rightStage == TIRE_STAGE_SNOW) {
-        if (this->snowTireFR) {
-            this->model->ShowJObj(this->snowTireFR, JOBJ_HIDDEN);
-        }
-        if (this->snowTireRR) {
-            this->model->ShowJObj(this->snowTireRR, JOBJ_HIDDEN);
-        }
+    if (rightStage == TIRE_STAGE_SNOW) {
+        ShowPart(snowTireFR);
+        ShowPart(snowTireRR);
     } else {
-        if (this->snowTireFR) {
-            this->model->HideJObj(this->snowTireFR, JOBJ_HIDDEN);
-        }
-        if (this->snowTireRR) {
-            this->model->HideJObj(this->snowTireRR, JOBJ_HIDDEN);
-        }
+        HidePart(snowTireFR);
+        HidePart(snowTireRR);
     }
-    if (this->leftStage == TIRE_STAGE_OIL) {
-        if (this->oilTireFL) {
-            this->model->ShowJObj(this->oilTireFL, JOBJ_HIDDEN);
-        }
-        if (this->oilTireRL) {
-            this->model->ShowJObj(this->oilTireRL, JOBJ_HIDDEN);
-        }
-        if (this->oilGridFL) {
-            this->model->ShowJObj(this->oilGridFL, JOBJ_HIDDEN);
-        }
-        if (this->oilGridRL) {
-            this->model->ShowJObj(this->oilGridRL, JOBJ_HIDDEN);
-        }
+    if (leftStage == TIRE_STAGE_OIL) {
+        ShowPart(oilTireFL);
+        ShowPart(oilTireRL);
+        ShowPart(oilGridFL);
+        ShowPart(oilGridRL);
     } else {
-        if (this->oilTireFL) {
-            this->model->HideJObj(this->oilTireFL, JOBJ_HIDDEN);
-        }
-        if (this->oilTireRL) {
-            this->model->HideJObj(this->oilTireRL, JOBJ_HIDDEN);
-        }
-        if (this->oilGridFL) {
-            this->model->HideJObj(this->oilGridFL, JOBJ_HIDDEN);
-        }
-        if (this->oilGridRL) {
-            this->model->HideJObj(this->oilGridRL, JOBJ_HIDDEN);
-        }
+        HidePart(oilTireFL);
+        HidePart(oilTireRL);
+        HidePart(oilGridFL);
+        HidePart(oilGridRL);
     }
-    if (this->rightStage == TIRE_STAGE_OIL) {
-        if (this->oilTireFR) {
-            this->model->ShowJObj(this->oilTireFR, JOBJ_HIDDEN);
-        }
-        if (this->oilTireRR) {
-            this->model->ShowJObj(this->oilTireRR, JOBJ_HIDDEN);
-        }
-        if (this->oilGridFR) {
-            this->model->ShowJObj(this->oilGridFR, JOBJ_HIDDEN);
-        }
-        if (this->oilGridRR) {
-            this->model->ShowJObj(this->oilGridRR, JOBJ_HIDDEN);
-        }
+    if (rightStage == TIRE_STAGE_OIL) {
+        ShowPart(oilTireFR);
+        ShowPart(oilTireRR);
+        ShowPart(oilGridFR);
+        ShowPart(oilGridRR);
     } else {
-        if (this->oilTireFR) {
-            this->model->HideJObj(this->oilTireFR, JOBJ_HIDDEN);
-        }
-        if (this->oilTireRR) {
-            this->model->HideJObj(this->oilTireRR, JOBJ_HIDDEN);
-        }
-        if (this->oilGridFR) {
-            this->model->HideJObj(this->oilGridFR, JOBJ_HIDDEN);
-        }
-        if (this->oilGridRR) {
-            this->model->HideJObj(this->oilGridRR, JOBJ_HIDDEN);
-        }
+        HidePart(oilTireFR);
+        HidePart(oilTireRR);
+        HidePart(oilGridFR);
+        HidePart(oilGridRR);
     }
-    if (this->leftStage == TIRE_STAGE_PUNK) {
-        if (this->punkTireFL) {
-            this->model->ShowJObj(this->punkTireFL, JOBJ_HIDDEN);
-        }
-        if (this->punkTireRL) {
-            this->model->ShowJObj(this->punkTireRL, JOBJ_HIDDEN);
-        }
-        if (this->punkGridFL) {
-            this->model->ShowJObj(this->punkGridFL, JOBJ_HIDDEN);
-        }
-        if (this->punkGridRL) {
-            this->model->ShowJObj(this->punkGridRL, JOBJ_HIDDEN);
-        }
+    if (leftStage == TIRE_STAGE_PUNK) {
+        ShowPart(punkTireFL);
+        ShowPart(punkTireRL);
+        ShowPart(punkGridFL);
+        ShowPart(punkGridRL);
     } else {
-        if (this->punkTireFL) {
-            this->model->HideJObj(this->punkTireFL, JOBJ_HIDDEN);
-        }
-        if (this->punkTireRL) {
-            this->model->HideJObj(this->punkTireRL, JOBJ_HIDDEN);
-        }
-        if (this->punkGridFL) {
-            this->model->HideJObj(this->punkGridFL, JOBJ_HIDDEN);
-        }
-        if (this->punkGridRL) {
-            this->model->HideJObj(this->punkGridRL, JOBJ_HIDDEN);
-        }
+        HidePart(punkTireFL);
+        HidePart(punkTireRL);
+        HidePart(punkGridFL);
+        HidePart(punkGridRL);
     }
-    if (this->rightStage == TIRE_STAGE_PUNK) {
-        if (this->punkGridFR) {
-            this->model->ShowJObj(this->punkGridFR, JOBJ_HIDDEN);
-        }
-        if (this->punkGridRR) {
-            this->model->ShowJObj(this->punkGridRR, JOBJ_HIDDEN);
-        }
-        if (this->punkTireFR) {
-            this->model->ShowJObj(this->punkTireFR, JOBJ_HIDDEN);
-        }
-        if (this->punkTireRR) {
-            this->model->ShowJObj(this->punkTireRR, JOBJ_HIDDEN);
-        }
+    if (rightStage == TIRE_STAGE_PUNK) {
+        ShowPart(punkGridFR);
+        ShowPart(punkGridRR);
+        ShowPart(punkTireFR);
+        ShowPart(punkTireRR);
     } else {
-        if (this->punkGridFR) {
-            this->model->HideJObj(this->punkGridFR, JOBJ_HIDDEN);
-        }
-        if (this->punkGridRR) {
-            this->model->HideJObj(this->punkGridRR, JOBJ_HIDDEN);
-        }
-        if (this->punkTireFR) {
-            this->model->HideJObj(this->punkTireFR, JOBJ_HIDDEN);
-        }
-        if (this->punkTireRR) {
-            this->model->HideJObj(this->punkTireRR, JOBJ_HIDDEN);
-        }
+        HidePart(punkGridFR);
+        HidePart(punkGridRR);
+        HidePart(punkTireFR);
+        HidePart(punkTireRR);
     }
 }

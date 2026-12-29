@@ -1,13 +1,10 @@
 #ifndef GAME_SCI2CARDRW_H
 #define GAME_SCI2CARDRW_H
 
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
 /* The card commands are polled each frame: the *_state_machine, *_PollState
  * and Wait* functions return 0 while the command runs and 1 once it is over,
  * its result then in Sci2Card_GetJobResult (a CardRwResult). The
  * *_init, Begin* and *_StartFlow calls send the command. */
-
 
 #include "game/CardRwResult.h"
 
@@ -34,7 +31,7 @@ unsigned char card_eject_state_machine(void);
 void card_clear_insert_waiting(void);
 unsigned char card_cancel_state_machine(void);
 unsigned char card_read_tick(void);
-int card_rw_get_substate(void);          /* a CardCmdSubStep */
+int CardCmd_GetSubStep(void);          /* a CardCmdSubStep */
 unsigned char card_rw_kick_state_machine(void);
 unsigned char card_rw_state_machine(void);
 unsigned char card_rw_state_machine_short(void);
@@ -53,7 +50,7 @@ unsigned char Sci2Card_WaitDispenseComplete(void);
 unsigned char Sci2Card_BeginDispense(void);
 unsigned char CardSession_PollFsmStatus(void);
 unsigned char card_rw_rewrite_from_backup(void);
-int CardRW_GetSubState(void);            /* a CardRwSubState */
+int CardRW_GetEjectState(void);            /* a CardRwSubState */
 unsigned char card_save_trigger(unsigned char rewrite);
 unsigned char CardPrintJob_TickFontTransfer(void);
 unsigned char CardPrintJob_KickFontTransfer(void);
@@ -61,11 +58,6 @@ unsigned char Sci2Card_PrintCardFace_PollState(void);
 void Sci2Card_SetDispenserEmpty(void);
 unsigned char Sci2Card_PrintCardFace_StartFlow(int mode, bool header, unsigned char testPrint);
 
-}
-
-/* Data of this unit that other units use (tools/data_header.py, from the
- * users' own declarations). */
-extern "C" {
 extern int g_cardCmdRetriesLeft;
 extern int g_cardJobResult;
 extern unsigned char g_cardDispenserEmpty;

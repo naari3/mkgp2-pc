@@ -1,5 +1,8 @@
 /* 0x80108484..0x801092B0: the firecracker item (ITEM_KANNSYAKU_DAMA,
  * it_c_11_kansyakudama.dat). */
+#include "game/DrawEffectCallbacks.h"
+#include "game/DegToRad.h"
+#include "game/SoundIds.h"
 #include "game/voice/RaceVoice.h"
 #include "game/ItemMotionInline.h"
 #include "game/ItemReactInline.h"
@@ -20,7 +23,6 @@
 #include "game/MathLib.h"
 
 #include "game/ItemObjectManager.h"
-#include "game/ItemHitRegistry.h"
 #include "game/ItemAlias.h"
 #include "game/ItemFinish.h"
 #include "game/ItemStateInline.h"
@@ -30,24 +32,26 @@
 #include "game/ItemSpriteInline.h"
 #include "game/DrawEffectItemFx.h"
 #include "game/ItemTicks.h"
-struct KartDriver;
+#include "game/ItemHitVoice.h"
+#include "game/KartJointPosition.h"
 
 /* The kannsyaku dama (ITEM_KANNSYAKU_DAMA, it_c_11_kansyakudama.dat):
  * firecracker balls. The held item (Item_Tick_KannsyakuDama) shows over the
- * kart's item-set effect; used (launch 1), it splits into five pieces
- * (Item_KannsyakuDama_PieceTick, variant 0..4), each thrown from the kart's
- * joint 12 with its own bend (g_kannsyakuDamaPieceBends), falling and
- * steering by Item_HomingScanAndSteer. A piece that hits a kart or an item
- * bursts (Effect_Kansyakudama_Update); pushed, it circles the pusher; a fall
- * or the hit registry dropping it make it fall and fade. */
+ * kart's item-set effect; used (ITEM_LAUNCH_RELEASE), it splits into five
+ * pieces (Item_KannsyakuDama_PieceTick, variant 0..4), each thrown from the
+ * kart's hand joint (KARTJOINT_HAND) with its own bend
+ * (g_kannsyakuDamaPieceBends), falling and steering by
+ * ItemObject::HomingScanAndSteer. A piece that hits a kart or an item bursts
+ * (Effect_Kansyakudama_Update); pushed, it circles the pusher; a fall or the
+ * hit registry dropping it make it fall and fade. */
 ItemBendParam g_kannsyakuDamaPieceBends[7] = {
-    { -0.12217302f, 0.20943946f, 0.0f },
-    { -0.14835295f, 0.13962631f, 0.0f },
-    { -0.17453289f, 0.069813155f, 0.0f },
-    { -0.069813155f, 0.0f, 0.0f },
-    { -0.017453289f, -0.069813155f, 0.0f },
-    { -0.09599309f, -0.13962631f, 0.0f },
-    { -0.043633223f, -0.20943946f, 0.0f }
+    { DEG_TO_RAD(-7.0f), DEG_TO_RAD(12.0f), 0.0f },
+    { DEG_TO_RAD(-8.5f), DEG_TO_RAD(8.0f), 0.0f },
+    { DEG_TO_RAD(-10.0f), DEG_TO_RAD(4.0f), 0.0f },
+    { DEG_TO_RAD(-4.0f), 0.0f, 0.0f },
+    { -DEG_TO_RAD(1.0f), DEG_TO_RAD(-4.0f), 0.0f },
+    { DEG_TO_RAD(-5.5f), DEG_TO_RAD(-8.0f), 0.0f },
+    { DEG_TO_RAD(-2.5f), DEG_TO_RAD(-12.0f), 0.0f }
 };
 
 /* The unit's initialised small data (.sdata 0x806CF3E0..0x806CF3E8). */
@@ -73,8 +77,6 @@ void Item_KannsyakuDama_PieceTick(ItemObject *self);
  * (Item_KannsyakuDama_PieceTick, variants 0..4) and is gone. */
 void Item_Tick_KannsyakuDama(ItemObject *self) {
     ItemWorkCommon *w = &self->common;
-    int i;
-    ItemObject *o;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
@@ -82,7 +84,7 @@ void Item_Tick_KannsyakuDama(ItemObject *self) {
         self->sprite.SetMatrixSourceEnabled(1);
         self->sprite.SetJointVisibilityByName("kansaku_motion_80f_purple_joint", JOBJ_HIDDEN, 1);
         Item_BeginFadeIn(self);
-        self->sprite.SetAnim(1, 0.0f);
+        self->sprite.SetAnim(1);
         self->sprite.SetSpeed(0.0f);
         w->child = ItemObject_AllocItemSetEffect();
         if (w->child) {
@@ -90,7 +92,7 @@ void Item_Tick_KannsyakuDama(ItemObject *self) {
         }
         Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
-        Item_RenderFlyingFromKart(self, w->child, 1, -0.5f, 0.0f, 0.8f);
+        self->HoldOnItemSetHand(w->child, ITEMHOLD_FADE_IN, -0.5f, 0.0f, 0.8f);
         if (w->child) {
             self->sprite.SetAnim(1, w->child->sprite.frame);
         }
@@ -98,15 +100,12 @@ void Item_Tick_KannsyakuDama(ItemObject *self) {
         if (w->launch) {
             self->sprite.animated = 1;
             if (w->launch == ITEM_LAUNCH_RELEASE) {
-                for (i = 0; i < 5; i++) {
-                    o = ItemObject_AllocFromPool(Item_KannsyakuDama_PieceTick);
+                for (int i = 0; i < 5; i++) {
+                    ItemObject *o = ItemObject_AllocFromPool(Item_KannsyakuDama_PieceTick);
                     if (o) {
                         o->variant = (signed char)i;
-                        *(unsigned char *)&o->common.aliased =
-                            w->aliased; /* stored as a plain byte: the target reloads after it */
-                        o->common.aliasKind = w->aliasKind;
-                        o->common.owner = w->owner;
-                        o->common.driver = w->driver;
+                        o->common.SetAliasFrom(*w);
+                        o->common.SetUserFrom(*w);
                         Vec3_Copy(&o->common.dir, &w->dir);
                     }
                 }
@@ -114,15 +113,13 @@ void Item_Tick_KannsyakuDama(ItemObject *self) {
             Item_FreeAndClear(&w->child);
             w->launch = 0;
             self->sprite.animated = 0;
-            ItemObject_FreeToPool(self);
+            self->FreeToPool();
             return;
         }
         break;
     }
     self->sprite.SetTransform(self->position, self->rotation, self->scale);
-    for (i = 0; i < 4; i++) {
-        ItemObject_TickTimer(&w->timers[i]);
-    }
+    ItemObject_TickTimers(w->timers);
 }
 
 /* One firecracker: flies and homes; a kart or item hit or a push make it
@@ -142,7 +139,7 @@ void Item_KannsyakuDama_PieceTick(ItemObject *self) {
         Item_KannsyakuDama_PieceFlight(self, sub);
         break;
     case ITEM_STATE_REACT:
-        switch (cb = (signed char)self->mode) {
+        switch (cb = self->mode) {
         case ITEM_REACT_HIT_KART:
             Item_KannsyakuDama_Burst(self, sub);
             break;
@@ -165,9 +162,9 @@ void Item_KannsyakuDama_PieceTick(ItemObject *self) {
         break;
     case ITEM_STATE_DONE:
         if (self->variant == 0) {
-            ItemObject_DecrementCategoryBudget(self);
+            self->DecrementCategoryBudget();
         }
-        ItemObject_FreeToPool(self);
+        self->FreeToPool();
         return;
     }
     Item_Move(self);
@@ -175,13 +172,11 @@ void Item_KannsyakuDama_PieceTick(ItemObject *self) {
     ItemObject_TickTimers(sub->timers);
 }
 
-/* Pops (Effect_Kansyakudama_Update, variant 1 on a kart) with sound 0x94
- * and is gone. */
+/* Pops (Effect_Kansyakudama_Update, variant 1 on a kart) with
+ * SE_KANSYAKUDAMA_POP and is gone. */
 static void Item_KannsyakuDama_Burst(ItemObject *self, ItemWorkCommon *sub) {
-    DrawEffect *e;
-
-    SoundMgr_PlaySE_Positional(0x94, self->position, 0);
-    e = DrawEffect_SpawnDirect(Effect_Kansyakudama_Update);
+    SoundMgr_PlaySE_Positional(SE_KANSYAKUDAMA_POP, self->position);
+    DrawEffect *e = DrawEffect_SpawnDirect(Effect_Kansyakudama_Update);
     if (e) {
         Vec3_Copy(&e->pos, &self->position);
         e->work.driver = sub->target;
@@ -198,7 +193,6 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub) {
     Vec n;
     float gy;
     int hit;
-    float pitch;
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
@@ -210,7 +204,7 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub) {
             self->sprite.animated = 1;
             self->sprite.alpha = 1.0f;
             self->scale = 0.8f * sub->driver->GetItemSizeFactor();
-            Mtx44_GetTranslation_RowMajor(&self->position, KartDriver_GetJointByIdx(sub->driver, 0xC));
+            KartDriver_GetJointPosition(&self->position, sub->driver, KARTJOINT_HAND);
             KartDriver_TransformWorldToLocalY0(&self->position, self->position, sub->driver);
             Item_BendVelocityByGroundProbe(&self->velocity, self->position, Vec3_ToYaw(&sub->dir), 5.0f,
                                            g_kannsyakuDamaPieceBends[self->variant].pitch);
@@ -218,30 +212,29 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub) {
             self->rotation.y = Vec3_ToYaw(&self->velocity);
             Item_HitOnWithShadow(self);
             sub->timers[0] = 900;
-            ItemHitRegistry_AddEntry(self);
+            self->AddHitEntry();
             sub->timers[1] = 0;
             self->subStep++;
         case ITEM_TOSS_FLY:
             self->velocity.y += -0.1f;
-            Item_HomingScanAndSteer(self, &self->rotation.y, 1);
+            self->HomingScanAndSteer(&self->rotation.y, 1);
             break;
         case ITEM_TOSS_LANDED:
             break;
         }
 
-        Item_EaseScale(self, 2.0f);
-        hit = ItemCollision_Check(self);
+        self->EaseScale(2.0f);
+        hit = self->CheckCollision();
         switch (hit) {
         case ITEMCOLL_HIT:
-            RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
-                                    ItemAlias_HitRemapLookup(self->kind), 0);
+            Item_SayHit(self, sub->driver);
         case ITEMCOLL_BLOCKED:
             if (hit == ITEMCOLL_BLOCKED) {
-                RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
+                Item_SayBlocked(self, sub->driver);
             }
         case ITEMCOLL_DEFLECTED:
             if (hit == ITEMCOLL_DEFLECTED) {
-                RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
+                Item_SayDeflected(self, sub->driver);
             }
             if (self->subStep == ITEM_TOSS_FLY && hit == ITEMCOLL_DEFLECTED) {
                 sub->homing = 0;
@@ -251,10 +244,7 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub) {
                 sub->timers[1] = 5;
                 break;
             }
-            if (hit == ITEMCOLL_HIT) {
-                ItemHit_Dispatch(self, 0, 0, 0);
-            }
-            Item_HitOffKeepTarget(self, &sub->target);
+            Item_StrikeAndEnd(self, hit, &sub->target);
             Item_ComputeBiasedTargetPos(&self->position, self->position, sub->target);
             Item_Stop(self);
             Item_React(self, ITEM_REACT_HIT_KART);
@@ -268,33 +258,26 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub) {
             break;
         }
 
-        if (sub->timers[1] == 0) {
-            ItemTracker_SetTrackPhase(self, 1);
-        }
+        Item_BackOnTrackAfter(self, sub->timers[1]);
         if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
-            if (self->hitSource == ITEMHIT_SRC_ITEM) {
-                Item_Stop(self);
-                Item_React(self, ITEM_REACT_ITEM_HIT);
-                return;
-            }
-            Item_React(self, ITEM_REACT_PUSHED);
+            Item_ReactToHitStopping(self);
             return;
         }
         if (self->subStep == ITEM_TOSS_FLY) {
-            if (Item_CheckWallCollision(self, &n, 0)) {
-                Item_BounceOffWall(0.2f, 0.0f, self, n, 0, 0);
+            if (self->CheckWallCollision(&n)) {
+                Item_BounceOffWall(0.2f, 0.0f, self, n, 0, HITFX_NONE);
                 self->rotation.y = Vec3_ToYaw(&self->velocity);
             }
             if (ItemObject_GetGroundTypeAt(self->position, &gy, &n)) {
                 if (self->position.y < 1.5f * self->scale + gy) {
                     self->position.y = 1.5f * self->scale + gy;
-                    pitch = Item_ProbeForwardGroundPitch(self->position, self->rotation.y, 1.0f,
-                                                         1.5f * self->scale);
+                    float pitch = Item_ProbeForwardGroundPitch(self->position, self->rotation.y, 1.0f,
+                                                               1.5f * self->scale);
                     Vec3_Set(&n, 0.0f, 1.0f, 0.0f);
                     Vec2_RotateX(&n, &n, pitch);
                     Vec2_RotateY(&n, &n, self->rotation.y);
-                    Vec3_OrthoProjectThenScaleByLen(&self->velocity, self->velocity, n);
+                    Vec3_ReflectKeepLength(&self->velocity, self->velocity, n);
                     Vec3_Scale(0.5f, &self->velocity, &self->velocity);
                     if (Vec3_Magnitude(&self->velocity) < 1.0f) {
                         Item_Stop(self);
@@ -306,12 +289,12 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub) {
                 return;
             }
         }
-        if (ItemHitRegistry_RemoveEntry(self, (int)sub->timers[0], 0)) {
+        if (self->RemoveHitEntry(sub->timers[0])) {
             Item_HitOff(self);
             if (self->variant == 0) {
-                ItemObject_DecrementCategoryBudget(self);
+                self->DecrementCategoryBudget();
             }
-            ItemObject_FreeToPool(self);
+            self->FreeToPool();
         }
     }
 }
@@ -331,10 +314,8 @@ static void Item_KannsyakuDama_Fall(ItemObject *self, ItemWorkCommon *sub) {
             return;
         }
     }
-    if (self->mode != ITEM_REACT_TIMEOUT) {
-        self->velocity.y += -0.1f;
-    }
-    Item_EaseScale(self, 2.0f);
+    Item_FallUnlessTimeout(self, -0.1f);
+    self->EaseScale(2.0f);
 }
 
 static void Item_KannsyakuDama_TetherToKart(ItemObject *self, ItemWorkCommon *sub) {

@@ -3,19 +3,17 @@
  * course, each along its own arc (g_pukupukuArcs) for 90 frames, wiggling,
  * then under water for 60 frames before the next leap. Deferred emission
  * reverses these out-of-line definitions. */
+#include "game/DegToRad.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/clMRPukupuku.h"
 #include "game/types/Path.h"
-#include "game/types/size_t.h"
 #include "game/types/operator_new.h"
 #include "game/types/math_fns.h"
-extern "C" {
 #include "game/Debug.h"
-#include "game/types/operator_new.h"
 #include "game/clNormal3D.h"
 #include "game/Cull_SphereInFrustum.h"
+extern "C" {
 struct clNormal3D;
-/* An SDK or C library function that no game header declares. */
 }
 
 extern const Path g_pukupukuArcs[3] = {
@@ -25,7 +23,6 @@ extern const Path g_pukupukuArcs[3] = {
 };
 
 clMRPukupuku::clMRPukupuku() {
-    int i;
     DebugPrintf(" CreateMapEffect : clMRPukupuku\n");
     model = 0;
     slots = 0;
@@ -37,7 +34,7 @@ clMRPukupuku::clMRPukupuku() {
     if (slots == 0) {
         return;
     }
-    for (i = 0; i < 3; i++) {
+    for (int i = 0; i < 3; i++) {
         slots[i].pos.x = 0.0f;
         slots[i].pos.y = 0.0f;
         slots[i].pos.z = 0.0f;
@@ -59,43 +56,42 @@ clMRPukupuku::~clMRPukupuku() {
     DebugPrintf(" DeleteMapEffect : clMRPukupuku\n");
 }
 
+/* Each of the three Cheep Cheeps jumps along its arc over 90 frames,
+ * nose up then down and wiggling, then waits 60 frames. */
 void clMRPukupuku::Update() {
-    int i;
-    PukupukuPlacement *s;
-    float ox, oz;
     if (slots == 0) {
         return;
     }
-    for (i = 0; i < 3; i++) {
-        s = &slots[i];
+    for (int i = 0; i < 3; i++) {
+        PukupukuPlacement *s = &slots[i];
         if (s->timer > 0 && --s->timer == 0) {
             s->t = 0.0f;
             s->pos = g_pukupukuArcs[i].p0;
         }
         if (s->timer == 0) {
-            s->t += 0.011111111f;
-            ox = s->pos.x;
-            oz = s->pos.z;
+            s->t += 1.0f / 90.0f;
+            float ox = s->pos.x;
+            float oz = s->pos.z;
             Curve_SinArcPoint(&g_pukupukuArcs[i].p0, &g_pukupukuArcs[i].p1, &g_pukupukuArcs[i].p2, &s->pos,
                               s->t);
             s->yaw = atan2f(s->pos.x - ox, s->pos.z - oz);
-            s->bob = 3.1415927f * LookupSin(1.5707964f * s->t) - 1.5707964f;
-            s->yaw = 0.5235988f * LookupSin(6.0f * (6.2831855f * s->t)) + s->yaw;
+            s->bob = MTXDegToRad(180.0f) * LookupSin(MTXDegToRad(90.0f) * s->t) - MTXDegToRad(90.0f);
+            s->yaw += MTXDegToRad(30.0f) * LookupSin(6.0f * (MTXDegToRad(360.0f) * s->t));
             if (s->t > 1.0f) {
-                s->timer = 0x3c;
+                s->timer = 60;
             }
         }
     }
 }
 
+/* Draws each puffer fish that is out of the water and in view, with its
+ * bob, heading and roll. */
 void clMRPukupuku::Draw() {
-    int i;
-    PukupukuPlacement *p;
     if (slots == 0) {
         return;
     }
-    for (i = 0; i < 3; i++) {
-        p = &slots[i];
+    for (int i = 0; i < 3; i++) {
+        PukupukuPlacement *p = &slots[i];
         if (p->timer == 0 && Cull_SphereVisible(&p->pos, 20.0f)) {
             model->SetJObjPositionVec(&p->pos);
             model->SetJObjRotationX(p->bob);

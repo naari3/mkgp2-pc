@@ -1,5 +1,7 @@
 /* 0x8011CC34..0x8011D118: the sea urchin (ITEM_UNIBO, it_u_05_uni.dat) and
  * the urchin stuck on a kart. */
+#include "game/DegToRad.h"
+#include "game/SoundIds.h"
 #include "game/ItemFinish.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemSpriteInline.h"
@@ -7,26 +9,25 @@
 #include "game/ItemTimer.h"
 #include "game/types/ItemWorkCommon.h"
 #include "game/ItemEffectBusPrivate.h"
-#include "game/types/Vec.h"
 #include "game/Item.h"
 #include "game/types/SpriteSlot.h"
-#include "game/JointByName.h"
-#include "game/KartItem.h"
 #include "game/ItemObjectManager.h"
 #include "game/ItemTracker.h"
 #include "game/SoundMgr_SE.h"
 #include "game/ItemTicks.h"
+#include "game/ItemMotionInline.h"
+#include "game/FloatStep.h"
+#include "game/AngleTurnInline.h"
+#include "game/KartPosition.h"
 
 /* The unibo (ITEM_UNIBO, it_u_05_uni.dat): held in the hand until used
- * (Item_Tick_Unibo); a use (launch 1) spawns three ITEM_UNIBO_HIT spiny
- * balls (Item_Tick_UniboAttached) that circle the kart at 0, 120 and 240
- * degrees, 10 units out. Each hits the karts it touches (5 frames apart)
+ * (Item_Tick_Unibo); a use (ITEM_LAUNCH_RELEASE) spawns three ITEM_UNIBO_HIT
+ * spiny balls (Item_Tick_UniboAttached) that circle the kart at 0, 120 and
+ * 240 degrees, 10 units out. Each hits the karts it touches (5 frames apart)
  * and fades out after 600 frames, or once the kart's ITEMFX_UNIBO flag is
  * gone (checked from frame 60); the first ball carries the looping SE. */
 void Item_Tick_Unibo(ItemObject *self) {
     ItemWorkCommon *w = &self->common;
-    int i;
-    ItemObject *o;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
@@ -40,23 +41,22 @@ void Item_Tick_Unibo(ItemObject *self) {
     Item_HideInFirstPerson(self, w->driver);
     if (w->launch) {
         if (w->launch == ITEM_LAUNCH_RELEASE) {
-            for (i = 0; i < 3; i++) {
-                o = ItemObject_SpawnWithAlias(ITEM_UNIBO_HIT, 0xFF);
+            for (int i = 0; i < 3; i++) {
+                ItemObject *o = ItemObject_SpawnWithAlias(ITEM_UNIBO_HIT);
                 if (o) {
                     o->variant = i;
-                    o->common.owner = w->owner;
-                    o->common.driver = w->driver;
+                    o->common.SetUserFrom(*w);
                 }
             }
         }
-        ItemObject_FreeToPool(self);
+        self->FreeToPool();
     } else {
-        Item_BuildLocalTransformFromHandJoint(5.0f, 0.0f, 0.5f, self, 1);
+        Item_BuildLocalTransformFromHandJoint(5.0f, 0.0f, 0.5f, self, ITEMHOLD_FADE_IN);
     }
 }
 
 /* One of the three urchins circling a kart (variant 0..2, 120 degrees
- * apart), 10 out from it, spinning, with sound 0xCC on the first: it hits
+ * apart), 10 out from it, spinning, with SE_UNIBO_LOOP on the first: it hits
  * the other karts it touches (then rests 5 frames), for up to 600 frames or
  * until the kart loses ITEMFX_UNIBO, then fades out. */
 void Item_Tick_UniboAttached(ItemObject *self) {
@@ -71,8 +71,8 @@ void Item_Tick_UniboAttached(ItemObject *self) {
         ItemTracker_SetTrackPhase(self, 1);
         w->u14.t = 0.0f;
         {
-            /* Starting yaw of each of the three spiny balls: 0, 120 and 240 degrees. */
-            float tbl[3] = { 0.0f, 2.0943947f, 4.1887894f };
+            /* The starting yaw of each of the three spiny balls. */
+            float tbl[3] = { 0.0f, DEG_TO_RAD(120.0f), DEG_TO_RAD(240.0f) };
 
             w->u18.angle = tbl[self->variant];
         }
@@ -88,22 +88,20 @@ void Item_Tick_UniboAttached(ItemObject *self) {
     Item_HideInFirstPerson(self, w->driver);
     if (self->variant == 0) {
         if (w->seCh < 0) {
-            w->seCh = SoundMgr_FindFreeSEChannel(0xCC);
+            w->seCh = SoundMgr_FindFreeSEChannel(SE_UNIBO_LOOP);
             if (w->seCh >= 0) {
-                SoundMgr_PlaySE_Positional(0xCC, self->position, w->seCh);
+                SoundMgr_PlaySE_Positional(SE_UNIBO_LOOP, self->position, w->seCh);
             }
         } else {
-            SoundMgr_PlaySE_WithChannel(0xCC, self->position, w->seCh);
+            SoundMgr_SetPos_WithChannel(SE_UNIBO_LOOP, self->position, w->seCh);
         }
     }
-    if (ItemCollision_Check(self) == 1 && w->driver != ItemTracker_GetTargetKart(self)) {
-        ItemHit_Dispatch(self, 0, 0, 0);
+    if (self->CheckCollision() == ITEMCOLL_HIT && w->driver != ItemTracker_GetTargetKart(self)) {
+        self->DispatchHit(0, 0, 0);
         ItemTracker_SetTrackPhase(self, 0);
         w->timers[1] = 5;
     }
-    if (w->timers[1] == 0) {
-        ItemTracker_SetTrackPhase(self, 1);
-    }
+    Item_BackOnTrackAfter(self, w->timers[1]);
     if (w->timers[3] == 0) {
         if (!w->driver->itemBus->HasFlag(ITEMFX_UNIBO)) {
             w->timers[0] = 0;
@@ -111,25 +109,19 @@ void Item_Tick_UniboAttached(ItemObject *self) {
     }
     if (w->timers[0] == 0) {
         if (Item_FadeStep(self, 0.1f)) {
-            if (w->seCh >= 0) {
-                SoundMgr_StopSE_OrSpecial(0xCC, w->seCh);
-                w->seCh = -1;
-            }
+            SoundMgr_EndSE(SE_UNIBO_LOOP, w->seCh);
             ItemTracker_ReleaseLock(self);
-            ItemObject_FreeToPool(self);
+            self->FreeToPool();
             return;
         }
     }
-    w->u14.t += 0.05f;
-    if (1.0f < w->u14.t) {
-        w->u14.t = 1.0f;
-    }
-    w->u18.angle = Angle_Wrap(-0.087266445f + w->u18.angle);
+    Float_StepUp(&w->u14.t, 0.05f, 1.0f);
+    Angle_TurnBy(w->u18.angle, -5.0f);
     Vec3_Set(&self->position, 0.0f, 5.0f, 10.0f * w->u14.t);
     Vec2_RotateY(&self->position, &self->position, w->u18.angle);
-    Mtx_TransposeToMtx44(m, w->driver->GetKartRootMtx());
+    KartDriver_ReadMatrix(m, w->driver);
     Mtx44_TransformVec3(&self->position, m, self->position);
-    self->rotation.y = Angle_Wrap(-0.17453289f + self->rotation.y);
+    Angle_TurnBy(self->rotation.y, -10.0f);
     self->scale = 0.8f * w->u14.t;
     self->sprite.SetTransform(self->position, self->rotation, self->scale);
     ItemObject_TickTimers(w->timers);

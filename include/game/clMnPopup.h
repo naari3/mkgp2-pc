@@ -1,11 +1,7 @@
 #ifndef GAME_CLMNPOPUP_H
 #define GAME_CLMNPOPUP_H
 
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
-
 #include "game/clMnPopupText.h"
-#include "game/types/clMnTaskManager.h"
 
 /* The messages MsgPopup_Open shows: indexes into g_popupTextJp /
  * g_popupTextEn (clMnPopupText.cpp), four lines each, named after the text.
@@ -52,14 +48,6 @@ void clMnPopupManager_Free(void);
 void clMnPopupManager_Draw(void);
 void clMnPopupManager_Update(void);
 int MsgPopup_Open(int id);
-
-}
-
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
-
-
-extern "C" {
 
 void clMnPopupManager_Load(int);
 

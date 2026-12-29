@@ -3,24 +3,31 @@
  * update and init, and the static initializer of the two cooldown
  * constants that closes the unit.
  */
-#include "game/PathFollowerPrivate.h"
 #include "game/types/KartDriver.h"
 #include "game/GameIds.h"
 #include "game/ThinkBoxCreate.h"
 #include "game/types/AIPairRecord.h"
 #include "game/clEnemyParam.h"
 #include "game/EnemyParamAux.h"
-
-extern "C" {
 #include "game/PathCursor.h"
+#include "game/clGame.h"
+#include "game/RaceClock.h"
+#include "game/MathLib.h"
+#include "game/types/PathFollower.h"
+#include "game/PathData.h"
+#include "game/KartItem.h"
+
+static inline void FollowerLocate(PathCursor *cursor, Vec *position)
+{
+    cursor->SetIndex(cursor->FindNearest(0, position->x, position->y, position->z, 400.0f));
 }
 
 extern "C" {
-#include "game/clGame.h"
-#include "game/RaceClock.h"
 extern const int g_pathFollowerCooldown;
 }
 
+/* Puts the cursor on the follower's path (making it the first time), at the
+ * point nearest the kart, and steps it on once. */
 inline void PathFollower::ResetFollower() {
     Waypoint *pathData = PathData::Get()->GetByContext(path);
     if (cursor.get()) {

@@ -3,14 +3,12 @@
  * coefficient) scale an item effect puts on a kart. Stop also commits the
  * kart's item bus mask again (ClearMask(0) clears no bit). */
 #include "game/ItemEffectBusPrivate.h"
-#include <memory>
-#include "game/types/size_t.h"
 #include "game/types/operator_new.h"
 #include "game/types/clEffectSpeed.h"
 #include "game/types/clCarObject.h"
 #include "game/types/KartDriver.h"
-
 #include "game/car.h"
+#include <memory>
 
 /* What a speed effect does to the kart while it runs. The three classes are
  * inline throughout: the destructors come out behind ~clEffectSpeed, which
@@ -19,12 +17,12 @@
 namespace nsEffectSpeed {
 class clAction {
 public:
-  clAction() {}
-  virtual bool Process() = 0;
-  virtual void Reset() = 0;
-  virtual ~clAction() {}
-  clEffectSpeed *owner;
-  float value;
+    clAction() {}
+    virtual bool Process() = 0;
+    virtual void Reset() = 0;
+    virtual ~clAction() {}
+    clEffectSpeed *owner;
+    float value;
 };
 class clActionSpeedScale : public clAction {
 public:
@@ -94,14 +92,13 @@ void clEffectSpeed::Stop() {
     }
     active = 0;
     mode = SPEEDFX_NONE;
-    KartDriver *render = kart->GetDriver();
-    render->itemBus->ClearMask(0ULL);
+    kart->GetDriver()->itemBus->ClearMask(0ULL);
 }
 
 clEffectSpeed::clEffectSpeed(clCarObject *p) :
-    kart(p), mode(0), active(0),
-    scale(new("ef_speed.cpp", 0x95) nsEffectSpeed::clActionSpeedScale(this)),
-    mue(new("ef_speed.cpp", 0x96) nsEffectSpeed::clActionMueScale(this)) {
+    kart(p), mode(SPEEDFX_NONE), active(0),
+    scale(new(__FILE__, 149) nsEffectSpeed::clActionSpeedScale(this)),
+    mue(new(__FILE__, 150) nsEffectSpeed::clActionMueScale(this)) {
     Stop();
 }
 

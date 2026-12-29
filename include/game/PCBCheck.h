@@ -1,9 +1,6 @@
 #ifndef GAME_PCBCHECK_H
 #define GAME_PCBCHECK_H
 
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
-
 struct PcbSyncSnapshot;
 struct CommRingEntry;
 struct CommKartSlot;
@@ -20,7 +17,7 @@ int DrawLinkErrorOverlay(void);
 int CountPeersInBattleWithRole(int role);
 int CountPeersWithRole(int role);
 bool IsSyncReached(void);
-bool PcbSlot_IsReadyByIndex(int pcbIdx);
+bool PcbSlot_IsReadyByIndex(int index);
 bool PcbSyncTable_MyFlagIsSet(void);
 unsigned char PCBComm_ConfirmHostBattle(void);
 int PCBComm_Init(void);
@@ -28,11 +25,11 @@ unsigned char PCBComm_PackAndTriggerCardSnapshot();
 int PCBComm_PromoteToClientConfirmed(void);
 int PCBComm_Process(unsigned char receive, unsigned char send);
 void PCBComm_SetEntryPressed(void);
-int PcbComm_Shutdown(void);
+int PCBComm_Shutdown(void);
 void SyncSlot_Reset(void);
 int PCBComm_ResendDisplayContext(void);
-struct PcbLinkSlot *PcbSlot_GetByIndex(int pcbIdx);
-int PcbSlot_GetSceneByIndex(int pcbIdx);
+struct PcbLinkSlot *PcbSlot_GetByIndex(int index);
+int PcbSlot_GetSceneByIndex(int index);
 void PcbSlot_ResetScratchAreas(void);
 float PcbSyncTable_GetMyValue(void);
 struct PcbSyncTable *PcbSyncTable_Ptr(void);
@@ -42,20 +39,8 @@ int SyncSlot_ApplyCourseChoice(void);
 struct PcbSyncSnapshot *SyncSlot_GetHostSend(void);
 struct PcbSyncSnapshot *SyncSlot_GetRecv(void);
 
-}
-
-/* Data of this unit that other units use (tools/data_header.py, from the
- * users' own declarations). */
-extern "C" {
 extern unsigned int g_pcbCreditChanged;
 extern unsigned char g_pcbLinkError;
-}
-
-struct CommCpuSlot;
-struct CommKartSlot;
-struct CommRingEntry;
-
-extern "C" {
 
 unsigned char CommBroadcast_PendingCount(void);
 void CommBroadcast_SetKartRankNibble(int kart, int rank);

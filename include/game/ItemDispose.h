@@ -7,15 +7,10 @@
 
 #include "game/types/ItemObject.h"
 
-extern "C" {
-void ItemObject_DecrementCategoryBudget(struct ItemObject *self);
-void ItemObject_FreeToPool(struct ItemObject *self);
-}
-
 static inline void Item_Dispose(ItemObject *item)
 {
-    ItemObject_DecrementCategoryBudget(item);
-    ItemObject_FreeToPool(item);
+    item->DecrementCategoryBudget();
+    item->FreeToPool();
 }
 
 #endif /* GAME_ITEMDISPOSE_H */

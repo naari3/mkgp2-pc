@@ -8,13 +8,13 @@
 
 #include "game/DemoKartScene.h"
 #include "game/InputButtons.h"
-#include "game/types/clDrawManager.h"
+#include "game/clDrawManager.h"
+#include "game/clJobRunner.h"
 #include "game/types/KartDriver.h"
 #include "game/types/InputManager.h"
 #include "game/clNormal3D.h"
 #include "game/DrawManagerFrame.h"
 #include "game/MtxTranslationInline.h"
-#include "game/Scene3D.h"
 #include "game/Terrain.h"
 #include "game/types/clCGameDemo.h"
 #include "game/types/CollisionFile.h"
@@ -23,16 +23,14 @@
 #include "game/types/str_fns.h"
 #include "game/types/clCamera.h"
 #include "game/Cull_SphereInFrustum.h"
-/* The model file, the camera path joint and the coin joint prefix. */
-char *g_demoYIDatName = "challenge_demo_YI.dat";
-char *g_demoYIPlayerJointName = "YI_challengete_player_set_joint";
-char *g_demoYICoinJointPrefix = "YI_challengete_coin";
-
-extern "C" {
 #include "game/CoinSystem.h"
 #include "game/types/clCSPlayDemoDeleteView.h"
 #include "game/clGame.h"
-}
+#include "game/DemoSceneInline.h"
+/* The model file, the camera path joint and the coin joint prefix. */
+const char *g_demoYIDatName = "challenge_demo_YI.dat";
+const char *g_demoYIPlayerJointName = "YI_challengete_player_set_joint";
+const char *g_demoYICoinJointPrefix = "YI_challengete_coin";
 
 /* The intro of the Yoshi Island challenge game: the camera run with the
  * player's kart on a joint, and the 50 coins placed on the
@@ -41,25 +39,19 @@ clCGameDemoYI::clCGameDemoYI() {
     first = 1;
     time = 0.0f;
     scene = 0;
-    drawHandle = -1;
+    lightsOwner = -1;
     normal = 0;
     driver = 0;
     visual = 0;
     joint = 0;
     PSMTXIdentity(matrix);
-    DemoScene_InitManagers();
-    scene = new clACamera(g_demoYIDatName, -1.0f, 0.0f);
-    scene->Start(0.0f, 1.0f);
-    normal = new clNormal3D(g_demoYIDatName, 0);
-    normal->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
-    ProcessSystemTick(0);
+    DemoScene_Load(scene, normal, g_demoYIDatName);
     collision = new CollisionFile(GetCollisionFilename());
     Collision_SetGlobalData(collision->collision, 0);
-    driver = new DemoDriver(g_characterId, matrix);
-    visual = new KartVisual(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
+    DemoScene_CreateKart(driver, visual, matrix, 0);
     joint = normal->ResolveJointByName(g_demoYIPlayerJointName);
     ProcessSystemTick(0);
-    DemoScene_FinishSetup(&scene, &normal, &drawHandle);
+    DemoScene_FinishSetup(&scene, &normal, &lightsOwner);
     for (int i = 0; i < 50; i++) {
         char name[0x40];
         sprintf(name, "%s_%d_joint", g_demoYICoinJointPrefix, i);
@@ -82,8 +74,8 @@ clCGameDemoYI::clCGameDemoYI() {
 
 clCGameDemoYI::~clCGameDemoYI() {
     Frame_SetHook(0, 0);
-    if (drawHandle >= 0) {
-        SceneLights_RemoveByOwner(drawHandle);
+    if (lightsOwner >= 0) {
+        SceneLights_RemoveByOwner(lightsOwner);
     }
     CoinSystem_Shutdown();
     SetPlayerCarObject(0);
@@ -101,27 +93,19 @@ clCGameDemoYI::~clCGameDemoYI() {
 int clCGameDemoYI::Update() {
     if (first) {
         first = 0;
-    } else {
-        if ((time += 1.0f) >= 300.0f) {
-            return 0xF;
-        }
+    } else if ((time += 1.0f) >= 300.0f) {
+        return SCENE_CHALLENGE;
     }
-    normal->SetAnimFrame(time);
-    normal->Exec();
-    DemoScene_SeekCamera(scene, time);
-    scene->Tick(-1.0f);
+    DemoScene_Seek(normal, scene, time);
     Vec prev;
     Mtx_GetTranslation(&prev, matrix);
-    PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
-    HSD_JObj *j = joint;
-    HSD_JObjSetupMatrix(j);
-    PSMTXConcat(j->mtx, matrix, matrix);
+    DemoScene_PlaceOnJoint(joint, matrix, 1.45f);
     Vec cur;
     Mtx_GetTranslation(&cur, matrix);
     Vec d;
     PSVECSubtract(&cur, &prev, &d);
     float dist = PSVECMag(&d);
-    if (0.0f != dist && time > 0.0f) {
+    if (dist != 0.0f && time > 0.0f) {
         Vec fwd;
         Mtx_GetAxisZ(&fwd, matrix);
         PSVECNormalize(&d, &d);
@@ -130,7 +114,7 @@ int clCGameDemoYI::Update() {
         PSVECCrossProduct(&d, &fwd, &c);
         asin(c.x + c.y + c.z);
     }
-    float speed = 0.06981111f * dist;
+    float speed = 4.0f * 3.1415f / 180.0f * dist;
     driver->ItemStateMachine_Timed(0, 0.0f, speed);
     visual->Tick(GetDisplayBufferIndex());
     CoinSystem_TimedUpdate();
@@ -140,7 +124,7 @@ int clCGameDemoYI::Update() {
     scene->GetInterest(&target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL) ? 0xF : -2;
+    return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL) ? SCENE_CHALLENGE : FLOWJUMP_STAY;
 }
 
 void clCGameDemoYI::Draw() {
@@ -155,11 +139,9 @@ void clCGameDemoYI::Draw() {
         Cull_BeginFrame(scene->GetViewMatrix_Cached(), &frustum);
         SceneFog_Apply();
         normal->RenderJObjTree(7);
-        driver->RenderTimed(0, 1);
+        driver->RenderTimed(KART_RENDER_ALL, 1);
         CoinRows_DrawTimed();
         Scene_DrawItemsAndFlush();
-        DemoScene_DrawFade(&scene, time, 300.0f);
-        scene->Render();
-        HSD_StateInvalidate(0x7F);
+        DemoScene_EndDraw(scene, time, 300.0f);
     }
 }

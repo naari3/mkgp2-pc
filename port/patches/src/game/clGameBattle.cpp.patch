@@ -1,9 +1,9 @@
 --- a/src/game/clGameBattle.cpp
 +++ b/src/game/clGameBattle.cpp
-@@ -560,6 +560,14 @@ struct InputManager;
- #include "game/types/ISESlot.h"
- #include "dolphin/vi/vifuncs.h"
- #include "game/TCPConn.h"
+@@ -464,6 +464,14 @@ clGameBattle::~clGameBattle() {
+  */
+ extern "C" {
+ extern int g_vsNoInputFrames;
 +#ifndef __MWERKS__
 +/* PC port, port/platform/triforce/netlink.c */
 +int mkgp2pc_link_backlog(int kart, int queued);
@@ -12,10 +12,10 @@
 +int mkgp2pc_link_kart_part(int kart, int host);
 +int mkgp2pc_link_start_due(int host, const CommKartSlot *ownSlot);
 +#endif
- #include "game/AIItemSlot.h"
- #include "game/clObjCollChecker.h"
- #include "game/ItemSelect.h"
-@@ -654,9 +662,24 @@ int clGameBattle::Update()
+ 
+ }
+ 
+@@ -544,9 +552,24 @@ int clGameBattle::Update()
                  if (g_carObjects[i] != 0) {
                      CommKartSlot *slot = RingBuffer_GetKartSlot(i);
                      held[i] |= slot->held;
@@ -40,7 +40,7 @@
                  }
              }
              if (lag < 2) {
-@@ -703,7 +726,16 @@ int clGameBattle::Update()
+@@ -593,7 +616,16 @@ int clGameBattle::Update()
              SyncSlot_GetHostSend()->start.ready = 1;
          }
      }
@@ -57,7 +57,7 @@
          if (lakitu != 0) {
              lakitu->SetCountdownHoldFrames(-1);
          }
-@@ -819,6 +851,16 @@ int clGameBattle::Update()
+@@ -709,6 +741,16 @@ int clGameBattle::Update()
          if (g_carObjects[i] == 0) {
              continue;
          }
@@ -74,7 +74,7 @@
          if (g_vsNoInputFrames > 0) {
              /* first frames after the start sync: no input */
              g_vsNoInputFrames--;
-@@ -867,13 +909,23 @@ int clGameBattle::Update()
+@@ -757,13 +799,23 @@ int clGameBattle::Update()
          }
  
          if (g_isCommHost == 1) {
@@ -99,7 +99,7 @@
              g_carObjects[i]->SetPosition((Vec *)slot->pos);
              g_carObjects[i]->SetYaw(slot->yaw);
          }
-@@ -884,6 +936,24 @@ int clGameBattle::Update()
+@@ -774,6 +826,24 @@ int clGameBattle::Update()
              g_carObjects[i]->ApplyInputAI(started, steering, steering, pedal, brake);
          }
          g_carObjects[i]->FrameUpdate(h);

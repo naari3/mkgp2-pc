@@ -10,8 +10,6 @@
  * the target calls it (513 with the inline destructor; docs/thread_tips.md,
  * "Where a function lands in a -sym on unit"). */
 #include <vector>
-struct Sprite;
-#include "game/types/TextManager.h"
 #include <memory>
 
 #endif /* GAME_CHOICEPANELCLASS_H */

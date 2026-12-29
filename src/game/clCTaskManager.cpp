@@ -9,6 +9,7 @@
 
 #include "game/types/clCTaskManager.h"
 
+/* Sorts the tasks by id and updates those that can update. */
 void clCTaskManager::Update() {
     Sort();
     std::list<clCTaskInterface *>::iterator it = tasks.begin();
@@ -21,6 +22,8 @@ void clCTaskManager::Update() {
     }
 }
 
+/* Draws the tasks that can draw, and removes those whose finishState has
+ * reached 2. */
 void clCTaskManager::Draw() {
     std::list<clCTaskInterface *>::iterator it = tasks.begin();
     while (it != tasks.end()) {
@@ -45,8 +48,7 @@ void clCTaskManager::Sort() {
         std::list<clCTaskInterface *>::iterator b = a;
         for (b++; b != tasks.end(); b++) {
             clCTaskInterface *ta;
-            clCTaskInterface *tb;
-            tb = *b;
+            clCTaskInterface *tb = *b;
             ta = *a;
             if (ta->id > tb->id) {
                 *a = tb;

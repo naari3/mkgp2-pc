@@ -1,6 +1,6 @@
 --- a/src/game/voice/RaceVoice.cpp
 +++ b/src/game/voice/RaceVoice.cpp
-@@ -1165,6 +1165,24 @@ float RaceVoice_KartDistanceAhead(KartDriver *self, KartDriver *other);
+@@ -1171,6 +1171,24 @@ float RaceVoice_KartDistanceAhead(KartDriver *self, KartDriver *other);
  float RaceVoice_KartDistanceBehind(KartDriver *self, KartDriver *other);
  unsigned char RaceVoice_EntryCrossedSegment(float *line, RaceEntry *entry);
  RaceEntry *RaceVoice_FindEntryByPlayer(int player);
@@ -25,25 +25,25 @@
  void RaceVoice_TickChildHitCall(void);
  void RaceVoice_TickHitCall(void);
  void RaceVoice_TickItemUseCall(void);
-@@ -3275,7 +3293,7 @@ unsigned char RaceVoice_CheckGoalTrigger(void) {
-         g_goalCloseCallTime = time;
+@@ -3234,7 +3252,7 @@ unsigned char RaceVoice_CheckGoalTrigger(void) {
+         g_goalCloseCallTime = OSGetTime();
      }
-     for (rankIndex = 0; rankIndex < 8; rankIndex++) {
+     for (int rankIndex = 0; rankIndex < 8; rankIndex++) {
 -        g_voiceRankEntries[rankIndex] = RaceVoice_FindEntryByPlayer(rankIndex);
 +        g_voiceRankEntries[rankIndex] = RaceVoice_FindByRankOrNobody(rankIndex);
      }
      rank = g_raceEntryArray[g_voiceTopParticipantEntry].rank;
      switch (rank) {
-@@ -3761,7 +3779,7 @@ void RaceVoice_TickFinalLapCall(void) {
+@@ -3688,7 +3706,7 @@ void RaceVoice_TickFinalLapCall(void) {
              }
          } else {
-             for (i = 0; i < 8; i++) {
+             for (int i = 0; i < 8; i++) {
 -                byRank[i] = RaceVoice_FindEntryByPlayer(i);
 +                byRank[i] = RaceVoice_FindByRankOrNobody(i);
              }
              if (byRank[0]->lapsLeft == g_voiceFinalLapCheckpoint) {
                  if (byRank[0]->active && byRank[1]->active && byRank[2]->active &&
-@@ -4591,6 +4609,11 @@ void RaceVoice_TickReactionCalls(void) {
+@@ -4488,6 +4506,11 @@ void RaceVoice_TickReactionCalls(void) {
      }
      if (!g_voiceLeaderGoalCalled) {
          entry = RaceVoice_FindEntryByPlayer(1);

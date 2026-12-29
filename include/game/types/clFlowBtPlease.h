@@ -1,8 +1,9 @@
 #ifndef GAME_TYPES_CLFLOWBTPLEASE_H
 #define GAME_TYPES_CLFLOWBTPLEASE_H
 
-#include <list>
 #include "game/types/clFlowProcess.h"
+
+#include <list>
 
 namespace nsMenuUtil { struct clMenuNode; }
 namespace nsFlowBtPlease { class clPlayerPlate; }
@@ -31,6 +32,8 @@ public:
         PHASE_FADE_OUT = 1    /* the fade, then FLOW_FINISHED after 30 frames */
     };
     unsigned char phase;
+
+    int WaitSync();
 };
 
 #endif

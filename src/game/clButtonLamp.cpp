@@ -4,13 +4,12 @@
  * singleton g_buttonLamp's Destroy and GetInstance, which end
  * the unit.
  */
-extern "C" {
 #include "game/types/operator_new.h"
 #include "game/Debug.h"
-}
 
 #include "game/types/clButtonLamp.h"
 #include "game/StrPcbDevice.h"
+#include "game/SafeDelete.h"
 
 /* The PCB status bit of each lamp. */
 static const unsigned char s_lamp0StatusBit = STRPCB_LAMP_BLUE;
@@ -33,10 +32,7 @@ clButtonLamp *clButtonLamp::GetInstance(void) {
 }
 
 void clButtonLamp::Destroy(void) {
-    if (g_buttonLamp != 0) {
-        delete g_buttonLamp;
-        g_buttonLamp = 0;
-    }
+    SAFE_DELETE(g_buttonLamp);
 }
 
 /* Drives the two cabinet button lamps through the PCB status bits: slow blink
@@ -44,67 +40,67 @@ void clButtonLamp::Destroy(void) {
 void clButtonLamp::Update() {
     unsigned char on, off;
     int frame;
-    if (this->enabled) {
+    if (enabled) {
         frame = this->frame;
-        switch (this->mode[0]) {
+        switch (mode[0]) {
         case LAMP_ON:
-            this->out[0] = 1;
+            out[0] = 1;
             break;
         case LAMP_BLINK_SLOW:
             if (frame % 10 == 0) {
-                this->out[0] = !this->out[0];
+                out[0] = !out[0];
             }
             break;
         case LAMP_BLINK_FAST:
             if (frame % 4 == 0) {
-                this->out[0] = !this->out[0];
+                out[0] = !out[0];
             }
             break;
         case LAMP_FLICKER:
-            this->out[0] = !this->out[0];
+            out[0] = !out[0];
             break;
         case LAMP_OFF:
         default:
-            this->out[0] = 0;
+            out[0] = 0;
             break;
         }
-        switch (this->mode[1]) {
+        switch (mode[1]) {
         case LAMP_ON:
-            this->out[1] = 1;
+            out[1] = 1;
             break;
         case LAMP_BLINK_SLOW:
             if (frame % 10 == 0) {
-                this->out[1] = !this->out[1];
+                out[1] = !out[1];
             }
             break;
         case LAMP_BLINK_FAST:
             if (frame % 4 == 0) {
-                this->out[1] = !this->out[1];
+                out[1] = !out[1];
             }
             break;
         case LAMP_FLICKER:
-            this->out[1] = !this->out[1];
+            out[1] = !out[1];
             break;
         case LAMP_OFF:
         default:
-            this->out[1] = 0;
+            out[1] = 0;
             break;
         }
         on = 0;
         off = 0;
-        if (this->out[0]) {
+        if (out[0]) {
             on |= s_lamp0StatusBit;
         } else {
             off |= s_lamp0StatusBit;
         }
-        if (this->out[1]) {
+        if (out[1]) {
             on |= s_lamp1StatusBit;
         } else {
             off |= s_lamp1StatusBit;
         }
         if (StrPcb_GetInstance()) {
             if (on) {
-                StrPcb_GetInstance()->SetStatusBits(on, this->status);
+                StrPcb_GetInstance()->SetStatusBits(on, status);
             }
             if (off) {
                 StrPcb_GetInstance()->ClearStatusBits(off);

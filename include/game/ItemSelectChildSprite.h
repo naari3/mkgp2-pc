@@ -1,5 +1,8 @@
 #ifndef GAME_ITEMSELECTCHILDSPRITE_H
 #define GAME_ITEMSELECTCHILDSPRITE_H
+
+#include "game/SpriteHandle.h"
+
 #include "game/ItemAliasSprite.h"
 
 /* Private types of the item-selection child at 0x8023DCEC. */
@@ -9,6 +12,14 @@ struct ItemSelectChildEffect {
     int handles[2];
     std::auto_ptr<clFloatCounter> fade;
     ItemSelectChildEffect();
+    /* fakematch (scheduling): (y, x) and the copies; see
+     * ItemAliasSprite::SetItemPos (ItemSelectChildSprite.cpp). */
+    void SetPos(float y_, float x_) {
+        float px = x_;
+        float py = y_;
+        x = px;
+        y = py;
+    }
     ~ItemSelectChildEffect() {
         for (int i=0; i<2; ++i) SpriteHandle_Destroy(handles[i]);
     }
@@ -20,7 +31,17 @@ struct ItemSelectChildOverlay {
     std::auto_ptr<clFloatCounter> fade;
     std::auto_ptr<clIntCounter> alpha, pulse;
     ItemSelectChildOverlay();
+    /* fakematch (scheduling): (y, x) and the copies; see
+     * ItemAliasSprite::SetItemPos (ItemSelectChildSprite.cpp). */
+    void SetPos(float y_, float x_) {
+        float px = x_;
+        float py = y_;
+        x = px;
+        y = py;
+    }
     ~ItemSelectChildOverlay();
+
+    void SetEnabled(unsigned char enabled);
 };
 struct ItemSelectChildSprite {
     /* state: the race HUD panel's steps, as in clRecDisp; this one slides
@@ -62,11 +83,6 @@ struct ItemSelectChildSprite {
 };
 extern "C" {
 struct ItemAliasSprite;
-void SpriteHandle_DrawSingleLayer(int);
 }
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
-
-struct MenuWidget;
 
 #endif

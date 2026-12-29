@@ -1,6 +1,6 @@
 --- a/src/game/main.cpp
 +++ b/src/game/main.cpp
-@@ -80,6 +80,9 @@ void DemoFlow_ResetTwoFlags(void)
+@@ -66,6 +66,9 @@ void DemoFlow_ResetTwoFlags(void)
  /* 0x800AC894: boot, build the scene dispatcher (test mode when the boot
   * asked for it), run the game loop, shut down. Called from __start.
   * It returns nothing in the original; other compilers insist on int. */
@@ -10,13 +10,13 @@
  #ifdef __MWERKS__
  void
  #else
-@@ -97,6 +100,9 @@ main(void)
+@@ -81,6 +84,9 @@ main(void)
      if (serviceMode[0] == 1) {
-         mode = 12;
+         mode = SCENE_TEST_MODE;
      }
 +#ifndef __MWERKS__
 +    mode = mkgp2pc_debug_start_scene(mode);
 +#endif
-     dispatcher = FlowDispatcher_Create(g_sceneDefs, mode);
+     FlowDispatcher *dispatcher = FlowDispatcher_Create(g_sceneDefs, mode);
      dispatcher->MainLoop();
      delete dispatcher;

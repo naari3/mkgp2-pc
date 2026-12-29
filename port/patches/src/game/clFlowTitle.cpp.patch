@@ -1,8 +1,8 @@
 --- a/src/game/clFlowTitle.cpp
 +++ b/src/game/clFlowTitle.cpp
-@@ -32,7 +32,96 @@ struct clJobRunner *clAttract_Create(void);
- #include "game/types/clFlowTitle.h"
- #include "game/SpriteHandle.h"
+@@ -26,7 +26,96 @@ struct clJobRunner;
+ clJobRunner *clAttract_Create(void);
+ }
  
 +#ifndef __MWERKS__
 +extern "C" {
@@ -25,14 +25,14 @@
 +int Backup_PublishShadowCopy_Inline(void);
 +void *memcpy(void *, const void *, unsigned long);
 +int PcbIdToIpAndModify(int id);
-+int PcbComm_Shutdown(void);
++int PCBComm_Shutdown(void);
 +int PCBComm_Init(void);
 +extern signed char g_backupData[];
 +}
 +/* What the link objects of the last network game left behind. The port
 + * switches the link off in the attract loop, which takes every socket away
 + * under them; the arcade program never loses its sockets that way. Two
-+ * things then survive PcbComm_Shutdown and reach the new objects:
++ * things then survive PCBComm_Shutdown and reach the new objects:
 + *  - the listener's socket number. Its destructor leaves the socket open for
 + *    the next listener when it was waiting for a connection (the number goes
 + *    through the backup record, PcbListener's constructor takes it from
@@ -69,7 +69,7 @@
 +        id = mkgp2pc_linkflow_begin(id);
 +    }
 +    if (id == 0) return 0;
-+    PcbComm_Shutdown();
++    PCBComm_Shutdown();
 +    PortForgetOldLink();
 +    PCBComm_Init();
 +    return 1;
@@ -97,7 +97,7 @@
      g_flowTitleActive = 1;
      SetSyncTarget(FLOW_TITLE);
      child = clAttract_Create();
-@@ -75,6 +164,11 @@ void clFlowTitle::Draw() {
+@@ -69,6 +158,11 @@ void clFlowTitle::Draw() {
      if (child != 0) {
          child->Draw();
      }
@@ -109,20 +109,20 @@
  }
  
  /* The entry check: a start press with the coins in, or a linked host that
-@@ -92,6 +186,12 @@ int clFlowTitle::PollEntry() {
+@@ -82,6 +176,12 @@ int clFlowTitle::PollEntry() {
          ready = 1;
      }
-     player = GetInputManager()->GetPlayer(0);
+     clInputInterface *player = GetInputManager()->GetPlayer(0);
 +#ifndef __MWERKS__
 +    if (mkgp2pc_linkflow_choosing()) {
 +        PortApplyChoice(this, mkgp2pc_linkflow_choose(player->IsPressed(0x10), player->IsPressed(0x20), player->IsPressed(0x2100)));
 +        return this->next;
 +    }
 +#endif
-     confirmed = 0;
+     unsigned char confirmed = 0;
      if (g_creditReadyAtTitle == 1) {
-         if (player->IsPressed(0x2100) && CreditMgr_TryConfirmPlay(0)) {
-@@ -102,6 +202,16 @@ int clFlowTitle::PollEntry() {
+         if (player->IsPressed(INPUT_ITEM | INPUT_ACCEL) && CreditMgr_TryConfirmPlay(0)) {
+@@ -92,6 +192,16 @@ int clFlowTitle::PollEntry() {
      }
      if (confirmed) {
          g_playConfirmed = 1;

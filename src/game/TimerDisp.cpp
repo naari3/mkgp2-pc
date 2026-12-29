@@ -4,12 +4,12 @@
  * card / continue screens.
  */
 
-#include "game/sprite/Sprite.h"
+#include "game/SoundIds.h"
 #include "game/clsound/ClSound.h"
-#include "game/types/size_t.h"
 #include "game/types/operator_new.h"
-#include "game/types/Sprite.h"
+#include "game/sprite/Sprite.h"
 #include "game/types/clTimerDisp.h"
+#include "game/SafeDelete.h"
 
 /* The digit images (n is TIMER_DIGIT_0 + n); the digit animations name their
  * digit parameters after the image they start with. From 5 seconds down
@@ -21,8 +21,8 @@ enum TimerDigit {
 
 clTimerDisp::clTimerDisp() {
     prio = 4;
-    digitSet = 2;
-    ring = 3;
+    digitSet = DIGITS_LAST;
+    ring = RING_LAST_LOOP;
     markSec = -1;
     sec = -1;
     prevSec = -1;
@@ -30,27 +30,23 @@ clTimerDisp::clTimerDisp() {
     visible = 1;
     x = 584.0f;
     y = 56.0f;
-    rings[0] = new Sprite(0xA6, 1, 0);
-    rings[1] = new Sprite(0xA5, 1, 0);
-    rings[2] = new Sprite(0xA4, 1, 0);
-    rings[3] = new Sprite(0xA3, 1, 0);
-    digitSpr[0] = new Sprite(0xA2, 1, 0);
-    digitSpr[1] = new Sprite(0xA1, 1, 0);
-    digitSpr[2] = new Sprite(0xA0, 1, 0);
+    rings[0] = new Sprite(0xA6);
+    rings[1] = new Sprite(0xA5);
+    rings[2] = new Sprite(0xA4);
+    rings[3] = new Sprite(0xA3);
+    digitSpr[0] = new Sprite(0xA2);
+    digitSpr[1] = new Sprite(0xA1);
+    digitSpr[2] = new Sprite(0xA0);
     rings[1]->SetLoop(1);
     rings[3]->SetLoop(1);
     for (int i = 0; i < 4; i++) {
         rings[i]->SetPos(x, y);
     }
-    digitSpr[0]->SetPos(x, 8.0f + y);
-    digits[0][0] = 0;
-    digits[0][1] = 0;
-    digitSpr[1]->SetPos(x, 8.0f + y);
-    digits[1][0] = 0;
-    digits[1][1] = 0;
-    digitSpr[2]->SetPos(x, 8.0f + y);
-    digits[2][0] = 0;
-    digits[2][1] = 0;
+    for (int i = 0; i < 3; i++) {
+        digitSpr[i]->SetPos(x, 8.0f + y);
+        digits[i][0] = 0;
+        digits[i][1] = 0;
+    }
     digits[0][0] = digitSpr[0]->FindParam(TIMER_DIGIT_0);
     digits[0][1] = digitSpr[0]->FindParam(TIMER_DIGIT_0 + 1);
     digits[1][0] = digitSpr[1]->FindParam(TIMER_DIGIT_0);
@@ -60,16 +56,10 @@ clTimerDisp::clTimerDisp() {
 clTimerDisp::~clTimerDisp() {
     int i;
     for (i = 0; i < 4; i++) {
-        if (rings[i]) {
-            delete rings[i];
-            rings[i] = 0;
-        }
+        SAFE_DELETE(rings[i]);
     }
     for (i = 0; i < 3; i++) {
-        if (digitSpr[i]) {
-            delete digitSpr[i];
-            digitSpr[i] = 0;
-        }
+        SAFE_DELETE(digitSpr[i]);
     }
 }
 
@@ -81,8 +71,8 @@ void clTimerDisp::SetTime(float t) {
         time = -1.0f;
         prevSec = -1;
         sec = -1;
-        digitSet = 2;
-        ring = 3;
+        digitSet = DIGITS_LAST;
+        ring = RING_LAST_LOOP;
         markSec = -1;
         return;
     }
@@ -90,20 +80,20 @@ void clTimerDisp::SetTime(float t) {
     prevSec = sec;
     sec = (int)time;
     if (sec >= 10) {
-        digitSet = 0;
+        digitSet = DIGITS_NORMAL;
     } else if (sec >= 6) {
-        digitSet = 1;
+        digitSet = DIGITS_HURRY;
     } else {
-        digitSet = 2;
+        digitSet = DIGITS_LAST;
     }
-    if (ring <= 1) {
+    if (ring <= RING_LOOP) {
         if (sec <= 5) {
-            ring = 2;
+            ring = RING_LAST_START;
             markSec = sec;
             rings[ring]->SetAnimTime(0.0f);
         }
-    } else if (ring >= 2 && sec > 5) {
-        ring = 0;
+    } else if (ring >= RING_LAST_START && sec > 5) {
+        ring = RING_START;
         markSec = sec;
         rings[ring]->SetAnimTime(0.0f);
     }
@@ -111,12 +101,12 @@ void clTimerDisp::SetTime(float t) {
         ring++;
     }
     if (sec <= 5 && prevSec > sec) {
-        SoundMgr_Play(3);
+        SoundMgr_Play(SE_TIME_WARNING);
     }
     short *p = digits[digitSet][0];
     if (p) {
         int base = TIMER_DIGIT_0;
-        if (digitSet == 2) {
+        if (digitSet == DIGITS_LAST) {
             base = TIMER_LAST_DIGIT_0;
         }
         *p = base + sec % 10;

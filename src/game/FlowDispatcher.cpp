@@ -1,8 +1,19 @@
+/* 0x8002BCA0..0x8002CD7C: FlowDispatcher, the scene loop. It runs a flow
+ * table (FlowEntry rows: a scene's constructor and name), calls the current
+ * scene's Update and Draw each frame and moves to the row Update returns
+ * (TransitionTo); DrawDebugOverlay is the debug build's scene and timing
+ * overlay. */
 #include "game/InputButtons.h"
 #include "game/sprite/Sprite.h"
 #include "game/TCPConn.h"
 #include "game/clsound/ClSound.h"
-#include "game/FlowDispatcher_private.h"
+#include "game/Debug.h"
+#include "game/SceneFlow.h"
+#include "game/SpriteHandle.h"
+
+extern "C" {
+extern const char g_emptyLabel[4];
+}
 
 /* .rodata 0x802E89A0..0x802E8F38: the shared speed curve table, the build
  * stamp, the label the constructor prints, then the string literals of the
@@ -10,15 +21,7 @@
  * own address, not through the section base the literals use, and it lies
  * ahead of the literals of functions generated before the constructor. */
 #include "game/speed_curves.h"
-extern "C" {
-extern const char *const g_buildStampLabel;
-const char *const g_buildStampLabel = "BUILD Feb  6 2007 : 08:25:20";
-extern "C" const char g_emptyLabel[] = "";
-static const char s_applicationLabel[] = "application\n";
-}
-
-#include "game/types/PlayerData.h"
-extern "C" {
+#include "game/PlayerData.h"
 #include "game/Metrics.h"
 #include "game/Profiler.h"
 #include "game/clRom.h"
@@ -26,50 +29,34 @@ extern "C" {
 #include "game/OSAlloc_Game.h"
 #include "game/PCBCheck.h"
 #include "game/car.h"
-}
-
 #include "game/types/operator_new.h"
-
-#include "game/types/clJobRunner.h"
-
 #include "game/types/FlowDispatcher.h"
-
 #include "game/CreditHud.h"
-extern "C" {
 #include "game/types/BackupData.h"
 #include "game/Sci2CardRW.h"
 #include "game/BootDispatcher.h"
 #include "game/clJobRunner.h"
 #include "dolphin/gx/GXManage.h"
-struct InputManager;
 #include "game/WrapInRange.h"
 #include "game/StrPcbDevice.h"
-void StrPcb_DrawErrorScreen(void); /* no header declares it */
-#include "game/SpriteHandle.h"
-}
 #include "game/types/clInputInterface.h"
 #include "game/InputMgr.h"
 #include "game/types/ScopedTimer.h"
-
-#include "game/types/size_t.h"
-
-
 #include "game/types/FlowEntry.h"
-
 #include "game/types/clMenu.h"
+extern "C" {
+extern const char *const g_buildStampLabel;
+const char *const g_buildStampLabel = "BUILD Feb  6 2007 : 08:25:20";
+extern "C" const char g_emptyLabel[] = "";
+static const char s_applicationLabel[] = "application\n";
+
+void StrPcb_DrawErrorScreen(void); /* no header declares it */
+}
 
 extern "C" { FlowDispatcher *g_flowDispatcher; }
 
-/* What a scene's Update returns besides the flow entry to go to. */
-enum FlowJump {
-    FLOWJUMP_NEXT = -1, /* the next entry with a scene */
-    FLOWJUMP_STAY = -2,
-    FLOWJUMP_END = -3,  /* end the application */
-    FLOWJUMP_MENU = -4  /* the debug sequence menu */
-};
-
-/* Runs flow table `table` from row start (FLOWJUMP_MENU: the debug
- * sequence menu first), counts its rows and clears the frame-time statistics. */
+/* Runs flow table `table` from row start (FLOWJUMP_MENU: the debug sequence
+ * menu first), counts its rows and clears the frame-time statistics. */
 inline FlowDispatcher::FlowDispatcher(const FlowEntry *table, int start) {
     entries = table;
     currentIndex = start;
@@ -83,13 +70,13 @@ inline FlowDispatcher::FlowDispatcher(const FlowEntry *table, int start) {
     }
     for (count = 0; entries[count].create != 0; count++) {
     }
-    overlay = 0;
-    total[0] = 0.0f;
-    total[1] = 0.0f;
-    total[2] = 0.0f;
-    average[0] = 0.0f;
-    average[1] = 0.0f;
-    average[2] = 0.0f;
+    overlay = OVERLAY_NONE;
+    for (int i = 0; i < 3; i++) {
+        total[i] = 0.0f;
+    }
+    for (int i = 0; i < 3; i++) {
+        average[i] = 0.0f;
+    }
     frames = 0;
     cleanupTag = 0;
     HeapStats_DumpForTag(g_emptyLabel, 0);
@@ -97,9 +84,9 @@ inline FlowDispatcher::FlowDispatcher(const FlowEntry *table, int start) {
     DebugLog_LvIdMsg(0, 0, g_emptyLabel);
 }
 
-/* FlowDispatcher_Create (0x8002CB80). ~ScopedTimer stays inline (inlined in
- * FlowDispatcher::MainLoop); FlowDispatcher::MainLoop's cleanup actions reference it, so its one
- * out-of-line copy (0x8002CCD8) is emitted after FlowDispatcher_Create. */
+/* ~ScopedTimer stays inline (inlined in FlowDispatcher::MainLoop); MainLoop's
+ * cleanup actions reference it, so its one out-of-line copy (0x8002CCD8) is
+ * emitted after this function. */
 extern "C" FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int start) {
     if (g_flowDispatcher == 0) {
         g_flowDispatcher = new FlowDispatcher(table, start);
@@ -107,13 +94,12 @@ extern "C" FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int sta
     return g_flowDispatcher;
 }
 
-/* The game's main loop. Each frame draws and then updates the current
- * scene (Scene_Update returns enum FlowJump or
- * the flow entry to go to), runs the PCB link and the per-frame state, and
- * with the debug display option on lets player 0 page through the debug
- * overlays. It leaves for test mode on the service button; on a link or
- * steering board error it shows the error until TEST is pressed. Then
- * Game_Shutdown. */
+/* The game's main loop. Each frame draws and then updates the current scene
+ * (Scene_Update returns enum FlowJump or the flow entry to go to), runs the
+ * PCB link and the per-frame state, and with the debug display option on lets
+ * player 0 page through the debug overlays. It leaves for test mode on the
+ * service button; on a link or steering board error it shows the error until
+ * TEST is pressed. Then Game_Shutdown. */
 void FlowDispatcher::MainLoop() {
     unsigned char error = 0;
     while (!error) {
@@ -162,9 +148,9 @@ void FlowDispatcher::MainLoop() {
             if (g_backupData.options.debugDisplay) {
                 clInputInterface *input = GetInputManager()->GetPlayer(0);
                 int change = 0;
-                if (input->IsPressed(0x40) == 1) change = -1;
-                else if (input->IsPressed(0x80) == 1) change = 1;
-                overlay = WrapInRange(overlay + change, 0, 13);
+                if (input->IsPressed(INPUT_UP) == 1) change = -1;
+                else if (input->IsPressed(INPUT_DOWN) == 1) change = 1;
+                overlay = WrapInRange(overlay + change, OVERLAY_NONE, OVERLAY_BUILD);
             }
         }
         StrPcb *pcb = StrPcb_GetInstance();
@@ -211,7 +197,7 @@ FlowDispatcher::~FlowDispatcher()
     }
 }
 
-/* The debug overlay chosen with self->overlay (0: none): 1 job, draw and
+/* The debug overlay chosen with overlay (0: none): 1 job, draw and
  * render times (averaged over 60 frames), 2 to 6 and 8 profiler bars (the
  * main systems, karts, effects, items, the map, the programmers' own
  * timers), 7 heap use, 9 the main bars with their sum, 10 sound events,
@@ -224,7 +210,7 @@ void FlowDispatcher::DrawDebugOverlay() {
     float other;
     long total, used, count;
     switch (overlay) {
-    case 1:
+    case OVERLAY_TIMES:
         frame = MetricsTable_Get(METRIC_SYSTEM);
         update = MetricsTable_Get(METRIC_NOWJOB);
         draw = MetricsTable_Get(METRIC_DRAW);
@@ -239,16 +225,16 @@ void FlowDispatcher::DrawDebugOverlay() {
         OverlayText(1, 0, 5, "SYNC        %f", other);
         OverlayText(1, 0, 6, "ALL         %f", frame);
         if (frames >= 60) {
-            average[0] = this->total[0] / frames;
-            average[1] = this->total[1] / frames;
-            average[2] = this->total[2] / frames;
+            for (int i = 0; i < 3; i++) {
+                average[i] = this->total[i] / frames;
+            }
             frames = 0;
-            this->total[0] = 0.0f;
-            this->total[1] = 0.0f;
-            this->total[2] = 0.0f;
+            for (int i = 0; i < 3; i++) {
+                this->total[i] = 0.0f;
+            }
         }
         break;
-    case 2:
+    case OVERLAY_SYSTEMS:
         Profiler_DrawBar(2, 0, METRIC_GRCHK);
         Profiler_DrawBar(2, 1, METRIC_BACKUPBUFFER);
         Profiler_DrawBar(2, 2, METRIC_DRAWMAN);
@@ -263,12 +249,12 @@ void FlowDispatcher::DrawDebugOverlay() {
         OverlayText(1, 2, 16, "clRom          %04d", clRom_GetPeakCount());
         OverlayText(1, 2, 17, "cLNormal3DWrap %04d", cLNormal3DWrap_Mgr_GetPeakActiveCount());
         break;
-    case 3:
+    case OVERLAY_KARTS:
         Profiler_DrawBar(2, 0, METRIC_KART_EXEC);
         Profiler_DrawBar(2, 1, METRIC_KART_DRAW);
         Profiler_DrawBar(2, 2, METRIC_KART_MOTION);
         break;
-    case 4:
+    case OVERLAY_EFFECTS:
         Profiler_DrawBar(2, 0, METRIC_EFFECT_EXEC);
         Profiler_DrawBar(2, 1, METRIC_EFFECT_DRAW);
         Profiler_DrawBar(2, 2, METRIC_EFFECT_MOTION);
@@ -279,19 +265,19 @@ void FlowDispatcher::DrawDebugOverlay() {
         Profiler_DrawBar(2, 9, METRIC_DRAWMAN_DRAW);
         Profiler_DrawBar(2, 11, METRIC_NODE_SHARE);
         break;
-    case 5:
+    case OVERLAY_ITEMS:
         Profiler_DrawBar(2, 0, METRIC_ITEM_EXEC);
         Profiler_DrawBar(2, 1, METRIC_ITEM_DRAW);
         Profiler_DrawBar(2, 2, METRIC_ITEM_MOTION);
         break;
-    case 6:
+    case OVERLAY_MAP:
         Profiler_DrawBar(2, 0, METRIC_MAP_EXEC);
         Profiler_DrawBar(2, 1, METRIC_MAP_DRAW);
         Profiler_DrawBar(2, 2, METRIC_MAP_EFFECT);
         Profiler_DrawBar(2, 3, METRIC_MAP_OBJ_EXEC);
         Profiler_DrawBar(2, 4, METRIC_MAP_OBJ_DRAW);
         break;
-    case 7:
+    case OVERLAY_HEAP:
         MemoryHeap_GetStats(__OSCurrHeap, &total, &used, &count);
         total /= 1024;
         used /= 1024;
@@ -299,17 +285,15 @@ void FlowDispatcher::DrawDebugOverlay() {
         OverlayText(1, 0, 3, "max alloc memory %d[kb]", used);
         OverlayText(1, 0, 4, "memory block     %d", count);
         break;
-    case 8:
+    case OVERLAY_PROGRAMMERS:
         Profiler_DrawBar(2, 0, METRIC_MIYOSHI);
         Profiler_DrawBar(2, 1, METRIC_YAMANA);
         Profiler_DrawBar(2, 2, METRIC_MIYAZAKI);
         Profiler_DrawBar(2, 3, METRIC_HIDAKA);
         Profiler_DrawBar(2, 4, METRIC_YOKOME);
         break;
-    case 9: {
-        float accumulated;
-        float drawTime;
-        accumulated = 0.0f;
+    case OVERLAY_ALL_BARS: {
+        float accumulated = 0.0f;
         Profiler_DrawBar(2, 0, METRIC_GRCHK);
         accumulated += Profiler_DrawBar(2, 1, METRIC_BACKUPBUFFER);
         accumulated += Profiler_DrawBar(2, 2, METRIC_DRAWMAN);
@@ -320,7 +304,7 @@ void FlowDispatcher::DrawDebugOverlay() {
         accumulated += Profiler_DrawBar(2, 7, METRIC_MAP_EXEC);
         accumulated += Profiler_DrawBar(2, 8, METRIC_MAP_DRAW);
         accumulated += Profiler_DrawBar(2, 9, METRIC_MAP_EFFECT);
-        drawTime = Profiler_DrawBar(2, 10, METRIC_KART_EXEC);
+        float drawTime = Profiler_DrawBar(2, 10, METRIC_KART_EXEC);
         accumulated += drawTime;
         accumulated += Profiler_DrawBar(2, 11, METRIC_KART_DRAW);
         accumulated += Profiler_DrawBar(2, 12, METRIC_EFFECT_EXEC);
@@ -328,14 +312,14 @@ void FlowDispatcher::DrawDebugOverlay() {
         accumulated += Profiler_DrawBar(2, 14, METRIC_ITEM_EXEC);
         accumulated += Profiler_DrawBar(2, 15, METRIC_ITEM_DRAW);
         accumulated += Profiler_DrawBar(2, 16, METRIC_PLAYER);
-        accumulated += Profiler_DrawBar(2, 17, METRIC_ENEMY) - 5.0f * (0.16666667f * drawTime);
+        accumulated += Profiler_DrawBar(2, 17, METRIC_ENEMY) - 5.0f * ((1.0f / 6.0f) * drawTime);
         OverlayText(1, 2, 20, "all %2.5f", accumulated);
         break;
     }
-    case 10: ClSound_DrawDebugEvents(); break;
-    case 11: DebugOverlay_DumpPcbState(); break;
-    case 12: DebugOverlay_KartPhysicsForLocalPlayer(); break;
-    case 13:
+    case OVERLAY_SOUND: ClSound_DrawDebugEvents(); break;
+    case OVERLAY_PCB: DebugOverlay_DumpPcbState(); break;
+    case OVERLAY_PHYSICS: DebugOverlay_KartPhysicsForLocalPlayer(); break;
+    case OVERLAY_BUILD:
         OverlayText(1, 2, 2, g_buildStampLabel);
         OverlayText(1, 2, 3, "CARD REMAIN %d\n", g_playerData.playsLeft);
         break;
@@ -360,7 +344,7 @@ void FlowDispatcher::TransitionTo(int index) {
     if (index == FLOWJUMP_MENU) {
         DebugPrintf("return main menu\n");
         currentIndex = FLOWJUMP_MENU;
-        current = this->menu;
+        current = menu;
     } else {
         if (index == FLOWJUMP_NEXT) {
             int next = currentIndex + 1;

@@ -1,6 +1,8 @@
 #ifndef GAME_TYPES_NAMEENTRY_H
 #define GAME_TYPES_NAMEENTRY_H
 
+#include "game/GlyphLookup.h"
+
 /* The name entry screen's types: its keys, the name being typed and the
  * screen itself (game/clFlowCard.cpp has the members, in
  * game/flowcard/name_entry.hpp; clCSSceneAccoladeTA.cpp creates one).
@@ -9,8 +11,6 @@
  * g_timerDisp and SetRumbleOutput. */
 #include "game/types/KeyBoard.h"
 #include "game/singleton/TimerDisp.h"
-
-extern "C" int Glyph_GetLargeResource(unsigned short code);
 
 /* One key of the name entry keyboard (0x20). */
 struct NameKey {
@@ -89,16 +89,16 @@ struct NameEntry {
     };
     KeyBoard board;
     NameBuf name;
-    unsigned char started;
+    unsigned char kana; /* a copy of board.kana */
     OwnedSprite frame;
     NameKey *keys[4][15];
     int state;
-    int mode;
+    int mode;  /* the key page shown (0-3, a g_kanaMarkTables index) */
     int col;
     int row;
     float timeLeft;
     std::vector<FadeObj *> nodes;
-    NameEntry(int ascii);
+    NameEntry(int withKana);
     void BuildKeys();
     void Draw();
     void DrawKeys();

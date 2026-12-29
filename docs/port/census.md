@@ -2668,3 +2668,37 @@ names out of the dynamic symbol table, as for `port/compat/wchar16.c`.
 
 Checks (Linux, 32-bit): as in section 49. Not run: Windows (cross link
 of the no-graphics executable only).
+
+## 57. Seventh sync with upstream (2026-12-29, ahead of the daily run)
+
+Upstream `04c5ddd64`, 1321 commits after section 56's. Headers moved
+(`game/types/X.h` into `game/X.h`, private headers into their one user),
+locals declared at first use, repeated steps made shared inline functions,
+about 390 names changed. No merge conflict.
+
+- Names: `upstream_names.py --apply` rewrote two names the port uses
+  (`PcbComm_Shutdown`, `TextRenderer_Draw`, now a member: `gameui.c` calls
+  it by its MWCC name). One proposal was wrong and was taken back: the word
+  `BATTLE` in `setup_page_sweep.py` (a removed object had that name). The
+  tool does not see macros: `PCB_SLOT_WINS` and `PCB_CLASS_SET_WINS` of
+  `mwcc_compat.h` are `..._FRAME` upstream, renamed by hand.
+- Patches: 29 of 41 did not apply. `patch_retarget.py` merged 16; the 13
+  others had conflicts, nearly all of one kind: the port's lines were
+  additions next to lines upstream rewrote (includes, declarations). Put
+  back after upstream's lines. Three needed a look: additions that sat
+  inside an `extern "C"` block upstream removed (`FlowDispatcher.cpp`: the
+  block is the patch's own now), a declaration that landed inside a
+  function body (`PathManager.cpp`), and `PieItem.cpp`, where upstream
+  declares the table at its first use (the port's zero-padded copy moved
+  there with it).
+- One unit did not compile: `dnBress.cpp`, the port's replacement of
+  `g_dnBressSmokeSpread` was `float[2][3]` and upstream reads it as `Vec`.
+- One hunk left: the `DebugPrintf` argument order in `BootDispatcher.cpp`
+  is upstream's text now.
+- Checks: `stub_diff.py` LOST DATA 0, LOST CODE 0, one new stub of the
+  "other" kind, `HSD_EraseRect` (called only by `HSD_CObjEraseScreen`,
+  which the game never calls; the arcade program has neither). Seven names
+  are no longer stubbed (`BootText.cpp` and `AccumTimer.cpp` are units
+  now). `anchor_census.py` 0 missing, `arity_census.py` 0,
+  `arg_order_census.py` 0. `port/tools/stubs_nogfx.txt` written again.
+

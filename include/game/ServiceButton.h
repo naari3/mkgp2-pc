@@ -1,0 +1,25 @@
+#ifndef GAME_SERVICEBUTTON_H
+#define GAME_SERVICEBUTTON_H
+
+#include "game/StrPcbDevice.h"
+#include "game/clsound/ClSound.h"
+#include "game/types/BootColor.h"
+#include "game/InputMgr.h"
+#include "game/clGame.h"
+
+#include <dolphin/vi/vifuncs.h>
+#include <dolphin/gx/GXManage.h>
+#include <dolphin/gx/GXTexture.h>
+#include <dolphin/os/OSTime.h>
+extern "C" {
+extern unsigned char g_serviceMenuOpen,g_bootStatsOverlay,g_cardRwAvailable,g_cardRwOff;
+extern struct BootCheckManager *g_bootCheckManager;
+extern struct BootTimer *g_bootTimer;
+extern BootColor g_frameClearColor;
+
+void *OSGetArenaHi();
+int AmBoot_Reboot(unsigned long mode, void* save);
+}
+extern "C++" {
+}
+#endif

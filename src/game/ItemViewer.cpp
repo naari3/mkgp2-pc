@@ -1,7 +1,9 @@
 /*
  * clItemViewer @ 0x80254398..0x80255000: debug item model viewer scene. The
- * stick edits the selected field (position, rotation, scale, light color, or
- * the item number itself), Y toggles the field list and B leaves.
+ * pedals (accelerator minus brake) edit the selected field (position,
+ * rotation, scale, background color, or the item number itself), the service
+ * button picks the next field, the item button toggles the field list and
+ * cancel leaves.
  *
  * A real class: the compiler emits its base list, vtable (804F211C), RTTI
  * records and names. The base clSceneInterface keeps its table elsewhere
@@ -9,6 +11,9 @@
  * in reverse address order (docs/notes/rtti_classes.md, "clItemViewer").
  */
 
+#include "game/GameIds.h"
+#include "game/DegToRad.h"
+#include "game/ItemViewer.h"
 #include "game/InputButtons.h"
 #include "game/FlowScene.h"
 #include "game/TextRenderer_Draw.h"
@@ -19,9 +24,12 @@
 #include "game/types/InputPlayer.h"
 #include "game/types/TextManager.h"
 #include "game/SpriteHandle.h"
-#include "game/PreviewModel.h"
 #include "game/ItemTables.h"
 #include "game/ColorPack.h"
+#include "game/CourseTables.h"
+#include "game/InputMgr.h"
+#include "game/Debug.h"
+#include "game/SafeDelete.h"
 
 extern "C" {
 #pragma push
@@ -29,17 +37,13 @@ extern "C" {
 float g_itemViewerColorR = 0.0f;
 float g_itemViewerColorG = 0.0f;
 float g_itemViewerColorB = 0.0f;
-#include "game/CourseTables.h"
-struct InputManager;
-#include "game/InputMgr.h"
-#include "game/Debug.h"
 }
 #pragma pop
 
 /* Leading zero object of the unit's .rodata; nothing in the unit reads it. */
 extern "C" const char ItemViewer_rodata_803F1208[12] = { 0 };
 
-/* The two coin models after the 0x9F item models. */
+/* The two coin models after the ITEM_NO_EQUIP item models. */
 extern "C" const ViewerEntry g_itemViewerEntries[2] = {
     { "item_coin.dat", { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f } },
     { "mario_coin.dat", { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f } }
@@ -72,7 +76,7 @@ public:
 };
 
 /* Wraps an angle into [0, 360). */
-static inline float WrapAngle(float v) {
+static float WrapAngle(float v) {
     if (v >= 360.0f) {
         v -= 360.0f;
     }
@@ -83,7 +87,7 @@ static inline float WrapAngle(float v) {
 }
 
 /* Wraps a color channel into [0, 1). */
-static inline float WrapUnit(float v) {
+static float WrapUnit(float v) {
     if (v >= 1.0f) {
         v -= 1.0f;
     }
@@ -98,20 +102,20 @@ extern "C" clSceneInterface *clItemViewer_Create(void) { return new clItemViewer
 void clItemViewer::Destroy() { delete this; }
 
 clItemViewer::~clItemViewer() {
-    if (model) {
-        delete model;
-        model = 0;
-    }
+    SAFE_DELETE(model);
 }
 
+/* Edits the selected field with the pedals, 0.1 a frame for the position, 3
+ * degrees for the rotation, 0.01 for the scale and the background color; the
+ * item number steps once every 10 frames, printing the old transform first.
+ * Item 0 is never reached: stepping past the last coin wraps to 0, which the
+ * next check turns back into the last coin (original_bugs.md). */
 void clItemViewer::Update() {
-    InputPlayer *pad;
-    float d;
     if (done == 1) {
         return;
     }
-    pad = GetInputManager()->GetPlayer(0);
-    d = pad->GetBrake();
+    InputPlayer *pad = GetInputManager()->GetPlayer(0);
+    float d = pad->GetBrake();
     d = pad->GetAccelerator() - d;
     if (pad->IsPressed(INPUT_SERVICE)) {
         field++;
@@ -128,7 +132,7 @@ void clItemViewer::Update() {
     if (printWait > 0) {
         printWait--;
     }
-    if (0.0f != d) {
+    if (d != 0.0f) {
         switch (field) {
         case 0:
             pos[0] += 0.1f * d;
@@ -171,11 +175,11 @@ void clItemViewer::Update() {
                 printWait = 10;
                 PrintTrans();
                 item += d > 0.0f ? 1 : -1;
-                if (item >= 0xA1) {
+                if (item >= ITEM_NO_EQUIP + 2) {
                     item = 0;
                 }
                 if (item <= 0) {
-                    item = 0xA0;
+                    item = ITEM_NO_EQUIP + 1;
                 }
                 LoadModel();
             }
@@ -185,82 +189,79 @@ void clItemViewer::Update() {
     if (model) {
         float s = 0.02f * scale;
         model->SetPos(0.02f * pos[0], 0.02f * pos[1], 0.02f * pos[2]);
-        model->SetRotation(0.017453292f * rot[0], 0.017453292f * rot[1], 0.017453292f * rot[2]);
+        model->SetRotation(MTXDegToRad(rot[0]), MTXDegToRad(rot[1]), MTXDegToRad(rot[2]));
         model->SetScale(s, s, s);
     }
 }
 
+/* Fills the screen with the background color, draws the model and, when
+ * shown, the field list with a marker at the selected field. */
 void clItemViewer::Draw() {
     ResCtrl rc;
-    unsigned int c;
-    rc.mode = RESCTRL_TEV_COLOR;
-    rc.SetSize(640.0f, 480.0f);
-    rc.Show(320.0f, 240.0f, 1.0f);
-    c = Color_PackRGBA((int)(255.0f * color[0]), (int)(255.0f * color[1]), (int)(255.0f * color[2]), 0xFF);
-    rc.SetColor(c);
+    rc.FillScreen();
+    rc.SetColor(Color_PackRGBA((int)(255.0f * color[0]), (int)(255.0f * color[1]), (int)(255.0f * color[2]), 0xFF));
     rc.DrawOnce(0);
     SpriteHandle_DrawSingleLayer(0);
     if (model) {
         model->Draw();
     }
     if (showInfo == 1) {
-        void *ctx = TextRenderer_GetInstance();
+        TextRenderer *ctx = TextRenderer::GetInstance();
         TextManager text;
         text.color = 0xFFFFFFFF;
         text.SetPos(20.0f, 20.0f * field + 50.0f);
         text.SetTexture("ここ"); /* "here": marks the selected field */
-        TextRenderer_Draw(ctx, &text, 7);
+        ctx->Draw(&text, 7);
         text.SetPos(50.0f, 50.0f);
         text.SetTexture("Pos   x=%3.1f", pos[0]);
-        TextRenderer_Draw(ctx, &text, 7);
+        ctx->Draw(&text, 7);
         text.SetPos(50.0f, 70.0f);
         text.SetTexture("Pos   y=%3.1f", pos[1]);
-        TextRenderer_Draw(ctx, &text, 7);
+        ctx->Draw(&text, 7);
         text.SetPos(50.0f, 90.0f);
         text.SetTexture("Pos   z=%3.1f", pos[2]);
-        TextRenderer_Draw(ctx, &text, 7);
+        ctx->Draw(&text, 7);
         text.SetPos(50.0f, 110.0f);
         text.SetTexture("Rot   x=%3.1f", rot[0]);
-        TextRenderer_Draw(ctx, &text, 7);
+        ctx->Draw(&text, 7);
         text.SetPos(50.0f, 130.0f);
         text.SetTexture("Rot   y=%3.1f", rot[1]);
-        TextRenderer_Draw(ctx, &text, 7);
+        ctx->Draw(&text, 7);
         text.SetPos(50.0f, 150.0f);
         text.SetTexture("Rot   z=%3.1f", rot[2]);
-        TextRenderer_Draw(ctx, &text, 7);
+        ctx->Draw(&text, 7);
         text.SetPos(50.0f, 170.0f);
         text.SetTexture("Scale  =%2.2f", scale);
-        TextRenderer_Draw(ctx, &text, 7);
+        ctx->Draw(&text, 7);
         text.SetPos(50.0f, 190.0f);
         text.SetTexture("Color r=%1.2f", color[0]);
-        TextRenderer_Draw(ctx, &text, 7);
+        ctx->Draw(&text, 7);
         text.SetPos(50.0f, 210.0f);
         text.SetTexture("Color g=%1.2f", color[1]);
-        TextRenderer_Draw(ctx, &text, 7);
+        ctx->Draw(&text, 7);
         text.SetPos(50.0f, 230.0f);
         text.SetTexture("Color b=%1.2f", color[2]);
-        TextRenderer_Draw(ctx, &text, 7);
+        ctx->Draw(&text, 7);
         text.SetPos(50.0f, 250.0f);
         text.SetTexture("Next Item");
-        TextRenderer_Draw(ctx, &text, 7);
+        ctx->Draw(&text, 7);
     }
     SpriteHandle_DrawAllLayersThunk2();
 }
 
+/* Loads the model of the current item with its display transform from the
+ * item table, or one of the two coin models after the items. */
 void clItemViewer::LoadModel() {
     float s;
-    if (model) {
-        delete model;
-        model = 0;
-    }
-    if (item < 0x9F) {
+    SAFE_DELETE(model);
+    if (item < ITEM_NO_EQUIP) {
         stCSItemData *xf = Item_GetDisplayXform(item);
         s = 0.02f * xf->scale;
-        model = new clCSModel(ItemRes_LookupByKey_Thunk(item), 0);
+        model = new clCSModel(ItemRes_GetModelPathByKey(item), 0);
         model->SetScreenScale(0.0f, 1.0f);
         model->SetScreenPos(320.0f, 240.0f);
         model->SetPos(0.02f * xf->pos.x, 0.02f * xf->pos.y, 0.02f * xf->pos.z);
-        model->SetRotation(0.017453292f * xf->rot.x, 0.017453292f * xf->rot.y, 0.017453292f * xf->rot.z);
+        model->SetRotation(MTXDegToRad(xf->rot.x), MTXDegToRad(xf->rot.y), MTXDegToRad(xf->rot.z));
         model->SetScale(s, s, s);
         pos[0] = xf->pos.x;
         pos[1] = xf->pos.y;
@@ -270,13 +271,13 @@ void clItemViewer::LoadModel() {
         rot[2] = xf->rot.z;
         scale = xf->scale;
     } else {
-        const ViewerEntry *e = &g_itemViewerEntries[item - 0x9F];
+        const ViewerEntry *e = &g_itemViewerEntries[item - ITEM_NO_EQUIP];
         s = 0.02f * e->xf.scale;
         model = new clCSModel(e->file, 0);
         model->SetScreenScale(0.0f, 1.0f);
         model->SetScreenPos(320.0f, 240.0f);
         model->SetPos(0.02f * e->xf.pos.x, 0.02f * e->xf.pos.y, 0.02f * e->xf.pos.z);
-        model->SetRotation(0.017453292f * e->xf.rot.x, 0.017453292f * e->xf.rot.y, 0.017453292f * e->xf.rot.z);
+        model->SetRotation(MTXDegToRad(e->xf.rot.x), MTXDegToRad(e->xf.rot.y), MTXDegToRad(e->xf.rot.z));
         model->SetScale(s, s, s);
         pos[0] = e->xf.pos.x;
         pos[1] = e->xf.pos.y;

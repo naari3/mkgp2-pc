@@ -10,6 +10,7 @@
 #include "game/clGame.h"
 #include "game/ItemGroundProbe.h"
 #include "game/types/mem_fns.h"
+#include "libc/string.h"
 
 TerrainTypeEntry g_terrainTypeTable[9]
     __attribute__((aligned(32))) = {
@@ -25,11 +26,11 @@ TerrainTypeEntry g_terrainTypeTable[9]
     };
 
 char g_terrainDebugString[0x400];
-extern "C" char *strcat(char *dst, const char *src); /* no game header declares strcat (libc/string.h has strncat only) */
 
-/* ---- traction and slip ---- */
-
-static inline void Terrain_PatchHiInPlace(unsigned int *flags) {
+/* The CUP_DK slip remap: of the flags only TERRAINF_SLIP2 stays, with
+ * TERRAINF_SLOWDOWN added to it (Terrain_PatchHi below is the same by
+ * value). */
+static void Terrain_PatchHiInPlace(unsigned int *flags) {
     unsigned int keep = 0;
     unsigned int set = 0;
     if (*flags & TERRAINF_SLIP2) {
@@ -40,16 +41,15 @@ static inline void Terrain_PatchHiInPlace(unsigned int *flags) {
     *flags |= set;
 }
 
-/* Terrain_FlagsToDebugString: debug name for a terrain flag word
- * ("ROAD_ISIDATAMI_..."). In CUP_DK a TERRAINF_MUD_SPLASH surface reads as
- * TERRAINF_WATER_SPLASH and the slip bits are remapped. */
+/* Debug name for a terrain flag word ("ROAD_ISIDATAMI_..."). In CUP_DK a
+ * TERRAINF_MUD_SPLASH surface reads as TERRAINF_WATER_SPLASH and the slip
+ * bits are remapped. */
 char *Terrain_FlagsToDebugString(unsigned int flags) {
     unsigned int f;
     char *buf = g_terrainDebugString;
-    unsigned int g;
 
     memset(buf, 0, 0x400);
-    g = flags;
+    unsigned int g = flags;
     f = flags & ~0x00F00000;
     if (g_cupId == CUP_DK && (f & TERRAINF_MUD_SPLASH)) {
         f &= ~TERRAINF_MUD_SPLASH;
@@ -109,11 +109,9 @@ char *Terrain_FlagsToDebugString(unsigned int flags) {
     return buf;
 }
 
-/*
- * Terrain traction and slip factors for a face's flags, 0x800A5284..0x800A5384.
- * One unit: the two functions share their float literals.
- */
-static inline unsigned int Terrain_PatchHi(unsigned int flags) {
+/* Next the traction and slip factors of a face's flags, 0x800A5284..
+ * 0x800A5384 (one unit: the two functions share their float literals). */
+static unsigned int Terrain_PatchHi(unsigned int flags) {
     unsigned int mask = 0;
     unsigned int add = 0;
     if (flags & TERRAINF_SLIP2) {
@@ -127,7 +125,7 @@ static inline unsigned int Terrain_PatchHi(unsigned int flags) {
 
 /* The grip factor of the slip flags: 0.63 and 0.56 multiplied in, from
  * 0.9 on DK's second course and 1 elsewhere. */
-static inline float Terrain_SlipForFlags(unsigned int flags, int cup) {
+static float Terrain_SlipForFlags(unsigned int flags, int cup) {
     unsigned int f = flags & (TERRAINF_SLIP | TERRAINF_SLIP2);
     float v = 1.0f;
     if (cup == CUP_DK && g_courseVariantIdx == 1) {
@@ -142,13 +140,12 @@ static inline float Terrain_SlipForFlags(unsigned int flags, int cup) {
     return v;
 }
 
-/* The cup id is read once into a long (s32) local and shared with the slip
- * helper; the int -> long conversion keeps it in its own register, so no
- * opt_common_subs pragma is needed. */
+/* The cup id is read once into a const local, which keeps its own register,
+ * and shared with the slip helper. */
 float Terrain_GetSlipFactor(unsigned int flags) {
     unsigned int hi = flags;
     unsigned int f = flags & 0xFF0FFFFF;
-    long cup = g_cupId;
+    const int cup = g_cupId;
     if (cup == CUP_DK && (f & TERRAINF_MUD_SPLASH)) {
         f &= ~TERRAINF_MUD_SPLASH;
         f |= TERRAINF_WATER_SPLASH;
@@ -158,7 +155,7 @@ float Terrain_GetSlipFactor(unsigned int flags) {
     return Terrain_SlipForFlags(f, cup);
 }
 
-static inline float Terrain_TractionForFlags(unsigned int flags) {
+static float Terrain_TractionForFlags(unsigned int flags) {
     unsigned int f = flags & (TERRAINF_SLOWDOWN | TERRAINF_SLOWDOWN2);
     if (f & TERRAINF_SLOWDOWN) {
         return 0.56f;
@@ -169,6 +166,8 @@ static inline float Terrain_TractionForFlags(unsigned int flags) {
     return 1.0f;
 }
 
+/* Terrain_TractionForFlags after the CUP_DK remap (mud as water, the slip
+ * bits as in Terrain_PatchHi). */
 float Terrain_GetTractionFactor(unsigned int flags) {
     unsigned int hi = flags;
     unsigned int f = flags & 0xFF0FFFFF;
@@ -190,15 +189,16 @@ unsigned int Terrain_ApplyCup2FlagPatch(unsigned int flags) {
     return r;
 }
 
-static inline unsigned int Terrain_TestMask(unsigned int mask, unsigned int flags) {
+static unsigned int Terrain_TestMask(unsigned int mask, unsigned int flags) {
     return (mask & flags) != 0;
 }
 
+/* The id of the first of the nine g_terrainTypeTable rows whose mask
+ * meets the flags; 0 when none does. */
 int Terrain_FlagsToTypeId(unsigned int flags) {
     int id = 0;
-    int i;
 
-    for (i = 0; i < 9; i++) {
+    for (int i = 0; i < 9; i++) {
         if (Terrain_TestMask(g_terrainTypeTable[i].mask, flags) == 1) {
             id = g_terrainTypeTable[i].id;
             break;

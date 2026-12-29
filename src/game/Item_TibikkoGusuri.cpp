@@ -1,5 +1,7 @@
 /* 0x8011C008..0x8011CC34: the shrinking medicine (ITEM_TIBIKKO_GUSURI,
  * it_v_05_chibi.dat). */
+#include "game/DegToRad.h"
+#include "game/SoundIds.h"
 #include "game/SoundMgr_SE.h"
 #include "game/ItemMotionInline.h"
 #include "game/ItemReactInline.h"
@@ -30,10 +32,14 @@
 #include "game/ItemDispose.h"
 #include "game/ItemSpriteInline.h"
 #include "game/ItemTicks.h"
+#include "game/DrawEffectScatter.h"
+#include "game/ItemHitVoice.h"
+#include "game/KartJointPosition.h"
+#include "game/RandAngleInline.h"
 
 /* The tibikko gusuri (ITEM_TIBIKKO_GUSURI, it_v_05_chibi.dat), the
  * shrinking potion. Held in the hand until used, then thrown (speed 5) and
- * flying for 300 frames, steering by Item_HomingScanAndSteer
+ * flying for 300 frames, steering by ItemObject::HomingScanAndSteer
  * (Item_TibikkoGusuri_Homing). On a kart it rides along it and, when the
  * rebound ends, bursts in smoke and delivers the hit if it struck directly
  * (Item_TibikkoGusuri_HitRebound); an item or a wall make it burst; pushed,
@@ -43,26 +49,20 @@ static void Item_TibikkoGusuri_OrbitBack(ItemObject *self, ItemWorkCommon *sub);
 void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub);
 void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub);
 
-/* Bursts into three puffs of pale smoke with sound 0x87 and is gone. */
-static inline void Item_Explode(ItemObject *self) {
-    int i;
-    DrawEffect *e;
-
-    for (i = 0; i < 3; i++) {
-        e = DrawEffect_SpawnDirect(Effect_SmokePiece_Update);
+/* Bursts into three puffs of pale smoke with SE_ITEM_BURST and is gone. */
+static void Item_Explode(ItemObject *self) {
+    for (int i = 0; i < 3; i++) {
+        DrawEffect *e = DrawEffect_SpawnDirect(Effect_SmokePiece_Update);
         if (e != 0) {
-            Vec3_Copy(&e->pos, &self->position);
-            Vec3_Set(&e->vel, 0.0f, 0.0f, 0.6f * Rand_RangeFloat(0.7f, 1.3f));
-            Vec2_RotateX(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-60.0f, 0.0f));
-            Vec2_RotateY(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
-            e->work.flags[0] = 1;
-            e->work.flags[1] = 3;
-            e->work.flags[2] = 0;
+            DrawEffect_ThrowFrom(e, &self->position, 0.6f, -60.0f, 0.0f);
+            e->work.smoke.grows = 1;
+            e->work.smoke.size = SMOKE_LARGE;
+            e->work.smoke.kind = SMOKE_WHITE;
             Vec3_Set(&e->work.offset, 0.5f, 1.0f, 1.0f);
-            e->work.flags[3] = 1;
+            e->work.smoke.shade = SMOKE_FULL;
         }
     }
-    SoundMgr_PlaySE_Positional(0x87, self->position, 0);
+    SoundMgr_PlaySE_Positional(SE_ITEM_BURST, self->position);
     Item_Finish(self);
 }
 
@@ -86,7 +86,7 @@ void Item_Tick_TibikkoGusuri(ItemObject *self) {
                 self->sprite.SetMatrixSourceEnabled(1);
                 self->subStep++;
             case ITEM_STEP_RUN:
-                Item_BuildLocalTransformFromHandJoint(2.0f, 2.9670591f, 1.2f, self, 1);
+                Item_BuildLocalTransformFromHandJoint(2.0f, DEG_TO_RAD(170.0f), 1.2f, self, ITEMHOLD_FADE_IN);
                 Item_HideInFirstPerson(self, sub->driver);
                 switch (sub->launch) {
                 case ITEM_LAUNCH_RELEASE:
@@ -101,7 +101,7 @@ void Item_Tick_TibikkoGusuri(ItemObject *self) {
                     Item_Discard(self, &sub->launch);
                     break;
                 default:
-                    Mtx44_GetTranslation_RowMajor(&sub->anchor, KartDriver_GetJointByIdx(sub->driver, 0xC));
+                    KartDriver_GetJointPosition(&sub->anchor, sub->driver, KARTJOINT_HAND);
                     break;
                 }
                 break;
@@ -144,12 +144,11 @@ void Item_Tick_TibikkoGusuri(ItemObject *self) {
  * collision gives. */
 void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub) {
     Vec wallResult;
-    int collision;
 
     switch (self->subStep) {
     case ITEM_STEP_SETUP:
         Item_HitOnWithShadow(self);
-        ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY, 0);
+        ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
         sub->timers[0] = 300;
         sub->timers[1] = 0;
@@ -157,24 +156,22 @@ void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub) {
     case ITEM_STEP_RUN:
         break;
     }
-    Item_HomingScanAndSteer(self, &self->rotation.y, 0);
+    self->HomingScanAndSteer(&self->rotation.y, 0);
     Item_AccelForClass(self, 17.0f, 22.0f);
-    Item_EaseScale(self, 2.0f);
-    collision = ItemCollision_Check(self);
+    self->EaseScale(2.0f);
+    int collision = self->CheckCollision();
     switch (collision) {
     case ITEMCOLL_HIT:
-        RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
-                                ItemAlias_HitRemapLookup(self->kind), 0);
+        Item_SayHit(self, sub->driver);
     case ITEMCOLL_BLOCKED:
         if (collision == ITEMCOLL_BLOCKED) {
-            RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
+            Item_SayBlocked(self, sub->driver);
         }
-        Item_HitOffKeepTarget(self, &sub->target);
-        Item_NoteDirectHit(&sub->u00.directHit, collision);
+        Item_EndHit(self, &sub->target, &sub->u00.directHit, collision);
         Item_React(self, ITEM_REACT_HIT_KART);
         return;
     case ITEMCOLL_DEFLECTED:
-        RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
+        Item_SayDeflected(self, sub->driver);
         sub->homing = 0;
         Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
                                         self->velocity);
@@ -184,22 +181,14 @@ void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub) {
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
-    if (sub->timers[1] == 0) {
-        ItemTracker_SetTrackPhase(self, 1);
-    }
+    Item_BackOnTrackAfter(self, sub->timers[1]);
     if (self->hitState == ITEMHIT_HIT) {
         Item_HitOff(self);
-        if (self->hitSource == ITEMHIT_SRC_ITEM) {
-            Item_Stop(self);
-            Item_React(self, ITEM_REACT_ITEM_HIT);
-            return;
-        }
-        Item_React(self, ITEM_REACT_PUSHED);
+        Item_ReactToHitStopping(self);
         return;
     }
-    if (Item_CheckWallCollision(self, &wallResult, 0) != 0) {
-        Item_HitOffAndStop(self);
-        Item_React(self, ITEM_REACT_WALL);
+    if (self->CheckWallCollision(&wallResult) != 0) {
+        Item_StopAndReact(self, ITEM_REACT_WALL);
         return;
     }
     if (Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &sub->u14.groundY) == 0) {
@@ -214,18 +203,15 @@ void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub) {
 }
 
 /* After a kart hit: bounces off that kart, hits it, and bursts in smoke
- * with sound 0x87. */
+ * with SE_ITEM_BURST. */
 void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub) {
     Vec t;
     Vec pos;
-    int i;
-    float r;
-    DrawEffect *e;
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
         Vec3_Subtract_DestFirst(&self->position, &self->position, &self->velocity);
-        Item_PrepareHitRebound(self, &sub->vel, &sub->anchor, &sub->timers[0]);
+        self->PrepareHitRebound(&sub->vel, &sub->anchor, &sub->timers[0]);
         self->step++;
     case ITEM_STEP_RUN:
         break;
@@ -235,24 +221,24 @@ void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub) {
     Vec3_Add_DestFirst(&self->position, &t, &sub->vel);
     if (sub->timers[0] == 0) {
         if (sub->u00.directHit) {
-            ItemHit_Dispatch(self, 0, &self->position, sub->target);
+            self->DispatchHit(0, &self->position, sub->target);
         }
-        for (i = 0; i < 3; i++) {
-            e = DrawEffect_SpawnDirect(Effect_SmokePiece_Update);
+        for (int i = 0; i < 3; i++) {
+            DrawEffect *e = DrawEffect_SpawnDirect(Effect_SmokePiece_Update);
             if (e) {
                 Vec3_Copy(&e->pos, &self->position);
-                r = 0.6f * Rand_RangeFloat(0.7f, 1.3f);
+                float r = 0.6f * Rand_RangeFloat(0.7f, 1.3f);
                 Vec3_Set(&e->vel, 0.0f, 0.0f, r);
-                Vec2_RotateX(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-60.0f, 0.0f));
-                Vec2_RotateY(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
-                e->work.flags[0] = 1;
-                e->work.flags[1] = 3;
+                Vec2_RotateX(&e->vel, &e->vel, Rand_Angle(-60.0f, 0.0f));
+                Vec2_RotateY(&e->vel, &e->vel, Rand_Angle(-180.0f, 180.0f));
+                e->work.smoke.grows = 1;
+                e->work.smoke.size = SMOKE_LARGE;
                 e->work.driver = sub->target;
-                e->work.flags[2] = 0;
+                e->work.smoke.kind = SMOKE_WHITE;
                 Vec3_Set(&e->work.offset, 0.5f, 1.0f, 1.0f);
-                e->work.flags[3] = 1;
+                e->work.smoke.shade = SMOKE_FULL;
             }
-            SoundMgr_PlaySE_Positional(0x87, self->position, 0);
+            SoundMgr_PlaySE_Positional(SE_ITEM_BURST, self->position);
         }
         Item_Finish(self);
     }
@@ -260,7 +246,7 @@ void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub) {
 
 /* Pushed by a kart (ITEM_REACT_PUSHED): circles it for 30 frames. */
 static void Item_TibikkoGusuri_OrbitBack(ItemObject *self, ItemWorkCommon *sub) {
-    Item_OrbitHitter(self, &sub->anchor, &sub->timers[0], 2.0f, 0.26179934f, 0.26179934f);
+    Item_OrbitHitter(self, &sub->anchor, &sub->timers[0], 2.0f, DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
 }
 
 /* Out of time: settles on the ground and fades. */

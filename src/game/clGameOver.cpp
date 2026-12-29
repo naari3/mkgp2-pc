@@ -6,19 +6,13 @@
 #include "game/sprite/Sprite.h"
 #include "game/InputButtons.h"
 #include "game/GameIds.h"
-#include "game/singleton.h"
 #include "game/types/clButtonLamp.h"
 #include "game/SpritePairOwner.h"
 #include "game/types/clGameOver.h"
 #include "game/types/clInputInterface.h"
 #include "game/RankLog.h"
 #include "game/clGame.h"
-extern "C" {
 #include "game/RoundResult.h"
-extern int g_gameMode;
-extern unsigned char g_gameOverReturned;
-class clRankLog;
-struct InputManager;
 #include "game/InputMgr.h"
 #include "game/SpriteHandle.h"
 #include "game/CardSession.h"
@@ -26,11 +20,12 @@ struct InputManager;
 #include "game/StrPcbDevice.h"
 #include "game/types/teSingleton.h"
 #include "game/types/clRankLog.h"
-class clRankLog;
-#include "game/types/clMenuInput.h"
 #include "game/MenuInputReset.h"
 #include "game/PlayStats.h"
 #include "game/types/mem_fns.h"
+#include "game/SpriteShowInline.h"
+extern "C" {
+class clRankLog;
 }
 
 clGameOver::clGameOver() : state(STATE_PLAY), sprite(0), fade(-1), timer(0) {
@@ -42,19 +37,14 @@ clGameOver::clGameOver() : state(STATE_PLAY), sprite(0), fade(-1), timer(0) {
     clButtonLamp::GetInstance()->SetLamp0(1);
     clButtonLamp::GetInstance()->SetLamp1(0);
     MenuInput_Disable();
-    sprite = new Sprite(0x147, 1, 0);
-    Sprite *positioned = sprite;
-    positioned->SetPos(0.0f, 0.0f);
+    sprite = new Sprite(0x147);
+    sprite->SetPos(0.0f, 0.0f);
     ResCtrl res;
-    res.mode = RESCTRL_TEV_COLOR;
-    res.SetSize(640.0f, 480.0f);
-    res.Show(320.0f, 240.0f, 1.0f);
+    res.FillScreen();
     res.SetColor(0);
     fade = res.CreateHandle(5);
-    SpriteHandle_SetActiveFlag(fade, 0);
-    SpriteHandle_RecomputeCull(fade);
-    int i;
-    for (i = 0; i <= 3; ++i) {
+    SpriteHandle_Hide(fade);
+    for (int i = 0; i <= 3; ++i) {
         memset(GetDisplayContext(i), (char)GetDisplayBufferIndex(), 0x8000);
     }
     ProcessSystemTick(0);

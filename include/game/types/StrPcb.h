@@ -11,7 +11,6 @@ enum StrPcbLamp {
 /* StrPcb: the steering wheel board (force feedback), driven over the serial
  * port and the JVS outputs (StrPcbDevice.cpp). */
 #include "game/types/bitfields.h"
-#include "game/types/size_t.h"
 
 typedef unsigned char u8;
 
@@ -37,6 +36,26 @@ struct StrPcbFlags {
     BITFIELDS2(u8 pad2:7, u8 bit01:1)
 };
 
+/* The wheel positions the board reports (10 bits). */
+enum { STRPCB_POS_CENTER = 0x1FF, STRPCB_POS_MAX = 0x3FF };
+
+/* StrPcb::cabinetIdState, stepped by StateTick. */
+enum StrPcbCabinetIdState {
+    CABINETID_IDLE = 0,
+    CABINETID_START = 1,
+    CABINETID_WAIT = 2, /* 20 seconds before the bits go on */
+    CABINETID_ON = 3,   /* 20 seconds with the bits on */
+    CABINETID_DONE = 4
+};
+
+/* StrPcb::linkState. */
+enum StrPcbLinkState {
+    STRPCB_READY = 0,   /* the board answered C01 / E00: the gain ramps */
+    STRPCB_RUNNING = 1, /* after C06: the position is held */
+    STRPCB_STARTING = 3, /* ForceRun, or the gain ramped down to 0 */
+    STRPCB_ERROR = 4    /* nothing more is sent */
+};
+
 class StrPcb {
 public:
     StrPcbFlags flags;
@@ -48,8 +67,7 @@ public:
     int positionOffset;
     u8 dirty;                  /* set by every command setter; OutputTick sends only then */
     u8 pad_19[7];
-    int linkState;             /* 0 board ready (C01 / E00: the gain ramps), 1 after C06 (position held),
-                                * 3 ForceRun or gain ramped down to 0, 4 error: nothing more is sent */
+    int linkState;             /* enum StrPcbLinkState */
     u8 status;                 /* the JVS output byte (StateTick): 0x80 run, enum StrPcbLamp, 0x70 cabinet number */
     u8 statusSent;
     u8 commError;              /* the JVS output failed or counted 10 errors */
@@ -58,15 +76,15 @@ public:
     u8 pad_2C;
     u8 forceLevel;
     u8 damperLevel;
-    u8 vibrationLevel;
-    u8 shakeLevel;
+    signed char vibrationLevel;       /* signed: the side the wheel is pushed to */
+    signed char shakeLevel;       /* signed, negated every shakePeriod frames */
     u8 pad_31[3];
     int shakeFrames;
     int shakePeriod;
-    u8 pulseLevel;
+    signed char pulseLevel;       /* signed (ApplyImpact passes -0.6 or 0.6) */
     u8 pad_3D[3];
     int pulseFrames;
-    int receivedPosData;       /* the last H response's value (0x1FF without a board) */
+    int receivedPosData;       /* the last H response's value (STRPCB_POS_CENTER without a board) */
     float gain;                /* 0..1, steps by gainStep a frame while linkState is 0 */
     float gainStep;
     int neutralDone;           /* TimerTick: the board answered after BeginTimedNeutral */
@@ -75,7 +93,7 @@ public:
     u8 pad_5B;
     u8 stickyError;            /* an error was seen; GetErrorCodeString gives errorCode or "E20" */
     u8 pad_5D[3];
-    int cabinetIdState;        /* BeginCabinetIdOutput: 1 start, 2 wait 20 s, 3 bits on, wait 20 s, 4 done */
+    int cabinetIdState;        /* enum StrPcbCabinetIdState */
     float cabinetIdTimer;
     StrPcbBuffer buffer;
     u8 cabinetIdBits;
@@ -90,7 +108,7 @@ public:
     void BeginTimedNeutral();
     u8 HasError();
     u8 GetCommErrorFlag();
-    char *GetErrorCodeString();
+    const char *GetErrorCodeString();
     void ResetCommandsZero(u8 resetValues);
     void ResetCommandsNeutral(u8 resetValues);
     int WaitForState1();
@@ -102,7 +120,7 @@ public:
     void SetStatusBits(u8 bits, u8 force);
     void StartPulse(float level, int frames);
     void StartShake(int frames, int period, float level);
-    void SetVibrationLevel(u8 value);
+    void SetVibrationLevel(signed char value);
     void SetDamperLevel(u8 value);
     void SetForceLevel(u8 value);
     void SetPositionOffset(int value);

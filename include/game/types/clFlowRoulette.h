@@ -1,10 +1,10 @@
 #ifndef GAME_TYPES_CLFLOWROULETTE_H
 #define GAME_TYPES_CLFLOWROULETTE_H
 
-#include <memory>
-
 #include "game/types/clFlowProcess.h"
 #include "game/types/ResCtrl.h"
+
+#include <memory>
 
 struct SpritePairOwner;
 struct SpriteAnimHandle;
@@ -42,6 +42,9 @@ public:
 
     clFlowRoulette();
     virtual ~clFlowRoulette();
+    void StopSlot(int slot);
+    void ShowRow(int row);
+    void FadeOutRow(int row, int start);
     virtual int Update();
     virtual void Draw();
     int Decide();

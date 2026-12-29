@@ -3,24 +3,19 @@
  * ("%s retry %d") is one string for the out-of-line constructor and for the
  * copy expanded into FileLoader_Open, and the destructor is expanded into the
  * three deletes. */
-#include "game/types/clPlaneHitManager.h"
+#include "game/clPlaneHitManager.h"
 #include "game/clRom.h"
-#include "game/types/size_t.h"
 #include "game/types/operator_new.h"
-#include "game/types/clRom.h"
 #include "game/Terrain.h"
 
-#include "game/types/HSD_JObj.h"
-#include "game/types/HSD_DObj.h"
 
 #include "game/types/SpecialFaceSource.h"
-#include "game/clPlaneHitManager.h"
 #include "game/DVDLoad.h"
 #include "game/Debug.h"
 #include "game/Profiler.h"
+#include "sysdolphin/baselib/archive.h"
 #include "sysdolphin/baselib/memory.h"
-
-class clPlaneHitManager;
+#include "libc/string.h"
 
 extern "C" {
 clRom *g_romListHead;
@@ -28,48 +23,34 @@ clRom *g_romListTail;
 int g_romActiveCount;     /* live count */
 int g_romActiveCountPeak; /* peak count */
 unsigned char g_resourceLoadingFlag;
-/* libc/string.h needs MSL's <stddef.h>, which is not on the game units' include path */
-int strcmp(const char *a, const char *b);
-/* sysdolphin/baselib/archive.h takes a struct Archive *; this unit passes void * */
-void HSD_ArchiveFree(void *archive);
-void *HSD_ArchiveTakeData(void *archive); /* sysdolphin/baselib/archive.h does not declare it, and this unit does not build with that header (see HSD_ArchiveFree) */
 }
 
 /* Hands every course collision triangle with attribute bit 31 to the
  * plane hit manager as a face; returns how many (-1 without the manager). */
 extern "C" int Collision_RegisterSpecialFaces()
 {
-    clPlaneHitManager *mesh;
-    TerrainGrid *cd;
-    int count;
-    int i;
-
     if (teSingleton<clPlaneHitManager>::GetInstance() == 0) {
         return -1;
     }
-    mesh = teSingleton<clPlaneHitManager>::GetInstance();
-    cd = g_collisionData.grid;
-    count = 0;
-    for (i = 0; cd->cells[i].tris != 0; i++) {
-        TerrainTri *f = cd->cells[i].tris;
-        int n = cd->cells[i].triCount;
+    clPlaneHitManager *manager = teSingleton<clPlaneHitManager>::GetInstance();
+    TerrainGrid *grid = g_collisionData.grid;
+    int count = 0;
+    for (int i = 0; grid->cells[i].tris != 0; i++) {
+        TerrainTri *tri = grid->cells[i].tris;
+        int n = grid->cells[i].triCount;
         while (n-- > 0) {
-            if (f->attr & 0x80000000) {
+            if (tri->attr & 0x80000000) {
                 SpecialFaceSource face;
-                face.vertices[0].x = f->verts[0].x;
-                face.vertices[0].y = f->verts[0].y;
-                face.vertices[0].z = f->verts[0].z;
-                face.vertices[1].x = f->verts[1].x;
-                face.vertices[1].y = f->verts[1].y;
-                face.vertices[1].z = f->verts[1].z;
-                face.vertices[2].x = f->verts[2].x;
-                face.vertices[2].y = f->verts[2].y;
-                face.vertices[2].z = f->verts[2].z;
+                for (int v = 0; v < 3; v++) {
+                    face.vertices[v].x = tri->verts[v].x;
+                    face.vertices[v].y = tri->verts[v].y;
+                    face.vertices[v].z = tri->verts[v].z;
+                }
                 face.count = 3;
-                mesh->AddFace(&face);
+                manager->AddFace(&face);
                 count++;
             }
-            f++;
+            tri++;
         }
     }
     return count;
@@ -78,19 +59,17 @@ extern "C" int Collision_RegisterSpecialFaces()
 /* Keeps only the archive's data block (HSD_ArchiveTakeData) and frees the
  * archive around it; rawBlock marks the rom as holding the bare block. */
 void clRom::TakeArchiveData() {
-    if (this->archive == 0 || this->rawBlock == 1) {
+    if (archive == 0 || rawBlock == 1) {
         return;
     }
-    this->rawBlock = 1;
-    void *data = HSD_ArchiveTakeData(this->archive);
-    HSD_ArchiveFree(this->archive);
-    this->archive = data;
+    rawBlock = 1;
+    void *data = HSD_ArchiveTakeData((Archive *)archive);
+    HSD_ArchiveFree((Archive *)archive);
+    archive = data;
 }
 
-static inline clRom *FileLoader_Find(const char *name) {
-    clRom *p;
-
-    for (p = g_romListHead; p != 0; p = p->next) {
+static clRom *FileLoader_Find(const char *name) {
+    for (clRom *p = g_romListHead; p != 0; p = p->next) {
         if (strcmp(p->path, name) == 0) {
             return p;
         }
@@ -122,8 +101,8 @@ extern "C" clRom *FileLoader_Open(const char *name)
 
 void clRom::Release() {
     if (this != 0) {
-        --this->references;
-        if (this->references <= 0) {
+        --references;
+        if (references <= 0) {
             delete this;
         }
     }
@@ -173,8 +152,6 @@ extern "C" void *DVDFile_LoadSync(const char *path) {
  * the list. (The retry message passes the count where its %s wants the
  * path.) */
 clRom::clRom(const char *name) {
-    int attempt;
-
     g_romActiveCount++;
     if (g_romActiveCountPeak < g_romActiveCount) {
         g_romActiveCountPeak = g_romActiveCount;
@@ -185,7 +162,7 @@ clRom::clRom(const char *name) {
     previous = 0;
     next = 0;
     archive = 0;
-    attempt = 1;
+    int attempt = 1;
     while ((archive = DVDLoad_OpenAllocReadRelocSync(name)) == 0) {
         attempt++;
         DebugPrintf("%s retry %d\n", attempt);
@@ -206,7 +183,7 @@ clRom::~clRom() {
     --g_romActiveCount;
     if (archive != 0) {
         if (rawBlock == 0) {
-            HSD_ArchiveFree(archive);
+            HSD_ArchiveFree((Archive *)archive);
         } else {
             HSD_Free(archive);
         }

@@ -2,27 +2,20 @@
  * takes in a card while a yes/no lets the player stop, then the card read; an
  * unreadable or unusable card gets its message and is ejected, and the read
  * is tried again. */
-#include "game/types/size_t.h"
-#include "game/types/PlayerData.h"
+#include "game/PlayerData.h"
 #include "game/types/InputPlayer.h"
 #include "game/types/clButtonLamp.h"
 #include "game/types/operator_new.h"
-#include "game/FlowScene.h"
-#include "game/types/clMnSetting.h"
-#include "game/types/clMnCardT00.h"
-#include "game/clMnCardT00.h"
 #include "game/clMnSetting.h"
-extern "C" {
+#include "game/clMnCardT00.h"
 #include "game/main.h"
 #include "game/clMnYesNoWindow.h"
 #include "game/clCardErrCheck.h"
 #include "game/UISeHelpers.h"
-struct InputManager;
 #include "game/InputMgr.h"
 #include "game/Sci2CardRW.h"
 #include "game/clGame.h"
 #include "game/clMnPopup.h"
-}
 
 clMnCardT00::~clMnCardT00() {}
 
@@ -41,7 +34,6 @@ void clMnCardT00::InsertCard() {
     InputPlayer *input = GetInputManager()->GetPlayer(0);
     unsigned char busy = YesNo_GetPromptActive();
     int prev = cursor;
-    unsigned char done;
     unsigned char retry;
 
     if (MsgPopup_GetCurrent() == -1) {
@@ -53,7 +45,7 @@ void clMnCardT00::InsertCard() {
         cursor = 1;
     }
     YesNo_SetChoice(cursor);
-    done = card_insert_state_machine();
+    unsigned char done = card_insert_state_machine();
     if (input->IsPressed(g_mnProceedButtons[0])) {
         if (cursor == 1) {
             state = STATE_FINISH_INSERT;
@@ -174,7 +166,7 @@ void clMnCardT00::ReadCard() {
         PlayerData_ResetForFlow();
         clMnSetting_GetInstance()->Reset();
         MsgPopup_Open(popup);
-        fader->Set(0, 0x78, 0x78);
+        fader->Set(0, 120, 120);
         subState = READ_SHOW_ERROR;
         break;
     case READ_SHOW_ERROR:
@@ -192,7 +184,7 @@ void clMnCardT00::ReadCard() {
         }
         switch (CardErr_CheckEject(Sci2Card_GetJobResult())) {
         case CARDACT_NONE:
-            fader->Set(0, 0x78, 0x78);
+            fader->Set(0, 120, 120);
             subState = READ_TAKE_CARD;
             break;
         case CARDACT_ERROR_LINK:
@@ -240,6 +232,11 @@ void clMnCardT00::ReadCard() {
     }
 }
 
+/* Outside the read, the proceed button flickers the lamp for 10 frames.
+ * Opens "do you have a card?" and starts the insert; an inserted card is
+ * read, a failed insert is cancelled and, with no card in the reader, ends
+ * as "no". A link or device error ends the task. The countdown stops while
+ * reading and never runs out during a card command. */
 void clMnCardT00::Update() {
     InputPlayer *input = GetInputManager()->GetPlayer(0);
     int state = this->state;

@@ -1,4 +1,5 @@
-#include "game/DNStartCameraPrivate.h"
+#include "game/DegToRad.h"
+#include "game/types/HSD_RenderMode.h"
 #include "game/types/KartDriver.h"
 #include "game/clNormal3D.h"
 #include "game/types/math_fns.h"
@@ -6,7 +7,33 @@
 #include "game/unused_zero.h"
 #include "game/speed_curves.h"
 #include "game/MtxTranslationInline.h"
-extern const float g_dnStartCameraArea[4] = {300.0f, -7900.0f, 1500.0f, -300.0f};
+#include "game/miyazakishare/DListUtil.h"
+#include "game/types/HSD_JObj.h"
+#include "game/types/GXChannel.h"
+#include "game/types/clDNStartCamera.h"
+#include <dolphin/mtx.h>
+#include "game/KartItem.h"
+#include "game/JObjInline.h"
+#include "game/clGame.h"
+#include "sysdolphin/baselib/jobj.h"
+#include "libc/stdio.h"
+#include "libc/stdlib.h"
+
+/*
+ * 0x8022929C..0x80229998: clDNStartCamera (Dino Dino Jungle start-line
+ * cameramen). Ten cameramen turn to face the player while the player is in
+ * the start area, and six of them fire flashes (the clDNFlash FlashPart
+ * helpers) at random intervals. The TU owns .rodata 0x803D08F0..0x803D0DB0,
+ * addressed off one hoisted base.
+ */
+
+struct KartDriver;
+
+
+#include "game/types/Rect.h"
+#include "game/ModelJointInline.h"
+#include "game/DnStartGateArea.h"
+#include "game/SafeDelete.h"
 
 /* Deferred code generation: the definitions below are in reverse address
  * order (docs/notes/rtti_classes.md, clDNFlash). */
@@ -20,12 +47,10 @@ clDNStartCamera::clDNStartCamera(HSD_JObj *at) {
     cam = new clNormal3D("DNA_cameraman_a.dat", 0);
     flash = new clNormal3D("ef_camflash.dat", 1);
     JObjTree_SetMObjBufferPreset(flash->GetRootJObj(), 1);
-    HSD_JObjSetFlags(flash->GetRootJObj(), 0x200);
-    cam->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+    HSD_JObjSetFlags(flash->GetRootJObj(), JOBJ_BILLBOARD);
+    cam->SetAnimLoop();
     if (at) {
-        cam->SetJObjPositionX(HSD_JObjGetTranslationX(at));
-        cam->SetJObjPositionY(HSD_JObjGetTranslationY(at));
-        cam->SetJObjPositionZ(HSD_JObjGetTranslationZ(at));
+        Model_MoveToJoint(cam, at);
     }
     char c = 'a';
     for (int i = 0; i < 10; i++) {
@@ -43,42 +68,36 @@ clDNStartCamera::clDNStartCamera(HSD_JObj *at) {
 }
 
 clDNStartCamera::~clDNStartCamera() {
-    if (cam) {
-        delete cam;
-        cam = 0;
-    }
-    if (flash) {
-        delete flash;
-        flash = 0;
-    }
+    SAFE_DELETE(cam);
+    SAFE_DELETE(flash);
 }
 
 /* One camera flash: fires at its joint after a random wait (under 60
  * frames); while the press area is hidden it waits a full second instead. */
-static inline void UpdateFlash(clDNStartCamera *self, int i) {
-    FlashPart *fp = &self->flashes[i].fp;
+void clDNStartCamera::UpdateFlash(int i) {
+    FlashPart *fp = &flashes[i].fp;
     if (!fp->active) {
-        if (--self->flashes[i].timer > 0) {
+        if (--flashes[i].timer > 0) {
             return;
         }
-        if (self->hidden == 1) {
-            self->flashes[i].timer = 60;
+        if (hidden == 1) {
+            flashes[i].timer = 60;
             return;
         }
-        HSD_JObj *j = self->flashJoints[i];
+        HSD_JObj *j = flashJoints[i];
         HSD_JObjSetupMatrix(j);
-        Mtx_GetTranslation(&self->flashes[i].pt.pos, j->mtx);
-        self->flashes[i].fp.Start(&self->flashes[i].pt);
+        Mtx_GetTranslation(&flashes[i].pt.pos, j->mtx);
+        flashes[i].fp.Start(&flashes[i].pt);
     } else {
         fp->Tick();
         if (!fp->active) {
-            self->flashes[i].timer = rand() % 60;
+            flashes[i].timer = rand() % 60;
         }
     }
 }
 
 /* The press photographers at the Dino stadium start: while the player's kart
- * is inside g_dnStartCameraArea they are shown and all ten turn to face it,
+ * is inside kDnStartGateArea they are shown and all ten turn to face it,
  * and their cameras flash. */
 void clDNStartCamera::Update() {
     KartDriver *k;
@@ -91,17 +110,17 @@ void clDNStartCamera::Update() {
     float a;
     float x = m[0][3];
     float z = m[2][3];
-    if (x >= g_dnStartCameraArea[0] && x <= g_dnStartCameraArea[2] && z >= g_dnStartCameraArea[1] &&
-        z <= g_dnStartCameraArea[3]) {
+    if (x >= kDnStartGateArea.minX && x <= kDnStartGateArea.maxX && z >= kDnStartGateArea.minZ &&
+        z <= kDnStartGateArea.maxZ) {
         hidden = 0;
         for (int i = 0; i < 10; i++) {
             a = HSD_JObjGetTranslationX(men[i]) - x;
             a = atan2f(a, HSD_JObjGetTranslationZ(men[i]) - z);
-            HSD_JObjSetRotationY(men[i], 3.141592f + a);
+            HSD_JObjSetRotationY(men[i], DEG_TO_RAD(180.0f) + a);
         }
     }
     for (int i = 0; i < 6; i++) {
-        UpdateFlash(this, i);
+        UpdateFlash(i);
     }
     if (hidden == 0) {
         cam->Exec();
@@ -109,6 +128,8 @@ void clDNStartCamera::Update() {
     }
 }
 
+/* Draws the camera model, then its six flashes as copies of the flash
+ * model at their owners' positions. */
 void clDNStartCamera::Draw() {
     Mtx m;
 
@@ -116,14 +137,12 @@ void clDNStartCamera::Draw() {
         return;
     }
     cam->RenderJObjTree(7);
-    GXChannel ch(flash->GetRootJObj(), HSD_JObjGetDObj(flash->GetRootJObj()), 0x40000000, 1);
+    GXChannel ch(flash->GetRootJObj(), HSD_JObjGetDObj(flash->GetRootJObj()), RENDER_XLU, 1);
     for (int i = 0; i < 6; i++) {
         if (flashes[i].fp.active) {
             PSMTXScale(m, flashes[i].fp.scale, flashes[i].fp.scale, flashes[i].fp.scale);
-            m[0][3] = flashes[i].fp.owner->pos.x;
-            m[1][3] = flashes[i].fp.owner->pos.y;
-            m[2][3] = flashes[i].fp.owner->pos.z;
-            flash->SetColorAlphaOnly(flashes[i].fp.alpha, 0);
+            Mtx_SetTranslation(m, flashes[i].fp.owner->pos);
+            flash->SetColorAlphaOnly(flashes[i].fp.alpha);
             ch.PushTransform(m);
         }
     }

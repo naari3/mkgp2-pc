@@ -1,4 +1,3 @@
-#include "mkgp2_names.h"
 #include "pobj.h"
 
 #include <math.h> // IWYU pragma: keep
@@ -29,7 +28,7 @@
 #define POBJ_HIDDEN (1 << 11)
 
 /* memory.c: the heap's is_in_heap callback */
-s32 HSD_MemCallback4(void* ptr);
+s32 HSD_MemIsInHeap(void* ptr);
 
 static void PObjInfoInit(void);
 
@@ -1095,10 +1094,8 @@ static void SetupSharedVtxModelMtx(HSD_PObj* pobj, Mtx vmtx, Mtx pmtx,
 
     flags |= GetSetupFlags(jobj, rendermode);
 
-#ifdef MUST_MATCH
-    if (flags | SETUP_JOINT0)
-#endif
-    {
+    /* `|` as in melee: always true. */
+    if (flags | SETUP_JOINT0) {
         GXSetCurrentMtx(GX_PNMTX0);
         GXLoadPosMtxImm(pmtx, GX_PNMTX0);
         HSD_PerfCountMtxLoad();
@@ -1115,10 +1112,7 @@ static void SetupSharedVtxModelMtx(HSD_PObj* pobj, Mtx vmtx, Mtx pmtx,
             }
         }
     }
-#ifdef MUST_MATCH
-    if (flags | SETUP_JOINT1)
-#endif
-    {
+    if (flags | SETUP_JOINT1) {
         ///@todo Unused stack
         u8 _[4];
         HSD_JObjSetupMatrix(pobj->u.jobj);
@@ -1330,11 +1324,11 @@ static void PObjAmnesia(HSD_ClassInfo* info)
         default_class = NULL;
     }
     if (info == HSD_CLASS_INFO(&hsdPObj)) {
-        if (HSD_MemCallback4(vertex_buffer)) {
+        if (HSD_MemIsInHeap(vertex_buffer)) {
             vertex_buffer = NULL;
             vertex_buffer_size = 0;
         }
-        if (HSD_MemCallback4(normal_buffer)) {
+        if (HSD_MemIsInHeap(normal_buffer)) {
             normal_buffer = NULL;
             normal_buffer_size = 0;
         }

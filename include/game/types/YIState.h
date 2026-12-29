@@ -1,6 +1,8 @@
 #ifndef GAME_TYPES_YISTATE_H
 #define GAME_TYPES_YISTATE_H
 
+#include "game/SoundIds.h"
+
 /* The Yoshi cup courses' ambient sounds (clMapEffectYI): one before the
  * start that fades out once the race runs, and sounds the camera sets off
  * in one area of the short course and two areas of the long one. */
@@ -32,7 +34,7 @@ struct YIState {
 
     ~YIState() {
         if (introSeOn == 1) {
-            SoundMgr_Stop(0x3E);
+            SoundMgr_Stop(SE_AMBIENCE_YI);
         }
         if (timedSeOn == 1) {
             SoundMgr_Stop(0x3F);
@@ -77,16 +79,16 @@ inline void YIState::Update() {
 
     if (!IsRaceStarted()) {
         if (!introSeOn) {
-            SoundMgr_PlaySE(0x3E);
+            SoundMgr_PlaySE(SE_AMBIENCE_YI);
             introSeOn = 1;
             introSeVolume = 1.0f;
         }
     } else if (introSeOn == 1) {
         introSeVolume -= 0.003f;
-        SoundMgr_SetVolumeScale(0x3E, introSeVolume);
+        SoundMgr_SetVolumeScale(SE_AMBIENCE_YI, introSeVolume);
         if (introSeVolume <= 0.0f) {
             introSeOn = 0;
-            SoundMgr_Stop(0x3E);
+            SoundMgr_Stop(SE_AMBIENCE_YI);
         }
     }
     GetCourseScene3D()->GetEyePosition(&pos);

@@ -1,3 +1,14 @@
+#include "game/types/HSD_LObj.h"
+#include "game/types/HSD_JObj.h"
+#include "sysdolphin/baselib/debug.h"
+#include "game/Debug.h"
+#include "sysdolphin/baselib/shadow.h"
+#include "sysdolphin/baselib/cobj.h"
+#include "game/types/clShadow.h"
+#include "sysdolphin/baselib/initialize.h"
+#include "game/types/ScopedTimer.h"
+#include "sysdolphin/baselib/mtx.h"
+#include "game/types/Vec3c.h"
 /* clShadow methods and constructor, 0x8003A764..0x8003AC84.
  * Deferred generation emits the definitions below in reverse source order.
  * clCallback keeps its out-of-line destructor in callback.cpp; each TU
@@ -6,10 +17,6 @@
 
 struct SRSList { SRSList *next; struct HSD_JObj *data; };
 struct HSD_CObj;
-
-#include "game/shadow.h"
-#include "game/types/HSD_LObj.h"
-#include "game/types/HSD_JObj.h"
 
 /* sysdolphin's shadow, as libs/melee/src/sysdolphin/baselib/shadow.h has it
  * (the game's sysdolphin/baselib/shadow.h only declares the functions).
@@ -26,28 +33,20 @@ struct HSD_Shadow {
     HSD_LObj *lobj;            /* 0x24, user_data */
 };
 
-#include "sysdolphin/baselib/debug.h"
-#include "game/Debug.h"
-#include "sysdolphin/baselib/shadow.h"
-#include "sysdolphin/baselib/cobj.h"
-
-static inline void HSD_ShadowSetLObj(HSD_Shadow *shadow, HSD_LObj *lobj) {
+static void HSD_ShadowSetLObj(HSD_Shadow *shadow, HSD_LObj *lobj) {
     if (shadow == 0) {
-        __assert("shadow.h", 0x76, "shadow");
+        __assert("shadow.h", 118, "shadow");
     }
     shadow->lobj = lobj;
 }
 
-static inline void HSD_ShadowSetIntensity(HSD_Shadow *shadow, unsigned char intensity) {
+static void HSD_ShadowSetIntensity(HSD_Shadow *shadow, unsigned char intensity) {
     if (shadow == 0) {
-        __assert("shadow.h", 0x67, "shadow");
+        __assert("shadow.h", 103, "shadow");
     }
     shadow->intensity = intensity;
 }
 
-#include "game/types/clShadow.h"
-
-#include "sysdolphin/baselib/initialize.h"
 extern "C" {
 /* sysdolphin's HSD_ViewingRect (shadow.c). */
 struct HSD_ViewingRect {
@@ -56,29 +55,24 @@ struct HSD_ViewingRect {
     float top, bottom, left, right;
     int bits;
 };
-/* sysdolphin/baselib/mtx.h takes a float (*)[4] and a float *; this unit passes a void * matrix and a Vec * */
-void HSD_MtxGetTranslate(void *mtx, Vec *out);
 }
-
-#include "game/types/ScopedTimer.h"
-
 
 clShadow::clShadow(float far, float near, int width, int height, HSD_LObj *lobj) :
     m_shadow(0), m_lobj(lobj), m_width(width), m_height(height) {
     m_shadow = HSD_ShadowAlloc();
     HSD_ShadowSetLObj(m_shadow, m_lobj);
-    switch (m_lobj->flags & 3) {
-    case 1:
+    switch (m_lobj->flags & LOBJ_TYPE_MASK) {
+    case LOBJ_INFINITE:
         HSD_CObjSetProjectionType(m_shadow->camera, PROJ_ORTHO);
         DebugPrintf("LOBJ_INFINITE\n");
         break;
-    case 2:
-    case 3:
+    case LOBJ_POINT:
+    case LOBJ_SPOT:
         HSD_CObjSetProjectionType(m_shadow->camera, PROJ_FRUSTUM);
         DebugPrintf("LOBJ_POINT or SPOT\n");
         break;
     default:
-        __assert("shadow.cpp", 0x28, "0");
+        HSD_ASSERT(40, 0);
         break;
     }
     HSD_ShadowSetSize(m_shadow, m_width, m_height);
@@ -136,19 +130,17 @@ void clShadow::Render() {
     HSD_ViewingRect rect;
     Vec pos;
     Vec up;
-    SRSList *node;
 
     HSD_CObjSetInterest(m_shadow->camera, &interest);
     HSD_ShadowSetEyeFromLight(m_shadow, m_lobj, 100.0f);
     HSD_CObjGetEyePosition(m_shadow->camera, &pos);
     HSD_CObjGetUpVector(m_shadow->camera, &up);
-    HSD_ViewingRectInit(&rect, &pos, &interest, &up, (m_lobj->flags & 3) != 1);
-    for (node = m_shadow->objects; node != 0; node = node->next) {
-        float dx, dy, dz;
-        HSD_MtxGetTranslate(node->data->mtx, &pos);
-        dx = pos.x - interest.x;
-        dy = pos.y - interest.y;
-        dz = pos.z - interest.z;
+    HSD_ViewingRectInit(&rect, &pos, &interest, &up, (m_lobj->flags & LOBJ_TYPE_MASK) != LOBJ_INFINITE);
+    for (SRSList *node = m_shadow->objects; node != 0; node = node->next) {
+        HSD_MtxGetTranslate(node->data->mtx, &pos.x);
+        float dx = pos.x - interest.x;
+        float dy = pos.y - interest.y;
+        float dz = pos.z - interest.z;
         if (dx * dx + dy * dy + dz * dz < 90000.0f) {
             HSD_ViewingRectAddSphere(&rect, &pos, 15.0f);
         }
@@ -166,10 +158,6 @@ void clShadow::Render() {
 }
 
 void clShadow::SetViewport(float x, float y, float z, float dx, float dy, float dz) {
-    interest.x = x;
-    interest.y = y;
-    interest.z = z;
-    direction.x = dx;
-    direction.y = dy;
-    direction.z = dz;
+    SetVec(&interest, x, y, z);
+    SetVec(&direction, dx, dy, dz);
 }

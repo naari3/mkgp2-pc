@@ -1,10 +1,9 @@
 #ifndef GAME_DRAWEFFECTITEMFX_H
 #define GAME_DRAWEFFECTITEMFX_H
 
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
+#include "game/types/DrawEffect.h"
+#include "game/types/Vec.h"
 
-struct Mtx34;
 struct Vec;
 
 struct DrawEffect;
@@ -12,36 +11,22 @@ extern "C" {
 
 void Effect_KillerFire_Init(DrawEffect *);
 void Effect_TipSparkPair_Update(DrawEffect *);
-void DrawEffect_Cb_KlaxonNote_Tick(DrawEffect *self);
-void DrawEffect_Cb_OnchiSoundWave_Tick(DrawEffect *self);
-void Effect_KillerFire_FollowItem(DrawEffect *self, float (*matrix)[4]);
-void Effect_TipSparkPair_FollowItem(DrawEffect *self, Vec position, float scale, float alpha);
+void Effect_KlaxonNote_Update(DrawEffect *self);
+void Effect_OnchiSoundWave_Update(DrawEffect *self);
 
 void Effect_BombRing_Update(DrawEffect *);
 
-}
-
-#include "game/types/DrawEffect.h"
-#include "game/types/Vec.h"
-
-extern "C" {
-
-void DrawEffect_Cb_DossunPressSpawner(DrawEffect *self);
-void DrawEffect_Cb_ItemSmoke_Swarm(DrawEffect *self);
-void DrawEffect_Cb_DengekiStickGlow_Init(DrawEffect *self);
-void DrawEffect_Cb_FlameTip_Init(DrawEffect *self);
-void DrawEffect_Cb_RallyXSmokeSpawner_4Wheel(DrawEffect *self);
-void DrawEffect_OnchiSoundWave_FollowItem(DrawEffect *self, Vec origin, float speed, float alpha);
-void DrawEffect_FlameTip_FollowItem(DrawEffect *self, float (*mtx)[4]);
-void DrawEffect_DengekiStickGlow_FollowItem(DrawEffect *self, float (*mtx)[4], float alpha);
-void Effect_TipSparkBurst_Update(DrawEffect *effect);
-void Effect_Explosion_Compound_Update(DrawEffect *effect);
-void Effect_Kansyakudama_Update(DrawEffect *effect);
-void Effect_BazookaBlast_Update(DrawEffect *effect);
-void Effect_ThunderUp_Init(DrawEffect *effect);
-void Effect_RainOrSnow_Init(DrawEffect *effect);
-void Effect_ThunderUp_FollowItem(DrawEffect *self, Vec pos, float scale, float alpha);
-void Effect_RainOrSnow_FollowItem(DrawEffect *self, Vec position, float scale, float alpha);
+void Effect_DossunPressSpawner_Update(DrawEffect *self);
+void Effect_ItemSmokeSwarm_Update(DrawEffect *self);
+void Effect_DengekiStickGlow_Init(DrawEffect *self);
+void Effect_FlameTip_Init(DrawEffect *self);
+void Effect_RallyXSmokeSpawner4Wheel_Update(DrawEffect *self);
+void Effect_TipSparkBurst_Update(DrawEffect *self);
+void Effect_ExplosionCompound_Update(DrawEffect *self);
+void Effect_Kansyakudama_Update(DrawEffect *self);
+void Effect_BazookaBlast_Update(DrawEffect *self);
+void Effect_ThunderUp_Init(DrawEffect *self);
+void Effect_RainOrSnow_Init(DrawEffect *self);
 
 }
 

@@ -45,7 +45,7 @@ struct OldCardRewrite {
     unsigned char unused2C; /* cleared by the constructor, never read */
     OldCardRewrite(unsigned char withItems);
     ~OldCardRewrite();
-    bool EjectDone();
+    bool EjectFailed();
     void TickPanelOpen();
     void TickChoice();
     void TickAccepted();
@@ -56,7 +56,7 @@ struct OldCardRewrite {
     bool IsDone() { return state == STATE_DONE ? true : false; }
     void SetError(int code, int tex) {
         errCode = code;
-        errTex = GetLangText(tex, -1);
+        errTex = GetLangText(tex);
         state = STATE_ERROR;
     }
 };

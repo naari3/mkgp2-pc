@@ -1,6 +1,8 @@
 #ifndef GAME_TYPES_ITEMINFOPANEL_H
 #define GAME_TYPES_ITEMINFOPANEL_H
 
+#include "game/sprite/Sprite.h"
+
 /*
  * ItemInfoPanel (0x160 bytes): the item info panel of the GP "please" flow
  * (clFlowGpPlease's clItemInfoNode): one sprite with a red title label and
@@ -14,7 +16,6 @@
 extern "C++" {
 #include <memory>
 }
-#include "game/types/Sprite.h"
 
 typedef wchar_t ItemInfoChar;
 
@@ -36,7 +37,6 @@ typedef struct ItemInfoLabel {
     float y;
 } ItemInfoLabel;
 
-
 typedef struct ItemInfoPanel {
     int kind;                     /* 0x000 index into g_itemInfoPanelEntries */
     std::auto_ptr<Sprite> sprite; /* 0x004 */
@@ -51,6 +51,7 @@ typedef struct ItemInfoPanel {
     ItemInfoPanel(int kind);
     void Draw();
     void SetAlpha(float v);
+    void ResetAlpha();
     void SetPos(float x, float y);
     void SetItem(int item, unsigned char loadText);
     void SetLayer(int v);

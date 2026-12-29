@@ -2,7 +2,7 @@
  * (docs/port/game_ui.md).
  *
  * Everything here goes through the game's sprite system: a text is a
- * TextManager object of the game (TextRenderer_Draw queues one sprite per
+ * TextManager object of the game (TextRenderer::Draw queues one sprite per
  * character from the 16 or 24 pixel font, outline included), the 64 pixel
  * characters, panels, cursors and control hints are sprite resources queued
  * with DrawOnce__7ResCtrlFi, exactly as the game's menus do. Nothing is read from
@@ -76,7 +76,7 @@ unsigned char PreloadResource(int id);           /* takes a reference */
 int ReleaseResource(int id);                         /* gives it back */
 void Init__11TextManagerFv(void* text);
 void TexMgr_Apply(void* text);                         /* PreloadResource for every character */
-void TextRenderer_Draw(void* unused, void* text, int layer); /* queue the characters */
+void Draw__12TextRendererFP11TextManageri(void* unused, void* text, int layer); /* queue the characters */
 void TextDraw_ReleaseLargeGlyphs(void* text);                          /* release, 24 pixel font */
 void TextDraw_ReleaseNormalGlyphs(void* text);                          /* release, 16 pixel font */
 int isEnglishVersion(void);
@@ -459,7 +459,7 @@ static int find_glyph(int code) {
   return 0; /* the table's blank */
 }
 
-/* How far the game's text drawing (TextRenderer_Draw) moves on after a character. */
+/* How far the game's text drawing (TextRenderer::Draw) moves on after a character. */
 static float advance_of(int font, int glyph) {
   float wide, narrow;
   if (isEnglishVersion()) {
@@ -586,7 +586,7 @@ void mkgp2pc_gameui_text(int font, int align, float x, float y, float scale, uns
   l->text.scaleX = scale;
   l->text.scaleY = scale;
   l->text.color = rgba;
-  TextRenderer_Draw(NULL, &l->text, s_layer);
+  Draw__12TextRendererFP11TextManageri(NULL, &l->text, s_layer);
 }
 
 /* ---- control hints ------------------------------------------------------ */

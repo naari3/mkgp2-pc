@@ -1,4 +1,4 @@
-/* Operator play statistics (types/PlayStats.h), 0x8008CB3C..0x8008E3E0: the
+/* Operator play statistics (game/PlayStats.h), 0x8008CB3C..0x8008E3E0: the
  * play session clock, the coin, card and play counters, the milestone counters
  * and the totals added up after each race. g_playStats is the working copy of
  * g_backupData.stats. A counter saturates at 99999999 (PLAYSTATS_MAX), the
@@ -6,19 +6,17 @@
  * reverse of their address order (-inline deferred). */
 #include "game/PlayStats.h"
 #include "game/PCBCheck.h"
-#include "game/types/PlayerData.h"
+#include "game/PlayerData.h"
 #include "game/GameIds.h"
-
-#define PLAYSTATS_MAX 99999999u
-#define PLAYSTATS_MAX6 999999u
-
-#include "game/types/PlayStats.h"
 #include "game/types/BackupData.h"
 #include "game/clGame.h"
 #include "game/OperationClockState.h"
 #include "game/Backup.h"
 #include "game/types/mem_fns.h"
 #include "game/BootDispatcher.h"
+
+#define PLAYSTATS_MAX 99999999u
+#define PLAYSTATS_MAX6 999999u
 
 /* g_playStatsPlayKind, also the index of CharacterPlays::plays. */
 enum { PLAYKIND_NONE = -1, PLAYKIND_CARD_BOUGHT = 0, PLAYKIND_NO_CARD = 1 };
@@ -88,21 +86,24 @@ int PlayStats_BeginPlaySession() {
     return 1;
 }
 
-/* Game over: count the character play and add the session's seconds to the
- * play time (and to the GP time in GP). */
-int PlayStats_EndPlaySession() {
-    int delta;
-
-    if (g_playSessionActive == 0) {
-        return 0;
-    }
-    PlayStats_CountCharacterPlay();
-    delta = DailyClock_GetCurrentSeconds(g_playStatsClock) - g_playSessionStartSeconds;
+/* Adds the seconds since the session started to the play time counters. */
+static void AddSessionSeconds() {
+    int delta = DailyClock_GetCurrentSeconds(g_playStatsClock) - g_playSessionStartSeconds;
     g_playStats.playSeconds += delta;
     if (g_gameMode == GAMEMODE_GP) {
         g_playStats.grandPrixSeconds += delta;
     }
     OperationClock_Commit();
+}
+
+/* Game over: count the character play and add the session's seconds to the
+ * play time (and to the GP time in GP). */
+int PlayStats_EndPlaySession() {
+    if (g_playSessionActive == 0) {
+        return 0;
+    }
+    PlayStats_CountCharacterPlay();
+    AddSessionSeconds();
     g_playStatsSinglePlayJoins = 0;
     g_playSessionActive = 0;
     g_playSessionStartSeconds = 0;
@@ -112,17 +113,10 @@ int PlayStats_EndPlaySession() {
 /* After a race result: add the seconds since the last call and restart the
  * session clock from now. */
 int PlayStats_TickActiveSessionSeconds() {
-    int delta;
-
     if (g_playSessionActive == 0) {
         return 0;
     }
-    delta = DailyClock_GetCurrentSeconds(g_playStatsClock) - g_playSessionStartSeconds;
-    g_playStats.playSeconds += delta;
-    if (g_gameMode == GAMEMODE_GP) {
-        g_playStats.grandPrixSeconds += delta;
-    }
-    OperationClock_Commit();
+    AddSessionSeconds();
     return g_playSessionStartSeconds = DailyClock_GetCurrentSeconds(g_playStatsClock);
 }
 
@@ -132,7 +126,7 @@ void PlayStats_AddTotalPlaySeconds(unsigned int seconds) {
     }
 }
 
-static inline void PlayStats_Count(unsigned int *counter) {
+static void PlayStats_Count(unsigned int *counter) {
     if (++*counter > PLAYSTATS_MAX) {
         *counter = PLAYSTATS_MAX;
     }
@@ -196,7 +190,7 @@ void PlayStats_OnRaceSceneInit_Stub() {
     if (g_playStatsEnabled == 0) {
         return;
     }
-    if (g_roundIndex == 4) {
+    if (g_roundIndex == ROUND_INDEX_URA_FIRST) {
         return;
     }
 }
@@ -205,7 +199,7 @@ void PlayStats_OnRace1stPlace_Stub() {
     if (g_playStatsEnabled == 0) {
         return;
     }
-    if (g_roundIndex == 4) {
+    if (g_roundIndex == ROUND_INDEX_URA_FIRST) {
         return;
     }
 }
@@ -214,7 +208,7 @@ void PlayStats_OnMissionSceneInit_Stub() {
     if (g_playStatsEnabled == 0) {
         return;
     }
-    if (g_roundIndex == 4) {
+    if (g_roundIndex == ROUND_INDEX_URA_FIRST) {
         return;
     }
 }
@@ -223,7 +217,7 @@ void PlayStats_OnMissionResult_Stub() {
     if (g_playStatsEnabled == 0) {
         return;
     }
-    if (g_roundIndex == 4) {
+    if (g_roundIndex == ROUND_INDEX_URA_FIRST) {
         return;
     }
 }
@@ -244,11 +238,9 @@ void PlayStats_IncAllCupsCleared3rdMilestone() {
             g_allCups3rdCounted1 = 1;
             PlayStats_Count(&g_playStats.allCups3rd[1]);
         }
-    } else {
-        if (g_allCups3rdCounted2 == 0) {
-            g_allCups3rdCounted2 = 1;
-            PlayStats_Count(&g_playStats.allCups3rd[2]);
-        }
+    } else if (g_allCups3rdCounted2 == 0) {
+        g_allCups3rdCounted2 = 1;
+        PlayStats_Count(&g_playStats.allCups3rd[2]);
     }
 }
 
@@ -267,11 +259,9 @@ void PlayStats_IncAllCupsClearedFinalMilestone() {
             g_allCupsFinalCounted1 = 1;
             PlayStats_Count(&g_playStats.allCupsFinal[1]);
         }
-    } else {
-        if (g_allCupsFinalCounted2 == 0) {
-            g_allCupsFinalCounted2 = 1;
-            PlayStats_Count(&g_playStats.allCupsFinal[2]);
-        }
+    } else if (g_allCupsFinalCounted2 == 0) {
+        g_allCupsFinalCounted2 = 1;
+        PlayStats_Count(&g_playStats.allCupsFinal[2]);
     }
 }
 
@@ -284,15 +274,13 @@ void PlayStats_OnAllItemsUnlocked_Stub() {
 /* In a linked versus (role above 1), count the race by the number of
  * cabinets. */
 void PlayStats_IncVsPeerCount() {
-    int peers;
-
     if (g_playStatsEnabled == 0) {
         return;
     }
-    if (g_localPcbRole <= 1) {
+    if (g_localPcbRole <= PCBROLE_ENTRY) {
         return;
     }
-    peers = CountPeersWithRole(-1);
+    int peers = CountPeersWithRole(-1);
     if (peers == 2) {
         PlayStats_Count(&g_playStats.vsPeers2);
     }
@@ -304,7 +292,7 @@ void PlayStats_IncVsPeerCount() {
     }
 }
 
-static inline void PlayStats_Count6(unsigned int *counter) {
+static void PlayStats_Count6(unsigned int *counter) {
     if (++*counter > PLAYSTATS_MAX6) {
         *counter = PLAYSTATS_MAX6;
     }
@@ -313,12 +301,10 @@ static inline void PlayStats_Count6(unsigned int *counter) {
 /* This and the next two count a race of the current course (short/long,
  * reverse) by cup: versus plays, time attack plays, time attack records. */
 void PlayStats_IncVsPlay() {
-    int course;
-
     if (g_playStatsEnabled == 0) {
         return;
     }
-    course = g_longRoundFlag + g_reverseRoundFlag * 2;
+    int course = g_longRoundFlag + g_reverseRoundFlag * 2;
     if (g_cupId == CUP_MR) {
         PlayStats_Count6(&g_playStats.vsMr.course[course]);
     } else if (g_cupId == CUP_DK) {
@@ -340,12 +326,10 @@ void PlayStats_IncVsPlay() {
 
 /* Counts a time trial play of this course and round (short, long, reverse). */
 extern "C" void PlayStats_IncTaPlay() {
-    int course;
-
     if (g_playStatsEnabled == 0) {
         return;
     }
-    course = g_longRoundFlag + g_reverseRoundFlag * 2;
+    int course = g_longRoundFlag + g_reverseRoundFlag * 2;
     if (g_cupId == CUP_MR) {
         PlayStats_Count6(&g_playStats.taMr.course[course].plays);
     } else if (g_cupId == CUP_DK) {
@@ -369,12 +353,10 @@ extern "C" void PlayStats_IncTaPlay() {
  * that beat the course record (clGameTimeAttack; the bookkeeping shows it
  * as STAFF GHOST PLAY NUMBER). */
 extern "C" void PlayStats_IncTaBestRecord() {
-    int course;
-
     if (g_playStatsEnabled == 0) {
         return;
     }
-    course = g_longRoundFlag + g_reverseRoundFlag * 2;
+    int course = g_longRoundFlag + g_reverseRoundFlag * 2;
     if (g_cupId == CUP_MR) {
         PlayStats_Count6(&g_playStats.taMr.course[course].best);
     } else if (g_cupId == CUP_DK) {
@@ -397,12 +379,10 @@ extern "C" void PlayStats_IncTaBestRecord() {
 /* Count the play for the chosen character by g_playStatsPlayKind (card
  * bought or no card); a no-card play is also counted in nonCardPlays. */
 void PlayStats_CountCharacterPlay() {
-    int kind;
-
     if (g_playStatsEnabled == 0) {
         return;
     }
-    kind = g_playStatsPlayKind;
+    int kind = g_playStatsPlayKind;
     if (kind == PLAYKIND_NONE) {
         return;
     }
@@ -479,18 +459,15 @@ void PlayStats_AccumulateCcClassPlay() {
  * in total and per mode. Without a card (or in region 2) only mark the play
  * as a no-card play. */
 void PlayStats_CountCardPlay(unsigned char catchUp) {
-    int n;
-    int i;
-
-    if (g_backupData.options.region == 2 || g_playerData.cardUse == 0) {
+    if (g_backupData.options.region == REGION_ENG || g_playerData.cardUse == 0) {
         g_playStatsPlayKind = PLAYKIND_NO_CARD;
         return;
     }
-    n = 1;
+    int n = 1;
     if (catchUp == 1) {
         n = g_playStatsSinglePlayJoins + 1;
     }
-    for (i = 0; i < n; i++) {
+    for (int i = 0; i < n; i++) {
         if (g_playStatsEnabled != 0) {
             PlayStats_Count(&g_playStats.cardPlays);
         }

@@ -1,6 +1,5 @@
 /* clMnTaskInterface's tables leave Finish/Update/Draw pure (null slots). */
 #include "game/FlowScene.h"
-#include "game/types/clMnTaskInterface.h"
 #include "game/types/clMnTaskManager.h"
 
 /*
@@ -11,12 +10,6 @@
  * functions are written highest address first.
  */
 
-static inline bool CanUpdate(clMnTaskInterface *t) {
-    if (t->wait > 0) {
-        return 0;
-    }
-    return t->finishState <= 0;
-}
 
 clMnTaskInterface::clMnTaskInterface(int id_) : clYTaskInterface(id_) {}
 
@@ -31,12 +24,13 @@ void clMnTaskManager::Kill(unsigned int id) {
     }
 }
 
+/* Sorts the tasks by id and updates those that can update. */
 void clMnTaskManager::Update() {
     Sort();
     std::list<clMnTaskInterface *>::iterator it = tasks.begin();
     while (it != tasks.end()) {
         clMnTaskInterface *t = *it;
-        if (CanUpdate(t)) {
+        if (t->CanUpdate()) {
             t->Update();
         }
         ++it;
@@ -81,8 +75,7 @@ void clMnTaskManager::Sort() {
         std::list<clMnTaskInterface *>::iterator b = a;
         for (b++; b != tasks.end(); b++) {
             clMnTaskInterface *ta;
-            clMnTaskInterface *tb;
-            tb = *b;
+            clMnTaskInterface *tb = *b;
             ta = *a;
             if (ta->id > tb->id) {
                 *a = tb;

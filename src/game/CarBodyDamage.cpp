@@ -1,43 +1,39 @@
 /* nsCarBodyDamage: the car body's five damage actions (impact, tornado lift,
  * explosion tumble, slip, tractor-beam spin) under their abstract base
  * clDamageAction, and CarDamageActions, the per-car owner that creates them.
- * One original TU, 0x80052F20..0x80056150, merged from 21 units
- * (docs/notes/rtti_classes.md, "nsCarBodyDamage").
+ * One original TU, 0x80052F20..0x80056150 (docs/notes/rtti_classes.md,
+ * "nsCarBodyDamage").
  *
- * GC/2.6 (the game's compiler), code generated as it is read: the definitions are in address
- * order. The compiler emits the base lists, the six vtables, the RTTI
- * records and names in the target's order: each derived class is queued
- * at its destructor (the key function), the base, whose destructor is
- * inline, when ~clDamage first names its table, and the queue is emitted
- * last in, first out. The out-of-line ~clDamageAction follows the
- * CarDamageActions constructor, whose exception table is its first user.
+ * GC/2.6 (the game's compiler), code generated as it is read: the definitions
+ * are in address order. The compiler emits the base lists, the six vtables,
+ * the RTTI records and names in the target's order: each derived class is
+ * queued at its destructor (the key function), the base, whose destructor is
+ * inline, when ~clDamage first names its table, and the queue is emitted last
+ * in, first out. The out-of-line ~clDamageAction follows the CarDamageActions
+ * constructor, whose exception table is its first user.
  * clTornadoDamage::Work, clFlyDamage::Snap and clTractorBeamDamage::Work are
  * inline and read in that order (the order of their initialiser images at
- * .rodata 0x802EDB20); the two Work copies come out behind their Tick.
- * The arming helpers that set a damage action up from outside (BossGrab,
- * the TryArm* functions, TornadoLift as CarDamageActions members;
- * clFlyDamage::Start and clDamage::Start)
- * take the action objects directly.
+ * .rodata 0x802EDB20); the two Work copies come out behind their Tick. The
+ * arming helpers that set a damage action up from outside (BossGrab, the
+ * TryArm* functions, TornadoLift as CarDamageActions members;
+ * clFlyDamage::Start and clDamage::Start) take the action objects directly.
  *
- * -sym on: the four weak auto_ptr destructors are the .text of
- * <memory>, so they land behind the Tick functions. */
+ * -sym on: the four weak auto_ptr destructors are the .text of <memory>, so
+ * they land behind the Tick functions. */
 #include "game/Clamp.h"
-#include "game/types/clPlaneHitManager.h"
+#include "game/DegToRad.h"
+#include "game/clPlaneHitManager.h"
 #include "game/types/Matrix44.h"
 #include "game/ItemEffectBusPrivate.h"
 #include "game/types/clCarObject.h"
 #include "game/types/KartDriver.h"
 #include "game/types/Vec.h"
-#include "game/MathInline.h"
 #include "game/types/Vec3c.h"
 #include "game/types/CarDamageActions.h"
 #include "game/types/clDamageAction.h"
 
-#include "game/StrPcbDevice.h"
 #include "game/car.h"
-#include "game/clPlaneHitManager.h"
 #include "game/types/math_fns.h"
-class clPlaneHitManager;
 
 /* A 4x4 matrix, read as rows (m) or as one array (v). */
 typedef Matrix44 FxMatrix;
@@ -60,7 +56,7 @@ public:
     FxMatrix start; /* the grab pose; Work lifts its translation */
     FxMatrix mtx;
     int timer;
-    const struct ItemObject *item; /* the item that grabbed the kart */
+    const ItemObject *item; /* the item that grabbed the kart */
 };
 
 /* Damp (slip). */
@@ -145,15 +141,14 @@ inline void nsCarBodyDamage::clTornadoDamage::Work() {
     float angle = 0.0f;
     int r = timer % 60;
     if (r > 0) {
-        angle = (float)(3.14159265358979323846 / 180.0 * (360.0f * ((float)r / 60.0f)));
+        angle = (float)DEG_TO_RAD_D(360.0f * ((float)r / 60.0f));
     }
-    float amp = 45.0f * sinf(3.1415927f * Saturate<float>((float)timer / 60.0f, 0.0f, 1.0f));
+    float amp = 45.0f * sinf(MTXDegToRad(180.0f) * Saturate<float>((float)timer / 60.0f, 0.0f, 1.0f));
     angle = 2.0f * angle;
     start.v[12] = amp * cosf(angle) + base.x;
     start.v[13] += axis.y;
     start.v[14] = amp * sinf(angle) + base.z;
-    clPlaneHitManager *mesh;
-    mesh = teSingleton<clPlaneHitManager>::GetInstance();
+    clPlaneHitManager *mesh = teSingleton<clPlaneHitManager>::GetInstance();
     if (mesh != 0) {
         Vec from = { base.x, start.v[13] + 25.0f, base.z };
         Vec to = { base.x, start.v[13] - axis.y, base.z };
@@ -163,7 +158,7 @@ inline void nsCarBodyDamage::clTornadoDamage::Work() {
             start.v[13] = hit.y - 25.0f;
         }
     }
-    mtx.RotateY(0.10471976f);
+    mtx.RotateY(MTXDegToRad(6.0f));
     mtx.SetTranslation(start.v[12], start.v[13], start.v[14]);
     axis.y += -0.85f;
     timer--;
@@ -176,8 +171,7 @@ inline void nsCarBodyDamage::clTornadoDamage::Work() {
 /* Cast a ray against the special collision faces from 25 above the start
  * pose to vel.y below it; on a hit, put the start pose 25 below the hit. */
 inline void nsCarBodyDamage::clFlyDamage::Snap() {
-    clPlaneHitManager *mesh;
-    mesh = teSingleton<clPlaneHitManager>::GetInstance();
+    clPlaneHitManager *mesh = teSingleton<clPlaneHitManager>::GetInstance();
     if (mesh != 0) {
         Vec from = { start.v[12], start.v[13] + 25.0f, start.v[14] };
         Vec to = { start.v[12], start.v[13] - vel.y, start.v[14] };
@@ -200,8 +194,7 @@ inline void nsCarBodyDamage::clTractorBeamDamage::Work() {
     start.v[12] = pos.x;
     start.v[13] = pos.y * (1.0f - t) + (17.0f + pos.y) * t;
     start.v[14] = pos.z;
-    clPlaneHitManager *mesh;
-    mesh = teSingleton<clPlaneHitManager>::GetInstance();
+    clPlaneHitManager *mesh = teSingleton<clPlaneHitManager>::GetInstance();
     if (mesh != 0) {
         Vec from = { pos.x, start.v[13], pos.z };
         Vec to = { pos.x, start.v[13] - 5.0f, pos.z };
@@ -211,12 +204,11 @@ inline void nsCarBodyDamage::clTractorBeamDamage::Work() {
             start.v[13] = hit.y - 25.0f;
         }
     }
-    mtx.RotateY(0.20943952f);
+    mtx.RotateY(MTXDegToRad(12.0f));
     mtx.SetTranslation(start.v[12], start.v[13], start.v[14]);
     timer--;
     owner->kart->SetMatrix(mtx.v);
 }
-
 
 /* 0x80055F10..0x80056150: the weak std::auto_ptr destructors of the damage,
  * slip, fly and tornado owners come here, behind the Tick functions: the
@@ -232,7 +224,7 @@ inline bool nsCarBodyDamage::clDamage::Tick() {
     if (timer <= 0) {
         return false;
     }
-    angle += 0.2513274f;
+    angle += MTXDegToRad(14.4f);
     count++;
     if (count > 25) {
         count = 0;
@@ -335,7 +327,7 @@ nsCarBodyDamage::clDamage::~clDamage() {}
 /* 0x80054660 */
 CarDamageActions::~CarDamageActions() {}
 
-/* 0x8005453C: reset the impact effect state. */
+/* Reset the impact effect state. */
 void nsCarBodyDamage::clDamage::Init() {
     vel.Set(0.0f, 0.0f, 0.0f);
     start.Identity();
@@ -347,69 +339,18 @@ void nsCarBodyDamage::clDamage::Init() {
     count = 0;
 }
 
-static inline void CopyVector(Vec *out, const Vec *v) {
-    float z = v->z;
-    float y = v->y;
-    float x = v->x;
-    out->x = x;
-    out->y = y;
-    out->z = z;
+/* Turns the unit vector n into v's component along it. */
+static void Project(Vec3c &n, const Vec3c &v) {
+    float x = n.x * v.x;
+    float y = n.y * v.y;
+    float z = n.z * v.z;
+    float dot = x + y + z;
+    n.Scale(dot);
 }
 
-/* out = a x b; out may be a or b. */
-static inline void CrossVector(Vec *out, const Vec *a, const Vec *b) {
-    float x, y, z;
-    x = a->y * b->z - a->z * b->y;
-    y = a->z * b->x - a->x * b->z;
-    z = a->x * b->y - a->y * b->x;
-    out->x = x;
-    out->y = y;
-    out->z = z;
-}
-
-// Axis normalization uses zero consistently for the degenerate-vector checks.
-// The axis components are locals of this inline (declared z,x,y): they are coloured before the
-// matrix products and take f31/f30/f29 first.
-static inline void ArmAxisAngle(Quatc *q, const Vec3c *axis) {
-    float az, ax, ay;
-    az = axis->z;
-    ay = axis->y;
-    ax = axis->x;
-    float half = 0.1256637f;
-    float sine = sinf(half);
-    q->x = ax * sine;
-    q->y = ay * sine;
-    q->z = az * sine;
-}
-
-/* Finish the quaternion q (axis already scaled by the sine) with
- * w = cos(0.1256637), a 0.2513 rad (14.4 degree) turn, and write its rotation
- * into the 3x3 part of m. */
-// The cosine is a local of the same inline as the products, declared after yy and xx, so that it
-// is coloured before them (w f29, xx f30, yy f31).
-static inline void ArmHalfAngleMatrix(FxMatrix *m, Quatc *q) {
-    float yy, xx, w, zz, xy, xz, yz, wx, wy, wz;
-    float half = 0.1256637f;
-    w = (float)cos(half);
-    q->w = w;
-    xx = q->x * q->x;
-    yy = q->y * q->y;
-    zz = q->z * q->z;
-    xy = q->x * q->y;
-    xz = q->x * q->z;
-    yz = q->y * q->z;
-    wx = w * q->x;
-    wy = w * q->y;
-    wz = w * q->z;
-    m->m[0][0] = 1.0f - 2.0f * (yy + zz);
-    m->m[1][0] = 2.0f * (xy - wz);
-    m->m[2][0] = 2.0f * (xz + wy);
-    m->m[0][1] = 2.0f * (xy + wz);
-    m->m[1][1] = 1.0f - 2.0f * (xx + zz);
-    m->m[2][1] = 2.0f * (yz - wx);
-    m->m[0][2] = 2.0f * (xz - wy);
-    m->m[1][2] = 2.0f * (yz + wx);
-    m->m[2][2] = 1.0f - 2.0f * (xx + yy);
+/* One frame's turn of the wobble: 0.2513 rad (14.4 degrees) about axis. */
+static void SetWobbleTurn(Quatc &q, const Vec &axis) {
+    q.SetAxisAngle(axis, MTXDegToRad(14.4f));
 }
 
 /* Starts a hit's body wobble from pose: the velocity flattened onto the
@@ -425,17 +366,14 @@ void nsCarBodyDamage::clDamage::Start(const Vec3c*velocity, const FxMatrix*pose,
     Vec3c up;
     up.Set(start.m[1][0], start.m[1][1], start.m[1][2]);
     up.Normalize();
-    const Vec3c* p=&vel;
-    float dx=up.x*p->x, dy=up.y*p->y, dz=up.z*p->z;
-    float dot=dz+(dx+dy);
-    up.Scale(dot);
+    Project(up, vel);
     vel.Sub(up);
     Vec3c v;
     v = vel;
     v.Normalize();
     Vec3c axis;
-    CopyVector(&axis,&up);
-    CrossVector(&axis,&v,&axis);
+    SetVec(&axis, up.x, up.y, up.z);
+    CrossVec(&axis,&v,&axis);
     if (axis.Dot(axis) > 0.0f) {
         axis.Normalize();
         this->axis = axis;
@@ -443,20 +381,20 @@ void nsCarBodyDamage::clDamage::Start(const Vec3c*velocity, const FxMatrix*pose,
         this->axis.Set(start.m[0][0], start.m[0][1], start.m[0][2]);
     }
     Quatc q;
-    ArmAxisAngle(&q, &this->axis);
-    ArmHalfAngleMatrix(&rot,&q);
+    SetWobbleTurn(q, this->axis);
+    rot.SetRotation(q);
     angle=0.0f;
     count=0;
     vel.Scale(60.0f);
 }
 
-/* 0x80053E8C: arm the impact action if none is running. */
+/* Arm the impact action if none is running. */
 int CarDamageActions::TryArmImpact(Vec3c *velocity, Matrix44 *pose, int timer) {
-    if (this->active != 0) {
+    if (active != 0) {
         return 0;
     }
-    this->active = this->impact.get();
-    this->impact->Start(velocity, pose, timer);
+    active = impact.get();
+    impact->Start(velocity, pose, timer);
     return 1;
 }
 
@@ -469,10 +407,10 @@ void nsCarBodyDamage::clSlipDamage::Init() {
 
 /* Built with GC/2.6 (constant load scheduling). */
 int CarDamageActions::TryArmSlip(const Vec3c *velocity, int timer, float value, float step) {
-    if (this->active != 0) {
+    if (active != 0) {
         return 0;
     }
-    this->active = this->slip.get();
+    active = this->slip.get();
     nsCarBodyDamage::clSlipDamage *slip = this->slip.get();
     slip->Init();
     slip->vel = *velocity;
@@ -483,8 +421,8 @@ int CarDamageActions::TryArmSlip(const Vec3c *velocity, int timer, float value, 
     return 1;
 }
 
-/* 0x80053C70: reset the tornado lift and let the car fall (fall speed
- * limit 35, physics on). */
+/* Reset the tornado lift and let the car fall (fall speed limit 35, physics
+ * on). */
 void nsCarBodyDamage::clTornadoDamage::Init() {
     base.Set(0.0f, 0.0f, 0.0f);
     axis.Set(0.0f, 0.0f, 0.0f);
@@ -495,42 +433,36 @@ void nsCarBodyDamage::clTornadoDamage::Init() {
     owner->kart->physicsOn = 1;
 }
 
-/* CarDamageActions::TornadoLift @ 0x80053AE0: arm the tornado lift effect from a
+/* Arm the tornado lift effect from a
  * pose matrix, seeding both the start and current matrices.
  *
  * Built with GC/2.6: with a const pose, the compiler keeps pose[8..15]
  * in registers across both matrix copies as in the target. */
 int CarDamageActions::TornadoLift(const Matrix44 *pose) {
-    nsCarBodyDamage::clTornadoDamage *st;
-
-    if (this->active != 0) {
+    if (active != 0) {
         return 0;
     }
-    this->active = this->tornado.get();
-    st = this->tornado.get();
+    active = tornado.get();
+    nsCarBodyDamage::clTornadoDamage *st = tornado.get();
     st->Init();
     st->count = 0;
     st->axis.Set(0.0f, 10.0f, 0.0f);
     st->start.Set(*pose);
     st->mtx.Set(*pose);
-    st->timer = 0x3C;
-    float x, y, z;
-    z = st->start.v[14];
-    y = st->start.v[13];
-    x = st->start.v[12];
-    st->base.Set(x, y, z);
+    st->timer = 60;
+    st->base.Set(st->start.m[3][0], st->start.m[3][1], st->start.m[3][2]);
     st->owner->kart->physicsOn = 0;
     return 1;
 }
 
-/* 0x8005399C: reset the fly (explosion tumble) effect state. */
+/* Reset the fly (explosion tumble) effect state. */
 void nsCarBodyDamage::clFlyDamage::Init() {
     vel.Set(0.0f, 0.0f, 0.0f);
     start.Identity();
     mtx.Identity();
     rot.Identity();
     spin.Set(0.0f, 0.0f, 0.0f);
-    timer = 0x22;
+    timer = 34;
     owner->kart->SetMaxFallSpeed(35.0f);
 }
 
@@ -549,35 +481,34 @@ void nsCarBodyDamage::clFlyDamage::Start(const Vec3c*position, const Vec3c*veloc
     Vec3c up;
     up.Set(start.m[1][0], start.m[1][1], start.m[1][2]);
     up.Normalize();
-    {const Vec3c* p=&v; float x=up.x*p->x, y=up.y*p->y, z=up.z*p->z; float dot=z+(x+y); up.Scale(dot);}
+    Project(up, v);
     v.Sub(up);
     v.Normalize();
     Vec3c axis;
-    CopyVector(&axis, &v);
-    CrossVector(&axis, &up, &axis);
-    float length2 = axis.Dot(axis);
-    if (length2 > 0.0f) {
+    SetVec(&axis, v.x, v.y, v.z);
+    CrossVec(&axis, &up, &axis);
+    if (axis.Dot(axis) > 0.0f) {
         axis.Normalize();
         spin = axis;
     } else {
         spin.Set(start.m[0][0], start.m[0][1], start.m[0][2]);
     }
     Quatc q;
-    q.SetAxisAngle(spin, 0.17951958f);
+    q.SetAxisAngle(spin, MTXDegToRad(360.0f) / 35.0f);
     rot.SetRotation(q);
 }
 
-/* 0x80053290: arm the fly action with the explosion tumble if none is running. */
+/* Arm the fly action with the explosion tumble if none is running. */
 int CarDamageActions::TryArmFly(Vec3c *position, Vec3c *velocity, Matrix44 *pose) {
-    if (this->active != 0) {
+    if (active != 0) {
         return 0;
     }
-    this->active = this->fly.get();
-    this->fly->Start(position, velocity, pose);
+    active = fly.get();
+    fly->Start(position, velocity, pose);
     return 1;
 }
 
-/* 0x80053168: reset the keyframe buffers and arm the owner's car. */
+/* Reset the keyframe buffers and arm the owner's car. */
 void nsCarBodyDamage::clTractorBeamDamage::Init() {
     pos.Set(0.0f, 0.0f, 0.0f);
     start.Identity();
@@ -591,22 +522,18 @@ void nsCarBodyDamage::clTractorBeamDamage::Init() {
 
 /* Boss grab item effect: copies the pose into the grab state. */
 int CarDamageActions::BossGrab(const Matrix44 *pose, const ItemObject *item, int duration) {
-    if (this->active != 0) {
+    if (active != 0) {
         return 0;
     }
-    this->active = this->tractorBeam.get();
-    nsCarBodyDamage::clTractorBeamDamage *spin = this->tractorBeam.get();
+    active = tractorBeam.get();
+    nsCarBodyDamage::clTractorBeamDamage *spin = tractorBeam.get();
     spin->Init();
     spin->count = 0;
     spin->t = 0.0f;
     spin->start.Set(*pose);
     spin->mtx.Set(*pose);
     spin->timer = duration;
-    float x, y, z;
-    z = spin->start.v[14];
-    y = spin->start.v[13];
-    x = spin->start.v[12];
-    spin->pos.Set(x, y, z);
+    spin->pos.Set(spin->start.m[3][0], spin->start.m[3][1], spin->start.m[3][2]);
     spin->owner->kart->physicsOn = 0;
     spin->item = item;
     (spin->owner->kart->GetDriver()->itemBus)->OrMask(ITEMFX_SPIN);
@@ -615,18 +542,18 @@ int CarDamageActions::BossGrab(const Matrix44 *pose, const ItemObject *item, int
 
 /* No exception table entry in the binary for this one. */
 unsigned char CarDamageActions::IsActive() {
-    return this->active != 0;
+    return active != 0;
 }
 
-/* 0x80052F20..0x80052FB0 (was ItemStateGuard.cpp): the item state's hold on
+/* 0x80052F20..0x80052FB0: the item state's hold on
  * the running damage action, dropped once its Tick reports it over. */
 unsigned char CarDamageActions::PruneIfDeadAndReport() {
-    if (this->active == 0) {
+    if (active == 0) {
         return 0;
     }
-    if (!this->active->Tick()) {
-        this->active->Init();
-        this->active = 0;
+    if (!active->Tick()) {
+        active->Init();
+        active = 0;
         return 0;
     }
     return 1;

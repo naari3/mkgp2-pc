@@ -1,9 +1,10 @@
 #ifndef GAME_ITEMALIASSPRITE_H
 #define GAME_ITEMALIASSPRITE_H
+
 #include "game/SpritePairOwner.h"
 #include "game/types/ItemDescriptor.h"
-#include "game/ItemAlias.h"
 #include "game/ItemUnlockGrid.h"
+
 struct ItemAliasSprite {
     int style, layer;
     float x,y,scaleX,scaleY;
@@ -25,8 +26,6 @@ struct ItemAliasSprite {
     void SetItemScale(float scale);
 };
 extern "C" {
-void SpriteLayer_SetResource(int,int);
-#include "game/SpriteHandle.h"
 extern unsigned int g_itemIdToIndexTable[0x148];
 extern const ItemDescriptor g_itemDescriptors[];
 }

@@ -4,7 +4,9 @@
  * and the one print of the race results on the card face.
  */
 
-#include "game/types/PlayerData.h"
+#include "game/CardSession.h"
+#include "game/PlayerData.h"
+#include "game/Sci2CardRW.h"
 
 extern "C" {
 unsigned char g_cardSessionResultsQueued;
@@ -16,7 +18,6 @@ unsigned char g_cardSessionEjectRequested;
 unsigned char g_cardSessionFinished;
 int g_cardSessionRwError;
 int g_cardSessionEjectError;
-#include "game/Sci2CardRW.h"
 }
 
 /* Queues the results print once per session; 0 when it was already queued. */
@@ -99,6 +100,8 @@ extern "C" int CardSession_GetEjectError(void) {
     return g_cardSessionEjectError;
 }
 
+/* Forgets the card session: no results queued, nothing read, written or
+ * ejected, both results pending, and no longer waiting for a card. */
 extern "C" void CardSession_Reset(void) {
     g_cardSessionResultsQueued = 0;
     g_cardSessionActive = 0;

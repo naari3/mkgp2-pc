@@ -4,25 +4,111 @@
  * DObj/TObj/MObj tree helpers (translate, material buffers, render flags,
  * the AdjustColor MObj class), curves (sine arc, quadratic Bezier) and
  * debug line and quad drawing. */
-#include "game/Scene3D.h"
+#include "game/DegToRad.h"
+#include "game/types/HSD_JObj.h"
 #include "game/types/math_fns.h"
-extern "C" {
-#include "game/types/GXColor.h"
+#include "game/types/SpecialFaceSource.h"
+#include <dolphin/gx/GXStruct.h>
 #include "game/types/WGPipe.h"
 #include "game/types/Vec.h"
 #include "game/types/HSD_MObj.h"
-#include "sysdolphin/baselib/jobj.h"
-#include "sysdolphin/baselib/dobj.h"
 #include "game/types/MObjView.h"
 #include "game/types/MObjClassView.h"
 #include "game/types/HSD_TObj.h"
 #include "game/types/gx_data.h"
 #include "game/types/VtxDesc.h"
 #include "game/types/VtxAttrEntry.h"
-#include "game/DListBoundsPrivate.h"
-#include "game/types/size_t.h"
-#include <game/dlistutil_extract_private.h>
-#include "game/DListGeometryPrivate.h"
+extern "C" {
+#include "sysdolphin/baselib/jobj.h"
+#include "sysdolphin/baselib/dobj.h"
+#include <dolphin/gx/GXEnum.h>
+#include "game/Debug.h"
+#include <dolphin/mtx.h>
+#include "game/types/HSD_PObj.h"
+#include "game/types/Vec3c.h"
+
+/* miyazakishare.cpp's display-list vertex layout (g_dlistVtxAttrs, filled by
+ * DList_SetupVtxLayout) and the bounding-box helper of its bounds walk. */
+extern VtxAttrEntry g_dlistVtxAttrs[22];
+extern unsigned int g_dlistVtxSize;
+extern void DList_SetupVtxLayout(VtxDesc *verts);
+extern const char g_miyazakishareFileName[], g_dlistUnknownCommandMsg[];
+
+static inline void Extend__Bounds(Vec *lo, Vec *hi, Vec *v) {
+    if (0.0f==lo->x && 0.0f==lo->y && 0.0f==lo->z &&
+        0.0f==hi->x && 0.0f==hi->y && 0.0f==hi->z) {
+        lo->x=v->x; lo->y=v->y; lo->z=v->z;
+        hi->x=v->x; hi->y=v->y; hi->z=v->z;
+    } else {
+        if (v->x<lo->x) lo->x=v->x;
+        if (v->y<lo->y) lo->y=v->y;
+        if (v->z<lo->z) lo->z=v->z;
+        if (v->x>hi->x) hi->x=v->x;
+        if (v->y>hi->y) hi->y=v->y;
+        if (v->z>hi->z) hi->z=v->z;
+    }
+}
+#include "game/types/DListQuad.h"
+#include "game/types/DListQuadInfo.h"
+#include "game/JObjInline.h"
+
+/* dolphin/mtx.h pulls in libc headers unavailable to this game flag recipe. */
+typedef Vec Vec;
+
+/* Private views of the display-list descriptors used by these extractors. */
+#include "game/types/DListVtxDesc.h"
+
+/* The size of the display list command at p, 0 for a primitive (whose
+ * vertices follow its 3-byte header). An unknown command stops the game. */
+static inline unsigned int DListCmdSize(unsigned char *p) {
+    switch (*p) {
+    case 0: return 1;
+    case 0x61: return 5;
+    case 8: return 6;
+    case 0x10: return ((unsigned int)(GXDATA_U16(p + 1) + 1) * 32 + 40) / 8;
+    case 0x20: return 5;
+    case 0x28: return 5;
+    case 0x30: return 5;
+    case 0x38: return 5;
+    }
+    switch (*p & 0xf8) {
+    case 0x80: case 0x90: case 0x98: case 0xa0:
+    case 0xa8: case 0xb0: case 0xb8: return 0;
+    }
+    OSPanic(g_miyazakishareFileName, 0x103, g_dlistUnknownCommandMsg);
+    return 0;
+}
+
+/* The position (GX_VA_POS) of the vertex at p, from its index into the
+ * position array. 0 when the layout has none. */
+static inline unsigned char DListGetPosition(unsigned char *p, Vec *out) {
+    for (int i = 0; i < 22; ++i) {
+        if (!g_dlistVtxAttrs[i].desc || g_dlistVtxAttrs[i].desc->attr == 0xff) {
+            break;
+        }
+        if (g_dlistVtxAttrs[i].desc->attr == 9) {
+            DListVtxDesc *desc;
+            unsigned int index;
+            if (g_dlistVtxAttrs[i].desc->type == 3) {
+                index = GXDATA_U16(p + g_dlistVtxAttrs[i].offset);
+            } else {
+                index = p[g_dlistVtxAttrs[i].offset];
+            }
+            desc = g_dlistVtxAttrs[i].desc;
+            float *src = desc->array;
+            src += index * (desc->stride / 4);
+            out->x = GXDATA_F32(src);
+            out->y = GXDATA_F32(src + 1);
+            out->z = GXDATA_F32(src + 2);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static inline MtxPtr DListGetMatrix(HSD_JObj *jobj) {
+    return HSD_JObjGetMtxPtr(jobj);
+}
 
 /* .rodata 0x80376F60..0x80377030, in the compiler's order: the zero vectors
  * of DObj_ExtendBounds and DObj_GetBoundingSphere (made while the functions
@@ -575,16 +661,13 @@ MObjClassView g_adjustColorMObjClass = { AdjustColorMObj_InitClass };
 
 #define GXFIFO (*(volatile WGPipe *)0xCC008000)
 #include <dolphin/gx.h>
-#include "game/types/math_fns.h"
-#include "game/types/mtx_fns.h"
 #include "sysdolphin/baselib/state.h"
 #include "sysdolphin/baselib/cobj.h"
-static inline void GXPosition3f32__DebugDraw(float x, float y, float z) {
+static void GXPosition3f32__DebugDraw(float x, float y, float z) {
     GXFIFO.f32 = x;
     GXFIFO.f32 = y;
     GXFIFO.f32 = z;
 }
-/* on Vec, as above */
 
 }
 #include "game/miyazakishare/DListUtil.h"
@@ -606,16 +689,14 @@ extern "C" void *AdjustColorMObj_SetupTev(MObjView *mobj, void *tobjTop, void **
 #include "game/DObjNav.h"
 extern "C" void DObjsTranslate(HSD_DObj *dobj, float x, float y);
 extern "C" {
-
 /* 1 when the vertex layout read by DList_SetupVtxLayout has attribute attr (a
  * GXAttr). */
-static inline unsigned char HasAttr__DList_Indices(int attr) {
-    int i;
+static unsigned char HasAttr__DList_Indices(int attr) {
     if (g_dlistVtxSize == 0) {
         return 0;
     }
-    for (i = 0; i < 22; i++) {
-        if (g_dlistVtxAttrs[i].desc == 0 || g_dlistVtxAttrs[i].desc->attr == 0xff) {
+    for (int i = 0; i < 22; i++) {
+        if (g_dlistVtxAttrs[i].desc == 0 || g_dlistVtxAttrs[i].desc->attr == GX_VA_NULL) {
             break;
         }
         if (attr == g_dlistVtxAttrs[i].desc->attr) {
@@ -626,14 +707,13 @@ static inline unsigned char HasAttr__DList_Indices(int attr) {
 }
 /* Writes idx as vertex vtx's index of attribute attr (8 or 16 bits as the
  * layout says). 0 when the layout has no attr. */
-static inline unsigned char SetIndex__DList_Indices(int attr, unsigned char *vtx, int idx) {
-    int i;
-    for (i = 0; i < 22; i++) {
-        if (g_dlistVtxAttrs[i].desc == 0 || g_dlistVtxAttrs[i].desc->attr == 0xff) {
+static unsigned char SetIndex__DList_Indices(int attr, unsigned char *vtx, int idx) {
+    for (int i = 0; i < 22; i++) {
+        if (g_dlistVtxAttrs[i].desc == 0 || g_dlistVtxAttrs[i].desc->attr == GX_VA_NULL) {
             break;
         }
         if (attr == g_dlistVtxAttrs[i].desc->attr) {
-            if (g_dlistVtxAttrs[i].desc->type == 3) {
+            if (g_dlistVtxAttrs[i].desc->type == GX_INDEX16) {
                 GXDATA_SET_U16(vtx + g_dlistVtxAttrs[i].offset, idx);
                 return 1;
             } else {
@@ -644,50 +724,15 @@ static inline unsigned char SetIndex__DList_Indices(int attr, unsigned char *vtx
     }
     return 0;
 }
-/* The size of the display list command at p, 0 for a primitive (whose
- * vertices follow its 3-byte header). An unknown command stops the game. */
-static inline unsigned int CmdSize__DList_Indices(unsigned char *p) {
-    switch (*p) {
-    case 0x00:
-        return 1;
-    case 0x61:
-        return 5;
-    case 0x08:
-        return 6;
-    case 0x10:
-        return ((unsigned int)(GXDATA_U16(p + 1) + 1) * 32 + 40) / 8;
-    case 0x20:
-        return 5;
-    case 0x28:
-        return 5;
-    case 0x30:
-        return 5;
-    case 0x38:
-        return 5;
-    }
-    switch (*p & 0xf8) {
-    case GX_QUADS:
-    case GX_TRIANGLES:
-    case GX_TRIANGLESTRIP:
-    case GX_TRIANGLEFAN:
-    case GX_LINES:
-    case GX_LINESTRIP:
-    case GX_POINTS:
-        return 0;
-    }
-    OSPanic(g_miyazakishareFileName, 0x103, g_dlistUnknownCommandMsg);
-    return 0;
-}
 /* Reads vertex vtx's index of attribute attr into out. 0 when the layout has
  * no attr. */
-static inline unsigned char GetIndex__DList_Indices(int attr, unsigned char *vtx, unsigned short *out) {
-    int i;
-    for (i = 0; i < 22; i++) {
-        if (g_dlistVtxAttrs[i].desc == 0 || g_dlistVtxAttrs[i].desc->attr == 0xff) {
+static unsigned char GetIndex__DList_Indices(int attr, unsigned char *vtx, unsigned short *out) {
+    for (int i = 0; i < 22; i++) {
+        if (g_dlistVtxAttrs[i].desc == 0 || g_dlistVtxAttrs[i].desc->attr == GX_VA_NULL) {
             break;
         }
         if (attr == g_dlistVtxAttrs[i].desc->attr) {
-            if (g_dlistVtxAttrs[i].desc->type == 3) {
+            if (g_dlistVtxAttrs[i].desc->type == GX_INDEX16) {
                 *out = GXDATA_U16(vtx + g_dlistVtxAttrs[i].offset);
                 return 1;
             } else {
@@ -698,121 +743,32 @@ static inline unsigned char GetIndex__DList_Indices(int attr, unsigned char *vtx
     }
     return 0;
 }
-/* The position (GX_VA_POS) of the vertex at p, from its index into the
- * position array. 0 when the layout has none. */
-static inline unsigned char ReadBoundsPosition__DList_Bounds(unsigned char *p, Vec *out) {
-    int i;
-    for (i = 0; i < 22; ++i) {
-        if (!g_dlistVtxAttrs[i].desc || g_dlistVtxAttrs[i].desc->attr == 255) {
-            break;
-        }
-        if (g_dlistVtxAttrs[i].desc->attr == 9) {
-            VtxAttrEntry *entry = &g_dlistVtxAttrs[i];
-            VtxDesc *d = entry->desc;
-            unsigned int index;
-            float *v;
-            if (d->type == 3) {
-                index = GXDATA_U16(p + entry->offset);
-            } else {
-                index = p[entry->offset];
-            }
-            v = d->array;
-            v += index * (d->stride / 4);
-            out->x = GXDATA_F32(v);
-            out->y = GXDATA_F32(v + 1);
-            out->z = GXDATA_F32(v + 2);
-            return 1;
-        }
-    }
-    return 0;
-}
-static inline unsigned char ReadQuadPosition__DList_WorldQuads(unsigned char *p, Vec *out,
-                                                               VtxAttrEntry *entries) {
-    int i;
-    for (i = 0; i < 22; ++i) {
-        if (!entries[i].desc || entries[i].desc->attr == 0xff) {
-            break;
-        }
-        if (entries[i].desc->attr == 9) {
-            unsigned int index;
-            float *src;
-            if (g_dlistVtxAttrs[i].desc->type == 3) {
-                index = GXDATA_U16(p + g_dlistVtxAttrs[i].offset);
-            } else {
-                index = p[g_dlistVtxAttrs[i].offset];
-            }
-            src = g_dlistVtxAttrs[i].desc->array;
-            src += index * (g_dlistVtxAttrs[i].desc->stride / 4);
-            out->x = GXDATA_F32(src);
-            out->y = GXDATA_F32(src + 1);
-            out->z = GXDATA_F32(src + 2);
-            return 1;
-        }
-    }
-    return 0;
-}
 /* Drops the oldest of the strip's last three corners. */
-static inline void ShiftWindow__DList_WorldQuads(Vec *pos) {
-    int i;
-    for (i = 0; i < 2; ++i) {
-        pos[i].x = pos[i + 1].x;
-        pos[i].y = pos[i + 1].y;
-        pos[i].z = pos[i + 1].z;
+static void ShiftWindow__DList_WorldQuads(Vec *pos) {
+    for (int i = 0; i < 2; ++i) {
+        pos[i] = pos[i + 1];
     }
 }
-#include "game/JObjInline.h"
 #include "game/JObjNav.h"
 
-static inline void QuadReadPosition__DList_WorldFaces(unsigned char *p, Vec *out) {
-    int i;
-    for (i = 0; i < 22; ++i) {
-        if (!g_dlistVtxAttrs[i].desc || g_dlistVtxAttrs[i].desc->attr == 255) {
-            break;
-        }
-        if (g_dlistVtxAttrs[i].desc->attr == 9) {
-            DListVtxDesc *desc;
-            unsigned int index;
-            float *v;
-            if (g_dlistVtxAttrs[i].desc->type == 3) {
-                index = GXDATA_U16(p + g_dlistVtxAttrs[i].offset);
-            } else {
-                index = p[g_dlistVtxAttrs[i].offset];
-            }
-            desc = g_dlistVtxAttrs[i].desc;
-            v = desc->array;
-            v += index * (desc->stride / 4);
-            out->x = GXDATA_F32(v);
-            out->y = GXDATA_F32(v + 1);
-            out->z = GXDATA_F32(v + 2);
-            break;
-        }
-    }
-}
-#include "game/Debug.h"
 #include "game/types/clCamera.h"
-
-}
-
-extern "C" {
 
 struct HSD_JObj;
 struct HSD_DObj;
 
 int DObj_ExtendBounds(HSD_JObj *j, HSD_DObj *d, Vec *lo, Vec *hi);
 
-
-struct HSD_JObj;
 struct HSD_PObj;
-unsigned char DList_GetWorldQuad(struct HSD_JObj *jobj, struct HSD_PObj *pobj, Vec *corner0, Vec *corner1, Vec *corner2, Vec *corner3);
+unsigned char DList_GetWorldQuad(HSD_JObj *jobj, HSD_PObj *pobj, Vec *corner0, Vec *corner1, Vec *corner2, Vec *corner3);
 
 /* The sine and cosine of an angle in degrees, from the 4096-entry table
  * (0x80186998). */
 float LUT_Sin12Bit(float angle) {
-    return g_sinLut[(int)(11.377778f * angle) & 0xFFF];
+    return g_sinLut[(int)(4096.0f / 360.0f * angle) & 0xFFF];
 }
 
 float LUT_CosineDeg(float x) {
-    return g_sinLut[(int)(11.377778f * (90.0f + x)) & 0xfff];
+    return LUT_Sin12Bit(90.0f + x);
 }
 
 /* LookupSin (0x80186928)
@@ -821,7 +777,7 @@ float LUT_CosineDeg(float x) {
  * which schedules the constant loads ahead of the `stwu`.
  */
 float LookupSin(float a) {
-    return g_sinLut[(int)(11.377778f * (57.29578f * a)) & 0xFFF];
+    return LUT_Sin12Bit(MTXRadToDeg(a));
 }
 
 /* LookupCos (0x801868EC)
@@ -830,7 +786,7 @@ float LookupSin(float a) {
  * which schedules the constant loads ahead of the `stwu`.
  */
 float LookupCos(float a) {
-    return g_sinLut[(int)(11.377778f * (57.29578f * a + 90.0f)) & 0xFFF];
+    return LUT_Sin12Bit(MTXRadToDeg(a) + 90.0f);
 }
 
 /* Reads a polygon object's vertex descriptors into g_dlistVtxAttrs (each
@@ -838,30 +794,29 @@ float LookupCos(float a) {
  * sets g_dlistVtxSize to the vertex size; the walkers below skip the
  * polygon object when that size is 0. */
 void DList_SetupVtxLayout(VtxDesc *verts) {
-    int i;
     g_dlistVtxSize = 0;
     if (verts == 0) {
         return;
     }
-    for (i = 0; i < 22; ++i, ++verts) {
+    for (int i = 0; i < 22; ++i, ++verts) {
         g_dlistVtxAttrs[i].desc = verts;
         g_dlistVtxAttrs[i].offset = g_dlistVtxSize;
         switch (verts->attr) {
-        case 0:
-        case 1:
-        case 2:
-        case 3:
-        case 4:
-        case 5:
-        case 6:
-        case 7:
-        case 8:
+        case GX_VA_PNMTXIDX:
+        case GX_VA_TEX0MTXIDX:
+        case GX_VA_TEX1MTXIDX:
+        case GX_VA_TEX2MTXIDX:
+        case GX_VA_TEX3MTXIDX:
+        case GX_VA_TEX4MTXIDX:
+        case GX_VA_TEX5MTXIDX:
+        case GX_VA_TEX6MTXIDX:
+        case GX_VA_TEX7MTXIDX:
             g_dlistVtxSize++;
             break;
-        case 9:
-            if (verts->type == 3) {
+        case GX_VA_POS:
+            if (verts->type == GX_INDEX16) {
                 g_dlistVtxSize += 2;
-            } else if (verts->type == 2) {
+            } else if (verts->type == GX_INDEX8) {
                 g_dlistVtxSize++;
             } else {
                 DebugPrintf("GX_VA_POS\n");
@@ -870,52 +825,52 @@ void DList_SetupVtxLayout(VtxDesc *verts) {
                 return;
             }
             break;
-        case 10:
-        case 25:
-            if (verts->type == 3) {
+        case GX_VA_NRM:
+        case GX_VA_NBT:
+            if (verts->type == GX_INDEX16) {
                 g_dlistVtxSize += 2;
             } else {
                 g_dlistVtxSize++;
             }
             break;
-        case 13:
-        case 14:
-        case 15:
-        case 16:
-        case 17:
-        case 18:
-        case 19:
-        case 20:
-            if (verts->type == 3) {
+        case GX_VA_TEX0:
+        case GX_VA_TEX1:
+        case GX_VA_TEX2:
+        case GX_VA_TEX3:
+        case GX_VA_TEX4:
+        case GX_VA_TEX5:
+        case GX_VA_TEX6:
+        case GX_VA_TEX7:
+            if (verts->type == GX_INDEX16) {
                 g_dlistVtxSize += 2;
             } else {
                 g_dlistVtxSize++;
             }
             break;
-        case 11:
-        case 12:
-            if (verts->type == 3) {
+        case GX_VA_CLR0:
+        case GX_VA_CLR1:
+            if (verts->type == GX_INDEX16) {
                 g_dlistVtxSize += 2;
-            } else if (verts->type == 2) {
+            } else if (verts->type == GX_INDEX8) {
                 g_dlistVtxSize++;
             } else {
                 switch (verts->format) {
-                case 0:
-                case 3:
+                case GX_RGB565:
+                case GX_RGBA4:
                     g_dlistVtxSize += 2;
                     break;
-                case 1:
-                case 4:
+                case GX_RGB8:
+                case GX_RGBA6:
                     g_dlistVtxSize += 3;
                     break;
-                case 2:
-                case 5:
+                case GX_RGBX8:
+                case GX_RGBA8:
                     g_dlistVtxSize += 4;
                     break;
                 }
             }
             break;
-        case 255:
+        case GX_VA_NULL:
             return;
         default:
             DebugPrintf("  who is this \n");
@@ -926,12 +881,12 @@ void DList_SetupVtxLayout(VtxDesc *verts) {
 }
 
 /* Return the first quad, accepting quads and four vertices of a strip. */
-unsigned char DList_GetWorldQuad(HSD_JObj *jobj, struct HSD_PObj *pobj, Vec *corner0, Vec *corner1,
+unsigned char DList_GetWorldQuad(HSD_JObj *jobj, HSD_PObj *pobj, Vec *corner0, Vec *corner1,
                                  Vec *corner2, Vec *corner3) {
     Vec v[4];
     unsigned int collected;
-    unsigned char *display, *p, *end;
-    unsigned int size, primitive, n, i;
+    unsigned char *display, *p;
+    unsigned int primitive;
     if (!jobj || !pobj) {
         return 0;
     }
@@ -939,7 +894,7 @@ unsigned char DList_GetWorldQuad(HSD_JObj *jobj, struct HSD_PObj *pobj, Vec *cor
         return 0;
     }
     display = pobj->display;
-    end = display + pobj->n_display * 32;
+    unsigned char *end = display + pobj->n_display * 32;
     p = display;
     collected = 0;
     DList_SetupVtxLayout(pobj->verts);
@@ -947,21 +902,21 @@ unsigned char DList_GetWorldQuad(HSD_JObj *jobj, struct HSD_PObj *pobj, Vec *cor
         return 0;
     }
     while (p < end) {
-        size = DListCmdSize(p);
+        unsigned int size = DListCmdSize(p);
         if (size) {
             p += size;
             continue;
         }
-        n = GXDATA_U16(p + 1);
+        unsigned int n = GXDATA_U16(p + 1);
         primitive = *p & 0xf8;
         p += 3;
         if (n < 4) {
             p += g_dlistVtxSize * n;
             continue;
         }
-        for (i = 0; i < n; ++i) {
+        for (unsigned int i = 0; i < n; ++i) {
             if (collected < 4) {
-                QuadReadPosition__DList_WorldFaces(p, &v[collected]);
+                DListGetPosition(p, &v[collected]);
                 ++collected;
             }
             p += g_dlistVtxSize;
@@ -993,21 +948,20 @@ unsigned char DList_GetWorldQuad(HSD_JObj *jobj, struct HSD_PObj *pobj, Vec *cor
     return 0;
 }
 
+/* A point of the joint in the world. */
+static inline void ToWorld(HSD_JObj *jobj, Vec *point, Vec *out) {
+    PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), point, out);
+}
+
 /* Extract world-space faces, reversing winding and alternating strip parity. */
-int DList_GetWorldFaces(HSD_JObj *jobj, struct HSD_PObj *pobj, SpecialFaceSource *faces, int capacity) {
-    unsigned int size;
+int DList_GetWorldFaces(HSD_JObj *jobj, HSD_PObj *pobj, SpecialFaceSource *faces, int capacity) {
     Vec v[4];
-    SpecialFaceSource *face;
     int primitive;
     int n;
     int collected;
     int needed;
     int parity;
-    unsigned char *end;
-    unsigned char *p;
-    int count;
     unsigned char *display;
-    int i;
     if (!jobj || !pobj) {
         return 0;
     }
@@ -1015,15 +969,15 @@ int DList_GetWorldFaces(HSD_JObj *jobj, struct HSD_PObj *pobj, SpecialFaceSource
         return 0;
     }
     display = pobj->display;
-    p = display;
-    end = display + pobj->n_display * 32;
-    count = 0;
+    unsigned char *p = display;
+    unsigned char *end = display + pobj->n_display * 32;
+    int count = 0;
     DList_SetupVtxLayout(pobj->verts);
     if (g_dlistVtxSize == 0) {
         return 0;
     }
     while (p < end) {
-        size = DListCmdSize(p);
+        unsigned int size = DListCmdSize(p);
         if (size) {
             p += size;
             continue;
@@ -1051,29 +1005,29 @@ int DList_GetWorldFaces(HSD_JObj *jobj, struct HSD_PObj *pobj, SpecialFaceSource
         }
         collected = 0;
         parity = 0;
-        for (i = 0; i < n; ++i) {
-            ReadPosition__Faces(p, &v[collected++]);
+        for (int i = 0; i < n; ++i) {
+            DListGetPosition(p, &v[collected++]);
             if (collected >= needed) {
-                face = &faces[count];
+                SpecialFaceSource *face = &faces[count];
                 switch (primitive) {
                 case GX_TRIANGLES:
-                    PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &v[0], &face->vertices[2]);
-                    PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &v[1], &face->vertices[1]);
-                    PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &v[2], &face->vertices[0]);
+                    ToWorld(jobj, &v[0], &face->vertices[2]);
+                    ToWorld(jobj, &v[1], &face->vertices[1]);
+                    ToWorld(jobj, &v[2], &face->vertices[0]);
                     collected = 0;
                     face->count = 3;
                     break;
                 case GX_TRIANGLESTRIP:
                     if (parity == 0) {
-                        PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &v[0], &face->vertices[2]);
-                        PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &v[1], &face->vertices[1]);
-                        PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &v[2], &face->vertices[0]);
+                        ToWorld(jobj, &v[0], &face->vertices[2]);
+                        ToWorld(jobj, &v[1], &face->vertices[1]);
+                        ToWorld(jobj, &v[2], &face->vertices[0]);
                         face->count = 3;
                         parity = 1;
                     } else {
-                        PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &v[0], &face->vertices[1]);
-                        PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &v[1], &face->vertices[2]);
-                        PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &v[2], &face->vertices[0]);
+                        ToWorld(jobj, &v[0], &face->vertices[1]);
+                        ToWorld(jobj, &v[1], &face->vertices[2]);
+                        ToWorld(jobj, &v[2], &face->vertices[0]);
                         face->count = 3;
                         parity = 0;
                     }
@@ -1082,10 +1036,10 @@ int DList_GetWorldFaces(HSD_JObj *jobj, struct HSD_PObj *pobj, SpecialFaceSource
                     v[1] = v[2];
                     break;
                 case GX_QUADS:
-                    PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &v[0], &face->vertices[3]);
-                    PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &v[1], &face->vertices[2]);
-                    PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &v[2], &face->vertices[1]);
-                    PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &v[3], &face->vertices[0]);
+                    ToWorld(jobj, &v[0], &face->vertices[3]);
+                    ToWorld(jobj, &v[1], &face->vertices[2]);
+                    ToWorld(jobj, &v[2], &face->vertices[1]);
+                    ToWorld(jobj, &v[3], &face->vertices[0]);
                     collected = 0;
                     face->count = 4;
                     break;
@@ -1104,18 +1058,12 @@ int DList_GetWorldFaces(HSD_JObj *jobj, struct HSD_PObj *pobj, SpecialFaceSource
 /* Reads the polygon object's quads, and its triangle strips four vertices at
  * a time as quads, into out in world space by jobj's matrix, up to capacity.
  * Returns how many it read. */
-int DList_GetWorldQuads(HSD_JObj *jobj, struct HSD_PObj *pobj, DListQuadInfo *out, int capacity) {
+int DList_GetWorldQuads(HSD_JObj *jobj, HSD_PObj *pobj, DListQuadInfo *out, int capacity) {
     Vec pos[4];
-    unsigned char *end;
     DListQuadInfo *quad;
     int primitive;
     int used;
     int n;
-    unsigned char *p;
-    int count;
-    int j;
-    unsigned int size;
-    unsigned char *start;
 
     if (!jobj || !pobj) {
         return 0;
@@ -1123,86 +1071,81 @@ int DList_GetWorldQuads(HSD_JObj *jobj, struct HSD_PObj *pobj, DListQuadInfo *ou
     if (!out || capacity <= 0) {
         return 0;
     }
-    {
-        start = pobj->display;
-        p = start;
-        end = start + pobj->n_display * 32;
-        used = 0;
-        count = 0;
-        DList_SetupVtxLayout(pobj->verts);
-        if (!g_dlistVtxSize) {
-            return 0;
+    unsigned char *start = pobj->display;
+    unsigned char *p = start;
+    unsigned char *end = start + pobj->n_display * 32;
+    used = 0;
+    int count = 0;
+    DList_SetupVtxLayout(pobj->verts);
+    if (!g_dlistVtxSize) {
+        return 0;
+    }
+    while (p < end) {
+        unsigned int size = DListCmdSize(p);
+        if (size) {
+            p += size;
+            continue;
         }
-        while (p < end) {
-            size = DListCmdSize(p);
-            if (size) {
-                p += size;
-                continue;
-            }
-            n = GXDATA_U16(p + 1);
-            primitive = *p & 0xf8;
-            p += 3;
-            if (n < 4 || (primitive != GX_QUADS && primitive != GX_TRIANGLESTRIP)) {
-                p += g_dlistVtxSize * n;
-                continue;
-            }
-            for (j = 0; j < n; ++j) {
-                DListGetPosition(p, &pos[used++]);
-                if (used >= 4) {
-                    if (primitive == GX_TRIANGLESTRIP) {
-                        MtxPtr matrix = HSD_JObjGetMtxPtr(jobj);
-                        quad = &out[count];
-                        PSMTXMultVec(matrix, &pos[0], &quad->vertex[0]);
-                        PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &pos[1], &quad->vertex[1]);
-                        PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &pos[2], &quad->vertex[3]);
-                        PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &pos[3], &quad->vertex[2]);
-                        quad->flags = 0;
-                        quad->top = 0.0f;
-                        quad->bottom = 0.0f;
-                        ++count;
-                        used = 0;
-                        if (count >= capacity) {
-                            return count;
-                        }
-                    } else if (primitive == GX_QUADS) {
-                        MtxPtr matrix = HSD_JObjGetMtxPtr(jobj);
-                        quad = &out[count];
-                        PSMTXMultVec(matrix, &pos[0], &quad->vertex[0]);
-                        PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &pos[1], &quad->vertex[1]);
-                        PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &pos[2], &quad->vertex[2]);
-                        PSMTXMultVec(HSD_JObjGetMtxPtr(jobj), &pos[3], &quad->vertex[3]);
-                        quad->flags = 0;
-                        quad->top = 0.0f;
-                        quad->bottom = 0.0f;
-                        ++count;
-                        used = 0;
-                        if (count >= capacity) {
-                            return count;
-                        }
+        n = GXDATA_U16(p + 1);
+        primitive = *p & 0xf8;
+        p += 3;
+        if (n < 4 || (primitive != GX_QUADS && primitive != GX_TRIANGLESTRIP)) {
+            p += g_dlistVtxSize * n;
+            continue;
+        }
+        for (int j = 0; j < n; ++j) {
+            DListGetPosition(p, &pos[used++]);
+            if (used >= 4) {
+                if (primitive == GX_TRIANGLESTRIP) {
+                    MtxPtr matrix = HSD_JObjGetMtxPtr(jobj);
+                    quad = &out[count];
+                    PSMTXMultVec(matrix, &pos[0], &quad->vertex[0]);
+                    ToWorld(jobj, &pos[1], &quad->vertex[1]);
+                    ToWorld(jobj, &pos[2], &quad->vertex[3]);
+                    ToWorld(jobj, &pos[3], &quad->vertex[2]);
+                    quad->flags = 0;
+                    quad->top = 0.0f;
+                    quad->bottom = 0.0f;
+                    ++count;
+                    used = 0;
+                    if (count >= capacity) {
+                        return count;
+                    }
+                } else if (primitive == GX_QUADS) {
+                    MtxPtr matrix = HSD_JObjGetMtxPtr(jobj);
+                    quad = &out[count];
+                    /* fakematch (unrolled): the four corners one by one.
+                     * natural: a loop over the corners, which changes the
+                     * function (12-29). The corners stay an array: the
+                     * record has ZoneSrc's layout (clKPTrap passes it as
+                     * one) and clAreaData reads ZoneSrc::p by a counted
+                     * index. */
+                    PSMTXMultVec(matrix, &pos[0], &quad->vertex[0]);
+                    ToWorld(jobj, &pos[1], &quad->vertex[1]);
+                    ToWorld(jobj, &pos[2], &quad->vertex[2]);
+                    ToWorld(jobj, &pos[3], &quad->vertex[3]);
+                    quad->flags = 0;
+                    quad->top = 0.0f;
+                    quad->bottom = 0.0f;
+                    ++count;
+                    used = 0;
+                    if (count >= capacity) {
+                        return count;
                     }
                 }
-                p += g_dlistVtxSize;
             }
-            used = 0;
+            p += g_dlistVtxSize;
         }
-        return count;
+        used = 0;
     }
+    return count;
 }
 
 /* The same for exactly six quads (a triangle strip gives one quad per two
  * triangles). Returns 1 once it has six, 0 when the object has fewer. */
-unsigned char DList_GetPObjWorldQuads(HSD_JObj *jobj, struct HSD_PObj *pobj, DListQuad *out) {
-    int i;
+unsigned char DList_GetPObjWorldQuads(HSD_JObj *jobj, HSD_PObj *pobj, DListQuad *out) {
     Vec pos[4];
-    int j;
     int n;
-    unsigned char *p;
-    int count;
-    MtxPtr matrix;
-    unsigned char *end;
-    unsigned int size;
-    int primitive;
-    int half;
 
     if (!jobj || !pobj) {
         return 0;
@@ -1210,44 +1153,44 @@ unsigned char DList_GetPObjWorldQuads(HSD_JObj *jobj, struct HSD_PObj *pobj, DLi
     if (!out) {
         return 0;
     }
-    matrix = DListGetMatrix(jobj);
-    p = pobj->display;
-    end = pobj->display + pobj->n_display * 32;
-    count = 0;
+    MtxPtr matrix = DListGetMatrix(jobj);
+    unsigned char *p = pobj->display;
+    unsigned char *end = pobj->display + pobj->n_display * 32;
+    int count = 0;
     DList_SetupVtxLayout(pobj->verts);
     if (!g_dlistVtxSize) {
         return 0;
     }
     while (p < end) {
-        size = DListCmdSize(p);
+        unsigned int size = DListCmdSize(p);
         if (size) {
             p += size;
             continue;
         }
-        primitive = *p & 0xf8;
+        int primitive = *p & 0xf8;
         n = GXDATA_U16(p + 1);
         p += 3;
         if (primitive != GX_QUADS && primitive != GX_TRIANGLESTRIP) {
             p += g_dlistVtxSize * n;
             continue;
         }
-        half = 0;
+        int half = 0;
         if (primitive == GX_TRIANGLESTRIP) {
-            for (i = 0; i < n; ++i) {
+            for (int i = 0; i < n; ++i) {
                 if (i < 3) {
-                    ReadQuadPosition__DList_WorldQuads(p, &pos[i], g_dlistVtxAttrs);
+                    DListGetPosition(p, &pos[i]);
                 } else {
                     ShiftWindow__DList_WorldQuads(pos);
-                    ReadQuadPosition__DList_WorldQuads(p, &pos[2], g_dlistVtxAttrs);
+                    DListGetPosition(p, &pos[2]);
                 }
                 if (i >= 2) {
                     if (!half) {
-                        PSMTXMultVec(matrix, &pos[0], &out[count].vertex[0]);
-                        PSMTXMultVec(matrix, &pos[1], &out[count].vertex[1]);
-                        PSMTXMultVec(matrix, &pos[2], &out[count].vertex[3]);
+                        PSMTXMultVec(matrix, &pos[0], &out[count].corner0);
+                        PSMTXMultVec(matrix, &pos[1], &out[count].corner1);
+                        PSMTXMultVec(matrix, &pos[2], &out[count].corner3);
                         half = 1;
                     } else {
-                        PSMTXMultVec(matrix, &pos[2], &out[count].vertex[2]);
+                        PSMTXMultVec(matrix, &pos[2], &out[count].corner2);
                         ++count;
                         half = 0;
                         if (count >= 6) {
@@ -1258,17 +1201,14 @@ unsigned char DList_GetPObjWorldQuads(HSD_JObj *jobj, struct HSD_PObj *pobj, DLi
                 p += g_dlistVtxSize;
             }
         } else {
-            for (j = 0; j < n; ++j) {
+            for (int j = 0; j < n; ++j) {
                 half = j & 3;
-                ReadQuadPosition__DList_WorldQuads(p, &pos[half], g_dlistVtxAttrs);
+                DListGetPosition(p, &pos[half]);
                 if (half == 3) {
-                    /* Written out one by one: the four corners.
-                     * not matching: a loop over the corners (12-27, lane 2:
-                     * the function changes). */
-                    PSMTXMultVec(matrix, &pos[0], &out[count].vertex[0]);
-                    PSMTXMultVec(matrix, &pos[1], &out[count].vertex[1]);
-                    PSMTXMultVec(matrix, &pos[2], &out[count].vertex[2]);
-                    PSMTXMultVec(matrix, &pos[3], &out[count].vertex[3]);
+                    PSMTXMultVec(matrix, &pos[0], &out[count].corner0);
+                    PSMTXMultVec(matrix, &pos[1], &out[count].corner1);
+                    PSMTXMultVec(matrix, &pos[2], &out[count].corner2);
+                    PSMTXMultVec(matrix, &pos[3], &out[count].corner3);
                     ++count;
                     if (count >= 6) {
                         return 1;
@@ -1287,12 +1227,11 @@ unsigned char DList_GetPObjWorldQuads(HSD_JObj *jobj, struct HSD_PObj *pobj, DLi
 unsigned char JObjTree_GetBounds(HSD_JObj *root, Vec *min, Vec *max) {
     HSD_JObj *jobj;
     HSD_DObj *dobj;
-    int depth;
     HSD_JObj *next;
     if (!root) {
         return 0;
     }
-    depth = 0;
+    int depth = 0;
     for (jobj = root; jobj; jobj = next) {
         if (!(HSD_JObjGetFlags(jobj) & JOBJ_HIDDEN)) {
             for (dobj = HSD_JObjGetDObj(jobj); dobj; dobj = HSD_DObjGetNext(dobj)) {
@@ -1334,8 +1273,7 @@ unsigned char JObjTree_GetBounds(HSD_JObj *root, Vec *min, Vec *max) {
 int DObj_ExtendBounds(HSD_JObj *j, HSD_DObj *d, Vec *lo, Vec *hi) {
     HSD_PObj *pobj;
     unsigned int n;
-    unsigned char *p, *end;
-    unsigned int size, i;
+    unsigned char *p;
     if (!d || !lo || !hi) {
         return 0;
     }
@@ -1346,21 +1284,21 @@ int DObj_ExtendBounds(HSD_JObj *j, HSD_DObj *d, Vec *lo, Vec *hi) {
     }
     for (; pobj; pobj = pobj->next) {
         p = pobj->display;
-        end = p + pobj->n_display * 32;
+        unsigned char *end = p + pobj->n_display * 32;
         DList_SetupVtxLayout(pobj->verts);
         if (!g_dlistVtxSize) {
             return 0;
         }
         while (p < end) {
-            size = DListCmdSize(p);
+            unsigned int size = DListCmdSize(p);
             if (size) {
                 p += size;
                 continue;
             }
             n = GXDATA_U16(p + 1);
             p += 3;
-            for (i = 0; i < n; ++i) {
-                if (ReadBoundsPosition__DList_Bounds(p, &v)) {
+            for (unsigned int i = 0; i < n; ++i) {
+                if (DListGetPosition(p, &v)) {
                     if (j) {
                         HSD_JObjSetupMatrix(j);
                         PSMTXMultVec(j->mtx, &v, &v);
@@ -1383,46 +1321,41 @@ unsigned char DObj_GetBoundingSphere(HSD_JObj *j, HSD_DObj *d, Vec *out, float *
     Vec hi = { 0.0f, 0.0f, 0.0f };
     Vec center = { 0.0f, 0.0f, 0.0f };
     HSD_PObj *pobj;
-    unsigned char *p, *end;
-    unsigned int size, n, i;
-    float sq, r;
+    unsigned char *p;
+    float r;
     pobj = d ? d->pobj : 0;
     if (!pobj) {
         return 0;
     }
     for (; pobj; pobj = pobj->next) {
         p = pobj->display;
-        end = p + pobj->n_display * 32;
+        unsigned char *end = p + pobj->n_display * 32;
         DList_SetupVtxLayout(pobj->verts);
         if (!g_dlistVtxSize) {
             return 0;
         }
         while (p < end) {
-            size = DListCmdSize(p);
+            unsigned int size = DListCmdSize(p);
             if (size) {
                 p += size;
                 continue;
             }
-            n = GXDATA_U16(p + 1);
+            unsigned int n = GXDATA_U16(p + 1);
             p += 3;
-            for (i = 0; i < n; ++i) {
-                if (ReadBoundsPosition__DList_Bounds(p, &v)) {
+            for (unsigned int i = 0; i < n; ++i) {
+                if (DListGetPosition(p, &v)) {
                     Extend__Bounds(&lo, &hi, &v);
                 }
                 p += g_dlistVtxSize;
             }
         }
     }
-    center.x = 0.5f * (hi.x + lo.x);
-    center.y = 0.5f * (hi.y + lo.y);
-    center.z = 0.5f * (hi.z + lo.z);
+    SetVec(&center, 0.5f * (hi.x + lo.x), 0.5f * (hi.y + lo.y), 0.5f * (hi.z + lo.z));
     if (j) {
         if (j->flags & JOBJ_BILLBOARD_MASK) {
             switch (j->flags & JOBJ_BILLBOARD_MASK) {
             case JOBJ_BILLBOARD:
-                center.x = 0.0f;
-                center.y = 0.0f;
-                center.z = 0.0f;
+                SetVec(&center, 0.0f, 0.0f, 0.0f);
                 break;
             case JOBJ_VBILLBOARD:
                 center.x = 0.0f;
@@ -1447,7 +1380,7 @@ unsigned char DObj_GetBoundingSphere(HSD_JObj *j, HSD_DObj *d, Vec *out, float *
     }
     PSVECSubtract(&lo, &center, &lo);
     PSVECSubtract(&hi, &center, &hi);
-    sq = PSVECSquareMag(&lo);
+    float sq = PSVECSquareMag(&lo);
     if (PSVECSquareMag(&hi) > sq) {
         r = PSVECMag(&hi);
     } else {
@@ -1464,15 +1397,7 @@ unsigned char DObj_GetBoundingSphere(HSD_JObj *j, HSD_DObj *d, Vec *out, float *
 
 /* How many quads and triangles the polygon object draws (lines, points and
  * fans not counted). */
-unsigned int DList_CountFaces(struct HSD_PObj *pobj) {
-    unsigned int count;
-    unsigned char *p;
-    unsigned char *start;
-    unsigned char *end;
-    unsigned int size;
-    unsigned int n;
-    int prim;
-
+unsigned int DList_CountFaces(HSD_PObj *pobj) {
     if (pobj == 0) {
         return 0;
     }
@@ -1480,18 +1405,18 @@ unsigned int DList_CountFaces(struct HSD_PObj *pobj) {
     if (g_dlistVtxSize == 0) {
         return 0;
     }
-    count = 0;
-    start = pobj->display;
-    p = start;
-    end = start + pobj->n_display * 32;
+    unsigned int count = 0;
+    unsigned char *start = pobj->display;
+    unsigned char *p = start;
+    unsigned char *end = start + pobj->n_display * 32;
     while (p < end) {
-        size = CmdSize__DList_Indices(p);
+        unsigned int size = DListCmdSize(p);
         if (size != 0) {
             p += size;
             continue;
         }
-        n = GXDATA_U16(p + 1);
-        prim = *p & 0xf8;
+        unsigned int n = GXDATA_U16(p + 1);
+        int prim = *p & 0xf8;
         p += g_dlistVtxSize * n + 3;
         switch (prim) {
         case GX_QUADS:
@@ -1514,13 +1439,7 @@ unsigned int DList_CountFaces(struct HSD_PObj *pobj) {
 }
 
 /* How many vertices the polygon object's display list sends. */
-int DList_CountVertices(struct HSD_PObj *pobj) {
-    unsigned int count;
-    unsigned char *p;
-    unsigned char *end;
-    unsigned int size;
-    unsigned int n;
-
+int DList_CountVertices(HSD_PObj *pobj) {
     if (pobj == 0) {
         return 0;
     }
@@ -1528,16 +1447,16 @@ int DList_CountVertices(struct HSD_PObj *pobj) {
     if (g_dlistVtxSize == 0) {
         return 0;
     }
-    count = 0;
-    p = pobj->display;
-    end = p + pobj->n_display * 32;
+    unsigned int count = 0;
+    unsigned char *p = pobj->display;
+    unsigned char *end = p + pobj->n_display * 32;
     while (p < end) {
-        size = CmdSize__DList_Indices(p);
+        unsigned int size = DListCmdSize(p);
         if (size != 0) {
             p += size;
             continue;
         }
-        n = GXDATA_U16(p + 1);
+        unsigned int n = GXDATA_U16(p + 1);
         count += n;
         p += g_dlistVtxSize * n + 3;
     }
@@ -1546,14 +1465,7 @@ int DList_CountVertices(struct HSD_PObj *pobj) {
 
 /* Reads each vertex's index of attribute attr into indices, in display list
  * order. Returns 0 when the layout has no attr or count is too small. */
-unsigned char DList_GetIndices(struct HSD_PObj *pobj, int attr, unsigned short *indices, int count) {
-    unsigned int idx;
-    unsigned char *p;
-    unsigned char *end;
-    unsigned int size;
-    unsigned int n;
-    unsigned int j;
-
+unsigned char DList_GetIndices(HSD_PObj *pobj, int attr, unsigned short *indices, int count) {
     if (pobj == 0 || indices == 0 || count <= 0) {
         return 0;
     }
@@ -1564,18 +1476,18 @@ unsigned char DList_GetIndices(struct HSD_PObj *pobj, int attr, unsigned short *
     if (!HasAttr__DList_Indices(attr)) {
         return 0;
     }
-    idx = 0;
-    p = pobj->display;
-    end = p + pobj->n_display * 32;
+    unsigned int idx = 0;
+    unsigned char *p = pobj->display;
+    unsigned char *end = p + pobj->n_display * 32;
     while (p < end) {
-        size = CmdSize__DList_Indices(p);
+        unsigned int size = DListCmdSize(p);
         if (size != 0) {
             p += size;
             continue;
         }
-        n = GXDATA_U16(p + 1);
+        unsigned int n = GXDATA_U16(p + 1);
         p += 3;
-        for (j = 0; j < n; j++) {
+        for (unsigned int j = 0; j < n; j++) {
             if (idx >= count) {
                 return 0;
             }
@@ -1593,14 +1505,7 @@ unsigned char DList_GetIndices(struct HSD_PObj *pobj, int attr, unsigned short *
 
 /* Writes indices back as each vertex's index of attribute attr, in display
  * list order. Returns 0 when the layout has no attr or count is too small. */
-int DList_SetIndices(struct HSD_PObj *pobj, int attr, unsigned short *indices, int count) {
-    unsigned int idx;
-    unsigned char *p;
-    unsigned char *end;
-    unsigned int size;
-    unsigned int n;
-    unsigned int j;
-
+int DList_SetIndices(HSD_PObj *pobj, int attr, unsigned short *indices, int count) {
     if (pobj == 0 || indices == 0 || count <= 0) {
         return 0;
     }
@@ -1611,18 +1516,18 @@ int DList_SetIndices(struct HSD_PObj *pobj, int attr, unsigned short *indices, i
     if (!HasAttr__DList_Indices(attr)) {
         return 0;
     }
-    idx = 0;
-    p = pobj->display;
-    end = p + pobj->n_display * 32;
+    unsigned int idx = 0;
+    unsigned char *p = pobj->display;
+    unsigned char *end = p + pobj->n_display * 32;
     while (p < end) {
-        size = CmdSize__DList_Indices(p);
+        unsigned int size = DListCmdSize(p);
         if (size != 0) {
             p += size;
             continue;
         }
-        n = GXDATA_U16(p + 1);
+        unsigned int n = GXDATA_U16(p + 1);
         p += 3;
-        for (j = 0; j < n; j++) {
+        for (unsigned int j = 0; j < n; j++) {
             if (idx >= count) {
                 return 0;
             }
@@ -1640,14 +1545,7 @@ int DList_SetIndices(struct HSD_PObj *pobj, int attr, unsigned short *indices, i
 
 /* Numbers the vertices' indices of attribute attr 0, 1, 2 ... in display list
  * order, so that each vertex has its own entry. */
-unsigned char DList_SetSequentialIndices(struct HSD_PObj *pobj, int attr) {
-    int idx;
-    unsigned char *p;
-    unsigned char *end;
-    unsigned int size;
-    unsigned int n;
-    unsigned int j;
-
+unsigned char DList_SetSequentialIndices(HSD_PObj *pobj, int attr) {
     if (pobj == 0) {
         return 0;
     }
@@ -1658,18 +1556,18 @@ unsigned char DList_SetSequentialIndices(struct HSD_PObj *pobj, int attr) {
     if (!HasAttr__DList_Indices(attr)) {
         return 0;
     }
-    idx = 0;
-    p = pobj->display;
-    end = p + pobj->n_display * 32;
+    int idx = 0;
+    unsigned char *p = pobj->display;
+    unsigned char *end = p + pobj->n_display * 32;
     while (p < end) {
-        size = CmdSize__DList_Indices(p);
+        unsigned int size = DListCmdSize(p);
         if (size != 0) {
             p += size;
             continue;
         }
-        n = GXDATA_U16(p + 1);
+        unsigned int n = GXDATA_U16(p + 1);
         p += 3;
-        for (j = 0; j < n; j++) {
+        for (unsigned int j = 0; j < n; j++) {
             if (SetIndex__DList_Indices(attr, p, idx)) {
                 idx++;
             } else {
@@ -1694,6 +1592,7 @@ extern "C" void JObjTranslateDObjs(HSD_JObj *jobj, float x, float y) {
     }
 }
 
+/* Shifts the textures of a joint and its children (not into instances). */
 extern "C" void JObjTree_TranslateTObjs(HSD_JObj *jobj, float x, float y) {
     if (jobj == 0) {
         return;
@@ -1727,21 +1626,16 @@ extern "C" void TObjTranslate(HSD_TObj *tobj, float x, float y) {
  * auto-inlined into each other; -inline deferred lets a function inline callees
  * defined after it and emits the functions in reverse source order.
  *
- * ASSUMED: the three functions carry one compiled-out assertion each. Nothing of
- * an assertion is left in a release build, but the inliner counts the empty
- * `((void)0);` statement, and that weight is what makes JObjTree_SetMObjBuffers
- * expand itself three levels deep where its sister walkers
- * (JObjTree_SetAdjustColorAlpha, JObjTree_TranslateTObjs) go five deep. Three
- * such statements anywhere in the chain give the target; which conditions were
- * asserted is not recoverable. */
-#define MOBJBUF_ASSERT(cond) ((void)0)
+ * Each function leaves by one `return` per null check. The inliner counts the
+ * statements: with `if (jobj != 0 && src != 0)` JObjTree_SetMObjBuffers expands
+ * itself deeper than the target's three levels. */
 /* baselib/class.h does not declare hsdAllocMemPiece (class.c defines it). */
 extern "C" {
 void *hsdAllocMemPiece(unsigned int size);
 }
 extern "C" void MObj_SetBuffer(HSD_MObj *mobj, void *src);
 extern "C" void JObj_SetMObjBuffers(HSD_JObj *jobj, void *src);
-static inline void *GetSrc(int mode) {
+static void *GetSrc(int mode) {
     switch (mode) {
     case 1:
         return g_mobjBufferMode1;
@@ -1750,40 +1644,51 @@ static inline void *GetSrc(int mode) {
     }
 }
 extern "C" void JObj_SetMObjBuffers(HSD_JObj *jobj, void *src) {
-    HSD_DObj *dobj;
-    if (jobj != 0 && src != 0) {
-        MOBJBUF_ASSERT(jobj);
-        for (dobj = HSD_JObjGetDObj(jobj); dobj != 0; dobj = HSD_DObjGetNext(dobj)) {
-            MObj_SetBuffer(HSD_DObjGetMObj(dobj), src);
-        }
+    if (jobj == 0) {
+        return;
+    }
+    if (src == 0) {
+        return;
+    }
+    for (HSD_DObj *dobj = HSD_JObjGetDObj(jobj); dobj != 0; dobj = HSD_DObjGetNext(dobj)) {
+        MObj_SetBuffer(HSD_DObjGetMObj(dobj), src);
     }
 }
 extern "C" void JObjTree_SetMObjBufferPreset(HSD_JObj *jobj, int mode) {
     JObjTree_SetMObjBuffers(jobj, GetSrc(mode));
 }
+/* Gives every material of a joint tree a copy of the 12-byte pixel engine
+ * settings src (not into instances). */
 extern "C" void JObjTree_SetMObjBuffers(HSD_JObj *jobj, void *src) {
-    HSD_JObj *child;
-    if (jobj != 0 && src != 0) {
-        MOBJBUF_ASSERT(jobj);
-        JObj_SetMObjBuffers(jobj, src);
-        if (!(jobj->flags & JOBJ_INSTANCE)) {
-            for (child = jobj->child; child != 0; child = child->next) {
-                JObjTree_SetMObjBuffers(child, src);
-            }
+    if (jobj == 0) {
+        return;
+    }
+    if (src == 0) {
+        return;
+    }
+    JObj_SetMObjBuffers(jobj, src);
+    if (!(jobj->flags & JOBJ_INSTANCE)) {
+        for (HSD_JObj *child = jobj->child; child != 0; child = child->next) {
+            JObjTree_SetMObjBuffers(child, src);
         }
     }
 }
+/* Copies the 12-byte pixel engine settings src into the material, giving
+ * it a block first if it has none. */
 extern "C" void MObj_SetBuffer(HSD_MObj *mobj, void *src) {
-    if (mobj != 0 && src != 0) {
-        if (mobj->buf == 0) {
-            mobj->buf = hsdAllocMemPiece(0xc);
-            if (mobj->buf == 0) {
-                return;
-            }
-        }
-        MOBJBUF_ASSERT(mobj->buf);
-        memcpy(mobj->buf, src, 0xc);
+    if (mobj == 0) {
+        return;
     }
+    if (src == 0) {
+        return;
+    }
+    if (mobj->pe == 0) {
+        mobj->pe = hsdAllocMemPiece(0xc);
+        if (mobj->pe == 0) {
+            return;
+        }
+    }
+    memcpy(mobj->pe, src, 0xc);
 }
 extern "C" {
 #pragma pop
@@ -1831,17 +1736,17 @@ extern "C" void MObjDefaultClass_Restore(void) {
 
 extern "C" void MObj_SetAdjustColorAlpha(HSD_MObj *mobj, unsigned char alpha) {
     if (hsdObjIsDescendantOf(mobj, &g_adjustColorMObjClass)) {
-        mobj->adjustAlpha = alpha;
+        ((MObjView *)mobj)->ext.color[3] = alpha; /* its TEV constant alpha */
     }
 }
 
 extern "C" void JObj_SetAdjustColorAlpha(HSD_JObj *jobj, unsigned char alpha) {
-    HSD_DObj *dobj;
-    for (dobj = HSD_JObjGetDObj(jobj); dobj != 0; dobj = HSD_DObjGetNext(dobj)) {
+    for (HSD_DObj *dobj = HSD_JObjGetDObj(jobj); dobj != 0; dobj = HSD_DObjGetNext(dobj)) {
         MObj_SetAdjustColorAlpha(HSD_DObjGetMObj(dobj), alpha);
     }
 }
 
+/* Sets the adjust colour's alpha on every material of a joint tree. */
 extern "C" void JObjTree_SetAdjustColorAlpha(HSD_JObj *jobj, unsigned char v) {
     if (jobj == 0) {
         return;
@@ -1861,18 +1766,21 @@ extern "C" void AdjustColorMObj_InitClass(void) {
     g_adjustColorMObjClass.setupTev = AdjustColorMObj_SetupTev;
 }
 
+/* Loads the material as usual and starts its adjust colour black, opaque. */
 extern "C" int AdjustColorMObj_Load(MObjView *mobj, void *desc) {
     int r = hsdMObj.load(mobj, desc);
     if (r != 0) {
         return r;
     }
-    mobj->ext.color[0] = 0;
-    mobj->ext.color[1] = 0;
-    mobj->ext.color[2] = 0;
+    for (int i = 0; i < 3; i++) {
+        mobj->ext.color[i] = 0;
+    }
     mobj->ext.color[3] = 0xFF;
     return 0;
 }
 
+/* Adds a TEV stage after the material's own that mixes its result with the
+ * adjust colour and alpha. */
 extern "C" void *AdjustColorMObj_SetupTev(MObjView *mobj, void *tobjTop, void **list) {
     HSD_TExp *t = (HSD_TExp *)hsdMObj.setupTev(mobj, tobjTop, list);
     HSD_TExp *c1 = HSD_TExpCnst(&mobj->ext.color[0], 1, 0, (HSD_TExp **)list);
@@ -1896,7 +1804,7 @@ void Curve_SinArcPoint(const Vec *start, const Vec *peak, const Vec *end, Vec *o
     PSVECAdd(start, &mid, &mid);
     PSVECSubtract(peak, &mid, &side);
     PSVECScale(&dir, &dir, t);
-    PSVECScale(&side, &side, g_sinLut[(int)(11.377778f * (57.29578f * (3.1415927f * t))) & 0xFFF]);
+    PSVECScale(&side, &side, LookupSin(MTXDegToRad(180.0f) * t));
     PSVECAdd(start, &dir, out);
     PSVECAdd(out, &side, out);
 }
@@ -1933,123 +1841,116 @@ static void DebugDraw_Begin(GXColor color, unsigned char zalways) {
     GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
 }
 
+/* World coordinates seen through the camera cobj. */
+static inline void DebugDraw_LoadView(HSD_CObj *cobj) {
+    GXSetCurrentMtx(GX_PNMTX0);
+    GXLoadPosMtxImm(HSD_CObjGetViewingMtxPtr(cobj), GX_PNMTX0);
+}
+
+/* Draws a world point in colour (r, g, b, a) through the current camera;
+ * with zalways it shows through everything. Line and Quad below do the
+ * same for two and four points. */
 void DebugDraw_Point(Vec *p0, unsigned char r, unsigned char g, unsigned char b, unsigned char a,
                      unsigned char zalways) {
-    struct HSD_CObj *cobj;
-
     if (p0 == 0) {
         return;
     }
-    {
-        GXColor color = { r, g, b, a };
-        DebugDraw_Begin(color, zalways);
-        cobj = HSD_CObjGetCurrent();
-        if (cobj == 0) {
-            return;
-        }
-        GXSetCurrentMtx(GX_PNMTX0);
-        GXLoadPosMtxImm(HSD_CObjGetViewingMtxPtr(cobj), GX_PNMTX0);
-        GXBegin(GX_POINTS, GX_VTXFMT0, 1);
-        GXPosition3f32__DebugDraw(p0->x, p0->y, p0->z);
-        HSD_StateInvalidate(0x7e);
+    GXColor color = { r, g, b, a };
+    DebugDraw_Begin(color, zalways);
+    HSD_CObj *cobj = HSD_CObjGetCurrent();
+    if (cobj == 0) {
+        return;
     }
+    DebugDraw_LoadView(cobj);
+    GXBegin(GX_POINTS, GX_VTXFMT0, 1);
+    GXPosition3f32__DebugDraw(p0->x, p0->y, p0->z);
+    HSD_StateInvalidate(HSD_STATE_EVERY_GROUP & ~HSD_STATE_PRIMITIVE);
 }
 
+/* DebugDraw_Point for a line. */
 void DebugDraw_Line(Vec *p0, Vec *p1, unsigned char r, unsigned char g, unsigned char b, unsigned char a,
                     unsigned char zalways) {
-    struct HSD_CObj *cobj;
-
     if (p0 == 0 || p1 == 0) {
         return;
     }
-    {
-        GXColor color = { r, g, b, a };
-        DebugDraw_Begin(color, zalways);
-        cobj = HSD_CObjGetCurrent();
-        if (cobj == 0) {
-            return;
-        }
-        GXSetCurrentMtx(GX_PNMTX0);
-        GXLoadPosMtxImm(HSD_CObjGetViewingMtxPtr(cobj), GX_PNMTX0);
-        GXBegin(GX_LINES, GX_VTXFMT0, 2);
-        GXPosition3f32__DebugDraw(p0->x, p0->y, p0->z);
-        GXPosition3f32__DebugDraw(p1->x, p1->y, p1->z);
-        HSD_StateInvalidate(0x7e);
+    GXColor color = { r, g, b, a };
+    DebugDraw_Begin(color, zalways);
+    HSD_CObj *cobj = HSD_CObjGetCurrent();
+    if (cobj == 0) {
+        return;
     }
+    DebugDraw_LoadView(cobj);
+    GXBegin(GX_LINES, GX_VTXFMT0, 2);
+    GXPosition3f32__DebugDraw(p0->x, p0->y, p0->z);
+    GXPosition3f32__DebugDraw(p1->x, p1->y, p1->z);
+    HSD_StateInvalidate(HSD_STATE_EVERY_GROUP & ~HSD_STATE_PRIMITIVE);
 }
 
+/* DebugDraw_Point for a quad. */
 void DebugDraw_Quad(Vec *p0, Vec *p1, Vec *p2, Vec *p3, unsigned char r, unsigned char g, unsigned char b,
                     unsigned char a, unsigned char zalways) {
-    struct HSD_CObj *cobj;
-
     if (p0 == 0 || p1 == 0 || p2 == 0 || p3 == 0) {
         return;
     }
-    {
-        GXColor color = { r, g, b, a };
-        DebugDraw_Begin(color, zalways);
-        cobj = HSD_CObjGetCurrent();
-        if (cobj == 0) {
-            return;
-        }
-        GXSetCurrentMtx(GX_PNMTX0);
-        GXLoadPosMtxImm(HSD_CObjGetViewingMtxPtr(cobj), GX_PNMTX0);
-        GXBegin(GX_QUADS, GX_VTXFMT0, 4);
-        GXPosition3f32__DebugDraw(p0->x, p0->y, p0->z);
-        GXPosition3f32__DebugDraw(p1->x, p1->y, p1->z);
-        GXPosition3f32__DebugDraw(p2->x, p2->y, p2->z);
-        GXPosition3f32__DebugDraw(p3->x, p3->y, p3->z);
-        HSD_StateInvalidate(0x7e);
+    GXColor color = { r, g, b, a };
+    DebugDraw_Begin(color, zalways);
+    HSD_CObj *cobj = HSD_CObjGetCurrent();
+    if (cobj == 0) {
+        return;
     }
+    DebugDraw_LoadView(cobj);
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+    GXPosition3f32__DebugDraw(p0->x, p0->y, p0->z);
+    GXPosition3f32__DebugDraw(p1->x, p1->y, p1->z);
+    GXPosition3f32__DebugDraw(p2->x, p2->y, p2->z);
+    GXPosition3f32__DebugDraw(p3->x, p3->y, p3->z);
+    HSD_StateInvalidate(HSD_STATE_EVERY_GROUP & ~HSD_STATE_PRIMITIVE);
 }
 
-void DebugDraw_ScreenFill(struct clCamera *scene, unsigned char r, unsigned char g, unsigned char b,
+/* Covers the screen with a quad of colour (r, g, b, a) at depth in front
+ * of scene's camera (sized from its field of view), blended over or added. */
+void DebugDraw_ScreenFill(clCamera *scene, unsigned char r, unsigned char g, unsigned char b,
                           unsigned char a, unsigned char additive, float depth) {
     float mtx[3][4];
     float fov;
     float aspect;
     float w;
-    float h;
 
     if (scene == 0) {
         return;
     }
-    {
-        GXColor color = { r, g, b, a };
-        scene->GetPerspective(&fov, &aspect);
-        h = depth * tanf(0.017453292f * (0.5f * fov));
-        w = h * aspect;
-        GXClearVtxDesc();
-        GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
-        GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
-        GXSetNumChans(1);
-        GXSetChanCtrl(GX_COLOR0A0, GX_FALSE, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
-        GXSetChanMatColor(GX_COLOR0A0, color);
-        GXSetNumTexGens(0);
-        GXSetNumTevStages(1);
-        GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-        GXSetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
-        GXSetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
-        if (additive) {
-            GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_ONE, GX_LO_CLEAR);
-        } else {
-            GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
-        }
-        PSMTXScale(mtx, 1.0f, 1.0f, 1.0f);
-        GXSetCurrentMtx(GX_PNMTX0);
-        GXLoadPosMtxImm(mtx, GX_PNMTX0);
-        GXBegin(GX_QUADS, GX_VTXFMT0, 4);
-        {
-            float nd = -depth;
-            float nw = -w;
-            float nh = -h;
-            GXPosition3f32__DebugDraw(nw, h, nd);
-            GXPosition3f32__DebugDraw(w, h, nd);
-            GXPosition3f32__DebugDraw(w, nh, nd);
-            GXPosition3f32__DebugDraw(nw, nh, nd);
-        }
-        HSD_StateInvalidate(0x7e);
+    GXColor color = { r, g, b, a };
+    scene->GetPerspective(&fov, &aspect);
+    float h = depth * tanf(MTXDegToRad((0.5f * fov)));
+    w = h * aspect;
+    GXClearVtxDesc();
+    GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+    GXSetNumChans(1);
+    GXSetChanCtrl(GX_COLOR0A0, GX_FALSE, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+    GXSetChanMatColor(GX_COLOR0A0, color);
+    GXSetNumTexGens(0);
+    GXSetNumTevStages(1);
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    GXSetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
+    GXSetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
+    if (additive) {
+        GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_ONE, GX_LO_CLEAR);
+    } else {
+        GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
     }
+    PSMTXScale(mtx, 1.0f, 1.0f, 1.0f);
+    GXSetCurrentMtx(GX_PNMTX0);
+    GXLoadPosMtxImm(mtx, GX_PNMTX0);
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+    float nd = -depth;
+    float nw = -w;
+    float nh = -h;
+    GXPosition3f32__DebugDraw(nw, h, nd);
+    GXPosition3f32__DebugDraw(w, h, nd);
+    GXPosition3f32__DebugDraw(w, nh, nd);
+    GXPosition3f32__DebugDraw(nw, nh, nd);
+    HSD_StateInvalidate(HSD_STATE_EVERY_GROUP & ~HSD_STATE_PRIMITIVE);
 }
 
 /* After every function, so that they follow the zero vectors in .rodata. */

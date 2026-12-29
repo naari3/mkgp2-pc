@@ -4,31 +4,36 @@
  * model with up to six posed character models (PoseChar). Vtable
  * clCSPartsPlatform uses the canonical CSParts base. The compiler emits its
  * vtable (__vt__17clCSPartsPlatform), base list and RTTI. Two shared
- * prop models (g_podiumPropA/g_podiumPropB) are reference-counted across PoseChars and
+ * prop models (g_podiumTrophy/g_podiumFlower) are reference-counted across PoseChars and
  * have their matrices copied from character joints each frame.
  * Built with -inline deferred, so the functions stand in reverse text order:
  * the RTTI names are made when the first member function is read, before the
  * file names the constructor and Spawn pool when they are generated.
  */
+#include "game/DegToRad.h"
+#include "game/types/HSD_RenderMode.h"
 #include "game/types/str_fns.h"
 #include "game/DemoKartScene.h"
 #include "game/LObjList.h"
-#include "game/Scene3D.h"
 #include "game/GameIds.h"
-#include "game/types/size_t.h"
 #include "game/miyazakishare/DListUtil.h"
 
-#include "game/types/MtxTypes.h"
 
 #include "game/types/Vec.h"
 
 #include "game/types/HSD_JObj.h"
 
-#include "game/types/clNormal3D.h"
+#include "game/clNormal3D.h"
 
 #include "game/types/clCamera.h"
 
-#include "game/types/LObjList.h"
+#include "sysdolphin/baselib/jobj.h"
+#include "game/LUT_Trig.h"
+#include <dolphin/mtx.h>
+#include "game/JObjInline.h"
+#include "game/CSParts.h"
+#include "game/types/clCSPartsPlatform.h"
+#include "game/types/Vec3c.h"
 
 extern "C" {
 const char *g_ceremonyJointNames[6] = {
@@ -54,28 +59,22 @@ const char *g_podiumSetModelFiles[13] = {
     "waluigi_set.dat",
     "mametch_set.dat",
 };
-clNormal3D *g_podiumPropA;
-clNormal3D *g_podiumPropB;
-HSD_JObj *g_podiumPropJointA;
-HSD_JObj *g_podiumPropJointB;
+clNormal3D *g_podiumTrophy;
+clNormal3D *g_podiumFlower;
+HSD_JObj *g_podiumTrophyJoint;
+HSD_JObj *g_podiumFlowerJoint;
 int g_podiumPropRefs;
 
-#include "sysdolphin/baselib/jobj.h"
-#include "game/clNormal3D.h"
-#include "game/LUT_Trig.h"
-#include "game/types/mtx_fns.h"
 }
 
-#include "game/JObjInline.h"
-
-static inline void JObjCopyMtx(HSD_JObj *jobj, MtxPtr mtx) {
+static void JObjCopyMtx(HSD_JObj *jobj, MtxPtr mtx) {
     HSD_JObjCopyMtx(jobj, mtx);
     jobj->flags |= 0x03800000;
     HSD_JObjSetMtxDirty(jobj);
 }
 
 /* Inverse of the accumulated joint scale, so a prop keeps its own size. */
-static inline void InvWorldScale(HSD_JObj *jobj, Mtx m) {
+static void InvWorldScale(HSD_JObj *jobj, Mtx m) {
     if (jobj) {
         float sx, sy, sz;
         sx = sy = sz = 1.0f;
@@ -89,10 +88,6 @@ static inline void InvWorldScale(HSD_JObj *jobj, Mtx m) {
         PSMTXScale(m, 1.0f / sx, 1.0f / sy, 1.0f / sz);
     }
 }
-
-#include "game/types/FxData.h"
-
-#include "game/CSParts.h"
 
 /* .rodata 0x803608D0..0x80360C70 (TU-owned). The PoseChar ctor addresses the
  * scale table (+0x164), the joint-name format table (+0x2B4) and the two
@@ -135,37 +130,38 @@ extern const int g_podiumCamPhaseFrames[5] = {40, 140, 0, 40, 10};
 }
 
 /* The trophy and flower props are shared by every posed character. */
-static inline void PodiumProps_Acquire(void) {
+static void PodiumProps_Acquire(void) {
     if (g_podiumPropRefs == 0) {
-        g_podiumPropA = 0;
-        g_podiumPropB = 0;
-        g_podiumPropJointA = 0;
-        g_podiumPropJointB = 0;
-        g_podiumPropA = new clNormal3D("trpy_hanyou.dat", 0);
-        g_podiumPropB = new clNormal3D("flower.dat", 0);
-        if (g_podiumPropA) {
-            g_podiumPropJointA = g_podiumPropA->GetRootJObj();
+        g_podiumTrophy = 0;
+        g_podiumFlower = 0;
+        g_podiumTrophyJoint = 0;
+        g_podiumFlowerJoint = 0;
+        g_podiumTrophy = new clNormal3D("trpy_hanyou.dat", 0);
+        g_podiumFlower = new clNormal3D("flower.dat", 0);
+        if (g_podiumTrophy) {
+            g_podiumTrophyJoint = g_podiumTrophy->GetRootJObj();
         }
-        if (g_podiumPropB) {
-            g_podiumPropJointB = g_podiumPropB->GetRootJObj();
+        if (g_podiumFlower) {
+            g_podiumFlowerJoint = g_podiumFlower->GetRootJObj();
         }
     }
     ++g_podiumPropRefs;
 }
 
-static inline void PodiumProps_Release(void) {
+/* Drops one user of the trophy and flower models; the last one frees them. */
+static void PodiumProps_Release(void) {
     if (g_podiumPropRefs > 0) {
         if (--g_podiumPropRefs == 0) {
-            if (g_podiumPropA) {
-                delete g_podiumPropA;
+            if (g_podiumTrophy) {
+                delete g_podiumTrophy;
             }
-            if (g_podiumPropB) {
-                delete g_podiumPropB;
+            if (g_podiumFlower) {
+                delete g_podiumFlower;
             }
-            g_podiumPropA = 0;
-            g_podiumPropB = 0;
-            g_podiumPropJointA = 0;
-            g_podiumPropJointB = 0;
+            g_podiumTrophy = 0;
+            g_podiumFlower = 0;
+            g_podiumTrophyJoint = 0;
+            g_podiumFlowerJoint = 0;
         }
     }
 }
@@ -177,8 +173,8 @@ struct PoseChar {
     Vec rot;
     clNormal3D *model;
     HSD_JObj *head;
-    HSD_JObj *propJointB;
-    HSD_JObj *propJointA;
+    HSD_JObj *leftHand;
+    HSD_JObj *rightHand;
     float frame;
 
     PoseChar(int kind, int place, const Vec *pos, const Vec *rot, float *scale);
@@ -189,13 +185,23 @@ struct PoseChar {
         PodiumProps_Release();
     }
     void DrawScaled();
+    void FindJoints(const char *name, int prop);
+    void HideJoint(const char *name);
     void Draw();
 };
 
-#include "game/types/clCSPartsPlatform.h"
-
 void clCSPartsPlatform::Start() {
     started = 1;
+}
+
+inline void PoseChar::FindJoints(const char *name, int prop) {
+    head = model->ResolveJointByName(name);
+    leftHand = model->ResolveJointByName(sPoseJointFmt[prop]);
+    rightHand = model->ResolveJointByName(sPoseJointFmt[prop + 1]);
+}
+
+inline void PoseChar::HideJoint(const char *name) {
+    HSD_JObjSetFlagsAll(model->ResolveJointByName(name), JOBJ_HIDDEN);
 }
 
 /* Loads the character's podium model at its own scale times *scale and
@@ -208,7 +214,6 @@ PoseChar::PoseChar(int kind, int place, const Vec *pos, const Vec *rot, float *s
     char nameB[32];
     char nameC[32];
     char nameD[32];
-    float s;
 
     PodiumProps_Acquire();
     this->kind = kind;
@@ -217,51 +222,46 @@ PoseChar::PoseChar(int kind, int place, const Vec *pos, const Vec *rot, float *s
     this->rot = *rot;
     model = 0;
     head = 0;
-    propJointB = 0;
-    propJointA = 0;
+    leftHand = 0;
+    rightHand = 0;
     frame = 0.0f;
     if (this->kind < 0 || this->kind >= CHARA_COUNT) {
         return;
     }
-    s = *scale * sPoseScale[this->kind];
+    float s = *scale * sPoseScale[this->kind];
     model = new clNormal3D(g_podiumSetModelFiles[this->kind], 0);
     model->SetJObjScaleXYZ(s, s, s);
-    model->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+    model->SetAnimLoop();
     sprintf(nameA, sPoseJointFmt[0], g_podiumCharacterNames[kind]);
     sprintf(nameB, sPoseJointFmt[2], g_podiumCharacterNames[kind]);
     sprintf(nameC, sPoseJointFmt[1], g_podiumCharacterNames[kind]);
     sprintf(nameD, sPoseJointFmt[3], g_podiumCharacterNames[kind]);
     if (this->place == 0) {
-        head = model->ResolveJointByName(nameA);
-        propJointB = model->ResolveJointByName(sPoseJointFmt[4]);
-        propJointA = model->ResolveJointByName(sPoseJointFmt[5]);
-        HSD_JObjSetFlagsAll(model->ResolveJointByName(nameB), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(model->ResolveJointByName(nameC), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(model->ResolveJointByName(nameD), JOBJ_HIDDEN);
+        FindJoints(nameA, 4);
+        HideJoint(nameB);
+        HideJoint(nameC);
+        HideJoint(nameD);
     } else if (this->place == 1) {
-        head = model->ResolveJointByName(nameB);
-        propJointB = model->ResolveJointByName(sPoseJointFmt[8]);
-        propJointA = model->ResolveJointByName(sPoseJointFmt[9]);
-        HSD_JObjSetFlagsAll(model->ResolveJointByName(nameA), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(model->ResolveJointByName(nameC), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(model->ResolveJointByName(nameD), JOBJ_HIDDEN);
+        FindJoints(nameB, 8);
+        HideJoint(nameA);
+        HideJoint(nameC);
+        HideJoint(nameD);
     } else if (this->place == 2) {
-        head = model->ResolveJointByName(nameC);
-        propJointB = model->ResolveJointByName(sPoseJointFmt[6]);
-        propJointA = model->ResolveJointByName(sPoseJointFmt[7]);
-        HSD_JObjSetFlagsAll(model->ResolveJointByName(nameA), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(model->ResolveJointByName(nameB), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(model->ResolveJointByName(nameD), JOBJ_HIDDEN);
+        FindJoints(nameC, 6);
+        HideJoint(nameA);
+        HideJoint(nameB);
+        HideJoint(nameD);
     } else {
-        head = model->ResolveJointByName(nameD);
-        propJointB = model->ResolveJointByName(sPoseJointFmt[10]);
-        propJointA = model->ResolveJointByName(sPoseJointFmt[11]);
-        HSD_JObjSetFlagsAll(model->ResolveJointByName(nameA), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(model->ResolveJointByName(nameB), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(model->ResolveJointByName(nameC), JOBJ_HIDDEN);
+        FindJoints(nameD, 10);
+        HideJoint(nameA);
+        HideJoint(nameB);
+        HideJoint(nameC);
     }
 }
 
+/* Draws the posed character (Mametch scaled) and its props: the trophy in
+ * the winner's right hand (smaller for Toad), a flower in the right hand
+ * of 2nd place and in the left hand of 1st and 3rd. */
 void PoseChar::Draw() {
     Mtx m;
     Mtx s;
@@ -274,23 +274,23 @@ void PoseChar::Draw() {
         return;
     }
     model->RenderJObjTree(7);
-    if (place == 0 && g_podiumPropJointA && propJointA) {
-        PSMTXCopy(HSD_JObjGetMtxPtr(propJointA), m);
+    if (place == 0 && g_podiumTrophyJoint && rightHand) {
+        PSMTXCopy(HSD_JObjGetMtxPtr(rightHand), m);
         if (kind == CHARA_TOAD) {
             PSMTXIdentity(s);
             PSMTXScale(s, 0.7f, 0.7f, 0.7f);
             PSMTXConcat(m, s, m);
         }
-        JObjCopyMtx(g_podiumPropJointA, m);
-        g_podiumPropA->RenderJObjTree(7);
+        JObjCopyMtx(g_podiumTrophyJoint, m);
+        g_podiumTrophy->RenderJObjTree(7);
     }
-    if (place == 1 && g_podiumPropJointB && propJointA) {
-        JObjCopyMtx(g_podiumPropJointB, HSD_JObjGetMtxPtr(propJointA));
-        g_podiumPropB->RenderJObjTree(7);
+    if (place == 1 && g_podiumFlowerJoint && rightHand) {
+        JObjCopyMtx(g_podiumFlowerJoint, HSD_JObjGetMtxPtr(rightHand));
+        g_podiumFlower->RenderJObjTree(7);
     }
-    if ((place == 0 || place == 2) && g_podiumPropJointB && propJointB) {
-        JObjCopyMtx(g_podiumPropJointB, HSD_JObjGetMtxPtr(propJointB));
-        g_podiumPropB->RenderJObjTree(7);
+    if ((place == 0 || place == 2) && g_podiumFlowerJoint && leftHand) {
+        JObjCopyMtx(g_podiumFlowerJoint, HSD_JObjGetMtxPtr(leftHand));
+        g_podiumFlower->RenderJObjTree(7);
     }
 }
 
@@ -302,31 +302,31 @@ void PoseChar::DrawScaled() {
     Mtx b;
 
     model->RenderJObjTree(7);
-    if ((place == 0 || place == 1) && propJointA) {
-        InvWorldScale(propJointA, a);
-        a[0][0] *= 0.7f;
-        a[1][1] *= 0.7f;
-        a[2][2] *= 0.7f;
-        PSMTXConcat(HSD_JObjGetMtxPtr(propJointA), a, a);
+    if ((place == 0 || place == 1) && rightHand) {
+        InvWorldScale(rightHand, a);
+        for (int i = 0; i < 3; i++) {
+            a[i][i] *= 0.7f;
+        }
+        PSMTXConcat(HSD_JObjGetMtxPtr(rightHand), a, a);
     }
-    if ((place == 0 || place == 2) && propJointB) {
-        InvWorldScale(propJointB, b);
-        b[0][0] *= 0.7f;
-        b[1][1] *= 0.7f;
-        b[2][2] *= 0.7f;
-        PSMTXConcat(HSD_JObjGetMtxPtr(propJointB), b, b);
+    if ((place == 0 || place == 2) && leftHand) {
+        InvWorldScale(leftHand, b);
+        for (int i = 0; i < 3; i++) {
+            b[i][i] *= 0.7f;
+        }
+        PSMTXConcat(HSD_JObjGetMtxPtr(leftHand), b, b);
     }
-    if (place == 0 && g_podiumPropJointA && propJointA) {
-        JObjCopyMtx(g_podiumPropJointA, a);
-        g_podiumPropA->RenderJObjTree(7);
+    if (place == 0 && g_podiumTrophyJoint && rightHand) {
+        JObjCopyMtx(g_podiumTrophyJoint, a);
+        g_podiumTrophy->RenderJObjTree(7);
     }
-    if (place == 1 && g_podiumPropJointB && propJointA) {
-        JObjCopyMtx(g_podiumPropJointB, a);
-        g_podiumPropB->RenderJObjTree(7);
+    if (place == 1 && g_podiumFlowerJoint && rightHand) {
+        JObjCopyMtx(g_podiumFlowerJoint, a);
+        g_podiumFlower->RenderJObjTree(7);
     }
-    if ((place == 0 || place == 2) && g_podiumPropJointB && propJointB) {
-        JObjCopyMtx(g_podiumPropJointB, b);
-        g_podiumPropB->RenderJObjTree(7);
+    if ((place == 0 || place == 2) && g_podiumFlowerJoint && leftHand) {
+        JObjCopyMtx(g_podiumFlowerJoint, b);
+        g_podiumFlower->RenderJObjTree(7);
     }
 }
 
@@ -337,13 +337,13 @@ clCSPartsPlatform::clCSPartsPlatform(unsigned char setCam) {
     stage = 0;
     cam = 0;
     lights = 0;
-    for (int k = 0; k < 6; k++) {
-        chars[k] = 0;
+    for (int i = 0; i < 6; i++) {
+        chars[i] = 0;
     }
     stage = new clNormal3D("ceremony.dat", 0);
     stage->ClearJObjFlagsAll(JOBJ_HIDDEN);
-    stage->SetFlags(0x40000000, 0);
-    stage->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+    stage->SetFlags(RENDER_XLU, 0);
+    stage->SetAnimLoop();
     cam = new clCamera("ceremony.dat");
     lights = new LObjList("ceremony.dat", 1);
     if (setCam == 1) {
@@ -356,12 +356,10 @@ clCSPartsPlatform::clCSPartsPlatform(unsigned char setCam) {
 }
 
 clCSPartsPlatform::~clCSPartsPlatform() {
-    int i;
-
     delete stage;
     delete cam;
     delete lights;
-    for (i = 0; i < 6; i++) {
+    for (int i = 0; i < 6; i++) {
         if (chars[i]) {
             delete chars[i];
         }
@@ -373,11 +371,9 @@ clCSPartsPlatform::~clCSPartsPlatform() {
  * their size), 3-5 face half a turn from their joint. 0 for a bad slot or
  * kind, or a slot already taken. */
 unsigned char clCSPartsPlatform::Spawn(int slot, int kind) {
-    float scale;
     Vec pos;
     Vec rot;
     int place;
-    HSD_JObj *joint;
 
     if (slot < 0 || slot >= 6) {
         return 0;
@@ -388,18 +384,16 @@ unsigned char clCSPartsPlatform::Spawn(int slot, int kind) {
     if (chars[slot]) {
         return 0;
     }
-    scale = 1.0f;
+    float scale = 1.0f;
     if (slot < 3) {
         place = slot;
     } else {
         place = -1;
     }
-    joint = stage->ResolveJointByName(g_ceremonyJointNames[slot]);
+    HSD_JObj *joint = stage->ResolveJointByName(g_ceremonyJointNames[slot]);
     HSD_JObjGetTranslation(joint, &pos);
     joint = stage->ResolveJointByName(g_ceremonyJointNames[slot]);
-    rot.x = 0.0f;
-    rot.y = 0.0f;
-    rot.z = 0.0f;
+    SetVec(&rot, 0.0f, 0.0f, 0.0f);
     if (place == 0) {
         pos.z += 2.0f;
     }
@@ -410,10 +404,17 @@ unsigned char clCSPartsPlatform::Spawn(int slot, int kind) {
         scale = 0.9f;
     }
     if (place == -1) {
-        rot.y = HSD_JObjGetRotationY(joint) - 3.1415927f;
+        rot.y = HSD_JObjGetRotationY(joint) - MTXDegToRad(180.0f);
     }
     chars[slot] = new PoseChar(kind, place, &pos, &rot, &scale);
     return 1;
+}
+
+static inline void EyeOnArc(Vec &p0, Vec &p1, Vec &p2, Vec &eye, float t) {
+    p0 = g_podiumCamEyeAt[0];
+    p1 = g_podiumCamEyeAt[2];
+    p2 = g_podiumCamEyeAt[4];
+    Curve_SinArcPoint(&p0, &p1, &p2, &eye, t);
 }
 
 /* Animates the stage and the characters: the winner's pose plays to frame
@@ -422,7 +423,6 @@ unsigned char clCSPartsPlatform::Spawn(int slot, int kind) {
  * eye over the arc and holds (see CamPhase). */
 void clCSPartsPlatform::Update() {
     PoseChar *c;
-    int i;
     float t;
     Vec p0;
     Vec p1;
@@ -431,7 +431,7 @@ void clCSPartsPlatform::Update() {
     Vec viewport;
 
     stage->Exec();
-    for (i = 0; i < 6; i++) {
+    for (int i = 0; i < 6; i++) {
         c = chars[i];
         if (c && c->kind >= 0 && c->kind < CHARA_COUNT) {
             c->frame += 1.0f;
@@ -443,10 +443,8 @@ void clCSPartsPlatform::Update() {
                 if (c->frame >= 60.0f) {
                     c->frame = 0.0f;
                 }
-            } else {
-                if (c->frame >= 30.0f) {
-                    c->frame = 0.0f;
-                }
+            } else if (c->frame >= 30.0f) {
+                c->frame = 0.0f;
             }
             c->model->SetJObjPositionVec(&c->pos);
             c->model->SetRotationQuat(c->rot.x, c->rot.y, c->rot.z);
@@ -467,10 +465,7 @@ void clCSPartsPlatform::Update() {
         case CAM_SWEEP: {
             t = 0.5f * LUTTrig_CosDeg(180.0f * (1.0f - (float)timer / (float)g_podiumCamPhaseFrames[1])) +
                 0.5f;
-            p0 = g_podiumCamEyeAt[0];
-            p1 = g_podiumCamEyeAt[2];
-            p2 = g_podiumCamEyeAt[4];
-            Curve_SinArcPoint(&p0, &p1, &p2, &eye, t);
+            EyeOnArc(p0, p1, p2, eye, t);
             if (timer >= g_podiumCamPhaseFrames[1]) {
                 timer = 0;
                 state = CAM_HOLD;
@@ -485,10 +480,7 @@ void clCSPartsPlatform::Update() {
             break;
         case CAM_ARC_B: {
             t = 0.5f * ((float)timer / (float)g_podiumCamPhaseFrames[3]) + 0.5f;
-            p0 = g_podiumCamEyeAt[0];
-            p1 = g_podiumCamEyeAt[2];
-            p2 = g_podiumCamEyeAt[4];
-            Curve_SinArcPoint(&p0, &p1, &p2, &eye, t);
+            EyeOnArc(p0, p1, p2, eye, t);
             if (timer >= g_podiumCamPhaseFrames[3]) {
                 timer = 0;
                 state = CAM_HOLD;
@@ -514,7 +506,6 @@ void clCSPartsPlatform::Render() {
     HSD_JObj *root;
     HSD_JObj *front;
     HSD_JObj *back;
-    int i;
 
     if (cam->Ready()) {
         lights->ApplyForCObj();
@@ -524,7 +515,7 @@ void clCSPartsPlatform::Render() {
         back = !front ? 0 : front->next;
         stage->RenderJObjTree(1);
         stage->RenderJObjEx(back, 6);
-        for (i = 5; i >= 0; i--) {
+        for (int i = 5; i >= 0; i--) {
             if (chars[i]) {
                 chars[i]->Draw();
             }

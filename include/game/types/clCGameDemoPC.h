@@ -8,14 +8,14 @@ struct clNormal3D;
 struct KartDriver;
 struct KartVisual;
 struct HSD_JObj;
-#include "game/types/MtxTypes.h"
+#include <dolphin/mtx.h>
 
 /* The PC challenge cup's opening demo (clCGameDemoPC.cpp). */
 struct clCGameDemoPC : clCGameDemo {
     unsigned char first;
     float time;
     clACamera *scene;
-    int drawHandle;
+    int lightsOwner;
     clNormal3D *normal;
     clNormal3D *obj;
     KartDriver *driver;

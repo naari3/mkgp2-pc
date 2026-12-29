@@ -8,24 +8,31 @@
  * TextRenderer_GetInstance.c and TexMgr.cpp.
  */
 #include "game/TextRendererPrivate.h"
+#include "libc/wchar.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/SpriteHandle.h"
 #include "game/GameIds.h"
 #include "game/GlyphTable.h"
 #include "game/types/math_fns.h"
+#include "game/types/CharEntry.h"
+#include "game/types/operator_new.h"
+#include "game/types/TextManager.h"
+#include "libc/stdarg.h"
+#include "dolphin/os.h"
+#include "libc/stdio.h"
+#include "libc/string.h"
 
-/* Glyph cell sizes { width, height } per language: the narrow (special)
- * glyphs, the full ones and the large font's. .sdata2 0x806DA738..0x806DA768. */
-static const float sCellNarrowEn[2] = { 12.0f, 16.0f };
-static const float sCellFullEn[2] = { 16.0f, 16.0f };
-static const float sCellLargeEn[2] = { 24.0f, 24.0f };
-static const float sCellNarrowJp[2] = { 10.0f, 16.0f };
-static const float sCellFullJp[2] = { 12.0f, 16.0f };
-static const float sCellLargeJp[2] = { 20.0f, 24.0f };
+/* Glyph cell sizes { width, height } per language (Japanese first, the
+ * wider cells): the narrow (special) glyphs, the full ones and the large
+ * font's. .sdata2 0x806DA738..0x806DA768. */
+static const float sCellNarrowJp[2] = { 12.0f, 16.0f };
+static const float sCellFullJp[2] = { 16.0f, 16.0f };
+static const float sCellLargeJp[2] = { 24.0f, 24.0f };
+static const float sCellNarrowEn[2] = { 10.0f, 16.0f };
+static const float sCellFullEn[2] = { 12.0f, 16.0f };
+static const float sCellLargeEn[2] = { 20.0f, 24.0f };
 
 extern "C" {
-#include "game/types/CharEntry.h"
-
 CharEntry g_cardCharSjisTable[815] = {
 {0x0,0x8140,0,0,0},
 {0x1,0x82A0,0,0,0},
@@ -844,23 +851,7 @@ CharEntry g_cardCharSjisTable[815] = {
 {0x32F,0x40,0,0,0},
 };
 
-#include "game/types/CharEntry.h"
-}
-
-extern "C" {
-#include "game/types/operator_new.h"
-void *g_textRenderer;
-}
-
-#include "game/types/TextManager.h"
-#include "game/TextRendererPrivate.h"
-#include "game/types/CharEntry.h"
-#include "libc/stdarg.h"
-
-extern "C" {
-#include "dolphin/os.h"
-#include "libc/stdio.h"
-#include "libc/string.h"
+TextRenderer *g_textRenderer;
 
 /*
  * The TextManager setters, 0x801F8E90..0x801F9518 (types/TextManager.h):
@@ -873,16 +864,14 @@ extern "C" {
  */
 /* wcscpy on the game's 16-bit characters: MSL_C/wstring.h says wchar_t, which
  * is a type of its own in C++. */
-unsigned short *wcscpy(unsigned short *, const unsigned short *);
-}
 
-
-extern "C" {
 /* Glyph lookup: the sprite resource of a character code in sGlyphTable, for
  * the normal, large and alt fonts. Two-byte codes (bit 0x8000 set) are in the
  * first GLYPH_WIDE_COUNT entries, one-byte codes in the GLYPH_NARROW_COUNT
  * entries after them. A code not found gets the space glyph's sprite in the
- * normal and large fonts (0x1ECD, 0x23E5) and 0x3F6 in the alt font. */
+ * normal and large fonts (0x1ECD, 0x23E5) and 0x3F6 in the alt font. The
+ * three lookups each keep their own loops: one inline search returning the
+ * entry makes them longer (tried 12-28). */
 
 enum {
     GLYPH_WIDE_BIT = 0x8000,
@@ -892,16 +881,15 @@ enum {
 } /* extern "C" */
 
 int Glyph_GetFont64Resource(unsigned short c) {
-    int i;
     if ((c & GLYPH_WIDE_BIT) == 0) {
-        for (i = GLYPH_WIDE_COUNT; i < GLYPH_WIDE_COUNT + GLYPH_NARROW_COUNT; i++) {
+        for (int i = GLYPH_WIDE_COUNT; i < GLYPH_WIDE_COUNT + GLYPH_NARROW_COUNT; i++) {
             if (c == sGlyphTable[i].code) {
                 return sGlyphTable[i].font64Resource;
             }
         }
         return 0x3F6;
     }
-    for (i = 0; i < GLYPH_WIDE_COUNT; i++) {
+    for (int i = 0; i < GLYPH_WIDE_COUNT; i++) {
         if (c == sGlyphTable[i].code) {
             return sGlyphTable[i].font64Resource;
         }
@@ -912,16 +900,15 @@ int Glyph_GetFont64Resource(unsigned short c) {
 /* The picture of character c in the large font (Glyph_GetNormalResource: the
  * normal one); unknown characters get the font's blank. */
 int Glyph_GetLargeResource(unsigned short c) {
-    int i;
     if ((c & GLYPH_WIDE_BIT) == 0) {
-        for (i = GLYPH_WIDE_COUNT; i < GLYPH_WIDE_COUNT + GLYPH_NARROW_COUNT; i++) {
+        for (int i = GLYPH_WIDE_COUNT; i < GLYPH_WIDE_COUNT + GLYPH_NARROW_COUNT; i++) {
             if (c == sGlyphTable[i].code) {
                 return sGlyphTable[i].largeResource;
             }
         }
         return 0x23E5;
     }
-    for (i = 0; i < GLYPH_WIDE_COUNT; i++) {
+    for (int i = 0; i < GLYPH_WIDE_COUNT; i++) {
         if (c == sGlyphTable[i].code) {
             return sGlyphTable[i].largeResource;
         }
@@ -929,17 +916,17 @@ int Glyph_GetLargeResource(unsigned short c) {
     return 0x23E5;
 }
 
+/* The normal font's sprite of character c, RES_BLANK if it has none. */
 int Glyph_GetNormalResource(unsigned short c) {
-    int i;
     if ((c & GLYPH_WIDE_BIT) == 0) {
-        for (i = GLYPH_WIDE_COUNT; i < GLYPH_WIDE_COUNT + GLYPH_NARROW_COUNT; i++) {
+        for (int i = GLYPH_WIDE_COUNT; i < GLYPH_WIDE_COUNT + GLYPH_NARROW_COUNT; i++) {
             if (c == sGlyphTable[i].code) {
                 return sGlyphTable[i].normalResource;
             }
         }
         return RES_BLANK;
     }
-    for (i = 0; i < GLYPH_WIDE_COUNT; i++) {
+    for (int i = 0; i < GLYPH_WIDE_COUNT; i++) {
         if (c == sGlyphTable[i].code) {
             return sGlyphTable[i].normalResource;
         }
@@ -947,50 +934,38 @@ int Glyph_GetNormalResource(unsigned short c) {
     return RES_BLANK;
 }
 
-static inline void ReleaseNormalGlyph(unsigned short id) {
-    CharEntry *glyph = &sGlyphTable[id];
-    ReleaseResource(glyph->normalResource);
-}
-
 /* Releases the normal-font picture of every glyph the text holds and empties it. */
-extern "C" void TextDraw_ReleaseNormalGlyphs(void *text) {
-    TextManager *self = (TextManager *)text;
+extern "C" void TextDraw_ReleaseNormalGlyphs(TextManager *text) {
+    TextManager *const self = text;
     for (int i = 0; i < 256; ++i) {
         unsigned short id = self->glyphs[i];
         if (id == 0xFFFF) {
             break;
         }
-        ReleaseNormalGlyph(id);
+        ReleaseResource(sGlyphTable[id].normalResource);
     }
     self->glyphs[0] = 0xFFFF;
 }
 
-/* Release the large or the normal resource of every glyph the text
- * manager holds (the list ends at 0xFFFF), then empty the list. */
-static inline void ReleaseLargeGlyph(unsigned short id) {
-    CharEntry *glyph = &sGlyphTable[id];
-    ReleaseResource(glyph->largeResource);
-}
-
-extern "C" void TextDraw_ReleaseLargeGlyphs(void *text) {
-    TextManager *self = (TextManager *)text;
+/* The same for the large font. */
+extern "C" void TextDraw_ReleaseLargeGlyphs(TextManager *text) {
+    TextManager *const self = text;
     for (int i = 0; i < 256; ++i) {
         unsigned short id = self->glyphs[i];
         if (id == 0xFFFF) {
             break;
         }
-        ReleaseLargeGlyph(id);
+        ReleaseResource(sGlyphTable[id].largeResource);
     }
     self->glyphs[0] = 0xFFFF;
 }
 
-/* Apply and the two Release functions stay C functions on a void *: as
- * TextManager members the loop counter and the object swap registers. */
-void TexMgr_Apply(void *arg) {
-    TextManager *self = (TextManager *)arg;
-    int i;
-
-    for (i = 0; i < 256; i++) {
+/* Preloads the pictures of the text. `self` in the three functions here is a
+ * const copy: read through the parameter, or as TextManager members, the loop
+ * counter and the object swap registers. */
+void TexMgr_Apply(TextManager *text) {
+    TextManager *const self = text;
+    for (int i = 0; i < 256; i++) {
         if (self->glyphs[i] == 0xFFFF) {
             break;
         }
@@ -1034,10 +1009,10 @@ void TextManager::SetScale(float sx, float sy) {
 
 void TextManager::SetAngle(float angle) { this->angle = angle; }
 
-static inline unsigned short LookupWide(const char *cursor) {
+/* The glyph number of the two-byte code at cursor, 0 if not in the table. */
+static unsigned short LookupWide(const char *cursor) {
     int glyph = 0;
-    int i;
-    for (i = 0; i < 654; ++i) {
+    for (int i = 0; i < GLYPH_WIDE_COUNT; ++i) {
         if (*(const unsigned short *)cursor == sGlyphTable[i].code) {
             glyph = sGlyphTable[i].card;
             break;
@@ -1046,10 +1021,11 @@ static inline unsigned short LookupWide(const char *cursor) {
     return glyph;
 }
 
-static inline unsigned short LookupNarrow(const char *cursor) {
-    int glyph = 654;
-    int i;
-    for (i = 654; i < 739; ++i) {
+/* The glyph number of the one-byte code at cursor, the narrow space if not
+ * in the table. */
+static unsigned short LookupNarrow(const char *cursor) {
+    int glyph = GLYPH_WIDE_COUNT;
+    for (int i = GLYPH_WIDE_COUNT; i < GLYPH_WIDE_COUNT + GLYPH_NARROW_COUNT; ++i) {
         if (*cursor == sGlyphTable[i].code) {
             glyph = sGlyphTable[i].card;
             break;
@@ -1058,6 +1034,8 @@ static inline unsigned short LookupNarrow(const char *cursor) {
     return glyph;
 }
 
+/* Turns Shift-JIS text into glyph numbers (a new line becomes 0xC000), at
+ * most 255, ending with 0xFFFF. */
 inline void TextManager::DecodeText(char *cursor) {
     unsigned short *out = glyphs;
     int count = 0;
@@ -1132,17 +1110,17 @@ void TextManager::ApplyAlign() {
     int i;
 
     if (isEnglishVersion() == 0) {
-        narrow = sCellNarrowEn[0];
-        full = sCellFullEn[0];
-        if (font == 1) {
-            full = sCellLargeEn[0];
-            narrow = 0.5f * full;
-        }
-    } else {
         narrow = sCellNarrowJp[0];
         full = sCellFullJp[0];
         if (font == 1) {
             full = sCellLargeJp[0];
+            narrow = 0.5f * full;
+        }
+    } else {
+        narrow = sCellNarrowEn[0];
+        full = sCellFullEn[0];
+        if (font == 1) {
+            full = sCellLargeEn[0];
             narrow = 0.5f * full;
         }
     }
@@ -1150,7 +1128,7 @@ void TextManager::ApplyAlign() {
         width += full;
         width += spacing;
     }
-    if (glyphs[i - 1] < 0x28E) {
+    if (glyphs[i - 1] < GLYPH_WIDE_COUNT) {
         width -= full;
     } else {
         width -= narrow;
@@ -1169,9 +1147,9 @@ void TextManager::ApplyAlign() {
     }
 }
 
-void *TextRenderer_GetInstance(void) {
+TextRenderer *TextRenderer::GetInstance() {
     if (g_textRenderer == 0) {
-        g_textRenderer = operator new(1);
+        g_textRenderer = new TextRenderer;
     }
     return g_textRenderer;
 }
@@ -1181,8 +1159,7 @@ void CardName_ReleaseTexture(void) {}
 /* The card's character code of an SJIS character (0 if none). */
 unsigned short wchar_to_card_char(const unsigned short *text) {
     unsigned short result = 0;
-    int i;
-    for (i = 0; i < GLYPH_WIDE_COUNT; ++i) {
+    for (int i = 0; i < GLYPH_WIDE_COUNT; ++i) {
         if (*text == sGlyphTable[i].code) {
             result = sGlyphTable[i].card;
             break;
@@ -1195,8 +1172,7 @@ unsigned short wchar_to_card_char(const unsigned short *text) {
  * CardChar_ToSjis does the same with the card's own table. */
 unsigned short CardChar_ToGlyphCode(unsigned short c) {
     unsigned short ret = 0x8140;
-    int i;
-    for (i = 0; i < GLYPH_WIDE_COUNT + GLYPH_NARROW_COUNT; i++) {
+    for (int i = 0; i < GLYPH_WIDE_COUNT + GLYPH_NARROW_COUNT; i++) {
         if (c == sGlyphTable[i].card) {
             ret = sGlyphTable[i].code;
             break;
@@ -1205,10 +1181,10 @@ unsigned short CardChar_ToGlyphCode(unsigned short c) {
     return ret;
 }
 
+/* The Shift-JIS code of card character c, the full-width space if unknown. */
 unsigned short CardChar_ToSjis(unsigned short c) {
     unsigned short ret = 0x8140;
-    int i;
-    for (i = 0; i < 0x32F; i++) {
+    for (int i = 0; i < 0x32F; i++) {
         if (c == g_cardCharSjisTable[i].card) {
             ret = g_cardCharSjisTable[i].code;
             break;
@@ -1217,33 +1193,25 @@ unsigned short CardChar_ToSjis(unsigned short c) {
     return ret;
 }
 
-extern "C" void TextRenderer_Draw(void *, TextManager *manager, int layer) {
-    /* Text and layer kept together in one local struct: as two plain locals
-     * the register use differs from the target. */
+/* Draws the text glyph by glyph from its position, rotated by its angle
+ * and scaled: the first narrow glyph is the narrow space, code 0 the full
+ * space, 0xC000 a new line; full glyphs advance a full cell, narrow ones a
+ * narrow cell (a full one in the large font). */
+void TextRenderer::Draw(TextManager *manager, int layer) {
+    /* fakematch (register allocation): text and layer kept together in one
+     * local struct. natural: the parameters themselves, or two locals (12-29:
+     * plain and const, in either order), which use other registers. */
     struct {
         const TextManager *text;
         int layer;
     } draw;
-    float sine, cosine;
     float specialAdvance, normalAdvance, lineAdvance;
-    float cursorX, cursorY;
-    float extraAdvance;
-    float px, py;
-    int i;
+    float cursorX;
+    float px;
 
     draw.text = manager;
     draw.layer = layer;
     if (!isEnglishVersion()) {
-        specialAdvance = sCellNarrowEn[0];
-        normalAdvance = sCellFullEn[0];
-        lineAdvance = sCellFullEn[1];
-        if (draw.text->font == 1) {
-            float width = sCellLargeEn[0];
-            normalAdvance = width;
-            lineAdvance = sCellLargeEn[1];
-            specialAdvance = 0.5f * width;
-        }
-    } else {
         specialAdvance = sCellNarrowJp[0];
         normalAdvance = sCellFullJp[0];
         lineAdvance = sCellFullJp[1];
@@ -1253,29 +1221,39 @@ extern "C" void TextRenderer_Draw(void *, TextManager *manager, int layer) {
             lineAdvance = sCellLargeJp[1];
             specialAdvance = 0.5f * width;
         }
+    } else {
+        specialAdvance = sCellNarrowEn[0];
+        normalAdvance = sCellFullEn[0];
+        lineAdvance = sCellFullEn[1];
+        if (draw.text->font == 1) {
+            float width = sCellLargeEn[0];
+            normalAdvance = width;
+            lineAdvance = sCellLargeEn[1];
+            specialAdvance = 0.5f * width;
+        }
     }
     cursorX = draw.text->cursorX;
-    cursorY = 0.0f;
-    i = 0;
-    sine = sinf(draw.text->angle);
-    cosine = cosf(draw.text->angle);
-    extraAdvance = 0.0f;
+    float cursorY = 0.0f;
+    int i = 0;
+    float sine = sinf(draw.text->angle);
+    float cosine = cosf(draw.text->angle);
+    float extraAdvance = 0.0f;
 
     while (draw.text->glyphs[i] != 0xFFFF && i < 256) {
         float y = cursorY * draw.text->scaleY;
         float x = cursorX * draw.text->scaleX;
         extraAdvance += draw.text->advance;
-        px = extraAdvance + (draw.text->x + (cosine * x - sine * y));
-        py = draw.text->y + (sine * x + cosine * y);
+        px = cosine * x - sine * y + draw.text->x + extraAdvance;
+        float py = sine * x + cosine * y + draw.text->y;
         const unsigned short &glyph = draw.text->glyphs[i];
-        if (glyph == 0x28E) {
+        if (glyph == GLYPH_WIDE_COUNT) {
             cursorX += specialAdvance;
         } else if (glyph == 0) {
             cursorX += normalAdvance;
         } else if (glyph == 0xC000) {
             cursorY += lineAdvance;
             cursorX = draw.text->cursorX;
-        } else if (glyph < 0x2E3) {
+        } else if (glyph < GLYPH_WIDE_COUNT + GLYPH_NARROW_COUNT) {
             ResCtrl ctrl;
             int resource = sGlyphTable[glyph].normalResource;
             if (draw.text->font == 1) {
@@ -1292,10 +1270,10 @@ extern "C" void TextRenderer_Draw(void *, TextManager *manager, int layer) {
             if (draw.text->mode == 1) {
                 ctrl.Show(px, py, draw.text->z);
             } else {
-                ctrl.Show(px, py, 1.0f);
+                ctrl.Show(px, py);
             }
             ctrl.DrawOnce(draw.layer);
-            if (glyph < 0x28E) {
+            if (glyph < GLYPH_WIDE_COUNT) {
                 cursorX += normalAdvance;
             } else if (draw.text->font == 1) {
                 cursorX += normalAdvance;

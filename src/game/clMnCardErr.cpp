@@ -9,7 +9,6 @@
 #include "game/types/clMnCardClasses.h"
 #include "game/CardRwResult.h"
 #include "game/TextRenderer_Draw.h"
-#include "game/types/PlayerData.h"
 
 extern "C" {
 int g_cardErrorCode;
@@ -66,8 +65,8 @@ void clMnCardErr::Finish() {
 }
 
 void clMnCardErr::Update() {
-    TextRenderer_Draw(TextRenderer_GetInstance(), &texts[0], 7);
-    TextRenderer_Draw(TextRenderer_GetInstance(), &texts[1], 7);
+    TextRenderer::GetInstance()->Draw(&texts[0], 7);
+    TextRenderer::GetInstance()->Draw(&texts[1], 7);
 }
 
 void clMnCardErr::Draw() {}

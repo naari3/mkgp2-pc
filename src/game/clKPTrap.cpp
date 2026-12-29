@@ -4,25 +4,26 @@
  * join the special face mesh (they become solid) and it grows up with an
  * overshoot. Draw, update, destructor and constructor: deferred code
  * generation emits the definitions in reverse source order. */
-#include "game/types/clPlaneHitManager.h"
+#include "sysdolphin/baselib/debug.h"
+#include "game/clPlaneHitManager.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/clKPTrap.h"
-#include "game/singleton.h"
-
-extern "C" {
-extern int g_longRoundFlag, g_reverseRoundFlag;
 #include "game/Debug.h"
-/* a sysdolphin helper no header in include/ declares */
-int HSD_GetNbBits(unsigned int);
 #include "game/types/operator_new.h"
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
-int sprintf(char *, const char *, ...);
 #include "game/clNormal3D.h"
 #include "sysdolphin/baselib/jobj.h"
-/* SDK and C library prototypes; see the note above */
-void __assert(const char *, int, const char *);
+#include "game/RaceClock.h"
+#include "game/clGame.h"
+#include "game/KartItem.h"
+#include "game/JObjNav.h"
+#include "game/JObjInline.h"
+#include "libc/stdio.h"
+#include "game/KartPosition.h"
+#include "game/SafeDelete.h"
+
+extern "C" {
+/* a sysdolphin helper no header in include/ declares */
+int HSD_GetNbBits(unsigned int);
 }
 
 /* Original constant pool. Named arrays precede the compiler RTTI strings;
@@ -47,24 +48,13 @@ static inline HSD_PObj *GetJointPObj(HSD_JObj *j) {
  * has them as expressions). The test of `translate` keeps the copy in memory. */
 static inline void GetTranslation(HSD_JObj *jobj, Vec *translate) {
     if (!jobj) {
-        __assert("jobj.h", 0x3E4, "jobj");
+        __assert("jobj.h", 996, "jobj");
     }
     if (!translate) {
-        __assert("jobj.h", 0x3E5, "translate");
+        __assert("jobj.h", 997, "translate");
     }
     *translate = jobj->translate;
 }
-
-extern "C" {
-#include "game/RaceClock.h"
-#include "game/clGame.h"
-#include "game/KartItem.h"
-#include "game/clPlaneHitManager.h"
-}
-#include "game/JObjNav.h"
-
-#include "game/JObjInline.h"
-#include "game/JObjInline.h"
 
 /* Sets up the walls the round uses (by number: 1, 2, 4 on the short round,
  * 2, 4, 8 reversed; 1, 3, 5, 6, 7 on the long round, 3, 5, 6, 7, 8
@@ -74,7 +64,6 @@ extern "C" {
 clKPTrap::clKPTrap() {
     int bit;
     unsigned int mask;
-    int used;
     DebugPrintf(" CreateMapEffect : clKPTrap\n");
     model = 0;
     entries = 0;
@@ -85,22 +74,20 @@ clKPTrap::clKPTrap() {
     }
     if (g_longRoundFlag == 0) {
         if (g_reverseRoundFlag == 0) {
-            mask = 0x16;
+            mask = 1 << 1 | 1 << 2 | 1 << 4;
         } else {
-            mask = 0x114;
+            mask = 1 << 2 | 1 << 4 | 1 << 8;
         }
+    } else if (g_reverseRoundFlag == 0) {
+        mask = 1 << 1 | 1 << 3 | 1 << 5 | 1 << 6 | 1 << 7;
     } else {
-        if (g_reverseRoundFlag == 0) {
-            mask = 0xEA;
-        } else {
-            mask = 0x1E8;
-        }
+        mask = 1 << 3 | 1 << 5 | 1 << 6 | 1 << 7 | 1 << 8;
     }
     count = HSD_GetNbBits(mask);
     if (count == 0) {
         return;
     }
-    used = 0;
+    int used = 0;
     entries = new GrowEntry[count];
     /* The clear loop shares `bit` with the bit loop below: only a multi-def
      * counter keeps `li r29,0; mr r30,r29` for the entry offset
@@ -154,26 +141,18 @@ clKPTrap::clKPTrap() {
 }
 
 clKPTrap::~clKPTrap() {
-    int i;
-
     if (model) {
         delete model;
     }
     if (entries) {
-        for (i = 0; i < count; i++) {
+        for (int i = 0; i < count; i++) {
             if (entries[i].faces) {
                 delete[] entries[i].faces;
                 entries[i].faces = 0;
                 entries[i].faceCount = 0;
             }
-            if (entries[i].trigger) {
-                delete entries[i].trigger;
-                entries[i].trigger = 0;
-            }
-            if (entries[i].sub) {
-                delete entries[i].sub;
-                entries[i].sub = 0;
-            }
+            SAFE_DELETE(entries[i].trigger);
+            SAFE_DELETE(entries[i].sub);
         }
         delete[] entries;
     }
@@ -191,14 +170,11 @@ void clKPTrap::Update() {
     for (i = 0; i < count; i++) {
         e = &entries[i];
         if (e->state == GROW_WAIT && e->trigger) {
-            int k;
-            for (k = 0; k < 8; k++) {
+            for (int k = 0; k < 8; k++) {
                 KartDriver *kart = RaceSlot_GetDriverPtr(k);
                 if (kart && kart->lap < g_totalLaps) {
                     Vec p;
-                    p.x = kart->GetKartRootMtx()[0][3];
-                    p.y = kart->GetKartRootMtx()[1][3];
-                    p.z = kart->GetKartRootMtx()[2][3];
+                    KartDriver_ReadPosition(kart, &p);
                     if (e->trigger->Contains(&p)) {
                         e->state = GROW_TRIGGERED;
                         e->sub->active = 1;
@@ -213,11 +189,9 @@ void clKPTrap::Update() {
             unsigned char done = e->sub->released;
             e->sub->released = 0;
             if (done) {
-                clPlaneHitManager *mesh;
-                int f;
                 e->state = GROW_GROWING;
-                mesh = teSingleton<clPlaneHitManager>::GetInstance();
-                for (f = 0; f < e->faceCount; f++) {
+                clPlaneHitManager *mesh = teSingleton<clPlaneHitManager>::GetInstance();
+                for (int f = 0; f < e->faceCount; f++) {
                     mesh->AddFace(&e->faces[f]);
                 }
             }
@@ -241,16 +215,17 @@ void clKPTrap::Update() {
     }
 }
 
+/* Draws each growing trap with its children stretched to its height, and
+ * its sub-effect. */
 void clKPTrap::Draw() {
     int i;
     GrowEntry *e;
-    HSD_JObj *jobj;
 
     for (i = 0; i < count; i++) {
         e = &entries[i];
 
         if (e->state >= GROW_GROWING) {
-            for (jobj = HSD_JObjGetChild(e->jobj); jobj != 0; jobj = HSD_JObjGetNext(jobj)) {
+            for (HSD_JObj *jobj = HSD_JObjGetChild(e->jobj); jobj != 0; jobj = HSD_JObjGetNext(jobj)) {
                 HSD_JObjSetScaleY(jobj, e->scale);
             }
             HSD_JObjDispAll(e->jobj, 0, 7, 0);

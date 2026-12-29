@@ -1,8 +1,12 @@
 #ifndef GAME_TYPES_COININPUT_H
 #define GAME_TYPES_COININPUT_H
 #include "game/Clamp.h"
+#include "game/InputButtons.h"
 #include "game/types/clInputInterface.h"
 #include "game/types/clMenuInput.h"
+#include "game/StrPcbDevice.h"
+#include "game/InputMgr.h"
+#include "game/CoinInputConst.h"
 /* The menu input's per-frame step (game/types/clMenuInput.h) as an inline
  * function. ASSUMED: a header of its own. clCGameKP.cpp (-sym on) is the
  * only user; the function's .text is a section of this file behind the coin
@@ -22,12 +26,10 @@ extern "C" int abs(int);
  * coin pulses, then latches the button command for this frame. */
 inline void clMenuInput::ProcessInput() {
     clInputInterface *pl;
-    int target;
     unsigned char flipped;
     int notch;
     int oldAbs;
     unsigned char moved;
-    int cmd;
 
     if (!(CoinPcbGain() < 1.0f)) {
         if (--idleTimer <= 0) {
@@ -42,7 +44,7 @@ inline void clMenuInput::ProcessInput() {
     }
     pl = GetInputManager()->GetPlayer(0);
     dir = INPUT_STEP_NONE;
-    target = Clamp<int>((int)(3.0f * pl->GetSteering()), -3, 3);
+    int target = Clamp<int>((int)(3.0f * pl->GetSteering()), -3, 3);
     notch = this->notch;
     moved = 0;
     flipped = 0;
@@ -106,33 +108,32 @@ inline void clMenuInput::ProcessInput() {
     if (flipped == 1) {
         idleTimer = 0;
         if (!(CoinPcbGain() < 1.0f)) {
-            StrPcb *pcb;
             idleTimer = 2;
-            pcb = StrPcb_GetInstance();
+            StrPcb *pcb = StrPcb_GetInstance();
             if (pcb != 0) {
                 pcb->ResetCommandsZero(0);
             }
         }
     }
     buttons = 0;
-    cmd = 0;
-    if (pl->GetHeld(0x2000)) {
+    int cmd = MENUCMD_NONE;
+    if (pl->GetHeld(INPUT_ITEM)) {
         buttons |= g_kpHeldButtonBit;
     }
     if (pl->GetAccelerator() > g_kpPedalThreshold) {
         buttons |= g_kpAccelButtonBit;
     }
     if (buttons & ~prevButtons) {
-        cmd = 1;
+        cmd = MENUCMD_DECIDE;
     } else if (pl->GetBrake() > g_kpPedalThreshold) {
-        cmd = 2;
-    } else if (pl->GetHeld(0x400)) {
-        cmd = 3;
+        cmd = MENUCMD_BRAKE;
+    } else if (pl->GetHeld(INPUT_CANCEL)) {
+        cmd = MENUCMD_CANCEL;
     }
     if (cmd == edge) {
         edge = cmd;
-        if (cmd != 1) {
-            cmd = 0;
+        if (cmd != MENUCMD_DECIDE) {
+            cmd = MENUCMD_NONE;
         }
     } else {
         edge = cmd;

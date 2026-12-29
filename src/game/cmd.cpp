@@ -9,20 +9,15 @@
  * their float literals in the pool in this order (ClearSamples, DoubleAccel,
  * AccelAddBrake, AccelAndBrake) ahead of the code that uses them; mwld then
  * drops the unreferenced copies. */
-#include "game/cmd.h"
 #include "game/InputCmd.h"
 #include "game/WrapInRange.h"
 #include "game/Debug.h"
-#include "game/types/size_t.h"
 #include "game/types/operator_new.h"
 
 /* The jump input every new command reader starts with (set from the
  * operator menu). */
 static int s_jumpMode = JUMP_INPUT_ACCEL_ADD_BRAKE;
 
-static int ScanDoubleAccel(InputCmd *self);
-static int ScanAccelAddBrake(InputCmd *self);
-static int ScanAccelAndBrake(InputCmd *self);
 
 /* `new InputCmdSample[n]` runs it for every sample. */
 InputCmdSample::InputCmdSample() {
@@ -38,7 +33,7 @@ int InputCmd_GetJumpMode() {
 }
 
 unsigned char InputCmd::GetDetectedFlag() {
-    return this->detected;
+    return detected;
 }
 
 void InputCmd::SetCooldown(int cooldown) {
@@ -60,27 +55,30 @@ InputCmd::~InputCmd() {
     delete[] samples;
 }
 
+/* Adds a sample to the ring; when it is full the oldest one goes. */
 void InputCmd::PushSample(int code, float steer, float accel, float brake) {
-    InputCmdSample *sample = &this->samples[this->writeIndex];
+    InputCmdSample *sample = &samples[writeIndex];
     sample->steer = steer;
     sample->accel = accel;
     sample->brake = brake;
     sample->code = code;
     sample->live = 1;
-    this->writeIndex = WrapInRange(this->writeIndex + 1, 0, this->capacity - 1);
-    if (this->writeIndex == this->readIndex) {
-        this->readIndex = WrapInRange(this->readIndex + 1, 0, this->capacity - 1);
+    writeIndex = WrapInRange(writeIndex + 1, 0, capacity - 1);
+    if (writeIndex == readIndex) {
+        readIndex = WrapInRange(readIndex + 1, 0, capacity - 1);
     }
 }
 
+/* During the cooldown the samples are thrown away; after it the gesture
+ * is looked for, and the samples are cleared once it is found. */
 void InputCmd::TickAndDetectAndClear() {
-    this->detected = 0;
-    if (this->cooldown > 0) {
-        this->cooldown--;
+    detected = 0;
+    if (cooldown > 0) {
+        cooldown--;
         ClearSamples();
     } else {
-        this->detected = this->DetectGesturePattern();
-        if (this->detected == 1) {
+        detected = DetectGesturePattern();
+        if (detected == 1) {
             ClearSamples();
         }
     }
@@ -90,19 +88,19 @@ void InputCmd::TickAndDetectAndClear() {
  * (config, JUMP_INPUT_*); an unknown setting counts as both pedals. */
 int InputCmd::DetectGesturePattern() {
     int result;
-    switch (this->config) {
+    switch (config) {
     case JUMP_INPUT_ACCEL_AND_BRAKE:
-        result = ScanAccelAndBrake(this);
+        result = ScanAccelAndBrake();
         break;
     case JUMP_INPUT_ACCEL_ADD_BRAKE:
-        result = ScanAccelAddBrake(this);
+        result = ScanAccelAddBrake();
         break;
     case JUMP_INPUT_DOUBLE_ACCEL:
-        result = ScanDoubleAccel(this);
+        result = ScanDoubleAccel();
         break;
     default:
-        DebugPrintf("%s %d error type not found\n", "cmd.cpp", 0x8E);
-        result = ScanAccelAndBrake(this);
+        DebugPrintf("%s %d error type not found\n", __FILE__, 142);
+        result = ScanAccelAndBrake();
         break;
     }
     return result;
@@ -110,12 +108,12 @@ int InputCmd::DetectGesturePattern() {
 
 /* Going back from the newest sample: both pedals pressed (accelerator over
  * 0.7, brake over 0.8), and within 15 samples before that both released. */
-static int ScanAccelAndBrake(InputCmd *self) {
+int InputCmd::ScanAccelAndBrake() {
     int phase = 0;
     int budget = 15;
-    int index = WrapInRange(self->writeIndex - 1, 0, self->capacity - 1);
-    while (index != self->readIndex) {
-        InputCmdSample *sample = &self->samples[index];
+    int index = WrapInRange(writeIndex - 1, 0, capacity - 1);
+    while (index != readIndex) {
+        InputCmdSample *sample = &samples[index];
         float accel, brake;
         if (!sample->live) {
             return 0;
@@ -140,19 +138,19 @@ static int ScanAccelAndBrake(InputCmd *self) {
         if (budget-- < 0) {
             return 0;
         }
-        index = WrapInRange(index - 1, 0, self->capacity - 1);
+        index = WrapInRange(index - 1, 0, capacity - 1);
     }
     return 0;
 }
 
 /* Going back from the newest sample: both pedals pressed, and within 15
  * samples before that the accelerator alone. */
-static int ScanAccelAddBrake(InputCmd *self) {
+int InputCmd::ScanAccelAddBrake() {
     int phase = 0;
     int budget = 15;
-    int index = WrapInRange(self->writeIndex - 1, 0, self->capacity - 1);
-    while (index != self->readIndex) {
-        InputCmdSample *sample = &self->samples[index];
+    int index = WrapInRange(writeIndex - 1, 0, capacity - 1);
+    while (index != readIndex) {
+        InputCmdSample *sample = &samples[index];
         float accel, brake;
         if (!sample->live) {
             return 0;
@@ -172,13 +170,13 @@ static int ScanAccelAddBrake(InputCmd *self) {
             }
             break;
         default:
-            DebugPrintf("%s %d error switch case error\n", "cmd.cpp", 0xF1);
+            DebugPrintf("%s %d error switch case error\n", __FILE__, 241);
             return 0;
         }
         if (budget-- < 0) {
             return 0;
         }
-        index = WrapInRange(index - 1, 0, self->capacity - 1);
+        index = WrapInRange(index - 1, 0, capacity - 1);
     }
     return 0;
 }
@@ -186,31 +184,31 @@ static int ScanAccelAddBrake(InputCmd *self) {
 /* Going back from the newest sample: the accelerator pressed (over 0.8),
  * released (under 0.3), pressed and released again, each step within 15
  * samples. */
-static int ScanDoubleAccel(InputCmd *self) {
+int InputCmd::ScanDoubleAccel() {
     int phase = 0;
     int budget = 15;
-    int index = self->writeIndex;
-    while (index != self->readIndex) {
+    int index = writeIndex;
+    while (index != readIndex) {
         switch (phase) {
         case 3:
-            if (self->samples[index].accel < 0.3f) {
+            if (samples[index].accel < 0.3f) {
                 return 1;
             }
             break;
         case 2:
-            if (self->samples[index].accel > 0.8f) {
+            if (samples[index].accel > 0.8f) {
                 budget = 15;
                 ++phase;
             }
             break;
         case 1:
-            if (self->samples[index].accel < 0.3f) {
+            if (samples[index].accel < 0.3f) {
                 budget = 15;
                 ++phase;
             }
             break;
         case 0:
-            if (self->samples[index].accel > 0.8f) {
+            if (samples[index].accel > 0.8f) {
                 budget = 15;
                 ++phase;
             }
@@ -221,15 +219,14 @@ static int ScanDoubleAccel(InputCmd *self) {
         if (budget-- < 0) {
             return 0;
         }
-        index = WrapInRange(index - 1, 0, self->capacity - 1);
+        index = WrapInRange(index - 1, 0, capacity - 1);
     }
     return 0;
 }
 
 void InputCmd::ClearSamples() {
-    int i;
-    for (i = this->capacity; i-- > 0;) {
-        InputCmdSample *sample = &this->samples[i];
+    for (int i = capacity; i-- > 0;) {
+        InputCmdSample *sample = &samples[i];
         sample->steer = 0.0f;
         sample->accel = 0.0f;
         sample->brake = 0.0f;

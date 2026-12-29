@@ -2,15 +2,12 @@
  * add (g_zoneTable), built for the current cup and round. RankLog sets a
  * zone's bit in g_hazardZonesTouched when a kart is inside it at less than
  * half its top speed. */
-#include "game/MathInline.h"
 #include "game/GameIds.h"
 
 #include "game/objtable/ZoneTable.h"
-
-extern "C" {
-extern int g_cupId, g_longRoundFlag;
 #include "game/types/operator_new.h"
-}
+#include "game/clGame.h"
+#include "game/SafeDelete.h"
 
 ZoneTable *g_zoneTable;
 
@@ -95,13 +92,11 @@ static const ZoneSrc sRBZones2[1] = {
     {{{3839.0f, 0.0f, 443.0f}, {4086.0f, 0.0f, 634.0f}, {4086.0f, 0.0f, 1148.0f}, {3839.0f, 0.0f, 1345.0f}}, 4, 0.0f, 0.0f},
 };
 
+/* Frees every zone and the list. */
 inline ZoneTable::~ZoneTable() {
     if (count > 0) {
         for (int i = 0; i < count; i++) {
-            if (items[i] != 0) {
-                delete items[i];
-                items[i] = 0;
-            }
+            SAFE_DELETE(items[i]);
         }
         delete[] items;
     }
@@ -116,10 +111,7 @@ extern "C" void ZoneTable_Create(void) {
 }
 
 extern "C" void ZoneTable_Destroy(void) {
-    if (g_zoneTable != 0) {
-        delete g_zoneTable;
-        g_zoneTable = 0;
-    }
+    SAFE_DELETE(g_zoneTable);
 }
 
 extern "C" ZoneTable *ZoneTable_Get(void) {
@@ -166,12 +158,12 @@ ZoneTable::ZoneTable() {
     }
 }
 
+/* The first zone that contains pos, or -1. */
 int ZoneTable::FindContaining(Vec *pos) {
-    int i;
     if (count == 0) {
         return -1;
     }
-    for (i = 0; i < count; i++) {
+    for (int i = 0; i < count; i++) {
         if (items[i] != 0 && items[i]->Contains(pos)) {
             return i;
         }

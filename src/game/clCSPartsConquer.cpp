@@ -9,31 +9,31 @@
  * them through one pooled .rodata base (+0x2C/0x18C/0x1AC). The two zero
  * tables are not referenced by any code that survives in this unit.
  */
+#include "game/DegToRad.h"
+#include "game/SoundIds.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/GameIds.h"
-#include "game/types/PlayerData.h"
+#include "game/PlayerData.h"
 #include "game/clsound/ClSound.h"
 
-#include "game/types/MtxTypes.h"
 #include "game/sprite/Sprite.h"
 #include "game/types/SpriteAnimSample.h"
 #include "game/types/TextManager.h"
-
-extern "C" {
 #include "game/clGame.h"
 #include "game/SpriteHandle.h"
 #include "game/GetLangText.h"
 #include "game/CourseTables.h"
-}
-
-extern "C" {
-
 #include "game/PlayerData_IsUraUnlocked.h"
-}
-
 #include "game/unused_zero.h"
+#include "game/types/ResCtrl.h"
+#include "game/types/clCSPartsInerface.h"
+#include "game/types/SpriteAnimHandle.h"
+#include "game/SpriteGroupCreate.h"
+#include "game/types/clCSPartsConquer.h"
+
 static const float s_cupScale[8] = {0.03f, 0.03f, 0.026f, 0.03f, 0.03f, 0.03f, 0.03f, 0.03f};
-static const int s_cupOrder[8] = {CUP_YI, CUP_MR, CUP_DN, CUP_DK, CUP_WC, CUP_PC, CUP_KP, CUP_RB};
+#include "game/CupOrder.h"
+#include "game/SafeDelete.h"
 static const int sUnusedZeros16[16] = {0}; /* nothing reads it */
 static const char *s_trophyFiles[8][2] = {
     {"trpy_YI_A.dat", "trpy_YI_B.dat"},
@@ -51,13 +51,6 @@ static const int s_cupParam[8][3] = {
     {0x1EA6, 0x1EAE, 0x1EB6}, {0x1EA7, 0x1EAF, 0x1EB7}, {0x1EA8, 0x1EB0, 0x1EB8}, {0x1EA9, 0x1EB1, 0x1EB9},
 };
 
-#include "game/types/InputPlayer.h"
-
-#include "game/types/ResCtrl.h"
-
-
-#include "game/types/FxData.h"
-
 /* Four-byte sprite-group names kept as ints (the original data is a word). */
 extern "C" {
 int sResultSceneTopId = 122;
@@ -67,33 +60,20 @@ int sResultSceneBottomFxId = 66;
 int sResultSceneMarkerId = 118;
 }
 
-#include "game/types/clCSPartsInerface.h"
-
-#include "game/SpriteAnimHandle_private.h"
-#include "game/SpriteGroupCreate.h"
-
-static inline float Lerp(float a, float b, float r) {
+static float Lerp(float a, float b, float r) {
     float d = b - a;
     return d * r + a;
 }
 
-#include "game/types/clCSPartsConquer.h"
-
 clCSPartsConquer::clCSPartsConquer() {
-    int cc;
-    int cup;
-    int special;
-    int need;
-    int i;
-
     state = STATE_DONE;
     t = 0.0f;
     cupTextId = -1;
     slot = -1;
-    cc = g_ccClass;
-    cup = g_cupId;
-    special = PlayerData_IsUraUnlocked(&g_playerData, cc) == 1 ? 1 : 0;
-    if (g_roundIndex <= 3) {
+    int cc = g_ccClass;
+    int cup = g_cupId;
+    int special = PlayerData_IsUraUnlocked(&g_playerData, cc) == 1 ? 1 : 0;
+    if (g_roundIndex <= ROUND_INDEX_LAST_NORMAL) {
         special = 0;
     }
     if (special == 1) {
@@ -107,9 +87,9 @@ clCSPartsConquer::clCSPartsConquer() {
         return;
     }
     cupTextId = cup + 0x9A4;
-    need = special == 1 ? 9 : 4;
-    for (i = 0; i < 8; i++) {
-        int c = s_cupOrder[i] - 1;
+    int need = special == 1 ? 9 : 4;
+    for (int i = 0; i < 8; i++) {
+        int c = kCupOrder[i] - 1;
         cleared[i] = g_playerData.cupRank[cc][c] >= need;
         if (c == cup - 1) {
             slot = i;
@@ -125,21 +105,19 @@ clCSPartsConquer::clCSPartsConquer() {
     trophy->SetColor(1.17f, 1.17f, 1.17f, 1.0f);
     state = STATE_GROW;
     t = 0.0f;
-    for (i = 0; i < 5; i++) {
+    for (int i = 0; i < 5; i++) {
         anims[i] = 0;
     }
     SpriteGroup_CreateOrInit(&anims[0], &sResultSceneTopId, 0, 320.0f, 85.0f);
     SpriteGroup_CreateOrInit(&anims[1], &sResultSceneBottomId, 0, 320.0f, 384.0f);
     SpriteGroup_CreateOrInit(&anims[3], &sResultSceneTopFxId, 1, 320.0f, 85.0f);
     SpriteGroup_CreateOrInit(&anims[4], &sResultSceneBottomFxId, 1, 320.0f, 384.0f);
-    anims[0]->SetAnimParamCached(0x1529, s_cupAnim[slot]);
+    anims[0]->SetAnimParamCached(RES_CONQUER_YI, s_cupAnim[slot]);
     anims[3]->sprite->alpha = 0.0f;
     anims[4]->sprite->alpha = 0.0f;
-    {
-        SpriteAnimSample pos;
-        anims[1]->sprite->Sample((short)s_cupParam[slot][frameOff], &pos);
-    }
-    for (i = 0; i < 8; i++) {
+    SpriteAnimSample pos;
+    anims[1]->sprite->Sample((short)s_cupParam[slot][frameOff], &pos);
+    for (int i = 0; i < 8; i++) {
         if (cleared[i] == 1) {
             anims[1]->SetAnimParamCached(s_cupParam[i][0], s_cupParam[i][frameOn]);
         }
@@ -149,27 +127,22 @@ clCSPartsConquer::clCSPartsConquer() {
     tm.advance = -3.0f;
     tm.color = 0xE0E02000;
     tm.SetPos(320.0f, 326.0f);
-    tm.SetTexture(GetLangText(LANG_CONQUERED, -1), Cup_GetName(g_cupId, -1));
+    tm.SetTexture(GetLangText(LANG_CONQUERED), Cup_GetName(g_cupId, -1));
     tm.ApplyAlign();
     bgmStarted = 0;
 }
 
 clCSPartsConquer::~clCSPartsConquer() {
-    int i;
-
     if (trophy) {
         delete trophy;
     }
-    for (i = 0; i < 8; i++) {
+    for (int i = 0; i < 8; i++) {
         ReleaseResource(s_cupAnim[i]);
         ReleaseResource(s_cupParam[i][0]);
         ReleaseResource(s_cupParam[i][1]);
     }
     for (int j = 0; j < 5; j++) {
-        if (anims[j]) {
-            delete anims[j];
-            anims[j] = 0;
-        }
+        SAFE_DELETE(anims[j]);
     }
 }
 
@@ -191,7 +164,6 @@ void clCSPartsConquer::Update() {
     float s;
     float sc;
     float r;
-    int i;
 
     if (state < STATE_GROW) {
         return;
@@ -209,13 +181,13 @@ void clCSPartsConquer::Update() {
         tm.color = ((int)(255.0f * u) & 0xFF) | 0xE0E02000;
         anims[3]->sprite->alpha = u;
         anims[4]->sprite->alpha = u;
-        if (22.0f == t) {
+        if (t == 22.0f) {
             state = STATE_SPIN;
             t = 0.0f;
         }
         break;
     case STATE_SPIN:
-        trophy->SetRotationY(0.017453292f * (3.0f * t));
+        trophy->SetRotationY(MTXDegToRad((3.0f * t)));
         if (t >= 360.0f) {
             state = STATE_TO_SLOT;
             t = 0.0f;
@@ -253,21 +225,18 @@ void clCSPartsConquer::Update() {
             tm.color = ((int)(255.0f * u) & 0xFF) | 0xE0E02000;
         }
         if (t >= 80.0f) {
-            for (i = 0; i < 5; i++) {
-                if (anims[i]) {
-                    delete anims[i];
-                    anims[i] = 0;
-                }
+            for (int i = 0; i < 5; i++) {
+                SAFE_DELETE(anims[i]);
             }
             state = STATE_DONE;
         }
         break;
     }
     if (!bgmStarted) {
-        if (ClSound_IsActive(0x1F) == 1) {
-            ClSound_FadeOut(0x1F, 1);
+        if (ClSound_IsActive(SE_FANFARE) == 1) {
+            ClSound_FadeOut(SE_FANFARE, 1);
         }
-        SoundMgr_Play(0x23);
+        SoundMgr_Play(SE_CONQUER);
         bgmStarted = 1;
     }
     t += 1.0f;
@@ -279,15 +248,13 @@ void clCSPartsConquer::Update() {
 }
 
 void clCSPartsConquer::Draw() {
-    int i;
-
     trophy->Draw();
-    for (i = 0; i < 5; i++) {
+    for (int i = 0; i < 5; i++) {
         if (anims[i]) {
             anims[i]->sprite->Draw();
         }
     }
-    TextRenderer_Draw(TextRenderer_GetInstance(), &tm, 4);
+    TextRenderer::GetInstance()->Draw(&tm, 4);
 }
 
 void clCSPartsConquer::Stop() {

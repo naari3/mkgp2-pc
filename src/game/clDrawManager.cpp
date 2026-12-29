@@ -2,24 +2,18 @@
  * buckets and runs them back to front. 0x80079B24..0x8007ADC0. */
 #include "game/clDrawManager.h"
 #include "game/types/clCamera.h"
-#include "game/types/size_t.h"
-#include "game/Scene3D.h"
-
 
 #include "game/types/operator_new.h"
-#include "game/types/clDrawManager.h"
 #include "game/types/ScopedTimer.h"
 
 #include "game/Debug.h"
-#include "game/StrPcbDevice.h"
 #include "game/clGame.h"
 
 inline void DrawBucket::Dispatch() {
     ScopedTimer total(METRIC_DRAWMAN);
     ScopedTimer draw(METRIC_DRAWMAN_DRAW);
     DrawNode *node = head.next;
-    DrawNode *end = &tail;
-    while (node != end) {
+    while (node != &tail) {
         if (node->callback) {
             node->callback(node->object);
         }
@@ -27,10 +21,18 @@ inline void DrawBucket::Dispatch() {
     }
 }
 
-/* Deferred code generation: the functions below are in reverse address order. */
+/* Deferred code generation: the functions below are in reverse address
+ * order. */
+
+static inline void UnprojectDepth(float x, float y, float z, float *xx, float *yy, float *zz) {
+    GetCourseScene3D()->UnprojectPoint(x, y, z, xx, yy, zz);
+    *zz = -*zz;
+}
 
 /* The two no-bias variants test clipping before applying the depth bias. */
 
+/* Queued at the point's view depth plus bias, if the unbiased depth lies
+ * between minClipZ and maxClipZ. */
 int clDrawManager::AddSorted_DepthRange(DrawCallback callback, void *object, float x, float y, float z,
                                         float bias) {
     ScopedTimer total(METRIC_DRAWMAN);
@@ -39,14 +41,15 @@ int clDrawManager::AddSorted_DepthRange(DrawCallback callback, void *object, flo
         return 0;
     }
     float xx, yy, zz;
-    GetCourseScene3D()->UnprojectPoint(x, y, z, &xx, &yy, &zz);
-    zz = -zz;
+    UnprojectDepth(x, y, z, &xx, &yy, &zz);
     if (zz < minClipZ || zz > maxClipZ) {
         return 0;
     }
     return Insert(callback, object, zz + bias);
 }
 
+/* As AddSorted_DepthRange with only the near test: the bias is left out
+ * of the clip test (hence the name) but still sorts the entry. */
 int clDrawManager::AddSorted_NoDepthBias(DrawCallback callback, void *object, float x, float y, float z,
                                          float bias) {
     ScopedTimer total(METRIC_DRAWMAN);
@@ -55,8 +58,7 @@ int clDrawManager::AddSorted_NoDepthBias(DrawCallback callback, void *object, fl
         return 0;
     }
     float xx, yy, zz;
-    GetCourseScene3D()->UnprojectPoint(x, y, z, &xx, &yy, &zz);
-    zz = -zz;
+    UnprojectDepth(x, y, z, &xx, &yy, &zz);
     if (zz < minClipZ) {
         return 0;
     }
@@ -65,6 +67,8 @@ int clDrawManager::AddSorted_NoDepthBias(DrawCallback callback, void *object, fl
 
 /* Queues callback(object) sorted by the view depth of (x, y, z) plus bias;
  * 0 when nearer than minClipZ or there is no course camera. */
+/* Queued at the point's view depth plus bias, if that biased depth is past
+ * minClipZ. */
 int clDrawManager::AddSorted(DrawCallback callback, void *object, float x, float y, float z, float bias) {
     ScopedTimer total(METRIC_DRAWMAN);
     ScopedTimer sort(METRIC_DRAWMAN_ENTRY);
@@ -72,8 +76,7 @@ int clDrawManager::AddSorted(DrawCallback callback, void *object, float x, float
         return 0;
     }
     float xx, yy, zz;
-    GetCourseScene3D()->UnprojectPoint(x, y, z, &xx, &yy, &zz);
-    zz = -zz;
+    UnprojectDepth(x, y, z, &xx, &yy, &zz);
     zz += bias;
     if (zz < minClipZ) {
         return 0;
@@ -88,8 +91,7 @@ void clDrawManager::SetMaxClipZ(float z) {
 void clDrawManager::Dispatch() {
     int i = bucketCount;
     while (i-- > 0) {
-        DrawBucket *bucket = &buckets[i];
-        bucket->Dispatch();
+        buckets[i].Dispatch();
     }
 }
 
@@ -99,7 +101,7 @@ void clDrawManager::ResetBuckets() {
 
 extern "C" void clDrawMan_EndFrame_NoOp(clDrawManager *) {}
 
-extern "C" struct clDrawManager *DrawManager_GetOrCreate()
+extern "C" clDrawManager *DrawManager_GetOrCreate()
 {
     if (!teSingleton<clDrawManager>::GetInstance()) new DrawManager;
     return teSingleton<clDrawManager>::GetInstance();

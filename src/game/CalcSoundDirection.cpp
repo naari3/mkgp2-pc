@@ -4,36 +4,34 @@
  * *_Auto.bin path file. (The file name is the old one; the mkgp2-pc port
  * patches it under that name.) */
 #include "game/CalcSoundDirection.h"
+#include "game/DegToRad.h"
 #include "game/types/PathEntry.h"
 
-#include "game/types/PathCursor.h"
+#include "game/PathCursor.h"
+#include "game/KartItem.h"
+#include <dolphin/mtx.h>
+#include "game/types/math_fns.h"
+#include "game/clGame.h"
+#include "game/clRom.h"
+#include "game/PathManager.h"
 
 int g_autoDriveLookahead = 6;
 int g_autoDriveLastSegment = -1;
-int g_autoDrivePathEmptyEntries;  /* .sbss: leading empty entries */
-Waypoint *g_autoDriveTarget;    /* .sbss 0x806D10E4 */
-int *g_autoDrivePath;              /* .sbss 0x806D10E8 */
-int *g_autoDrivePathCopy;          /* .sbss 0x806D10EC: the same pointer again */
-#include "game/PathManager.h"
-#include "game/KartItem.h"
-#include "game/types/mtx_fns.h"
-#include "game/types/math_fns.h"
-#include "game/types/operator_new.h"
-#include "game/clGame.h"
-#include "game/clRom.h"
+int g_autoDrivePathEmptyEntries; /* .sbss: leading empty entries */
+Waypoint *g_autoDriveTarget;     /* .sbss 0x806D10E4 */
+int *g_autoDrivePath;            /* .sbss 0x806D10E8 */
+int *g_autoDrivePathCopy;        /* .sbss 0x806D10EC: the same pointer again */
 
-/* Load the course auto drive path and count its leading empty 16-byte entries;
- * without a file the pointers are cleared. Resets the lookahead state. */
+/* Load the course auto drive path and count its leading empty 16-byte
+ * entries; without a file the pointers are cleared. Resets the lookahead
+ * state. */
 void AutoDrivePath_Load(void) {
-    char *path;
-    int *p;
-
-    path = (char *)GetCourseAutoDrivePath();
+    const char *path = GetCourseAutoDrivePath();
     if (path != 0) {
         g_autoDrivePath = (int *)DVDFile_LoadSync(path);
         g_autoDrivePathCopy = g_autoDrivePath;
         g_autoDrivePathEmptyEntries = 0;
-        for (p = g_autoDrivePath; *p == 0; p += 4) {
+        for (int *p = g_autoDrivePath; *p == 0; p += 4) {
             g_autoDrivePathEmptyEntries++;
         }
     } else {
@@ -56,25 +54,20 @@ void AutoDrivePath_Free(void) {
  * nodes ahead. Returns the steering (-1..1, full lock beyond 13 degrees)
  * and writes the accelerator (0.9 less 0.6 per unit of steering) to
  * *outAccel. */
-float AutoDrive_CalcInput(struct KartDriver *kart, struct PathManager *path, float *outAccel, int index) {
+float AutoDrive_CalcInput(KartDriver *kart, PathManager *path, float *outAccel, int index) {
     Vec out;
     Vec vec;
     float mtx[3][4];
-    PathEntry *entry;
-    Waypoint *point;
-    int segment;
-    float steer;
 
     if (kart == 0) {
         return 0.0f;
     }
-    entry = path->GetEntry(index);
-    segment = entry->maxNode;
+    int segment = path->GetEntry(index)->maxNode;
     if (g_autoDriveLastSegment != -1 && segment != g_autoDriveLastSegment && g_autoDriveLookahead > 3) {
         g_autoDriveLookahead--;
     }
     g_autoDriveLastSegment = segment;
-    point = path->LookupMaxProgressOffset(index, g_autoDriveLookahead);
+    Waypoint *point = path->LookupMaxProgressOffset(index, g_autoDriveLookahead);
     g_autoDriveTarget = point;
     vec.x = point->x;
     vec.y = 0.0f;
@@ -82,11 +75,11 @@ float AutoDrive_CalcInput(struct KartDriver *kart, struct PathManager *path, flo
     PSMTXCopy((float (*)[4])kart->GetKartRootMtx(), mtx);
     vec.x = -(vec.x - mtx[0][3]);
     vec.z -= mtx[2][3];
-    mtx[0][3] = 0.0f;
-    mtx[1][3] = 0.0f;
-    mtx[2][3] = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        mtx[i][3] = 0.0f;
+    }
     PSMTXMultVec(mtx, &vec, &out);
-    steer = 57.29577951308232 * atan2f(out.x, out.z);
+    float steer = RAD_TO_DEG_D(atan2f(out.x, out.z));
     if (steer > 13.0f) {
         steer = 1.0f;
     } else if (steer < -13.0f) {

@@ -3,13 +3,13 @@
 
 /*
  * clFlowClass (0x54 bytes): the cc class select flow (50/100/150 cc; while
- * pad bit 0x400 is held a solo game is switched to time attack, which
+ * the cancel button is held a solo game is switched to time attack, which
  * offers only 100 and 150 cc).
  *
  *   ctor, dtor, Update, Draw    game/clFlowClass.cpp
  *   clFlowClass::TickConfirm    game/clFlowClass.cpp
  */
-#include "game/types/Sprite.h"
+#include "game/sprite/Sprite.h"
 #include "game/types/clFlowProcess.h"
 
 class clFlowClass : public clFlowProcess {
@@ -37,10 +37,10 @@ public:
     };
 
     unsigned char advance;       /* 0x04 step to the next state */
-    unsigned char mode;          /* 0x05 GAMEMODE_GP, or GAMEMODE_TA while pad bit 0x400 is held in SELECT (g_gameMode follows it) */
+    unsigned char mode;          /* 0x05 GAMEMODE_GP, or GAMEMODE_TA while the cancel button is held in SELECT (g_gameMode follows it) */
     unsigned char fading;        /* 0x06 */
     int count;                   /* 0x08 sprites still animating */
-    int selection;               /* 0x0C cursor: 0 = 50, 1 = 100, 2 = 150 cc */
+    int selection;               /* 0x0C cursor: enum CcClass */
     int unused10;                /* 0x10: no source names it */
     int state;                   /* 0x14 */
     int selectedSpecial;         /* 0x18 cursor on 150 cc */

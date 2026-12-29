@@ -17,11 +17,22 @@
 #include "game/types/BBox.h"
 #include "game/types/ShadowCaster.h"
 #include "game/JObjNav.h"
+#include "game/JObjInline.h"
 
 extern "C" {
 #include "sysdolphin/baselib/dobj.h"
 #include "sysdolphin/baselib/jobj.h"
-#include "game/ShadowTree_private.h"
+
+/* This file's own counters and functions, defined below; the clone and
+ * free walks call each other and the counters before their definitions. */
+extern int g_shadowJObjCount, g_shadowDObjCount;
+extern void ShadowTree_Free(HSD_JObj *j, unsigned char keep);
+extern void ShadowTree_CloneJoint(HSD_JObj *src, HSD_JObj *dst, HSD_JObj *parent, unsigned char root);
+static inline int ShadowHasDObj(HSD_JObj *j) { int result; if (j->flags & 0x4020) result = 0; else result = 1; return result; }
+static inline void ShadowSetupMatrix(HSD_JObj *j) {
+    if (j && HSD_JObjMtxIsDirty(j)) HSD_JObjSetupMatrixSub(j);
+}
+
 #include "game/miyazakishare/DListUtil.h"
 
 /* Live counts of the objects ShadowTree_CloneJoint allocates; CourseEnvironment
@@ -64,9 +75,6 @@ struct Proxy {
     }
 };
 
-extern "C" {
-
-}
 #include "game/DObjNav.h"
 
 extern "C" {
@@ -76,24 +84,18 @@ extern "C" {
  * flagged 0x4000 or 0x20 shares src's display object and one flagged 0x1000
  * src's children. root keeps dst's own transform. */
 void ShadowTree_CloneJoint(HSD_JObj *src, HSD_JObj *dst, HSD_JObj *parent, unsigned char root) {
-    ShadowJointFields *s = (ShadowJointFields *)src;
-    ShadowJointFields *d = (ShadowJointFields *)dst;
     if (!src || !dst || !parent) {
         return;
     }
-    d->parent = parent;
+    dst->parent = parent;
     dst->flags = src->flags | 0x40;
     if (!root) {
-        d->transform[0] = s->transform[0];
-        d->transform[1] = s->transform[1];
-        d->transform[2] = s->transform[2];
-        d->transform[3] = s->transform[3];
-        d->transform[4] = s->transform[4];
-        d->transform[5] = s->transform[5];
-        d->transform[6] = s->transform[6];
-        d->transform[7] = s->transform[7];
-        d->transform[8] = s->transform[8];
-        d->transform[9] = s->transform[9];
+        dst->rotate.x = src->rotate.x;
+        dst->rotate.y = src->rotate.y;
+        dst->rotate.z = src->rotate.z;
+        dst->rotate.w = src->rotate.w;
+        dst->scale = src->scale;
+        dst->translate = src->translate;
     }
     if (ShadowHasDObj(src)) {
         HSD_DObj *p = HSD_JObjGetDObj(src);
@@ -187,62 +189,60 @@ Proxy::~Proxy() {
 Caster::Caster(HSD_JObj *root, unsigned char proxy) {
     this->root = 0;
     proxies = 0;
-    this->Setup(root, proxy);
+    Setup(root, proxy);
 }
 
 Caster::~Caster() {
-    this->Clear();
+    Clear();
 }
 
 /* Rebuilds the caster for root: with proxy, collects the instance joints;
  * then sizes the tree from the joints' bounds and inserts every visible
  * display object. 0 without a root. */
 int Caster::Setup(HSD_JObj *root, unsigned char proxy) {
-    this->Clear();
+    Clear();
     if (!root) {
         return 0;
     }
     this->root = root;
     if (proxy) {
-        this->CollectProxies();
+        CollectProxies();
     }
-    {
-        Vec min = { 0.0f, 0.0f, 0.0f };
-        Vec max = { 0.0f, 0.0f, 0.0f };
+    Vec min = { 0.0f, 0.0f, 0.0f };
+    Vec max = { 0.0f, 0.0f, 0.0f };
 
-        if (JObjTree_GetBounds(this->root, &min, &max)) {
-            this->sub.SetBounds(&min, &max);
-        }
+    if (JObjTree_GetBounds(this->root, &min, &max)) {
+        sub.SetBounds(&min, &max);
     }
-    this->InsertDObjs();
+    InsertDObjs();
     return 1;
 }
 
 void Caster::Clear() {
-    this->sub.Clear();
-    this->FreeProxies();
-    this->root = 0;
+    sub.Clear();
+    FreeProxies();
+    root = 0;
 }
 
 /* Appends a Proxy for each visible instance joint, in walk order; the walk
  * does not enter instances or hidden joints. */
 void Caster::CollectProxies() {
-    if (this->root) {
+    if (root) {
         HSD_JObj *jobj;
         int depth = 0;
         HSD_JObj *next;
 
-        for (jobj = this->root; jobj; jobj = next) {
+        for (jobj = root; jobj; jobj = next) {
             if (depth < 0) {
                 break;
             }
             if (!(HSD_JObjGetFlags(jobj) & JOBJ_HIDDEN)) {
                 if (HSD_JObjGetFlags(jobj) & JOBJ_INSTANCE) {
                     Proxy *proxy = new Proxy(jobj);
-                    Proxy *p = this->proxies;
+                    Proxy *p = proxies;
 
                     if (!p) {
-                        this->proxies = proxy;
+                        proxies = proxy;
                     } else {
                         while (p->next) {
                             p = p->next;
@@ -272,7 +272,7 @@ void Caster::CollectProxies() {
 /* Deletes the proxy list from its tail, walking it again for each one. */
 void Caster::FreeProxies() {
     Proxy *prev = 0;
-    Proxy *p = this->proxies;
+    Proxy *p = proxies;
 
     while (p) {
         while (p->next) {
@@ -285,22 +285,22 @@ void Caster::FreeProxies() {
         }
         prev->next = 0;
         prev = 0;
-        p = this->proxies;
+        p = proxies;
     }
-    this->proxies = 0;
+    proxies = 0;
 }
 
 /* Inserts each display object of the visible joints by its world bounding
  * sphere. The walk skips instances' children and stops when it climbs back
  * to the root, so the root's siblings are left out. */
 void Caster::InsertDObjs() {
-    if (this->root) {
+    if (root) {
         HSD_DObj *dobj;
         HSD_JObj *jobj;
         int depth = 0;
         HSD_JObj *next;
 
-        for (jobj = this->root; jobj; jobj = next) {
+        for (jobj = root; jobj; jobj = next) {
             if (!(HSD_JObjGetFlags(jobj) & JOBJ_HIDDEN)) {
                 if (HSD_JObjGetDObj(jobj)) {
                     dobj = HSD_JObjGetDObj(jobj);
@@ -309,7 +309,7 @@ void Caster::InsertDObjs() {
                         float r;
 
                         if (DObj_GetBoundingSphere(jobj, dobj, &pos, &r)) {
-                            this->sub.Insert((FlagObject *)jobj, (FlagObject *)dobj, &pos, r);
+                            sub.Insert((FlagObject *)jobj, (FlagObject *)dobj, &pos, r);
                         }
                         if (dobj) {
                             dobj = dobj->next;
@@ -341,11 +341,10 @@ void Caster::InsertDObjs() {
 }
 
 void Caster::Cull() {
-    this->sub.Visible();
+    sub.Visible();
 }
 
 extern "C" {
-
 int ShadowTree_GetJObjCount(void *renderer) {
     return g_shadowJObjCount;
 }

@@ -1,9 +1,9 @@
 --- a/src/game/DrawEffectKartFx.cpp
 +++ b/src/game/DrawEffectKartFx.cpp
-@@ -3231,7 +3231,12 @@ void KartFx_StarTick(DrawEffect *effect) {
+@@ -2948,7 +2948,12 @@ void KartFx_Star_Update(DrawEffect *self) {
      for (i = 0; i < 3; ++i) {
-         Vec yaw = { 0.0f, 2.0943947f, 4.1887894f };
-         Vec pitch = { -0.17453289f, 0.0f, 0.17453289f };
+         Vec yaw = { 0.0f, DEG_TO_RAD(120.0f), DEG_TO_RAD(240.0f) };
+         Vec pitch = { DEG_TO_RAD(-10.0f), 0.0f, DEG_TO_RAD(10.0f) };
 +#ifdef __MWERKS__
          Vec offsets[11] = {
 +#else

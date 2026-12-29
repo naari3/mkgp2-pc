@@ -7,6 +7,7 @@
 #include "game/TerrainFlags.h"
 #include "game/ItemEffectBusPrivate.h"
 #include "game/DemoKartScene.h"
+#include "game/clJobRunner.h"
 #include "game/types/InputManager.h"
 #include "game/clNormal3D.h"
 #include "game/DrawManagerFrame.h"
@@ -19,15 +20,14 @@
 #include "game/types/math_fns.h"
 
 #include "game/types/KartVisual.h"
+#include "game/DemoSceneInline.h"
 extern "C" {
 extern const char *g_roboMarioBFile;
 extern const char *g_roboMarioWFile;
-extern const char *g_challengeMapFile;
+extern const char *g_challengeMapRLFile;
 extern const char *g_challengeDemoRLPlayerJoint;
-}
 
-extern "C" {
-const char *g_challengeMapFile = "RL_challenge_map.dat";
+const char *g_challengeMapRLFile = "RL_challenge_map.dat";
 const char *g_challengeDemoRLPlayerJoint = "RL_demo_plyer_set_joint";
 const char *g_roboMarioBFile = "robo_mario_b.dat";
 const char *g_roboMarioWFile = "robo_mario_w.dat";
@@ -39,21 +39,15 @@ clCGameDemoRB::clCGameDemoRB() {
     first = 1;
     time = 0.0f;
     scene = 0;
-    drawHandle = -1;
+    lightsOwner = -1;
     normal = 0;
     obj = 0;
     driver = 0;
     visual = 0;
     PSMTXIdentity(matrix);
     joint = 0;
-    DemoScene_InitManagers();
-    scene = new clACamera(g_challengeMapFile, -1.0f, 0.0f);
-    scene->Start(0.0f, 1.0f);
-    normal = new clNormal3D(g_challengeMapFile, 0);
-    normal->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
-    ProcessSystemTick(0);
-    driver = new DemoDriver(g_characterId, matrix);
-    visual = new KartVisual(0, driver, 0.0f, 0.0f, g_characterId, 1, 0.0f);
+    DemoScene_Load(scene, normal, g_challengeMapRLFile);
+    DemoScene_CreateKart(driver, visual, matrix, 1);
     visual->ResetTireStrength(0.0f, 1.0f);
     visual->SetTerrainTypes(TERRAINF_ROAD, TERRAINF_ROAD);
     joint = normal->ResolveJointByName(g_challengeDemoRLPlayerJoint);
@@ -63,12 +57,12 @@ clCGameDemoRB::clCGameDemoRB() {
     } else {
         obj = new clNormal3D(g_roboMarioWFile, 0);
     }
-    obj->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
-    DemoScene_FinishSetup(&scene, &normal, &drawHandle);
+    obj->SetAnimLoop();
+    DemoScene_FinishSetup(&scene, &normal, &lightsOwner);
 }
 
 clCGameDemoRB::~clCGameDemoRB() {
-    DemoScene_Detach(drawHandle);
+    DemoScene_Detach(lightsOwner);
     delete scene;
     delete normal;
     delete obj;
@@ -77,36 +71,28 @@ clCGameDemoRB::~clCGameDemoRB() {
     DemoScene_ReleaseManagers();
 }
 
-/* One frame: the map, camera and Robo Mario at frame `time`, the kart on
- * the joint, steered by its own turn. Returns 15 after 490 frames or when
- * INPUT_CANCEL skips the demo, -2 otherwise. */
+/* One frame: the map, camera and Robo Mario at frame `time`, the kart on the
+ * joint, steered by its own turn. Returns SCENE_CHALLENGE after 490 frames or
+ * when INPUT_CANCEL skips the demo, FLOWJUMP_STAY otherwise. */
 int clCGameDemoRB::Update() {
     if (first) {
         first = 0;
-    } else {
-        if ((time += 1.0f) >= 490.0f) {
-            return 0xF;
-        }
+    } else if ((time += 1.0f) >= 490.0f) {
+        return SCENE_CHALLENGE;
     }
-    normal->SetAnimFrame(time);
-    normal->Exec();
-    DemoScene_SeekCamera(scene, time);
-    scene->Tick(-1.0f);
+    DemoScene_Seek(normal, scene, time);
     obj->SetAnimFrame(time);
     obj->Exec();
     Vec prev;
     Mtx_GetTranslation(&prev, matrix);
     float angle = 0.0f;
-    PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
-    HSD_JObj *j = joint;
-    HSD_JObjSetupMatrix(j);
-    PSMTXConcat(j->mtx, matrix, matrix);
+    DemoScene_PlaceOnJoint(joint, matrix, 1.45f);
     Vec cur;
     Mtx_GetTranslation(&cur, matrix);
     Vec d;
     PSVECSubtract(&cur, &prev, &d);
     float dist = PSVECMag(&d);
-    if (0.0f != dist && time > 0.0f) {
+    if (dist != 0.0f && time > 0.0f) {
         Vec fwd;
         Mtx_GetAxisZ(&fwd, matrix);
         PSVECNormalize(&d, &d);
@@ -116,8 +102,7 @@ int clCGameDemoRB::Update() {
         angle = 4.0f * asinf(c.x + c.y + c.z);
     }
     driver->itemBus->SnapshotAndFullReset();
-    driver->ItemStateMachine_Timed(0, angle, 0.06981111f * dist);
-    visual->Tick(GetDisplayBufferIndex());
+    DemoScene_DriveKart(driver, visual, angle, dist);
     driver->itemBus->TickStruckFrames();
     Vec eye;
     Vec target;
@@ -125,7 +110,7 @@ int clCGameDemoRB::Update() {
     scene->GetInterest(&target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL) ? 0xF : -2;
+    return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL) ? SCENE_CHALLENGE : FLOWJUMP_STAY;
 }
 
 void clCGameDemoRB::Draw() {
@@ -135,8 +120,6 @@ void clCGameDemoRB::Draw() {
         driver->RenderTimed(KART_RENDER_ALL, 1);
         Scene_DrawItemsAndFlush();
         obj->RenderJObjTree(7);
-        DemoScene_DrawFade(&scene, time, 490.0f);
-        scene->Render();
-        HSD_StateInvalidate(0x7F);
+        DemoScene_EndDraw(scene, time, 490.0f);
     }
 }

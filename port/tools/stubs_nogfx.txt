@@ -93,7 +93,7 @@ GXSetVtxDescv
 GXSetZCompLoc
 GXSetZMode
 GXTexModeSync
-HSD_MObjRemoveAnimByFlags
+HSD_EraseRect
 THPDecDecode
 THPDecDecodePlanar
 THPDecDecodeYUYV
@@ -124,13 +124,7 @@ __DVDThreadQueue
 __OSInIPL
 __OSMaskInterrupts
 __ptmf_null
-g_bootTextBuffer
-g_bootTextCells
-g_bootTextChars
-g_bootTextCols
-g_bootTextRows
 g_dvdLoadCallback
-g_spriteProfileTimes
 ms_instance__27teSingleton<12clCollPlayer>
 sndAuxCallbackChorus
 sndAuxCallbackPrepareChorus

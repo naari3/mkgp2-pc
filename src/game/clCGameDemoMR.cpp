@@ -3,6 +3,7 @@
  * challenge object model (MH_challenge_obj.dat).
  */
 #include "game/DemoKartScene.h"
+#include "game/clJobRunner.h"
 #include "game/types/KartDriver.h"
 #include "game/types/InputManager.h"
 #include "game/clNormal3D.h"
@@ -11,6 +12,7 @@
 #include "game/types/clCGameDemoMR.h"
 #include "game/JObjInline.h"
 #include "game/types/math_fns.h"
+#include "game/DemoSceneInline.h"
 
 extern "C" {
 const char *g_challengeMapMHFile = "MH_challenge_map.dat";
@@ -23,29 +25,23 @@ clCGameDemoMR::clCGameDemoMR() {
     first = 1;
     time = 0.0f;
     scene = 0;
-    drawHandle = -1;
+    lightsOwner = -1;
     normal = 0;
     driver = 0;
     visual = 0;
     joint = 0;
     PSMTXIdentity(matrix);
-    DemoScene_InitManagers();
-    scene = new clACamera(g_challengeMapMHFile, -1.0f, 0.0f);
-    scene->Start(0.0f, 1.0f);
-    normal = new clNormal3D(g_challengeMapMHFile, 0);
-    normal->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
-    ProcessSystemTick(0);
-    driver = new DemoDriver(g_characterId, matrix);
-    visual = new KartVisual(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
+    DemoScene_Load(scene, normal, g_challengeMapMHFile);
+    DemoScene_CreateKart(driver, visual, matrix, 0);
     joint = normal->ResolveJointByName(g_challengeDemoMHPlayerJoint);
     ProcessSystemTick(0);
     obj = new clNormal3D("MH_challenge_obj.dat", 0);
-    obj->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
-    DemoScene_FinishSetup(&scene, &normal, &drawHandle);
+    obj->SetAnimLoop();
+    DemoScene_FinishSetup(&scene, &normal, &lightsOwner);
 }
 
 clCGameDemoMR::~clCGameDemoMR() {
-    DemoScene_Detach(drawHandle);
+    DemoScene_Detach(lightsOwner);
     delete scene;
     delete normal;
     delete obj;
@@ -55,35 +51,28 @@ clCGameDemoMR::~clCGameDemoMR() {
 }
 
 /* One frame: the map, camera and object at frame `time`, the kart moved to
- * the joint (scaled 1.45) and steered by how its path turns. Returns 15
- * after 260 frames or when INPUT_CANCEL skips the demo, -2 otherwise. */
+ * the joint (scaled 1.45) and steered by how its path turns. Returns
+ * SCENE_CHALLENGE after 260 frames or when INPUT_CANCEL skips the demo,
+ * FLOWJUMP_STAY otherwise. */
 int clCGameDemoMR::Update() {
     if (first) {
         first = 0;
-    } else {
-        if ((time += 1.0f) >= 260.0f) {
-            return 0xF;
-        }
+    } else if ((time += 1.0f) >= 260.0f) {
+        return SCENE_CHALLENGE;
     }
-    normal->SetAnimFrame(time);
-    normal->Exec();
-    DemoScene_SeekCamera(scene, time);
-    scene->Tick(-1.0f);
+    DemoScene_Seek(normal, scene, time);
     obj->SetAnimFrame(time);
     obj->Exec();
     Vec prev;
     Mtx_GetTranslation(&prev, matrix);
     float angle = 0.0f;
-    PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
-    HSD_JObj *j = joint;
-    HSD_JObjSetupMatrix(j);
-    PSMTXConcat(j->mtx, matrix, matrix);
+    DemoScene_PlaceOnJoint(joint, matrix, 1.45f);
     Vec cur;
     Mtx_GetTranslation(&cur, matrix);
     Vec d;
     PSVECSubtract(&cur, &prev, &d);
     float dist = PSVECMag(&d);
-    if (0.0f != dist && time > 0.0f) {
+    if (dist != 0.0f && time > 0.0f) {
         Vec fwd;
         Mtx_GetAxisZ(&fwd, matrix);
         PSVECNormalize(&d, &d);
@@ -92,15 +81,14 @@ int clCGameDemoMR::Update() {
         PSVECCrossProduct(&d, &fwd, &c);
         angle = 4.0f * asinf(c.x + c.y + c.z);
     }
-    driver->ItemStateMachine_Timed(0, angle, 0.06981111f * dist);
-    visual->Tick(GetDisplayBufferIndex());
+    DemoScene_DriveKart(driver, visual, angle, dist);
     Vec eye;
     Vec target;
     scene->GetEyePosition(&eye);
     scene->GetInterest(&target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL) ? 0xF : -2;
+    return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL) ? SCENE_CHALLENGE : FLOWJUMP_STAY;
 }
 
 void clCGameDemoMR::Draw() {
@@ -110,8 +98,6 @@ void clCGameDemoMR::Draw() {
         obj->RenderJObjTree(7);
         driver->RenderTimed(KART_RENDER_ALL, 1);
         Scene_DrawItemsAndFlush();
-        DemoScene_DrawFade(&scene, time, 260.0f);
-        scene->Render();
-        HSD_StateInvalidate(0x7F);
+        DemoScene_EndDraw(scene, time, 260.0f);
     }
 }

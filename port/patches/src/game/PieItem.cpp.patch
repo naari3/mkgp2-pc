@@ -1,13 +1,14 @@
 --- a/src/game/PieItem.cpp
 +++ b/src/game/PieItem.cpp
-@@ -409,7 +409,9 @@ void PieItem_SplatOnFace(ItemObject *item, ItemWorkCommon *context)
- {
-     Matrix44 world;
-     Matrix44 inverse;
--    PieReturnTable radius;
+@@ -425,7 +425,10 @@ void Item_Pie_SplatOnFace(ItemObject *item, ItemWorkCommon *context)
+     }
+     case ITEM_STEP_RUN: break;
+     }
+-    PieReturnTable radius = g_gabyouReturnRadius;
 +    /* PC port: 11 entries, index 0..12 (KartDriver::GetCharaIndex); the arcade program reads stale stack words for the last two characters. Here they are zero. */
 +    struct { PieReturnTable table; float past_end[2]; } radius_ = {};
 +    PieReturnTable &radius = radius_.table;
-     Vec hand;
-     float yaw;
-     Mtx_TransposeToMtx44(world.m, KartDriver_GetJointByIdx(context->target, 15));
++    radius = g_gabyouReturnRadius;
+     Vec3_Scale((1.0f / Vec3_Magnitude(&context->anchor)) *
+         radius.value[context->target->GetCharaIndex()], &context->anchor, &context->anchor);
+     if (context->timers[0] == 0) {

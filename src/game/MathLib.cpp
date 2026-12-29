@@ -10,20 +10,20 @@
  * in .text order those calls stayed calls and each user carried a hand copy
  * (docs/thread_tips.md, "MathLib"). The inline helpers that are left are
  * gathered in front of the functions. */
-#include "game/types/MtxTypes.h"
+#include "game/DegToRad.h"
 #include "game/types/Vec.h"
 #include "game/MathInline.h"
-#include "game/MathLibMtx44Inline.h"
-
 
 #include "game/MathLib.h"
-
-#include <dolphin/mtx.h>
+#include "game/Swap.h"
 #include "game/types/math_fns.h"
 #include "game/LUT_Trig.h"
 #include "game/Rand.h"
 
-static inline void Vec3_NormalizeInline(Vec *out, Vec v) {
+#include <dolphin/mtx.h>
+#include "game/Lerp.h"
+
+static void Vec3_NormalizeInline(Vec *out, Vec v) {
     float mag = PSVECMag(&v);
     if (0.0001f < mag) {
         out->x = v.x / mag;
@@ -34,96 +34,72 @@ static inline void Vec3_NormalizeInline(Vec *out, Vec v) {
     }
 }
 
-static inline void Vec3_ScaleByDot(Vec *out, const Vec *n, Vec a, Vec b) {
+static void Vec3_ScaleByDot(Vec *out, const Vec *n, Vec a, Vec b) {
     Vec3_Scale(2.0f, out, n);
     PSVECScale(out, out, a.z * b.z + (a.x * b.x + a.y * b.y));
 }
 
-static inline float Vec3_Length(const Vec *v) {
-    return PSVECMag(v);
-}
-
-static inline float Angle_Abs(float a) {
-    return a < 0.0f ? -a : a;
-}
-
 /* The three rotation matrices. The sines and cosines go in this order. */
 
-static inline void MathLib_FillX(float rotation[4][4], float angle) {
-    float cosine, sine;
+static void MathLib_FillX(float rotation[4][4], float angle) {
     Matrix4_Identity(rotation);
-    cosine = LUTTrig_CosRad(angle);
-    sine = LUTTrig_SinRad(angle);
+    float cosine = LUTTrig_CosRad(angle);
+    float sine = LUTTrig_SinRad(angle);
     rotation[1][1] = cosine;
     rotation[2][1] = -sine;
     rotation[1][2] = sine;
     rotation[2][2] = cosine;
 }
 
-static inline void MathLib_FillY(float rotation[4][4], float angle) {
-    float cosine, sine;
+static void MathLib_FillY(float rotation[4][4], float angle) {
     Matrix4_Identity(rotation);
-    cosine = LUTTrig_CosRad(angle);
-    sine = LUTTrig_SinRad(angle);
+    float cosine = LUTTrig_CosRad(angle);
+    float sine = LUTTrig_SinRad(angle);
     rotation[2][2] = cosine;
     rotation[2][0] = sine;
     rotation[0][2] = -sine;
     rotation[0][0] = cosine;
 }
 
-static inline void MathLib_FillZ(float rotation[4][4], float angle) {
-    float cosine, sine;
+static void MathLib_FillZ(float rotation[4][4], float angle) {
     Matrix4_Identity(rotation);
-    cosine = LUTTrig_CosRad(angle);
-    sine = LUTTrig_SinRad(angle);
+    float cosine = LUTTrig_CosRad(angle);
+    float sine = LUTTrig_SinRad(angle);
     rotation[0][0] = cosine;
     rotation[0][1] = sine;
     rotation[1][0] = -sine;
     rotation[1][1] = cosine;
 }
 
-/* The source matrix is not const: GC/2.6 gives a pointer to const its own alias set and schedules the loads differently. */
-static inline void Mtx44_CopyInline(float out[4][4], float in[4][4]) {
+/* The source matrix is not const: GC/2.6 gives a pointer to const its own
+ * alias set and schedules the loads differently. */
+static void Mtx44_CopyInline(float out[4][4], float in[4][4]) {
     out[0][0] = in[0][0];
     out[0][1] = in[0][1];
     out[0][2] = in[0][2];
     out[0][3] = in[0][3];
-    out[1][0] = in[1][0];
-    out[1][1] = in[1][1];
-    out[1][2] = in[1][2];
-    out[1][3] = in[1][3];
-    out[2][0] = in[2][0];
-    out[2][1] = in[2][1];
-    out[2][2] = in[2][2];
-    out[2][3] = in[2][3];
-    out[3][0] = in[3][0];
-    out[3][1] = in[3][1];
-    out[3][2] = in[3][2];
-    out[3][3] = in[3][3];
+    for (int i = 0; i < 4; i++) {
+        out[1][i] = in[1][i];
+    }
+    for (int i = 0; i < 4; i++) {
+        out[2][i] = in[2][i];
+    }
+    for (int i = 0; i < 4; i++) {
+        out[3][i] = in[3][i];
+    }
 }
 
-static inline void Swap(float &a, float &b) {
-    float t = a;
-    a = b;
-    b = t;
-}
-
-static inline float Lerp1(float a, float b, float t) {
-    return a * t + b * (1.0f - t);
-}
-
-/* Uniform random float in [0, max). */
-
+/* Uniform random float in [0, max]: Rand15 / 32767 can reach 1. */
 float Rand_RangeFloatMax(float max) {
     return max * ((float)Rand15() / 32767.0f);
 }
 
-/* Uniform random float in [min, max). */
-
+/* Uniform random float in [min, max] (see Rand_RangeFloatMax). */
 float Rand_RangeFloat(float min, float max) {
     return (max - min) * ((float)Rand15() / 32767.0f) + min;
 }
 
+/* Random int in [0, max]; Rand15 = 32767 would give max + 1, clamped. */
 int Rand_RangeIntMax(int max) {
     int value = ((max + 1) * Rand15()) / 32767;
 
@@ -133,6 +109,7 @@ int Rand_RangeIntMax(int max) {
     return value;
 }
 
+/* Random int in [min, max], clamped the same way. */
 int Rand_RangeInt(int min, int max) {
     int value = min + ((max - min + 1) * Rand15()) / 32767;
     if (max < value) {
@@ -159,6 +136,23 @@ void Vec3_Subtract_DestFirst(Vec *dst, const Vec *a, const Vec *b) {
     PSVECSubtract(a, b, dst);
 }
 
+/* Vec2_RotateX, _RotateY and _RotateZ rotate a Vec about one axis with the
+ * table sine and cosine (LUTTrig_SinRad / LUTTrig_CosRad, LUT_Trig.cpp):
+ * the two other components turn, the one on the axis is copied.
+ *
+ * Load-bearing idioms for the fp scratch register assignment
+ * (target: passthrough=f0, t=b*c temp=f2, b=f3, a=f4, fmadds result=f1):
+ * (1) `in` is a pointer to const: the unit is GC/2.6, where such a parameter
+ *     has its own alias set (docs/regalloc_patterns.md section 130), so
+ *     in->x/in->y are not reloaded after the first out-> store;
+ * (2) passthrough component read directly (`out->z = in->z;` as last
+ *     statement, no named local) -- its web then takes f0 ahead of the
+ *     product temps; a named local instead lands it in f4;
+ * (3) rotated results computed into named locals (rx/ry) stored before the
+ *     passthrough -- naming them merges the result web with the b*c fmuls
+ *     temp so the temp takes f2 before b/a (direct expression stores give
+ *     t=f3/b=f2 swap instead).
+ */
 void Vec2_RotateX(Vec *out, const Vec *in, float angle) {
     float c = LUTTrig_CosRad(angle);
     float s = LUTTrig_SinRad(angle);
@@ -178,26 +172,6 @@ void Vec2_RotateY(Vec *out, const Vec *in, float angle) {
     out->x = rx;
     out->y = in->y;
 }
-
-/* Vec2_RotateZ / Vec2_RotateY / Vec2_RotateX (0x800D6188..0x800D6338, 0x90 each).
- *
- * Rotate a Vec about one axis using the 16-bit binary-angle LUT helpers
- * (LUTTrig_SinRad / LUTTrig_CosRad, LUT_Trig.cpp). Each fn rotates the two
- * off-axis components and passes the on-axis component through.
- *
- * Load-bearing idioms for the fp scratch register assignment
- * (target: passthrough=f0, t=b*c temp=f2, b=f3, a=f4, fmadds result=f1):
- * (1) `in` is a pointer to const: the unit is GC/2.6, where such a parameter
- *     has its own alias set (docs/regalloc_patterns.md section 130), so
- *     in->x/in->y are not reloaded after the first out-> store;
- * (2) passthrough component read directly (`out->z = in->z;` as last
- *     statement, no named local) -- its web then takes f0 ahead of the
- *     product temps; a named local instead lands it in f4;
- * (3) rotated results computed into named locals (rx/ry) stored before the
- *     passthrough -- naming them merges the result web with the b*c fmuls
- *     temp so the temp takes f2 before b/a (direct expression stores give
- *     t=f3/b=f2 swap instead).
- */
 
 void Vec2_RotateZ(Vec *out, const Vec *in, float angle) {
     float c = LUTTrig_CosRad(angle);
@@ -227,17 +201,12 @@ float Vec3_HorizontalMagnitude(const Vec *v) {
     return sqrtf(v->x * v->x + v->z * v->z);
 }
 
-/* Needs a GC/2.5+ compiler (2.5, 2.6 and 2.7 all match; 2.7 chosen) plus
- * a pointer-to-const parameter (its own alias set under 2.5+): only that
- * pairing sinks the prologue stores below the vector loads. GC/1.3.2 keeps
- * them at the top. */
-
+/* Vec3_ToPitch and Vec3_ToYaw take a pointer to const: in GC/2.6 it has its
+ * own alias set, which lets the vector loads move above the prologue stores
+ * and the LR save (GC/1.3.2 would keep the stores first). */
 float Vec3_ToPitch(const Vec *v) {
     return atan2f(-v->y, Vec3_HorizontalMagnitude(v));
 }
-
-/* Same compiler setup as Vec3_ToYawPitch: GC/2.7; the const source lets the
- * loads schedule ahead of the LR save. */
 
 float Vec3_ToYaw(const Vec *v) {
     return atan2f(v->x, v->z);
@@ -251,7 +220,8 @@ void Vec3_ToYawPitch(const Vec *v, float *outPitch, float *outYaw) {
     *outPitch = atan2f(up, horizontal);
 }
 
-void Vec3_Normalize_SafeXZY(Vec *dst, Vec *src) {
+/* src as a unit vector, or +Z when it is (nearly) zero. */
+void Vec3_NormalizeOrForward(Vec *dst, Vec *src) {
     float mag = PSVECMag(src);
 
     if (0.0001f < mag) {
@@ -263,27 +233,26 @@ void Vec3_Normalize_SafeXZY(Vec *dst, Vec *src) {
     }
 }
 
+/* first x t + second x (1 - t), per component (Lerp1). */
 void Vec3_Lerp(Vec *out, Vec first, Vec second, float t) {
-    float x = Lerp1(first.x, second.x, t);
-    float y = Lerp1(first.y, second.y, t);
-    float z = Lerp1(first.z, second.z, t);
+    float x = BlendTo(first.x, second.x, t);
+    float y = BlendTo(first.y, second.y, t);
+    float z = BlendTo(first.z, second.z, t);
     Vec3_Set(out, x, y, z);
 }
 
+/* The matrix leaf operations; the builders below inline them. */
 void Matrix4_Copy(float dst[4][4], float src[4][4]) {
-    int i;
-    for (i = 0; i < 16; ++i) {
+    for (int i = 0; i < 16; ++i) {
         dst[0][i] = src[0][i];
     }
 }
 
-/* Mtx44 and Vec leaf operations. */
-
 void Matrix4_Identity(Mtx44 matrix) {
     matrix[0][0] = 1.0f;
-    matrix[0][1] = 0.0f;
-    matrix[0][2] = 0.0f;
-    matrix[0][3] = 0.0f;
+    for (int i = 1; i < 4; i++) {
+        matrix[0][i] = 0.0f;
+    }
     matrix[1][0] = 0.0f;
     matrix[1][1] = 1.0f;
     matrix[1][2] = 0.0f;
@@ -292,22 +261,20 @@ void Matrix4_Identity(Mtx44 matrix) {
     matrix[2][1] = 0.0f;
     matrix[2][2] = 1.0f;
     matrix[2][3] = 0.0f;
-    matrix[3][0] = 0.0f;
-    matrix[3][1] = 0.0f;
-    matrix[3][2] = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        matrix[3][i] = 0.0f;
+    }
     matrix[3][3] = 1.0f;
 }
 
 /* Compute into a separate matrix so either input may alias the output. */
 void Matrix4_Multiply(Mtx44 out, Mtx44 left, Mtx44 right) {
     Mtx44 result;
-    int row;
-    int column;
 
-    for (row = 0; row < 4; ++row) {
-        for (column = 0; column < 4; ++column) {
-            result[row][column] = left[row][0] * right[0][column] + right[1][column] * left[row][1] +
-                                  right[2][column] * left[row][2] + right[3][column] * left[row][3];
+    for (int row = 0; row < 4; ++row) {
+        for (int column = 0; column < 4; ++column) {
+            result[row][column] = left[row][0] * right[0][column] + left[row][1] * right[1][column] +
+                                  left[row][2] * right[2][column] + left[row][3] * right[3][column];
         }
     }
     /* not Matrix4_Copy: Mtx44_FromEulerXYZTrans, which inlines this four
@@ -316,18 +283,15 @@ void Matrix4_Multiply(Mtx44 out, Mtx44 left, Mtx44 right) {
     out[0][1] = result[0][1];
     out[0][2] = result[0][2];
     out[0][3] = result[0][3];
-    out[1][0] = result[1][0];
-    out[1][1] = result[1][1];
-    out[1][2] = result[1][2];
-    out[1][3] = result[1][3];
-    out[2][0] = result[2][0];
-    out[2][1] = result[2][1];
-    out[2][2] = result[2][2];
-    out[2][3] = result[2][3];
-    out[3][0] = result[3][0];
-    out[3][1] = result[3][1];
-    out[3][2] = result[3][2];
-    out[3][3] = result[3][3];
+    for (int i = 0; i < 4; i++) {
+        out[1][i] = result[1][i];
+    }
+    for (int i = 0; i < 4; i++) {
+        out[2][i] = result[2][i];
+    }
+    for (int i = 0; i < 4; i++) {
+        out[3][i] = result[3][i];
+    }
 }
 
 void Matrix4_PreMultiplyRotX(float angle, Mtx44 destination, Mtx44 source) {
@@ -373,42 +337,34 @@ void Mtx44_Translate(float dst[4][4], float src[4][4], Vec t) {
 
 /* dst = src with its columns 0, 1 and 2 scaled by sx, sy and sz. */
 void Mtx44_Scale_PerAxis(float dst[4][4], float src[4][4], float sx, float sy, float sz) {
-    dst[0][0] = sx * src[0][0];
-    dst[1][0] = sx * src[1][0];
-    dst[2][0] = sx * src[2][0];
-    dst[3][0] = sx * src[3][0];
-    dst[0][1] = sy * src[0][1];
-    dst[1][1] = sy * src[1][1];
-    dst[2][1] = sy * src[2][1];
-    dst[3][1] = sy * src[3][1];
-    dst[0][2] = sz * src[0][2];
-    dst[1][2] = sz * src[1][2];
-    dst[2][2] = sz * src[2][2];
-    dst[3][2] = sz * src[3][2];
-    dst[0][3] = src[0][3];
-    dst[1][3] = src[1][3];
-    dst[2][3] = src[2][3];
-    dst[3][3] = src[3][3];
+    for (int i = 0; i < 4; i++) {
+        dst[i][0] = sx * src[i][0];
+    }
+    for (int i = 0; i < 4; i++) {
+        dst[i][1] = sy * src[i][1];
+    }
+    for (int i = 0; i < 4; i++) {
+        dst[i][2] = sz * src[i][2];
+    }
+    for (int i = 0; i < 4; i++) {
+        dst[i][3] = src[i][3];
+    }
 }
 
 void Mtx44_Scale_Uniform(float s, float dst[4][4], float src[4][4]) {
     Mtx44_Scale_PerAxis(dst, src, s, s, s);
 }
 
-/* Mtx44_Inverse_GaussJordan: 4x4 matrix inverse by Gauss-Jordan elimination
- * with partial pivoting (same algorithm as the SDK's C_MTX44Inverse, but
- * dst-first and without a return value). Leaves dst partially reduced if src
- * is singular. */
+/* 4x4 matrix inverse by Gauss-Jordan elimination with partial pivoting (same
+ * algorithm as the SDK's C_MTX44Inverse, but dst-first and without a return
+ * value). Leaves dst partially reduced if src is singular. */
 void Mtx44_Inverse_GaussJordan(Mtx44 inv, Mtx44 src) {
     Mtx44 gjm;
-    int i;
-    int j;
     int k;
-    float w;
 
     PSMTX44Copy(src, gjm);
     PSMTX44Identity(inv);
-    for (i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) {
         float max = 0.0f;
         int swp = i;
 
@@ -419,7 +375,7 @@ void Mtx44_Inverse_GaussJordan(Mtx44 inv, Mtx44 src) {
                 swp = k;
             }
         }
-        if (0.0f == max) {
+        if (max == 0.0f) {
             return;
         }
         if (swp != i) {
@@ -428,8 +384,8 @@ void Mtx44_Inverse_GaussJordan(Mtx44 inv, Mtx44 src) {
                 Swap(inv[i][k], inv[swp][k]);
             }
         }
-        w = 1.0f / gjm[i][i];
-        for (j = 0; j < 4; j++) {
+        float w = 1.0f / gjm[i][i];
+        for (int j = 0; j < 4; j++) {
             gjm[i][j] *= w;
             inv[i][j] *= w;
         }
@@ -438,7 +394,7 @@ void Mtx44_Inverse_GaussJordan(Mtx44 inv, Mtx44 src) {
                 continue;
             }
             w = gjm[k][i];
-            for (j = 0; j < 4; j++) {
+            for (int j = 0; j < 4; j++) {
                 gjm[k][j] -= gjm[i][j] * w;
                 inv[k][j] -= inv[i][j] * w;
             }
@@ -446,12 +402,12 @@ void Mtx44_Inverse_GaussJordan(Mtx44 inv, Mtx44 src) {
     }
 }
 
+/* a x t + b x (1 - t), element by element. */
 void Mtx44_Lerp(float out[4][4], float a[4][4], float b[4][4], float t) {
     float s = 1.0f - t;
-    int i, j;
 
-    for (i = 0; i < 4; i++) {
-        for (j = 0; j < 4; j++) {
+    for (int i = 0; i < 4; i++) {
+        for (int j = 0; j < 4; j++) {
             out[i][j] = t * a[i][j] + s * b[i][j];
         }
     }
@@ -468,10 +424,8 @@ float Mtx44_GetPitchOfPosZ(float m[4][4]) {
     Vec dir;
 
     Mtx44_GetTranslation_ColMajor(&pos, m);
-    dir.x = 0.0f;
-    dir.y = 0.0f;
-    dir.z = 1.0f;
-    MathLib_Mtx44Xform(&dir, m, dir);
+    Vec3_Set(&dir, 0.0f, 0.0f, 1.0f);
+    Mtx44_TransformVec3(&dir, m, dir);
     Vec3_Subtract_DestFirst(&dir, &dir, &pos);
     return atan2f(-dir.y, sqrtf(dir.x * dir.x + dir.z * dir.z));
 }
@@ -481,23 +435,19 @@ float Mtx44_GetYawOfPosZ(float m[4][4]) {
     Vec dir;
 
     Mtx44_GetTranslation_ColMajor(&pos, m);
-    dir.x = 0.0f;
-    dir.y = 0.0f;
-    dir.z = 1.0f;
-    MathLib_Mtx44Xform(&dir, m, dir);
+    Vec3_Set(&dir, 0.0f, 0.0f, 1.0f);
+    Mtx44_TransformVec3(&dir, m, dir);
     Vec3_Subtract_DestFirst(&dir, &dir, &pos);
     return atan2f(dir.x, dir.z);
 }
 
-float Mtx44_GetPitchOfNegX_Lean(float m[4][4]) {
+float Mtx44_GetPitchOfNegX(float m[4][4]) {
     Vec pos;
     Vec dir;
 
     Mtx44_GetTranslation_ColMajor(&pos, m);
-    dir.x = -1.0f;
-    dir.y = 0.0f;
-    dir.z = 0.0f;
-    MathLib_Mtx44Xform(&dir, m, dir);
+    Vec3_Set(&dir, -1.0f, 0.0f, 0.0f);
+    Mtx44_TransformVec3(&dir, m, dir);
     Vec3_Subtract_DestFirst(&dir, &dir, &pos);
     return atan2f(-dir.y, sqrtf(dir.x * dir.x + dir.z * dir.z));
 }
@@ -507,10 +457,8 @@ void Mtx44_GetYawPitchOfPosZ(float m[4][4], float *pitch, float *yaw) {
     Vec dir;
 
     Mtx44_GetTranslation_ColMajor(&pos, m);
-    dir.x = 0.0f;
-    dir.y = 0.0f;
-    dir.z = 1.0f;
-    MathLib_Mtx44Xform(&dir, m, dir);
+    Vec3_Set(&dir, 0.0f, 0.0f, 1.0f);
+    Mtx44_TransformVec3(&dir, m, dir);
     Vec3_Subtract_DestFirst(&dir, &dir, &pos);
     Vec3_ToYawPitch(&dir, pitch, yaw);
 }
@@ -521,15 +469,11 @@ float Mtx44_GetZAxisScale(float src[4][4]) {
     Vec v;
 
     Mtx44_CopyInline(m, src);
-    v.x = m[3][0];
-    v.y = m[3][1];
-    v.z = m[3][2];
+    Vec3_Set(&v, m[3][0], m[3][1], m[3][2]);
     Vec3_Scale(-1.0f, &v, &v);
-    MathLib_Mtx44Translate(m, m, v);
-    v.x = 0.0f;
-    v.y = 0.0f;
-    v.z = 1.0f;
-    MathLib_Mtx44Xform(&v, m, v);
+    Mtx44_Translate(m, m, v);
+    Vec3_Set(&v, 0.0f, 0.0f, 1.0f);
+    Mtx44_TransformVec3(&v, m, v);
     return PSVECMag(&v);
 }
 
@@ -537,12 +481,12 @@ void Mtx_Copy(Mtx dst, const Mtx src) {
     PSMTXCopy(src, dst);
 }
 
+/* a x t + b x (1 - t), element by element. */
 void Mtx_Lerp(float out[3][4], float a[3][4], float b[3][4], float t) {
     float s = 1.0f - t;
-    int i, j;
 
-    for (i = 0; i < 3; i++) {
-        for (j = 0; j < 4; j++) {
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 4; j++) {
             out[i][j] = t * a[i][j] + s * b[i][j];
         }
     }
@@ -554,28 +498,28 @@ void Mtx44_GetTranslation_RowMajor(Vec *out, float m[3][4]) {
     out->z = m[2][3];
 }
 
-float Mtx44_GetPitchOfPosZ_Padded(float src[3][4]) {
+float Mtx_GetPitchOfPosZ(float src[3][4]) {
     float m[4][4];
 
     Mtx_TransposeToMtx44(m, src);
     return Mtx44_GetPitchOfPosZ(m);
 }
 
-float Mtx44_GetYawOfPosZ_Padded(float src[3][4]) {
+float Mtx_GetYawOfPosZ(float src[3][4]) {
     float m[4][4];
 
     Mtx_TransposeToMtx44(m, src);
     return Mtx44_GetYawOfPosZ(m);
 }
 
-float Mtx44_GetPitchOfNegX(float src[3][4]) {
+float Mtx_GetPitchOfNegX(float src[3][4]) {
     float m[4][4];
 
     Mtx_TransposeToMtx44(m, src);
-    return Mtx44_GetPitchOfNegX_Lean(m);
+    return Mtx44_GetPitchOfNegX(m);
 }
 
-float FAbs_FloatAsDouble(float x) {
+float Math_FAbs(float x) {
     if (x < 0.0f) {
         return -x;
     }
@@ -584,11 +528,11 @@ float FAbs_FloatAsDouble(float x) {
 
 /* angle wrapped to (-pi, pi] (by whole turns). */
 float Angle_Wrap(float angle) {
-    while (angle > 3.141592f) {
-        angle -= 6.283184f;
+    while (angle > DEG_TO_RAD(180.0f)) {
+        angle -= DEG_TO_RAD(360.0f);
     }
-    while (angle <= -3.141592f) {
-        angle += 6.283184f;
+    while (angle <= DEG_TO_RAD(-180.0f)) {
+        angle += DEG_TO_RAD(360.0f);
     }
     return angle;
 }
@@ -602,15 +546,12 @@ void Mtx44_FromEulerXYZTrans(float dst[4][4], Vec translation, Vec angles) {
 }
 
 void Mtx44_TransformVec3(Vec *out, float m[4][4], Vec v) {
-    float y = v.y;
-    float x = v.x;
-    float z = v.z;
-    out->x = m[3][0] + (z * m[2][0] + (x * m[0][0] + y * m[1][0]));
-    out->y = m[3][1] + (z * m[2][1] + (x * m[0][1] + y * m[1][1]));
-    out->z = m[3][2] + (z * m[2][2] + (x * m[0][2] + y * m[1][2]));
+    out->x = v.x * m[0][0] + v.y * m[1][0] + v.z * m[2][0] + m[3][0];
+    out->y = v.x * m[0][1] + v.y * m[1][1] + v.z * m[2][1] + m[3][1];
+    out->z = v.x * m[0][2] + v.y * m[1][2] + v.z * m[2][2] + m[3][2];
 }
 
-float Vec3_DistanceSqrt(const Vec *a, const Vec *b) {
+float Vec3_Distance(const Vec *a, const Vec *b) {
     return sqrtf(PSVECSquareDistance(a, b));
 }
 
@@ -637,7 +578,7 @@ float Vec3_HorizontalYawTo(const Vec *from, const Vec *to) {
 float AngleStepTowards_Shortest(float cur, float target, float step) {
     float diff = Angle_Wrap(target - cur);
 
-    if (Angle_Abs(diff) < step) {
+    if (Math_FAbs(diff) < step) {
         return target;
     }
     if (0.0f < diff) {
@@ -653,7 +594,7 @@ float AngleStepTowards_Shortest(float cur, float target, float step) {
 float AngleStepForward_OrSnap(float cur, float target, float step) {
     float diff = Angle_Wrap(target - cur);
 
-    if (Angle_Abs(diff) < step) {
+    if (Math_FAbs(diff) < step) {
         return target;
     }
     if (0.0f < diff) {
@@ -664,8 +605,10 @@ float AngleStepForward_OrSnap(float cur, float target, float step) {
     return Angle_Wrap(cur);
 }
 
-void Vec3_OrthoProjectThenScaleByLen(Vec *out, Vec dir, Vec normal) {
-    float len = Vec3_Length(&dir);
+/* dir reflected off the plane with unit normal `normal` (dir - 2 n (n.dir)),
+ * at dir's length: a bounce. */
+void Vec3_ReflectKeepLength(Vec *out, Vec dir, Vec normal) {
+    float len = Vec3_Magnitude(&dir);
     Vec r;
     Vec neg;
 
@@ -677,38 +620,23 @@ void Vec3_OrthoProjectThenScaleByLen(Vec *out, Vec dir, Vec normal) {
     *out = r;
 }
 
-/* The two 3x4 / 4x4 transposes, the first functions in .text (were units of
- * their own, Mtx_TransposeToMtx44.c and DbgScene_CopyMatrix3x4Transpose.c). */
+/* The two 3x4 / 4x4 transposes, the first functions of this unit's .text. */
 
 void Mtx_TransposeToMtx44(float dst[4][4], float src[3][4]) {
     PSMTX44Identity(dst);
-    dst[0][0] = src[0][0];
-    dst[0][1] = src[1][0];
-    dst[0][2] = src[2][0];
-    dst[1][0] = src[0][1];
-    dst[1][1] = src[1][1];
-    dst[1][2] = src[2][1];
-    dst[2][0] = src[0][2];
-    dst[2][1] = src[1][2];
-    dst[2][2] = src[2][2];
-    dst[3][0] = src[0][3];
-    dst[3][1] = src[1][3];
-    dst[3][2] = src[2][3];
+    for (int i = 0; i < 4; i++) {
+        dst[i][0] = src[0][i];
+        dst[i][1] = src[1][i];
+        dst[i][2] = src[2][i];
+    }
 }
 
 /* The 3x4 transpose of src's top three columns (the inverse of
  * Mtx_TransposeToMtx44). */
 void Mtx_TransposeFromMtx44(float dst[3][4], float src[4][4]) {
-    dst[0][0] = src[0][0];
-    dst[1][0] = src[0][1];
-    dst[2][0] = src[0][2];
-    dst[0][1] = src[1][0];
-    dst[1][1] = src[1][1];
-    dst[2][1] = src[1][2];
-    dst[0][2] = src[2][0];
-    dst[1][2] = src[2][1];
-    dst[2][2] = src[2][2];
-    dst[0][3] = src[3][0];
-    dst[1][3] = src[3][1];
-    dst[2][3] = src[3][2];
+    for (int i = 0; i < 4; i++) {
+        for (int j = 0; j < 3; j++) {
+            dst[j][i] = src[i][j];
+        }
+    }
 }

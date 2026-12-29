@@ -1,4 +1,3 @@
-#include "mkgp2_names.h"
 /* A file setting (this unit's build option in the original): with it the six
  * function-local inline_max_size pragmas (600, one 550) are not needed; the
  * default size, 300, 400, 512 and 1000 do not match (12-23). */
@@ -150,7 +149,7 @@ void HSD_JObjWalkTree0(HSD_JObj* jobj, HSD_JObjWalkTreeCallback cb,
     if (jobj == NULL) {
         return;
     }
-    HSD_ASSERT(0xAE, jobj->parent);
+    HSD_ASSERT(174, jobj->parent);
     type = jobj->parent->child == jobj ? 1 : 2;
     if (cb != NULL) {
         cb(jobj, cb_args, type);
@@ -688,7 +687,7 @@ void HSD_JObjSetupMatrix(HSD_JObj* jobj)
 void HSD_JObjSetDefaultClass(HSD_ClassInfo* info)
 {
     if (info != NULL) {
-        HSD_ASSERT(0x3A5, hsdIsDescendantOf(info, &hsdJObj));
+        HSD_ASSERT(933, hsdIsDescendantOf(info, &hsdJObj));
     }
     default_class = info;
 }
@@ -1272,13 +1271,13 @@ void resolveIKJoint1(HSD_JObj* jobj)
         scale = *scl;
     }
     robj = HSD_RObjGetByType(jobj->robj, REFTYPE_IKHINT, 0);
-    HSD_ASSERT(0x853, robj);
+    HSD_ASSERT(2131, robj);
     new_var = &robj->u.ik_hint;
     twist = new_var->rotate_x;
     len1 = new_var->bone_length * scale.x;
     if (joint2 != NULL) {
         robj = HSD_RObjGetByType(joint2->robj, REFTYPE_IKHINT, 0);
-        HSD_ASSERT(0x85E, robj);
+        HSD_ASSERT(2142, robj);
         len2 = robj->u.ik_hint.bone_length * joint2->scale.x * scale.x;
         flip = robj->flags & 4 ? 1 : 0;
         effector = jobj_get_effector_checked(joint2->child);
@@ -1427,7 +1426,7 @@ void resolveIKJoint2(HSD_JObj* jobj)
         parentScaleX = jobj->parent->scl->x;
     }
     robj = HSD_RObjGetByType(jobj->parent->robj, REFTYPE_IKHINT, 0);
-    HSD_ASSERT(0x8FC, robj);
+    HSD_ASSERT(2300, robj);
     VECScale(&xAxis, &xAxis, robj->u.ik_hint.bone_length * parentScaleX);
     VECAdd(&parentPos, &xAxis, &origin);
     VECSubtract(&effector->translate, &origin, &xAxis);
@@ -1438,7 +1437,7 @@ void resolveIKJoint2(HSD_JObj* jobj)
     if ((minLimit != NULL) || (maxLimit != NULL)) {
         clamped = 0;
         robj = HSD_RObjGetByType(jobj->robj, REFTYPE_IKHINT, 0);
-        HSD_ASSERT(0x91E, robj);
+        HSD_ASSERT(2334, robj);
         flip = robj->flags & 4 ? 1 : 0;
         {
             MtxPtr mtx = jobj->parent->mtx;

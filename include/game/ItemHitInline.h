@@ -7,13 +7,10 @@
  * carry the inlines. */
 
 #include "game/types/ItemObject.h"
+#include "game/voice/RaceVoice.h"
 #include "game/ItemTracker.h"
 #include "game/ItemStateInline.h"
 #include "game/ItemMotionInline.h"
-
-extern "C" {
-int RaceVoice_OnItemHeld(struct KartDriver *kart, struct KartDriver *target);
-}
 
 /* Take the tracker lock and start hitting. */
 static inline void Item_HitOn(ItemObject *item)
@@ -51,6 +48,43 @@ static inline void Item_HitOffAndReact(ItemObject *item, int mode)
     Item_React(item, mode);
 }
 
+/* The item meets something that stops it: it no longer hits, stands still and
+ * goes to the reaction `reaction`. */
+static inline void Item_StopAndReact(ItemObject *item, int reaction)
+{
+    Item_HitOffAndStop(item);
+    Item_React(item, reaction);
+}
+
+/* The chase is over once its time has run out. */
+static inline void Item_TimeOutChase(ItemObject *item, unsigned int &timer)
+{
+    if (timer == 0 && item->subStep == ITEM_CHASE_RUN) {
+        Item_HitOffAndReact(item, ITEM_REACT_TIMEOUT);
+    }
+}
+
+/* Something struck the item: react to another item or to a kart. */
+static inline void Item_ReactToHit(ItemObject *item)
+{
+    if (item->hitSource == ITEMHIT_SRC_ITEM) {
+        Item_React(item, ITEM_REACT_ITEM_HIT);
+    } else {
+        Item_React(item, ITEM_REACT_PUSHED);
+    }
+}
+
+/* The same, stopping the item when another item struck it. */
+static inline void Item_ReactToHitStopping(ItemObject *item)
+{
+    if (item->hitSource == ITEMHIT_SRC_ITEM) {
+        Item_Stop(item);
+        Item_React(item, ITEM_REACT_ITEM_HIT);
+        return;
+    }
+    Item_React(item, ITEM_REACT_PUSHED);
+}
+
 /* The hit is over: keep the kart the tracker was locked on in `target`,
  * then give the lock back and stop hitting. */
 static inline void Item_HitOffKeepTarget(ItemObject *item, struct KartDriver **target)
@@ -78,6 +112,24 @@ static inline void Item_NoteDirectHit(unsigned char *directHit, int hit)
     } else {
         *directHit = 0;
     }
+}
+
+/* The hit (`hit`, an ITEMCOLL_*) is over: keeps the kart in `target`, stops
+ * hitting and notes a direct hit. */
+static inline void Item_EndHit(ItemObject *item, struct KartDriver **target, unsigned char *directHit, int hit)
+{
+    Item_HitOffKeepTarget(item, target);
+    Item_NoteDirectHit(directHit, hit);
+}
+
+/* The item reached a kart: hits it (unless what the kart held stopped it),
+ * keeps the kart in `target` and stops hitting. */
+static inline void Item_StrikeAndEnd(ItemObject *item, int hit, struct KartDriver **target, signed char kind = 0, Vec *pos = 0)
+{
+    if (hit == ITEMCOLL_HIT) {
+        item->DispatchHit(kind, pos, 0);
+    }
+    Item_HitOffKeepTarget(item, target);
 }
 
 #endif /* GAME_ITEMHITINLINE_H */

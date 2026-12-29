@@ -1,6 +1,6 @@
 --- a/src/game/DrawNamCamImage.cpp
 +++ b/src/game/DrawNamCamImage.cpp
-@@ -52,6 +52,10 @@ extern "C" void DrawNamCamImage(void *dst, void *src, unsigned short width, unsi
+@@ -55,6 +55,10 @@ extern "C" void DrawNamCamImage(void *dst, void *src, unsigned short width, unsi
      GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
      PSMTXScale(model, 1.0f, 1.0f, 1.0f);
      GXLoadPosMtxImm(model, GX_PNMTX0);
@@ -9,5 +9,5 @@
 +     * quad lands off the image (docs/port/camera.md). */
 +    GXSetCurrentMtx(0);
      GXBegin(GX_QUADS, GX_VTXFMT0, 4);
-     {
-         float z, negX, negY;
+     float negX = -x;
+     float z = -1.0f;

@@ -14,28 +14,21 @@ const char *g_pcbConnStateNames[12] = {
     "ACTIVE ", "CONNECT", "C->WAIT", "WAIT   ", "OVER   ", 0
 };
 enum { MEDIA_BUFFERS = 6 };
+/* .bss: the buffers at 0x805AC290, then the ranges. */
 MediaBuffer g_mediaBuffers[MEDIA_BUFFERS];
 int g_channelAddrRanges[4][2]; /* start, end */
 int g_globalTimer;
 
-/* Defined behind their users: the compiler emits such data last and in reverse,
- * which is the order of .bss (the buffers at 0x805AC290, then the ranges). */
-
 /* Allocate the buffers and give every cabinet but this one an address range
  * of 0xE000, 0x1C000 apart. */
 void TCPConn_InitBuffers() {
-    int i;
-    int addr;
-    int skip;
-    int j;
-
-    for (i = 0; i < MEDIA_BUFFERS; i++) {
+    for (int i = 0; i < MEDIA_BUFFERS; i++) {
         g_mediaBuffers[i].busy = 0;
         g_mediaBuffers[i].data = new char[0xA000];
     }
-    addr = 0xE000;
-    skip = g_backupData.options.cabinet - 1;
-    for (j = 0; j < 4; j++) {
+    int addr = 0xE000;
+    int skip = g_backupData.options.cabinet - 1;
+    for (int j = 0; j < 4; j++) {
         if (j == skip) {
             g_channelAddrRanges[j][0] = 0;
             g_channelAddrRanges[j][1] = 0;
@@ -49,10 +42,8 @@ void TCPConn_InitBuffers() {
 }
 
 void FreeMediaBuffers() {
-    int i;
-
-    for (i = 0; i < MEDIA_BUFFERS; i++) {
-        delete[] g_mediaBuffers[i].data;
+    for (int i = 0; i < MEDIA_BUFFERS; i++) {
+        operator delete[](g_mediaBuffers[i].data);
         g_mediaBuffers[i].busy = 0;
         g_mediaBuffers[i].data = 0;
     }
@@ -73,11 +64,9 @@ unsigned int GlobalTimer_IsRunning() {
  * its size, or 0 when all six are in use. */
 extern "C" void *TCPConn_AllocTxBuffer(int *out_size)
 {
-    MediaBuffer *buf = g_mediaBuffers;
-    int i;
 
-    for (i = 0; i < MEDIA_BUFFERS; buf++, i++) {
-        if (buf->busy == 0 && buf->data != 0) {
+    for (int i = 0; i < MEDIA_BUFFERS; i++) {
+        if (g_mediaBuffers[i].busy == 0 && g_mediaBuffers[i].data != 0) {
             g_mediaBuffers[i].busy = 1;
             if (out_size) {
                 *out_size = 0xA000;
@@ -93,8 +82,7 @@ extern "C" void *TCPConn_AllocTxBuffer(int *out_size)
 }
 
 int TCPConn_FreeTxBuffer(void *buffer) {
-    int i;
-    for (i = 0; i < MEDIA_BUFFERS; ++i) {
+    for (int i = 0; i < MEDIA_BUFFERS; ++i) {
         if (g_mediaBuffers[i].data == buffer) {
             g_mediaBuffers[i].busy = 0;
             return 1;

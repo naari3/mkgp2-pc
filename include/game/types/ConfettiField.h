@@ -1,17 +1,14 @@
 #ifndef GAME_TYPES_CONFETTIFIELD_H
 #define GAME_TYPES_CONFETTIFIELD_H
 
+#include "game/miyazakishare/DListUtil.h"
+
 /*
  * The confetti that falls over the attract demo, the accolade screen, the
  * challenge result and the ending: 72 spinning quads, game/ConfettiField.cpp.
  * 0x24 bytes. The scenes `new` one and call its Update and Draw.
  */
 struct Confetti;
-
-extern "C" {
-extern float g_randTable48[];
-extern float g_randTable64[64];
-}
 
 /* The confetti drawn into the result render targets (ConfettiField.cpp). */
 struct ConfettiField {
@@ -30,15 +27,11 @@ struct ConfettiField {
     void Draw();
     void Update();
     float Rand48() {
-        if (++rand48Idx >= 48) {
-            rand48Idx = 0;
-        }
+        StepRand48(rand48Idx);
         return g_randTable48[rand48Idx];
     }
     float Rand64() {
-        if (++rand64Idx >= 64) {
-            rand64Idx = 0;
-        }
+        StepRand64(rand64Idx);
         return g_randTable64[rand64Idx];
     }
 };

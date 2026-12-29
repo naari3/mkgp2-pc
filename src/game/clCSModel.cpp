@@ -1,6 +1,6 @@
-/* clCSKartModel, clCSModel and PreviewModel: one TU (0x8013C4A4..0x8013DD38), they share
- * one float pool. -inline deferred emits the functions in reverse source
- * order, so PreviewModel (the later addresses) comes first. */
+/* clCSKartModel, clCSModel and PreviewModel: one TU (0x8013C4A4..0x8013DD38),
+ * they share one float pool. -inline deferred emits the functions in reverse
+ * source order, so PreviewModel (the later addresses) comes first. */
 #include <list>
 #include "game/GameIds.h"
 #include "game/PreviewModel.h"
@@ -12,18 +12,25 @@
  * specifications keep the member definitions on the same no-cleanup parser
  * path as the C entry points.
  */
-#include "game/types/size_t.h"
-#include "game/types/PreviewLight.h"
+#include "game/types/HSD_RenderMode.h"
+#include "game/PreviewLight.h"
 /* Declarations both parts use, in the one form that fits both. */
 #include "game/OrthoCam.h"
 #include "game/clNormal3D.h"
-#include "game/PreviewLight.h"
 
-#include "game/types/clNormal3D.h"
 
 #include "game/types/operator_new.h"
 
 #include "game/types/clCSModel.h"
+#include "game/types/HSD_JObj.h"
+#include "game/types/CharacterData.h"
+#include "sysdolphin/baselib/jobj.h"
+#include "game/clGame.h"
+#include "game/types/clCSKartModel.h"
+#include "game/JObjInline.h"
+#include "game/types/KartModelFiles.h"
+#include "game/types/str_fns.h"
+#include "game/SafeDelete.h"
 
 typedef std::list<clCSModelInterface *> PreviewList;
 
@@ -47,7 +54,7 @@ struct PreviewLists {
 
 extern "C" { PreviewLists *g_previewLists; }
 
-static inline void DrawRange(PreviewList::const_iterator first, PreviewList::iterator last) {
+static void DrawRange(PreviewList::const_iterator first, PreviewList::iterator last) {
     for (; first != last; ++first) (*first)->Draw();
 }
 
@@ -80,16 +87,12 @@ int PreviewModel_InitLists() {
 }
 
 extern "C" void PreviewModel_FreeLists() {
-    if (g_previewLists) {
-        delete g_previewLists;
-        g_previewLists = 0;
-    }
+    SAFE_DELETE(g_previewLists);
 }
 
 extern "C" void PreviewModel_ClearLists() {
-    PreviewLists *p = g_previewLists;
-    if (p) {
-        p->clearAll();
+    if (g_previewLists) {
+        g_previewLists->clearAll();
     }
 }
 
@@ -115,7 +118,7 @@ PreviewLists::~PreviewLists() {}
 
 /* A menu model from file, drawn with the shared orthographic camera and
  * preview light (both taken here, given back in the destructor). */
-extern "C++" clCSModel::clCSModel(const char *file, unsigned char flag) {
+clCSModel::clCSModel(const char *file, unsigned char flag) {
     OrthoCam_Acquire();
     PreviewLight_Acquire();
     model = 0;
@@ -125,7 +128,7 @@ extern "C++" clCSModel::clCSModel(const char *file, unsigned char flag) {
     b = 1.0f;
     model = new clNormal3D(file, flag);
     if (flag) {
-        model->SetFlags(0x40000000, 0);
+        model->SetFlags(RENDER_XLU, 0);
     }
 }
 
@@ -138,23 +141,25 @@ clCSModel::~clCSModel() {
 }
 
 int clCSModel::SetScreenScale(float sx, float sy) {
-    if (this->model == 0) {
+    if (model == 0) {
         return 0;
     } else {
-        return this->model->SetAnimLoop(sx, 0, sy, 0.0f, 0.0f);
+        return model->SetAnimLoop(sx, 0, sy);
     }
 }
 
 int clCSModel::Exec() {
     int ret;
-    if (this->model == 0) {
+    if (model == 0) {
         ret = 0;
     } else {
-        ret = this->model->Exec();
+        ret = model->Exec();
     }
     return ret;
 }
 
+/* The model in the preview camera, shifted to (x, y) and lit by the
+ * preview light. */
 void clCSModel::Draw() {
     if (model && OrthoCam_GetView() && PreviewLight_Get()) {
         OrthoCam_GetView()->ShiftFrustum(x, y);
@@ -174,33 +179,33 @@ void clCSModel::SetScreenPos(float x, float y) {
 }
 
 void clCSModel::SetPos(float x, float y, float z) {
-    if (this->model) {
-        this->model->SetJObjPositionXYZ(x, y, z);
+    if (model) {
+        model->SetJObjPositionXYZ(x, y, z);
     }
 }
 
 void clCSModel::SetScale(float x, float y, float z) {
-    if (this->model) {
-        this->model->SetJObjScaleXYZ(x, y, z);
+    if (model) {
+        model->SetJObjScaleXYZ(x, y, z);
     }
 }
 
 void clCSModel::SetRotation(float rx, float ry, float rz) {
-    if (this->model) {
-        this->model->SetJObjRotationZ(rz);
-        this->model->SetJObjRotationX(rx);
-        this->model->SetJObjRotationY(ry);
+    if (model) {
+        model->SetJObjRotationZ(rz);
+        model->SetJObjRotationX(rx);
+        model->SetJObjRotationY(ry);
     }
 }
 
 void clCSModel::SetRotationY(float ry) {
-    if (this->model) {
-        this->model->SetJObjRotationY(ry);
+    if (model) {
+        model->SetJObjRotationY(ry);
     }
 }
 
 void clCSModel::SetColor(float r, float g, float b, float a) {
-    this->model->SetColorRGBA(0, r, g, b, a);
+    model->SetColorRGBA(0, r, g, b, a);
     this->r = r;
     this->g = g;
     this->b = b;
@@ -208,7 +213,7 @@ void clCSModel::SetColor(float r, float g, float b, float a) {
 }
 
 void clCSModel::SetAlpha(float a) {
-    this->model->SetColorRGBA(0, this->r, this->g, this->b, a);
+    model->SetColorRGBA(0, r, g, b, a);
     this->a = a;
 }
 
@@ -226,39 +231,13 @@ void clCSModel::SetAlpha(float a) {
  * above.
  */
 
-
-#include "game/types/HSD_JObj.h"
-
-
-#include "game/types/CharacterData.h"
-
-
-#include "sysdolphin/baselib/lobj.h"
-#include "sysdolphin/baselib/debug.h"
-#include "sysdolphin/baselib/jobj.h"
-struct HSD_JObj;
-#include "game/clGame.h"
-
-
-
-
-#include "game/types/clCSKartModel.h"
-
-#include "game/JObjInline.h"
-
 extern "C" {
-
-#include "game/types/KartModelFiles.h"
-
-
-#include "game/types/str_fns.h"
 
 /* .rodata 0x803600E0..0x80360440 (TU-owned): these anim ids, then the
  * model and joint name literals of the constructor. */
-extern const int g_kartPreviewAnimIds[4];
-const int g_kartPreviewAnimIds[4] = {0, 5, 42, 43};
+#include "game/KartPreviewAnims.h"
 /* Character name stems of the preview model files (.data). */
-char *g_kartPreviewCharaNames[CHARA_COUNT] = {
+const char *g_kartPreviewCharaNames[CHARA_COUNT] = {
     "mario",
     "luigi",
     "wario",
@@ -278,10 +257,19 @@ char *g_kartPreviewCharaNames[CHARA_COUNT] = {
 
 /* Definitions below are emitted in reverse source order. */
 
+/* Moves a tyre joint to where the character's kart has it. */
+inline void clCSKartModel::PlaceTire(HSD_JObj *&tire, const char *name) {
+    Vec v;
+    HSD_JObjGetTranslation(kart->ResolveJointByName(name), &v);
+    HSD_JObjSetTranslate(tire, &v);
+}
+
+inline void clCSKartModel::HideTire(const char *joint) {
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName(joint), JOBJ_HIDDEN);
+}
+
 clCSKartModel::clCSKartModel(int ch, unsigned char flag) {
     char buf[0x28];
-    CharacterData *cd;
-    KartModelFiles *km;
     HSD_JObj *src;
     int i;
 
@@ -304,93 +292,71 @@ clCSKartModel::clCSKartModel(int ch, unsigned char flag) {
     if (chara < 0 || chara >= CHARA_COUNT) {
         return;
     }
-    {
-        km = GetKartModelNameEntry(chara, -1);
-        cd = GetCharacterDataEntry(chara);
-        kart = new clNormal3D(km->full, flag);
-        driver = new clNormal3D(cd->driver_model, flag);
-        bonePose = new clNormal3D(cd->bone_model, 0);
-        driver->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
-        switch (chara) {
-        case CHARA_PEACH:
-            ponytailJoint = driver->ResolveJointByName("chara_peach_pony_null_joint");
-            ponytail = new clNormal3D("pony.dat", flag);
-            ponytail->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 30.0f);
-            break;
-        }
-        sprintf(buf, "chara_%s_hand_goo_joint", g_kartPreviewCharaNames[chara]);
-        handGooJoint = driver->ResolveJointByName(buf);
-        sprintf(buf, "chara_%s_hand_pa_joint", g_kartPreviewCharaNames[chara]);
-        handPaJoint = driver->ResolveJointByName(buf);
-        sprintf(buf, "chara_%s_hand_fin_joint", g_kartPreviewCharaNames[chara]);
-        handFinJoint = driver->ResolveJointByName(buf);
-        HSD_JObjSetFlags(handPaJoint, JOBJ_HIDDEN);
-        HSD_JObjSetFlags(handFinJoint, JOBJ_HIDDEN);
-        tires = new clNormal3D("cart_tire.dat", flag);
-        tireSetFL = tires->ResolveJointByName("cart_tireset_fl_joint");
-        tireSetFR = tires->ResolveJointByName("cart_tireset_fr_joint");
-        tireSetRL = tires->ResolveJointByName("cart_tireset_rl_joint");
-        tireSetRR = tires->ResolveJointByName("cart_tireset_rr_joint");
+    KartModelFiles *km = GetKartModelNameEntry(chara);
+    CharacterData *cd = GetCharacterDataEntry(chara);
+    kart = new clNormal3D(km->full, flag);
+    driver = new clNormal3D(cd->driver_model, flag);
+    bonePose = new clNormal3D(cd->bone_model, 0);
+    driver->SetAnimLoop();
+    switch (chara) {
+    case CHARA_PEACH:
+        ponytailJoint = driver->ResolveJointByName("chara_peach_pony_null_joint");
+        ponytail = new clNormal3D("pony.dat", flag);
+        ponytail->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 30.0f);
+        break;
+    }
+    sprintf(buf, "chara_%s_hand_goo_joint", g_kartPreviewCharaNames[chara]);
+    handGooJoint = driver->ResolveJointByName(buf);
+    sprintf(buf, "chara_%s_hand_pa_joint", g_kartPreviewCharaNames[chara]);
+    handPaJoint = driver->ResolveJointByName(buf);
+    sprintf(buf, "chara_%s_hand_fin_joint", g_kartPreviewCharaNames[chara]);
+    handFinJoint = driver->ResolveJointByName(buf);
+    HSD_JObjSetFlags(handPaJoint, JOBJ_HIDDEN);
+    HSD_JObjSetFlags(handFinJoint, JOBJ_HIDDEN);
+    tires = new clNormal3D("cart_tire.dat", flag);
+    tireSetFL = tires->ResolveJointByName("cart_tireset_fl_joint");
+    tireSetFR = tires->ResolveJointByName("cart_tireset_fr_joint");
+    tireSetRL = tires->ResolveJointByName("cart_tireset_rl_joint");
+    tireSetRR = tires->ResolveJointByName("cart_tireset_rr_joint");
 
-        {
-            Vec v;
-            sprintf(buf, "%s_cart_tire_fl_joint", g_kartPreviewCharaNames[chara]);
-            src = kart->ResolveJointByName(buf);
-            HSD_JObjGetTranslation(src, &v);
-            HSD_JObjSetTranslate(tireSetFL, &v);
-        }
-        {
-            Vec v;
-            sprintf(buf, "%s_cart_tire_fr_joint", g_kartPreviewCharaNames[chara]);
-            src = kart->ResolveJointByName(buf);
-            HSD_JObjGetTranslation(src, &v);
-            HSD_JObjSetTranslate(tireSetFR, &v);
-        }
-        {
-            Vec v;
-            sprintf(buf, "%s_cart_tire_rl_joint", g_kartPreviewCharaNames[chara]);
-            src = kart->ResolveJointByName(buf);
-            HSD_JObjGetTranslation(src, &v);
-            HSD_JObjSetTranslate(tireSetRL, &v);
-        }
-        {
-            Vec v;
-            sprintf(buf, "%s_cart_tire_rr_joint", g_kartPreviewCharaNames[chara]);
-            src = kart->ResolveJointByName(buf);
-            HSD_JObjGetTranslation(src, &v);
-            HSD_JObjSetTranslate(tireSetRR, &v);
-        }
+    sprintf(buf, "%s_cart_tire_fl_joint", g_kartPreviewCharaNames[chara]);
+    PlaceTire(tireSetFL, buf);
+    sprintf(buf, "%s_cart_tire_fr_joint", g_kartPreviewCharaNames[chara]);
+    PlaceTire(tireSetFR, buf);
+    sprintf(buf, "%s_cart_tire_rl_joint", g_kartPreviewCharaNames[chara]);
+    PlaceTire(tireSetRL, buf);
+    sprintf(buf, "%s_cart_tire_rr_joint", g_kartPreviewCharaNames[chara]);
+    PlaceTire(tireSetRR, buf);
 
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_big_tire_fl_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_big_tire_fr_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_big_tire_rl_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_big_tire_rr_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_kaku_tire_fl_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_kaku_tire_fr_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_kaku_tire_rl_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_kaku_tire_rr_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_tire_fl_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_tire_fr_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_tire_rl_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_tire_rr_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_grid_fl_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_grid_fr_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_grid_rl_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_grid_rr_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_tire_fl_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_tire_fr_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_tire_rl_joint"), JOBJ_HIDDEN);
-        HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_tire_rr_joint"), JOBJ_HIDDEN);
+    HideTire("cart_big_tire_fl_joint");
+    HideTire("cart_big_tire_fr_joint");
+    HideTire("cart_big_tire_rl_joint");
+    HideTire("cart_big_tire_rr_joint");
+    HideTire("cart_kaku_tire_fl_joint");
+    HideTire("cart_kaku_tire_fr_joint");
+    HideTire("cart_kaku_tire_rl_joint");
+    HideTire("cart_kaku_tire_rr_joint");
+    HideTire("cart_oil_tire_fl_joint");
+    HideTire("cart_oil_tire_fr_joint");
+    HideTire("cart_oil_tire_rl_joint");
+    HideTire("cart_oil_tire_rr_joint");
+    HideTire("cart_punk_grid_fl_joint");
+    HideTire("cart_punk_grid_fr_joint");
+    HideTire("cart_punk_grid_rl_joint");
+    HideTire("cart_punk_grid_rr_joint");
+    HideTire("cart_punk_tire_fl_joint");
+    HideTire("cart_punk_tire_fr_joint");
+    HideTire("cart_punk_tire_rl_joint");
+    HideTire("cart_punk_tire_rr_joint");
 
-        for (i = 0; i < 4; i++) {
-            anims[i] = new clNormal3D(cd->anims[g_kartPreviewAnimIds[i]], 0);
-        }
-        bonePose->SetAnimLoop(30.0f, anims[0], 0.0f, 0.0f, 0.0f);
-        driver->BlendOrCopyTimed(bonePose->GetRootJObj(), driver->GetRootJObj(), 0.0f, 0);
-        if (flag) {
-            kart->SetFlags(0x40000000, 0);
-            driver->SetFlags(0x40000000, 0);
-        }
+    for (i = 0; i < 4; i++) {
+        anims[i] = new clNormal3D(cd->anims[kKartPreviewAnims[i]], 0);
+    }
+    bonePose->SetAnimLoop(30.0f, anims[0], 0.0f);
+    driver->BlendOrCopyTimed(bonePose->GetRootJObj(), driver->GetRootJObj(), 0.0f, 0);
+    if (flag) {
+        kart->SetFlags(RENDER_XLU, 0);
+        driver->SetFlags(RENDER_XLU, 0);
     }
     return;
 }
@@ -398,57 +364,54 @@ clCSKartModel::clCSKartModel(int ch, unsigned char flag) {
 /* Frees the kart, tyres, driver, bones, animations and ponytail, and gives
  * back the camera and light. */
 clCSKartModel::~clCSKartModel() {
-    int i;
-    {
-        if (kart) {
-            delete kart;
-        }
-        if (tires) {
-            delete tires;
-        }
-        if (driver) {
-            delete driver;
-        }
-        if (bonePose) {
-            delete bonePose;
-        }
-        for (i = 0; i < 4; i++) {
-            if (anims[i]) {
-                delete anims[i];
-            }
-        }
-        if (ponytail) {
-            delete ponytail;
-        }
-        OrthoCam_Release();
-        PreviewLight_Release();
+    if (kart) {
+        delete kart;
     }
+    if (tires) {
+        delete tires;
+    }
+    if (driver) {
+        delete driver;
+    }
+    if (bonePose) {
+        delete bonePose;
+    }
+    for (int i = 0; i < 4; i++) {
+        if (anims[i]) {
+            delete anims[i];
+        }
+    }
+    if (ponytail) {
+        delete ponytail;
+    }
+    OrthoCam_Release();
+    PreviewLight_Release();
 }
 
 /* The character's win animation, Peach with the open hand, the others with
  * the fist. */
 void clCSKartModel::PlayWinAnim() {
-    this->anim_state = CSKART_ANIM_WIN;
-    this->frame = 0.0f;
-    this->end_frame = GetCharacterDataEntry(this->chara)->winAnimEnd;
-    if (this->chara == CHARA_PEACH) {
-        HSD_JObjClearFlags(this->handPaJoint, JOBJ_HIDDEN);
-        HSD_JObjSetFlags(this->handGooJoint, JOBJ_HIDDEN);
-        HSD_JObjSetFlags(this->handFinJoint, JOBJ_HIDDEN);
+    anim_state = CSKART_ANIM_WIN;
+    frame = 0.0f;
+    end_frame = GetCharacterDataEntry(chara)->winAnimEnd;
+    if (chara == CHARA_PEACH) {
+        HSD_JObjClearFlags(handPaJoint, JOBJ_HIDDEN);
+        HSD_JObjSetFlags(handGooJoint, JOBJ_HIDDEN);
+        HSD_JObjSetFlags(handFinJoint, JOBJ_HIDDEN);
     } else {
-        HSD_JObjClearFlags(this->handGooJoint, JOBJ_HIDDEN);
-        HSD_JObjSetFlags(this->handPaJoint, JOBJ_HIDDEN);
-        HSD_JObjSetFlags(this->handFinJoint, JOBJ_HIDDEN);
+        HSD_JObjClearFlags(handGooJoint, JOBJ_HIDDEN);
+        HSD_JObjSetFlags(handPaJoint, JOBJ_HIDDEN);
+        HSD_JObjSetFlags(handFinJoint, JOBJ_HIDDEN);
     }
 }
 
 void clCSKartModel::PlayPlacedAnim() {
-    this->anim_state = CSKART_ANIM_PLACED;
-    this->frame = 0.0f;
-    this->end_frame = GetCharacterDataEntry(this->chara)->placedAnimEnd;
-    HSD_JObjClearFlags(this->handGooJoint, JOBJ_HIDDEN);
-    HSD_JObjSetFlags(this->handPaJoint, JOBJ_HIDDEN);
-    HSD_JObjSetFlags(this->handFinJoint, JOBJ_HIDDEN);
+    anim_state = CSKART_ANIM_PLACED;
+    frame = 0.0f;
+    end_frame = GetCharacterDataEntry(chara)->placedAnimEnd;
+    HSD_JObjClearFlags(handGooJoint, JOBJ_HIDDEN);
+    HSD_JObjSetFlags(handPaJoint, JOBJ_HIDDEN);
+    HSD_JObjSetFlags(handFinJoint, JOBJ_HIDDEN);
 }
 
 /* Poses the driver from the current animation's frame (looping at its
@@ -456,21 +419,21 @@ void clCSKartModel::PlayPlacedAnim() {
 void clCSKartModel::Animate() {
     clNormal3D *anim;
     float frame;
-    if (this->driver) {
-        if (this->anim_state == CSKART_ANIM_WIN) {
-            anim = this->anims[2];
-        } else if (this->anim_state == CSKART_ANIM_PLACED) {
-            anim = this->anims[3];
+    if (driver) {
+        if (anim_state == CSKART_ANIM_WIN) {
+            anim = anims[2];
+        } else if (anim_state == CSKART_ANIM_PLACED) {
+            anim = anims[3];
         } else {
-            anim = this->anims[1];
+            anim = anims[1];
         }
-        this->bonePose->SetAnimLoop(this->frame, anim, 0.0f, 0.0f, 0.0f);
-        this->driver->BlendOrCopyTimed(this->bonePose->GetRootJObj(), this->driver->GetRootJObj(), 0.0f, 0);
-        this->driver->DriveAnimMatrix();
-        if (this->ponytail) {
-            this->ponytail->Exec();
+        bonePose->SetAnimLoop(this->frame, anim, 0.0f);
+        driver->BlendOrCopyTimed(bonePose->GetRootJObj(), driver->GetRootJObj(), 0.0f, 0);
+        driver->DriveAnimMatrix();
+        if (ponytail) {
+            ponytail->Exec();
         }
-        if ((this->frame += 1.0f) >= this->end_frame) {
+        if ((this->frame += 1.0f) >= end_frame) {
             this->frame = 0.0f;
         }
     }
@@ -498,7 +461,7 @@ void clCSKartModel::Draw() {
     tires->RenderJObjTree(7);
     driver->RenderJObjTree(7);
     if (ponytail != 0 && ponytailJoint != 0) {
-        ponytail->SetAnimBinding(HSD_JObjGetMtxPtr(ponytailJoint), 0);
+        ponytail->SetAnimBinding(HSD_JObjGetMtxPtr(ponytailJoint));
         ponytail->DriveAnimMatrix();
         ponytail->RenderJObjTree(7);
     }
@@ -507,63 +470,63 @@ void clCSKartModel::Draw() {
 }
 
 void clCSKartModel::SetViewOffset(float x, float y) {
-    this->view_x = x;
-    this->view_y = y;
+    view_x = x;
+    view_y = y;
 }
 
 void clCSKartModel::SetScale(float x, float y, float z) {
-    if (this->kart == 0 || this->driver == 0) {
+    if (kart == 0 || driver == 0) {
         return;
     }
-    this->kart->SetJObjScaleXYZ(x, y, z);
-    this->tires->SetJObjScaleXYZ(x, y, z);
-    this->driver->SetJObjScaleXYZ(x, y, z);
-    this->bonePose->SetJObjScaleXYZ(x, y, z);
-    if (this->ponytail) {
-        this->ponytail->SetJObjScaleXYZ(x, y, z);
+    kart->SetJObjScaleXYZ(x, y, z);
+    tires->SetJObjScaleXYZ(x, y, z);
+    driver->SetJObjScaleXYZ(x, y, z);
+    bonePose->SetJObjScaleXYZ(x, y, z);
+    if (ponytail) {
+        ponytail->SetJObjScaleXYZ(x, y, z);
     }
 }
 
 void clCSKartModel::SetRotationX(float r) {
-    if (this->kart == 0 || this->driver == 0) {
+    if (kart == 0 || driver == 0) {
         return;
     }
-    this->kart->SetJObjRotationX(r);
-    this->tires->SetJObjRotationX(r);
-    this->driver->SetJObjRotationX(r);
-    this->bonePose->SetJObjRotationX(r);
+    kart->SetJObjRotationX(r);
+    tires->SetJObjRotationX(r);
+    driver->SetJObjRotationX(r);
+    bonePose->SetJObjRotationX(r);
 }
 
 void clCSKartModel::SetRotationY(float r) {
-    if (this->kart == 0 || this->driver == 0) {
+    if (kart == 0 || driver == 0) {
         return;
     }
-    this->kart->SetJObjRotationY(r);
-    this->tires->SetJObjRotationY(r);
-    this->driver->SetJObjRotationY(r);
-    this->bonePose->SetJObjRotationY(r);
+    kart->SetJObjRotationY(r);
+    tires->SetJObjRotationY(r);
+    driver->SetJObjRotationY(r);
+    bonePose->SetJObjRotationY(r);
 }
 
 void clCSKartModel::SetColor(float r, float g, float b, float a) {
-    if (this->kart == 0 || this->driver == 0) {
+    if (kart == 0 || driver == 0) {
         return;
     }
-    this->kart->SetColorRGBA(0, r, g, b, a);
-    this->tires->SetColorRGBA(0, r, g, b, a);
-    this->driver->SetColorRGBA(0, r, g, b, a);
-    if (this->ponytail) {
-        this->ponytail->SetColorRGBA(0, r, g, b, a);
+    kart->SetColorRGBA(0, r, g, b, a);
+    tires->SetColorRGBA(0, r, g, b, a);
+    driver->SetColorRGBA(0, r, g, b, a);
+    if (ponytail) {
+        ponytail->SetColorRGBA(0, r, g, b, a);
     }
 }
 
 void clCSKartModel::SetAlpha(float a) {
-    if (this->kart == 0 || this->driver == 0) {
+    if (kart == 0 || driver == 0) {
         return;
     }
-    this->kart->SetColorAlphaOnly(a, 0);
-    this->tires->SetColorAlphaOnly(a, 0);
-    this->driver->SetColorAlphaOnly(a, 0);
-    if (this->ponytail) {
-        this->ponytail->SetColorAlphaOnly(a, 0);
+    kart->SetColorAlphaOnly(a);
+    tires->SetColorAlphaOnly(a);
+    driver->SetColorAlphaOnly(a);
+    if (ponytail) {
+        ponytail->SetColorAlphaOnly(a);
     }
 }

@@ -2,37 +2,46 @@
  * the race time in clock digits and the rank it took in the time attack
  * records (TaRecord_GetLastInsertedRank), with that record's entry. */
 #include "game/InputButtons.h"
+#include "libc/wchar.h"
 #include "game/Clamp.h"
-#include "game/types/RaceHud_support.h"
+#include "game/Backup.h"
+#include "game/misc3d/Backup_Region.h"
+#include "game/StrPcbDevice.h"
+#include "game/miyazakishare/DListUtil.h"
+#include "game/Rumble.h"
+#include "game/misc3d/Draw2D.h"
+#include "game/types/RoundResult.h"
+#include "game/InputMgr.h"
+#include "game/BootDispatcher.h"
+#include "game/RaceClock.h"
+struct InputManager;
+class clRankLog;
 #include "game/GameIds.h"
 #include "game/types/clRankLog.h"
 #include "game/types/StrPcb.h"
 #include "game/types/InputManager.h"
 #include "game/speed_curves.h"
-/* Eight row heights nothing reads (38 apart). */
-static const float sUnusedRowY[8] = { 37.0f, 75.0f, 113.0f, 151.0f, 189.0f, 227.0f, 265.0f, 303.0f };
 #include "game/CSParts.h"
-
-#include "game/types/clResultTask.h"
-
-/* clCSPartsGoal, included without CLYTASK_CLASS_DELETE: this unit's
- * `new` must see no class operator delete, or the constructor's EH cleanup
- * calls a weak clCTaskInterface::operator delete the target does not have. */
-#include "game/types/clCSPartsGoal.h"
-
 #include "game/types/clCSPartsMsgWindow.h"
-struct clCSPartsAppearGhost;
 #include "game/types/clCSPartsResultTimeNum.h"
 #include "game/types/clCSPartsResultStage.h"
-
 #include "game/types/SpritePairOwner.h"
-
 #include "game/types/clCSResultTA.h"
+#include "game/types/TaEntry.h"
+/* Eight row heights nothing reads (38 apart). */
+static const float sUnusedRowY[8] = { 37.0f, 75.0f, 113.0f, 151.0f, 189.0f, 227.0f, 265.0f, 303.0f };
+
+/* clCSPartsGoal: the constructor's EH cleanup deletes through the global
+ * operator delete (a class operator delete would make it call a weak one
+ * the target does not have). */
+#include "game/types/clCSPartsGoal.h"
+
+struct clCSPartsAppearGhost;
 
 struct clCSPartsAppearGhost : clCSPartsMsgWindow {
     clCSPartsAppearGhost() : clCSPartsMsgWindow() {}
     virtual void DrawMessage() {
-        Put(0x580, 0, 134.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f);
+        Put(RES_GHOST_APPEAR_PICTURE, 0, 134.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f);
         if (isEnglishVersion() == 1) {
             Print(-212.0f, -52.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, "Staff ghost car");
             Print(-212.0f, -22.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, "     is available !");
@@ -44,8 +53,6 @@ struct clCSPartsAppearGhost : clCSPartsMsgWindow {
     virtual ~clCSPartsAppearGhost();
 };
 
-#include "game/types/TaEntry.h"
-
 inline unsigned char clCSResultTA_Pressed(int mask) {
     return GetInputManager()->GetPlayer(0)->IsPressed(mask);
 }
@@ -53,38 +60,36 @@ inline unsigned char clCSResultTA_Pressed(int mask) {
 /* The time trial result's rank panel: its title slides in from the left after
  * 10 frames, then the nine digits one after another, 2 frames apart; the
  * banner is drawn over them. */
-inline void clCSResultTA_DrawRank(clCSResultTA *self, float alpha) {
-    int i;
+inline void clCSResultTA::DrawRank(float alpha) {
     float t;
-    LUT_Sin12Bit(3.0f * self->blinkT);
-    if (self->slideT > 10.0f) {
-        t = 1.0f - Saturate<float>((self->slideT - 10.0f) / 25.0f, 0.0f, 1.0f);
-        Draw2D_SpriteRGBA(self->layer, 173.0f - 320.0f * t, 112.0f, 1.0f, 1.0f, 1.0f, alpha, 0x9A4, 0);
+    LUT_Sin12Bit(3.0f * blinkT);
+    if (slideT > 10.0f) {
+        t = 1.0f - Saturate<float>((slideT - 10.0f) / 25.0f, 0.0f, 1.0f);
+        Draw2D_SpriteRGBA(layer, 173.0f - 320.0f * t, 112.0f, 1.0f, 1.0f, 1.0f, alpha, RES_RESULT_TIME);
     }
-    for (i = 0; i < 9; i++) {
-        if (!(self->slideT < 10.0f + 2.0f * (float)i)) {
-            t = Saturate<float>((self->slideT - (8.0f + 2.0f * (float)i)) / 25.0f, 0.0f, 1.0f);
-            if (0.0f == t) {
-                self->digits[i]->Start();
+    for (int i = 0; i < 9; i++) {
+        if (!(slideT < 10.0f + 2.0f * (float)i)) {
+            t = Saturate<float>((slideT - (8.0f + 2.0f * (float)i)) / 25.0f, 0.0f, 1.0f);
+            if (t == 0.0f) {
+                digits[i]->Start();
             }
-            self->digits[i]->SetPos((40.0f * (float)i + 139.0f) - 320.0f * (1.0f - t), 155.0f);
-            self->digits[i]->alpha = alpha;
-            self->digits[i]->Update();
-            self->digits[i]->Draw();
+            digits[i]->SetPos((40.0f * (float)i + 139.0f) - 320.0f * (1.0f - t), 155.0f);
+            digits[i]->alpha = alpha;
+            digits[i]->Update();
+            digits[i]->Draw();
         }
     }
-    self->slideT += 1.0f;
-    self->blinkT += 1.0f;
-    if (self->blinkT >= 60.0f) {
-        self->blinkT = 0.0f;
+    slideT += 1.0f;
+    blinkT += 1.0f;
+    if (blinkT >= 60.0f) {
+        blinkT = 0.0f;
     }
-    self->banner->alpha = alpha;
-    self->banner->Update();
-    self->banner->Draw();
+    banner->alpha = alpha;
+    banner->Update();
+    banner->Draw();
 }
 
 clCSResultTA::clCSResultTA(int ly, int id) : clCTaskInterface(id) {
-    int i;
     layer = ly;
     timer = 0.0f;
     slideT = 0.0f;
@@ -96,10 +101,10 @@ clCSResultTA::clCSResultTA(int ly, int id) : clCTaskInterface(id) {
     cardInReader = Card_IsCardInReader();
     ghostAppeared = RoundResult_GetInstance()->firstClear;
     ghostMsg = 0;
-    for (i = 0; i < 6; i++) {
+    for (int i = 0; i < 6; i++) {
         name[i] = 0;
     }
-    for (i = 0; i < 9; i++) {
+    for (int i = 0; i < 9; i++) {
         int res = Time_GetClockDigit(8 - i, time) + 0x998;
         digits[i] = new clCSPartsResultTimeNum(res);
         digits[i]->SetLayer(ly);
@@ -119,7 +124,6 @@ clCSResultTA::clCSResultTA(int ly, int id) : clCTaskInterface(id) {
 }
 
 clCSResultTA::~clCSResultTA() {
-    int i;
     StrPcb_GetInstance()->ClearStatusBits(STRPCB_LAMP_BLUE);
     if (goal != 0) {
         goal->Finish();
@@ -129,85 +133,83 @@ clCSResultTA::~clCSResultTA() {
     if (ghostMsg != 0) {
         delete ghostMsg;
     }
-    for (i = 0; i < 9; i++) {
+    for (int i = 0; i < 9; i++) {
         delete digits[i];
     }
 }
 
 clCSPartsAppearGhost::~clCSPartsAppearGhost() {
-    ReleaseResource(0x580);
+    ReleaseResource(RES_GHOST_APPEAR_PICTURE);
 }
 
 /* Shows the rank board until 450 frames pass or, after 145, the accel or
- * button 0x2000 is pressed; then waits up to 600 frames more (or for those
+ * the item button is pressed; then waits up to 600 frames more (or for those
  * buttons) and is done. The states between (see State) are never entered. */
 void clCSResultTA::Update() {
     float a;
     float t;
     float x;
-    switch (this->state) {
+    switch (state) {
     case STATE_RANK:
-        clCSResultTA_DrawRank(this, 1.0f);
-        if (145.0f == this->timer) {
+        DrawRank(1.0f);
+        if (timer == 145.0f) {
             StrPcb_GetInstance()->SetStatusBits(STRPCB_LAMP_BLUE, 0);
-            this->box->FadeIn();
+            box->FadeIn();
         }
-        if ((this->timer += 1.0f) >= 450.0f ||
-            (this->timer > 145.0f && (clCSResultTA_Pressed(INPUT_ACCEL) || clCSResultTA_Pressed(INPUT_ITEM)))) {
-            this->box->FadeOut();
-            this->timer = 0.0f;
-            this->finishState = 1;
-            this->state = STATE_WAIT;
+        if ((timer += 1.0f) >= 450.0f ||
+            (timer > 145.0f && (clCSResultTA_Pressed(INPUT_ACCEL) || clCSResultTA_Pressed(INPUT_ITEM)))) {
+            box->FadeOut();
+            timer = 0.0f;
+            finishState = 1;
+            state = STATE_WAIT;
         }
         break;
     case STATE_RANK_FADE_OUT:
-        a = 1.0f - this->timer / 30.0f;
-        clCSResultTA_DrawRank(this, a);
-        DrawScreenFill(this->layer, 0.0f, 0.0f, 0.0f, 0.5f * (1.0f - a));
-        if ((this->timer += 1.0f) >= 30.0f) {
-            this->timer = 0.0f;
-            if (this->ghostAppeared == 1) {
-                this->state = STATE_GHOST;
-            } else if (this->cardInReader == 0) {
-                this->state = STATE_RECORD_IN;
+        a = 1.0f - timer / 30.0f;
+        DrawRank(a);
+        DrawScreenFill(layer, 0.0f, 0.0f, 0.0f, 0.5f * (1.0f - a));
+        if ((timer += 1.0f) >= 30.0f) {
+            timer = 0.0f;
+            if (ghostAppeared == 1) {
+                state = STATE_GHOST;
+            } else if (cardInReader == 0) {
+                state = STATE_RECORD_IN;
             } else {
-                this->state = STATE_WAIT;
+                state = STATE_WAIT;
             }
         }
         break;
     case STATE_GHOST:
-        DrawScreenFill(this->layer, 0.0f, 0.0f, 0.0f, 0.5f);
-        if (this->ghostMsg == 0) {
+        DrawScreenFill(layer, 0.0f, 0.0f, 0.0f, 0.5f);
+        if (ghostMsg == 0) {
             clCSPartsAppearGhost *m = new clCSPartsAppearGhost;
-            this->ghostMsg = m;
+            ghostMsg = m;
             if (m != 0) {
-                this->ghostMsg->SetLayer(this->layer);
+                ghostMsg->SetLayer(layer);
             }
         } else {
-            this->ghostMsg->Update();
-            if (this->ghostMsg->finished) {
-                delete this->ghostMsg;
-                this->ghostMsg = 0;
-                this->timer = 0.0f;
-                if (this->rank >= 0 && this->rank < 10) {
-                    if (this->cardInReader == 0) {
-                        this->state = STATE_RECORD_IN;
+            ghostMsg->Update();
+            if (ghostMsg->finished) {
+                delete ghostMsg;
+                ghostMsg = 0;
+                timer = 0.0f;
+                if (rank >= 0 && rank < 10) {
+                    if (cardInReader == 0) {
+                        state = STATE_RECORD_IN;
                     } else {
-                        this->state = STATE_WAIT;
+                        state = STATE_WAIT;
                     }
                 } else {
-                    this->finishState = 1;
-                    this->state = STATE_DONE;
+                    finishState = 1;
+                    state = STATE_DONE;
                 }
             }
         }
         break;
     case STATE_RECORD_IN: {
-        TaEntry *e;
-        clRankLog *p;
-        this->timer += 1.0f;
-        DrawScreenFill(this->layer, 0.0f, 0.0f, 0.0f, 0.5f);
-        t = this->timer;
+        timer += 1.0f;
+        DrawScreenFill(layer, 0.0f, 0.0f, 0.0f, 0.5f);
+        t = timer;
         x = 284.0f;
         if (t < 10.0f) {
             x += 640.0f;
@@ -216,11 +218,11 @@ void clCSResultTA::Update() {
         } else if (t < 30.0f) {
             x += -20.0f + 21.0f * (t - 25.0f) / 5.0f;
         }
-        Draw2D_Sprite(this->layer, x, 60.0f, 0x8AE, 0);
-        this->unused6C = 0;
-        e = TaRecord_GetEntry_Current(this->rank);
-        wcscpy(e, this->name);
-        p = teSingleton<clRankLog>::GetInstance();
+        Draw2D_Sprite(layer, x, 60.0f, RES_TITLE_ENTER_NAME);
+        unused6C = 0;
+        TaEntry *e = TaRecord_GetEntry_Current(rank);
+        wcscpy((unsigned short *)e, (const unsigned short *)name);
+        clRankLog *p = teSingleton<clRankLog>::GetInstance();
         if (p != 0) {
             int ra;
             int rb;
@@ -229,14 +231,14 @@ void clCSResultTA::Update() {
                 e->titleCount = rb;
             }
         }
-        this->state = STATE_RECORD_OUT;
-        this->timer = 0.0f;
+        state = STATE_RECORD_OUT;
+        timer = 0.0f;
         break;
     }
     case STATE_RECORD_OUT:
-        this->timer += 1.0f;
-        DrawScreenFill(this->layer, 0.0f, 0.0f, 0.0f, 0.5f);
-        t = this->timer;
+        timer += 1.0f;
+        DrawScreenFill(layer, 0.0f, 0.0f, 0.0f, 0.5f);
+        t = timer;
         if (t < 7.0f) {
             x = 50.0f * (t / 7.0f) + 284.0f;
         } else if (t < 13.0f) {
@@ -248,36 +250,37 @@ void clCSResultTA::Update() {
         } else {
             x = -356.0f;
         }
-        Draw2D_Sprite(this->layer, x, 60.0f, 0x8AE, 0);
-        if (this->timer > 20.0f) {
-            this->state = STATE_WAIT;
-            this->timer = 0.0f;
+        Draw2D_Sprite(layer, x, 60.0f, RES_TITLE_ENTER_NAME);
+        if (timer > 20.0f) {
+            state = STATE_WAIT;
+            timer = 0.0f;
         }
         break;
     case STATE_WAIT:
-        if (0.0f == this->timer) {
-            ReleaseResource(0x8AE);
+        if (timer == 0.0f) {
+            ReleaseResource(RES_TITLE_ENTER_NAME);
         }
-        DrawScreenFill(this->layer, 0.0f, 0.0f, 0.0f, 0.5f);
-        if ((this->timer += 1.0f) >= 600.0f || clCSResultTA_Pressed(INPUT_ACCEL) || clCSResultTA_Pressed(INPUT_ITEM)) {
-            this->finishState = 1;
-            this->timer = 0.0f;
-            this->state = STATE_DONE;
+        DrawScreenFill(layer, 0.0f, 0.0f, 0.0f, 0.5f);
+        if ((timer += 1.0f) >= 600.0f || clCSResultTA_Pressed(INPUT_ACCEL) || clCSResultTA_Pressed(INPUT_ITEM)) {
+            finishState = 1;
+            timer = 0.0f;
+            state = STATE_DONE;
         }
         break;
     }
-    this->box->Tick();
-    if (this->goal != 0) {
-        if (this->goal->CanUpdate()) {
-            this->goal->Update();
+    box->Tick();
+    if (goal != 0) {
+        if (goal->CanUpdate()) {
+            goal->Update();
         }
     }
-    if (this->ghostMsg != 0) {
-        this->ghostMsg->Draw();
+    if (ghostMsg != 0) {
+        ghostMsg->Draw();
     }
     RumbleUpdate();
 }
 
+/* The record box, the goal sign and the ghost message. */
 void clCSResultTA::Draw() {
     box->Draw();
     if (goal != 0) {

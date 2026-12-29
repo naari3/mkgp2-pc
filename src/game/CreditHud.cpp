@@ -2,7 +2,6 @@
  * The credit counter HUD @ 0x80218B5C..0x80218F40: draw, update, the
  * active slot setter, destructor, constructor and the resource preload.
  */
-#include "game/sprite/Sprite.h"
 #include "game/GameIds.h"
 #include "game/CreditHud.h"
 #include "game/types/BackupData.h"
@@ -16,7 +15,11 @@
 enum CreditHudImage {
     RES_CREDIT_SLASH = 0x1D62,
     RES_CREDIT_DIGIT_0 = 0x1D63,
-    RES_CREDIT_UNAVAILABLE = 0x1D6D
+    RES_CREDIT_UNAVAILABLE = 0x1D6D,
+    /* "CREDIT(S)" of credit.tpl, loaded and released with the counter (the
+     * slots above are of another atlas; not checked whether animation
+     * 0x17E draws this one). */
+    RES_CREDIT_LABEL = 0x46
 };
 
 extern "C" {
@@ -24,9 +27,9 @@ int g_creditHudMode;
 int g_creditHudSlot;
 }
 
-extern "C" void CreditHud_Load(void) { PreloadResource(70); }
+extern "C" void CreditHud_Load(void) { PreloadResource(RES_CREDIT_LABEL); }
 
-CreditHud::CreditHud(int mode) : sprite(new Sprite(0x17E, 1, 0)) {
+CreditHud::CreditHud(int mode) : sprite(new Sprite(0x17E)) {
     sprite->layer = 7;
     sprite->SetPos(560.0f, 453.0f);
     coin10 = sprite->FindParam(RES_CREDIT_DIGIT_0);
@@ -42,7 +45,7 @@ CreditHud::CreditHud(int mode) : sprite(new Sprite(0x17E, 1, 0)) {
     Update();
 }
 
-CreditHud::~CreditHud() { ReleaseResource(0x46); }
+CreditHud::~CreditHud() { ReleaseResource(RES_CREDIT_LABEL); }
 
 extern "C" void CreditHud_SetActiveSlot(int slot) { g_creditHudSlot = slot; }
 
@@ -70,7 +73,7 @@ void CreditHud::Update() {
         if (slot == CREDIT_SLOT_CARD_REWRITE && g_backupData.freeCard.rewrite == 1) {
             free = 1;
         }
-        int coins = CreditMgr_GetCoinCount(0, -1);
+        int coins = CreditMgr_GetCoinCount(0);
         int per = CreditMgr_GetCoinsPerCredit(-1);
         if (free == 1) {
             per = 0;

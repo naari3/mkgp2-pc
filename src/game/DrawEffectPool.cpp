@@ -3,60 +3,59 @@
 #include "game/MathLib.h"
 #include "game/types/clNormal3DNodeManager.h"
 #include "game/TireSprite.h"
-
-extern "C" {
 #include "game/DrawEffectPool.h"
-
-/* The update callback of each DrawEffect type, read by the spawn functions. */
-#include "game/DrawEffectSpriteFx.h"
-CameraView g_drawEffectCamera;
 #include "game/DrawEffectBurstFx.h"
 #include "game/ItemHitFlash.h"
 #include "game/DrawEffectKartFx.h"
-DrawEffectCallback g_drawEffectTypeCallbacks[18] = {
-    0,
-    KartFx_MasterTick,
-    ItemHitFlash_Spawn,
-    ItemHitFlash_Spawn,
-    ItemHitFlash_Spawn,
-    DrawEffect_WaterSplash_Update,
-    DrawEffect_Cb_YellowAura_Tick,
-    DrawEffect_Cb_Fog_Spawner,
-    DrawEffect_Cb_IsekiFire_Init,
-    DrawEffect_Cb_Feather_Tick,
-    DrawEffect_Cb_Smoke_Spawner,
-    DrawEffect_Cb_Smoke_Spawner,
-    CharaPop_SpawnParts,
-    ToonSmoke_SpawnAll,
-    DrawEffect_FireMovie_Tick,
-    DrawEffect_FadeToBlackA_Tick,
-    DrawEffect_FadeToBlackB_Tick,
-    0
-};
+#include "game/DrawEffectSpriteFx.h"
+#include "game/types/SpriteSlot.h"
 #include "game/types/VfxSlot.h"
 #include "game/Cull_SphereInFrustum.h"
+
+extern "C" {
+/* The update callback of each DrawEffect type, read by the spawn functions. */
+CameraView g_drawEffectCamera;
+DrawEffectCallback g_drawEffectTypeCallbacks[18] = {
+    0,
+    KartFx_Master_Update,
+    Effect_ItemHitFlash_Spawn,
+    Effect_ItemHitFlash_Spawn,
+    Effect_ItemHitFlash_Spawn,
+    Effect_WaterSplash_Update,
+    Effect_YellowAura_Update,
+    Effect_FogSpawner_Update,
+    Effect_IsekiFire_Init,
+    Effect_Feather_Update,
+    Effect_SmokeSpawner_Update,
+    Effect_SmokeSpawner_Update,
+    Effect_CharaPop_SpawnParts,
+    Effect_ToonSmoke_SpawnAll,
+    Effect_FireMovie_Update,
+    Effect_FadeToBlackA_Update,
+    Effect_FadeToBlackB_Update,
+    0
+};
 }
 
-/* Pool shutdown: release every slot, then the model manager. */
+/* The model manager the slots take their models from. */
 extern "C" { clNormal3DNodeManager *g_normal3DWrapMgr; }
 
-/* The effect camera and the per-frame slot update. */
+/* The pool. */
 extern "C" {
 DrawEffect g_drawEffectSlots[0x200];
 }
 
 /* Pool start-up: every slot free, a new model manager. */
 extern "C" void VfxSlotMgr_Init() {
-    int i;
-
-    for (i = 0; i < 0x200; i++) {
+    for (int i = 0; i < 0x200; i++) {
         g_drawEffectSlots[i].active = 0;
     }
     g_normal3DWrapMgr = new clNormal3DNodeManager;
     TireSprite_Load();
 }
 
-static inline void BuildCamera(Vec origin, const Vec &target) {
+/* The effect camera: at `origin`, looking at `target`. */
+static void BuildCamera(Vec origin, const Vec &target) {
     Vec rotation;
     Vec direction;
     Vec3_Subtract_DestFirst(&direction, &target, &origin);
@@ -70,7 +69,7 @@ static inline void BuildCamera(Vec origin, const Vec &target) {
 
 /* Runs each active effect's callback and sets its culling sphere (radius
  * 20 times its scale). */
-static inline void UpdateSlots(DrawEffect *slot) {
+static void UpdateSlots(DrawEffect *slot) {
     int i = 0;
     do {
         if (slot->active) {
@@ -88,6 +87,7 @@ static inline void UpdateSlots(DrawEffect *slot) {
     } while (i < 512);
 }
 
+/* The effect camera and the per-frame slot update. */
 extern "C" void VfxSlotMgr_Update(Vec position, Vec target) {
     ScopedTimer timer(METRIC_EFFECT_EXEC);
     Vec eye = position;
@@ -96,6 +96,7 @@ extern "C" void VfxSlotMgr_Update(Vec position, Vec target) {
     UpdateSlots(g_drawEffectSlots);
 }
 
+/* Pool shutdown: release every slot, then the model manager. */
 extern "C" void VfxSlotMgr_Shutdown() {
     for (int i = 0; i < 512; ++i) {
         DrawEffect *slot = &g_drawEffectSlots[i];
@@ -109,13 +110,12 @@ extern "C" void VfxSlotMgr_Shutdown() {
 
 /* Frustum-cull each live entry, advance its VfxSlot animation and run its
  * draw hook. */
-static inline void TickDrawEffectPool() {
+static void TickDrawEffectPool() {
     Vec view;
-    int i;
 
-    for (i = 0; i < 0x200; i++) {
+    for (int i = 0; i < 0x200; i++) {
         if (g_drawEffectSlots[i].active) {
-            if (g_drawEffectSlots[i].slot.flags & 1) {
+            if (g_drawEffectSlots[i].slot.flags & SPRITE_ALWAYS_VISIBLE) {
                 g_drawEffectSlots[i].inView = 1;
             } else {
                 g_drawEffectSlots[i].inView = Cull_SphereVisibleEx(&g_drawEffectSlots[i].cullCenter,
@@ -183,8 +183,8 @@ DrawEffect *DrawEffect_SpawnWithMatrix(unsigned char type, float (*mtx)[4]) {
 
 void DrawEffect::Free() {
     if (this != 0) {
-        this->slot.Release();
-        this->active = 0;
+        slot.Release();
+        active = 0;
     }
 }
 
@@ -195,4 +195,4 @@ void DrawEffect::SetVariant(unsigned char variant) {
 }
 
 /* Callback of an effect that only holds a model for its owner. */
-void DrawEffect_NoopUpdate(DrawEffect *self) {}
+void Effect_Noop_Update(DrawEffect *self) {}

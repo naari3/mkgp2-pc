@@ -6,14 +6,19 @@
 #include "game/Clamp.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/clCamera.h"
-#include "game/Scene3D.h"
 #include "game/mapobject/mapobject.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clWCBlossom.h"
-extern "C" {
 #include "game/clNormal3D.h"
+#include "game/types/HSD_RenderMode.h"
 #include "game/types/operator_new.h"
-}
+#include "game/clGame.h"
+#include <dolphin/mtx.h>
+#include "game/types/GXChannel.h"
+#include "sysdolphin/baselib/jobj.h"
+#include "game/Cull_SphereInFrustum.h"
+#include "game/MtxTranslationInline.h"
+
 /* Petals in the particles array. */
 enum { BLOSSOM_PETALS = 70 };
 /* Emitters (kBlossomEmitters) and their winds. */
@@ -29,10 +34,6 @@ static const BlossomEmitter kBlossomEmitters[BLOSSOM_EMITTERS] = {
     {{1018.0f, 290.0f, -1074.0f}, {1200.0f, 200.0f, -1000.0f}}
 };
 
-extern "C" {
-#include "game/clGame.h"
-#include "game/types/mtx_fns.h"
-}
 clWCBlossom::clWCBlossom() {
     int i;
     DebugPrintf(" CreateMapEffect : clWCBlossom\n");
@@ -58,7 +59,7 @@ clWCBlossom::clWCBlossom() {
         model = new clNormal3D("ef_cherryblossom.dat", 1);
         break;
     }
-    model->SetFlags(0x40000000, 0);
+    model->SetFlags(RENDER_XLU, 0);
     directions = new BlossomWind[BLOSSOM_EMITTERS];
     particles = new BlossomPetal[BLOSSOM_PETALS];
     for (i = 0; i < BLOSSOM_EMITTERS; i++) {
@@ -79,39 +80,39 @@ clWCBlossom::~clWCBlossom() {
 }
 
 inline BlossomPetal *clWCBlossom::FindFreeParticle() {
-    for (BlossomPetal *p = this->particles; p < this->particles + BLOSSOM_PETALS; p++) {
-        if (-1.0f == p->age) {
+    for (BlossomPetal *p = particles; p < particles + BLOSSOM_PETALS; p++) {
+        if (p->age == -1.0f) {
             return p;
         }
     }
     return 0;
 }
 inline float clWCBlossom::PositionRandom(float scale, float base) {
-    if (this->positionRandom >= 64) {
-        this->positionRandom = 0;
+    if (positionRandom >= 64) {
+        positionRandom = 0;
     }
-    return scale * g_randTable64[this->positionRandom++] + base;
+    return scale * g_randTable64[positionRandom++] + base;
 }
 
 inline float clWCBlossom::VelocityRandom(float scale, float base) {
-    if (this->velocityRandom >= 48) {
-        this->velocityRandom = 0;
+    if (velocityRandom >= 48) {
+        velocityRandom = 0;
     }
-    return scale * g_randTable48[this->velocityRandom++] + base;
+    return scale * g_randTable48[velocityRandom++] + base;
 }
 
 inline float clWCBlossom::SpinRandom(float scale, float base) {
-    if (this->spinRandom >= 48) {
-        this->spinRandom = 0;
+    if (spinRandom >= 48) {
+        spinRandom = 0;
     }
-    return scale * g_randTable48[this->spinRandom++] + base;
+    return scale * g_randTable48[spinRandom++] + base;
 }
 
 inline float clWCBlossom::PhaseRandom(float scale, float base) {
-    if (this->phaseRandom >= 48) {
-        this->phaseRandom = 0;
+    if (phaseRandom >= 48) {
+        phaseRandom = 0;
     }
-    return scale * g_randTable48[this->phaseRandom++] + base;
+    return scale * g_randTable48[phaseRandom++] + base;
 }
 
 /* Each emitter within 3000 units of the camera, with the camera on its
@@ -129,13 +130,13 @@ void clWCBlossom::Update() {
     Mtx rotation;
     scene->GetEyePosition(&camera);
     for (int i = 0; i < BLOSSOM_EMITTERS; i++) {
-        if (this->directions[i].cooldown > 0) {
-            this->directions[i].cooldown--;
+        if (directions[i].cooldown > 0) {
+            directions[i].cooldown--;
             continue;
         }
         PSVECSubtract(&camera, &kBlossomEmitters[i].start, &delta);
         float distance = PSVECSquareMag(&delta);
-        float facing = PSVECDotProduct(&delta, &this->directions[i].direction);
+        float facing = PSVECDotProduct(&delta, &directions[i].direction);
         if (distance < 9000000.0f && facing >= 0.0f) {
             BlossomPetal *p = FindFreeParticle();
             if (p != 0) {
@@ -148,9 +149,9 @@ void clWCBlossom::Update() {
                 p->rotation.z = 0.0f;
                 p->alpha = 1.0f;
                 p->ageStep = VelocityRandom(1.5f, 1.5f);
-                p->velocity.x = p->ageStep * this->directions[i].direction.x;
-                p->velocity.y = p->ageStep * this->directions[i].direction.y;
-                p->velocity.z = p->ageStep * this->directions[i].direction.z;
+                p->velocity.x = p->ageStep * directions[i].direction.x;
+                p->velocity.y = p->ageStep * directions[i].direction.y;
+                p->velocity.z = p->ageStep * directions[i].direction.z;
                 PSMTXRotRad(rotation, 'Y', VelocityRandom(1.0f, -0.5f));
                 PSMTXMultVec(rotation, &p->velocity, &p->velocity);
                 p->spin.x = SpinRandom(0.2f, -0.1f);
@@ -160,24 +161,24 @@ void clWCBlossom::Update() {
                 p->phase = PhaseRandom(360.0f, 0.0f);
                 p->phaseStep = PhaseRandom(5.0f, 3.0f);
             }
-            if (this->cooldownRandom >= 64) {
-                this->cooldownRandom = 0;
+            if (cooldownRandom >= 64) {
+                cooldownRandom = 0;
             }
-            this->directions[i].cooldown = (int)(3.0f * g_randTable64[this->cooldownRandom++] + 7.0f);
+            directions[i].cooldown = (int)(3.0f * g_randTable64[cooldownRandom++] + 7.0f);
         }
     }
-    for (BlossomPetal *p = this->particles; p < this->particles + BLOSSOM_PETALS; p++) {
-        if (-1.0f != p->age) {
+    for (BlossomPetal *p = particles; p < particles + BLOSSOM_PETALS; p++) {
+        if (p->age != -1.0f) {
             PSVECAdd(&p->position, &p->velocity, &p->position);
             PSVECAdd(&p->rotation, &p->spin, &p->rotation);
-            p->position.x = p->sway * LUT_Sin12Bit(p->phase) + p->position.x;
-            p->position.z = p->sway * LUT_CosineDeg(p->phase) + p->position.z;
+            p->position.x += p->sway * LUT_Sin12Bit(p->phase);
+            p->position.z += p->sway * LUT_CosineDeg(p->phase);
             p->phase += p->phaseStep;
             p->age += p->ageStep;
             if (p->age < 30.0f) {
                 p->alpha = Saturate<float>(0.03f * p->age, 0.0f, 1.0f);
             } else {
-                p->alpha = Saturate<float>(1.0f - 0.016666668f * (p->age - 300.0f), 0.0f, 1.0f);
+                p->alpha = Saturate<float>(1.0f - (1.0f / 60.0f) * (p->age - 300.0f), 0.0f, 1.0f);
             }
             if (p->alpha <= 0.0f) {
                 p->age = -1.0f;
@@ -188,22 +189,19 @@ void clWCBlossom::Update() {
 
 typedef struct HSD_DObj HSD_DObj;
 
-#include "game/types/GXChannel.h"
-
 extern "C" {
-#include "sysdolphin/baselib/jobj.h"
-#include "game/Cull_SphereInFrustum.h"
 struct clNormal3D;
 }
 
+/* Draws each live petal in view at 0.6 size, turned by its Z, X and Y
+ * angles, with its own alpha. */
 void clWCBlossom::Draw() {
-    GXChannel ch(model->GetRootJObj(), HSD_JObjGetDObj(model->GetRootJObj()), 0x40000000, 1);
-    BlossomPetal *e;
+    GXChannel ch(model->GetRootJObj(), HSD_JObjGetDObj(model->GetRootJObj()), RENDER_XLU, 1);
     Mtx rot;
     Mtx m;
 
-    for (e = particles; e < particles + BLOSSOM_PETALS; e++) {
-        if (-1.0f != e->age && Cull_SphereVisible(&e->position, 6.0f)) {
+    for (BlossomPetal *e = particles; e < particles + BLOSSOM_PETALS; e++) {
+        if (e->age != -1.0f && Cull_SphereVisible(&e->position, 6.0f)) {
             PSMTXScale(m, 0.6f, 0.6f, 0.6f);
             PSMTXRotRad(rot, 'Z', e->rotation.z);
             PSMTXConcat(m, rot, m);
@@ -211,10 +209,8 @@ void clWCBlossom::Draw() {
             PSMTXConcat(m, rot, m);
             PSMTXRotRad(rot, 'Y', e->rotation.y);
             PSMTXConcat(m, rot, m);
-            m[0][3] = e->position.x;
-            m[1][3] = e->position.y;
-            m[2][3] = e->position.z;
-            model->SetColorAlphaOnly(e->alpha, 0);
+            Mtx_SetTranslation(m, e->position);
+            model->SetColorAlphaOnly(e->alpha);
             ch.PushTransform(m);
         }
     }

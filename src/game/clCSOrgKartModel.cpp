@@ -9,32 +9,40 @@
  */
 
 #include "game/GameIds.h"
+#include "game/types/HSD_RenderMode.h"
 #include "game/types/KartModelFiles.h"
-#include "game/types/size_t.h"
 #include "game/types/HSD_JObj.h"
 #include "game/types/Vec.h"
-#include "game/types/clNormal3D.h"
+#include "game/clNormal3D.h"
 #include "game/types/CharacterData.h"
 #include "game/types/operator_new.h"
 
-extern "C" {
-#include "sysdolphin/baselib/debug.h"
-#include "sysdolphin/baselib/jobj.h"
 #include "game/OrthoCam.h"
 #include "game/PreviewLight.h"
-#include "game/clNormal3D.h"
 #include "game/clGame.h"
 #include "game/types/str_fns.h"
+extern "C" {
+#include "sysdolphin/baselib/jobj.h"
 }
 
 #include "game/JObjInline.h"
 #define CLCSORGKARTMODEL_IMPL
 #include "game/types/clCSOrgKartModel.h"
 
-static const int animIds[4] = {0, 5, 42, 43};
+#include "game/KartPreviewAnims.h"
 
 static const char *drivers[CHARA_COUNT] = {"mario", "luigi", "wario", "peach", "koopa", "kinopio", "donkey", "yoshi", "pacman", "mspacman", "monster", "waluigi", "mametch"};
 static const char *tireFiles[CHARA_COUNT] = {"sp_tire_set_mario.dat", "sp_tire_set_luigi.dat", "sp_tire_set_wario.dat", "sp_tire_set_peach.dat", "sp_tire_set_koopa.dat", "sp_tire_set_kinopio.dat", "sp_tire_set_donkey.dat", "sp_tire_set_yoshi.dat", "sp_tire_set_pacman.dat", "sp_tire_set_mspacman.dat", "sp_tire_set_monster.dat", "sp_tire_set_waluigi.dat", "sp_tire_set_mametch.dat"};
+
+inline void clCSOrgKartModel::PlaceTire(HSD_JObj *&tire, const char *name) {
+    Vec t;
+    HSD_JObjGetTranslation(kart->ResolveJointByName(name), &t);
+    HSD_JObjSetTranslate(tire, &t);
+}
+
+inline void clCSOrgKartModel::HideTire(const char *joint) {
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName(joint), JOBJ_HIDDEN);
+}
 
 /* A kart for the select screens, optionally with its driver (and Peach's
  * pony tail). Variant 2 and up use the character's own tyre set, others the
@@ -70,7 +78,7 @@ clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char wi
     if (withDriver == 1) {
         driver = new clNormal3D(cd->driver_model, flag);
         driverAnim = new clNormal3D(cd->bone_model, 0);
-        driver->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+        driver->SetAnimLoop();
         switch (character) {
         case CHARA_PEACH:
             ponyJoint = driver->ResolveJointByName("chara_peach_pony_null_joint");
@@ -98,54 +106,50 @@ clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char wi
     tireJoints[3] = tires->ResolveJointByName("cart_tireset_rr_joint");
     Vec t;
     sprintf(buf, "%s_cart_tire_fl_joint", drivers[character]);
-    HSD_JObjGetTranslation(kart->ResolveJointByName(buf), &t);
-    HSD_JObjSetTranslate(tireJoints[0], &t);
+    PlaceTire(tireJoints[0], buf);
     sprintf(buf, "%s_cart_tire_fr_joint", drivers[character]);
-    HSD_JObjGetTranslation(kart->ResolveJointByName(buf), &t);
-    HSD_JObjSetTranslate(tireJoints[1], &t);
+    PlaceTire(tireJoints[1], buf);
     sprintf(buf, "%s_cart_tire_rl_joint", drivers[character]);
-    HSD_JObjGetTranslation(kart->ResolveJointByName(buf), &t);
-    HSD_JObjSetTranslate(tireJoints[2], &t);
+    PlaceTire(tireJoints[2], buf);
     sprintf(buf, "%s_cart_tire_rr_joint", drivers[character]);
-    HSD_JObjGetTranslation(kart->ResolveJointByName(buf), &t);
-    HSD_JObjSetTranslate(tireJoints[3], &t);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_big_tire_fl_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_big_tire_fr_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_big_tire_rl_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_big_tire_rr_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_kaku_tire_fl_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_kaku_tire_fr_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_kaku_tire_rl_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_kaku_tire_rr_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_tire_fl_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_tire_fr_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_tire_rl_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_tire_rr_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_grid_fl_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_grid_fr_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_grid_rl_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_grid_rr_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_grid_fl_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_grid_fr_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_grid_rl_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_grid_rr_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_tire_fl_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_tire_fr_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_tire_rl_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_tire_rr_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_snow_tire_fl_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_snow_tire_fr_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_snow_tire_rl_joint"), JOBJ_HIDDEN);
-    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_snow_tire_rr_joint"), JOBJ_HIDDEN);
+    PlaceTire(tireJoints[3], buf);
+    HideTire("cart_big_tire_fl_joint");
+    HideTire("cart_big_tire_fr_joint");
+    HideTire("cart_big_tire_rl_joint");
+    HideTire("cart_big_tire_rr_joint");
+    HideTire("cart_kaku_tire_fl_joint");
+    HideTire("cart_kaku_tire_fr_joint");
+    HideTire("cart_kaku_tire_rl_joint");
+    HideTire("cart_kaku_tire_rr_joint");
+    HideTire("cart_oil_tire_fl_joint");
+    HideTire("cart_oil_tire_fr_joint");
+    HideTire("cart_oil_tire_rl_joint");
+    HideTire("cart_oil_tire_rr_joint");
+    HideTire("cart_oil_grid_fl_joint");
+    HideTire("cart_oil_grid_fr_joint");
+    HideTire("cart_oil_grid_rl_joint");
+    HideTire("cart_oil_grid_rr_joint");
+    HideTire("cart_punk_grid_fl_joint");
+    HideTire("cart_punk_grid_fr_joint");
+    HideTire("cart_punk_grid_rl_joint");
+    HideTire("cart_punk_grid_rr_joint");
+    HideTire("cart_punk_tire_fl_joint");
+    HideTire("cart_punk_tire_fr_joint");
+    HideTire("cart_punk_tire_rl_joint");
+    HideTire("cart_punk_tire_rr_joint");
+    HideTire("cart_snow_tire_fl_joint");
+    HideTire("cart_snow_tire_fr_joint");
+    HideTire("cart_snow_tire_rl_joint");
+    HideTire("cart_snow_tire_rr_joint");
     if (withDriver == 1) {
         for (int i = 0; i < 4; i++) {
-            anims[i] = new clNormal3D(cd->anims[animIds[i]], 0);
+            anims[i] = new clNormal3D(cd->anims[kKartPreviewAnims[i]], 0);
         }
-        driverAnim->SetAnimLoop(30.0f, anims[0], 0.0f, 0.0f, 0.0f);
+        driverAnim->SetAnimLoop(30.0f, anims[0], 0.0f);
         driver->BlendOrCopyTimed(driverAnim->GetRootJObj(), driver->GetRootJObj(), 0.0f, 0);
         if (flag) {
-            kart->SetFlags(0x40000000, 0);
-            driver->SetFlags(0x40000000, 0);
+            kart->SetFlags(RENDER_XLU, 0);
+            driver->SetFlags(RENDER_XLU, 0);
         }
     }
 }
@@ -180,7 +184,7 @@ clCSOrgKartModel::~clCSOrgKartModel() {
  * matrix (it sits in a 3D scene) instead of the preview camera. */
 void clCSOrgKartModel::Update() {
     if (kartMtx != 0) {
-        kart->SetAnimBinding(kartMtx, 0);
+        kart->SetAnimBinding(kartMtx);
     }
     if (driver != 0) {
         clNormal3D *a;
@@ -191,7 +195,7 @@ void clCSOrgKartModel::Update() {
         } else {
             a = anims[1];
         }
-        driverAnim->SetAnimLoop(animTime, a, 0.0f, 0.0f, 0.0f);
+        driverAnim->SetAnimLoop(animTime, a, 0.0f);
         driver->BlendOrCopyTimed(driverAnim->GetRootJObj(), driver->GetRootJObj(), 0.0f, 0);
         driver->DriveAnimMatrix();
         if (pony != 0) {
@@ -206,6 +210,9 @@ void clCSOrgKartModel::Update() {
     }
 }
 
+/* Draws the kart, tires, driver and pony; with no kart matrix of its own
+ * it opens the preview camera (shifted by viewX/viewY) and light around
+ * them. */
 void clCSOrgKartModel::Draw() {
     if (OrthoCam_GetView() != 0 && PreviewLight_Get() != 0) {
         if (kartMtx != 0) {
@@ -238,74 +245,80 @@ void clCSOrgKartModel::SetViewOffset(float x, float y) {
     viewY = y;
 }
 
-/* 0x8021A430..0x8021A7BC: the setters that apply a
- * colour or a transform to every model of the kart (kart and tires, then
- * the driver pair, then the pony). Emitted first, so written last. */
+/* The setters that apply a colour or a transform to every model of the kart
+ * (kart and tires, then the driver pair, then the pony). Emitted first, so
+ * written last. */
 void clCSOrgKartModel::SetPos(float x, float y, float z) {
-    if (this->kart != 0) {
-        this->kart->SetJObjPositionXYZ(x, y, z);
-        this->tires->SetJObjPositionXYZ(x, y, z);
-        if (this->driver != 0) {
-            this->driver->SetJObjPositionXYZ(x, y, z);
-            this->driverAnim->SetJObjPositionXYZ(x, y, z);
+    if (kart != 0) {
+        kart->SetJObjPositionXYZ(x, y, z);
+        tires->SetJObjPositionXYZ(x, y, z);
+        if (driver != 0) {
+            driver->SetJObjPositionXYZ(x, y, z);
+            driverAnim->SetJObjPositionXYZ(x, y, z);
         }
     }
 }
 
+/* Scales the kart, tires and, if loaded, the driver, its animation and the
+ * pony. */
 void clCSOrgKartModel::SetScale(float x, float y, float z) {
-    if (this->kart != 0) {
-        this->kart->SetJObjScaleXYZ(x, y, z);
-        this->tires->SetJObjScaleXYZ(x, y, z);
-        if (this->driver != 0) {
-            this->driver->SetJObjScaleXYZ(x, y, z);
-            this->driverAnim->SetJObjScaleXYZ(x, y, z);
-            if (this->pony != 0) {
-                this->pony->SetJObjScaleXYZ(x, y, z);
+    if (kart != 0) {
+        kart->SetJObjScaleXYZ(x, y, z);
+        tires->SetJObjScaleXYZ(x, y, z);
+        if (driver != 0) {
+            driver->SetJObjScaleXYZ(x, y, z);
+            driverAnim->SetJObjScaleXYZ(x, y, z);
+            if (pony != 0) {
+                pony->SetJObjScaleXYZ(x, y, z);
             }
         }
     }
 }
 
+/* Turns the kart, its tires and, if loaded, the driver and the driver's
+ * animation to the same angles. */
 void clCSOrgKartModel::SetRotation(float x, float y, float z) {
-    if (this->kart != 0) {
-        this->kart->SetJObjRotationX(x);
-        this->kart->SetJObjRotationY(y);
-        this->kart->SetJObjRotationZ(z);
-        this->tires->SetJObjRotationX(x);
-        this->tires->SetJObjRotationY(y);
-        this->tires->SetJObjRotationZ(z);
-        if (this->driver != 0) {
-            this->driver->SetJObjRotationX(x);
-            this->driver->SetJObjRotationY(y);
-            this->driver->SetJObjRotationZ(z);
-            this->driverAnim->SetJObjRotationX(x);
-            this->driverAnim->SetJObjRotationY(y);
-            this->driverAnim->SetJObjRotationZ(z);
+    if (kart != 0) {
+        kart->SetJObjRotationX(x);
+        kart->SetJObjRotationY(y);
+        kart->SetJObjRotationZ(z);
+        tires->SetJObjRotationX(x);
+        tires->SetJObjRotationY(y);
+        tires->SetJObjRotationZ(z);
+        if (driver != 0) {
+            driver->SetJObjRotationX(x);
+            driver->SetJObjRotationY(y);
+            driver->SetJObjRotationZ(z);
+            driverAnim->SetJObjRotationX(x);
+            driverAnim->SetJObjRotationY(y);
+            driverAnim->SetJObjRotationZ(z);
         }
     }
 }
 
+/* Tints the kart, tires, driver and pony (not the driver's animation). */
 void clCSOrgKartModel::SetColor(float r, float gr, float b, float a) {
-    if (this->kart != 0) {
-        this->kart->SetColorRGBA(0, r, gr, b, a);
-        this->tires->SetColorRGBA(0, r, gr, b, a);
-        if (this->driver != 0) {
-            this->driver->SetColorRGBA(0, r, gr, b, a);
-            if (this->pony != 0) {
-                this->pony->SetColorRGBA(0, r, gr, b, a);
+    if (kart != 0) {
+        kart->SetColorRGBA(0, r, gr, b, a);
+        tires->SetColorRGBA(0, r, gr, b, a);
+        if (driver != 0) {
+            driver->SetColorRGBA(0, r, gr, b, a);
+            if (pony != 0) {
+                pony->SetColorRGBA(0, r, gr, b, a);
             }
         }
     }
 }
 
+/* Fades the kart, tires, driver and pony (not the driver's animation). */
 void clCSOrgKartModel::SetAlpha(float a) {
-    if (this->kart != 0) {
-        this->kart->SetColorAlphaOnly(a, 0);
-        this->tires->SetColorAlphaOnly(a, 0);
-        if (this->driver != 0) {
-            this->driver->SetColorAlphaOnly(a, 0);
-            if (this->pony != 0) {
-                this->pony->SetColorAlphaOnly(a, 0);
+    if (kart != 0) {
+        kart->SetColorAlphaOnly(a);
+        tires->SetColorAlphaOnly(a);
+        if (driver != 0) {
+            driver->SetColorAlphaOnly(a);
+            if (pony != 0) {
+                pony->SetColorAlphaOnly(a);
             }
         }
     }

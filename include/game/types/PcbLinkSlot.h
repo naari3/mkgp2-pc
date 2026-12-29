@@ -1,71 +1,17 @@
 #ifndef GAME_TYPES_PCBLINKSLOT_H
 #define GAME_TYPES_PCBLINKSLOT_H
 
+#include "game/PCBCheck.h"
+
 #include "game/types/bitfields.h"
-#include "game/types/PcbConnState.h"
-#include "triforce/acsocket.h"
+#include "game/TCPConn.h"
 
-/* A TCP connection of the cabinet link (PcbConn.cpp). 0x60 bytes:
- * PCBComm_Init allocates one per peer and direction. */
-/* TCPConn::mode: the connecting side only sends (PollSend and the
- * send queue), the listening side, made from an accepted socket, only
- * receives (PollRecv, ConsumeRxMessage). */
-enum TCPConnMode {
-    TCPCONN_SEND = 0,
-    TCPCONN_RECV = 1
-};
-
-struct TCPConn {
-    /* 0x00 */ int socket;
-    /* 0x04 */ int retry;        /* failed closesocket calls */
-    /* 0x08 */ int mode;         /* TCPConnMode */
-    /* 0x0C */ int state;        /* PcbConnState */
-    /* 0x10 */ int countdown;
-    /* 0x14 */ int channel;      /* peer PCB id */
-    /* 0x18 */ int connectPhase;
-    /* 0x1C */ int unused1C;     /* set to 1 when a link comes up, never read */
-    /* 0x20 */ int recvRetries;  /* the retry count TCPConnRecv uses */
-    /* 0x24 */ int readPosition;       /* receive ring */
-    /* 0x28 */ int recvWritePosition;
-    /* 0x2C */ int sendWritePosition;  /* send queue */
-    /* 0x30 */ int headerPosition;     /* the message being built */
-    /* 0x34 */ int portCycle;    /* port 5000 + portCycle, counted down from 8 */
-    /* 0x38 */ int closeCount;   /* 16 closes give up */
-    /* 0x3C */ unsigned char cycleEnabled;
-    /* 0x3D */ unsigned char headerActive;
-    /* 0x3E */ unsigned char active;
-    /* 0x3F */ unsigned char pad_3F;
-    /* 0x40 */ unsigned char *buffer;
-    /* 0x44 */ int bufferSize;
-    /* 0x48 */ void *ioBuffer;  /* the socket library's receive / send buffer */
-    /* 0x4C */ unsigned char sendPending;
-    /* 0x4D */ unsigned char recvPending;
-    /* 0x4E */ unsigned char pad_4E[2];
-    /* 0x50 */ AcSockAddrIn address;  /* the peer's, port 5000 + portCycle */
-
-    TCPConn();
-    ~TCPConn();
-    const char *GetStateName();
-    int PollRecvComplete();
-    int PollRecv();
-    int TryReceiveAck();
-    int PollSend();
-    unsigned char ConsumeRxMessage();
-    unsigned short PeekRxMessage(unsigned short *out_msgType, unsigned char **out_payload);
-    int EnqueueMessage(unsigned short type, unsigned short length, const void *source);
-    int RecycleIfOver();
-    int Reset();
-    unsigned char Poll(unsigned char tick);
-    void Close();
-    void Init(int channel, int socket, int mode);
-
-private:
-    unsigned char PollConnect(); /* the steps of Poll */
-    unsigned char PollClose();
-    unsigned char PollOpen();
-    void ResetTransfer();
-    unsigned short *PeekHeader();
-    void CloseSocket();
+/* What the host tells the linked cabinets of where it is: they start the
+ * menu's and the race's music by it. */
+enum LinkPhase {
+    LINKPHASE_MENU = 1,
+    LINKPHASE_RACE = 3,
+    LINKPHASE_FINAL_LAP = 4
 };
 
 /* The four bytes every cabinet sends first (PCBComm_BuildBroadcastSlot
@@ -90,7 +36,7 @@ typedef union PcbLinkHeader {
 
 /* The 0x28 bytes after the header word, as PCBComm_BuildBroadcastSlot fills
  * them. Offsets are from the slot.
- * classes.half.wins crosses a byte: read it with PCB_SLOT_WINS. */
+ * classes.half.frame crosses a byte: read it with PCB_SLOT_FRAME. */
 typedef struct PcbLinkInfo {
     /* 0x04 */ struct { BITFIELDS2(unsigned char character:4 /* g_characterId */, unsigned char screen:4 /* display buffer index */) } display;
     /* 0x05 */ struct { BITFIELDS2(unsigned char round:7 /* g_syncCupId */, unsigned char reverse:1 /* g_reverseRoundFlag */) } round;
@@ -99,7 +45,7 @@ typedef struct PcbLinkInfo {
             BITFIELDS5(unsigned char mode:2, unsigned char cc:2 /* g_ccClass */, unsigned char allCleared:1, unsigned char kart:2 /* g_kartVariant, enum KartType */, unsigned char low:1)
             unsigned char second;
         } bytes;
-        struct { BITFIELDS3(unsigned short upper:7, unsigned short wins:4 /* g_consecutiveWinsTier */, unsigned short low:5) } half;
+        struct { BITFIELDS3(unsigned short upper:7, unsigned short frame:4 /* g_namCamFrameChoice */, unsigned short low:5) } half;
     } classes;
     /* 0x08 */ unsigned char pad_08[4];
     /* 0x0C */ float value;
@@ -134,7 +80,7 @@ typedef struct PcbSyncSnapshot {
     /* 0x00 */ union {
         unsigned short value;
         struct { BITFIELDS3(unsigned short upper:5, unsigned short track:7, unsigned short lower:4) } half;
-        struct { BITFIELDS2(unsigned char phase:5 /* of a race; menus: 1 */, unsigned char trackHigh:3) BITFIELDS4(unsigned char upper:4, unsigned char reverse:1 /* the course vote */, unsigned char cc:2 /* enum CcClass, the class vote */, unsigned char lower:1) } bytes;
+        struct { BITFIELDS2(unsigned char phase:5 /* enum LinkPhase */, unsigned char trackHigh:3) BITFIELDS4(unsigned char upper:4, unsigned char reverse:1 /* the course vote */, unsigned char cc:2 /* enum CcClass, the class vote */, unsigned char lower:1) } bytes;
     } choice;
     /* 0x02 */ struct { BITFIELDS2(unsigned char ready:1 /* race start */, unsigned char rest:7) } start;
     /* 0x03 */ unsigned char pad_03;
@@ -172,8 +118,6 @@ typedef struct PcbLinkSlot {
 
 extern "C" {
 extern PcbLinkSlot g_pcbLinkSlots[LINK_PCBS]; /* one per cabinet, PCBCheck.cpp */
-PcbLinkSlot *PcbSlot_GetByIndex(int index);
-PcbSyncSnapshot *SyncSlot_GetRecv(void);
 }
 
 #endif /* GAME_TYPES_PCBLINKSLOT_H */

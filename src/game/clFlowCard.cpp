@@ -11,13 +11,10 @@
 #include "game/GameIds.h"
 /* The yes/no panel as the class it is, with its inline functions
  * (game/ChoicePanelInline.h). */
-#include "game/ChoicePanel.h"
 #include "game/sprite/Sprite.h"
 #include "game/Rumble.h"
-#include "game/types/PlayerData.h"
-#include "game/types/sjis_word.h"
+#include "game/PlayerData.h"
 #include "game/types/size_t.h"
-#include "game/singleton.h"
 #include <new>
 #include <vector>
 #include <memory>
@@ -32,11 +29,7 @@
 
 #include "game/types/operator_new.h"
 
-#include "game/types/clMenuInput.h"
-
 #include "game/types/ResCtrl.h"
-
-#include "game/types/Sprite.h"
 
 #if defined(__MWERKS__) || __cplusplus < 201103L
 typedef std::auto_ptr<Sprite> OwnedSprite;
@@ -47,11 +40,8 @@ typedef std::unique_ptr<Sprite> OwnedSprite;
 /* 0x230-byte text sprite (ctor TextManager::Init). */
 #define TEXTMANAGER_STRINGNODE_DTOR
 #include "game/types/TextManager.h"
-#include "game/TexMgr.h"
-#include "game/TextRenderer.h"
 
 #include "game/types/clFlowCard.h"
-
 
 struct SpritePair;
 struct CoinCounter;
@@ -59,7 +49,6 @@ struct FlowPanel;
 struct ChoicePanel;
 
 struct TextManager;
-#include <memory>
 #include "game/types/ChoicePanel.h"
 
 #include "game/types/FlowPanel.h"
@@ -70,20 +59,14 @@ struct TextManager;
 
 extern "C" {
 #include "game/types/teSingleton.h"
-#include "game/types/clMenuInput.h"
 #include "game/clFlowItem.h"
 
-#include "game/Debug.h"
 #include "game/SpriteHandle.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/GetLangText.h"
 
-#include "game/ContinueScene.h"
-#include "game/TimerDisp.h"
 
-#include "game/PlayerData.h"
 #include "game/clGame.h"
-#include "game/PlayStats.h"
 
 #include "game/Sci2CardRW.h"
 }
@@ -103,7 +86,7 @@ typedef nsMenuUtil::clStringNode TextNode;
         ResCtrl rc;                                                     \
         rc.mode = RESCTRL_TEV_COLOR;                                    \
         rc.SetSize(640.0f, 480.0f);                         \
-        rc.Show(320.0f, 240.0f, 1.0f);              \
+        rc.Show(320.0f, 240.0f);              \
         rc.SetColor(0xFF);                                              \
         rc.DrawOnce(6);                                            \
         TextManager t;                                                  \
@@ -112,23 +95,22 @@ typedef nsMenuUtil::clStringNode TextNode;
         t.advance = -2.0f;                                       \
         t.color = 0xFFFFFFFF;                                           \
         t.SetPos(320.0f, 240.0f);                    \
-        t.SetTexture(GetLangText(LANG_CALL_ATTENDANT, -1));         \
+        t.SetTexture(GetLangText(LANG_CALL_ATTENDANT));         \
         t.ApplyAlign();                                                \
-        TextRenderer_Draw(TextRenderer_GetInstance(), &t, 7);                              \
+        TextRenderer::GetInstance()->Draw(&t, 7);                              \
         t.SetPos(320.0f, 270.0f);                    \
         t.SetTexture(TEX);                                     \
         t.ApplyAlign();                                                \
-        TextRenderer_Draw(TextRenderer_GetInstance(), &t, 7);                              \
+        TextRenderer::GetInstance()->Draw(&t, 7);                              \
         if (COND) {                                                     \
             t.SetPos(320.0f, 300.0f);                \
             t.SetTexture("E%d", CODE);                         \
             t.ApplyAlign();                                            \
-            TextRenderer_Draw(TextRenderer_GetInstance(), &t, 7);                          \
+            TextRenderer::GetInstance()->Draw(&t, 7);                          \
         }                                                               \
     }
 
 #include "game/types/OldCardRewrite.h"
-
 
 /* 0x24: the renewal of a used-up card, or of a GP 1 card once rewritten
  * (main flow +0x20; coins on CREDIT_SLOT_CARD_RENEW). */
@@ -173,13 +155,12 @@ struct CardRenew {
     bool IsDone() { return state == STATE_DONE ? true : false; }
     void SetError(int code, int tex) {
         errCode = code;
-        errTex = GetLangText(tex, -1);
+        errTex = GetLangText(tex);
         state = STATE_ERROR;
     }
 };
 
 extern "C" {
-#include "game/CreditMgr.h"
 #include "game/CardSave_Tick.h"
 }
 
@@ -188,21 +169,21 @@ extern "C" {
 inline bool CardRenew::RWError() {
     switch (Sci2Card_GetJobResult()) {
     case CARDRW_ERR_WRITE:
-        this->SetError(CARDERRNO_WRITE, CARDERRTEX_WRITE);
+        SetError(CARDERRNO_WRITE, CARDERRTEX_WRITE);
         return true;
     case CARDRW_ERR_JAM:
-        this->SetError(CARDERRNO_JAM, CARDERRTEX_JAM);
+        SetError(CARDERRNO_JAM, CARDERRTEX_JAM);
         return true;
     case CARDRW_ERR_PRINTER:
-        this->SetError(CARDERRNO_PRINTER, CARDERRTEX_PRINTER);
+        SetError(CARDERRNO_PRINTER, CARDERRTEX_PRINTER);
         return true;
     case CARDRW_ERR_EJECT_JAM:
     case CARDRW_ERR_SYSTEM:
     case CARDRW_ERR_UNKNOWN:
-        this->SetError(CARDERRNO_SYSTEM, CARDERRTEX_SYSTEM);
+        SetError(CARDERRNO_SYSTEM, CARDERRTEX_SYSTEM);
         return true;
     case CARDRW_ERR_LINK:
-        this->SetError(CARDERRNO_LINK, CARDERRTEX_LINK);
+        SetError(CARDERRNO_LINK, CARDERRTEX_LINK);
         return true;
     case CARDRW_OK:
         return false;
@@ -213,10 +194,12 @@ inline bool CardRenew::RWError() {
 /* 0x20: the purchase of a new card from the dispenser when none was read
  * (main flow +0x10; coins on CREDIT_SLOT_CARD_BUY). */
 struct NewCardBuy {
-    /* Steps: wait for the panel, let the player pay or skip (CHOICE; CREDIT
-     * while the coins are counted), dispense and write the new card
-     * (card_save_trigger(0)), close. NOTICE shows a message (cards off, or
-     * no new cards in the dispenser); ERROR an E5x code. */
+    /* Steps: let the player pay or skip (CHOICE; CREDIT while the coins
+     * are counted), dispense and write the new card (card_save_trigger(0)),
+     * close. NOTICE shows a message (cards off, or no new cards in the
+     * dispenser); ERROR an E5x code. OPEN (wait for the panel, then check
+     * the dispenser again) is never entered: the constructor starts in
+     * CHOICE. */
     enum State {
         STATE_OPEN = 0,
         STATE_CHOICE = 1,
@@ -249,22 +232,21 @@ struct NewCardBuy {
     bool IsDone() { return state == STATE_DONE ? true : false; }
     void SetError(int code, int tex) {
         errCode = code;
-        errTex = GetLangText(tex, -1);
+        errTex = GetLangText(tex);
         state = STATE_ERROR;
     }
 };
 
 extern "C" {
-struct InputManager;
 #include "game/InputMgr.h"
 }
-
 
 /* 0x30: card insert / read step (main flow +0x0C). */
 struct CardRead {
     /* Steps: wait for the panel to open, have the reader take in a card,
      * read it; when no card got in, cancel the wait, ask the status and try
-     * the take-in again (three tries), eject an unusable card, then close.
+     * the take-in again (three tries, two in versus), eject an unusable card,
+     * then close.
      * NOTICE shows a message (cards off) first; ERROR shows an E5x code. */
     enum State {
         STATE_OPEN = 0,
@@ -309,7 +291,7 @@ struct CardRead {
     bool IsDone() { return state == STATE_DONE ? true : false; }
     void SetError(int code, int tex) {
         errCode = code;
-        errTex = GetLangText(tex, -1);
+        errTex = GetLangText(tex);
         state = STATE_ERROR;
     }
     void Eject(int text) {
@@ -324,13 +306,7 @@ struct CardRead {
 
 extern "C" {
 #include "game/Sci2Card.h"
-#include "game/Sci2Card_Status.h"
-}
 
-
-
-
-extern "C" {
 #include "game/clRom.h"
 #include "game/SpriteGroupCreate.h"
 }
@@ -347,10 +323,8 @@ struct KeyLabel {
     inline ResCtrl MakeResCtrl() const;
 };
 
-
 #include "game/types/KeyGroup.h"
 
-/* 0x154: card name entry keyboard (main flow +0x14). */
 /* .rodata 0x80399870..0x8039A300: the tables this TU defines, in address order. */
 
 #include "game/unused_zero.h"
@@ -368,7 +342,7 @@ struct SpritePair {
     OwnedSprite a;
     OwnedSprite b;
     unsigned char show;
-    SpritePair() : a(new Sprite(0x4A, 1, 0)), b(new Sprite(0x74, 1, 0)) {
+    SpritePair() : a(new Sprite(0x4A)), b(new Sprite(0x74)) {
         Sprite *s = a.get();
         s->SetPos(193.0f, 450.0f);
         (a.get())->SetLoop(1);
@@ -382,14 +356,10 @@ struct SpritePair {
     }
 };
 
-#include "game/types/clFlowProcess.h"
-class clFlowCCInterface;
-struct SpritePairOwner;
 #include "game/types/clFlowCardCheck.h"
 #include "game/BootDispatcher.h"
 
 #include "game/ChoicePanelInline.h"
-
 
 /* OldCardRewrite's caption layout per language, indexed by isEnglishVersion(), which
  * is 0 in this Japanese build: [0] Japanese, [1] English. */
@@ -401,13 +371,12 @@ const float g_cardEntryCaptionSpacing[2] = { -4.0f, -2.5f };
 
 #include "game/flowcard/new_card_buy.hpp"
 
-
 #include "game/flowcard/card_renew.hpp"
 
 inline ResCtrl KeyLabel::MakeResCtrl() const {
     ResCtrl r;
     r.resId = res;
-    r.Show(x, y, 1.0f);
+    r.Show(x, y);
     return r;
 }
 
@@ -537,7 +506,7 @@ int clFlowCard::Update() {
             SpriteHandle_ResetAll();
             clRom_PurgeAll();
             if (Sci2Card_GetUnpackStatusCode() == CARDREAD_NEW_CARD) {
-                name = new NameEntry(IsAsciiKeyboard());
+                name = new NameEntry(HasKanaKeyboard());
                 sprites->show = 0;
                 state = STATE_NAME;
             } else {
@@ -566,6 +535,7 @@ int clFlowCard::Update() {
     return next;
 }
 
+/* Draws the prompt pair while shown, then the step the flow is in. */
 void clFlowCard::Draw() {
     SpritePair *pair = sprites.get();
     if (pair->show) {

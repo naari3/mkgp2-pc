@@ -1,28 +1,17 @@
 #ifndef GAME_FACEEFFECT_H
 #define GAME_FACEEFFECT_H
 
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
-
-
 extern "C" {
 
 int FaceEffect_GetEmblemRes(int slot);
-int FaceEffect_GetNameRes(int slot, int chara, unsigned char useSlotWins);
-/* The NamCam photo, the name plate (an emblem with consecutive wins) and the
- * slot emblem of a player; useSlotWins takes the wins from the PCB slot
- * (and skips the card camera check) instead of g_consecutiveWinsTier. */
-unsigned char FaceEffect_GetRes(int *outPhoto, int *outName, int *outEmblem, int slot, int chara, unsigned char useSlotWins);
+int FaceEffect_GetNameRes(int slot, int chara, unsigned char useSlotFrame);
+/* The NamCam photo, the name plate (the wig of the chosen photo frame, see
+ * FaceEffect_GetNameRes) and the slot emblem of a player; useSlotFrame takes
+ * the frame from the PCB slot (and skips the card camera check) instead of
+ * g_namCamFrameChoice. */
+unsigned char FaceEffect_GetRes(int *outPhoto, int *outName, int *outEmblem, int slot, int chara, unsigned char useSlotFrame);
 unsigned char FaceEffect_GetSlotRes(int *outPhoto, int *outName, int *outEmblem, int slot, int chara);
 unsigned char FaceEffect_IsEmblemId__Fi(int id);
-
-}
-
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
-
-
-extern "C" {
 
 short FaceEffect_GetEmblemId(int);
 unsigned char FaceEffect_IsSlotActive(int);

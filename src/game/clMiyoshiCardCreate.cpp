@@ -1,19 +1,22 @@
-/* clMiyoshi (0x80061054..0x8006178C): a debug
- * job that writes a made-up card. A menu picks the character, the clears of
- * each class, used / gold / location-test flags, the wins, the mileage and
- * the items; its last row builds g_playerData from them (Construct) and
- * saves it to the card. Also the card command and test-word name tables. */
+#include "game/InputButtons.h"
+#include "game/types/operator_new.h"
+#include "game/clJobRunner.h"
+#include "game/types/clInputInterface.h"
+/* clMiyoshi (0x80061054..0x8006178C): a debug job that writes a made-up card.
+ * A menu picks the character, the clears of each class, used / gold /
+ * location-test flags, the wins, the mileage and the items; its last row
+ * builds g_playerData from them (Construct) and saves it to the card. Also
+ * the card command and test-word name tables. */
+#include "game/PlayerData.h"
+#include "game/DisplayContext.h"
+#include "game/Sci2CardRW.h"
+#include "game/DebugCardNames.h"
 extern "C" {
-#include "game/types/PlayerData.h"
-#include "game/types/size_t.h"
-#include "game/types/DisplayContext.h"
 
 /* .rodata 0x802EE028..0x802EE320 belongs to this file (pool_audit): Draw
  * addresses its menu strings from the section start (lbl_802EE028 + 0x220..).
  * The tables below are in the order their strings take in .rodata and
  * .sdata2 (parse order). */
-#include "game/Sci2CardRW.h"
-#include "game/DebugCardNames.h"
 extern const char *const g_miyCardCommandNames[18] = {
     "CMD RESET", "INIT", "EJECT", "ERASE", "GET CARD", "PRINT", "READ CARD ONLY", "READ CARD AND DATA", "WRITE DATA", "STATUS", "CANCEL", "SETTING", "CLEANING", "cp::Eject", "cp::Insert", "cp::Read", "cp::Write", "cp::Print"
 };
@@ -29,13 +32,10 @@ struct MiyoshiCardCmd sMiyCardCmds[4] = {
     { card_send_read_cmd_start, card_read_state_machine, "read" },
     { Sci2Card_WriteTrackData_StartFlow, Sci2Card_WriteTrackData_PollState, "write" },
 };
-/* Only observed lifetime/layout: 4B mode, 44B state, 216B display context. */
 } /* extern "C" */
-#include "game/types/operator_new.h"
 struct MiyoshiState;
 extern "C" {
 MiyoshiState *g_miyoshiState;
-#include "game/types/operator_new.h"
 }
 struct MiyoshiState {
     /* The menu rows, in the order DrawMenu lists them. */
@@ -64,12 +64,11 @@ struct MiyoshiState {
         status = STATUS_MENU;
         counter = 0;
     }
-    bool MiyoshiState_IsDone() const;
+    bool IsDone() const;
 };
 /* clMiyoshi, the card-create test mode. Built with -RTTI on -rostr
  * -inline deferred: the compiler emits the names, base list, table and the
  * two records, and the definitions below come in reverse address order. */
-#include "game/types/clJobRunner.h"
 class clMiyoshi : public clJobRunner {
 public:
     clMiyoshi() { g_miyoshiState = new MiyoshiState; }
@@ -77,18 +76,10 @@ public:
     virtual void Draw();
     virtual ~clMiyoshi();
 };
-extern "C" {
-#include "game/DisplayContext.h"
-}
-#include "game/types/clInputInterface.h"
-extern "C" {
 #include "game/CardSave_Tick.h"
-struct InputManager;
 #include "game/InputMgr.h"
-
 #include "game/WrapInRange.h"
-}
-extern "C" struct clJobRunner *clMiyoshi_Create() { return new clMiyoshi; }
+extern "C" clJobRunner *clMiyoshi_Create() { return new clMiyoshi; }
 clMiyoshi::~clMiyoshi() {
     delete g_miyoshiState;
     g_miyoshiState = 0;
@@ -99,21 +90,21 @@ clMiyoshi::~clMiyoshi() {
         g_displayContext = 0;
     }
 }
-inline bool MiyoshiState::MiyoshiState_IsDone() const {
+inline bool MiyoshiState::IsDone() const {
     if (status != MiyoshiState::STATUS_DONE) {
         return false;
     }
     return true;
 }
 
-/* Button 0x80 moves to the next row and button 1 steps the row's value,
+/* INPUT_DOWN moves to the next row and INPUT_DECIDE steps the row's value,
  * wrapping. EXIT builds g_playerData from the rows (a mileage step n is
- * n * 100 - 1 coins) and writes it to the card. Returns -2 while running
- * and -4 once the card is written. */
+ * n * 100 - 1 coins) and writes it to the card. Returns FLOWJUMP_STAY while
+ * running and FLOWJUMP_MENU once the card is written. */
 int clMiyoshi::Update() {
     clInputInterface *input = GetInputManager()->GetPlayer(0);
-    unsigned char decide = input->IsPressed(1);
-    unsigned char next = input->IsPressed(0x80);
+    unsigned char decide = input->IsPressed(INPUT_DECIDE);
+    unsigned char next = input->IsPressed(INPUT_DOWN);
     MiyoshiState *state = g_miyoshiState;
 
     if (state->status == MiyoshiState::STATUS_MENU) {
@@ -179,20 +170,19 @@ int clMiyoshi::Update() {
         }
     }
     state->counter++;
-    if (state->MiyoshiState_IsDone()) {
-        return -4;
+    if (state->IsDone()) {
+        return FLOWJUMP_MENU;
     }
-    return -2;
+    return FLOWJUMP_STAY;
 }
 /* The debug card maker's page: the card's character, cup clears per class,
  * flags, wins and mileage (shown as rows*100-1), with a blinking "*" at the
  * selected row. */
 inline void DisplayContext::Miyoshi_DrawMenu() {
-    MiyoshiState *state;
     int mileage;
     int y;
 
-    state = g_miyoshiState;
+    MiyoshiState *state = g_miyoshiState;
     DrawText(this, 14, 24, 7, 1.0f, "CARD CREATE");
     DrawText(this, 28, 72, 7, 1.0f, "CHR           %s", sDebugCardCharacterNames[state->character]);
     DrawText(this, 28, 96, 7, 1.0f, "50CC CLEAR    %s", sDebugCard50ccNames[state->clears50]);

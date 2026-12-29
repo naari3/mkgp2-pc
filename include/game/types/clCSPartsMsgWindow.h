@@ -3,7 +3,6 @@
 #include "game/CSParts.h"
 #include "game/types/MnPromptPair.h"
 
-
 /* The result screens' message window; a subclass draws the message
  * (clCSPartsMsgWindow.cpp). */
 struct clCSPartsMsgWindow : clCSPartsInerface {
@@ -25,6 +24,8 @@ struct clCSPartsMsgWindow : clCSPartsInerface {
 
     clCSPartsMsgWindow();
     virtual ~clCSPartsMsgWindow();
+    void Scale(float sx2From, float sx2To, float sy2From, float sy2To, float from, float to, float k);
+    void SetOffset(float offset);
     virtual void Update();
     virtual void Draw();
     virtual void Render();
@@ -36,7 +37,5 @@ struct clCSPartsMsgWindow : clCSPartsInerface {
     void Print(float x, float y, float scaleX, float scaleY, float red, float green, float blue, float alpha, const char *fmt, ...);
     void Put(int id, int flags, float x, float y, float scaleX, float scaleY, float red, float green, float blue, float alpha);
 };
-
-
 
 #endif

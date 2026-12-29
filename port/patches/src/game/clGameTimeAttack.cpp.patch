@@ -4,8 +4,8 @@
 +#include "game/types/port_hooks.h"
  /* clGameTimeAttack (time-attack mode scene): one TU, 0x800A2B90..0x800A4578.
   * Built with -inline deferred, so functions are written in reverse address
-  * order (ctor, dtor, FrameUpdate). Deferred codegen runs the class action
-@@ -280,6 +281,7 @@ clGameTimeAttack::clGameTimeAttack() {
+  * order (constructor, destructor, Update, Draw). Deferred codegen runs the
+@@ -322,6 +323,7 @@ clGameTimeAttack::clGameTimeAttack() {
                                                               g_taGhostCar->GetDriver(), 1);
          g_taGhostItemUses = 3;
          g_taGhostFileData = DVDFile_LoadSync(ghost.file);

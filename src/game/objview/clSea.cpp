@@ -10,10 +10,11 @@
  * 0x806D94C0..0x806D94F0; the compiler emits the class name, RTTI, base list
  * and vtable.
  */
+#include <dolphin/gx/GXEnum.h>
 #include "game/miyazakishare/DListUtil.h"
 #include "game/GameIds.h"
 #include "game/types/clMapEffectParts.h"
-#include "game/types/clNormal3D.h"
+#include "game/clNormal3D.h"
 #include "game/types/UV.h"
 #include "game/types/gx_data.h"
 
@@ -22,24 +23,14 @@ struct HSD_JObj;
 #include "game/types/VtxDesc.h"
 #include "game/types/HSD_DObj.h"
 #include "game/types/HSD_PObj.h"
-
-extern "C" {
 #include "sysdolphin/baselib/jobj.h"
-/* baselib/memory.h renumbers this unit's compiler labels; its two
- * allocator functions are declared here instead */
-void *HSD_MemAlloc(unsigned int size);
-void HSD_Free(void *p);
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
-void *memcpy(void *dst, const void *src, unsigned int n);
 #include "sysdolphin/baselib/mobj.h"
-/* SDK and C library prototypes; see the note above */
-void DCFlushRange(void *p, unsigned int n);
-#include "game/clNormal3D.h"
 #include "game/Debug.h"
 #include "game/clGame.h"
-}
+#include "game/types/clSea.h"
+#include "sysdolphin/baselib/memory.h"
+#include "libc/string.h"
+#include "dolphin/os/OSCache.h"
 
 /* Texture-coordinate wave on one joint of the sea model. */
 struct WaveTex {
@@ -58,7 +49,7 @@ struct WaveTex {
     WaveTex(HSD_JObj *joint);
     ~WaveTex() {
         if (handle != 0) {
-            DList_SetIndices(handle, 13, indices, count);
+            DList_SetIndices(handle, GX_VA_TEX0, indices, count);
             handle->verts = original;
         }
         if (copy != 0) HSD_Free(copy);
@@ -89,11 +80,9 @@ struct WaveTex {
     void UpdateUV() {
         UV *src;
         UV *dst;
-        int i;
-        float fu, fv;
-        fu = 360.0f * freqU;
-        fv = 360.0f * freqV;
-        for (i = 0; i < count; i++) {
+        float fu = 360.0f * freqU;
+        float fv = 360.0f * freqV;
+        for (int i = 0; i < count; i++) {
             dst = &output[i];
             src = &input[indices[i]];
             GXDATA_SET_F32(&dst->u, ampU * LUT_CosineDeg(GXDATA_F32(&src->u) * fu + phaseV) + GXDATA_F32(&src->u));
@@ -101,8 +90,6 @@ struct WaveTex {
         }
     }
 };
-
-#include "game/types/clSea.h"
 
 static const char *sDayModel = "sea_day.dat";
 static const char *sDayJoint = "MR_highway_kaimen_joint";
@@ -162,10 +149,10 @@ WaveTex::WaveTex(HSD_JObj *joint) {
     if (!output) {
         goto fail;
     }
-    if (!DList_GetIndices(handle, 13, indices, count)) {
+    if (!DList_GetIndices(handle, GX_VA_TEX0, indices, count)) {
         goto fail;
     }
-    if (!DList_SetSequentialIndices(handle, 13)) {
+    if (!DList_SetSequentialIndices(handle, GX_VA_TEX0)) {
         goto fail;
     }
     handle->verts = copy;
@@ -185,13 +172,11 @@ fail:
 }
 
 clSea::clSea() {
-    const char *name;
-    const char *joint;
     DebugPrintf(" CreateMapEffect : clSea\n");
     model = 0;
     wave = 0;
-    name = 0;
-    joint = 0;
+    const char *name = 0;
+    const char *joint = 0;
     switch (g_cupId) {
     case CUP_MR:
         switch (g_courseVariantIdx) {
@@ -240,6 +225,8 @@ clSea::~clSea() {
     DebugPrintf(" DeleteMapEffect : clSea\n");
 }
 
+/* Scrolls the sea texture: both wave phases turn by their speeds (wrapping
+ * at 360), and the texture coordinates are rebuilt and flushed. */
 void clSea::Update() {
     WaveTex *w = wave;
     if (w && w->node) {

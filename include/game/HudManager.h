@@ -1,17 +1,17 @@
 #ifndef GAME_HUDMANAGER_H
 #define GAME_HUDMANAGER_H
 
+#include "game/FlowScene.h"
+#include "game/types/clCTaskManager.h"
+#include "game/types/clCDispInterface.h"
+
 /*
  * HUD manager: its task list (count-down numbers, result overlays) at +0x00
  * and 23 part slots at +0x10.
  */
 
-#include "game/FlowScene.h"
 extern "C++" {
-#include "game/types/clCTaskManager.h"
 }
-
-#include "game/types/clCDispInterface.h"
 
 /* The part slots (HudManager::parts, RegisterOverlay's kind), named after
  * the display CreatePart makes for them. The UNUSED slots get no part in
@@ -72,7 +72,7 @@ struct HudManager {
     void SetSpeedPercent(float);
     void SetKartSpeed(float);
     void FrameUpdate();
-    void RegisterOverlay(int kind, unsigned char flag);
+    void RegisterOverlay(int kind, unsigned char flag = 0);
     void SetRacePosition(int pos);
     void SetTotalLaps(int laps);
     void SetCurrentLap(int lap);

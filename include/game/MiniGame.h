@@ -1,11 +1,7 @@
 #ifndef GAME_MINIGAME_H
 #define GAME_MINIGAME_H
 
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
-
 #include "game/types/CoinTable.h"
-struct clCGame;
 
 /* What MiniGame_GetCourseData returns for the MR course (clCGameMR: the
  * watermelon ball's physics, SuikaBallObj::SetParams), for the DK course
@@ -54,15 +50,7 @@ int IsUraCourseFromSubMode(void);
 const void *MiniGame_GetCourseData(void);
 int MiniGame_GetTargetDistance(void);
 int MiniGame_GetTimerValue(void);
-union CoinTable *NokoNokoChallenge_GetCoinDivisor(void);
-
-}
-
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
-
-
-extern "C" {
+union CoinTable *MiniGame_GetCoinTable(void);
 
 struct clJobRunner;
 struct clJobRunner *MiniGame_CreateByCupId(void);

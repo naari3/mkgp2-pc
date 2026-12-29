@@ -2,27 +2,121 @@
  * 0x802253EC..0x8022664C: clCSSceneNextRaceBT, the scene before the next
  * versus race on linked cabinets: a scrolling "waiting for host" text, the
  * player icons of clCSPartsContPlayerBT, a countdown and the coin popup
- * (NetJoinPopup) the player can open while waiting. The class and its
- * helpers are in NetJoin_private.h.
+ * (NetJoinPopup) the player can open while waiting.
  * Built with -inline deferred: the functions stand in the reverse of their
  * .text order. */
+#include "game/clCSSceneNextRaceBT.h"
 #include "game/FlowPanelMsg.h"
 #include "game/GameIds.h"
 #include "game/types/FlowPanel.h"
 #include "game/types/ResCtrl.h"
-#include "game/ChoicePanelClass.h"
-#include "game/NetJoin_private.h"
 #include "game/ChoicePanelInline.h"
+#include "game/clMnSetting.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clRankLog.h"
+#include "game/types/clButtonLamp.h"
+#include "game/FlowScene.h"
+#include "game/TextRenderer_Draw.h"
+#include "game/sprite/Sprite.h"
+#include "game/types/TextManager.h"
+#include "game/types/SpritePairOwner.h"
+#include "game/types/clCSPartsContPlayerBT.h"
+#include "game/types/ChoicePanel.h"
+#include "game/types/clTimerDisp.h"
+#include "game/clGame.h"
+#include "game/PCBCheck.h"
+#include "game/PlayStats.h"
+#include "game/GetLangText.h"
+#include "game/UISeHelpers.h"
+#include "game/SpriteHandle.h"
+#include "game/types/SpriteBox.h"
+#include "game/singleton/TimerDisp.h"
+#include "game/types/clSceneInterface.h"
+#include <dolphin/os/OSTime.h>
+#include "game/clFlow.h"
+#include "game/RankLogInline.h"
+#include "game/SafeDelete.h"
+
+/*
+ * 0x802253EC..0x8022664C: clCSSceneNextRaceBT, the next versus race scene (vtable
+ * __vt__19clCSSceneNextRaceBT, base clSceneInterface __vt__16clSceneInterface). Scrolls a "waiting
+ * for host" text, waits for the host PCB through a clCSPartsContPlayerBT and lets the
+ * player open a coin popup (NetJoinPopup) while waiting.
+ */
+
+struct SpriteBox;
+
+extern "C" {
+/* The unit's static initializer (__sinit_clCSSceneNextRaceBT_cpp) sets this timeout to 1200 at startup. MWCC sees the
+ * original const object here; the host declaration follows the C initializer. */
+extern const int g_nextRaceCountdownFrames;
+}
+
+class clRankLog;
+
+struct NetJoinPopup {
+    /* state: the join prompt's steps */
+    enum State {
+        STATE_OPEN = 0,
+        STATE_CHOOSE = 1,       /* the ChoicePanel; ok is its answer */
+        STATE_CLOSE_PANEL = 2,
+        STATE_CLOSE = 3,
+        STATE_DONE = 4
+    };
+    int state;
+    int timer;
+    bool ok;
+    ChoicePanel *popup;
+    Sprite *spr;
+    SpriteBox *boxes[3];
+    NetJoinPopup();
+    ~NetJoinPopup();
+    void Draw();
+    void Update();
+};
+
+struct clCSSceneNextRaceBT : clSceneInterface {
+    /* state: Update's steps between two battles */
+    enum State {
+        STATE_INTRO = 0,
+        STATE_WAIT = 1,         /* until the host confirms the next battle */
+        STATE_JOIN_POPUP = 2,   /* NetJoinPopup asks this cabinet to join */
+        STATE_DECIDED = 3,
+        STATE_DONE = 4
+    };
+    int state;
+    float time;
+    /* unused10..18: written by the constructor, never read */
+    int unused10;
+    int unused14;
+    int unused18;
+    unsigned char x1c;
+    float scroll;
+    unsigned char joined;
+    float scrollMin;
+    char pad2C[4];
+    OSTime t0;
+    unsigned char timing;
+    int count;
+    clMnTaskManager *list;
+    clCSPartsContPlayerBT *waiter;
+    FlowPanel *panel;
+    SpriteBox *box;
+    TextManager *text;
+    SpritePairOwner *prompt;
+    NetJoinPopup *popup;
+    clCSSceneNextRaceBT();
+    ~clCSSceneNextRaceBT();
+    void Destroy();
+    void Update();
+    void Draw();
+};
 
 /* The countdown length (read + 1 below): a dynamic const, so the file ends
  * with its static initializer. */
 extern "C" {
-#include "game/clMnSetting.h"
-#include "game/types/teSingleton.h"
-#include "game/types/clRankLog.h"
 extern const int g_nextRaceCountdownFrames = g_countdownFrames;
 }
-
 
 /* The "play by yourself?" yes/no popup of the versus next-race screen. ok is
  * the answer once state reaches STATE_DONE. */
@@ -32,14 +126,14 @@ NetJoinPopup::NetJoinPopup() {
     ok = 1;
     popup = 0;
     spr = 0;
-    spr = new Sprite(0x12, 1, 0);
+    spr = new Sprite(0x12);
     spr->SetPos(320.0f, 250.0f);
     spr->layer = 2;
     ResCtrl rc;
     boxes[2] = rc.MakeDim();
     rc.Clear();
     rc.resId = RES_PLATE_BLUE_LARGE;
-    rc.Show(320.0f, 250.0f, 1.0f);
+    rc.Show(320.0f, 250.0f);
     boxes[0] = new SpriteBox(&rc, 2);
     boxes[0]->SetActive(0);
     boxes[1] = rc.MakeTitle();
@@ -54,25 +148,19 @@ NetJoinPopup::NetJoinPopup() {
 }
 
 NetJoinPopup::~NetJoinPopup() {
-    if (popup) {
-        delete popup;
-        popup = 0;
-    }
-    if (spr) {
-        delete spr;
-        spr = 0;
-    }
+    SAFE_DELETE(popup);
+    SAFE_DELETE(spr);
     for (int i = 0; i < 3; i++) {
-        if (boxes[i]) {
-            delete boxes[i];
-            boxes[i] = 0;
-        }
+        SAFE_DELETE(boxes[i]);
     }
 }
 
+/* Dims the screen and plays the window's opening, then asks yes or no
+ * (ok when yes); after the answer closes the choice and the window and
+ * undims. */
 void NetJoinPopup::Update() {
     clMenuInput *in = teSingleton<clMenuInput>::GetInstance();
-    bool pressed = in->held == 1;
+    bool pressed = in->held == MENUCMD_DECIDE;
     switch (state) {
     case STATE_OPEN:
         if (timer <= 10) {
@@ -96,7 +184,7 @@ void NetJoinPopup::Update() {
         break;
     case STATE_CLOSE_PANEL:
         if (popup->Closed() == 1) {
-            spr->SetupAnim(0x11, 1, 0);
+            spr->SetupAnim(0x11);
             boxes[0]->SetActive(0);
             boxes[1]->SetActive(0);
             state = STATE_CLOSE;
@@ -130,7 +218,7 @@ void NetJoinPopup::Update() {
 inline SpriteBox *ResCtrl::MakeTitle() {
     Clear();
     resId = RES_SOLO_PLAY_QUESTION;
-    Show(320.0f, 130.0f, 1.0f);
+    Show(320.0f, 130.0f);
     return new SpriteBox(this, 2);
 }
 
@@ -141,7 +229,7 @@ inline SpriteBox *ResCtrl::MakeTitle() {
 inline SpriteBox *ResCtrl::MakeDim() {
     mode = RESCTRL_TEV_COLOR;
     SetSize(640.0f, 480.0f);
-    Show(320.0f, 240.0f, 1.0f);
+    Show(320.0f, 240.0f);
     SetColor(0);
     return new SpriteBox(this, 2);
 }
@@ -188,7 +276,7 @@ clCSSceneNextRaceBT::clCSSceneNextRaceBT() {
     panel->SetLayer(1);
     ResCtrl rc;
     rc.resId = RES_POPUP_BAR;
-    rc.Show(320.0f, 320.0f, 1.0f);
+    rc.Show(320.0f, 320.0f);
     rc.SetScaleXY(1.25f, 1.0f);
     box = new SpriteBox(&rc, 1);
     box->Cull();
@@ -196,9 +284,9 @@ clCSSceneNextRaceBT::clCSSceneNextRaceBT() {
     text->font = 1;
     text
         ->SetTexture(GetLangText(
-            LANG_WAIT_OTHERS, -1)); /* not tm(): one more inline call here changes the image (checked 12-25) */
+            LANG_WAIT_OTHERS)); /* not tm(): one more inline call here changes the image (checked 12-25) */
     text->SetPos(scroll, 320.0f);
-    prompt = new SpritePairOwner(0x73, 0x14, 0x1B1F, 0x1B1E, 1);
+    prompt = new SpritePairOwner(0x73, 0x14, RES_VS_WAIT_TIME_SKIP, RES_VS_WAIT_CANCEL, 1);
     prompt->SetFrontPos(170.0f, 450.0f);
     prompt->SetFrontHandlePos(254.0f, 452.0f);
     prompt->SetBackPos(347.0f, 450.0f);
@@ -211,40 +299,19 @@ clCSSceneNextRaceBT::clCSSceneNextRaceBT() {
     text->SetAlign(0);
     text->ApplyAlign();
     SetSyncTarget(FLOW_ENTRY_BT);
-    SetLocalPcbRole(5);
+    SetLocalPcbRole(PCBROLE_ENTRY_BT);
     PlayStats_IncPlayCount();
 }
 
 clCSSceneNextRaceBT::~clCSSceneNextRaceBT() {
     teSingleton<clMenuInput>::GetInstance()->SetEnabled(0);
-    if (popup) {
-        delete popup;
-        popup = 0;
-    }
-    if (prompt) {
-        delete prompt;
-        prompt = 0;
-    }
-    if (text) {
-        delete text;
-        text = 0;
-    }
-    if (panel) {
-        delete panel;
-        panel = 0;
-    }
-    if (box) {
-        delete box;
-        box = 0;
-    }
-    if (waiter) {
-        delete waiter;
-        waiter = 0;
-    }
-    if (list) {
-        delete list;
-        list = 0;
-    }
+    SAFE_DELETE(popup);
+    SAFE_DELETE(prompt);
+    SAFE_DELETE(text);
+    SAFE_DELETE(panel);
+    SAFE_DELETE(box);
+    SAFE_DELETE(waiter);
+    SAFE_DELETE(list);
 }
 
 /* Versus "waiting for the others" screen after a race. Pressing the button
@@ -266,11 +333,9 @@ void clCSSceneNextRaceBT::Update() {
             SetSyncTarget(SYNC_NEXT_RACE);
         }
     }
-    bool pressed;
-    clMenuInput *in;
     float t = PcbSyncTable_LookupValueByState(g_localPcbRole);
-    in = teSingleton<clMenuInput>::GetInstance();
-    pressed = in->held == 1;
+    clMenuInput *in = teSingleton<clMenuInput>::GetInstance();
+    bool pressed = in->held == MENUCMD_DECIDE;
     if (state >= STATE_WAIT) {
         if (pressed == 1) {
             ButtonLamp_SetMode(LAMP_FLICKER);
@@ -291,7 +356,7 @@ void clCSSceneNextRaceBT::Update() {
             ButtonLamp_SetMode(LAMP_FLICKER);
             PCBComm_SetEntryPressed();
         }
-        if (in->held == 3 && t >= 1.5f && timing == 0) {
+        if (in->held == MENUCMD_CANCEL && t >= 1.5f && timing == 0) {
             ButtonLamp_SetMode1(LAMP_FLICKER);
             state = STATE_JOIN_POPUP;
             joined = 1;
@@ -311,7 +376,7 @@ void clCSSceneNextRaceBT::Update() {
             time = 0.0f;
             state = STATE_DECIDED;
             panel->Close();
-            if (g_localPcbRole != 0) {
+            if (g_localPcbRole != PCBROLE_NONE) {
                 g_continueAsBattleGuest = 1;
             } else {
                 g_continueAsBattleGuest = 0;
@@ -325,10 +390,7 @@ void clCSSceneNextRaceBT::Update() {
             time = 0.0f;
             state = STATE_WAIT;
             joined = 0;
-            if (popup) {
-                delete popup;
-                popup = 0;
-            }
+            SAFE_DELETE(popup);
             break;
         }
         if (popup->state == NetJoinPopup::STATE_DONE) {
@@ -345,20 +407,14 @@ void clCSSceneNextRaceBT::Update() {
                 time = 0.0f;
                 ButtonLamp_SetMode1(LAMP_ON);
             }
-            if (popup) {
-                delete popup;
-                popup = 0;
-            }
+            SAFE_DELETE(popup);
             break;
         }
         if (t <= 1.5f) {
             time = 0.0f;
             state = STATE_WAIT;
             joined = 0;
-            if (popup) {
-                delete popup;
-                popup = 0;
-            }
+            SAFE_DELETE(popup);
         }
         break;
     case STATE_DECIDED:
@@ -368,15 +424,11 @@ void clCSSceneNextRaceBT::Update() {
             UiSE_Decide2();
             if (joined == 1) {
                 SetSyncTarget(FLOW_CHARA);
-                SetLocalPcbRole(0);
+                SetLocalPcbRole(PCBROLE_NONE);
                 g_continueAsBattleGuest = 0;
             }
             waiter->BeginClose();
-            clRankLog *log = teSingleton<clRankLog>::GetInstance();
-            if (log) {
-                log->OnRoundComplete();
-                log->ResetRaceStagingState();
-            }
+            RankLog_FinishRound();
             time = 0.0f;
             state = STATE_DONE;
             ButtonLamp_SetMode(LAMP_OFF);
@@ -410,7 +462,7 @@ void clCSSceneNextRaceBT::Update() {
 void clCSSceneNextRaceBT::Draw() {
     waiter->Draw();
     panel->Draw();
-    TextRenderer_Draw(TextRenderer_GetInstance(), text, 1);
+    TextRenderer::GetInstance()->Draw(text, 1);
     prompt->Draw();
     list->Draw();
     if (popup) {

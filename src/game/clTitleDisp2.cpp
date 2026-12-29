@@ -11,9 +11,8 @@
 /* FlowScene.h sees the TextManager destructor out of line; the stack
  * TextManager in Update emits it. */
 #include "game/GlyphTable.h"
-extern "C" {
 #include "libc/string.h"
-}
+#include "game/SpriteShowInline.h"
 
 /* Title position, and the per-character scale and spacing of the title name
  * (index isEnglishVersion()). */
@@ -21,24 +20,24 @@ static const Vec2 sTitlePos = {132.0f, 448.0f};
 static const float sCharScale[2] = {0.8f, 0.6f};
 static const float sCharWidth[2] = {16.0f, 9.96f};
 
+/* Places the title plate and its letters, slid left by the slide counter
+ * and scaled (the letters smaller, by language). */
 inline void clTitleDisp2::UpdateSprites() {
     if (title >= 0) {
-        float off, x, y, s;
-        off = slide->Value();
+        float x, y;
+        float off = slide->Value();
         y = sTitlePos.y;
         x = sTitlePos.x - off;
-        s = scale->Value();
+        float s = scale->Value();
         SpriteHandle_SetScale(sprites[0], s, s);
         SpriteHandle_SetPos(sprites[0], x, y);
         SpriteHandle_SetActiveFlag(sprites[0], 1);
-        {
-            s *= sCharScale[isEnglishVersion()];
-            for (int i = 1; i < count; i++) {
-                x = xs[i - 1] - off;
-                SpriteHandle_SetScale(sprites[i], s, s);
-                SpriteHandle_SetPos(sprites[i], x, sTitlePos.y);
-                SpriteHandle_SetActiveFlag(sprites[i], 1);
-            }
+        s *= sCharScale[isEnglishVersion()];
+        for (int i = 1; i < count; i++) {
+            x = xs[i - 1] - off;
+            SpriteHandle_SetScale(sprites[i], s, s);
+            SpriteHandle_SetPos(sprites[i], x, sTitlePos.y);
+            SpriteHandle_SetActiveFlag(sprites[i], 1);
         }
     }
 }
@@ -60,18 +59,16 @@ clTitleDisp2::clTitleDisp2(int layer_)
     for (i = 0; i < 24; i++) {
         sprites[i] = 0;
     }
-    {
-        char *p = name;
-        int n = 0;
-        while (*p != 0) {
-            if (SJIS_WORD(p) & 0x8000) {
-                p++;
-            }
+    char *p = name;
+    int n = 0;
+    while (*p != 0) {
+        if (SJIS_WORD(p) & 0x8000) {
             p++;
-            n++;
         }
-        count = n + 1;
+        p++;
+        n++;
     }
+    count = n + 1;
     {
         ResCtrl rc;
         rc.resId = RES_CP_TITLE_BAR;
@@ -83,37 +80,30 @@ clTitleDisp2::clTitleDisp2(int layer_)
         }
         sprites[0] = rc.CreateHandle(layer);
     }
-    {
-        ResCtrl rc;
-        const float *ps = &sCharScale[isEnglishVersion()];
-        const float *pw = &sCharWidth[isEnglishVersion()];
-        float w = *pw;
-        float span = 0.5f * (float)(count - 1);
-        float x = (sTitlePos.x - span * w) + 0.5f * w;
-        {
-            TextManager text;
-            int j;
-            text.SetTexture(name);
-            for (i = 1, j = 0; i < count; i++, j++) {
-                int code;
-                float s;
-                rc.Clear();
-                code = text.glyphs[j];
-                if (code == 0xFFFF) {
-                    break;
-                }
-                s = *ps;
-                rc.resId = sGlyphTable[code].largeResource;
-                rc.SetScale(s);
-                xs[j] = x;
-                x += *pw;
-                sprites[i] = rc.CreateHandle(layer);
-            }
-            for (j = 0; j < count; j++) {
-                SpriteHandle_SetActiveFlag(sprites[j], 0);
-                SpriteHandle_RecomputeCull(sprites[j]);
-            }
+    ResCtrl rc;
+    const float *ps = &sCharScale[isEnglishVersion()];
+    const float *pw = &sCharWidth[isEnglishVersion()];
+    float w = *pw;
+    float span = 0.5f * (float)(count - 1);
+    float x = (sTitlePos.x - span * w) + 0.5f * w;
+    TextManager text;
+    int j;
+    text.SetTexture(name);
+    for (i = 1, j = 0; i < count; i++, j++) {
+        rc.Clear();
+        int code = text.glyphs[j];
+        if (code == 0xFFFF) {
+            break;
         }
+        float s = *ps;
+        rc.resId = sGlyphTable[code].largeResource;
+        rc.SetScale(s);
+        xs[j] = x;
+        x += *pw;
+        sprites[i] = rc.CreateHandle(layer);
+    }
+    for (j = 0; j < count; j++) {
+        SpriteHandle_Hide(sprites[j]);
     }
 }
 
@@ -154,7 +144,7 @@ void clTitleDisp2::Update() {
         break;
     case STATE_POP:
         if (scale->Done()) {
-            if (1.0f == scale->Value()) {
+            if (scale->Value() == 1.0f) {
                 state = STATE_SHOWN;
             }
         }
@@ -173,14 +163,7 @@ void clTitleDisp2::Update() {
     default:
         return;
     }
-    if (hideTimer > 0) {
-        hideTimer--;
-        if (hideTimer <= 0) {
-            hideTimer = 0;
-            state = STATE_SLIDE_OUT;
-            slide->Set(0.0f, 320.0f, 7);
-        }
-    }
+    HudPart_CountHideDelay(hideTimer, state, STATE_SLIDE_OUT, slide, 320.0f);
     UpdateSprites();
     for (int j = 0; j < count; j++) {
         SpriteHandle_RecomputeCull(sprites[j]);

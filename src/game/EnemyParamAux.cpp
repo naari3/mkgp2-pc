@@ -9,11 +9,11 @@
 #include "game/types/operator_new.h"
 #include "game/clEnemyParam.h"
 #include "game/EnemyParamAux.h"
-void *g_enemyParamAux;
+EnemyParamAux *g_enemyParamAux;
 
-void *EnemyParam_GetAux(void) {
+EnemyParamAux *EnemyParam_GetAux(void) {
     if (g_enemyParamAux == 0) {
-        g_enemyParamAux = operator new(1);
+        g_enemyParamAux = new EnemyParamAux;
     }
     return g_enemyParamAux;
 }

@@ -1,14 +1,16 @@
 #ifndef GAME_TYPES_CLEFFECTSTEERING_H
 #define GAME_TYPES_CLEFFECTSTEERING_H
 
+#include "game/types/FrameCounter.h"
+
 /* The kart's steering-wheel effect (its debug text names the class),
  * owned by clCarObject (car.cpp); members in game/EffectSteering.cpp. One
  * clAction per effect type; `input` is the one running, picked by
- * initStandard from `inputMode`. */
+ * InitStandard from `inputMode`. */
 extern "C++" {
 #include <memory>
+class clCarObject;
 }
-#include "game/types/FrameCounter.h"
 extern "C++" { /* car.cpp includes it inside an extern "C" block */
 
 namespace nsEffectSteering {
@@ -23,7 +25,7 @@ struct clActionScale;
 struct clActionDelay;
 }
 
-/* clEffectSteering::inputMode: which action initStandard binds to `input`.
+/* clEffectSteering::inputMode: which action InitStandard binds to `input`.
  * VIBRATE runs for its own frame count, VIBRATE_UNTIMED for the whole
  * effect (clEffectSteering::InitForVibrate_Untimed). No Init function sets
  * INPUT_VISCOSITY. */

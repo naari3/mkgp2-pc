@@ -12,10 +12,8 @@
  */
 #include <list>
 #include "game/GameIds.h"
-#include "game/types/PlayerData.h"
+#include "game/PlayerData.h"
 #include "game/clFlowCourse.h"
-#include "game/FlowCardCheckScene.h"
-#include "game/singleton.h"
 
 extern "C" {
 #include "game/clGame.h"
@@ -24,12 +22,10 @@ extern "C" {
 }
 
 #include "game/FlowGpPleaseNodes.h"
-#include "game/FlowGpPleasePayload.h"
+#include "game/types/ItemInfoPanel.h"
 #include "game/FlowGpPleaseItemInfo.h"
-#include "game/SpriteHandle.h"
 #include "game/clFlow.h"
 #include "game/types/teSingleton.h"
-#include "game/types/clMenuInput.h"
 #include "game/types/clMenuInput.h"
 
 inline void nsFlowGpPlease::clItemInfoNode::Draw() {
@@ -37,22 +33,7 @@ inline void nsFlowGpPlease::clItemInfoNode::Draw() {
     holder->Draw();
 }
 
-typedef std::list<nsMenuUtil::clMenuNode *> GpNodeList;
-
-/* clFlow.cpp, which creates this scene, sees it only through a size-only
- * stand-in (its <list> member would pull the MSL C++ headers in there) */
-class clFlowGpPlease : public clFlowProcess {
-public:
-    clFlowGpPlease();
-    virtual ~clFlowGpPlease();
-    virtual int Update();
-    virtual void Draw();
-    int Poll();
-    GpNodeList list;
-    int timer;
-    unsigned char active;
-    int next;
-};
+#include "game/types/clFlowGpPlease.h"
 
 clFlowGpPlease::clFlowGpPlease() {
     SetSyncTarget(FLOW_GP_PLEASE);
@@ -61,15 +42,15 @@ clFlowGpPlease::clFlowGpPlease() {
     next = -1;
     SetupBgSprites(0);
     teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
-    Sprite *sprite = new Sprite(0x14f, 0, 0);
+    Sprite *sprite = new Sprite(0x14f, 0);
     sprite->SetPos(320.0f, 240.0f);
-    sprite->SetAnimParam(0xa9c, Course_GetBgImage(g_cupId, g_roundIndex, 0));
-    sprite->SetAnimParam(0xa9d, Course_GetBgImage(g_cupId, g_roundIndex, 1));
+    sprite->SetAnimParam(RES_BGIMG_MH_5A, Course_GetBgImage(g_cupId, g_roundIndex, 0));
+    sprite->SetAnimParam(RES_BGIMG_MH_5B, Course_GetBgImage(g_cupId, g_roundIndex, 1));
     sprite->Preload();
     sprite->layer = 0;
     nsMenuUtil::clMenuNode *panel = new nsMenuUtil::clMenuNode(sprite, 0);
     list.push_back(panel);
-    sprite = new Sprite(0x193, 1, 0);
+    sprite = new Sprite(0x193);
     sprite->SetPos(320.0f, 384.0f);
     panel = new nsMenuUtil::clMenuNode(sprite, 10);
     FadeNodeIn(panel);
@@ -81,24 +62,26 @@ clFlowGpPlease::clFlowGpPlease() {
         (((nsFlowGpPlease::clItemInfoNode *)panel)->holder.get())->SetLayer(6);
         list.push_back(panel);
     }
-    sprite = new Sprite(0x195, 1, 0);
+    sprite = new Sprite(0x195);
     sprite->SetPos(320.0f, 150.0f);
-    sprite->SetAnimParam(0x1732, Round_GetLabelAnimId(g_roundIndex));
+    sprite->SetAnimParam(RES_ROUND_DIGIT_1, Round_GetLabelAnimId(g_roundIndex));
     panel = new nsMenuUtil::clMenuNode(sprite, 20);
     list.push_back(panel);
-    sprite = new Sprite(0x194, 1, 0);
+    sprite = new Sprite(0x194);
     sprite->SetPos(320.0f, 280.0f);
     sprite->SetScale(1.05f, 1.0f);
     panel = new nsMenuUtil::clMenuNode(sprite, 20);
     list.push_back(panel);
-    panel = new nsMenuUtil::clSpriteNode(320.0f, 114.0f, 0x17ae, 7, 20);
+    panel = new nsMenuUtil::clSpriteNode(320.0f, 114.0f, RES_ITEMINFO_RED_LINE, 7, 20);
     panel->tracks[1].SetAll(0.0f, 1.05f, 0.05f, 0.0f, 0.0f);
     FadeNodeIn(panel);
     list.push_back(panel);
     panel = new nsMenuUtil::clSpriteNode(320.0f, 90.0f, Cup_GetNameSprite(g_cupId), 7, 20);
     FadeNodeIn(panel);
     list.push_back(panel);
-    if (g_roundIndex >= 4) {
+    if (g_roundIndex >= ROUND_INDEX_URA_FIRST) {
+        /* moves the cup name right to make room for the star; the step
+         * 1.0e39f is past FLT_MAX (infinity), so it is there at once */
         panel->tracks[3].SetAll(350.0f, 350.0f, 1.0e39f, 0.0f, 350.0f);
         panel = new nsMenuUtil::clSpriteNode(220.0f, 90.0f, RES_CARDINFO_URA_STAR, 7, 20);
         FadeNodeIn(panel);
@@ -118,24 +101,19 @@ clFlowGpPlease::~clFlowGpPlease() {
     teSingleton<clMenuInput>::GetInstance()->SetEnabled(0);
 }
 
-static inline void TickNodes(GpNodeList::iterator it, GpNodeList::iterator end) {
-    for (; it != end; ++it) {
-        (*it)->Tick();
-    }
-}
 int clFlowGpPlease::Update() {
     GpNodeList::iterator it = list.begin();
-    TickNodes(it, list.end());
+    for (; it != list.end(); ++it) {
+        (*it)->Tick();
+    }
     return Poll();
 }
 
-static inline void DrawNodes(GpNodeList::iterator it, GpNodeList::iterator end) {
-    for (; it != end; ++it) {
+void clFlowGpPlease::Draw() {
+    GpNodeList::iterator end = list.end();
+    for (GpNodeList::iterator it = list.begin(); it != end; ++it) {
         (*it)->Render();
     }
-}
-void clFlowGpPlease::Draw() {
-    DrawNodes(list.begin(), list.end());
 }
 
 /* After 300 frames (180 with a press) fades the panel out over 30 frames,
@@ -149,13 +127,13 @@ int clFlowGpPlease::Poll() {
         return next;
     }
     clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
-    unsigned char pressed = input->held == 1;
+    unsigned char pressed = input->held == MENUCMD_DECIDE;
     ++timer;
     if ((timer >= 300 || (pressed == 1 && timer >= 180)) && active == 0) {
         active = 1;
         timer = 0;
         nsMenuUtil::clMenuNode *p = new nsMenuUtil::clFilterNode(0, 0, 0, 0, 7);
-        p->tracks[0].SetAll(0.0f, 1.0f, 0.033333335f, 0.0f, 0.0f);
+        p->tracks[0].SetAll(0.0f, 1.0f, 1.0f / 30.0f, 0.0f, 0.0f);
         list.push_back(p);
     }
     if (active == 1 && timer > 31) {

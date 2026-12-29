@@ -1,11 +1,12 @@
-/* clCrsDisp, the course minimap HUD (layout in game/types/clCrsDisp.h). */
-#include "game/types/clCrsDisp.h"
-#include "game/types/KartDriver.h"
+/* clCrsDisp, the course minimap HUD (layout in game/clCrsDisp.h). */
+#include "game/clCrsDisp.h"
+#include "game/DegToRad.h"
 #include "game/types/ResCtrl.h"
 #include "game/GameIds.h"
-#include "game/types/PathManager.h"
+#include "game/PathManager.h"
 #include "game/types/math_fns.h"
 #include "game/CounterPop.h"
+#include "game/SpriteShowInline.h"
 
 /* Minimap markers. The map images themselves (RES_CP_MAP_*, one per course and
  * round length) are picked in the constructor. */
@@ -100,8 +101,7 @@ clCrsDisp::clCrsDisp(int unused, int layer_)
         sprites[2] = d.CreateHandle(layer);
     }
     for (int i = 0; i < 11; i++) {
-        SpriteHandle_SetActiveFlag(sprites[i], 0);
-        SpriteHandle_RecomputeCull(sprites[i]);
+        SpriteHandle_Hide(sprites[i]);
     }
     for (int i = 0; i < 8; i++) {
         smallMarker[i] = 0;
@@ -132,7 +132,7 @@ clCrsDisp::~clCrsDisp() {
 
 extern "C" clCrsDisp *clCrsDisp_Create(int unused, int layer) { return new clCrsDisp(unused, layer); }
 
-static inline bool IsDisplayPlayer(int playerId) { return playerId == GetDisplayBufferIndex(); }
+static bool IsDisplayPlayer(int playerId) { return playerId == GetDisplayBufferIndex(); }
 
 /* Collects the karts the course map shows (up to 8, playable characters
  * only) and remembers the one on this screen. */
@@ -143,8 +143,7 @@ void clCrsDisp::SetPath(PathManager *pm) {
     path = pm;
     PathEntry *e;
     int n = 0;
-    int i;
-    for (i = 0; i < 8; i++) {
+    for (int i = 0; i < 8; i++) {
         e = pm->GetEntry(i);
         if (e == 0 || e->node == -1) {
             continue;
@@ -164,8 +163,9 @@ void clCrsDisp::SetPath(PathManager *pm) {
     }
 }
 
-static inline void RotateMapPoint(float angle, float *px, float *pz, float *rx, float *rz) {
-    if (0.0f != angle) {
+/* (px, pz) turned by angle around the origin. */
+static void RotateMapPoint(float angle, float *px, float *pz, float *rx, float *rz) {
+    if (angle != 0.0f) {
         float s = sinf(angle);
         float c = cosf(angle);
         *rx = *px * c - *pz * s;
@@ -183,7 +183,7 @@ inline void clCrsDisp::WorldToMap(float *ppx, float *ppz) {
     float &pz = *ppz;
     const MapInfo *mi;
     float rot = (mi = &kCourseMapInfo[CupIndex()][variant])->rot;
-    float ang = 0.017453292f * rot;
+    float ang = MTXDegToRad(rot);
     ang += rotation;
     float rx;
     float rz;
@@ -207,7 +207,7 @@ inline void clCrsDisp::WorldToMap(float *ppx, float *ppz) {
     pz = y + rz;
 }
 
-static inline void SetMarkerVisible(int sprite, int showAll, bool sameSegment) {
+static void SetMarkerVisible(int sprite, int showAll, bool sameSegment) {
     unsigned char visible = 0;
     if (showAll || sameSegment) {
         visible = 1;
@@ -229,10 +229,9 @@ void clCrsDisp::UpdateMarkers() {
         int showAll;
         int playerId;
     } marker;
-    int me;
     int i;
     int slot;
-    me = GetDisplayBufferIndex();
+    int me = GetDisplayBufferIndex();
     marker.mySegment = self->lapSegment;
     if (g_cupId == CUP_YI) {
         marker.showAll = 1;
@@ -308,7 +307,7 @@ void clCrsDisp::Update() {
         }
         break;
     case STATE_POP:
-        if (zoom->Done() && 1.0f == zoom->Value()) {
+        if (zoom->Done() && zoom->Value() == 1.0f) {
             state = STATE_SHOWN;
         }
         break;
@@ -320,8 +319,7 @@ void clCrsDisp::Update() {
         if (slide->Done()) {
             state = STATE_HIDDEN;
             for (int i = 0; i < 11; i++) {
-                SpriteHandle_SetActiveFlag(sprites[i], 0);
-                SpriteHandle_RecomputeCull(sprites[i]);
+                SpriteHandle_Hide(sprites[i]);
             }
         }
         break;
@@ -339,14 +337,7 @@ void clCrsDisp::Update() {
     default:
         return;
     }
-    if (hideTimer > 0) {
-        hideTimer--;
-        if (hideTimer <= 0) {
-            hideTimer = 0;
-            state = STATE_SLIDE_OUT;
-            slide->Set(0.0f, -220.0f, 7);
-        }
-    }
+    HudPart_CountHideDelay(hideTimer, state, STATE_SLIDE_OUT, slide, -220.0f);
     if (self != 0) {
         int cup = CupIndex();
         int longRound = g_longRoundFlag;
@@ -426,7 +417,7 @@ void clCrsDisp::Start(int n) {
 }
 
 extern "C" {
-const float g_crsDispPosByMode[3][2] = {
+const Vec2 g_crsDispPosByMode[3] = {
     { 561.0f, 260.0f },
     { 561.0f, 260.0f },
     { 561.0f, 260.0f }

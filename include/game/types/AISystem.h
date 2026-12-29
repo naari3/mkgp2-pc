@@ -2,12 +2,17 @@
 #define GAME_TYPES_AISYSTEM_H
 
 #include "game/types/clObjCollChecker.h"
-#include "game/types/PathManager.h"
+#include "game/PathManager.h"
 extern "C++" {
 #include <memory>
 }
 
 class clEnemyThinkBoxInterface;
+class clEnemyThink;
+
+extern "C" {
+extern clEnemyThink *g_enemyThinks[8]; /* clEnemyThinkBox.cpp */
+}
 
 /* The CPU kart system (clEnemyThinkBox.cpp): the constructor and
  * destructor, the per-frame Update and the debug RenderAll. The karts and pair records it drives are globals
@@ -20,6 +25,7 @@ struct AISystem {
     void RenderAll(int arg);
     void Update();
     void UpdateAll();
+    void UpdateKart(int i);
     clEnemyThinkBoxInterface *GetThinkBox();
 };
 
