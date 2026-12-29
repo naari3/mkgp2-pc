@@ -468,7 +468,8 @@ def tools_key(target):
 def unit_key(path, target):
     patch = source_patches.patch_for(path)
     parts = [tools_key(target), path, json.dumps(cc.base_flags(path) + san_flags(path, False)),
-             str(path in cc.configure_lang_cxx()), (file_hash(patch) or "") if patch else "no patch"]
+             str(path in cc.configure_lang_cxx()), (file_hash(patch) or "") if patch else "no patch",
+             source_patches.replaced_key(path)]
     return hashlib.sha256("\0".join(parts).encode()).hexdigest()
 
 
