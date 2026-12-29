@@ -6,14 +6,18 @@ the matching decompilation [naari3/mkgp2-decomp](https://github.com/naari3/mkgp2
 This repository started as a full-history copy of mkgp2-decomp `main`
 (at `a66588b`, 2026-11-10). Decompilation and matching work stays in
 mkgp2-decomp; port work happens here, and decomp progress is merged in from
-there. So far the port is a build skeleton under [`port/`](port): a CMake
-project that links [Aurora](https://github.com/encounter/aurora) and opens a
-window; no game code is compiled for PC yet. Start with:
+there. The whole game runs as a 32-bit program on Windows and Linux:
+the decompiled sources are compiled with clang, drawn through
+[Aurora](https://github.com/encounter/aurora), with sound from MusyX and
+stand-ins for the cabinet (inputs, card reader, camera, backup memory, the
+link between cabinets). Port code lives under [`port/`](port); the few
+changes to the game's own sources are kept as patches in `port/patches/`.
+Start with:
 
 - [`docs/port/README.md`](docs/port/README.md): what belongs in this repo and what does not
 - [`docs/port/build.md`](docs/port/build.md): how to build and run the PC executable
 - [`docs/port/layout.md`](docs/port/layout.md): where port code, SDK stubs and platform back ends go
-- [`docs/port/readiness.md`](docs/port/readiness.md): how far the decomp is from a port (measured 2026-11-10)
+- [`docs/port/readiness.md`](docs/port/readiness.md): how far the decomp was from a port when this started (2026-11-10)
 
 ## Syncing with upstream (mkgp2-decomp)
 

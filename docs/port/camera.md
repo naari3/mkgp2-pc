@@ -13,8 +13,8 @@ Found in the decompiled source; nothing here comes from another project.
 
 - The camera is a web server on the cabinet's own network. Cabinet N (PCB
   ID 1-4, address 192.168.29.(149+N)) has its camera at 192.168.29.(103+N),
-  port 80 (`g_pcbIpTable`, `src/game/PcbIdToIp.c`, `NamCam_Init.c`).
-- `NamCam_GetImageHandle` (`src/game/NamCam_GetImageHandle.c`) is called once
+  port 80 (`g_pcbIpTable`, `src/game/Backup.cpp`, `NamCam.cpp`).
+- `NamCam_GetImageHandle` (`src/game/NamCam.cpp`) is called once
   a frame while a camera scene runs. It opens a socket through the network
   board (the same `ac*` library as the cabinet link), sends
   `GET /img.jpg HTTP/1.0` and an empty line, reads until the camera closes
@@ -26,12 +26,12 @@ Found in the decompiled source; nothing here comes from another project.
   an RGBA8 texture of 320x240.
 - The scenes draw that texture (`DrawNamCamImage`), and on the shutter copy
   the framed part out of the frame buffer into the player's photo
-  (`src/ui/FrameSelection_Methods.c`, `NamCamFlow.cpp`,
-  `CardCreate_Page.cpp`).
+  (`src/game/clFlowNamcam.cpp`, `clEzNamCam2.cpp`,
+  `clTestMode.cpp`).
 - At power-on the device check fetches one picture (`clCameraChecker` in
-  `CardTaskManager_RenderOverlay.cpp`). If none comes within 300 frames it
+  `BootCheckManager.cpp`). If none comes within 300 frames it
   stops on an error screen until the test button is pressed, and the game
-  then turns its camera option off (`VBlankEnable_Set(0)`; the flag's name
+  then turns its camera option off (`CameraAvailable_Set(0)`; the flag's name
   in the source is a misnomer).
 
 ## What the port does
@@ -41,7 +41,7 @@ Found in the decompiled source; nothing here comes from another project.
 | The camera's web server: a connection to 192.168.29.104-107 port 80 is answered inside the network stand-in, no host socket involved | `port/platform/triforce/netlink.c`, "the camera" |
 | The picture source, the newest picture at 320x240, the HTTP answer; the four THP functions on the camera's path | `port/platform/camera/camera.c` |
 | Webcam on Windows (Media Foundation source reader) | `port/platform/camera/camera_mf.c` |
-| The shutter's drawing selects the matrix it loads | `port/patches/src/game/DrawNamCamImage.c.patch` |
+| The shutter's drawing selects the matrix it loads | `port/patches/src/game/DrawNamCamImage.cpp.patch` |
 | Camera option left on when a source is set | `port/platform/triforce/card_reader.c` |
 | Refresh of the camera's texture when its memory has a new picture | `__wrap_GXLoadTexObj`, `port/gfx/gx_shim.cpp` (reads `mkgp2pc_camera_texture`; `port/platform` does not call into `port/gfx`, the Windows link cannot resolve that) |
 
@@ -53,7 +53,7 @@ last bytes and a baseline frame header for 320x240 (all the game itself
 looks at), with a comment segment `mkgp2-pc uncompressed` and the pixels
 uncompressed in between. The game's JPEG decoder is PowerPC assembly and is
 not part of the PC build; `camera.c` supplies `THPDecGetInfo`,
-`THPDecGetWorkSize`, `THPVideoDecode` and `fn_8029BCF0` (the RGBA8 output)
+`THPDecGetWorkSize`, `THPVideoDecode` and `THPDecDecodeRGBA8` (the RGBA8 output)
 for this form only. A real JPEG, from a real network camera for instance,
 is refused with a log line. Writing a JPEG decoder was not worth it for a
 picture that never leaves the process.

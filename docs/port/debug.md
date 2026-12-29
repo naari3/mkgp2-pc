@@ -5,20 +5,20 @@ The arcade program still contains most of what its developers used: about
 all scenes with the developers' test scenes and viewers. The retail build
 did not remove the callers, it emptied the ends of the paths. The port fills
 those ends in again, behind a switch. Code: `port/platform/debug/debug.c`,
-`port/gfx/debug_overlay.cpp`, and the patches of `src/game/Debug.c`,
-`src/game/DebugTextOutput.c` and `src/game/main.c` under `port/patches`.
+`port/gfx/debug_overlay.cpp`, and the patches of `src/game/Debug.cpp`,
+`src/game/Profiler.cpp` and `src/game/main.cpp` under `port/patches`.
 
 ## What the retail program does
 
 | Facility | In the game | Retail state |
 |---|---|---|
-| `OSReport`, `OSPanic` | the game's own definitions in `src/game/Debug.c` (the SDK's are not linked) | both empty |
+| `OSReport`, `OSPanic` | the game's own definitions in `src/game/Debug.cpp` (the SDK's are not linked) | both empty |
 | `DebugPrintf(fmt, ...)` | formats and calls `OSReport` when the debug byte is set | byte never set, `OSReport` empty |
 | `DebugTextOutput(channel, fmt, ...)` | same, with a channel test | same |
 | `OverlayText(layer, column, row, fmt, ...)` | text on a character grid over the picture | formats the string, the drawing is gone |
-| debug byte | `lbl_80598A60[0x2A]` (`g_DebugPrintfEnable`), part of the backup settings | set to 0 at initialisation, written nowhere else; the test menu's GAME OPTIONS table still has a `*DEBUG DISPLAY` row that the cursor skips |
-| overlay pages | `DebugOverlay_Dispatch`, called every frame by `MainGameLoop`; page 0 = nothing, 1..13 | page changes only with the debug byte set |
-| scene list | `SeqMenuScene` (class `clMenu`), drawn with `OverlayText`; shown when a scene returns -4 | `main` always starts scene 3 (normal flow) or 12 (test mode) |
+| debug byte | `g_backupData.debugDisplay` (byte 0x2A), part of the backup settings | set to 0 at initialisation, written nowhere else; the test menu's GAME OPTIONS table still has a `*DEBUG DISPLAY` row that the cursor skips |
+| overlay pages | `FlowDispatcher::DrawDebugOverlay`, called every frame by `FlowDispatcher::MainLoop`; page 0 = nothing, 1..13 | page changes only with the debug byte set |
+| scene list | class `clMenu` (`src/game/clMenu.cpp`), drawn with `OverlayText`; shown when a scene returns -4 | `main` always starts scene 3 (normal flow) or 12 (test mode) |
 
 ## Switches
 
@@ -53,14 +53,14 @@ The log gets long: several scenes print every frame.
 
 ## Overlay pages
 
-From `DebugOverlay_Dispatch` (`src/game/DebugOverlay_Dispatch.cpp`):
+From `FlowDispatcher::DrawDebugOverlay` (`src/game/FlowDispatcher.cpp`):
 
 | Page | Content |
 |---|---|
 | 1 | update / draw / other times, averaged over 60 frames |
 | 2 to 6, 8, 9 | profiler lines (time of a section as a fraction of 1/60 s); page 2 adds the active object counts |
 | 7 | heap: total, used (KB), block count |
-| 10 | `fn_801934F4` |
+| 10 | `ClSound_DrawDebugEvents` |
 | 11 | state of the link between cabinets (`DebugOverlay_DumpPcbState`) |
 | 12 | kart physics of the local player, with the terrain flags under the left and right wheels |
 | 13 | a string and one byte of the player data |
@@ -73,30 +73,30 @@ which has ASCII only.
 ## The scene table
 
 `MKGP2PC_START_SCENE` and the scene list use the table `main` hands to
-`FlowDispatcher_Create` (`main_rodata_80328C94`):
+`FlowDispatcher_Create` (`g_sceneDefs`):
 
 | N | Name in the table | Constructor |
 |---|---|---|
 | 0 | Title | `GameMode_Title_Ctor` (a developers' title screen, not the attract title) |
 | 1 | (stage select) | `GameMode_StageSelect_Ctor` |
-| 2 | Game | `fn_801F63A4` |
-| 3 | kart2 | `fn_801BA110`: the normal flow, the default |
+| 2 | Game | `clEzTop_Create` |
+| 3 | kart2 | `clFlow_Create`: the normal flow, the default |
 | 4 | GameMain | `GameMode_DispatchSceneInit` |
 | 5 | Cab | `VolumeCalibration_Ctor` |
 | 6 | Miyoshi | `VSModeIntro_Ctor` |
-| 7 | Miyoshi->main | `clMiyoshiCardCreate_Ctor` |
-| 8 | Yamana | `TrampolineTo_801ba110` |
-| 9 | Hidaka | `DbgScene00_SpriteViewer_Ctor`: `DbgMenu` with 14 sub-scenes (sprite, map, TPL, animation, screen effect, attribute tests) |
-| 10 | Yokome | `fn_8020A3FC` (item viewer among others) |
-| 11 | Miyazaki | `fn_8017FD68` (map object tests, sound test, model viewer) |
+| 7 | Miyoshi->main | `clMiyoshi_Create` |
+| 8 | Yamana | `clFlow_Create` |
+| 9 | Hidaka | `clHidaka_Create`: `DbgMenu` with 14 sub-scenes (sprite, map, TPL, animation, screen effect, attribute tests) |
+| 10 | Yokome | `clYokome_Create` (item viewer among others) |
+| 11 | Miyazaki | `clMiyazaki_Create` (map object tests, sound test, model viewer) |
 | 12 | TestMode | `OpenFullServiceMenu`: the test menu |
-| 13 | result | `fn_80248248` |
-| 14 | miyazaki>cdemo | `fn_80124DF8` |
-| 15 | miyazaki>cmain | `MiniGame_CreateByCourseid` |
-| 16 | Sprite Viewer | `fn_801D4060` |
-| 17 | Flash  Viewer | `fn_801D39BC` |
-| 18 | Live Test | `fn_801B7624` |
-| 19 | Ending | `GameMode_CharacterSelect_Ctor` |
+| 13 | result | `clResult_Create` |
+| 14 | miyazaki>cdemo | `ChallengeDemo_Create` |
+| 15 | miyazaki>cmain | `MiniGame_CreateByCupId` |
+| 16 | Sprite Viewer | `clSpriteViewer_Create` |
+| 17 | Flash  Viewer | `clFlashViewer_Create` |
+| 18 | Live Test | `clLiveTest_Create` |
+| 19 | Ending | `GameMode_Ending_Ctor` |
 
 On the cabinet the list shows 13 of the 20: an entry's third word is read
 as bytes, and the byte that hides an entry is set in 0x10000 on a big-endian
@@ -124,7 +124,7 @@ for each of the other four, passed on only while debugging is on:
 Input bits 4 and 8, which some of Miyazaki's scenes test, come from none of
 these (probably a controller of the development machine).
 
-With the debug byte set, `MainGameLoop` also changes the overlay page on
+With the debug byte set, `FlowDispatcher::MainLoop` also changes the overlay page on
 0x40 and 0x80: moving a cursor up or down turns the pages. F4 turns them
 back; page 0 is none.
 
@@ -155,17 +155,17 @@ caught by the port now, each with a line in the log (`OSPanic` or `nav:`):
 
 - kart type GOLD with WALUIGI or MAMETCH: `gold_waluigi.dat` and
   `gold_mametch.dat` on the disc are copies of `gold_mario.dat` (same size,
-  joints named `mario_cart_*`). `KartDriver_InitFull` looks for
+  joints named `mario_cart_*`). `KartDriver::InitFull` looks for
   `waluigi_cart_*`, finds no joint and reads through a null pointer. The
   port gives these two the normal kart
-  (`port/patches/src/game/clGame.c.patch`).
+  (`port/patches/src/game/clGame.cpp.patch`).
 - an item whose number reaches the AI's hit reaction table unconverted:
   `g_enemyItemTable` has 159 entries, the callers accept numbers up to
   0x114, and a number past the end read the kart tuning floats behind the
   table as a steering action number (`SteerMgr::ApplyItemHit`, the old
-  `fn_801DF010`, called from `ApplyIncomingItem`). The port treats such a
+  `HitPostureMgr::ApplyItemHit`, called from `ApplyIncomingItem`). The port treats such a
   number as entry 0, no reaction
-  (`port/patches/src/game/EnemyItemTable.c.patch`). The log line names the
+  (`port/patches/src/game/EnemyItemTable.cpp.patch`). The log line names the
   item number.
 - a stage without course data: stage 00 "TEST" names no collision file (an
   empty string), and "DN stadium" LONG at the fourth time zone names
@@ -235,7 +235,7 @@ service off, and looked at after about 40 seconds at full speed:
 Overlay pages 1, 2, 7 and 12 were looked at during a race.
 
 Scene 11 crashed before this work for a reason of the port's link:
-`src/game/mapobject/fn_8017CE1C.cpp` declares the same data labels inside
+`src/game/mapobject/clMiyazaki.cpp` declares the same data labels inside
 eleven namespaces (`view9::lbl_806D15FC` ...), one per type, and every such
 name had become a stub. `link_census.py` now wires a data name inside a
 namespace to the plain name (133 names, all of that unit).

@@ -11,7 +11,7 @@ block write) and the `ambackup` library above it. Two records live there:
 | Record | Written by | Content |
 |---|---|---|
 | system (`amsys.c`, at address 0) | the `am*` libraries, when credits or settings change | coin settings, credits, network settings of the board |
-| game (`GameBoot_Init.cpp`, id and size `0x6A20` given at boot) | `Backup_PublishShadowCopy`, `card_backup`, `FrameUpdate` | test menu settings (cabinet number, volume, calibration, ...), bookkeeping and play statistics, operation clock, and the time attack records: for each of 2 classes x 9 cups x 2 round lengths x 2 directions the 50 best times, the first 10 with name, character and title (`include/game/types/BackupHiScores.h`) |
+| game (`Backup.cpp`, id and size `0x6A20` given at boot) | `Backup_PublishShadowCopy`, `card_backup`, `FrameUpdate` | test menu settings (cabinet number, volume, calibration, ...), bookkeeping and play statistics, operation clock, and the time attack records: for each of 2 classes x 9 cups x 2 round lengths x 2 directions the 50 best times, the first 10 with name, character and title (`include/game/types/BackupData.h`) |
 
 Each record carries the library's own header (id, length, 16-bit sum). At
 boot the game reads its record; when the id, length or sum is wrong it sets
@@ -20,9 +20,9 @@ every setting and record to the defaults (`Backup_LoadFromMemoryOrInit`,
 
 Where the records show in the game: the attract loop has a page per course
 with the best time of its rounds (name, character, time, title;
-`DemoScene` in `Scene_8014E0C4.cpp`), and the end of a time attack lists the
+`DemoScene` in `clCSSceneAttract.cpp`), and the end of a time attack lists the
 ten best of the round just played with the new entry marked
-(`RankPanel_80144430.cpp`, `RaceHudResultTA.cpp`).
+(`clCSPartsTARanking.cpp`, `clCSResultTA.cpp`).
 
 ## The file
 
@@ -84,7 +84,7 @@ Linux, the no-graphics executable (2026-11-12):
   appears; the process was ended with SIGKILL.
 - Next run: `backup: backup memory read from backup_ram.bin`, and the game
   accepts its record (after `GameBoot_Init` the "set up anew" countdown
-  `lbl_806D1124` is 0 and the record's tag is 15).
+  `g_backupWriteDelay` is 0 and the record's tag is 15).
 - Records and settings: with a debugger a settings byte (`+0x27`), the best
   time of the first table and a name in the last table were changed in the
   game's working copy and saved by the game's own `Backup_PublishShadowCopy`;

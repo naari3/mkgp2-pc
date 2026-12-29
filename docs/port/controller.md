@@ -15,8 +15,8 @@ no Windows machine has run this yet.**
 
 The wheel and the two pedals are potentiometers on the JVS board's analog
 channels 0 (wheel), 1 (accelerator) and 2 (brake), 16 bits each.
-`JvsInput_PollAndUpdate` copies them, `InputObj_ReadRawInput`
-(`src/game/InputObj_ReadRawInput.c`) turns them into three floats:
+`JvsInput_Poll` copies them, `clInputJAMMA::Read`
+(`src/game/clInputJAMMA.cpp`) turns them into three floats:
 
 | control | value | from |
 |---|---|---|

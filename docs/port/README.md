@@ -7,12 +7,13 @@ the matching decompilation, [naari3/mkgp2-decomp](https://github.com/naari3/mkgp
 It began as a full-history copy of mkgp2-decomp `main` at `a66588b`
 (2026-11-10) and merges from it regularly (steps in the top-level README).
 
-Status (2026-11-10): build skeleton only. `port/` holds a CMake project that
-links Aurora and opens a window; SDK stub and platform back end directories
-exist with their conventions but only `null` back ends. No game source is
-compiled for PC yet, and no file under `src/` or `include/` has been changed
-for the port: that starts after upstream finishes its struct and data-name
-clean-up.
+Status (2026-12-29): the whole game runs as a 32-bit program, on Windows
+(cross-built with MinGW-w64) and on Linux, with rendering (Aurora), sound
+(MusyX), the cabinet's inputs, card reader, camera and backup memory, and
+the link between cabinets, also over the internet. Changes to files under
+`src/` and `include/` are kept as patches in `port/patches/`, applied at
+build time; everything else is under `port/`. How to build and run:
+[build.md](build.md).
 
 | Document | Content |
 |---|---|

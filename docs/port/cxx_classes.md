@@ -20,18 +20,18 @@ shown is the first one):
 
 | file | class | first member |
 | --- | --- | --- |
-| `src/game/RankPanel_80144430.cpp`, `include/game/CSParts.h`, `include/game/anon_8021BC44Types.h` | `clCSPartsInerface` | `int obj` |
-| `src/game/Scene_8016E1C0.cpp` | `PropNode` | `PropNode *next` |
-| `src/game/mapeffect/CoursePropCtor.cpp` | `CoursePropNode` | `CoursePropNode *next` |
-| `src/game/mapobject/fn_8017AA80.cpp`, `fn_8017AC54.cpp` | `Obj` | `Obj *next` |
-| `src/game/mapobject/fn_8017AD54.cpp`, `include/game/mapobject/mapobject.h`, `mapobject17b_private.h` | `clModel` | `clModel *next` |
-| `include/game/types/SyncWaiter.h` | `SyncWaiter` | `char pad00[0x14]` |
-| `src/game/HudThunk802488FC.cpp` | `HudThunkABase0` | `int a` |
-| `src/game/HudThunk80248CE4.cpp` | `HudThunkBBase0` | `int a` |
-| `src/game/RaceHudAdjust.cpp` | `RaceHudRootBase0` | `int a` |
-| `src/game/AI_AdjustThunks.cpp` | `AIBase0` | `int a, b` |
-| `src/game/RankDispControls.cpp` | `RankDispBase0` | `int a` |
-| `src/game/anon_8020C974_thunk.cpp` | `RaceSetupBase0` | `char pad4[0x5c - 4]` |
+| `src/game/clCSPartsTARanking.cpp`, `include/game/CSParts.h`, `include/game/clCSSceneAccoladeTA_types.h` | `clCSPartsInerface` | `int obj` |
+| `src/game/mapeffect/clKPChara.cpp` | `PropNode` | `PropNode *next` |
+| `src/game/mapeffect/clKPChara.cpp` | `CoursePropNode` | `CoursePropNode *next` |
+| `src/game/mapobject/mapobject.cpp` | `Obj` | `Obj *next` |
+| `src/game/mapobject/mapobject.cpp`, `include/game/mapobject/mapobject.h`, `mapobject17b_private.h` | `clModel` | `clModel *next` |
+| `include/game/types/clCSPartsContPlayerBT.h` | `clCSPartsContPlayerBT` (was the `SyncWaiter` view) | `char pad00[0x14]` |
+| `src/game/clResultType00.cpp` | `HudThunkABase0` | `int a` |
+| `src/game/clResultType01.cpp` | `HudThunkBBase0` | `int a` |
+| `src/game/clResultType02.cpp` | `RaceHudRootBase0` | `int a` |
+| `src/game/clEnemyThink.cpp` | `AIBase0` | `int a, b` |
+| `src/game/clResultInterface.cpp` | `RankDispBase0` | `int a` |
+| `src/game/clMnSystem.cpp` | `RaceSetupBase0` | `char pad4[0x5c - 4]` |
 
 The `*Base0` classes are the first bases of two-base classes whose only
 purpose is to make MWCC emit this-adjusting thunks.
@@ -45,19 +45,17 @@ a polymorphic base and are fine).
 
 Not listed by class yet. The units that ran in the bring-up executable up to
 the menu scene and its first transition are the boot sequence
-(`BootDispatcher.cpp`, `ServiceButton_Handler.cpp`, `CardTaskChecks.cpp`,
-`CardTaskManager_Tick.c`), the flow dispatcher (`MainGameLoop.cpp`,
-`Scene_Draw.cpp`, `fn_801B7EF8.c` with `MenuScene_Dispatch`), the input
-objects (`InputObj.c`, vtable `g_InputObjectVtable`) and the scene table
+(`BootDispatcher.cpp`, `BootCheckManager.cpp`), the flow dispatcher (`FlowDispatcher.cpp`,
+`clJobRunner.cpp`, `clFlow.cpp` with `clFlow::Update`), the input
+objects (`clInputJAMMA.cpp`, the `clInputJAMMA` vtable) and the scene table
 `lbl_8049A734`. The first transition out of the menu constructs
-`clFlowCard` (`src/game/fn_801BAA88.cpp`), which does not compile in the
+`clFlowCard` (`src/game/clFlowCard.cpp`), which does not compile in the
 port yet because it uses `std::vector` from the MSL C++ headers.
 
 ## Units that need the MSL C++ library
 
-`<vector>`: `fn_801BAA88.cpp`. `<list>`: `anon_80203EA0_nm2.cpp`,
-`anon_8020E3D0_nm1.cpp`. `<deque>`: `fn_801DEF94.cpp`, `fn_801E4AF4.cpp`,
-`fn_801E5454.cpp`. (`GpPleaseInit.cpp` fails for another reason: a size
+`<vector>`: `clFlowCard.cpp`. `<list>`: `clMnTaskInterface.cpp`,
+`clCTaskManager.cpp`. `<deque>`: `clEnemyHitPosture.cpp` (three units then). (`clFlowGpPlease.cpp` fails for another reason: a size
 check in `GpPleaseInitPrivate.h`.) The headers are fetched, not committed
 (`tools/fetch_msl.py`), and do not compile with clang as they are.
 

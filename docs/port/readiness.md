@@ -27,7 +27,7 @@ are mostly a solved problem thanks to Aurora, except the Triforce side.
 | SDK code (dolphin, HSD, MusyX, MSL, TRK, zlib, triforce libs) | 594,004 / 610,752 bytes, 2108 / 2125 functions |
 | Inline-asm functions in `src/game` | about 40 real functions (regex finds 78 `asm` bodies incl. small thunks), about 15,500 instructions = about 62 KB = 2.7 % of game code |
 | Inline asm elsewhere | dolphin 128 fns / 1031 insns (PPCArch, OSCache, OSContext, PS matrix math: expected, replaced by a port anyway), MusyX 8 / 681, TRK 10 / 244, THP 14 blocks |
-| Standalone `.s` files | 1 (`src/init/__exception.s`) |
+| Standalone `.s` files | 1 (`src/TRK_MINNOW_DOLPHIN/__exception.s`) |
 | `fakematch` markers | 59 |
 
 Largest asm-only game functions (instructions): CGameCoin_Update 2131,
