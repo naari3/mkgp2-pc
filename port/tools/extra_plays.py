@@ -47,7 +47,9 @@ PLAY is one of:
              coin and race again), "join" (a third copy that has stood in
              the attract loop puts in its coin after the first race),
              "drop_race" and "drop_entry" (one copy is killed in the race,
-             or on the entry screens, and the other plays on). --only.
+             or on the selection screens: the other shows the link error,
+             and TEST), "bonus" (VS BONUS on: the winner races again, and a
+             third copy puts in its coin meanwhile). --only.
   devflows   each entry of the developers' scene list (main.cpp
              g_sceneDefs: Title, ModeSelect, Game, Cab, Miyoshi, Yamana,
              Hidaka, Yokome, Miyazaki, the viewers, Live Test, Ending) with
@@ -632,7 +634,7 @@ def cardfaults(args):
     return ok
 
 
-NET_PLAYS = ("continue", "join", "drop_race", "drop_entry")
+NET_PLAYS = ("continue", "join", "drop_race", "drop_entry", "bonus")
 
 
 def netplays(args):
@@ -642,7 +644,7 @@ def netplays(args):
     base = args.control + 200
     for n, name in enumerate(names):
         args.control = base + 10 * n
-        count = 3 if name == "join" else 2
+        count = 3 if name in ("join", "bonus") else 2
         copies = sync_smoke.Copies(args, "net_" + name, count, True)
         playing = [0, 1]
         route = {k: [] for k in range(count)}
@@ -663,6 +665,14 @@ def netplays(args):
 
         try:
             copies.all("wait 600")
+            if name == "bonus":
+                # the operator's VS BONUS (g_backupData.options.vsBonus): the
+                # winner races again for free (clCSSceneAccolade), the next
+                # race screens of a linked game (clCSSceneNextRaceBT ...)
+                for c in copies.cs:
+                    base = int(c.send("sym g_backupData")[1][0].split()[-1], 16) + 0x28
+                    w = int(c.send("u32 %s" % hex(base))[1][0].split()[-1], 16)
+                    c.send("w32 %s %s" % (hex(base), hex((w & ~0xFF00) | 0x0100)))
             for k in playing:
                 copies.cs[k].send("coin")
             copies.cs[0].send("wait 600")
@@ -716,14 +726,14 @@ def netplays(args):
                     continue
                 if reported and st[0].get("flow") == "3" and st[0].get("scene") == "2":
                     break
-                if races >= (2 if name in ("continue", "join") else 1) and all(
+                if races >= (2 if name in ("continue", "join", "bonus") else 1) and all(
                         st[k].get("flow") == "3" and st[k].get("scene") == "2" for k in live):
                     break
-                if races == 1 and not racing and not coined and name in ("continue", "join"):
+                if races == 1 and not racing and not coined and name in ("continue", "join", "bonus"):
                     coined = True
                     for k in live:
                         copies.cs[k].send("coin")
-                    if name == "join" and not joined:
+                    if name in ("join", "bonus") and not joined:
                         joined = True
                         copies.cs[2].send("coin")
                         playing.append(2)
