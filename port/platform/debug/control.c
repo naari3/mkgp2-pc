@@ -865,9 +865,14 @@ static void command(Client* c, char* line) {
     /* a 32-bit word into the game's memory (host byte order): for test
      * scripts that set a choice the menus cannot reach */
     char where[160] = "";
-    long value = 0;
+    long long value = 0; /* wide enough for 0x80000000..0xFFFFFFFF and negative values alike */
     uintptr_t addr;
-    if (sscanf(arg, "%159s %li", where, &value) != 2) {
+    int at = 0;
+    char* end = NULL;
+    if (sscanf(arg, "%159s %n", where, &at) == 1 && at > 0) {
+      value = strtoll(arg + at, &end, 0);
+    }
+    if (end == NULL || end == arg + at || value < -2147483648LL || value > 0xFFFFFFFFLL) {
       say(c, "error w32 <name[+off]|addr> <value>");
     } else if (s_hooks == NULL || s_hooks->readable == NULL || !address_of(where, &addr)) {
       say(c, "error no such symbol or address: %s", where);
