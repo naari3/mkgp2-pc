@@ -124,6 +124,14 @@ outside 0..255 (same result on both; the wheel vibration levels of
 mkgp2-decomp 03af97be4, which ends those two at the next upstream sync), `rand() % counts[...]` with an empty
 entry in `clDNFlash` (`mwcc_int_div.py` gives the console's result already).
 
+The save block of a restart (`Game_Shutdown` after TEST or the service
+button: 256 bytes at the end of the arena, then copied to
+0x81200000 - 256 by `AmBoot_Reboot`) lies in free space of a heap that
+still exists; the console runs nothing else by then. The heap red zones
+reported it as use-after-poison (seen after a lost link and TEST); since
+then they stop at `AcLib_Shutdown`, which only `Game_Shutdown` calls, just
+before it writes the block.
+
 Challenge games: `port/tools/sanitize_play.py ch` plays the eight of them
 (cups 9 to 16, written as `g_cupId` on GP_PLEASE): the cup's demo, then the
 game in flow 15, then the result screens and the attract loop. The
