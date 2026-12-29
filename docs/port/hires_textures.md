@@ -64,7 +64,7 @@ covers one pixel.
 
 ### In the game (port/gfx/gx_shim.cpp)
 
-Aurora has texture replacement built in (`include/aurora/texture.hpp`,
+Aurora has texture replacement built in (`port/extern/aurora/include/aurora/texture.hpp`,
 `lib/gfx/texture_replacement.cpp`), with the file naming of Dolphin's custom
 textures: `tex1_<width>x<height>_<hash of the texels>[_<hash of the
 palette>]_<GX format>.png`, hashes XXH64 of the texture's first level and of
@@ -112,7 +112,7 @@ bytes of memory each), and it is linked large-address-aware.
 
 Reads the disc image directly: the file table, every `*.tpl` (plain, or 8
 bytes followed by a zlib stream), and three tables of `main.dol` (the sprite
-resource table and its path table, and the character table `lbl_804E5590`:
+resource table and its path table, and the character table `sGlyphTable`:
 Shift-JIS code and the resource of the 16, 24 and 64 pixel glyph).
 
 **Sprites, HUD, menus** (about 2,400 textures, 230 million texels; formats

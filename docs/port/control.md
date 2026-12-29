@@ -156,7 +156,7 @@ be reached by a script that only presses the pedal.
 
 The road's middle is the course's path, the list of nodes the game itself
 uses for its computer karts, the ranking and the wrong-way sign
-(`Path_GetWaypointPtr` on the race's path manager; solo race, versus and
+(`PathCursor::GetWaypointPtr` on the race's path manager; solo race, versus and
 time attack each have one, and the driver takes the one that holds this
 copy's kart). Every frame the driver finds the kart's place on the line
 through the nodes, aims at the point 300 units further along that line and
@@ -304,7 +304,7 @@ The automatic driver, same day, in its second version (pedal always down):
 Seen on the way, not the driver's doing:
 
 - In a linked race a copy that is not the leader takes its karts' laps
-  from the leader (`PathManager_UpdateAll`: `CommBroadcast_GetKartLap`).
+  from the leader (`PathManager::UpdateAll`: `CommBroadcast_GetKartLap`).
   That is why, during the countdown, the leader shows its own kart at
   `lap -1 node 0` while the other copy shows the same race's karts at
   `lap 0` and the node behind the line they stand at; both agree once the

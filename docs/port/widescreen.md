@@ -42,7 +42,7 @@ sets while its viewport is the full screen is then narrowed in x by
 edges, it continues into the side areas. The camera is not touched, so
 `GXProject` positions (rival face markers) still match the 2D layer. The
 game's culling frustum gets its aspect multiplied by `k` (wrapper around
-`fn_8013879C`). 2D primitives are held back until complete, classified by
+`CameraFrustum::Build`). 2D primitives are held back until complete, classified by
 their horizontal extent, and sent with the stretched or the narrowed
 projection. `GXGetProjectionv` and `GXGetScissor` answer with the game's own
 values.
@@ -101,10 +101,10 @@ that belong to its corners go out to the real edges; the middle (the
 choices, the info panel, the button hints) keeps its 4:3 place and shape.
 With `center` nothing changes.
 
-- Sprites carry no names and no grouping (`SpriteHandlePool.c` draws a
+- Sprites carry no names and no grouping (`SpriteHandle.cpp` draws a
   flat list), so the corner parts are told by **resource id**, the number
   of the picture a sprite shows, which is the same in every run.
-  `port/patches/src/game/SpriteHandlePool.c.patch` makes `fn_8011E31C`
+  `port/patches/src/game/SpriteHandle.cpp.patch` makes `SpriteHandle::DrawDefault`
   say which sprite it is about to draw (`mkgp2pc_wide_sprite`,
   `mkgp2pc_wide_sprite_res`); the next primitive begun takes it
   (`sWideRes`), and `menu_shift` in `gx_shim.cpp` decides:
@@ -144,12 +144,12 @@ is at 4:3 or moves out into the side areas; no choice at 4:3.
   port menu). While the game runs: `mkgp2pc_wide_hud_set(int)` /
   `mkgp2pc_wide_hud_get()` in `gx_shim.cpp`, effective from the next frame.
   At 4:3 the setting does nothing.
-- What counts as HUD: everything the game draws inside `fn_80253448` (the
+- What counts as HUD: everything the game draws inside `HudManager::DrawMasked` (the
   HUD manager's draw; time, laps, rank, map, coins, speed, character
-  panel, and its pop-ups) and `ItemSelect_DrawUIHelperIfActive` (the item
+  panel, and its pop-ups) and `ItemSelect::DrawHud` (the item
   box). Both are wrapped. Found with `MKGP2PC_WIDE_STACK=<retrace>`, which
   prints the call stack of every 2D primitive of that frame. Marks that
-  follow karts and overlay effects come from `fn_801721B0` and are not
+  follow karts and overlay effects come from `HomingReticle::Draw` and are not
   moved, so they stay on what they point at.
 - How far: by the centre of each primitive. Up to 50 pixels (of 640) from
   the middle of the screen it stays (countdown, GO, messages); from 110
@@ -181,13 +181,13 @@ display list with its extent and the retrace.
 | Set by | Kind | What is drawn under it | Wide picture | Seen in a run |
 |---|---|---|---|---|
 | `setupNormalCamera` (HSD camera) | perspective, whole screen | the 3D scene: course, karts, demo scenes | widened, culling follows | yes |
-| `fn_801F6790` (`GX_BeginDraw`: the scene's projection put back after 2D) | perspective, whole screen | 3D effects and particles drawn by game code, as primitives and display lists | widened like the scene | yes |
-| `fn_8011EC18` (`SpriteHandle.cpp`, sprite and glyph layer) | 2D, whole screen | menus, HUD, text, backgrounds, fades | 2D rules below | yes |
-| `fn_801F6588` (`GX_EndDraw`; from `FrameSelection_Methods.c`, `Scene_8014E0C4.cpp`, `fn_801F0CBC.cpp`, `NamCamFlow.cpp`, `Scene_801721B0.cpp`) | 2D, whole screen | the overlay of a race: sprites, and models as display lists (the tunnel and rays of a dash) | 2D rules below, display lists included | yes |
-| `ScreenProjection` (`TransitionEffect.cpp`) | 2D, whole screen | scene transitions: the saved frame, the roulette | 2D rules below | yes |
-| `DisplayContext_Flush` | 2D, whole screen | boot and service text | centred, clipped (its vertices are not floats, so the rules do not look at it) | boot only |
-| `DrawColoredQuad`, `fn_8015376C` and its sibling (`Scene_8014E0C4.cpp`) | 2D, whole screen | coloured quads and texture fade panels | 2D rules below | no |
-| `CardCreate_Page.cpp` | 2D, whole screen | card creation pages | 2D rules below | no (no card in the runs) |
+| `GXStateSaver::Restore` (the scene's projection put back after 2D) | perspective, whole screen | 3D effects and particles drawn by game code, as primitives and display lists | widened like the scene | yes |
+| `SpriteHandle_Begin2D` (`SpriteHandle.cpp`, sprite and glyph layer) | 2D, whole screen | menus, HUD, text, backgrounds, fades | 2D rules below | yes |
+| `OverlayView_Setup` (from `clFlowNamcam.cpp`, `clCSSceneAttract.cpp`, `clEzMenu.cpp`, `clEzNamCam2.cpp`, `HomingMarker.cpp`) | 2D, whole screen | the overlay of a race: sprites, and models as display lists (the tunnel and rays of a dash) | 2D rules below, display lists included | yes |
+| `ScreenProjection` (`clScreenEffect.cpp`) | 2D, whole screen | scene transitions: the saved frame, the roulette | 2D rules below | yes |
+| `DisplayContext::Flush` | 2D, whole screen | boot and service text | centred, clipped (its vertices are not floats, so the rules do not look at it) | boot only |
+| `DrawColoredQuad`, `clCSPartsNamco::Draw` and its sibling (`clCSSceneAttract.cpp`) | 2D, whole screen | coloured quads and texture fade panels | 2D rules below | no |
+| `clTestMode.cpp` | 2D, whole screen | card creation pages | 2D rules below | no (no card in the runs) |
 | `DbgMenu.cpp` | 2D | debug menu | centred | no |
 | `setupOffscreenCamera`, `HSD_ShadowStartRender`, `DrawNamCamImage` | part of the frame buffer | kart shadow image, pictures rendered for textures | not touched | yes |
 
@@ -255,7 +255,7 @@ Factor used below: `k = (16/9) / (4/3) = 4/3`. A 4:3 picture centred in a
 |---|---|---|
 | Window | fixed 640x480 at start | `port/gfx/video_aurora.c` (`config.windowWidth/Height`) |
 | Aurora frame buffer | follows the window's pixel size; the game's 640x480 viewport and scissor values are "logical" and are scaled to it | `lib/gx/gx.cpp` `map_logical_viewport`, `map_logical_scissor` |
-| Aurora aspect policy | `AURORA_VIEWPORT_FIT` (default): the content frame buffer keeps 4:3 and is centred in the window. `AURORA_VIEWPORT_STRETCH`: the frame buffer takes the window's aspect, logical 640x480 covers all of it | `AuroraSetViewportPolicy`, `include/dolphin/gx/GXAurora.h` |
+| Aurora aspect policy | `AURORA_VIEWPORT_FIT` (default): the content frame buffer keeps 4:3 and is centred in the window. `AURORA_VIEWPORT_STRETCH`: the frame buffer takes the window's aspect, logical 640x480 covers all of it | `AuroraSetViewportPolicy`, `port/extern/aurora/include/dolphin/gx/GXAurora.h` |
 | EFB copies | source rectangles are logical too and are scaled the same way | `lib/dolphin/gx/GXFrameBuffer.cpp` |
 
 So a wide window today gives a 4:3 picture with bars (FIT), and one call
@@ -273,14 +273,14 @@ a 16:9 size (1280x720) rather than rely on resizing.
 
 Every perspective projection goes through the HSD camera object
 (`src/sysdolphin/baselib/cobj.c`); game code never calls `MTXPerspective`
-itself except `DrawNamCamImage.c` (camera photo, drawn to a texture).
+itself except `DrawNamCamImage.cpp` (camera photo, drawn to a texture).
 
 - The aspect is a field of the camera (`projection_param.perspective.aspect`),
   loaded from the camera description in each scene's archive
   (`HSD_CObjLoadDesc` -> `HSD_CObjSetPerspective`). Camera animation has
   tracks for eye, interest, roll, fov, near, far, and none for aspect.
 - The race re-sets the projection once at scene start with the camera's own
-  aspect read back (`Scene3D_GetCameraPos` -> `Scene3D_SetupProjection`, 12
+  aspect read back (`clCamera::GetPerspective` -> `clCamera::SetPerspective`, 12
   callers: race, time attack, VS, the challenge modes). Nobody passes a
   literal aspect.
 - The value stored in the archives is unverified (expected 4/3; print
@@ -289,10 +289,10 @@ itself except `DrawNamCamImage.c` (camera photo, drawn to a texture).
 ### Culling
 
 The game culls with its own view frustum, four side planes built from
-`tan(fovy / 2)` and the camera's aspect: `fn_8013879C`
-(`CourseObjects_801375D8.cpp`), called from `Scene3D_Init`,
-`Scene3D_SetupProjection` and `CObj_UpdatePerspParam`, all with
-`HSD_CObjGetAspect(cobj)`. Course objects, karts (`KartDriver_Render`),
+`tan(fovy / 2)` and the camera's aspect: `CameraFrustum::Build`
+(`Cull_SphereInFrustum.cpp`), called from `Scene3D_Init`,
+`clCamera::SetPerspective` and `clCamera::SetFarClip`, all with
+`HSD_CObjGetAspect(cobj)`. Course objects, karts (`KartDriver::Render`),
 effects (`DrawEffect_TickAndCull`) and the occluder tests all use this one
 frustum (`SphereInViewFrustum`).
 
@@ -303,10 +303,10 @@ This is the main reason to change the camera rather than the matrix.
 
 ### 3D point to screen position
 
-`CObj_ProjectPoint` (`CObjProject.c`, `GXProject` with the current
+`clCamera::ProjectPoint` (`Scene3D.cpp`, `GXProject` with the current
 projection and viewport) gives 640x480 screen coordinates for a world point.
-Three users: the rival face marker (`EnemyFace_exact2.cpp`),
-`Scene_801734B0.cpp`, `Scene_80172844.cpp`. When the 3D is wide and the 2D
+Three users: the rival face marker (`clEnemyFace.cpp`)
+and two in `HomingMarker.cpp`. When the 3D is wide and the 2D
 layer is not, the result has to be converted
 (`x' = 320 + (x - 320) * k`) or these markers drift away from their karts
 toward the centre.
@@ -318,13 +318,13 @@ functions:
 
 | Set-up | Ortho box | Used for |
 |---|---|---|
-| `fn_8011EC18` (`SpriteHandle.cpp`) | constants `lbl_806D6DBC..C8` | sprite layer: HUD, menus |
-| `DisplayContext_Flush.c` | 0..640 x 0..480 | text |
-| `OverlayViewSetup.cpp` | constants | overlays |
-| `Scene_8014E0C4.cpp` (3 places) | 0..640 x 0..480, and 0..608 x -23..448 | scene panels |
-| `TransitionEffect.cpp` | +-320 x +-240 | screen transitions (uses the saved frame) |
-| `CardCreate_Page.cpp`, `DbgMenu.cpp` | +-320 x +-240 | card page, debug menu |
-| HSD cameras of ortho/frustum type (`OrthoCam.c`) | from data | 2D-like scenes drawn as models |
+| `SpriteHandle_Begin2D` (`SpriteHandle.cpp`) | constants `lbl_806D6DBC..C8` | sprite layer: HUD, menus |
+| `DisplayContext.cpp` | 0..640 x 0..480 | text |
+| `clTPLLoad.cpp` | constants | overlays |
+| `clCSSceneAttract.cpp` (3 places) | 0..640 x 0..480, and 0..608 x -23..448 | scene panels |
+| `clScreenEffect.cpp` | +-320 x +-240 | screen transitions (uses the saved frame) |
+| `clTestMode.cpp`, `DbgMenu.cpp` | +-320 x +-240 | card page, debug menu |
+| HSD cameras of ortho/frustum type (`OrthoCam.cpp`) | from data | 2D-like scenes drawn as models |
 
 `640.0f` / `0x280` appears 184 times in 41 game files: positions are
 absolute everywhere, there is no layout layer to re-anchor.
@@ -334,13 +334,13 @@ pictures. They cannot fill 16:9 without stretching or new art.
 
 ### Whole-screen copies and effects
 
-- `Frame.c` and `BootDispatcher.cpp` copy the whole 640x480 frame into
-  `g_backupBufferTexture`; `TransitionEffect.cpp` draws it back in three
+- `BootDispatcher.cpp` and `BootDispatcher.cpp` copy the whole 640x480 frame into
+  `g_backupBufferTexture`; `clScreenEffect.cpp` draws it back in three
   places (scene transitions, kart roulette overlay).
 - HSD shadow: drawn in a corner of the frame buffer and copied out
   (`shadow.c`; already limited to 480x480 by the port, see `gx_shim.cpp`).
   Must be left alone by any widescreen correction.
-- `DrawNamCamImage.c`, `CardCreate_Page.cpp`, `tobj_nm.c`: render to
+- `DrawNamCamImage.cpp`, `clTestMode.cpp`, `tobj.c`: render to
   texture with their own viewports. Also to be left alone.
 - Fades, flashes and the item effects that are meant to cover the view are
   2D quads of exactly 640x480. With a centred 2D layer they leave the side
@@ -365,7 +365,7 @@ work.
 3. 2D: every orthographic projection gets its x scaled by `1/k` about the
    centre, in the port's `GXSetProjection` wrapper (already wrapped in
    `gx_shim.cpp`). Shapes stay correct; the HUD sits in the middle 75 %.
-4. `CObj_ProjectPoint`: convert x as above.
+4. `clCamera::ProjectPoint`: convert x as above.
 5. Exemptions: draws whose viewport is not the full 640x480 (shadow image,
    camera photo, card page) are not corrected.
 6. Whole-screen quads (fades, saved-frame transitions, view-blocking
@@ -381,8 +381,8 @@ most a few `port/patches/`. Nothing goes to mkgp2-decomp.
 Pitfalls seen in the source:
 
 - `GXGetProjectionv` / `GXGetViewportv` are used to save and restore state
-  (`SpriteHandle.cpp`, `DisplayContext_Flush.c`, `fn_801F6790.c`) and by
-  `CObj_ProjectPoint`. A wrapper that alters the matrix on the way in must
+  (`SpriteHandle.cpp`, `DisplayContext.cpp`, `clTPLLoad.cpp`) and by
+  `clCamera::ProjectPoint`. A wrapper that alters the matrix on the way in must
   hand back the game's own values on the way out, or the correction is
   applied twice.
 - Changing the camera's stored aspect is stable against the game's

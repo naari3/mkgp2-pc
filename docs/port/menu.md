@@ -127,7 +127,7 @@ the menu like the keys of the same actions.
 
 The selection screens between the coin and the race are children of one of
 the game's top-level flows (the game calls it "kart2"). Its update function,
-`MenuScene_Dispatch` (0x801B8EC0), calls the current screen's update; that
+`clFlow::Update` (0x801B8EC0), calls the current screen's update; that
 returns -1 while the screen stays and the number of the next screen when it
 is done, and the dispatcher deletes the screen and builds the next one from
 the number. Every screen builds itself from the choices made so far, which
@@ -170,17 +170,17 @@ others, so leave it alone there.
 
 ## Going to another flow
 
-The game's top level is a table of 20 flows (`main_rodata_80328C94`:
+The game's top level is a table of 20 flows (`g_sceneDefs`:
 `Title`, `ModeSelect`, `Game`, `kart2`, `GameMain`, ... the names are the
-game's own) and `MainGameLoop`, which runs the current one and calls
-`Flow_TransitionTo(dispatcher, index)` when its update returns something
+game's own) and `FlowDispatcher::MainLoop`, which runs the current one and calls
+`FlowDispatcher::TransitionTo(index)` when its update returns something
 else than -2. The cabinet only ever alternates between `kart2` (3: attract
 loop, coin, selection screens) and `GameMain` (4: the race), plus the test
 mode (12).
 
-`port/patches/src/game/MainGameLoop.cpp.patch` asks
+`port/patches/src/game/FlowDispatcher.cpp.patch` asks
 `mkgp2pc_nav_flow_hook()` at the top of every frame whether another flow is
-wanted and, if so, calls `Flow_TransitionTo` itself. The menu flow's
+wanted and, if so, calls `FlowDispatcher::TransitionTo` itself. The menu flow's
 constructor chooses its first screen from three flags that the game sets
 before a "continue" (`lbl_806D17F0..2`); the patch sets them from the
 request:
@@ -216,7 +216,7 @@ selection-screen flow clears the players' slots when it begins
 list offers `GameMain` all the same (hidden on the cabinet): the kart's
 constructor then indexed the parameter table with character -1 and the
 process died (Windows, 2026-11-12, second race of a session entered from
-the scene list). `Flow_TransitionTo` (`port/patches/src/game/Flow_TransitionTo.cpp.patch`)
+the scene list). `FlowDispatcher::TransitionTo` (`port/patches/src/game/FlowDispatcher.cpp.patch`)
 now looks at the player's character and class after the flow that is left
 has been deleted (the developers' set-up page writes its settings in its
 destructor) and starts the normal flow (entry 3) instead, with a `nav:`
@@ -254,7 +254,7 @@ why".) The game stands still meanwhile, so
 no scene is there to queue the sprites; instead the game's main loop stays
 at the top of its pass while the menu is open
 (`mkgp2pc_gamemenu_frame()`, `port/platform/ui/gamemenu.c`, called from
-`MainGameLoop.cpp.patch`) and makes frames of this kind:
+`FlowDispatcher.cpp.patch`) and makes frames of this kind:
 
 1. the game's start of a frame (`HSD_StartRender`);
 2. the stopped game's last picture over the whole frame. The game copies
@@ -310,4 +310,4 @@ buffer; the menu then has a black background.
 | `port/platform/nav/nav.c`, `port/platform/include/mkgp2pc/nav.h` | the requests and the back stack; no game symbols |
 | `port/gfx/video_aurora.c` | the two keys, the menu's loop |
 | `port/nogfx/input_script.c` | `back`, `flow=` |
-| `port/patches/src/game/MainGameLoop.cpp.patch`, `clFlow.cpp.patch`, `clFlowItem.cpp.patch` | the three places in the game's sources |
+| `port/patches/src/game/FlowDispatcher.cpp.patch`, `clFlow.cpp.patch`, `clFlowItem.cpp.patch` | the three places in the game's sources |

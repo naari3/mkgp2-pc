@@ -4,17 +4,20 @@ The PC build is a CMake project under [`port/`](../../port). It is separate
 from the matching build (`configure.py` + `ninja` at the repository root) and
 needs none of its inputs: no disc image, no `main.dol`, no CodeWarrior.
 
-Today it produces `mkgp2-pc`, an executable that starts Aurora, opens a
-640x480 window and presents a cleared frame. No game code is compiled yet.
+This first CMake project only produces `mkgp2-pc`, an executable that
+starts Aurora, opens a 640x480 window and presents a cleared frame. The game
+itself is built by `port/tools/link_census.py` and the `port/gfx` project:
+"The game code" sections below, and for Windows "Building the Windows executable on a Windows PC".
 
 ## Requirements
 
 - CMake 3.25 or later, Ninja (or Visual Studio 2022), a C++20 compiler
   (MSVC, Clang or GCC)
-- Git, with the Aurora submodule checked out:
+- Git, with the Aurora submodule checked out (and MusyX for the game with
+  sound, "The game code with rendering" below):
 
   ```sh
-  git submodule update --init port/extern/aurora
+  git submodule update --init port/extern/aurora port/extern/musyx
   ```
 
 - Internet access on the first configure. Aurora downloads its dependencies
@@ -266,8 +269,9 @@ container).
 ```
 
 The result is `build\pc-gfx-win\dist` of the Windows clone: `mkgp2-gfx.exe`,
-the six DLLs, `run-gfx.cmd`, `KEYS.txt` and `mkgp2-launcher.exe` (the settings
-window, [launcher.md](launcher.md)) (the same set as the zip
+the six DLLs, `run-gfx.cmd`, `KEYS.txt`, `mkgp2-launcher.exe` (the settings
+window, [launcher.md](launcher.md)) and `mkgp2-hires.exe` (the texture maker,
+[hires_textures.md](hires_textures.md)) (the same set as the zip
 described below). Start it with `run-gfx.cmd "path to the ISO"`, or set
 `MKGP2_ISO` and run the executable.
 
@@ -453,7 +457,13 @@ ctest --test-dir build/pc --output-on-failure
 One test, `smoke_headless`: starts the executable headless for three frames.
 It needs no display or GPU, so it also runs in CI
 (`.github/workflows/port.yml`, which runs only in this repository and only
-when `port/` changes).
+when `port/` changes). CI does not build or run the game.
+
+For the game itself, `port/tools/sync_smoke.py --iso <disc image>` drives the
+no-graphics executable through a solo race, a race that runs out of time and
+a linked versus race of two copies, and prints PASS or FAIL for each (about
+3 minutes; `--exe build/pc-gfx/cmake/mkgp2-gfx` for the one with rendering,
+which takes 40 minutes or more under a software renderer).
 
 ## Offline or restricted networks
 

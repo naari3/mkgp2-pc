@@ -76,7 +76,7 @@ files.
 
 | File | Literals | What they are |
 |---|---|---|
-| `src/game/anon_80202BCC_nm1.cpp` | 149 | The message tables: the lines of the card unit's message windows (insert the card, card issued, renewal, saving, "コインを%d枚入れてください。"), the mode descriptions of the first menu (１人プレイ / 対戦プレイ), the waiting lines of the versus entry, the item pack screens, the debug course condition names (昼間, 雨天, ...), cup and course names (マリオステージ, ＤＫジャングル, ...), character names (ルイージ, キノピオ, ドンキーコング, ヨッシー, パックマン, Ms.パックマン, アカベイ) and the full-width Latin names (ＭＡＲＩＯ ...). Eight "English" lines are in the list only for a full-width space |
+| `src/game/clMnPopupText.cpp` | 149 | The message tables: the lines of the card unit's message windows (insert the card, card issued, renewal, saving, "コインを%d枚入れてください。"), the mode descriptions of the first menu (１人プレイ / 対戦プレイ), the waiting lines of the versus entry, the item pack screens, the debug course condition names (昼間, 雨天, ...), cup and course names (マリオステージ, ＤＫジャングル, ...), character names (ルイージ, キノピオ, ドンキーコング, ヨッシー, パックマン, Ms.パックマン, アカベイ) and the full-width Latin names (ＭＡＲＩＯ ...). Eight "English" lines are in the list only for a full-width space |
 | `src/game/EName3D.cpp` | 19 | The name shown above each other kart in a race, Japanese and full-width Latin. マリオ, ピーチ, ワリオ, クッパ and four of the Latin names come from data objects and were always right; the other characters' names were wrong |
 | `src/dolphin/dvd/dvdFatal.c` | 3 | The SDK's disc error text. Not one of the port's directories |
 
@@ -102,7 +102,7 @@ What was checked instead:
   is left;
 - the disc, as above: all 168 strings match the original program;
 - the game's own decoder, linked into a small test program with the glyph
-  table (`TexMgr_SetTexture.cpp` and `autodata/data_804E549C.c` as built for
+  table (`TextRenderer_Draw.cpp` and `include/game/GlyphTable.h` as built for
   the port; `_` = no glyph):
 
   | Text | bytes as before (UTF-8) | bytes now (Shift-JIS) |
@@ -122,10 +122,10 @@ Found the same day from a dump of the Windows build (72a0266f): on the
 and its bytes were right. The literals had nothing to do with it.
 
 The game has two functions that set a text: `TexMgr_SetTexture` takes a
-Shift-JIS char string, `fn_801F9014` takes a string of 16-bit codes (card
+Shift-JIS char string, `TextManager::SetTextureW` takes a string of 16-bit codes (card
 names: `wcscpy`, then the same decoding). On the console a 16-bit code in
 memory is the two Shift-JIS bytes in order, so the game hands char strings
-to `fn_801F9014` freely:
+to `TextManager::SetTextureW` freely:
 
 - `CoinContinue` (anon_8021BC44_nm1.cpp): the password prompt, message 0x75;
 - `TextNode` in fn_801BAA88.cpp: messages 0x87 to 0x89;
@@ -135,13 +135,13 @@ to `fn_801F9014` freely:
   title line.
 
 On the PC the 16-bit codes are native words, low byte first, and
-`fn_801F9014` reads words (upstream left it that way on purpose, for the
+`TextManager::SetTextureW` reads words (upstream left it that way on purpose, for the
 card names). A char string read like that pairs every second byte with the
 first byte of the next character. The test program above, with
-`fn_801F9014.cpp` as it is upstream, prints exactly the line of the dump.
+`TextRenderer_Draw.cpp` as it is upstream, prints exactly the line of the dump.
 
 Because one call site passes both kinds, the callers cannot be sorted out
-one by one. `port/patches/src/game/fn_801F9014.cpp.patch` makes the function
+one by one. `port/patches/src/game/TextRenderer_Draw.cpp.patch` makes the function
 decide for each text: it counts the characters the glyph table (654
 two-byte, 85 one-byte codes) does not have under each reading and takes the
 reading with fewer; with equal counts, a text that has a one-byte character

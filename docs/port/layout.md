@@ -7,18 +7,32 @@ from the pinned submodule commit (`f77492f`, 2026-11-05), not from memory.
 
 ```
 port/
-  CMakeLists.txt        top of the PC build (cmake -S port -B build/pc)
-  app/main.c            executable entry point; Aurora main loop
+  CMakeLists.txt        first CMake project: Aurora and an empty window (cmake -S port -B build/pc)
+  app/main.c            entry point of that window
   extern/aurora/        git submodule, encounter/aurora (MIT)
-  sdk/                  SDK stubs: entry points Aurora lacks, no real code yet
-    include/mkgp2pc/stub.h    MKGP2PC_STUB() marker
-    src/                one file per SDK library (ai.c, ax.c, exi.c, ...)
-  platform/             our PC replacements for hardware Aurora does not cover
-    include/mkgp2pc/platform.h
+  extern/musyx/         git submodule, AxioDL/musyx (CC0), the sound library
+  compat/               headers and C files that make the game's sources build with clang
+                        (MWCC conventions, MSL pieces such as rand)
+  patches/src/          the port's changes to files under src/, applied at build time
+  tools/                build scripts (link_census.py, build_win32.py), censuses, sync_smoke.py,
+                        mkgp2ctl.py (control port client)
+  nogfx/                stand-ins for the build without graphics
+  gfx/                  the build with rendering and sound (CMake project port/gfx, GX shim)
+  sdk/                  SDK entry points Aurora lacks
+  platform/             PC replacements for hardware Aurora does not cover
     audio/              hardware end under MusyX (AI / DSP / ARAM)
-    triforce/           JVS, coin, backup RAM, card reader, media board
+    triforce/           JVS, coin, backup RAM, card reader, media board, cabinet link
+    camera/ nav/ ui/ debug/ data/ runtime/   camera, port menu and screens, debug output, ...
+  launcher/             mkgp2-launcher.exe, the settings program
+  hires/                mkgp2-hires.exe, the high-resolution texture maker
+  sanitize/             pieces of the AddressSanitizer build
+  server/rendezvous/    the Worker that pairs cabinets for internet play
+  docker/, windows/     Windows builds: in WSL with docker, or natively
 docs/port/              these notes
 ```
+
+(The map above is from 2026-12-29; the rest of this page was written with
+the first skeleton on 2026-11-10.)
 
 Rule of thumb: everything the port adds goes under `port/` or `docs/port/`.
 `src/`, `include/`, `config/`, `tools/` and `configure.py` belong to upstream

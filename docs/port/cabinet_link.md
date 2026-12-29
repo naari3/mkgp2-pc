@@ -115,37 +115,37 @@ neither encrypted nor signed; whoever can send to the port can take part.
 
 Addresses and ports are fixed in the program:
 
-- `g_pcbIpTable` (`src/game/autodata/data_803FDF50.c`, strings in
+- `g_pcbIpTable` (`src/game/Backup.cpp`, strings in
   `rodata_80310DE0.c`): cabinet 1-4 is 192.168.29.150-153, netmask
   255.255.255.0. The second address of each entry, 192.168.29.104-107, is
-  that cabinet's camera (`NamCam_Init.c`).
-- The cabinet number is byte 0x21 of the backup record (`lbl_80598A60`), set
+  that cabinet's camera (`NamCam.cpp`).
+- The cabinet number is byte 0x21 of the backup record (`g_backupData`), set
   in the test menu. `GameBoot_Init` gives the board its address with
   `acModifyMyIPaddr`; `PcbIdToIpAndModify` does it again when the number
   changes.
-- `PCBComm_Init` (`PCBCheckRecv.c`) makes one listener and, per other
+- `PCBComm_Init` (`PCBCheck.cpp`) makes one listener and, per other
   cabinet, one outgoing and one incoming connection object. It is first
   called in `BootDispatcher.cpp` before the "PCB check" screen and
   `PCBComm_Process(1, 1)` runs every frame from then on.
-- Listener (`TCPListen_Poll.c`, `PcbListenerLifetime.c`): TCP socket, time
+- Listener (`PcbListener.cpp`, `PcbListener.cpp`): TCP socket, time
   limits 10 s, bind to port 5000 + cycle (cycle 0-8, one further after every
   close), listen with backlog 5, accept. An accepted connection is given to
   the cabinet whose address equals the peer address of the accept
   (`PCBComm_Process`): the source address is the only identification.
-- Outgoing (`TCPConnPoll.c`, `TCPConnCloseInit.c`): socket, time limits 6 s,
+- Outgoing (`PcbConn.cpp`, `PcbConn.cpp`): socket, time limits 6 s,
   connect to the cabinet's address at port 5000 + cycle, cycle starting at 8
   and going down after every failure; 5 ticks between tries; after 16 closes
   the connection gives up (state 10) until a connection from that cabinet is
-  accepted (`PcbConn_RecycleIfOver`). Once connected the limits become 80 s.
+  accepted (`TCPConn::RecycleIfOver`). Once connected the limits become 80 s.
   So with a cabinet switched off the tries take 16 x 6 s.
 - A cabinet sends on its outgoing connection and receives on the accepted
-  one. Per frame (15 ms apart at least outside races) `TCPConn_PollSend`
+  one. Per frame (15 ms apart at least outside races) `TCPConn::PollSend`
   writes all queued messages with one `acSend` after `acSelect` says the
-  socket is writable, and `TCPConn_PollRecv` reads with `acRecv` after
+  socket is writable, and `TCPConn::PollRecv` reads with `acRecv` after
   `acSelect` says readable; 180 polls without data close the link.
-- Messages (`TCPConnEnqueue.c`, `TCPConn.c`): `u16 type, u16 size` (size
+- Messages (`PcbConn.cpp`, `TCPConn.cpp`): `u16 type, u16 size` (size
   includes the 4 header bytes), then the payload. Types
-  (`PCBCheckRecv.c`): 1 the cabinet's state (0x54 bytes,
+  (`PCBCheck.cpp`): 1 the cabinet's state (0x54 bytes,
   `PCBComm_BuildBroadcastSlot`: scene, role, character, class, name,
   steering, pedals, buttons), 2 input ring (0xDC), 3 a 0x200-byte block with
   its index (0x204), 4 snapshot (0x1C), 5 sync table (0x1C), 6 card record
@@ -171,9 +171,9 @@ carries their board addresses:
 | 0x1004 | set time limits | socket, send, receive, connect (milliseconds, by the values the game passes) |
 | 0x1104 | last error | socket |
 | 0x1504 | set own address | address of the text, length, netmask |
-| 0x106 | (`fn_8028F45C`, called once at boot from `fn_80290ED8`; purpose not known) | none; the port answers "error" as before |
+| 0x106 | (`NetSys_Request106`, called once at boot from `AmSrv_LinkARequest106`; purpose not known) | none; the port answers "error" as before |
 
-Network board layout (`lbl_803F27E8` in `amnet_setup_nm.c`): per-socket
+Network board layout (`kNetSockCfgKind3` in `amnet.c`): per-socket
 scratch at 0x89040000 + 0x1000 x socket (+0x200), send area 0x89100000,
 receive area 0x89180000, 0x80000 bytes each. Socket addresses are the BSD
 kind with a length byte: `u8 16, u8 2, u16 port, 4 address bytes, 8 zero`.
@@ -249,18 +249,18 @@ The screen only displays. Nothing later reads a result of it:
 
 - `PCBComm_Process(1, 1)` runs on every frame of the main loop and keeps
   trying, accepting and polling the connections; the per-cabinet flags the
-  game asks about (`polled`, `receiving` in `PCBCheckProcess.c`) are
+  game asks about (`polled`, `receiving` in `PCBCheck.cpp`) are
   refreshed there every tick.
 - A cabinet that starts later is taken in at any time: its connection is
   accepted, and the accept revives the outgoing connection that had given up
-  (`PcbConn_RecycleIfOver`).
+  (`TCPConn::RecycleIfOver`).
 - Whether a coin leads to a linked game is decided when the coin is
-  confirmed (`fn_801B76C8.cpp`): with no connected cabinet the game goes
+  confirmed (`clFlowTitle.cpp`): with no connected cabinet the game goes
   straight on alone, otherwise to the entry screen (`clFlowEntry`, 15
   seconds, shared countdown), where two or more cabinets become a versus
   group.
 
-So the port skips the screen: `port/patches/src/game/PCBCheckRecv.c.patch`
+So the port skips the screen: `port/patches/src/game/PCBCheck.cpp.patch`
 asks `mkgp2pc_boot_check_frames()` (`port/platform/triforce/linkflow.c`) for
 its length, which is 0 unless `MKGP2PC_BOOT_CHECK` is set. Checked on Linux
 with the no-graphics build at 60 retraces a second: the cabinet's scene
@@ -300,9 +300,9 @@ layout were not verified in this run.
 ## Network versus on demand
 
 The arcade program has no menu for versus. With a coin confirmed in the
-attract loop (`fn_801B76C8.cpp`) it goes on alone when no other cabinet is
+attract loop (`clFlowTitle.cpp`) it goes on alone when no other cabinet is
 connected, and otherwise to the entry screen (`clFlowEntry`,
-`fn_801BA318.cpp` and `fn_801BA1A4.cpp`, scene 7). The entry screen closes
+`clFlowEntry.cpp`, scene 7). The entry screen closes
 when every connected cabinet has entered or when a timer shared by the
 cabinets (15 s, counted in `PCBComm_UpdateSyncPhase1` by the lowest connected
 cabinet) runs out; `PCBComm_ConfirmHostLobby` then makes the cabinets in it a
@@ -316,7 +316,7 @@ patches):
   (`mkgp2pc_netlink_set_active(0)`); the game's link objects run as on a
   cabinet nobody answers.
 - `fn_801B76C8.cpp.patch`: the confirmed coin puts up the question instead
-  of deciding by the connected cabinets; `fn_801B785C.cpp.patch` has it
+  of deciding by the connected cabinets; `clFlowTitle.cpp.patch` has it
   drawn every frame (`mkgp2pc_linkflow_draw`, with the game's fonts and
   sprites through `port/platform/ui/gameui.c`; until 2026-11-12 it was the
   boot screens' `DrawText`, ASCII only). The pedal's state is what the game
@@ -331,10 +331,10 @@ patches):
   and does what the arcade program does around its test menu:
   `PcbIdToIpAndModify`, `PcbComm_Shutdown`, `PCBComm_Init`. Then the entry
   screen.
-- `fn_801BA1A4.cpp.patch` and `PCBCheckRecv.c.patch`: in a network game the
+- `fn_801BA1A4.cpp.patch` and `PCBCheck.cpp.patch`: in a network game the
   entry screen does not close because everybody connected has entered, and
   the shared timer is held at 10 s until a cabinet in the entry screen sends
-  the arcade program's "hurry" flag (its button, `SetPcbScratchFlag_806d11a4`),
+  the arcade program's "hurry" flag (its button, `g_pcbEntryPressed`),
   then runs out from 3 s. The button is not taken during the first second
   and a half, and an empty timer table right after the restart of the link
   objects does not count as run out. `fn_801BA318.cpp.patch` draws the
@@ -386,7 +386,7 @@ carry a dead number into the next game:
 - The listener hands its socket to its successor. `PcbComm_Shutdown`
   deletes the listener; while it waits for a connection (state 5) its
   destructor stores the socket number in the backup record
-  (`PcbListenerLifetime.c`) and its close fails by design, because the
+  (`PcbListener.cpp`) and its close fails by design, because the
   socket library refuses a call for a socket with a request still open
   (`acClosesocket` answers -2 while the accept is pending). The next
   listener's constructor takes the number from the record and goes on
@@ -396,7 +396,7 @@ carry a dead number into the next game:
   socket, by a number that the board stand-in has meanwhile given to one of
   the new outgoing connections. After the link is switched off the old
   listener keeps asking with its dead number until 6000 accepts have failed
-  (`TCPListen_Poll.c`); 130 seconds in the attract loop were not enough for
+  (`PcbListener.cpp`); 130 seconds in the attract loop were not enough for
   it to give the number up (run 4 below).
 - The socket library (`src/triforce/acsocket.c`) keeps one open request per
   socket number. A request whose owner was deleted (the old listener's
@@ -411,8 +411,8 @@ What follows depends on which numbers meet. Seen on Linux: both copies link
 after a few more tries; neither does and both play alone; or one direction
 only, as on Windows. In that last case the copy whose own connection is the
 false one has the other cabinet in its group and loses it, which is the
-arcade program's link error: `PCBCheck_ProcessLinks` sets `lbl_806D1191`,
-`MainGameLoop` leaves its loop for the error screen (`DrawLinkErrorOverlay`)
+arcade program's link error: `PCBCheck_ProcessLinks` sets `g_pcbLinkError`,
+`FlowDispatcher::MainLoop` leaves its loop for the error screen (`DrawLinkErrorOverlay`)
 and waits there for the test button. That is the screen that "did not
 close": the scene number stays at 7 because no flow runs any more. It was
 left as the arcade program has it.
@@ -421,7 +421,7 @@ The first network game after a start cannot run into this (no socket was
 ever opened), and a copy that opens its listener later than the other is no
 problem by itself: a refused connect is tried again on the next port after 5
 ticks, 16 times, and a connection accepted from that cabinet starts the
-tries again (`PcbConn_RecycleIfOver`).
+tries again (`TCPConn::RecycleIfOver`).
 
 Fix, in the place where the port restarts the link objects for a network
 game (`PortStartNetwork` in `clFlowTitle_PollEntry.cpp.patch`), between
@@ -431,7 +431,7 @@ game (`PortStartNetwork` in `clFlowTitle_PollEntry.cpp.patch`), between
   stand-in has no socket with that number (`mkgp2pc_netlink_socket_open`);
 - for every number without a socket the socket library's open request is
   read and dropped and the number made free again
-  (`mkgp2pc_acsock_forget`, `src/triforce/acsocket.c.patch`).
+  (`mkgp2pc_acsock_forget`, `port/patches/src/triforce/acsocket.c.patch`).
 
 In addition `netlink.c` hands socket numbers out in turn instead of lowest
 free first, so that a number an object of the game might still hold is not
@@ -459,8 +459,8 @@ Not run: Windows, the rendering executable, three or four copies, two PCs.
 
 ## How a race is kept in step
 
-Read from `src/game/VSMode_FrameUpdate.c` (`VSMode_FrameUpdate`) and
-`PCBCheckRecv.c` (`PCBCheck_RecvLinkData`, `PCBComm_SendToAllPeers`).
+Read from `src/game/clGameBattle.cpp` (`clGameBattle::Update`) and
+`PCBCheck.cpp` (`PCBCheck_RecvLinkData`, `PCBComm_SendToAllPeers`).
 
 - One cabinet of a group is the host (`g_isCommHost`; `PCBComm_ConfirmHost*`
   picks the one whose number is the group's role number minus one, in
@@ -556,7 +556,7 @@ other way:
 
 - With every input sample a client reports where its kart is after its last
   step. The 18 bytes of the sample between the buttons and `queued` are
-  unused on the way to the host (`pad3C` in `PCBCommBroadcast.c`) and the
+  unused on the way to the host (`pad3C` in `PCBCheck.cpp`) and the
   host copies samples whole: +0x10 three floats position, +0x1C the float
   the host sends at +0x1C of a kart's entry, +0x20 a mark (0x5A "can",
   0xA5 "does"), +0x21 a sample counter.
@@ -612,20 +612,20 @@ the versus course with the rainbow road (193 path nodes, 2 laps) the host
 sometimes stopped following a client's kart on the path. Its ranking kept
 the kart at one node (160, 163, 44 or 59, the nodes around the course's two
 jumps) while the kart drove on, so that kart's laps were no longer counted.
-A client takes its laps from the host (`PathManager_UpdateAll`:
+A client takes its laps from the host (`PathManager::UpdateAll`:
 `CommBroadcast_GetKartLap`), so its cabinet never saw its own goal and the
 race ended with the host's goal or with TIME.
 
 How the arcade program follows a kart over a jump (the places where the
 game carries the karts from one part of a course to another):
 
-- `CarObject_ProcessWarpAndDash` (`auto_ONKARTHIT_block.c`), part of every
+- `clCarObject::ProcessWarp` (`car.cpp`), part of every
   kart's step: when the kart is inside a jump's zone
-  (`WarpZone_FindContaining`) it is put at the zone's exit and
-  `RenderObj_ToggleLapSegment(kart, -1)` turns a number of the kart over
+  (`WarpDashMgr::FindWarpZone`) it is put at the zone's exit and
+  `KartDriver::ToggleLapSegment(kart, -1)` turns a number of the kart over
   (0, 1, 0, ...; `KartDriver` +0x24C): the part of the course it is on.
-- `PathManager_UpdateAll` looks for a kart's path node only among the few
-  nodes around its last one (`Waypoint_FindBestAhead`, two back to four
+- `PathManager::UpdateAll` looks for a kart's path node only among the few
+  nodes around its last one (`PathCursor::FindBestAhead`, two back to four
   ahead), which cannot follow a jump. Instead, when a kart's number has
   changed, it sets the node outright: on this course 59 behind the first
   jump, 163 behind the second.
@@ -775,14 +775,14 @@ Options of the port for such measurements:
 ## Found on the way
 
 - Course selection crashed both linked copies: the course voted for is read
-  through a 16-bit view of two bytes (`clFlowCourse.cpp`), which gave 32
+  through a 16-bit view of two bytes (`flow_course.cpp`), which gave 32
   instead of 0..17 here. Upstream request 47 (`PCB_CHOICE_TRACK`,
   mkgp2-decomp 00de9ef).
 - The start of a versus race never came: the string pool of
-  `VSMode_FrameUpdate.c` was written as words, so `VSMode_Init` asked for the
+  `clGameBattle.cpp` was written as words, so `VSMode_Init` asked for the
   file "guyj_umeratsad.t" (`jyugemu_start.dat`) for ever. Upstream request
   48 (`TEXT_WORD`, mkgp2-decomp 81e7e44).
-- `acConnect` was a stub in the PC build: `src/triforce/acsocket_nm4.c`
+- `acConnect` was a stub in the PC build: `src/triforce/acsocket.c`
   switches to C++ with a pragma, the PC build compiles such a unit as C++
   from its first line, and `include/dolphin/card.h` had a parameter called
   `new`. The unit was listed as "NOT BUILT" and the generated stub returned
@@ -790,7 +790,7 @@ Options of the port for such measurements:
   Upstream request 46 (parameter renamed, mkgp2-decomp 225c9b5).
 - A crash in the board library's send thread (2026-11-12, seen once at
   boot on a busy Linux machine with `MKGP2PC_LINK=0`; NULL in
-  `fn_8028C1B8`). amsys hands every request packet to a send thread through
+  `Net_SendChannelImpl`). amsys hands every request packet to a send thread through
   a message queue. That thread has priority 8 against the main thread's 16,
   so on the console the packet is out before `OSSendMessage` returns. The
   port's threads have no priorities (`port/nogfx/os_thread.c`): the main
@@ -798,10 +798,10 @@ Options of the port for such measurements:
   empty loop (0.47 s measured here), gives up, frees the channel, and the
   send thread then finds a channel without a device. With 0.4 s of sleep
   put in front of the send thread's work the crash comes every time, at the
-  same instruction. Two port patches: `src/triforce/amsys.c.patch` leaves
+  same instruction. Two port patches: `port/patches/src/triforce/amsys.c.patch` leaves
   the send hook out, so amnet sends in the calling thread (its own path for
   "no hook", and the console's order of events);
-  `src/triforce/amnet_nm3.c.patch` yields the processor on each turn of the
+  `port/patches/src/triforce/amnet.c.patch` yields the processor on each turn of the
   wait, which makes the wait about 7 s and lets the receiving thread run.
   Checked on Linux only: no-link boot, and two linked copies behave as
   before (same connections and traffic).
@@ -813,7 +813,7 @@ Options of the port for such measurements:
 
 Both log "cabinet N is at 127.0.0.1", the walk down the ports, "connect:
 connected" and "accept ... from cabinet N", then byte counts that grow on
-both sides. With a debugger, the link slots (`PCBCheckRecv_bss_805A6154`,
+both sides. With a debugger, the link slots (`g_pcbLinkSlots`,
 0xA3C bytes each, the first bytes are the other cabinet's state message)
 hold the other copy's state in both processes, and follow it when a scripted
 coin and button presses move one copy through its menus.

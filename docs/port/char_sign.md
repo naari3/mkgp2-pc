@@ -2,7 +2,7 @@
 
 Looked at on 2026-11-12, after the camera work found a comparison that is
 true on the cabinet and never true on the PC
-(`end[-2] == -1 && end[-1] == -0x27` in `NamCam_GetImageHandle.c`).
+(`end[-2] == -1 && end[-1] == -0x27` in `NamCam.cpp`).
 
 ## What was wrong
 
@@ -52,13 +52,13 @@ nothing in `src/triforce`. The game keeps almost all of its small numbers in
 | Function | What depends on the sign | Different on the PC? |
 |---|---|---|
 | `NamCam_GetImageHandle` | `end[-2] == -1 && end[-1] == -0x27`, the FF D9 end of the camera's JPEG | **Yes.** Never true with unsigned `char`: the picture was never accepted. The only line `--lines` reports. |
-| `fn_801F9014`, `TexMgr_SetTexture` (`LookupNarrow`) | a text byte compared with a 16-bit character code | No. Reached only for bytes below 0x80. |
-| `fn_80144C1C` (`RankPanel_80144430.cpp`) | a one-byte character widened to 16 bits | No. Same: only bytes below 0x80 take that path. |
-| `fn_8015D4F8` (`resultscene.cpp`) | `*text + 0x1d60` for letters | No. Inside `'A'..'Z'` / `'a'..'z'` tests. |
-| `Sci2Card_BuildRetryReceiptLine`, `Sci2Card_BuildScoreReceiptLine` | `digit - '0'` as an index | No. Characters out of `sprintf("%3d")`. |
-| `CardTaskManager_RenderOverlay`, `CardTaskWelcome_DrawStatus`, `nsWakeup::clSteerChecker::Draw` | a `char` passed to a `%c` format | No. Spinner characters and the three letters of an error code. |
-| `ISESlot_SetByte18c` | a `char` argument handed on as `int` | No. Callers pass 1 or 2. |
-| `ServiceMenu_p34` constructor (`CardCreate_Page.cpp`) | byte 0x20 of the settings block copied to an `int` | No, unless that setting is 128 or more; test-menu values are small. |
+| `TextManager::SetTextureW`, `TexMgr_SetTexture` (`LookupNarrow`) | a text byte compared with a 16-bit character code | No. Reached only for bytes below 0x80. |
+| `clCSPartsTARanking::Show` (`clCSPartsTARanking.cpp`) | a one-byte character widened to 16 bits | No. Same: only bytes below 0x80 take that path. |
+| `EndingText_Draw` (`resultscene.cpp`) | `*text + 0x1d60` for letters | No. Inside `'A'..'Z'` / `'a'..'z'` tests. |
+| `Sci2Card_BuildTestCardFaceLine`, `Sci2Card_BuildScoreCardFaceLine` | `digit - '0'` as an index | No. Characters out of `sprintf("%3d")`. |
+| `BootCheckManager::RenderOverlay`, `StrPcb_DrawErrorScreen`, `nsWakeup::clSteerChecker::Draw` | a `char` passed to a `%c` format | No. Spinner characters and the three letters of an error code. |
+| `ISESlot::SetItemLaunch` | a `char` argument handed on as `int` | No. Callers pass 1 or 2. |
+| `ServiceMenu_p34` constructor (`clTestMode.cpp`) | byte 0x20 of the settings block copied to an `int` | No, unless that setting is 128 or more; test-menu values are small. |
 | `view1::fn_8017D660`, `view8::fn_8017F538` (`mapobject/fn_8017CE1C.cpp`) | first letter of a file name compared with `(char)(n + 0x40)` | No. Letters. Debug viewers. |
 
 "No" means the two readings give the same result for every value the code
@@ -82,5 +82,5 @@ MWCC (GC/1.3.2, GC/2.6) compiles them as the C rules say (zero-extend,
 compare as `int`: never true), the same as the host compiler, so they
 cannot differ. With the right flags the host compiler reports one such
 place in the port's directories, `case 0x8140:` on a `char` in
-`TextRenderer_DrawEntry.c` (the debug font; a full-width space that can
+`DisplayContext.cpp` (the debug font; a full-width space that can
 never match). Both compilers leave it unreachable.
