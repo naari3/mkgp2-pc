@@ -15,8 +15,10 @@
  *
  * GXSetArray: the SDK call has no size, Aurora's needs one, and uploads that
  * much per draw. For model data the archive conversion knows where each
- * vertex buffer ends (mkgp2pc_array_extent); buffers it has not seen get
- * 64 KB.
+ * vertex buffer ends (mkgp2pc_array_extent). A buffer the game allocated
+ * itself (clSea's waves and clRipple's morphs copy a model's vertices into
+ * blocks of a few hundred bytes) ends with its heap block, whose allocator
+ * header lies in front of it (heap_block_extent). Other buffers get 64 KB.
  *
  * GXSetChanAmbColor / GXSetChanMatColor: in the SDK, GX_COLORn replaces only
  * the red, green and blue of the channel's register and GX_ALPHAn only its
@@ -66,6 +68,7 @@ void* __real_OSAllocFromHeap(int heap, u32 size);
 #ifdef __linux__
 /* the sanitizer build's heap red zones (port/sanitize/heap_redzones.c) */
 void* mkgp2pc_san_OSAllocFromHeap(int heap, u32 size) __attribute__((weak));
+uint32_t mkgp2pc_san_block_size(const void* ptr) __attribute__((weak));
 #endif
 extern unsigned mkgp2pc_data_generation;
 }
@@ -231,12 +234,55 @@ void* __wrap_OSAllocFromHeap(int heap, u32 size) {
   return p;
 }
 
+/* The size of the heap block that starts at `base`, 0 when no block starts
+ * there. The game's allocator (src/game/OSAlloc_Game.cpp) keeps a 32-byte
+ * header in front of each block: the previous and next allocated block and
+ * the size, header included, in steps of 32. The links are checked both
+ * ways, so data that only looks like a header is not taken. */
+struct HeapCell {
+  HeapCell* prev;
+  HeapCell* next;
+  int32_t size;
+};
+static uint32_t heap_block_extent(const void* base, uintptr_t end) {
+#ifdef __linux__
+  if (mkgp2pc_san_block_size != nullptr) {
+    return mkgp2pc_san_block_size(base); /* the red zones ask for more */
+  }
+#endif
+  const auto in_memory = [end](const void* p) {
+    const uintptr_t at = reinterpret_cast<uintptr_t>(p);
+    return at >= 0x80000000u && at + sizeof(HeapCell) <= end && (at & 31) == 0;
+  };
+  const uintptr_t at = reinterpret_cast<uintptr_t>(base);
+  if (at < 0x80000000u + 32 || !in_memory(reinterpret_cast<const void*>(at - 32))) {
+    return 0;
+  }
+  const HeapCell* cell = reinterpret_cast<const HeapCell*>(at - 32);
+  if (cell->size < 64 || (cell->size & 31) != 0 || at - 32 + static_cast<uint32_t>(cell->size) > end) {
+    return 0;
+  }
+  if (cell->prev == nullptr && cell->next == nullptr) {
+    return 0;
+  }
+  if (cell->prev != nullptr && (!in_memory(cell->prev) || cell->prev->next != cell)) {
+    return 0;
+  }
+  if (cell->next != nullptr && (!in_memory(cell->next) || cell->next->prev != cell)) {
+    return 0;
+  }
+  return static_cast<uint32_t>(cell->size) - 32;
+}
+
 /* the position array, for the wide picture's look into display lists */
 static const u8* mkgp2pc_wide_pos_array;
 static u32 mkgp2pc_wide_pos_stride;
 void __wrap_GXSetArray(u32 attr, const void* base, u8 stride) {
   const uintptr_t end = 0x83000000u;
   uint32_t size = mkgp2pc_array_extent(base);
+  if (size == 0) {
+    size = heap_block_extent(base, end);
+  }
   if (size == 0) {
     size = 0x10000;
     const uintptr_t at = reinterpret_cast<uintptr_t>(base);
