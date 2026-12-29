@@ -294,6 +294,16 @@ void __wrap_AcLib_Shutdown(void) {
   __real_AcLib_Shutdown();
 }
 
+/* For port/gfx/gx_shim.cpp: the size the game asked for, of the live block
+ * that starts at ptr (0: none starts there). */
+uint32_t mkgp2pc_san_block_size(const void* ptr) {
+  pthread_mutex_lock(&s_lock);
+  const Live* l = live_find((uintptr_t)ptr);
+  uint32_t size = l != NULL ? l->size : 0;
+  pthread_mutex_unlock(&s_lock);
+  return size;
+}
+
 void mkgp2pc_san_describe(uintptr_t a);
 /* ---- what an AddressSanitizer report's address was, in the game's heaps -- */
 static void print_callers(const uintptr_t* pcs) {
