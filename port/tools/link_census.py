@@ -97,7 +97,7 @@ SAN_SKIP = ("src/game/OSAlloc_Game.cpp",)
 # (SanitizerCoverage func,trace-pc-guard); ASAN_OPTIONS=coverage=1 writes the
 # functions reached to a .sancov file at exit (port/tools/coverage_report.py)
 COV = False
-SAN_WRAPPED = ("OSAllocFromHeap", "OSFreeToHeap", "OSCreateHeap", "OSDestroyHeap", "OSInitAlloc")
+SAN_WRAPPED = ("OSAllocFromHeap", "OSFreeToHeap", "OSCreateHeap", "OSDestroyHeap", "OSInitAlloc", "AcLib_Shutdown")
 
 
 def san_flags(path, backend):

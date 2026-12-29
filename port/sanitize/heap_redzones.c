@@ -229,3 +229,17 @@ void* __wrap_OSInitAlloc(void* start, void* end, int maxHeaps) {
   pthread_mutex_unlock(&s_lock);
   return r;
 }
+
+/* Game_Shutdown calls AcLib_Shutdown just before it restarts the game: it
+ * then writes the 256-byte save block at the end of the arena and
+ * AmBoot_Reboot copies it to 0x81200000 - 256, both into free space of a
+ * heap that still exists (as on the console, where nothing else runs any
+ * more). Heap checking ends here. */
+void __real_AcLib_Shutdown(void);
+void __wrap_AcLib_Shutdown(void) {
+  pthread_mutex_lock(&s_lock);
+  forget_heap(-1);
+  s_heldHead = s_heldCount = s_heldBytes = 0;
+  pthread_mutex_unlock(&s_lock);
+  __real_AcLib_Shutdown();
+}
