@@ -25,6 +25,9 @@
  * OSDestroyHeap ends every block of the heap at once (HSD does that between
  * scenes): the heap is poisoned again and the blocks held back are dropped.
  */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include <sanitizer/asan_interface.h>
 #include <sanitizer/common_interface_defs.h>
 #include <pthread.h>
@@ -79,16 +82,37 @@ static Ended s_ended[ENDED_SLOTS];
 static uint32_t s_endedNext;
 
 /* The return addresses of the caller's callers, by the frame pointers
- * (the game's units are compiled without optimisation). */
+ * (the game's units are compiled without optimisation). Code without
+ * frame pointers (MusyX, the host's libraries) leaves anything in the slot,
+ * so the walk stays inside the thread's own stack. */
+static __thread uintptr_t s_stackLo, s_stackHi;
 __attribute__((no_sanitize("address"), noinline)) static void callers(uintptr_t* out) {
-  uintptr_t* fp = (uintptr_t*)__builtin_frame_address(0);
   memset(out, 0, CALLERS * sizeof(*out));
-  for (int i = 0; i < CALLERS + 1 && fp != NULL && ((uintptr_t)fp & 3u) == 0; i++) {
+  if (s_stackHi == 0) {
+    pthread_attr_t attr;
+    void* base;
+    size_t size;
+    if (pthread_getattr_np(pthread_self(), &attr) != 0) {
+      return;
+    }
+    if (pthread_attr_getstack(&attr, &base, &size) == 0) {
+      s_stackLo = (uintptr_t)base, s_stackHi = (uintptr_t)base + size;
+    }
+    pthread_attr_destroy(&attr);
+    if (s_stackHi == 0) {
+      return;
+    }
+  }
+  uintptr_t* fp = (uintptr_t*)__builtin_frame_address(0);
+  for (int i = 0; i < CALLERS + 1; i++) {
+    if ((uintptr_t)fp < s_stackLo || (uintptr_t)fp > s_stackHi - 2 * sizeof(uintptr_t) || ((uintptr_t)fp & 3u) != 0) {
+      break;
+    }
     uintptr_t* next = (uintptr_t*)fp[0];
     if (i > 0) {
       out[i - 1] = fp[1];
     }
-    if (next <= fp || (uintptr_t)next - (uintptr_t)fp > (1u << 20)) {
+    if (next <= fp) {
       break;
     }
     fp = next;
