@@ -83,6 +83,17 @@ sync; the checks below do.
    table in [`upstream_requests.md`](upstream_requests.md), "Port-side
    source patches".
 
+   Then the functions the port defines in place of the game's
+   (`port/patches/replaced.txt`):
+
+   ```
+   python3 port/tools/source_patches.py --check
+   ```
+
+   says `CHANGED` for each one whose definition upstream changed (the build
+   stops on it too). Read the new definition, bring the port's (named on the
+   line) along, and write the hash `--rehash` prints into replaced.txt.
+
 5. **Compile and link without graphics.**
 
    ```

@@ -184,6 +184,43 @@ void mkgp2pc_debug_vpanic(const char* file, int line, const char* fmt, va_list a
           i < SITES && sites[i].count == TIMES && !mkgp2pc_debug_on() ? " (not reported again)" : "");
 }
 
+/*
+ * The game's DebugPrintf, OSReport and OSPanic (src/game/Debug.cpp), defined
+ * here in place of the game's (port/patches/replaced.txt). The retail build
+ * emptied OSReport and OSPanic; DebugPrintf is the game's, except that the
+ * formatted text goes on as text, not as a format, and cannot overrun.
+ */
+int OSDisableInterrupts(void);
+int OSRestoreInterrupts(int level);
+void OSReport(const char* msg, ...);
+
+void DebugPrintf(const char* fmt, ...) {
+  char buf[1028];
+  va_list args;
+  if (g_backupData[DEBUG_DISPLAY_BYTE] != 0) {
+    int enabled = OSDisableInterrupts();
+    va_start(args, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    OSRestoreInterrupts(enabled);
+    OSReport("%s", buf);
+  }
+}
+
+void OSReport(const char* msg, ...) {
+  va_list args;
+  va_start(args, msg);
+  mkgp2pc_debug_vreport(msg, args);
+  va_end(args);
+}
+
+void OSPanic(const char* file, int line, const char* msg, ...) {
+  va_list args;
+  va_start(args, msg);
+  mkgp2pc_debug_vpanic(file, line, msg, args);
+  va_end(args);
+}
+
 enum { OVERLAY_MAX = 512, OVERLAY_TEXT = 256 };
 static struct {
   short layer, column, row;
