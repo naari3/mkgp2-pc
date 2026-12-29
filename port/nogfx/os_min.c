@@ -30,7 +30,17 @@
  * to 32 bytes. The race scenes need the heap to be as large as it was; with
  * the arena 1.1 MB shorter the first real race ran out of memory. */
 #define ARENA_LO 0x806ECFA0u
+#ifdef MKGP2PC_SANITIZE
+/* The sanitizer build (link_census.py --sanitize) puts red zones round every
+ * heap block and keeps freed blocks back for a while
+ * (port/sanitize/heap_redzones.c): 16 MB more of mapped memory for the
+ * arena. The game is still told it has 48 MB. */
+#define MEM1_MAP 0x04000000u
+#define ARENA_HI 0x83F00000u
+#else
+#define MEM1_MAP MEM1_SIZE
 #define ARENA_HI 0x82F00000u
+#endif
 
 static void* s_arenaLo = (void*)ARENA_LO;
 static void* s_arenaHi = (void*)ARENA_HI;
@@ -68,7 +78,7 @@ static void unprotect_image(void) {
 /* (priority 101: before every other start-up function, the game's static
  * initialisers included) */
 __attribute__((constructor(101))) static void map_mem1(void) {
-  if (map_fixed(MEM1_BASE, MEM1_SIZE) != (void*)MEM1_BASE) {
+  if (map_fixed(MEM1_BASE, MEM1_MAP) != (void*)MEM1_BASE) {
     fprintf(stderr, "nogfx: cannot map MEM1 at 0x%08X\n", MEM1_BASE);
     exit(2);
   }

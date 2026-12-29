@@ -102,6 +102,9 @@ Linux needs clang, `gcc-multilib` and `lib32z1-dev`. No window and no sound;
 the log goes to stderr. `MKGP2PC_SCRIPT` feeds inputs
 (docs/port/census.md section 16).
 
+With `--sanitize <list>` the same build goes to `build/pc-census-san` with
+AddressSanitizer and UndefinedBehaviorSanitizer: [sanitize.md](sanitize.md).
+
 ### 32-bit Windows
 
 ```sh

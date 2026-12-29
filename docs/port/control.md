@@ -89,10 +89,13 @@ Looking:
 | `sym <name>` | address of a symbol of the executable (functions and data keep the decompilation's names) |
 | `read <where> [count]` | bytes in hex (default 16, at most 4096). `<where>` is `name`, `name+0x10` or a number |
 | `u32` / `u16` / `f32 <where> [count]` | the same as 32-bit words, 16-bit words, floats |
+| `w32 <where> <value>` | writes a 32-bit word (host byte order; decimal, or hex with `0x`). For test scripts that set a choice the menus do not offer ([`sanitize.md`](sanitize.md)) |
 
 `sym` and `read` address the PC process, not the console: a global is found
 by its name, not by its `0x80......` address. They exist in the rendering
-executable only (it reads its own symbol table, as for dumps).
+executable (it reads its own symbol table, as for dumps) and in the
+sanitizer build without graphics (`port/sanitize/control_host.c`), not in
+the plain build without graphics.
 
 Controls:
 
