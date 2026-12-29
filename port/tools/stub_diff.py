@@ -18,7 +18,12 @@ names by what symbols.txt says they are:
   other       not in symbols.txt (host C++ names, type information).
 
 The old build is a worktree of the commit before the merge, linked the same
-way. Exit status 1 when data or code was lost.
+way. Instead of its stubs.c the old side can be a list of names, one per
+line, as `--list` prints it: CI compares each build without graphics with
+port/tools/stubs_nogfx.txt, the list of the last main. Exit status 1 when
+data or code was lost.
+
+    python3 port/tools/stub_diff.py --list build/pc-census/stubs.c > port/tools/stubs_nogfx.txt
 """
 import os
 import re
@@ -33,6 +38,8 @@ ZERO_IN_IMAGE = {"__ptmf_null"}   # MWCC's null pointer to member, 12 bytes
 
 def names(path):
     text = open(path, encoding="utf-8", errors="replace").read()
+    if path.endswith(".txt"):
+        return {l.strip() for l in text.splitlines() if l.strip() and not l.startswith("#")}
     # (the start-up callers and thunks at the end of the file are not stubs)
     return set(re.findall(r'^(?:int|char) mkgp2pc_(?:fn|obj)_\d+[^\n]*__asm__\("([^"]+)"\)', text, re.M))
 
@@ -41,6 +48,11 @@ def main():
     if len(sys.argv) < 2:
         print(__doc__)
         return 2
+    if sys.argv[1] == "--list":
+        print("# names build/pc-census/stubs.c stubs (port/tools/stub_diff.py --list)")
+        for n in sorted(names(sys.argv[2])):
+            print(n)
+        return 0
     old = names(sys.argv[1])
     new = names(sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "build", "pc-census", "stubs.c"))
     info = {}

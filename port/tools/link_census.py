@@ -1409,6 +1409,7 @@ def group_of(unit):
 
 
 def main():
+    link_failed = False
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dirs", nargs="*", default=DEFAULT_DIRS)
     ap.add_argument("--list", metavar="GROUP", help="print the undefined symbols owned by this group")
@@ -2066,6 +2067,8 @@ def main():
         r = subprocess.run(cmd, capture_output=True, text=True)
         errs = [l for l in r.stderr.splitlines() if "error" in l or "undefined" in l]
         print(f"link: {'ok -> ' + os.path.relpath(exe, ROOT) if r.returncode == 0 else 'FAILED'}")
+        if r.returncode != 0:
+            link_failed = True
         seen_err = set()
         errs = [l for l in errs if not (re.sub(r"^.*(undefined reference to .*)$", r"\1", l) in seen_err or seen_err.add(re.sub(r"^.*(undefined reference to .*)$", r"\1", l)))]
         for l in errs[:60]:
@@ -2076,7 +2079,7 @@ def main():
     if args.list:
         for n in sorted(groups.get(args.list, [])):
             print(f"{n}  ({len(missing[n])} users)")
-    return 0
+    return 1 if link_failed else 0   # (exit status 0 after a failed link until 12-29)
 
 
 if __name__ == "__main__":
