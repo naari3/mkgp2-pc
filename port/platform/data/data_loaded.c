@@ -141,6 +141,10 @@ static void goods_lists(uint8_t* d, uint32_t resources) {
     uint16_t id = mkgp2pc_be16(d + resources + 2 * i);
     next = next && id == next_disc[i];
     rare = rare && id == rare_disc[i];
+    /* Stop at the list's end: a shorter list ends the file soon after. */
+    if (id == 0xFFFF || !(next || rare)) {
+      break;
+    }
   }
   /* E_sp_next_goods.bin has the same list; its first piece sits at x = 89,
    * the Japanese layout's at 0. */
