@@ -1,9 +1,9 @@
 --- a/src/game/TaraiItem.cpp
 +++ b/src/game/TaraiItem.cpp
-@@ -297,7 +297,10 @@ void Item_Tarai_DropOnKart(ItemObject *item, ItemWorkCommon *state)
-         if (state->lift <= 0.0f) state->lift = 0.0f;
+@@ -317,7 +317,10 @@ void Item_Tarai_DropOnKart(ItemObject *self, ItemWorkCommon *work)
          {
-             /* How far above the head joint it rides, by character. */
+             /* How far above the head joint it rides, by character; the last
+              * two have no entry (docs/notes/original_bugs.md). */
 -            float heights[11] = {
 +            /* PC port: the table has 11 heights and the index runs to 12; for the
 +             * last two characters the arcade program reads the two stack words after
@@ -11,4 +11,4 @@
 +            float heights[13] = {
                  2.5f, 3.0f, 1.5f, 2.0f, 0.5f, 2.0f, 1.0f, 2.0f, 3.0f, 3.0f, 1.0f
              };
-             KartDriver_GetJointPosition(&joint, state->target, KARTJOINT_HEAD);
+             work->target->GetJointTranslation(KARTJOINT_HEAD, &joint);

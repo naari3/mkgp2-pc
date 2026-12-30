@@ -1,6 +1,6 @@
 --- a/src/game/TextRenderer_Draw.cpp
 +++ b/src/game/TextRenderer_Draw.cpp
-@@ -1009,11 +1009,65 @@ void TextManager::SetScale(float sx, float sy) {
+@@ -1007,11 +1007,65 @@ void TextManager::SetScale(float sx, float sy) {
  
  void TextManager::SetAngle(float angle) { this->angle = angle; }
  
@@ -68,7 +68,7 @@
              glyph = sGlyphTable[i].card;
              break;
          }
-@@ -1039,9 +1093,10 @@ static unsigned short LookupNarrow(const char *cursor) {
+@@ -1037,9 +1091,10 @@ static unsigned short LookupNarrow(const char *cursor) {
  inline void TextManager::DecodeText(char *cursor) {
      unsigned short *out = glyphs;
      int count = 0;

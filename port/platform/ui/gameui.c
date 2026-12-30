@@ -75,7 +75,7 @@ unsigned char DrawOnce__7ResCtrlFi(Sprite* s, int layer); /* queue for this fram
 unsigned char PreloadResource__Fi(int id);           /* takes a reference */
 int ReleaseResource__Fi(int id);                         /* gives it back */
 void Init__11TextManagerFv(void* text);
-void TexMgr_Apply(void* text);                         /* PreloadResource__Fi for every character */
+void TexMgr_Apply__FP11TextManager(void* text);                         /* PreloadResource__Fi for every character */
 void Draw__12TextRendererFP11TextManageri(void* unused, void* text, int layer); /* queue the characters */
 void TextDraw_ReleaseLargeGlyphs__FP11TextManager(void* text);                          /* release, 24 pixel font */
 void TextDraw_ReleaseNormalGlyphs__FP11TextManager(void* text);                          /* release, 16 pixel font */
@@ -539,7 +539,7 @@ static Label* label_for(int font, const char* utf8) {
       hold(sGlyphTable[l->text.glyphs[i]].res64);
     }
   } else {
-    TexMgr_Apply(&l->text);
+    TexMgr_Apply__FP11TextManager(&l->text);
   }
   return l;
 }

@@ -1,6 +1,6 @@
 --- a/src/game/EName3D.cpp
 +++ b/src/game/EName3D.cpp
-@@ -109,7 +109,16 @@ clEName3D::clEName3D(KartDriver *k, int p) {
+@@ -111,7 +111,16 @@ clEName3D::clEName3D(KartDriver *k, int p) {
      } else {
          name = kNamesE[chara];
      }

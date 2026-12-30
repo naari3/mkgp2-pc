@@ -1,6 +1,6 @@
 --- a/src/game/clGame.cpp
 +++ b/src/game/clGame.cpp
-@@ -6069,6 +6069,14 @@ KartModelFiles *GetKartModelNameEntry(int chara, int kart)
+@@ -6066,6 +6066,14 @@ KartModelFiles *GetKartModelNameEntry(int chara, int kart)
      if (kart == KART_ORIGINAL_ENHANCED) {
          k = KART_ORIGINAL;
      }

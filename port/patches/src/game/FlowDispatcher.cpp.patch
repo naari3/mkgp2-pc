@@ -1,6 +1,6 @@
 --- a/src/game/FlowDispatcher.cpp
 +++ b/src/game/FlowDispatcher.cpp
-@@ -29,6 +29,14 @@
+@@ -28,6 +28,12 @@
  #include "dolphin/gx/GXManage.h"
  #include "game/WrapInRange.h"
  #include "game/StrPcbDevice.h"
@@ -9,15 +9,13 @@
 + * The three flags are the game's own "continue" switches, read once by the
 + * menu flow's constructor to choose its first screen. */
 +extern unsigned char g_continueChosen, g_continueAsBattleGuest, g_continueAfterGpClear;
-+/* PC port: the port's menu drawn with the game's fonts
-+ * (port/platform/ui/gamemenu.c); one call is one frame of a stopped game. */
 +}
  #include "game/types/clInputInterface.h"
  #include "game/InputMgr.h"
  #include "game/types/ScopedTimer.h"
-@@ -39,6 +47,45 @@ extern "C" {
+@@ -36,6 +42,36 @@
+ 
  extern const char g_emptyLabel[4];
- }
  
 +/* PC port: a race flow (entry 4) needs the player's kart slot and class set
 + * up. The selection-screen flow clears them when it begins, and the
@@ -26,27 +24,18 @@
 + * Asked here, after the flow that is left has been deleted: the developers'
 + * set-up page writes the race's settings in its destructor. The normal flow
 + * (entry 3) is started instead. */
-+extern "C" {
-+int GetDisplayBufferIndex(void);
-+int GetKartStartSlot(int);
-+int GetKartSlotCharId(int);
-+extern int g_ccClass;
-+extern int g_gameMode;
++#include "game/clGame.h"
++#include "dolphin/dvd.h"
 +/* PC port: the developers' set-up page also offers courses that have no
 + * data: stage 0 ("TEST") names no collision file, and DN stadium long at
 + * the fourth time zone names one that is not on the disc. The course loader
 + * does not look at the result and Collision_RegisterSpecialFaces reads
 + * through the null pointer. Such a race is not started either. */
-+void *GetCollisionFilename(void);
-+void *GetCourseModelFilename(void);
-+int DVDConvertPathToEntrynum(const char *);
-+extern int g_cupId;
-+}
 +static const char *MissingCourseFile()
 +{
 +    const char *names[2];
-+    names[0] = (const char *)GetCollisionFilename();
-+    names[1] = (const char *)GetCourseModelFilename();
++    names[0] = GetCollisionFilename();
++    names[1] = GetCourseModelFilename();
 +    for (int i = 0; i < 2; ++i) {
 +        if (names[i] == 0 || names[i][0] == 0) {
 +            return i == 0 ? "(no collision file named)" : "(no model file named)";
@@ -58,10 +47,10 @@
 +    return 0;
 +}
 +
- /* .rodata 0x802E89A0..0x802E8F38: the shared speed curve table, the build
-  * stamp, the label the constructor prints, then the string literals of the
-  * functions. The label is a named object: the constructor loads it by its
-@@ -103,6 +150,25 @@ FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int start) {
+ /* The shared speed curve table, the build stamp, the label the constructor
+  * prints, then the string literals of the functions. The label is a named
+  * object: the constructor loads it by its own address, not through the section
+@@ -98,6 +134,25 @@ FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int start) {
  void FlowDispatcher::MainLoop() {
      unsigned char error = 0;
      while (!error) {
@@ -87,7 +76,7 @@
          DrawDebugOverlay();
          MetricsTable_ResetAll();
          CardPrint_TickResults();
-@@ -341,6 +407,24 @@ void FlowDispatcher::TransitionTo(int index) {
+@@ -339,6 +394,24 @@ void FlowDispatcher::TransitionTo(int index) {
      SceneFlow_InitCleanupList();
      ++cleanupTag;
      SceneFlow_SetCleanupTag(cleanupTag);

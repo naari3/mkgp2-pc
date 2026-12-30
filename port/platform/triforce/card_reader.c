@@ -49,7 +49,7 @@
 #include <mkgp2pc/camera.h>
 #include <mkgp2pc/triforce.h>
 
-void CameraAvailable_Set(unsigned char enable); /* src/game/VBlank.c */
+void CameraAvailable_Set__FUc(unsigned char enable); /* src/game/VBlank.c */
 
 enum { kTrack = 69, kFileMax = 3 * kTrack };
 
@@ -241,7 +241,7 @@ static void command(uint8_t cmd, const uint8_t* data, int n) {
      * step now, with the game's own switch. */
     if (!s_cameraOff && !mkgp2pc_camera_enabled()) {
       s_cameraOff = 1;
-      CameraAvailable_Set(0);
+      CameraAvailable_Set__FUc(0);
     }
     break;
   case 0x20: /* status */

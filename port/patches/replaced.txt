@@ -4,6 +4,6 @@
 # Columns: source file, function, hash of the game's definition. A build stops
 # when upstream changes a definition: compare it with the port's, then
 # `python3 port/tools/source_patches.py --rehash` gives the new lines.
-src/game/Debug.cpp DebugPrintf 607bee3d937c  # port/platform/debug/debug.c
+src/game/Debug.cpp DebugPrintf 750e5d4648f4  # port/platform/debug/debug.c
 src/game/Debug.cpp OSReport    87cc3b0bef80  # port/platform/debug/debug.c
 src/game/Debug.cpp OSPanic     941a88a04620  # port/platform/debug/debug.c

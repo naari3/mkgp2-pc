@@ -6,7 +6,7 @@ port (docs/port/control.md, docs/port/census.md section 51).
 
 Every `--every` frames the game is paused for a moment and read:
 
-- the race's shadow object (`g_raceCamera`, a clShadow): the point its image
+- the race's shadow object (`g_raceShadow`, a clShadow): the point its image
   is centred on (`interest`, the player's kart) and the list of shadow
   models, one per kart;
 - the matrix of the shadow texture (`tobj_shadows`), world position to
@@ -67,7 +67,7 @@ def sample(c):
     if not m:
         return None
     own = tuple(float(x) for x in m.groups())
-    cam = u32(c, 'g_raceCamera')[0]
+    cam = u32(c, 'g_raceShadow')[0]
     if cam == 0:
         return None
     hs = u32(c, '0x%x' % (cam + 4))[0]
