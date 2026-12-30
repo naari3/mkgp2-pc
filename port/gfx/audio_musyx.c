@@ -78,10 +78,35 @@ static void SDLCALL audio_callback(void* userdata, SDL_AudioStream* stream, int 
  */
 static FILE* s_dump;
 static bool s_ready;
+static SDL_AudioStream* s_stream;
+static bool s_held;
+
+/*
+ * While the game stands still (the P pause, the port's menu) no frame of it
+ * runs, so nothing refills the music's ring of four buffers
+ * (clStream::updateAll) and nothing ends a sound. A device that kept pulling
+ * would play the last 2.2 s of the music again and again and hold every
+ * engine and effect voice on. The device is stopped instead, and the sound
+ * goes on where it stopped when the game does.
+ */
+void mkgp2pc_audio_hold(bool hold) {
+  if (hold == s_held) {
+    return;
+  }
+  s_held = hold;
+  if (s_stream != NULL) {
+    if (hold) {
+      SDL_PauseAudioStreamDevice(s_stream);
+    } else {
+      SDL_ResumeAudioStreamDevice(s_stream);
+    }
+  }
+}
+
 void mkgp2pc_audio_frame(void) {
   static double owed;
   int16_t buffer[1024 * CHANNELS];
-  if (s_dump == NULL || !s_ready) {
+  if (s_dump == NULL || !s_ready || s_held) {
     return;
   }
   owed += MIX_RATE * 1001.0 / 60000.0;
@@ -97,12 +122,11 @@ void mkgp2pc_audio_frame(void) {
 
 int32_t __real_sndInit(uint8_t voices, uint8_t music, uint8_t sfx, uint8_t studios, uint32_t flags, uint32_t aramSize);
 int32_t __wrap_sndInit(uint8_t voices, uint8_t music, uint8_t sfx, uint8_t studios, uint32_t flags, uint32_t aramSize) {
-  static SDL_AudioStream* stream;
   const SND_PC_CONFIG config = {MIX_RATE, CHANNELS};
   sndPCConfigure(&config);
   sndPCSetSynchronization(sync_enter, sync_leave);
   int32_t result = __real_sndInit(voices, music, sfx, studios, flags, aramSize);
-  if (result != 0 || stream != NULL || s_ready) {
+  if (result != 0 || s_stream != NULL || s_ready) {
     return result;
   }
   const char* dump = getenv("MKGP2PC_AUDIO_DUMP");
@@ -117,12 +141,14 @@ int32_t __wrap_sndInit(uint8_t voices, uint8_t music, uint8_t sfx, uint8_t studi
     return result;
   }
   const SDL_AudioSpec spec = {SDL_AUDIO_S16, CHANNELS, MIX_RATE};
-  stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, audio_callback, NULL);
-  if (stream == NULL) {
+  s_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, audio_callback, NULL);
+  if (s_stream == NULL) {
     fprintf(stderr, "audio: no playback device (%s); the game runs silent\n", SDL_GetError());
     return result;
   }
-  SDL_ResumeAudioStreamDevice(stream);
+  if (!s_held) {
+    SDL_ResumeAudioStreamDevice(s_stream);
+  }
   fprintf(stderr, "audio: %d Hz, %d channels\n", MIX_RATE, CHANNELS);
   return result;
 }

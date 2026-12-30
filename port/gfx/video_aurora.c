@@ -1392,6 +1392,7 @@ int __wrap_main(int argc, char** argv) {
 }
 
 void mkgp2pc_audio_frame(void); /* audio_musyx.c */
+void mkgp2pc_audio_hold(bool hold);
 
 /* The game counts on 59.94 retraces a second: its logic advances once per
  * frame. The display's own rate may be anything (or the presentation may not
@@ -1849,6 +1850,8 @@ void VIWaitForRetrace(void) {
   s_step = false;
   mkgp2pc_control_tick(s_retrace + 1, !menuFrame);
   skip |= s_paused;
+  /* the sound stands still with the game (audio_musyx.c) */
+  mkgp2pc_audio_hold(menuFrame || (s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame));
   while ((s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame)) {
     if (mkgp2pc_menu_is_open()) {
       /* The game's last picture stays (it is the copy the game made of its
@@ -1867,6 +1870,7 @@ void VIWaitForRetrace(void) {
     dump_poll();
     mkgp2pc_control_tick(s_retrace + 1, 0);
   }
+  mkgp2pc_audio_hold(menuFrame);
   mkgp2pc_audio_frame();
   t[3] = SDL_GetTicksNS();
   frame_limit();
