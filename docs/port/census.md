@@ -2878,3 +2878,32 @@ interpreter: `port/tools/gekko_math_check.py`, `docs/port/float_math.md`. So
 does the inlined `sqrtf`, and float to integer conversions out of range.
 `port/compat/cxx_math.c` is gone: `sin` and `cos` have the port's names in
 every unit. Checked on Linux only.
+
+## 63. The game's own code against main.dol (2026-12-30)
+
+`float_math.md`, "The game's own code" and the sections behind it.
+
+- The game's units are compiled for SSE2 and with MWCC's fused
+  multiply-adds (`port/tools/mwcc_fmadd.py`). Before, the x87 kept more bits
+  than the console and rounded `a * b + c` twice: 62 functions of a solo race
+  gave other results, among them kart movement, collision, the computer karts
+  and the item effects.
+- `link_census.py --lockstep` and `port/tools/lockstep_check.py` run every
+  call of the game's functions a second time with `main.dol`'s instructions
+  on the same memory and compare what they return and write.
+- Found with it, no matter of rounding: **19 units called the wrong virtual
+  function of the input object.** `mwcc_cxx_abi.py` moves the slots behind a
+  destructor and needs the class's debug description for that. clang leaves it
+  out if a unit only calls through the pointer
+  (`GetInputManager()->GetPlayer(0)->IsPressed(mask)`), and the script only
+  wrote a note. `IsPressed` became `IsHeld` (yes/no windows, message windows,
+  the skip button of the challenge demos, time attack results), and `GetHeld`
+  on the course screen became `Read`, which returns nothing: whether a course
+  was driven in reverse went by what happened to be in the register, not by the
+  cancel button. Since the sync of 2026-12-28 (#125). Such a unit is compiled
+  with the descriptions of all types now, and the build stops if one is still
+  missing.
+- All 32 time attack ghosts reach the goal, 30 of them in the time the
+  game's record table gives, to the tenth of a second.
+
+Checked on Linux, without graphics unless `float_math.md` says otherwise.

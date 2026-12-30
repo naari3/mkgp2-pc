@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""The table for the lockstep build, and its result (docs/port/float_math.md).
+
+    python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --link --lockstep
+    python3 port/tools/lockstep_check.py table --iso THE.iso [--each 20] [--only REGEX]
+    MKGP2PC_LOCKSTEP=build/lockstep/table python3 port/tools/sync_smoke.py --iso THE.iso \\
+        --exe build/pc-census-lockstep/mkgp2-nogfx solo
+    python3 port/tools/lockstep_check.py report
+
+`table` finds each game function and each static object both in the port's
+executable and in main.dol (config/GNLJ82/symbols.txt) by name, and the
+types of the arguments in the LLVM IR of the build. port/lockstep/lockstep.c
+reads it. `report` lists the functions that gave other results than the
+console's code, those whose own code is at fault first (no function they
+called differed).
+"""
+import argparse
+import collections
+import glob
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "port", "tools"))
+import gekko_math_check  # noqa: E402
+from mwcc_data_layout import plain_name  # noqa: E402
+
+BUILD = os.path.join(ROOT, "build", "pc-census-lockstep")
+WORK = os.path.join(ROOT, "build", "lockstep")
+
+# functions of the libraries that only calculate: the console's code for them
+# can run under the interpreter
+PURE = re.compile(r"(PS|C_)(MTX|VEC|QUAT)|(__ieee754_|__kernel_)?(sin|cos|tan|asin|acos|atan2?|fmod|pow|exp|log|floor|ceil|"
+                  r"ldexp|frexp|modf|copysign|sqrt|rem_pio2)f?$|mem(cpy|set|move|cmp)$|str(len|cmp|cpy|ncpy|ncmp|chr|cat)$|"
+                  r"abs$|__fill_mem$|__cvt_|__div2|__mod2|__sh[lr]2|_(save|rest)[gf]pr")
+
+
+def signatures():
+    """host symbol -> 'result:arguments'"""
+    out = {}
+
+    def letter(t):
+        if t.startswith(("ptr", "i32")):
+            return "i"
+        if t.startswith("float"):
+            return "f"
+        if t.startswith("double"):
+            return "d"
+        if t.startswith("i64"):
+            return "l"
+        if t.startswith("i16"):
+            return "H" if "signext" in t else "h"
+        if t.startswith(("i8", "i1")):
+            return "B" if "signext" in t else "b"
+        return "?"
+
+    for ll in glob.glob(os.path.join(BUILD, "src__*.ll")):
+        # the names link_census.py gave the unit's C++ functions
+        syms = ll[:-3] + ".o.cxxsyms"
+        new = dict(l.split()[:2] for l in open(syms) if len(l.split()) >= 2) if os.path.exists(syms) else {}
+        for line in open(ll, encoding="utf-8", errors="replace"):
+            if not line.startswith("define "):
+                continue
+            m = re.match(r'define (.*?)@("[^"]+"|[\w.$]+)\((.*)$', line)
+            if not m:
+                continue
+            head, name, rest = m.groups()
+            depth, args, cur = 1, [], ""
+            for ch in rest:
+                depth += {"(": 1, ")": -1}.get(ch, 0)
+                if depth == 0:
+                    break
+                if ch == "," and depth == 1:
+                    args.append(cur.strip())
+                    cur = ""
+                else:
+                    cur += ch
+            if cur.strip():
+                args.append(cur.strip())
+            ret = re.search(r"((?:signext |zeroext )?)(void|ptr|float|double|i\d+)\s*$", head)
+            r = "v" if not ret or ret.group(2) == "void" else letter(ret.group(2) + " " + ret.group(1))
+            if "..." in args:
+                continue
+            # clang passes a struct of a few words as its members, %pos.0, %pos.1
+            letters, group = [], None
+            for x in args:
+                k = re.search(r"%([\w.]+)\.(\d+)$", x)
+                if k and k.group(2) != "0" and group == k.group(1):
+                    letters[-1] = "V%d" % (int(letters[-1][1:]) + 4)
+                elif k and k.group(2) == "0":
+                    letters.append("V4")
+                else:
+                    letters.append(letter(x))
+                group = k.group(1) if k else None
+            sig = r + ":" + "".join(letters)
+            if "?" not in sig:
+                name = name.strip('"')
+                out[new.get(name, name)] = sig
+    return out
+
+
+# variables main.dol has under such names never change
+CONSTANT = re.compile(r"lbl_|jumptable_|@|__vt__|__RTTI|str_|s_[A-Z]")
+
+# 64-bit integers in the game's classes: a piece of a method's name, the offset
+WIDE = [("__13ItemEffectBusF", 0x10), ("__13ItemEffectBusF", 0x18)]
+
+
+def table(args):
+    exe = os.path.join(BUILD, "mkgp2-nogfx")
+    os.makedirs(WORK, exist_ok=True)
+    for old in glob.glob(os.path.join(WORK, "notes.*")):
+        os.remove(old)
+    dol = os.path.join(WORK, "main.dol")
+    gekko_math_check.read_dol(args.iso, dol)
+    sigs = signatures()
+    code, data = collections.defaultdict(set), collections.defaultdict(set)
+    at = collections.defaultdict(set)
+    end = 0
+    for line in subprocess.run(["nm", exe], capture_output=True, text=True).stdout.splitlines():
+        p = line.split()
+        if len(p) != 3:
+            continue
+        a, t, n = int(p[0], 16), p[1], p[2]
+        if n == "_end":
+            end = a
+        if t in "tTwW":
+            code[n].add(a)
+            at[a].add(n)
+        elif t in "dDbBrRvVAa":
+            data[n].add(a)
+            if plain_name(n) != n:
+                data[plain_name(n)].add(a)
+            m = re.match(r"_ZTV(\d+)(\w+)$", n)
+            if m:
+                data["__vt__" + m.group(1) + m.group(2)].add(a)
+    game, mentioned = set(), set()  # names the game's own objects define, and use
+    for o in glob.glob(os.path.join(BUILD, "src__*.o")):
+        for line in subprocess.run(["nm", o], capture_output=True, text=True).stdout.splitlines():
+            p = line.split()
+            mentioned |= {p[-1], plain_name(p[-1])}
+            if len(p) == 3 and p[1] in "tTwW":
+                game.add(p[2])
+    only = re.compile(args.only) if args.only else None
+    skip = re.compile(args.skip) if args.skip else None
+    fns, objs, foreign, strings = [], [], [], []
+    for line in open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8"):
+        m = re.match(r"(\S+) = (\.\w+):0x(\w+); // type:(\w+)(?: size:0x(\w+))?", line)
+        if not m:
+            continue
+        name, sect, addr, kind, size = m.group(1), m.group(2), int(m.group(3), 16), m.group(4), int(m.group(5) or "0", 16)
+        if name in ("strcmp", "strcpy"):
+            strings.append((name.upper(), addr))
+        if kind == "function":
+            hosts = code.get(name) or set()
+            if len(hosts) != 1:
+                if hosts:  # static functions of the same name
+                    foreign.append((addr, "ambiguous:" + name))
+                continue
+            h = next(iter(hosts))
+            sig = next((sigs[n] for n in sorted(at[h]) if n in sigs), None)
+            if sig and at[h] & game:
+                fns.append((addr, h, int(name == "main" or not (only and not only.search(name) or skip and skip.search(name))), sig, name))
+            elif not PURE.match(name):
+                foreign.append((addr, name))
+        elif kind == "object" and size:
+            hosts = data.get(name) or data.get(re.sub(r"\$\d+$", "", name)) or set()
+            host = next(iter(hosts)) if len(hosts) == 1 else 0
+            if name not in mentioned and re.sub(r"\$\d+$", "", name) not in mentioned and not name.startswith("__vt__"):
+                host = 0  # (a place the linker script keeps; the source has another name)
+            if not host and (sect in (".bss", ".sbss") or sect in (".data", ".sdata") and not CONSTANT.match(name)):
+                host = 1  # its value is the port's to know: a function that reads it is given up
+            objs.append((addr, size, host, name))
+    with open(os.path.join(WORK, "table"), "w") as f:
+        f.write("DOL %s\nOUT %s\nEACH %d\nINNER %d\nNOTES %d\nEND %x\n" % (dol, os.path.join(WORK, "notes"), args.each, args.inner, args.notes, end))
+        for x in strings:
+            f.write("%s %x\n" % x)
+        for x in WIDE:
+            f.write("W %s %x\n" % x)
+        for x in sorted(fns):
+            f.write("F %x %x %d %s %s\n" % x)
+        for x in sorted(fns):
+            if args.trace and re.search(args.trace, x[4]):
+                f.write("TRACE %s\n" % x[4])
+        for x in sorted(objs):
+            f.write("D %x %x %x %s\n" % x)
+        for x in sorted(foreign):
+            f.write("X %x %s\n" % x)
+    print("%d functions, %d objects (%d of them only in main.dol), %d functions out of bounds" % (
+        len(fns), len(objs), sum(1 for o in objs if o[2] < 2), len(foreign)))
+
+
+def report(args):
+    rows, copies = {}, glob.glob(os.path.join(WORK, "notes.*.sum"))
+    for path in copies:
+        for line in open(path, encoding="utf-8", errors="replace"):
+            m = re.match(r"F (\S+) calls (\d+) checked (\d+) differ (\d+) own (\d+) stopped (\d+) (.*)", line)
+            if m:
+                v = tuple(int(v) for v in m.groups()[1:6])
+                old = rows.get(m.group(1), (0,) * 5 + ("-",))
+                rows[m.group(1)] = tuple(x + y for x, y in zip(old, v)) + (m.group(7) if old[5] == "-" else old[5],)
+    rows = [(k,) + v for k, v in rows.items()]
+    if len(copies) != 1:
+        print("%d copies" % len(copies))
+    seen = [r for r in rows if r[2]]
+    print("%d functions called, %d compared in %d calls, %d never (what they call is out of bounds)" % (
+        len(rows), len(seen), sum(r[2] for r in rows), sum(1 for r in rows if r[5] and not r[2])))
+    own = sorted((r for r in rows if r[4]), key=lambda r: -r[4])
+    print("%d differ, %d of them by themselves:" % (sum(1 for r in rows if r[3]), len(own)))
+    for r in own[:args.top]:
+        print("  %6d of %6d  %s" % (r[4], r[2], r[0]))
+    if args.stopped:
+        why = collections.Counter(r[6] for r in rows if r[5] and not r[2])
+        for w, n in why.most_common(args.top):
+            print("  stopped %4d  %s" % (n, w))
+    return 1 if own else 0
+
+
+def fused(args):
+    """Compare the number of fused multiply-adds of each function: main.dol's instructions against the IR's calls."""
+    import struct
+    dol = open(os.path.join(WORK, "main.dol"), "rb").read()
+    head = struct.unpack(">54I", dol[:0xD8])
+    def word(a):
+        for k in range(18):
+            if head[36 + k] and head[18 + k] <= a < head[18 + k] + head[36 + k]:
+                return struct.unpack_from(">I", dol, head[k] + a - head[18 + k])[0]
+        return 0
+    fns = {}
+    for line in open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8"):
+        m = re.match(r"(\S+) = \.text:0x(\w+); // type:function size:0x(\w+)", line)
+        if m:
+            fns[int(m.group(2), 16)] = (m.group(1), int(m.group(3), 16))
+    dolside = {}
+    for at, (name, size) in fns.items():
+        n, roots, bl = 0, 0, collections.Counter()
+        for a in range(at, at + size, 4):
+            w = word(a)
+            op, x = w >> 26, w >> 1 & 31
+            if op in (59, 63) and 28 <= x <= 31:
+                n += 1
+            elif op == 63 and x == 26:
+                roots += 1
+            elif op == 18 and w & 1:
+                t = a + ((w & 0x3FFFFFC) - (0x4000000 if w & 0x2000000 else 0))
+                bl[fns.get(t, ("?", 0))[0]] += 1
+        dolside[name] = (n - 3 * roots, bl)
+    ir, ext = {}, {}
+    for ll in glob.glob(os.path.join(BUILD, "src__*.ll")):
+        syms = ll[:-3] + ".o.cxxsyms"
+        new = dict(l.split()[:2] for l in open(syms) if len(l.split()) >= 2) if os.path.exists(syms) else {}
+        fn = None
+        for line in open(ll, encoding="utf-8", errors="replace"):
+            if line.startswith("define "):
+                fn = re.search(r'@("[^"]+"|[\w.$]+)\(', line).group(1).strip('"')
+                rec = [0, collections.Counter()]
+                (ir if "linkonce_odr" not in line and " internal " not in line else ext)[new.get(fn, fn)] = rec
+                ext[(ll, fn)] = rec
+                rec.append((ll, new))
+            elif fn and line.startswith("}"):
+                fn = None
+            elif fn:
+                if "@mkgp2pc_fmadd" in line and " call " in line:
+                    rec[0] += 1
+                for c in re.findall(r'call [^@\n]*@("[^"]+"|[\w.$]+)\(', line):
+                    rec[1][c.strip('"')] += 1
+    memo = {}
+    cur = None
+
+    def total(rec, depth=0):
+        """fused operations of a function with everything it calls that main.dol has not as a function of its own"""
+        ll, new = rec[2]
+        n = rec[0]
+        for c, k in rec[1].items():
+            name = new.get(c, c)
+            sub = ext.get((ll, c)) or ir.get(name)
+            if sub is None or sub is rec or depth > 12:
+                continue
+            calls = cur[1].get(name, 0)
+            left = max(0, k - calls)
+            if left:
+                n += left * total(sub, depth + 1)
+        return n
+    bad = 0
+    for name in sorted(ir):
+        if name not in dolside:
+            continue
+        cur = dolside[name]
+        t = total(ir[name])
+        if t != cur[0]:
+            bad += 1
+            print("%-70s main.dol %3d  IR %3d" % (name[:70], cur[0], t))
+    print("%d of %d functions with another count" % (bad, sum(1 for n in ir if n in dolside)))
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("what", choices=("table", "report", "fused"))
+    ap.add_argument("--iso", default=os.environ.get("MKGP2_ISO"))
+    ap.add_argument("--each", type=int, default=20, help="outermost calls to check per function")
+    ap.add_argument("--trace", help="regular expression: print the calls of these functions, on both sides, where they differ")
+    ap.add_argument("--inner", type=int, default=3000, help="the same for calls from another checked function")
+    ap.add_argument("--notes", type=int, default=6, help="differences to print per function")
+    ap.add_argument("--only", help="regular expression: hook these functions only")
+    ap.add_argument("--skip", default=r"^(Am|Net_|NetChan|Jvs|Pcb|PCB|StrPcb|Backup|TCP|HSD_|GX|OS|DVD)",
+                    help="regular expression: not these (default: the cabinet's boards and the graphics library)")
+    ap.add_argument("--top", type=int, default=60)
+    ap.add_argument("--stopped", action="store_true", help="also why functions could not be compared")
+    args = ap.parse_args()
+    return {"table": table, "report": report, "fused": fused}[args.what](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

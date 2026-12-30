@@ -162,6 +162,12 @@ sync; the checks below do.
    the no-graphics one: start it under `gdb` with `MKGP2PC_CONTROL` set and
    drive it with `port/tools/mkgp2ctl.py`.
 
+   When a sync brings much new or changed calculation, also run the check of
+   the game's functions against `main.dol` on a solo race
+   ([`float_math.md`](float_math.md), "The check of the game's code", about
+   four minutes with the build). It finds a wrong operator or a wrong order of
+   operands that no race would show.
+
 8. **Pull request, CI, merge.** Say in the pull request what was run and on
    which system; the Windows build is only known to compile if it was built.
 

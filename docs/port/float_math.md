@@ -7,11 +7,10 @@ computer karts and for two linked cabinets of different builds. The port
 therefore replaces no math function by one that is only "as good": each has
 to give the console's result to the last bit.
 
-This page covers the functions the port supplies itself. How the game's own
-C and C++ is compiled (the x87 keeps more digits than the console between
-two operations) is a separate matter and unchanged by this.
+This page covers the functions the port supplies itself, then how the game's
+own C and C++ is compiled, and the two checks against `main.dol`'s code.
 
-## The check
+## The check of the math functions
 
     python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --link
     python3 port/tools/gekko_math_check.py --iso /path/to/the.iso [--count N] [NAME ...]
@@ -31,7 +30,7 @@ of a double second operand, and `fres` / `frsqrte` give the CPU's estimates.
 It has not been compared with a console directly; the two estimate tables
 and the non-IEEE mode are taken from the sources below.
 
-## Before and after (20000 random calls, 2026-12-30)
+## The math functions before and after (20000 random calls, 2026-12-30)
 
 Before, the matrices and vectors were Aurora's plain C versions and `sin`
 and the like were the host's C library.
@@ -51,7 +50,7 @@ and the like were the host's C library.
 The other functions of the list already agreed. Now all 53 agree in every
 call.
 
-## How it is done
+## How the math functions are done
 
 - `port/compat/gekko_math.c`: the matrix, vector and quaternion functions
   with the order of operations of `src/dolphin/mtx`, on the single-precision
@@ -77,6 +76,105 @@ call.
 
 Not covered: `GXProject` and other GX functions, whose results only go to
 the screen, and Aurora's own use of its matrices.
+
+## The game's own code
+
+`port/tools/mwcc_fmadd.py`, used by `link_census.py` for every build.
+
+- **Each operation rounds once.** The x87, which clang takes for the i686,
+  keeps 64 bits between two operations. The game's units are compiled for
+  SSE2 now (`-msse2 -mfpmath=sse -mstackrealign`): a float operation rounds to
+  float and a double one to double, as on the console. Every thread that runs
+  game code sets MXCSR to flush tiny numbers to zero
+  (`mkgp2pc_ni_mode`, `gekko_math.c`), like the console's non-IEEE mode.
+- **Fused multiply-adds.** MWCC makes `fmadds` of `a * b + c`, which rounds
+  once. clang marks the same expressions as `llvm.fmuladd`; they become calls
+  of `mkgp2pc_fmaddf` (the product of two floats is exact in a double, the
+  sum is rounded to odd, then to float).
+- **Not every product is fused.** MWCC decides after inlining and after common
+  subexpressions are taken out, clang on the source. The rules were found by
+  compiling small functions with MWCC GC/2.6 and are described at the top of
+  `mwcc_fmadd.py`: `v->x * v->x + k` and `l[i] * r[i] + k` are not fused,
+  `x * x + k` with a local `x` is; of two products in a sum the one that needs
+  fewer registers is fused. `python3 port/tools/mwcc_fmadd.py` compares
+  the script's choice with what MWCC made of the 254 functions in `port/tests/gekko/fused.cpp`.
+
+Known gaps of the rules: an expression an inline function shares with its
+caller, and a struct variable copied whole. No function of the runs below
+was wrong because of them.
+
+## The check of the game's code
+
+    python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --link --lockstep
+    python3 port/tools/lockstep_check.py table --iso /path/to/the.iso
+    MKGP2PC_LOCKSTEP=$PWD/build/lockstep/table python3 port/tools/sync_smoke.py \
+        --iso /path/to/the.iso --exe build/pc-census-lockstep/mkgp2-nogfx solo
+    python3 port/tools/lockstep_check.py report
+
+Any play that takes `--exe` will do (`extra_plays.py giveitems`,
+`sync_smoke.py versus`, `ghost_check.py`). Each copy of the game writes its
+own `build/lockstep/notes.<pid>`; `report` adds them up and `table` removes
+them. Linux, no graphics.
+
+In this build every game function starts with room for a hook
+(`-fpatchable-function-entry`). On a call the interpreter of the math check
+runs `main.dol`'s code for that function, with the same arguments, on the
+port's own memory: the 32-bit structures have the console's layout, only the
+bytes of a word are the other way round. What it writes goes to a list.
+Then the port's function runs, and what it returned and left in memory is
+compared with the list. Each function is checked for its first 20 calls from
+unchecked code and 3000 calls from checked functions; `--each` and `--inner`
+change that. `notes.<pid>` has the first differences of each function
+with the arguments. `table --trace REGEX` also prints the calls the function
+made on both sides, which shows where the two part.
+
+`main.dol` is read from the disc image into `build/lockstep`. Neither it nor
+anything taken from it belongs in the repository.
+
+`lockstep_check.py fused` counts the fused instructions of each function in
+`main.dol` and in the port's build, without a play. A loop MWCC unrolled
+counts several times there, so another number is only a hint.
+
+What the check cannot do:
+
+- A call that reaches the OS, GX, the disc, or a variable the port does not
+  have is given up (`report --stopped` lists the reasons). `new` and `delete` are
+  followed; the time they measure of themselves is not compared.
+- Differences that are none: display lists (`DObj_*`, `DList_*`: the port
+  keeps their bytes in the console's order and the console's code reads them
+  as the port's), values nobody has written (`PlaceTexts`, the return value of
+  `CalcEarnedCoins`), classes whose first virtual function
+  comes after members (`clAreaData`, `clCSParts`: MWCC puts the virtual table
+  pointer behind those members, clang first), the bit fields of
+  link packets, whose bytes the port keeps in the console's order
+  (`SyncSlot_ApplyCourseChoice`, `clCSPartsContPlayerBT::Update`,
+  `clFlowCourse::Update` when it takes the vote), functions the port has patched (`clFlowEntry::Poll`, `Draw`), the
+  port's own `<deque>` (`DriveBehavior::QueueItemReaction`), row -1 of
+  `g_itemClassTable` (`KartDriver::UseItem` without an item,
+  `docs/notes/original_bugs.md`), and pointers to static functions
+  (`CObjInfoInit`).
+- 64-bit integers in structures have their two words the other way round. The
+  table names them (`WIDE` in `lockstep_check.py`); a new one looks like two
+  neighbouring words swapped.
+
+## Results (2026-12-30, Linux, without graphics)
+
+A solo race and a linked race of two copies to the end, and races in which
+the player is handed one item after another (the first 40 item ids only: the
+checker is slow there): 2,473 of the 4,700 or so functions of the game were
+called, 1,865 of them compared in several million calls. The rest are given
+up, most of them because they load models or start sounds. Kart movement,
+collision, the computer karts, items, camera and the race order have no
+difference left; every one that `report` still lists is of the kinds above.
+
+Time attack ghosts (`port/tools/ghost_check.py`): each of the 32 recordings
+on the disc drives its kart to the goal, and the goal time fits the record
+table of the game (`taNormalRecords`, `taReverseRecords`): for 30 courses the
+time to beat there is the ghost's time plus 3 seconds (0 and 6 for one each),
+cut to a tenth of a second. The other two (`ta_cup7_long`, `ta_cup8_long`) have
+another time to beat, but as everywhere the recording is 296 to 302 frames
+longer than the race, which is what the script checks. Before, the ghosts left the road after 8 to 20
+seconds.
 
 ## Sources
 

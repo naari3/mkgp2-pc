@@ -1,0 +1,634 @@
+/*
+ * The game's functions next to the console's, call by call, in the running
+ * port (link_census.py --lockstep, port/tools/lockstep_check.py;
+ * docs/port/float_math.md).
+ *
+ * Every game function starts with five nops in this build. A call of the
+ * hook goes there. On the way in, the interpreter of port/tests/gekko runs
+ * main.dol's code for the function on the port's own memory: the 32-bit
+ * structures have the console's layout, only the bytes of a word are the
+ * other way round. What it writes goes to a list, not to memory. Then the
+ * port's function runs, and on its return the list is compared with what is
+ * in memory, and the result with the interpreter's.
+ *
+ * MKGP2PC_LOCKSTEP: the table lockstep_check.py writes. A function whose
+ * calls reach something the interpreter has no part in (OS, sound, disc)
+ * is given up for that call and counted.
+ */
+#define _GNU_SOURCE
+#include <math.h>
+#include <setjmp.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include "../tests/gekko/gekko.h"
+
+typedef struct {
+  uint32_t host, ppc;
+  char* name;
+  char* sig;       /* result, ':' and the arguments (lockstep_check.py) */
+  int check;       /* hook it */
+  int trace;       /* print its calls when it differs */
+  int wide;        /* bit k: a method of the class s_wide[k] */
+  int left;        /* outermost checks still to do */
+  unsigned calls, checked, differ, own, stopped, notes;
+  char why[96];
+} Fn;
+typedef struct { uint32_t ppc, size, host; char* name; } Obj;
+
+static Fn* s_fn;
+static int s_nfn;
+static Obj* s_obj;
+static int s_nobj;
+static int* s_byHost;  /* (indices of s_fn by host address) */
+static int* s_objByHost; /* (of the s_obj that have one, by it) */
+static int s_nobjByHost;
+/* 64-bit integers in objects of the game: the console has the high word
+ * first, the port the low one. Known by the class whose methods run on them. */
+typedef struct { char* class; uint32_t off; } Wide;
+static Wide s_wide[16];
+static int s_nwide;
+static struct { uint32_t at, seen; } s_cell[4096]; /* addresses of such integers, a hash table */
+static uint32_t s_clock; /* hooked calls so far: an object no method was called on for long is gone */
+#define ALIVE 30000u
+static uint32_t* s_foreign;
+static char** s_foreignName;
+static int s_nforeign;
+static FILE* s_out;
+static int s_on, s_notes = 6, s_total;
+static __thread int s_mine;
+static uint32_t s_end;
+static unsigned s_inner = 3000; /* checks of a function called from another checked one */
+
+/* ---- the interpreter's memory ---- */
+#define PSTACK 0x00200000u
+static uint8_t* s_stack; /* its stack: words like the port's, doubles with the high word first */
+typedef struct { uint32_t at; uint8_t mask, b[4]; } Word;
+#define NWORD (1u << 17)
+typedef struct { Word* w; int n; } Writes;
+static Word s_word[NWORD];
+static uint32_t s_used[NWORD / 2];
+static int s_nused;
+static sigjmp_buf s_stop;
+static volatile int s_inside;
+static char s_why[96];
+
+static void stop(const char* why, uint32_t pc, uint32_t what);
+
+static Word* word(uint32_t at, int make) {
+  uint32_t h = (at >> 2) * 2654435761u >> 15;
+  for (;; h = (h + 1) & (NWORD - 1)) {
+    Word* w = &s_word[h];
+    if (w->mask && w->at == at) return w;
+    if (!w->mask) {
+      if (!make) return NULL;
+      if (s_nused >= (int)(NWORD / 2)) stop("writes", 0, 0);
+      s_used[s_nused++] = h;
+      w->at = at;
+      return w;
+    }
+  }
+}
+static void forget(void) {
+  while (s_nused) s_word[s_used[--s_nused]].mask = 0;
+}
+
+static Obj* object(uint32_t a) {
+  int lo = 0, hi = s_nobj;
+  while (lo < hi) {
+    int m = (lo + hi) / 2;
+    if (s_obj[m].ppc <= a) lo = m + 1; else hi = m;
+  }
+  Obj* o = lo ? &s_obj[lo - 1] : NULL;
+  return o && a - o->ppc < o->size ? o : NULL;
+}
+#define STATIC(a) ((a) - 0x80003100u < 0x006DD000u - 0x3100u)
+#define WRITABLE_LO 0x80498000u
+
+/* the host address of a, or 0: read main.dol's bytes */
+static uint32_t place(uint32_t a, int write) {
+  if (!STATIC(a)) return a;
+  Obj* o = object(a);
+  if (o && o->host == 1) {
+    snprintf(s_why, sizeof s_why, "uses %s", o->name);
+    siglongjmp(s_stop, 1);
+  }
+  if (o && o->host) return a - o->ppc + o->host;
+  if (write) stop("write to an object without a counterpart", 0, a);
+  return 0;
+}
+
+static Fn* by_ppc(uint32_t a) {
+  int lo = 0, hi = s_nfn;
+  while (lo < hi) {
+    int m = (lo + hi) / 2;
+    if (s_fn[m].ppc < a) lo = m + 1; else hi = m;
+  }
+  return lo < s_nfn && s_fn[lo].ppc == a ? &s_fn[lo] : NULL;
+}
+static Fn* by_host(uint32_t a) {
+  int lo = 0, hi = s_nfn;
+  while (lo < hi) {
+    int m = (lo + hi) / 2;
+    if (s_fn[s_byHost[m]].host < a) lo = m + 1; else hi = m;
+  }
+  return lo < s_nfn && s_fn[s_byHost[lo]].host == a ? &s_fn[s_byHost[lo]] : NULL;
+}
+
+static void enter_cell(uint32_t a) {
+  uint32_t h = (a >> 3) * 2654435761u >> 20;
+  for (int k = 0; k < 4096; k++, h = (h + 1) & 4095)
+    if (!s_cell[h].at || s_cell[h].at == a) { s_cell[h].at = a, s_cell[h].seen = s_clock; return; }
+}
+static uint32_t halves(uint32_t a, int n) {
+  if (n > 4) return a;
+  uint32_t c = a & ~7u, h = (c >> 3) * 2654435761u >> 20;
+  for (int k = 0; k < 4096 && s_cell[h].at; k++, h = (h + 1) & 4095)
+    if (s_cell[h].at == c) return s_clock - s_cell[h].seen < ALIVE ? a ^ 4 : a;
+  return a;
+}
+
+/* a pointer in the port's memory to a function or object main.dol has too:
+ * the console's address of it, since the code compares it with that */
+static uint32_t to_console(uint32_t v) {
+  if (v - 0x08048000u >= s_end - 0x08048000u) return v;
+  int lo = 0, hi = s_nobjByHost;
+  while (lo < hi) {
+    int m = (lo + hi) / 2;
+    if (s_obj[s_objByHost[m]].host <= v) lo = m + 1; else hi = m;
+  }
+  if (lo) {
+    Obj* o = &s_obj[s_objByHost[lo - 1]];
+    if (v == o->host) return o->ppc; /* (inside it: a number that happens to be there, more often) */
+  }
+  Fn* f = by_host(v);
+  return f ? f->ppc : v;
+}
+
+static uint64_t env_read(uint32_t a, int n) {
+  uint64_t v = 0;
+  if (a - (uint32_t)(uintptr_t)s_stack < PSTACK) {
+    if (n == 8) return env_read(a, 4) << 32 | env_read(a + 4, 4);
+    for (int i = n; i-- > 0;) v = v << 8 | *(uint8_t*)(uintptr_t)(a + i);
+    /* a float copied to the stack as a word, taken for a pointer on the way */
+    if (gk_float_load && STATIC(v)) { Obj* o = object(v); if (o && o->host > 1) v = v - o->ppc + o->host; }
+    return v;
+  }
+  Obj* o = STATIC(a) ? object(a) : NULL;
+  if (o && !o->host && o->size <= 8 && (n == 2 || n == 4 && o->size % 4)) {
+    /* the start values of a small array of bytes, on their way to the stack: a copy */
+    uint8_t* p = gekko_mem(a);
+    for (int i = n; i-- > 0;) v = v << 8 | p[i];
+    return v;
+  }
+  uint32_t h = place(a, 0);
+  if (h < 0x10000u && !STATIC(a)) stop("read of", 0, a);
+  if (!h) {
+    uint8_t* p = gekko_mem(a);
+    for (int i = 0; i < n; i++) v = v << 8 | p[i];
+    return v;
+  }
+  h = halves(h, n);
+  for (int i = 0; i < n; i++) {
+    uint32_t b = h + i;
+    Word* w = s_nused ? word(b & ~3u, 0) : NULL;
+    uint8_t c = w && w->mask >> (b & 3) & 1 ? w->b[b & 3] : *(volatile uint8_t*)(uintptr_t)b;
+    v |= (uint64_t)c << (8 * i);
+  }
+  return n == 4 && !gk_float_load ? to_console(v) : v;
+}
+static void env_write(uint32_t a, int n, uint64_t v) {
+  if (a - (uint32_t)(uintptr_t)s_stack < PSTACK) {
+    if (n == 8) { env_write(a, 4, v >> 32); env_write(a + 4, 4, (uint32_t)v); return; }
+    for (int i = 0; i < n; i++, v >>= 8) *(uint8_t*)(uintptr_t)(a + i) = v;
+    return;
+  }
+  uint32_t h = place(a, 1);
+  if (h < 0x10000u) stop("write to", 0, h);
+  h = halves(h, n);
+  for (int i = 0; i < n; i++, v >>= 8) {
+    Word* w = word((h + i) & ~3u, 1);
+    w->mask |= 1 << ((h + i) & 3);
+    w->b[(h + i) & 3] = v;
+  }
+}
+
+static void console_step(uint32_t ppc);
+static int s_tracing;
+static uint32_t s_strcmp, s_strcpy, s_record;
+static int env_call(uint32_t* fn) {
+  if (!STATIC(*fn)) { /* a pointer out of the port's memory */
+    Fn* f = by_host(*fn);
+    if (!f) stop("call through a pointer to", 0, *fn);
+    *fn = f->ppc;
+  }
+  int lo = 0, hi = s_nforeign;
+  while (lo < hi) {
+    int m = (lo + hi) / 2;
+    if (s_foreign[m] < *fn) lo = m + 1; else hi = m;
+  }
+  if (*fn == s_record) return 1; /* the profiler's sums of measured times */
+  if (lo < s_nforeign && s_foreign[lo] == *fn) {
+    /* what every `new` and `delete` calls: they time themselves */
+    const char* os = s_foreignName[lo];
+    if (strcmp(os, "OSRestoreInterrupts") == 0 || strcmp(os, "__dt__11ScopedTimerFv") == 0) return 1;
+    if (strcmp(os, "OSDisableInterrupts") == 0 || strcmp(os, "OSGetTick") == 0) { gk_r[3] = 1; return 1; }
+    snprintf(s_why, sizeof s_why, "calls %s", s_foreignName[lo]);
+    siglongjmp(s_stop, 1);
+  }
+  if (s_tracing < 0) console_step(*fn);
+  /* these two read whole words: other bytes than the port's */
+  if (*fn == s_strcmp || *fn == s_strcpy) {
+    uint32_t p = gk_r[3], q = gk_r[4], c, d;
+    do {
+      d = env_read(q++, 1);
+      if (*fn == s_strcpy) env_write(p++, 1, c = d); else c = env_read(p++, 1);
+    } while (c && c == d);
+    if (*fn == s_strcmp) gk_r[3] = c - d;
+    return 1;
+  }
+  return 0;
+}
+static void stop(const char* why, uint32_t pc, uint32_t what) {
+  snprintf(s_why, sizeof s_why, "%s %08x at %08x", why, what, pc);
+  siglongjmp(s_stop, 1);
+}
+static struct sigaction s_oldSegv;
+static void on_segv(int sig, siginfo_t* si, void* ctx) {
+  if (s_inside && s_mine) {
+    snprintf(s_why, sizeof s_why, "reads %p", si->si_addr);
+    siglongjmp(s_stop, 1);
+  }
+  sigaction(SIGSEGV, &s_oldSegv, NULL);
+  (void)sig, (void)ctx;
+}
+static const GekkoEnv kEnv = {env_read, env_write, env_call, stop, 3000000};
+
+/* ---- the calls a function makes, for lockstep_check.py table --trace ---- */
+typedef struct { Fn* fn; uint32_t r[3]; float f[3]; } Step;
+#define NSTEP 4000
+static Step s_con[NSTEP], s_port[NSTEP];
+static int s_ncon, s_nport, s_tracing; /* s_tracing: the depth of the traced call, or 0 */
+
+static void console_step(uint32_t ppc) {
+  Fn* f = by_ppc(ppc);
+  if (!f || s_ncon >= NSTEP) return;
+  Step* t = &s_con[s_ncon++];
+  t->fn = f;
+  for (int i = 0; i < 3; i++) t->r[i] = gk_r[3 + i], t->f[i] = gk_f[1 + i][0];
+}
+static void port_step(Fn* f, const uint32_t* arg) {
+  if (s_nport >= NSTEP) return;
+  Step* t = &s_port[s_nport++];
+  int g = 0, n = 0;
+  memset(t, 0, sizeof *t);
+  t->fn = f;
+  for (const char* s = strchr(f->sig, ':') + 1; *s; s++) {
+    if (*s == 'f') { if (n < 3) memcpy(&t->f[n++], arg, 4); arg++; }
+    else if (*s == 'd') { double d; memcpy(&d, arg, 8); if (n < 3) t->f[n++] = d; arg += 2; }
+    else if (*s == 'l') arg += 2;
+    else if (*s == 'V') { int size = strtol(s + 1, (char**)&s, 10); s--; if (g < 3) t->r[g++] = 0; arg += (size + 3) / 4; }
+    else { if (g < 3) t->r[g++] = *arg; arg++; }
+  }
+}
+static void print_steps(const char* who, const Step* t, int n) {
+  for (int i = 0; i < n && i < 60; i++)
+    fprintf(s_out, "      %s %s(%x %x %x | %.9g %.9g %.9g)\n", who, t[i].fn->name, t[i].r[0], t[i].r[1], t[i].r[2], t[i].f[0], t[i].f[1], t[i].f[2]);
+}
+
+static void print_words(uint32_t at) { /* what the first argument points to, after the call */
+  if (at < 0x80000000u || at >= 0x82000000u) return;
+  fprintf(s_out, "      memory");
+  for (int i = 0; i < 16; i++) fprintf(s_out, " %08x", ((uint32_t*)(uintptr_t)at)[i]);
+  fputc('\n', s_out);
+}
+
+/* ---- the calls ---- */
+typedef struct {
+  Fn* fn;
+  uint32_t ret, args, argsEnd;
+  int compare;      /* the interpreter came through */
+  int childDiffers;
+  uint32_t r3, r4;
+  double f1;
+  Writes w;
+} Call;
+static Call s_call[512];
+static int s_depth;
+
+void lockstep_hook(void);
+void lockstep_exit(void);
+
+static void run_console(Call* c, uint32_t* sp) {
+  Fn* f = c->fn;
+  int gi = 3, fi = 1;
+  uint32_t* arg = sp + 2;
+  uint32_t top = (uint32_t)(uintptr_t)s_stack + PSTACK - 0x1000;
+  uint32_t out = top + 8;
+  memset(&gk_r[3], 0, 29 * 4);
+  gk_r[0] = 0;
+  memset(gk_f, 0, sizeof gk_f);
+  gk_r[1] = top;
+  gk_r[2] = 0x806DA260;
+  gk_r[13] = 0x806D6D20;
+  for (const char* s = strchr(f->sig, ':') + 1; *s; s++) {
+    uint32_t v = *arg;
+    float fl;
+    double db;
+    switch (*s) {
+    case 'f': memcpy(&fl, arg++, 4); if (fi > 8) goto many; gk_f[fi][0] = gk_f[fi][1] = fl; fi++; continue;
+    case 'd': memcpy(&db, arg, 8); arg += 2; if (fi > 8) goto many; gk_f[fi++][0] = db; continue;
+    case 'b': v = (uint8_t)v; arg++; break;
+    case 'B': v = (int8_t)v; arg++; break;
+    case 'h': v = (uint16_t)v; arg++; break;
+    case 'H': v = (int16_t)v; arg++; break;
+    case 'i': arg++; break;
+    case 'l':
+      gi += !(gi & 1);
+      if (gi > 9) goto many;
+      gk_r[gi++] = arg[1];
+      gk_r[gi++] = arg[0];
+      arg += 2;
+      continue;
+    case 'V': { /* a struct by value: the console gets its address */
+      int size = strtol(s + 1, (char**)&s, 10);
+      s--;
+      v = (uint32_t)(uintptr_t)arg;
+      arg += (size + 3) / 4;
+      break;
+    }
+    }
+    v = to_console(v);
+    if (gi <= 10) gk_r[gi++] = v;
+    else { env_write(out, 4, v); out += 4; }
+  }
+  c->args = (uint32_t)(uintptr_t)sp;
+  c->argsEnd = (uint32_t)(uintptr_t)arg;
+  gk_float_load = 0; /* (a call given up in the middle) */
+  gk_env = &kEnv;
+  gekko_call(f->ppc);
+  c->r3 = gk_r[3];
+  c->r4 = gk_r[4];
+  c->f1 = gk_f[1][0];
+  return;
+many:
+  stop("more arguments than the registers hold", 0, 0);
+}
+
+int lockstep_enter(uint32_t* sp) {
+  if (!s_on || s_inside) return 0;
+  Fn* f = by_host(sp[0] - 5);
+  if (!f) return 0;
+  if (!s_mine) {
+    /* the thread main runs in; main itself never returns */
+    if (strcmp(f->name, "main") != 0) return 0;
+    s_mine = 1;
+    return 0;
+  }
+  f->calls++;
+  s_clock++;
+  if (f->wide && sp[2])
+    for (int k = 0; k < s_nwide; k++) if (f->wide >> k & 1) enter_cell(sp[2] + s_wide[k].off);
+  int inner = s_depth > 0;
+  if (s_depth >= 500 || (!inner && f->left <= 0) || (inner && f->checked + f->stopped > s_inner)) return 0;
+  if (!inner) f->left--;
+  Call* c = &s_call[s_depth];
+  memset(c, 0, sizeof *c);
+  c->fn = f;
+  c->ret = sp[1];
+  s_inside = 1;
+  if (s_tracing > 0) port_step(f, sp + 2);
+  if (f->trace && !s_tracing) s_tracing = -1, s_ncon = s_nport = 0;
+  if (sigsetjmp(s_stop, 1) == 0) {
+    run_console(c, sp);
+    c->compare = 1;
+    c->w.n = s_nused;
+    c->w.w = malloc(s_nused * sizeof(Word) + 1);
+    for (int i = 0; i < s_nused; i++) c->w.w[i] = s_word[s_used[i]];
+  } else {
+    f->stopped++;
+    if (!f->why[0]) strcpy(f->why, s_why);
+  }
+  forget();
+  s_inside = 0;
+  s_depth++;
+  if (s_tracing < 0) s_tracing = s_depth;
+  sp[1] = (uint32_t)(uintptr_t)lockstep_exit;
+  return 1;
+}
+
+/* the console's value v against the port's h: the same thing? */
+static int same(uint32_t v, uint32_t h) {
+  if (v == h) return 1;
+  if ((v & 0x7FFFFFFF) == 0 && (h & 0x7FFFFFFF) == 0) return 1; /* 0 and -0 */
+  if ((v & 0x7FFFFFFF) > 0x7F800000 && (h & 0x7FFFFFFF) > 0x7F800000) return 1; /* NaN */
+  if (v - (uint32_t)(uintptr_t)s_stack < PSTACK) return 1;
+  if (STATIC(v)) {
+    Obj* o = object(v);
+    if (o && o->host > 1 && v - o->ppc + o->host == h) return 1;
+    Obj* next = object(v + 0x40); /* (row -1 of an array) */
+    if (next && next->host > 1 && v - next->ppc + next->host == h) return 1;
+    return !(o && o->host > 1) && h >= 0x08048000u && h < s_end; /* code, a string */
+  }
+  return 0;
+}
+
+static void report(void);
+static int s_next;
+
+static void note(Call* c, const char* where, uint32_t v, uint32_t h) {
+  float a, b;
+  memcpy(&a, &v, 4);
+  memcpy(&b, &h, 4);
+  if (c->fn->notes++ < (unsigned)s_notes)
+    fprintf(s_out, "  %s: %s console %08x (%.9g) port %08x (%.9g)\n", c->fn->name, where, v, a, h, b);
+}
+
+uint32_t lockstep_leave(uint32_t eax, uint32_t edx, uint8_t* fpu, uint32_t esp) {
+  Call* c = &s_call[--s_depth];
+  Fn* f = c->fn;
+  int n = 0;
+  s_inside = 1;
+  if (c->compare) {
+    char buf[160];
+    f->checked++;
+    s_total++;
+    switch (f->sig[0]) {
+    case 'f': case 'd': {
+      long double st;
+      memcpy(&st, fpu + 28, 10);
+      double p = st, q = c->f1;
+      if (p != q && !(isnan(p) && isnan(q))) {
+        n++;
+        if (f->notes++ < (unsigned)s_notes) fprintf(s_out, "  %s: result console %.17g port %.17g\n", f->name, q, p);
+      }
+      break;
+    }
+    case 'b': case 'B': if ((uint8_t)eax != (uint8_t)c->r3) { n++; note(c, "result", (uint8_t)c->r3, (uint8_t)eax); } break;
+    case 'h': case 'H': if ((uint16_t)eax != (uint16_t)c->r3) { n++; note(c, "result", (uint16_t)c->r3, (uint16_t)eax); } break;
+    case 'i': if (!same(c->r3, eax)) { n++; note(c, "result", c->r3, eax); } break;
+    case 'l': if (c->r4 != eax || c->r3 != edx) { n++; note(c, "result", c->r4, eax); } break;
+    }
+    for (int i = 0; i < c->w.n; i++) {
+      Word* w = &c->w.w[i];
+      if (w->at >= c->args - 0x10000 && w->at < c->argsEnd) continue;
+      uint32_t v = 0, h = 0, m = 0;
+      memcpy(&v, w->b, 4);
+      memcpy(&h, (void*)(uintptr_t)w->at, 4);
+      for (int k = 0; k < 4; k++) if (w->mask >> k & 1) m |= 0xFFu << (8 * k);
+      if (w->mask == 15 ? same(v, h) : ((v ^ h) & m) == 0) continue;
+      uint32_t* arg = (uint32_t*)(uintptr_t)c->args + 2;
+      const char* name = NULL;
+      uint32_t off = 0;
+      for (int k = 0; k < s_nobj; k++)
+        if (s_obj[k].host > 1 && w->at - s_obj[k].host < s_obj[k].size) { name = s_obj[k].name; off = w->at - s_obj[k].host; break; }
+      if (name && (strcmp(name, "g_spriteProfileTimes") == 0 || strstr(name, "Tick"))) continue; /* measured times */
+      n++;
+      if (name) snprintf(buf, sizeof buf, "%.100s+%x", name, off);
+      else {
+        int best = -1;
+        for (int k = 0; arg + k < (uint32_t*)(uintptr_t)c->argsEnd; k++)
+          if (w->at - arg[k] < 0x4000 && (best < 0 || arg[k] > arg[best])) best = k;
+        if (best >= 0) snprintf(buf, sizeof buf, "arg%d+%x", best, w->at - arg[best]);
+        else snprintf(buf, sizeof buf, "%08x", w->at);
+      }
+      note(c, buf, v & m, h & m);
+    }
+    free(c->w.w);
+  }
+  if (n && f->notes <= (unsigned)s_notes) { /* the call's arguments */
+    uint32_t* arg = (uint32_t*)(uintptr_t)c->args + 2;
+    fprintf(s_out, "    call %u, arguments", f->calls);
+    for (int k = 0; k < 10 && arg + k < (uint32_t*)(uintptr_t)c->argsEnd; k++) {
+      float x;
+      memcpy(&x, arg + k, 4);
+      fprintf(s_out, " %08x(%.9g)", arg[k], x);
+    }
+    fputc('\n', s_out);
+  }
+  if (s_tracing == s_depth + 1) {
+    if (n && f->differ < 3) print_words(((uint32_t*)(uintptr_t)c->args)[2]), print_steps("console", s_con, s_ncon), print_steps("port   ", s_port, s_nport);
+    s_tracing = 0;
+  }
+  if (n) f->differ++;
+  if (n && !c->childDiffers) f->own++;
+  if ((n || c->childDiffers) && s_depth) s_call[s_depth - 1].childDiffers = 1;
+  s_inside = 0;
+  if (s_total >= s_next) s_next = s_total + 3000, report();
+  (void)esp;
+  return c->ret;
+}
+
+__asm__(
+    ".text\n.globl lockstep_hook\nlockstep_hook:\n"
+    "  pushf\n  pusha\n  lea 36(%esp), %eax\n  mov %esp, %ebx\n  sub $528, %esp\n  and $-16, %esp\n  fxsave (%esp)\n"
+    "  sub $12, %esp\n  push %eax\n  cld\n  call lockstep_enter\n  add $16, %esp\n  fxrstor (%esp)\n  mov %ebx, %esp\n  popa\n  popf\n  ret\n"
+    ".globl lockstep_exit\nlockstep_exit:\n"
+    "  sub $4, %esp\n  pushf\n  pusha\n  mov %esp, %ebx\n  sub $624, %esp\n  and $-16, %esp\n"
+    "  fxsave 112(%esp)\n  fnsave (%esp)\n  mov %esp, %ecx\n"
+    "  sub $16, %esp\n  mov %ebx, 12(%esp)\n  mov %ecx, 8(%esp)\n  mov 20(%ebx), %edx\n  mov %edx, 4(%esp)\n  mov 28(%ebx), %eax\n  mov %eax, (%esp)\n  cld\n"
+    "  call lockstep_leave\n  add $16, %esp\n  fxrstor 112(%esp)\n  mov %eax, 36(%ebx)\n  mov %ebx, %esp\n  popa\n  popf\n  ret\n");
+
+/* The list of functions so far, beside the notes: OUT.<pid>.sum. A game under test is
+ * usually killed, so it is written now and then. */
+static char s_sum[2100];
+static void report(void) {
+  FILE* o = s_sum[0] ? fopen(s_sum, "w") : NULL;
+  if (!o) return;
+  for (int i = 0; i < s_nfn; i++) {
+    Fn* f = &s_fn[i];
+    if (f->calls) fprintf(o, "F %s calls %u checked %u differ %u own %u stopped %u %s\n", f->name, f->calls, f->checked, f->differ, f->own, f->stopped, f->why[0] ? f->why : "-");
+  }
+  fclose(o);
+  fflush(s_out);
+}
+
+static int cmp_host(const void* a, const void* b) {
+  uint32_t x = s_fn[*(const int*)a].host, y = s_fn[*(const int*)b].host;
+  return x < y ? -1 : x > y;
+}
+
+static int cmp_objHost(const void* a, const void* b) {
+  uint32_t x = s_obj[*(const int*)a].host, y = s_obj[*(const int*)b].host;
+  return x < y ? -1 : x > y;
+}
+
+__attribute__((constructor)) static void start(void) {
+  const char* path = getenv("MKGP2PC_LOCKSTEP");
+  FILE* t = path ? fopen(path, "r") : NULL;
+  if (!t) return;
+  static char line[4096], a[2048], b[2048];
+  int each = 20, n;
+  uint32_t x, y, z;
+  s_out = stderr;
+  while (fgets(line, sizeof line, t)) {
+    if (sscanf(line, "DOL %2000[^\n]", a) == 1) { if (gekko_load(a)) { fprintf(stderr, "lockstep: %s\n", a); exit(1); } }
+    else if (sscanf(line, "OUT %2000[^\n]", a) == 1) {
+      /* one pair of files for each copy that plays */
+      char name[2100];
+      snprintf(name, sizeof name, "%s.%d", a, (int)getpid());
+      s_out = fopen(name, "w");
+      snprintf(s_sum, sizeof s_sum, "%s.sum", name);
+    }
+    else if (sscanf(line, "EACH %d", &each) == 1) ;
+    else if (sscanf(line, "END %x", &s_end) == 1) ;
+    else if (s_nwide < 16 && sscanf(line, "W %s %x", a, &x) == 2) s_wide[s_nwide++] = (Wide){strdup(a), x};
+    else if (sscanf(line, "TRACE %s", a) == 1) {
+      for (int k = 0; k < s_nfn; k++) if (strcmp(s_fn[k].name, a) == 0) s_fn[k].trace = 1;
+    }
+    else if (sscanf(line, "STRCMP %x", &s_strcmp) == 1 || sscanf(line, "STRCPY %x", &s_strcpy) == 1) ;
+    else if (sscanf(line, "INNER %u", &s_inner) == 1) ;
+    else if (sscanf(line, "NOTES %d", &s_notes) == 1) ;
+    else if (sscanf(line, "F %x %x %d %s %s", &x, &y, &n, a, b) == 5) {
+      if (s_nfn % 4096 == 0) s_fn = realloc(s_fn, (s_nfn + 4096) * sizeof *s_fn);
+      memset(&s_fn[s_nfn], 0, sizeof *s_fn);
+      s_fn[s_nfn].ppc = x, s_fn[s_nfn].host = y, s_fn[s_nfn].check = n, s_fn[s_nfn].left = each;
+      s_fn[s_nfn].sig = strdup(a), s_fn[s_nfn].name = strdup(b);
+      if (strncmp(b, "Profiler_RecordFrame", 20) == 0) s_record = x;
+      for (int k = 0; k < s_nwide; k++) if (strstr(b, s_wide[k].class)) s_fn[s_nfn].wide |= 1 << k;
+      s_nfn++;
+    } else if (sscanf(line, "D %x %x %x %s", &x, &y, &z, a) == 4) {
+      if (s_nobj % 4096 == 0) s_obj = realloc(s_obj, (s_nobj + 4096) * sizeof *s_obj);
+      s_obj[s_nobj++] = (Obj){x, y, z, strdup(a)};
+    } else if (sscanf(line, "X %x %s", &x, a) == 2) {
+      if (s_nforeign % 1024 == 0) {
+        s_foreign = realloc(s_foreign, (s_nforeign + 1024) * 4);
+        s_foreignName = realloc(s_foreignName, (s_nforeign + 1024) * sizeof(char*));
+      }
+      s_foreign[s_nforeign] = x, s_foreignName[s_nforeign++] = strdup(a);
+    }
+  }
+  fclose(t);
+  s_byHost = malloc(s_nfn * sizeof(int));
+  for (int i = 0; i < s_nfn; i++) s_byHost[i] = i;
+  qsort(s_byHost, s_nfn, sizeof(int), cmp_host);
+  s_objByHost = malloc(s_nobj * sizeof(int));
+  for (int i = 0; i < s_nobj; i++) if (s_obj[i].host > 1) s_objByHost[s_nobjByHost++] = i;
+  qsort(s_objByHost, s_nobjByHost, sizeof(int), cmp_objHost);
+  s_stack = mmap(NULL, PSTACK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  struct sigaction sa;
+  memset(&sa, 0, sizeof sa);
+  sa.sa_sigaction = on_segv;
+  sa.sa_flags = SA_SIGINFO | SA_NODEFER;
+  sigaction(SIGSEGV, &sa, &s_oldSegv);
+  int hooked = 0, bad = 0;
+  for (int i = 0; i < s_nfn; i++) {
+    uint8_t* p = (uint8_t*)(uintptr_t)s_fn[i].host;
+    if (!s_fn[i].check) continue;
+    if (memcmp(p, "\x90\x90\x90\x90\x90", 5) && memcmp(p, "\x66\x90\x66\x90\x90", 5)) { bad++; continue; }
+    void* page = (void*)((uintptr_t)p & ~4095u);
+    mprotect(page, 8192, PROT_READ | PROT_WRITE | PROT_EXEC);
+    int32_t rel = (int32_t)((uint8_t*)lockstep_hook - (p + 5));
+    p[0] = 0xE8;
+    memcpy(p + 1, &rel, 4);
+    hooked++;
+  }
+  fprintf(stderr, "lockstep: %d functions, %d without the room for a hook\n", hooked, bad);
+  atexit(report);
+  s_on = 1;
+}

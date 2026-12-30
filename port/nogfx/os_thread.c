@@ -118,9 +118,12 @@ static Thread* thread_of(void* os) {
 
 static int not_suspended(void* t) { return !((Thread*)t)->suspended; }
 
+void mkgp2pc_ni_mode(void); /* gekko_math.c */
+
 static void* thread_main(void* arg) {
   Thread* t = (Thread*)arg;
   s_self = t;
+  mkgp2pc_ni_mode();
   wait_for(not_suspended, t);
   t->func(t->param);
   t->exited = 1;

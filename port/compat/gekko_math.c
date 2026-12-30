@@ -13,6 +13,7 @@
  * the x87 every intermediate would keep more digits than the console's.
  */
 #include <string.h>
+#include <xmmintrin.h>
 
 #include "gekko_float.h"
 #include "gekko_math.h" /* (after <math.h>: it renames sin and the like) */
@@ -405,3 +406,10 @@ float mkgp2pc_sqrtf(float x) {
 }
 
 int mkgp2pc_msl_errno; /* set by src/MSL_C/math, read by nobody */
+
+float mkgp2pc_fmaddf(float a, float c, float b) { return madds(a, c, b); }
+
+/* The CPU's non-IEEE mode, which OSInit sets on the console: results and
+ * operands too small for a normal number count as zero. Per thread: before
+ * main for the first, and os_thread.c calls it in those it starts. */
+__attribute__((constructor)) void mkgp2pc_ni_mode(void) { _mm_setcsr(_mm_getcsr() | 0x8040); }
