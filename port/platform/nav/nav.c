@@ -24,16 +24,24 @@ static int s_flowEntry;
 static int s_flowNow = -1;      /* the flow MainLoop__14FlowDispatcherFv is running */
 static unsigned s_flowTicks;    /* counts the hook's calls */
 
-/* One cabinet of a linked play cannot begin the race again or go back one
- * screen by itself: it would wait for the others' signal for ever, and they
- * for its. */
+/* One cabinet of a linked play cannot begin the race again, go back or go to
+ * another selection screen by itself: the link stays up, so it would wait for
+ * the others' signal for ever, and they for its. Only the title ends the link
+ * (the others then show the link error). The game mode behind s_playLinked
+ * outlives the play: it counts in the screens and the race of a play only. */
 static int s_playLinked;
+static int s_scene; /* the selection screen running now, 0: unknown */
 void mkgp2pc_nav_play_linked(int linked) { s_playLinked = linked; }
-int mkgp2pc_nav_can_restart(void) { return s_flowNow == MKGP2PC_FLOW_RACE && !s_playLinked; }
+static int in_linked_play(void) {
+  return s_playLinked && (s_flowNow == MKGP2PC_FLOW_RACE || s_flowNow == 13 /* result */ ||
+                          (s_flowNow == MKGP2PC_FLOW_MENU && s_scene > MKGP2PC_SCENE_ENTRY));
+}
+int mkgp2pc_nav_can_restart(void) { return s_flowNow == MKGP2PC_FLOW_RACE && !in_linked_play(); }
+int mkgp2pc_nav_can_jump(void) { return !in_linked_play(); }
 
 void mkgp2pc_nav_request_flow(int flow, int entry) {
-  if (flow == MKGP2PC_FLOW_RACE && s_flowNow == MKGP2PC_FLOW_RACE && s_playLinked) {
-    fprintf(stderr, "nav: a linked race is not begun again by one cabinet\n");
+  if (in_linked_play() && !(flow == MKGP2PC_FLOW_MENU && entry == MKGP2PC_ENTRY_TITLE)) {
+    fprintf(stderr, "nav: one cabinet of a linked play can only go to the title (not to flow %d, entry %d)\n", flow, entry);
     return;
   }
   s_flowWanted = flow;
@@ -46,7 +54,6 @@ int mkgp2pc_nav_current_flow(void) { return s_flowNow; }
 unsigned mkgp2pc_nav_flow_ticks(void) { return s_flowTicks; }
 
 static void scene_reset(void);
-static int s_scene; /* the selection screen running now, 0: unknown */
 static int s_menuLeft; /* the menu flow has given up its screen for a flow request */
 static unsigned s_sceneTick = ~0u; /* s_flowTicks when the dispatcher last asked */
 
@@ -140,7 +147,7 @@ void mkgp2pc_nav_scene_begin(int scene) {
 }
 
 void mkgp2pc_nav_request_back(void) { s_backWanted = 1; }
-int mkgp2pc_nav_can_back(void) { return backable(s_scene) && s_top > 0 && !s_playLinked; }
+int mkgp2pc_nav_can_back(void) { return backable(s_scene) && s_top > 0 && !in_linked_play(); }
 int mkgp2pc_nav_current_scene(void) { return s_scene; }
 
 int mkgp2pc_nav_scene_hook(int next) {

@@ -8,7 +8,8 @@ Two copies on this computer, as in sync_smoke.py versus. Each round: a coin
 in both, the item button in both; at the offset (frames after the coins) one
 copy, by turns the first and the second, goes to the title. The other plays
 on alone if the two were not linked yet; else it shows the game's link error
-and leaves that by the menu too. Both must stay alive and be back in the attract loop by themselves
+and leaves that by the menu too (in every other pair of rounds after the
+first copy has put in a coin again). Both must stay alive and be back in the attract loop by themselves
 in the end, and one more game must start linked after the last round.
 """
 import argparse
@@ -88,6 +89,12 @@ def main():
                 copies.cs[1 - n % 2].send("autodrive on")   # it finishes its race
                 if copies.states()[1 - n % 2][0].get("link_error") == "1":
                     # the game's error screen, which waits for TEST: out by the menu as well
+                    if not lost and n // 2 % 2 == 0:
+                        # the one that left plays again meanwhile, and its
+                        # connection comes in under the error screen
+                        copies.cs[n % 2].send("coin")
+                        copies.cs[0].send("wait 600")
+                        copies.cs[n % 2].send(args.out)
                     lost = True
                     copies.cs[1 - n % 2].send(args.out)
                 if all(s.get("link_error") == "0" and s.get("flow") == "3" and s.get("scene") == "2" for s, _ in copies.states()):
