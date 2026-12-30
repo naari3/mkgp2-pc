@@ -1447,17 +1447,38 @@ static void frame_limit(void) {
  * not shown stays inside the rendering library's current frame and its
  * drawing is dropped (mkgp2pc_skip_draw, gx_shim.cpp). */
 extern bool mkgp2pc_skip_draw;
+/* MKGP2PC_FAST_SHOW_HZ: how many frames a second full speed shows (60 when
+ * not set). Fewer let a slow renderer (a software one in a test machine)
+ * spend its time on the game instead of on pictures nobody looks at; a test
+ * pauses and steps one frame when it wants a picture. */
+static Uint64 show_period(void) {
+  static Uint64 period;
+  if (period == 0) {
+    const char* v = getenv("MKGP2PC_FAST_SHOW_HZ");
+    double hz = v != NULL ? atof(v) : 0.0;
+    period = hz > 0.01 && hz <= 1000.0 ? (Uint64)(1e9 / hz) : 1001000000ull / 60;
+  }
+  return period;
+}
 static bool show_next_frame(void) {
   static Uint64 shown;
   if (!(s_fast || s_fastHeld || mkgp2pc_boot_fast) || s_paused || s_dumpWanted || s_pictureWanted) {
     shown = 0;
     return true;
   }
+  /* counted from the end of the last frame shown (the first call after it),
+   * so that a renderer slower than the period still leaves frames out */
+  static bool justShown;
   Uint64 now = SDL_GetTicksNS();
-  if (shown != 0 && now - shown < 1001000000ull / 60) {
+  if (justShown) {
+    shown = now;
+    justShown = false;
+  }
+  if (shown != 0 && now - shown < show_period()) {
     return false;
   }
   shown = now;
+  justShown = true;
   return true;
 }
 
