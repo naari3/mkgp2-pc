@@ -110,7 +110,7 @@ typedef struct {
    * game's default and "-" for nothing. */
   int padOn;
   wchar_t padDevice[128]; /* "" = the game's own choice */
-  wchar_t padDeadzone[8], padRange[8];
+  wchar_t padDeadzone[8], padRange[8], padCurve[8], padPedalCurve[8];
   wchar_t pad[ACTIONS + 1][24];
   wchar_t extra[2048]; /* NAME=VALUE lines, CR LF between them */
 } Settings;
@@ -210,6 +210,8 @@ static void load_settings(Settings* s) {
   GetPrivateProfileStringW(L"pad", L"device", L"", s->padDevice, LEN(s->padDevice), g_ini);
   GetPrivateProfileStringW(L"pad", L"deadzone", L"", s->padDeadzone, LEN(s->padDeadzone), g_ini);
   GetPrivateProfileStringW(L"pad", L"range", L"", s->padRange, LEN(s->padRange), g_ini);
+  GetPrivateProfileStringW(L"pad", L"curve", L"", s->padCurve, LEN(s->padCurve), g_ini);
+  GetPrivateProfileStringW(L"pad", L"pedalcurve", L"", s->padPedalCurve, LEN(s->padPedalCurve), g_ini);
   for (int i = 0; i < PAD_ROWS; i++) {
     GetPrivateProfileStringW(L"pad", pad_id(i), L"", s->pad[i], LEN(s->pad[i]), g_ini);
   }
@@ -281,6 +283,8 @@ static int save_settings(const Settings* s) {
   WritePrivateProfileStringW(L"pad", L"device", s->padDevice, g_ini);
   WritePrivateProfileStringW(L"pad", L"deadzone", s->padDeadzone, g_ini);
   WritePrivateProfileStringW(L"pad", L"range", s->padRange, g_ini);
+  WritePrivateProfileStringW(L"pad", L"curve", s->padCurve, g_ini);
+  WritePrivateProfileStringW(L"pad", L"pedalcurve", s->padPedalCurve, g_ini);
   for (int i = 0; i < PAD_ROWS; i++) {
     WritePrivateProfileStringW(L"pad", pad_id(i), s->pad[i], g_ini);
   }
@@ -419,6 +423,9 @@ static void apply_environment(const Settings* s) {
     }
     if (s->padDeadzone[0] != 0) n += swprintf(text + n, LEN(text) - n, L"deadzone=%d;", _wtoi(s->padDeadzone));
     if (s->padRange[0] != 0) n += swprintf(text + n, LEN(text) - n, L"range=%d;", _wtoi(s->padRange));
+    if (s->padCurve[0] != 0 && _wtof(s->padCurve) > 0) n += swprintf(text + n, LEN(text) - n, L"curve=%.2f;", _wtof(s->padCurve));
+    if (s->padPedalCurve[0] != 0 && _wtof(s->padPedalCurve) > 0)
+      n += swprintf(text + n, LEN(text) - n, L"pedalcurve=%.2f;", _wtof(s->padPedalCurve));
     for (int i = 0; i < PAD_ROWS; i++) {
       if (s->pad[i][0] != 0) {
         n += swprintf(text + n, LEN(text) - n, L"%ls=%ls;", pad_id(i), s->pad[i][0] == L'-' ? L"" : s->pad[i]);
@@ -550,7 +557,7 @@ enum {
   ID_KEYS, ID_KEY_SET1, ID_KEY_SET2, ID_KEY_CLEAR1, ID_KEY_CLEAR2, ID_KEY_RESET,
   ID_EXTRA, ID_OPEN_LOG, ID_OPEN_FOLDER,
   ID_PAD_ON, ID_PAD_DEVICE, ID_PAD_FIND, ID_PADS, ID_PAD_SET, ID_PAD_CLEAR, ID_PAD_DEFAULT, ID_PAD_RESET, ID_PAD_DEADZONE,
-  ID_PAD_RANGE,
+  ID_PAD_RANGE, ID_PAD_CURVE, ID_PAD_PEDAL_CURVE,
 };
 #define TIMER_GAME 1
 #define TIMER_HIRES 2
@@ -835,6 +842,11 @@ static void create_controls(void) {
   SendMessageW(edit(5, X + 134, y, 60, ID_PAD_DEADZONE), 0x1501, TRUE, (LPARAM)L"自動");
   label(5, L"ハンドルの切れ幅 (%)", X + 250, y + 3, 140, 18);
   SendMessageW(edit(5, X + 394, y, 60, ID_PAD_RANGE), 0x1501, TRUE, (LPARAM)L"100");
+  y += 30; /* 1 straight, 2 finer around the centre (controller.md) */
+  label(5, L"ハンドルの曲線", X, y + 3, 130, 18);
+  SendMessageW(edit(5, X + 134, y, 60, ID_PAD_CURVE), 0x1501, TRUE, (LPARAM)L"1");
+  label(5, L"ペダルの曲線", X + 250, y + 3, 140, 18);
+  SendMessageW(edit(5, X + 394, y, 60, ID_PAD_PEDAL_CURVE), 0x1501, TRUE, (LPARAM)L"1");
 
   /* その他 */
   y = 48;
@@ -961,6 +973,8 @@ static void settings_to_window(void) {
   CheckDlgButton(g_wnd, ID_PAD_ON, g_set.padOn);
   SetDlgItemTextW(g_wnd, ID_PAD_DEADZONE, g_set.padDeadzone);
   SetDlgItemTextW(g_wnd, ID_PAD_RANGE, g_set.padRange);
+  SetDlgItemTextW(g_wnd, ID_PAD_CURVE, g_set.padCurve);
+  SetDlgItemTextW(g_wnd, ID_PAD_PEDAL_CURVE, g_set.padPedalCurve);
   pad_devices_fill(-1);
   pads_fill();
   keys_fill();
@@ -997,6 +1011,8 @@ static void window_to_settings(void) {
   g_set.padOn = checked(ID_PAD_ON);
   GetDlgItemTextW(g_wnd, ID_PAD_DEADZONE, g_set.padDeadzone, LEN(g_set.padDeadzone));
   GetDlgItemTextW(g_wnd, ID_PAD_RANGE, g_set.padRange, LEN(g_set.padRange));
+  GetDlgItemTextW(g_wnd, ID_PAD_CURVE, g_set.padCurve, LEN(g_set.padCurve));
+  GetDlgItemTextW(g_wnd, ID_PAD_PEDAL_CURVE, g_set.padPedalCurve, LEN(g_set.padPedalCurve));
   {
     int sel = (int)SendDlgItemMessageW(g_wnd, ID_PAD_DEVICE, CB_GETCURSEL, 0, 0);
     g_set.padDevice[0] = 0;
