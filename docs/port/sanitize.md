@@ -301,6 +301,9 @@ meet by chance:
   changed for it), uses it, and gives the same item to two computer karts
   (`clEnemyThink` pendingItem, as an item box does), which use it on the
   others and on the player; every eighth round the player holds a shield.
+  Bowser's fire breath (`ITEM_HONOO_NO_MOTO`) goes only to Bowser's karts:
+  it follows his fire joint, which the others do not have (`GetJointByIdx`
+  gives 0, a null read on the console too).
   `giveversus` does the same in a linked race of two copies, which take
   turns, so that each item hits the other player, and both continue after
   every race.

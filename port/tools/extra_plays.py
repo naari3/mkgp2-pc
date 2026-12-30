@@ -432,8 +432,12 @@ def items(args):
 
 # ItemSelect (include/game/types/ItemSelect.h) and clEnemyThink fields
 IS_SLOT3, IS_SLOT, IS_LASTSLOT, IS_ACTIVE, IS_TIMER, IS_USESLEFT, IS_QUEUED = 0x1C, 0x54, 0x58, 0x60, 0x64, 0x6C, 0x70
-CAR_DRIVER, DRIVER_ITEM = 0x2C, 0x2C0
-ET_PENDING_TIMER, ET_PENDING_ITEM = 0x98, 0x9C
+CAR_DRIVER, DRIVER_ITEM, DRIVER_CHARA = 0x2C, 0x2C0, 0x1F8
+ET_DRIVER, ET_PENDING_TIMER, ET_PENDING_ITEM = 0x10, 0x98, 0x9C
+# items only one character's roulette holds, which need that character's
+# model: the fire breath reads Bowser's fire joint, null for the others
+# (KartDriver::GetJointByIdx), and would crash on the console too
+OWN_ITEMS = {0x12: 4}  # ITEM_HONOO_NO_MOTO: CHARA_BOWSER
 # every item a kart can hold (GameIds.h ItemId), not the hit forms, the
 # explosions, the banana train's cars or ITEM_NO_EQUIP
 NOT_HELD = {0x00, 0x35, 0x36, 0x45, 0x49, 0x4B, 0x4F, 0x53, 0x57, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x70,
@@ -485,8 +489,13 @@ class Hand:
         self.w32(sel + IS_ACTIVE, (self.u32(sel + IS_ACTIVE) & ~0xFFFF) | 0x0100)  # spinning 0, active 1
         self.w32(sel + IS_TIMER, 1)
 
-    def cpus(self):
-        return [e for e in (self.u32(self.a_et + 4 * k) for k in range(8)) if e]
+    def cpus(self, item=None):
+        ets = [e for e in (self.u32(self.a_et + 4 * k) for k in range(8)) if e]
+        return [e for e in ets if self.may_hold(self.u32(e + ET_DRIVER), item)]
+
+    def may_hold(self, drv, item):
+        """False for a character's own item and a kart of another character."""
+        return item not in OWN_ITEMS or bool(drv) and self.s32(drv + DRIVER_CHARA) == OWN_ITEMS[item]
 
     def give_cpu(self, et, item):
         """What an item box does for a computer kart (clEnemyThink::SetPendingItem), due at once."""
@@ -503,7 +512,9 @@ def item_ids(args):
 
 def hand_round(h, send, rnd, sel, car, item, shielded):
     """One item: to the player (or a shield first), used; then to two computer karts."""
-    if shielded:
+    if not shielded and not h.may_hold(h.u32(car + CAR_DRIVER), item):
+        send("wait 30")
+    elif shielded:
         h.give_player(sel, SHIELDS[rnd.randrange(len(SHIELDS))])
         send("wait 40")
         send("press item 4")
@@ -514,7 +525,7 @@ def hand_round(h, send, rnd, sel, car, item, shielded):
         for _ in range(3 if item in TRIPLES else 1):
             send("press item 4")
             send("wait 50")
-    cpus = h.cpus()
+    cpus = h.cpus(item)
     for et in rnd.sample(cpus, min(2, len(cpus))):
         h.give_cpu(et, item)
 
