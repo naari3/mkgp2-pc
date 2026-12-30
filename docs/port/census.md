@@ -3073,3 +3073,73 @@ Aurora's object cache for 600 frames. The list itself starts afresh only
 once it has more than 8,192 objects. Cup 1 round 0 with the change: 146 new
 texture objects in the running race (9,944 with only the
 `GXInvalidateTexAll` part, about a million before).
+
+## 68. Sound compared with the disc and the game's own MusyX (2026-12-30)
+
+Recordings: `MKGP2PC_AUDIO_DUMP` (one frame of sound per game frame) of a
+solo race from the coin to the attract mode, and SDL's disk driver
+(`SDL_AUDIO_DRIVER=disk`) for what a device gets in real time. The reference
+is the disc's `.dsp` files decoded directly (standard GameCube ADPCM),
+following clStream's reads: the bytes from 0x60 up to `loopEnd >> 1`, then
+from `loopStart >> 1`, with the decoder's history running on. That jump
+keeps the 8-byte frames in step: the last frame's header byte goes with the
+first frame's data at the loop start. The console does the same, because the
+game makes the jump. Linux only.
+
+- **Music** (select screen `bgm03_sysSlt`, Yoshi Park `bgm22_stg7`, final
+  lap `bgm22_stg7s`). In 0.1 s windows the left output matches the left
+  file with a correlation of 0.93 to 1.00 when no effects play; the right
+  output matches the right file the same way. Through the loop point of
+  `bgm03_sysSlt` (43.6 s) it stays at 0.96 to 1.00.
+  - Speed: the music runs 0.014 % slow. MusyX's own `sndStreamFrq` makes the
+    pitch `4096 * 44100 / 32000` as an integer (5644 for 5644.8). The game's
+    matched stream.c computes it the same way, so the console has this too.
+  - Left and right are 640 output samples (20 ms) apart. The right half of a
+    stereo pair starts one game frame before the left half:
+    `clStream::updateAll` turns both slots to START while it handles the
+    left slot. The right slot comes later in the same loop and starts at
+    once; the left one starts in the next frame. This is the game's logic,
+    so it happens on the console too.
+  - Pan: the left file is only in the left output, and the right file only
+    in the right output.
+- **Commentary** (`live_*.dsp`, 22050 Hz mono, 27 lines in one race): each
+  line plays to its end without a skip. No two lines overlap.
+- **Paused or in the menu** (fixed): while the game stood still (P, or the
+  port's menu) the device went on mixing. Nothing refilled the music's ring
+  of four buffers, so the last 2.2 s of the music played again and again,
+  and the engine and effect voices played on. Now `audio_musyx.c` stops the
+  device for as long as no game frame runs (`mkgp2pc_audio_hold`, from
+  `VIWaitForRetrace`), and the sound goes on from where it stopped. In the
+  frame-locked dump, frames of the stopped game add no sound. Checked with
+  the disk driver: 10 s of silence while paused, then the music goes on
+  from the same place.
+- **Full speed** (`MKGP2PC_FAST`) with a device: the sound runs in real time
+  while the game runs faster. Music and commentary play at normal speed and
+  each line plays to its end. Fewer lines are heard in a race (16 in the
+  33 s that a race took, against 27 at normal speed). Why the game starts
+  fewer lines was not looked into.
+- **The library against the game's MusyX.** The port links the MusyX
+  decompilation's PC target (port/extern/musyx), not the game's matched units
+  in src/musyx. The two were compared with the version conditions resolved
+  to 2.0.2. Apart from the hardware layer, these are the differences that
+  change behaviour:
+  - snd3d.c: the occlusion test reads flag 0x100, the game 0x180. The game
+    sets no occlusion callback, so it makes no difference.
+  - synthmacros.c: the library checks the length of a curve before ADSR,
+    pitch ADSR and volume curves. This game's sound data has no curves
+    (`dataCurveNum` is 0 in a race), so these checks never run.
+  - stream.c: the library also turns the hardware voice off when a stream
+    is cut. The game's code only marks it inactive.
+  - Volume conversion (`hw_volconv.c`) is the same as the matched one. The PC
+    mixer (hw_pc.c) mixes aux A and B through the game's callbacks (ReverbHI
+    and Chorus on studio 0, ClSound.cpp). It also does the interaural delay,
+    the low-pass filter and the volume ramps. These were read in the code,
+    not measured against the console.
+- Not checked against the console: how loud the music is against the
+  effects and the commentary, how much reverb and chorus there is, and how
+  the engine pitch follows the speed. These are on the list in
+  next_pc_build.md.
+
+Tools used (not in the repository; they read the ISO): a DSP ADPCM decoder
+that follows clStream's reads, and window-by-window correlation against the
+recording.
