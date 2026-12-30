@@ -2758,8 +2758,9 @@ merge conflict.
 - Checks: `stub_diff.py` no difference, `anchor_census.py` 0 missing,
   `arity_census.py` 0, `arg_order_census.py` as before. `sync_smoke.py` on
   the no-graphics build: solo, time-out and versus all pass. The graphics
-  build links on Linux too and its solo check passes (llvmpipe, 9 minutes);
-  its time-out and versus checks were not run, nor anything on Windows.
+  build links on Linux too and its three checks pass (llvmpipe; in versus the
+  second kart runs out of TIME after the first goal, as always there). The
+  Windows build was cross-linked, not run.
 - Upstream's `docs/notes/original_bugs.md` against the patches: the tables
   that characters 11 and 12 overrun are padded in `PieItem`,
   `JigenBakudanItem`, `TaraiItem`, `Item_MameBlock` and `DrawEffectKartFx`.
