@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Float to unsigned int the way MWCC compiles it, on LLVM IR text.
+"""Float to integer the way MWCC compiles it, on LLVM IR text.
 
 MWCC converts a float or double to a 32-bit unsigned integer by calling the
 runtime's `__cvt_fp2unsigned` (src/Runtime.PPCEABI.H/runtime.c): a negative
@@ -10,26 +10,42 @@ found both in the game (docs/port/sanitize.md): the alpha at the end of the
 iris wipe (TransitionIris::Tick) and the time attack password's seed.
 
 Every `fptoui float|double ... to i32` becomes a call to the port's
-`__cvt_fp2unsigned` (port/platform/runtime/mwcc_runtime.c). Conversions to 8
-and 16 bits are left alone: MWCC converts those with fctiwz to a 32-bit
-signed integer and keeps the low bits, which is what x86 does too.
+`__cvt_fp2unsigned` (port/platform/runtime/mwcc_runtime.c).
+
+Every other conversion (int, short, char, unsigned short and unsigned char)
+is fctiwz on the console, whose low bits are kept: a value past the ends of
+int gives 0x7FFFFFFF or 0x80000000, a NaN 0x80000000. x86 gives 0x80000000
+for all three, and clang's x87 code for the 8 and 16 bit types goes through a
+16-bit integer, so 40000.0f as an unsigned char differs too. Those become a
+call to the port's mkgp2pc_fctiwz.
 """
 import re
 
-_OP = re.compile(r"^(\s*)(%[\w.]+) = fptoui (float|double) ([^,\s]+) to i32((?:, !\w+ !\d+)*)$", re.M)
-_NAME = "__cvt_fp2unsigned"
+_OP = re.compile(r"^(\s*)(%[\w.]+) = fpto(ui|si) (float|double) ([^,\s]+) to i(8|16|32)((?:, !\w+ !\d+)*)$", re.M)
+_UNSIGNED = "__cvt_fp2unsigned"
+_SIGNED = "mkgp2pc_fctiwz"
 
 
 def rewrite(text):
+    used = set()
+
     def one(m):
-        ind, res, ty, val, tail = m.groups()
+        ind, res, sign, ty, val, bits, tail = m.groups()
+        name = _UNSIGNED if sign == "ui" and bits == "32" else _SIGNED
+        used.add(name)
+        out = ""
         if ty == "float":
             wide = "%mwd." + res[1:]  # (a numbered value cannot take a suffix)
-            return "%s%s = fpext float %s to double%s\n%s%s = call i32 @%s(double %s)%s" % (
-                ind, wide, val, tail, ind, res, _NAME, wide, tail)
-        return "%s%s = call i32 @%s(double %s)%s" % (ind, res, _NAME, val, tail)
+            out += "%s%s = fpext float %s to double%s\n" % (ind, wide, val, tail)
+            val = wide
+        word = res if bits == "32" else "%mwi." + res[1:]
+        out += "%s%s = call i32 @%s(double %s)%s" % (ind, word, name, val, tail)
+        if word != res:
+            out += "\n%s%s = trunc i32 %s to i%s%s" % (ind, res, word, bits, tail)
+        return out
 
     text, n = _OP.subn(one, text)
-    if n and not re.search(r"^(declare|define) .*@%s\(" % _NAME, text, re.M):
-        text += "\ndeclare i32 @%s(double)\n" % _NAME
+    for name in sorted(used):
+        if not re.search(r"^(declare|define) .*@%s\(" % name, text, re.M):
+            text += "\ndeclare i32 @%s(double)\n" % name
     return text, n

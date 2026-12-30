@@ -618,7 +618,7 @@ What it took:
   `port/platform/runtime/mwcc_runtime.c`. One class can have several
   type_info objects in the image, so types are compared by name.
 - `cos(double)` / `sin(double)` declared inside C++ regions were stubs that
-  returned 0 (`port/compat/cxx_math.c`).
+  returned 0 (fixed; see section 62).
 
 Open: `PathManager_UpdateAll` passes the address of one `float` to
 `Math_Segment2DIntersect`, which writes three through it (request 27).
@@ -2868,3 +2868,13 @@ Not patched:
   is drawn at (0, 12), the top left corner, for the first six frames of its
   fade-in. What the console has there depends on the calls before it and was
   not worked out.
+
+## 62. Math functions to the last bit (2026-12-30)
+
+35 of 53 math functions the port supplies in place of the console's gave
+other last bits (`PSMTXInverse` in every call, `sin` in 3 %). They now give
+the console's results, checked against the console's own code run by an
+interpreter: `port/tools/gekko_math_check.py`, `docs/port/float_math.md`. So
+does the inlined `sqrtf`, and float to integer conversions out of range.
+`port/compat/cxx_math.c` is gone: `sin` and `cos` have the port's names in
+every unit. Checked on Linux only.

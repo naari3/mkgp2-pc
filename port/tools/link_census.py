@@ -605,6 +605,40 @@ def cached_cc(cmd, src, obj):
 POST = {}   # object -> {"k1", "memo" (the json, or None), "pending" (still to be un-suffixed), "keep"}
 
 
+# The C library's maths, from the repo's own sources (gekko_math.h).
+MSL_MATH = ("k_sin k_cos k_tan e_rem_pio2 k_rem_pio2 s_sin s_cos s_tan s_atan e_atan2 w_atan2 e_acos w_acos e_asin w_asin "
+            "e_fmod w_fmod e_exp w_exp e_log w_log e_pow w_pow s_floor s_ldexp s_copysign s_frexp").split()
+# double operations that round to double, not to the x87's 64 bits
+SSE_MATH = ["-msse2", "-mfpmath=sse", "-O2", "-fno-builtin"]
+
+
+def compile_msl_math(name, hostcc):
+    """src/MSL_C/math/NAME.c for the host, with the console's results: clang
+    marks a multiplication that MWCC fuses with the addition behind it
+    (-ffp-contract=on: within one expression) as llvm.fmuladd, which the i386
+    would carry out as two operations; here it becomes a call of the port's
+    exact mkgp2pc_fmadd. Returns the object, or the compiler's messages."""
+    path = f"src/MSL_C/math/{name}.c"
+    base = os.path.join(OUT, "msl_math__" + name)
+    src = os.path.join(ROOT, path)
+    if source_patches.patched_source(path, base + ".patched.c"):
+        src = base + ".patched.c"
+    cmd = ["clang"] + hostcc + SSE_MATH + ["-ffp-contract=on", "-w", "-g", "-S", "-emit-llvm", src, "-o", base + ".ll",
+           "-I" + os.path.join(ROOT, "include", "MSL_C"), "-I" + os.path.join(ROOT, "src", "MSL_C", "math"),
+           "-include", os.path.join(ROOT, "port", "compat", "msl_math.h")]
+    r = cached_cc(cmd, src, base + ".ll")
+    if r.returncode != 0:
+        return None, r.stderr
+    text = open(base + ".ll").read().replace("@llvm.fmuladd.f64(", "@mkgp2pc_fmadd(")
+    # inline functions of the MSL headers (fabs, sqrt): this file's own
+    text = re.sub(r'^define dso_local (?=[^@\n]*@(?!mkgp2pc_))', "define internal ", text, flags=re.M)
+    with open(base + ".host.ll", "w") as f:
+        f.write(text)
+    r = subprocess.run(["clang"] + hostcc + SSE_MATH + ["-w", "-c", base + ".host.ll", "-o", base + ".o"],
+                       capture_output=True, text=True)
+    return (base + ".o", "") if r.returncode == 0 else (None, r.stderr)
+
+
 def ensure_unsuffixed(obj):
     st = POST.get(obj)
     if st and st["pending"]:
@@ -1697,7 +1731,9 @@ def main():
                         # (no red zones round the literals placed at the
                         # console's distances from each other)
                         placed = ["-mllvm", "-asan-globals=0"] if "address" in SAN and n == "exported_literals.c" else []
-                        port_jobs.append((["clang"] + HOSTCC + placed + ["-O0", "-g", "-c", src, "-o", obj,
+                        if n == "gekko_math.c":
+                            placed = SSE_MATH + ["-ffp-contract=off"]
+                        port_jobs.append((["clang"] + HOSTCC + ["-O0"] + placed + ["-g", "-c", src, "-o", obj,
                                            "-I" + os.path.join(ROOT, "port", "sdk", "include"),
                                            "-I" + os.path.join(ROOT, "port", "platform", "include")], src, obj))
         # Matrix and vector maths come from Aurora, as in the full build (its
@@ -1717,6 +1753,12 @@ def main():
                 print(r.stderr[:2000])
                 return 1
             port_objs.append(obj)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
+            for obj, err in ex.map(lambda n: compile_msl_math(n, [f for f in HOSTCC if not f.startswith("-fsanitize")]), MSL_MATH):
+                if obj is None:
+                    print(err[:2000])
+                    return 1
+                port_objs.append(obj)
         if WIN:
             # plain names for what the port defines and for what it uses of
             # the game; the names of the Windows libraries stay as they are

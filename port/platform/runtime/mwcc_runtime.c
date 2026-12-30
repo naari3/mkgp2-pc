@@ -233,3 +233,10 @@ void* mkgp2pc_dynamic_cast(void* object, const void* unused, const char* name, i
   (void)unused, (void)hint;
   return mw_cast(object, 0, name);
 }
+
+/* fctiwz (port/tools/mwcc_fp_conv.py) */
+int mkgp2pc_fctiwz(double d) {
+  if (d >= 2147483647.0) return 0x7FFFFFFF;
+  if (!(d > -2147483649.0)) return (int)0x80000000u; /* and a NaN */
+  return (int)d;
+}

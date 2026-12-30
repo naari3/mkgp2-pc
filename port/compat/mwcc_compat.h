@@ -19,9 +19,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* frsqrte: must reproduce the PowerPC estimate table bit for bit, or every
- * inlined sqrtf drifts from the original. Declared here, not implemented yet
- * (planned: port/compat/ppc_math.c). */
+/* frsqrte: the CPU's estimate, bit for bit (port/compat/ppc_math.c) */
 double mkgp2pc_frsqrte(double x);
 #ifdef __cplusplus
 }
@@ -29,6 +27,8 @@ double mkgp2pc_frsqrte(double x);
 #define __frsqrte(x) mkgp2pc_frsqrte(x)
 #define __fabs(x) __builtin_fabs(x)
 #define __fabsf(x) __builtin_fabsf(x)
+
+#include "gekko_math.h"
 
 /* rlwimi: rotate `src` left by `sh` and insert bits mb..me (IBM numbering,
  * bit 0 = most significant) into `dst`. */

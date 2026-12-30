@@ -1,0 +1,21 @@
+--- a/src/game/PathCursor.cpp
++++ b/src/game/PathCursor.cpp
+@@ -195,6 +195,10 @@ int PathCursor::HasPathLoaded() {
+  * -1.0f of the functions above); -inline auto expands it at its callers and
+  * mwld drops the unreferenced copy. */
+ static float PathCursor_Sqrt(float x) {
++#ifndef __MWERKS__
++    /* PC port: the console's fused multiply-adds */
++    return mkgp2pc_sqrtf(x);
++#else
+     volatile float y;
+ 
+     if (x > 0.0f) {
+@@ -206,6 +210,7 @@ static float PathCursor_Sqrt(float x) {
+         return y;
+     }
+     return x;
++#endif
+ }
+ 
+ /*
