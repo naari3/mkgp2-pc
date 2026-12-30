@@ -98,11 +98,12 @@
          } while (!GetInputManager()->GetPlayer(0)->IsPressed(INPUT_TEST));
          delete hud;
          Frame_PostDrawOverlay();
-@@ -339,6 +408,24 @@ void FlowDispatcher::TransitionTo(int index) {
+@@ -339,6 +408,25 @@ void FlowDispatcher::TransitionTo(int index) {
      SceneFlow_InitCleanupList();
      ++cleanupTag;
      SceneFlow_SetCleanupTag(cleanupTag);
 +    if (index == MKGP2PC_FLOW_RACE) { /* PC port */
++        mkgp2pc_nav_race_linked(g_gameMode == 2);
 +        int character = GetKartSlotCharId(GetKartStartSlot(GetDisplayBufferIndex()));
 +        /* VSMode_Init builds the kart slots from the peer records after the
 +         * selection flow has finished. A developer jump has no such grid. */
@@ -123,7 +124,7 @@
      if (index == FLOWJUMP_MENU) {
          DebugPrintf("return main menu\n");
          currentIndex = FLOWJUMP_MENU;
-@@ -363,6 +450,14 @@ void FlowDispatcher::TransitionTo(int index) {
+@@ -363,6 +451,14 @@ void FlowDispatcher::TransitionTo(int index) {
          int size = HeapStats_DumpForTag(g_emptyLabel, 0);
          DebugPrintf(entries[currentIndex].name);
          current = entries[currentIndex].create();

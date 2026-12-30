@@ -24,7 +24,17 @@ static int s_flowEntry;
 static int s_flowNow = -1;      /* the flow MainLoop__14FlowDispatcherFv is running */
 static unsigned s_flowTicks;    /* counts the hook's calls */
 
+/* A linked race cannot be begun again by one of its cabinets: that one would
+ * wait for the others' start signal for ever, and their clocks for its. */
+static int s_raceLinked;
+void mkgp2pc_nav_race_linked(int linked) { s_raceLinked = linked; }
+int mkgp2pc_nav_can_restart(void) { return s_flowNow == MKGP2PC_FLOW_RACE && !s_raceLinked; }
+
 void mkgp2pc_nav_request_flow(int flow, int entry) {
+  if (flow == MKGP2PC_FLOW_RACE && s_flowNow == MKGP2PC_FLOW_RACE && s_raceLinked) {
+    fprintf(stderr, "nav: a linked race is not begun again by one cabinet\n");
+    return;
+  }
   s_flowWanted = flow;
   s_flowEntry = entry;
   s_flowPending = 1;

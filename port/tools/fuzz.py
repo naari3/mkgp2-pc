@@ -263,10 +263,17 @@ class Run:
     def make_key(self, r):
         what = r.choices([k for k, _ in KEYS], [n for _, n in KEYS])[0]
         if what == "menu":
-            # Up from "Resume" is "Quit the game": only Down, at most to "Settings" (7), its pages with Left/Right/Up/Down
-            down = r.randrange(0, 8)
+            # Up from "Resume", or a Down too many, is "Quit the game": count the rows that can
+            # be chosen (port_menu.cpp). Those that lead away need the main loop, which stands
+            # still while a flow loads; "Restart this race" needs a race.
+            one = self.status()
+            time.sleep(0.15)
+            two = self.status()
+            runs = one["flow_ticks"] != two["flow_ticks"]
+            settings = 1 + (5 + (two["flow"] == "4") if runs else 0)
+            down = r.randrange(0, settings + 1)
             more = [r.choice(["Down", "Left", "Right", "Down", "Return"]) for _ in range(r.randrange(0, 14))]
-            return ["menu"] + ["Down"] * down + ["Return"] + (more if down >= 6 else [])
+            return ["menu"] + ["Down"] * down + ["Return"] + (more if down == settings else [])
         if what == "size":
             return ["size", str(r.choice([1, 160, 320, 641, 800, 1000, 1200])), str(r.choice([1, 120, 240, 481, 600, 900]))]
         return [what]
