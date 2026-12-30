@@ -3495,3 +3495,33 @@ together; with the first version also 8 of 8 entries of two copies with 5 ms
 and 5 %, and 4 of 4 without delay. `sync_smoke.py` solo, timeout and versus
 pass. Linux, no-graphics build.
 
+## 75. The save files under rough treatment (2026-12-30)
+
+`card.bin` and `backup_ram.bin`; what happens in each case is in
+[backup_memory.md](backup_memory.md), "What can go wrong".
+
+**Found: killing the game while it writes the card lost the card.** The file
+was emptied and then written in place; in 40 of 40 kills during a loop of
+writes it was left with 0 bytes. With a full disk the same, and the log still
+said "written". Now the new card is written beside it, flushed, and put in
+its place.
+
+**Found: two copies of the game with the same card.** Both read it and the
+later one wrote over what the first had won. A card in use is locked now.
+
+**Found: a backup memory that could not be read was taken for a missing one**
+and a new one was written over it; a read-only file was replaced; a second
+damaged file replaced the first `.broken`; a write that failed was not tried
+again. `mkgp2-pc.ini` was written in place like the card and now is not.
+
+| Check | Where | Result |
+| --- | --- | --- |
+| `save_check.py` (30 checks, 80 kills) | Linux | pass; 16 of them fail with the code before |
+| `save_check.py --wine` (29 checks, 50 kills) | Windows code under Wine | pass |
+| card, records and test menu settings made by the build of 22 December (e83af8e2: a card bought and played, six settings changed in the test menu) | Linux, no graphics | read by this build byte for byte; the play goes on, play count and coins go up |
+| a race with a read-only card and backup | Linux, no graphics | both unchanged; the result screen waits, TEST gets out |
+| short card, random bytes as a card | Linux, no graphics | not accepted, race without it, a new card keeps the old file |
+| two games at once, one card file | Linux, no graphics | the second does not get it and buys its own |
+| the notice in the window's title | Linux, graphics | shown |
+
+Not in it: a real Windows.

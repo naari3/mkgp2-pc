@@ -1,0 +1,150 @@
+/* Reading, replacing and locking the player's files: mkgp2pc/save_file.h. */
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+
+#ifdef _WIN32
+#include <io.h>
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+#include <mkgp2pc/save_file.h>
+
+int mkgp2pc_save_read(const char* path, uint8_t* buf, int max) {
+  FILE* f = fopen(path, "rb");
+  if (f == NULL) {
+    return errno == ENOENT ? SAVE_MISSING : SAVE_UNREADABLE;
+  }
+  int n = (int)fread(buf, 1, (size_t)max, f);
+  int bad = ferror(f);
+  fclose(f);
+  return bad ? SAVE_UNREADABLE : n;
+}
+
+#ifdef _WIN32
+
+static int exists(const char* path) { return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES; }
+static int read_only(const char* path) {
+  DWORD a = GetFileAttributesA(path);
+  return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_READONLY) != 0;
+}
+static int flush_file(FILE* f) { return _commit(_fileno(f)) == 0; }
+
+/* A virus scanner or an indexer may hold a new file for a moment. */
+static int rename_over(const char* from, const char* to) {
+  for (int i = 0;; i++) {
+    if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+      return 1;
+    }
+    DWORD e = GetLastError();
+    if (i == 10 || (e != ERROR_SHARING_VIOLATION && e != ERROR_ACCESS_DENIED && e != ERROR_LOCK_VIOLATION)) {
+      return 0;
+    }
+    Sleep(10);
+  }
+}
+
+int mkgp2pc_save_lock(const char* path, SaveLock* lock) {
+  char name[1100];
+  snprintf(name, sizeof(name), "%s.lock", path);
+  HANDLE h = CreateFileA(name, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+  if (h != INVALID_HANDLE_VALUE) {
+    *lock = (SaveLock)h;
+    return SAVE_LOCK_TAKEN;
+  }
+  *lock = 0;
+  return GetLastError() == ERROR_SHARING_VIOLATION ? SAVE_LOCK_IN_USE : SAVE_LOCK_FAILED;
+}
+
+void mkgp2pc_save_unlock(SaveLock* lock) {
+  if (*lock != 0) {
+    CloseHandle((HANDLE)*lock);
+    *lock = 0;
+  }
+}
+
+#else
+
+static int exists(const char* path) {
+  struct stat st;
+  return lstat(path, &st) == 0;
+}
+/* (rename() does not ask the file it replaces, only the directory) */
+static int read_only(const char* path) {
+  struct stat st;
+  return stat(path, &st) == 0 && (st.st_mode & 0222) == 0;
+}
+static int flush_file(FILE* f) { return fsync(fileno(f)) == 0; }
+static int rename_over(const char* from, const char* to) { return rename(from, to) == 0; }
+
+int mkgp2pc_save_lock(const char* path, SaveLock* lock) {
+  char name[1100];
+  snprintf(name, sizeof(name), "%s.lock", path);
+  *lock = 0;
+  int fd = open(name, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+  if (fd < 0) {
+    return SAVE_LOCK_FAILED;
+  }
+  if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+    int busy = errno == EWOULDBLOCK;
+    close(fd);
+    return busy ? SAVE_LOCK_IN_USE : SAVE_LOCK_FAILED;
+  }
+  *lock = (SaveLock)fd + 1;
+  return SAVE_LOCK_TAKEN;
+}
+
+void mkgp2pc_save_unlock(SaveLock* lock) {
+  if (*lock != 0) {
+    close((int)(*lock - 1));
+    *lock = 0;
+  }
+}
+
+#endif
+
+int mkgp2pc_save_write(const char* path, const uint8_t* data, int n, const char* keep) {
+  char fresh[1100];
+  if (read_only(path)) {
+    return 0;
+  }
+  snprintf(fresh, sizeof(fresh), "%s.new", path);
+  FILE* f = fopen(fresh, "wb");
+  if (f == NULL) {
+    return 0;
+  }
+  int ok = fwrite(data, 1, (size_t)n, f) == (size_t)n && fflush(f) == 0 && flush_file(f);
+  ok = fclose(f) == 0 && ok;
+  /* The new file is on the disk before the old one is touched. */
+  int moved = ok && keep != NULL && exists(path);
+  if (moved && (exists(keep) || !rename_over(path, keep))) {
+    ok = moved = 0;
+  }
+  if (!ok || !rename_over(fresh, path)) {
+    if (moved) {
+      rename_over(keep, path);
+    }
+    remove(fresh);
+    return 0;
+  }
+  return 1;
+}
+
+static volatile int s_problem[2];
+
+void mkgp2pc_save_set_problem(int which, int on) { s_problem[which] = on; }
+
+const char* mkgp2pc_save_problem(void) {
+  static const char* const text[4] = {
+      NULL,
+      "THE CARD CANNOT BE SAVED / カードを保存できません",
+      "RECORDS AND SETTINGS CANNOT BE SAVED / 記録と設定を保存できません",
+      "NOTHING CAN BE SAVED / カードも記録も保存できません",
+  };
+  return text[(s_problem[SAVE_CARD] ? 1 : 0) | (s_problem[SAVE_BACKUP] ? 2 : 0)];
+}

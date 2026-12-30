@@ -1,6 +1,7 @@
 # Backup memory: the cabinet's records and settings between runs
 
-Written 2026-11-12. Code: `port/platform/triforce/baseboard.c`.
+Written 2026-11-12, "What can go wrong" 2026-12-30. Code:
+`port/platform/triforce/baseboard.c`, `port/platform/runtime/save_file.c`.
 
 ## What the cabinet keeps
 
@@ -67,6 +68,30 @@ What changes for the player besides the records: test menu settings stay
 (cabinet number, volume, ...); the system record holds the credits too, so
 coins not used may still be there at the next start (not checked).
 `MKGP2PC_PCB_ID` still overrides the saved cabinet number at start-up.
+
+## What can go wrong
+
+For this file and for the card (`card.bin`, `card_reader.c`); both are read
+and written through `save_file.c`. `port/tools/save_check.py` (`--wine` for
+the Windows code) plays every line of this table with the port's own code and
+without the game; CI runs it.
+
+| What happens | Card | Backup memory |
+| --- | --- | --- |
+| The game is killed while it writes | the old card or the new one, whole | the same |
+| No room on the disk, read-only file or folder | the unit reports a write error: the game shows its card error screen and waits for TEST; the card stays as it was | tried again every 5 s and at the end; the file stays as it was |
+| The file is empty or too short (card: also longer than 207 bytes) | not used, not touched; the game takes it as no card | set aside as `.broken` (then `.broken2`, ...), `.bak` is used |
+| A changed byte | the game finds the card's sum wrong and gives it back | the same as above |
+| The file is there but cannot be read | not used, not touched | the memory starts empty and is **not saved** in this run |
+| A new card is bought | the file there, whatever is in it, is kept as `.bak<n>` | |
+| A second copy of the game | a card in one copy (at the slot or in the unit) cannot be used by another; that one goes on with `card.bin.2`, `.3`, `.4` | `backup_ram.bin.2`, ... |
+
+While something cannot be saved, the window's title says so ("THE CARD CANNOT BE
+SAVED", "RECORDS AND SETTINGS CANNOT BE SAVED", with Japanese). The log has
+the reason in lines starting `card:` and `backup:`.
+
+Not covered: a disk that loses what it reported as written, and two copies on
+two computers that share a folder.
 
 ## Dumps and playing them back
 

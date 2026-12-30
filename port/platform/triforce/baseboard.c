@@ -17,7 +17,7 @@
  *   - Layout: 16 bytes (magic "MKGP2BKP", version, CRC-32 of the image),
  *     then the 0x10000 bytes of the store.
  *   - Read once, before the game's first access. A file that fails the check
- *     is set aside as <name>.broken and <name>.bak (the file as it was at the
+ *     is set aside as <name>.broken (.broken2 ...) and <name>.bak (the file as it was at the
  *     last good start) is used instead.
  *   - Written by a thread of its own shortly after the game changed the
  *     store, so that the game never waits for the disk: a new file
@@ -40,15 +40,12 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#include <io.h>
 typedef CRITICAL_SECTION Lock;
 #define lock_init(l) InitializeCriticalSection(l)
 #define lock(l) EnterCriticalSection(l)
 #define unlock(l) LeaveCriticalSection(l)
 #else
-#include <fcntl.h>
 #include <pthread.h>
-#include <sys/file.h>
 #include <time.h>
 #include <unistd.h>
 typedef pthread_mutex_t Lock;
@@ -57,6 +54,7 @@ typedef pthread_mutex_t Lock;
 #define unlock(l) pthread_mutex_unlock(l)
 #endif
 
+#include "mkgp2pc/save_file.h"
 #include "mkgp2pc/triforce.h"
 
 #include <mkgp2pc/platform.h>
@@ -67,6 +65,7 @@ typedef pthread_mutex_t Lock;
 #define FILE_VERSION 1u
 #define SETTLE_MS 60u /* a record written byte by byte is saved whole */
 #define POLL_MS 30u
+#define RETRY_MS 5000u /* after a write that failed (disk full, file read-only) */
 
 static uint8_t s_store[STORE_SIZE];
 static void (*s_exiCallback[3])(int32_t chan, void* context);
@@ -83,6 +82,8 @@ static uint64_t s_changedAt;     /* time of the last write, ms */
 static uint8_t s_out[FILE_SIZE]; /* the file being written (s_fileLock) */
 static uint8_t s_start[STORE_SIZE]; /* the store as this run found it */
 static int s_writeFailed;
+static uint64_t s_retryAt; /* not before this, after a failed write (s_fileLock) */
+static SaveLock s_lock;
 
 static uint64_t now_ms(void) {
 #ifdef _WIN32
@@ -113,16 +114,14 @@ static uint32_t get32(const uint8_t* p) {
 }
 
 /* 1: `image` holds the store saved in `path`. 0: no such file. -1: a file
- * that is not a whole save. */
+ * that is not a whole save. -2: a file that cannot be read. */
 static int file_read(const char* path, uint8_t* image) {
   static uint8_t data[FILE_SIZE + 1];
-  FILE* f = fopen(path, "rb");
-  if (f == NULL) {
-    return 0;
+  int n = mkgp2pc_save_read(path, data, sizeof(data));
+  if (n < 0) {
+    return n == SAVE_MISSING ? 0 : -2;
   }
-  size_t n = fread(data, 1, sizeof(data), f);
-  fclose(f);
-  if (n != FILE_SIZE || memcmp(data, "MKGP2BKP", 8) != 0 || get32(data + 8) != FILE_VERSION ||
+  if (n != (int)FILE_SIZE || memcmp(data, "MKGP2BKP", 8) != 0 || get32(data + 8) != FILE_VERSION ||
       get32(data + 12) != crc32_of(data + HEADER_SIZE, STORE_SIZE)) {
     return -1;
   }
@@ -130,60 +129,12 @@ static int file_read(const char* path, uint8_t* image) {
   return 1;
 }
 
-static int replace_file(const char* from, const char* to) {
-#ifdef _WIN32
-  return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
-#else
-  return rename(from, to) == 0;
-#endif
-}
-
-/* Writes `image` under `path` so that `path` is the old file or the new one,
- * never part of one. */
 static int file_write(const char* path, const uint8_t* image) {
-  char fresh[1100];
-  snprintf(fresh, sizeof(fresh), "%s.new", path);
   memcpy(s_out, "MKGP2BKP", 8);
   put32(s_out + 8, FILE_VERSION);
   memcpy(s_out + HEADER_SIZE, image, STORE_SIZE);
   put32(s_out + 12, crc32_of(s_out + HEADER_SIZE, STORE_SIZE));
-  FILE* f = fopen(fresh, "wb");
-  if (f == NULL) {
-    return 0;
-  }
-  int ok = fwrite(s_out, 1, FILE_SIZE, f) == FILE_SIZE && fflush(f) == 0;
-#ifdef _WIN32
-  ok = ok && _commit(_fileno(f)) == 0;
-#else
-  ok = ok && fsync(fileno(f)) == 0;
-#endif
-  ok = fclose(f) == 0 && ok;
-  if (!ok || !replace_file(fresh, path)) {
-    remove(fresh);
-    return 0;
-  }
-  return 1;
-}
-
-/* Takes <path>.lock for as long as the process lives. The operating system
- * gives it back when the process ends, however it ends. */
-static int take_lock(const char* path) {
-  char name[1100];
-  snprintf(name, sizeof(name), "%s.lock", path);
-#ifdef _WIN32
-  return CreateFileA(name, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, NULL) !=
-         INVALID_HANDLE_VALUE;
-#else
-  int fd = open(name, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
-  if (fd < 0) {
-    return 0;
-  }
-  if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
-    close(fd);
-    return 0;
-  }
-  return 1;
-#endif
+  return mkgp2pc_save_write(path, s_out, FILE_SIZE, NULL);
 }
 
 /* Writes the file when the game changed the store since the last write.
@@ -196,19 +147,27 @@ static void save_if_changed(int settled) {
   lock(&s_fileLock);
   lock(&s_storeLock);
   uint32_t changed = s_changed;
-  int due = changed != s_written && (!settled || now_ms() - s_changedAt >= SETTLE_MS);
+  int due = changed != s_written && (!settled || (now_ms() - s_changedAt >= SETTLE_MS && now_ms() >= s_retryAt));
   if (due) {
     memcpy(image, s_store, STORE_SIZE);
   }
   unlock(&s_storeLock);
   if (due) {
     if (file_write(s_path, image)) {
+      if (s_writeFailed) {
+        fprintf(stderr, "backup: %s is written again\n", s_path);
+      }
       s_writeFailed = 0;
-    } else if (!s_writeFailed) {
-      s_writeFailed = 1; /* said once; tried again at the next change */
-      fprintf(stderr, "backup: cannot write %s; the records of this run are not kept\n", s_path);
+      s_written = changed;
+      mkgp2pc_save_set_problem(SAVE_BACKUP, 0);
+    } else {
+      if (!s_writeFailed) { /* said once */
+        fprintf(stderr, "backup: cannot write %s (tried again every %u s); it is as it was\n", s_path, RETRY_MS / 1000u);
+      }
+      s_writeFailed = 1;
+      s_retryAt = now_ms() + RETRY_MS;
+      mkgp2pc_save_set_problem(SAVE_BACKUP, 1);
     }
-    s_written = changed;
   }
   unlock(&s_fileLock);
 }
@@ -248,49 +207,80 @@ static void store_setup(void) {
   if (base == NULL || *base == 0) {
     base = "backup_ram.bin";
   }
-  int copy;
+  int copy, taken = SAVE_LOCK_IN_USE;
   for (copy = 1; copy <= 4; copy++) {
     if (copy == 1) {
       snprintf(s_path, sizeof(s_path), "%s", base);
     } else {
       snprintf(s_path, sizeof(s_path), "%s.%d", base, copy);
     }
-    if (take_lock(s_path)) {
+    taken = mkgp2pc_save_lock(s_path, &s_lock);
+    if (taken != SAVE_LOCK_IN_USE) {
       break;
     }
   }
   if (copy > 4) {
-    fprintf(stderr, "backup: %s and its copies .2 to .4 are in use or cannot be made; the backup memory of this run is not saved\n",
-            base);
+    fprintf(stderr, "backup: %s and its copies .2 to .4 are in use; the backup memory of this run is not saved\n", base);
+    mkgp2pc_save_set_problem(SAVE_BACKUP, 1);
     return;
   }
+  /* Without the lock (a folder nothing can be written to) the file is read
+   * and nothing is saved. */
+  int keep = taken == SAVE_LOCK_TAKEN;
   char other[1100];
   int r = file_read(s_path, s_store);
   if (r > 0) {
     /* a good file: keep it as the one to fall back on */
     snprintf(other, sizeof(other), "%s.bak", s_path);
-    file_write(other, s_store);
+    if (keep) {
+      file_write(other, s_store);
+    }
     fprintf(stderr, "backup: backup memory read from %s\n", s_path);
   } else {
-    if (r < 0) {
-      snprintf(other, sizeof(other), "%s.broken", s_path);
-      remove(other);
-      rename(s_path, other);
+    if (r == -1 && keep) {
+      /* set aside under a name that is free: an older one may be the one
+       * somebody wants to repair */
+      int moved = 0;
+      for (int i = 1; i < 100 && !moved; i++) {
+        uint8_t byte;
+        snprintf(other, sizeof(other), i == 1 ? "%s.broken" : "%s.broken%d", s_path, i);
+        if (mkgp2pc_save_read(other, &byte, 1) == SAVE_MISSING) {
+          moved = rename(s_path, other) == 0;
+          if (!moved) {
+            break;
+          }
+        }
+      }
+      if (moved) {
+        fprintf(stderr, "backup: %s is damaged and was set aside as %s\n", s_path, other);
+      } else {
+        fprintf(stderr, "backup: %s is damaged and cannot be set aside; it is left as it is\n", s_path);
+        keep = 0;
+      }
+    } else if (r == -1) {
+      fprintf(stderr, "backup: %s is damaged\n", s_path);
+    } else if (r == -2) {
+      fprintf(stderr, "backup: %s cannot be read; it is left as it is\n", s_path);
+      keep = 0;
     }
     snprintf(other, sizeof(other), "%s.bak", s_path);
     int b = file_read(other, s_store);
     if (b <= 0) {
       memset(s_store, 0, STORE_SIZE);
     }
-    if (r < 0) {
-      fprintf(stderr, "backup: %s is damaged and was set aside as .broken; %s\n", s_path,
-              b > 0 ? "the copy of the last good start (.bak) is used" : "the backup memory starts empty");
-    } else if (b > 0) {
-      fprintf(stderr, "backup: %s is missing; its copy of the last good start (.bak) is used\n", s_path);
+    if (b > 0) {
+      fprintf(stderr, "backup: %s is %s; its copy of the last good start (.bak) is used\n", s_path,
+              r == 0 ? "missing" : "not usable");
     } else {
       fprintf(stderr, "backup: no %s yet, the backup memory starts empty (the game sets it up)\n", s_path);
     }
     s_changed = b > 0; /* the real name gets a file again */
+  }
+  if (!keep) {
+    fprintf(stderr, "backup: nothing can be written to %s; the records and settings of this run are not saved\n", s_path);
+    mkgp2pc_save_set_problem(SAVE_BACKUP, 1);
+    memcpy(s_start, s_store, STORE_SIZE);
+    return;
   }
   memcpy(s_start, s_store, STORE_SIZE);
   s_state = 1;

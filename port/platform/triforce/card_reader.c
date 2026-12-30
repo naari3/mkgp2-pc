@@ -20,7 +20,8 @@
  *
  * The card is one file of 69 bytes (track 1; a longer file keeps its other
  * bytes), by default card.bin in the current directory, MKGP2PC_CARD_FILE
- * names another. Every job finishes at once, so the unit never answers
+ * names another. A write replaces the file as a whole (save_file.h): the old
+ * card is there until the new one is. Every job finishes at once, so the unit never answers
  * "running". The printed face of the card is not kept.
  *
  * Inserting: mkgp2pc_card_insert() (the I key, or "card" in an input
@@ -47,6 +48,7 @@
 #include <string.h>
 
 #include <mkgp2pc/camera.h>
+#include <mkgp2pc/save_file.h>
 #include <mkgp2pc/triforce.h>
 
 void CameraAvailable_Set__FUc(unsigned char enable); /* src/game/VBlank.c */
@@ -75,9 +77,32 @@ static int s_faultNow; /* the reply to the command just received carries the fau
 static int s_busyReplies; /* a "busy" fault (status --3): replies still saying the job runs */
 static char s_faultStatus[3] = {'-', '-', '-'};
 
-static const char* card_path(void) {
-  const char* p = getenv("MKGP2PC_CARD_FILE");
-  return p != NULL && *p != 0 ? p : "card.bin";
+/* The file of the card at the slot or in the unit. A card is one object, so
+ * its file belongs to one copy of the game as long as that has the card
+ * (save_file.h); a second copy started from the same folder uses card.bin.2,
+ * .3 and .4 meanwhile. */
+static char s_path[1024];
+static SaveLock s_lock;
+
+static void path_leave(void) { mkgp2pc_save_unlock(&s_lock); }
+
+/* 0: all four are in use. */
+static int path_choose(void) {
+  const char* base = getenv("MKGP2PC_CARD_FILE");
+  if (base == NULL || *base == 0) {
+    base = "card.bin";
+  }
+  path_leave();
+  for (int k = 1; k <= 4; k++) {
+    snprintf(s_path, sizeof(s_path), k == 1 ? "%s" : "%s.%d", base, k);
+    /* (no lock can be made: a folder nothing can be written to; the card can
+     * still be read) */
+    if (mkgp2pc_save_lock(s_path, &s_lock) != SAVE_LOCK_IN_USE) {
+      return 1;
+    }
+    fprintf(stderr, "card: another copy of the game has %s\n", s_path);
+  }
+  return 0;
 }
 
 int mkgp2pc_card_enabled(void) {
@@ -88,15 +113,15 @@ int mkgp2pc_card_enabled(void) {
 static int present(void) { return s_pos == '1' || s_pos == '2' || s_pos == '3'; }
 
 static int file_load(void) {
-  FILE* f = fopen(card_path(), "rb");
-  if (f == NULL) {
+  uint8_t data[kFileMax + 1];
+  int n = mkgp2pc_save_read(s_path, data, sizeof(data));
+  if (n < 0) {
+    fprintf(stderr, "card: %s cannot be read\n", s_path);
     return 0;
   }
-  uint8_t data[kFileMax];
-  int n = (int)fread(data, 1, sizeof(data), f);
-  fclose(f);
-  if (n < kTrack) {
-    fprintf(stderr, "card: %s is shorter than %d bytes, not used\n", card_path(), kTrack);
+  if (n < kTrack || n > kFileMax) {
+    fprintf(stderr, "card: %s is not a card (%s than %d bytes), not used\n", s_path, n < kTrack ? "shorter" : "longer",
+            n < kTrack ? kTrack : kFileMax);
     return 0;
   }
   memcpy(s_card, data, (size_t)n);
@@ -105,37 +130,33 @@ static int file_load(void) {
 }
 
 static void file_save(void) {
-  const char* path = card_path();
-  if (s_fresh) {
-    FILE* old = fopen(path, "rb");
-    if (old != NULL) {
-      fclose(old);
-      for (int i = 1; i < 1000; i++) {
-        char bak[1024];
-        snprintf(bak, sizeof(bak), "%s.bak%d", path, i);
-        FILE* t = fopen(bak, "rb");
-        if (t != NULL) {
-          fclose(t);
-          continue;
-        }
-        if (rename(path, bak) == 0) {
-          fprintf(stderr, "card: the card already there was kept as %s\n", bak);
-        }
-        break;
-      }
+  char bak[1100];
+  uint8_t byte;
+  int kept = 0;
+  if (s_fresh && mkgp2pc_save_read(s_path, &byte, 1) != SAVE_MISSING) {
+    for (int i = 1; i < 1000 && !kept; i++) {
+      snprintf(bak, sizeof(bak), "%s.bak%d", s_path, i);
+      kept = mkgp2pc_save_read(bak, &byte, 1) == SAVE_MISSING;
     }
-    s_fresh = 0;
+    if (!kept) {
+      fprintf(stderr, "card: no free name to keep %s under\n", s_path);
+      s_err = '2';
+      mkgp2pc_save_set_problem(SAVE_CARD, 1);
+      return;
+    }
   }
-  FILE* f = fopen(path, "wb");
-  if (f == NULL || fwrite(s_card, 1, (size_t)s_cardLen, f) != (size_t)s_cardLen) {
-    fprintf(stderr, "card: cannot write %s\n", path);
+  if (!mkgp2pc_save_write(s_path, s_card, s_cardLen, kept ? bak : NULL)) {
+    fprintf(stderr, "card: cannot write %s; it is as it was\n", s_path);
     s_err = '2';
-  } else {
-    fprintf(stderr, "card: written to %s\n", path);
+    mkgp2pc_save_set_problem(SAVE_CARD, 1);
+    return;
   }
-  if (f != NULL) {
-    fclose(f);
+  if (kept) {
+    fprintf(stderr, "card: the card already there was kept as %s\n", bak);
   }
+  s_fresh = 0;
+  mkgp2pc_save_set_problem(SAVE_CARD, 0);
+  fprintf(stderr, "card: written to %s\n", s_path);
 }
 
 int mkgp2pc_card_fault(int cmd, const char* status, int times) {
@@ -158,14 +179,17 @@ void mkgp2pc_card_insert(void) {
     fprintf(stderr, "card: there is a card in the unit already\n");
     return;
   }
-  FILE* f = fopen(card_path(), "rb");
-  if (f == NULL) {
-    fprintf(stderr, "card: no card file %s (the game makes one when a new card is bought)\n", card_path());
+  if (s_atSlot || !path_choose()) {
     return;
   }
-  fclose(f);
+  uint8_t byte;
+  if (mkgp2pc_save_read(s_path, &byte, 1) == SAVE_MISSING) {
+    fprintf(stderr, "card: no card file %s (the game makes one when a new card is bought)\n", s_path);
+    path_leave();
+    return;
+  }
   s_atSlot = 1;
-  fprintf(stderr, "card: %s held at the slot\n", card_path());
+  fprintf(stderr, "card: %s held at the slot\n", s_path);
 }
 
 /* A read job takes the card at the slot in. */
@@ -176,6 +200,8 @@ static void take_in(void) {
       s_pos = '1';
       s_fresh = 0;
       fprintf(stderr, "card: taken in\n");
+    } else {
+      path_leave();
     }
   }
 }
@@ -223,6 +249,9 @@ static void reply(void) {
   s_rxLen += n + 8;
   if (s_pos == '4' && --s_ejectPolls <= 0) {
     s_pos = '0';
+    if (!s_atSlot) { /* (not held out again already) */
+      path_leave();
+    }
     fprintf(stderr, "card: ejected card taken out\n");
   }
 }
@@ -285,6 +314,11 @@ static void command(uint8_t cmd, const uint8_t* data, int n) {
     break;
   case 0xB0: /* a new card from the dispenser */
     if (!present()) {
+      if (!path_choose()) {
+        s_err = '2';
+        break;
+      }
+      s_atSlot = 0;
       memset(s_card, 0, sizeof(s_card));
       s_cardLen = kTrack;
       s_fresh = 1;
