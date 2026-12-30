@@ -28,6 +28,12 @@
  *   range=<n>       percent of the steering axis' travel that is full lock
  *                   (default 100; a 900 degree wheel set to 30 turns like
  *                   the cabinet's 270 degree one)
+ *   curve=<x>       how the wheel's position follows the axis beyond the
+ *                   deadzone: position = travel ^ x. 1 (default) is a
+ *                   straight line; 2 gives finer control around the centre
+ *                   (a stick at half its travel turns a quarter), 0.5 the
+ *                   other way. 0.2 .. 5
+ *   pedalcurve=<x>  the same for the accelerator and the brake (default 1)
  *   player=<n>      without device=: take the n-th controller of the default
  *                   order (wheels, then gamepads, then joysticks, each in
  *                   the log's order) instead of the first, so that copies
@@ -68,6 +74,7 @@
 
 #include <ctype.h>
 #include <stdbool.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -94,6 +101,7 @@ static void (*s_fire)(int action, bool down);
 static bool s_off, s_log, s_ready, s_used;
 static char s_wanted[128]; /* device= */
 static int s_deadzone = -1, s_range = 100;
+static float s_curve = 1.0f, s_pedalCurve = 1.0f;
 static SDL_Joystick* s_joy;
 static SDL_Gamepad* s_gamepad;
 static SDL_JoystickID s_id;
@@ -221,6 +229,14 @@ static void parse_settings(void) {
       s_player = atoi(eq) < 1 ? 1 : atoi(eq) > 8 ? 8 : atoi(eq);
     } else if (strcmp(item, "background") == 0) {
       s_background = atoi(eq) != 0;
+    } else if (strcmp(item, "curve") == 0 || strcmp(item, "pedalcurve") == 0) {
+      float x = strtof(eq, NULL);
+      x = !(x >= 0.2f) ? (x > 0.0f ? 0.2f : 1.0f) : x > 5.0f ? 5.0f : x;
+      if (item[0] == 'c') {
+        s_curve = x;
+      } else {
+        s_pedalCurve = x;
+      }
     } else if (strcmp(item, "range") == 0) {
       s_range = atoi(eq) < 1 ? 1 : atoi(eq) > 100 ? 100 : atoi(eq);
     } else {
@@ -351,10 +367,14 @@ static void open_device(bool list) {
       if (s_wanted[0] == 0 && s_player > 1) {
         snprintf(player, sizeof(player), "; player %d", s_player);
       }
-      fprintf(stderr, "pad: using #%d '%s'%s: %d axes, %d buttons, %d hats; deadzone %d%%, range %d%%%s%s\n", pick + 1,
+      char curves[48] = "";
+      if (s_curve != 1.0f || s_pedalCurve != 1.0f) {
+        snprintf(curves, sizeof(curves), "; curve %.2g, pedals %.2g", s_curve, s_pedalCurve);
+      }
+      fprintf(stderr, "pad: using #%d '%s'%s: %d axes, %d buttons, %d hats; deadzone %d%%, range %d%%%s%s%s\n", pick + 1,
               SDL_GetJoystickName(s_joy), s_gamepad != NULL ? " (layout known)" : "", SDL_GetNumJoystickAxes(s_joy),
               SDL_GetNumJoystickButtons(s_joy), SDL_GetNumJoystickHats(s_joy),
-              s_deadzone >= 0 ? s_deadzone : wheel ? 0 : 10, s_range, player,
+              s_deadzone >= 0 ? s_deadzone : wheel ? 0 : 10, s_range, curves, player,
               s_background ? "; also without the focus" : "");
     }
   } else if (list && s_wanted[0] != 0) {
@@ -412,7 +432,9 @@ static float pressed(const Source* src) {
 
 static bool is_axis(const Source* src) { return src->kind == SRC_AXIS || src->kind == SRC_GP_AXIS; }
 
-static float steer_now(void) {
+/* `shaped`: with the curve; without it for telling whether the controller
+ * has been touched, which goes by the axis itself. */
+static float steer_value(bool shaped) {
   const Source* src = &s_map[CTL_STEER][0];
   int dead = s_deadzone >= 0 ? s_deadzone : s_joy != NULL && SDL_GetJoystickType(s_joy) == SDL_JOYSTICK_TYPE_WHEEL ? 0 : 10;
   float v, a, d = (float)dead / 100.0f;
@@ -429,10 +451,13 @@ static float steer_now(void) {
   if (a > 1.0f) {
     a = 1.0f;
   }
+  if (shaped && s_curve != 1.0f) {
+    a = powf(a, s_curve);
+  }
   return v < 0.0f ? -a : a;
 }
 
-static float pedal_now(int action) {
+static float pedal_value(int action, bool shaped) {
   float best = 0.0f;
   for (int i = 0; action >= 0 && i < SOURCES; i++) {
     if (is_axis(&s_map[action][i])) {
@@ -440,8 +465,14 @@ static float pedal_now(int action) {
       best = v > best ? v : best;
     }
   }
+  if (shaped && s_pedalCurve != 1.0f) {
+    best = powf(best, s_pedalCurve);
+  }
   return best;
 }
+
+static float steer_now(void) { return steer_value(true); }
+static float pedal_now(int action) { return pedal_value(action, true); }
 
 static void log_changes(void) {
   static short axes[16];
@@ -587,12 +618,12 @@ void mkgp2pc_pad_poll(void) {
   }
   if (!s_restKnown) {
     s_restKnown = true;
-    s_rest[0] = steer_now();
-    s_rest[1] = pedal_now(s_accel);
-    s_rest[2] = pedal_now(s_brake);
+    s_rest[0] = steer_value(false);
+    s_rest[1] = pedal_value(s_accel, false);
+    s_rest[2] = pedal_value(s_brake, false);
   }
   if (!s_used) {
-    float now[3] = {steer_now(), pedal_now(s_accel), pedal_now(s_brake)};
+    float now[3] = {steer_value(false), pedal_value(s_accel, false), pedal_value(s_brake, false)};
     for (int i = 0; i < 3; i++) {
       float d = now[i] - s_rest[i];
       /* the wheel's value spans twice what a pedal's does */

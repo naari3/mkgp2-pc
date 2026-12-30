@@ -56,8 +56,7 @@ keys, a controller drives its game also while another window has the focus
 (`background=0` turns that off): two cabinets on one PC are two windows, and
 only one of them can have the focus.
 
-Not done: force feedback (the cabinet's wheel motor, `StrPcb`), curves
-other than the straight line.
+Not done: force feedback (the cabinet's wheel motor, `StrPcb`).
 
 ### Two players on one PC
 
@@ -111,6 +110,8 @@ Entries separated by `;`; what is not named keeps its default.
 | `<action>=<source>[,<source>...]` | an action of `MKGP2PC_KEYS` (launcher.md), up to four sources. For `accel` and `brake` an axis gives the pedal's position; for any other action an axis counts as pressed beyond half its travel. Nothing after `=`: no source |
 | `deadzone=<n>` | percent of the steering axis around its centre that counts as centre |
 | `range=<n>` | percent of the steering axis' travel that is full lock (default 100). The cabinet's wheel turns about 270 degrees; a 900 degree wheel set to 30 turns the same way |
+| `curve=<x>` | how the wheel follows the axis beyond the deadzone: position = travel ^ x (0.2 .. 5, default 1 = a straight line). 2 gives a stick finer control around the centre: at half its travel it turns a quarter, full travel is still full lock |
+| `pedalcurve=<x>` | the same for the accelerator and the brake (default 1) |
 | `player=<n>` | without `device=`: the n-th controller of the default order instead of the first (two players on one PC, below). Default `MKGP2PC_PAD_PLAYER`, else 1 |
 | `background=0` | the controller counts only while the game window has the focus (default 1: also without it) |
 
@@ -139,10 +140,12 @@ which is the way to find them without the settings page.
 | the list: one source per action. 変更 asks for it (turn the wheel to the right / press the pedal / press the button), 外す leaves the action without one, 既定に戻す gives the default back | `steer=`, `<action>=` |
 | ハンドルの遊び (%) | `deadzone=` |
 | ハンドルの切れ幅 (%) | `range=` |
+| ハンドルの曲線 | `curve=` |
+| ペダルの曲線 | `pedalcurve=` |
 
 Only what differs from the defaults is written; with nothing changed the
 variable is not set. Ini file: section `[pad]` (`on`, `device`, `deadzone`,
-`range`, `steer` and the action names; empty = default, `-` = none).
+`range`, `curve`, `pedalcurve`, `steer` and the action names; empty = default, `-` = none).
 
 The numbers have to be the game's, and the game gets them from SDL, so the
 page reads the controllers through the `SDL3.dll` that lies next to the game
@@ -183,3 +186,11 @@ Two test controllers: `MKGP2PC_PAD_TEST=wheel,gamepad` adds both;
 player; `SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS` is `1` (`0` with
 `background=0`). Not checked: two game windows, one without the focus,
 each driven by its controller; real controllers (part B of open_work.md).
+
+Curves, checked 2026-12-30 the same way (Linux, input_pad.c with SDL 3
+alone), test gamepad, left stick x 16384 and right trigger 0: straight
+steer 0.444 and accelerator 0.5; `curve=2` steer 0.198 (0.444 squared);
+`curve=2;pedalcurve=0.5` accelerator 0.707; `curve=9` is taken as 5. The
+log's `using` line names the curves when they are not 1. Whether a
+controller counts as touched still goes by the axis itself. The launcher's
+two fields were compiled (MinGW), not looked at.
