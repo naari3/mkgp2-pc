@@ -1479,8 +1479,8 @@ some of them, gone in the next.
   to 20 with one). Not checked on Windows.
 - Other CPU writers of vertex buffers: none found in src/game
   (`fn_80182ED0`/`fn_80183538`, the helpers these two use, have no other
-  caller); the HSD shape animation reader in pobj.c is still open
-  (upstream_requests.md item 36).
+  caller); the HSD shape animation reader in pobj.c was the last one
+  open (upstream_requests.md item 36), patched 2026-12-30 (section 60).
 
 ### Compiling at the start instead of during play (2026-11-12)
 
@@ -2774,3 +2774,57 @@ merge conflict.
   1.3f and 1.0f from the next table, and `SoundMgr_Play` turns both ids down
   as on the console. `sRankKeys` (`FaceEffect.cpp`): nothing uses the table
   on either side, and the word past its end is 0 in both.
+
+## 60. Every byte-order conversion checked (2026-12-30)
+
+After the ghost recording of section 59 (one sixteenth converted) all places
+where the port turns data into host byte order were compared with the size
+and the types of the data. Linux only.
+
+`port/tools/byte_order_census.py ISO` runs the converters over the whole
+disc (8 s) and counts what each byte got. No file has a byte swapped twice or
+a swap outside itself.
+
+| Data | Files | Left as it was |
+| --- | --- | --- |
+| model archives (.dat) | 1917 | colours, wrap and format bytes; vertices, display lists, pictures (below) |
+| texture lists (.tpl) | 5357 | the pictures (the GX layer reads them big-endian) |
+| sound headers (.dsp, 0x60 bytes) | 684 | nothing |
+| sprite animations | 492 | the byte fields of a frame |
+| path tables | 36 | three words after the last list that nothing points at |
+| collision | 33 | nothing |
+| ghosts | 32 | the last 4 bytes of each frame (single bytes) |
+| demo inputs | 10 | nothing |
+
+The course's `*_Auto.bin` is only tested for zero words. Two mistakes were
+found:
+
+1. Shape-animated meshes. Vertex arrays stay big-endian for the GX layer, and
+   `get_shape_vertex_xyz`, `get_shape_normal_xyz` and `get_shape_nbt_xyz` in
+   sysdolphin's `pobj.c` read them on the CPU without a swap. Patched
+   (`port/patches/src/sysdolphin/baselib/pobj.c.patch`, the first patch
+   outside `src/game` and `src/triforce`). The first vertex of `s05.dat` was
+   (-5.5e-31, -3.0e+37, -4.2e-31) and is (0.71, -0.54, 0.90) now; the first
+   normal is (0, -1, 0). Seen on the graphics build: the falling basin
+   covered the picture with grey shards, now it is a basin.
+   Who sees it: only the old attract movie draws `s05.dat`, and only the
+   developer menu ("movie old") plays that. The three `RBA_anim_aurora*.dat`
+   of the Rainbow cup have shape animation too, but their rows in
+   `mapobject.cpp` are empty, so they are loaded and never drawn.
+2. Point lights. `light()` in `hsd_archive.c` swapped five words for
+   `HSD_LightPointDesc`, which has three. The two words after it are zero in
+   all 139 places on the disc, so nothing was wrong on the screen.
+
+Checked and in order:
+
+- Card: `bitpack` works on single bits taken from bytes, and all readers pass
+  real `unsigned int`s, so the host's order does not matter. The backup RAM
+  file is written and read by the port alone, in host order. The time attack
+  password is built from bytes.
+- Link data: the slot fields that cross a byte go through the `PCB_*`
+  accessors of `mwcc_compat.h`, the rest are single bytes or bit-fields
+  inside one; the media board's words are swapped the same way in both
+  directions.
+- Tables whose lengths or types upstream corrected on this day are linked in,
+  not loaded, and the port's own declarations of game data have the same
+  element sizes.
