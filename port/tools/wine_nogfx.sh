@@ -16,6 +16,10 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 exe=${MKGP2PC_WINE_EXE:-$root/build/pc-census-win/mkgp2-nogfx.exe}
 prefix=${MKGP2PC_WINE_PREFIX:-$root/build/wine}
 pass=(PATH=/usr/local/bin:/usr/bin:/bin "HOME=${HOME:-/tmp}" "WINEPREFIX=$prefix" WINEARCH=win32 WINEDEBUG=fixme-all WINEDLLOVERRIDES=mscoree,mshtml=)
+if [ -n "$MKGP2PC_WINE_GFX" ]; then # wine_gfx.sh
+  pass+=("DISPLAY=$DISPLAY" "XAUTHORITY=$XAUTHORITY" "LP_NUM_THREADS=${LP_NUM_THREADS:-2}"
+         "WINEDLLOVERRIDES=mscoree,mshtml=;msvcp140=n,b")
+fi
 while IFS= read -r -d '' v; do
   case $v in MKGP2*|SDL_*) pass+=("$v");; esac
 done < <(env -0)
@@ -23,6 +27,7 @@ wine=/usr/lib/wine/wine
 [ -x "$wine" ] || wine=wine
 if [ ! -e "$prefix/system.reg" ]; then
   env -i "${pass[@]}" "$wine" wineboot -i >/dev/null 2>&1
+  env -i "${pass[@]}" wineserver -w >/dev/null 2>&1   # until its desktop has ended again
 fi
 [ $# = 0 ] && set -- "$exe"
 exec env -i "${pass[@]}" "$wine" "$@"

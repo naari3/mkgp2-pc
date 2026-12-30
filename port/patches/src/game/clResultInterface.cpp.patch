@@ -1,0 +1,13 @@
+--- a/src/game/clResultInterface.cpp
++++ b/src/game/clResultInterface.cpp
+@@ -32,6 +32,10 @@ clResultInterface::clResultInterface() : state(RESULT_NONE), child(0) {
+     TimerDisp_GetOrCreate();
+ }
+ clResultInterface::~clResultInterface() {
++    if (child) { /* PC port: left in the middle, see ~clResult */
++        child->Destroy();
++        child = 0;
++    }
+     TimerDisp_Destroy();
+     SpriteHandle_TeardownHook();
+     clButtonLamp::GetInstance()->SetStatus(0);
