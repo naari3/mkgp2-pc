@@ -3432,6 +3432,9 @@ all links down, so each link error kept a socket. Both are in
 
 | Check | Where | Result |
 | --- | --- | --- |
-@@ROWS@@
+| `fuzz_versus.py`, 2 copies 5 rounds, 3 copies 4 rounds, 4 copies 6 rounds, each with a linked game at the end | Linux, no graphics | all back at the title, no stop |
+| the same, 2 copies 2 rounds | Linux, no graphics, sanitizers | the entry screen case of the first fault (seed 51, passes since); no new report |
+| the same, 2 copies 5 rounds, 3 and 4 copies 2 rounds each | Windows build under Wine, no graphics | no stop |
+| `esc_versus.py` at 4 places, with the new coin in between | Linux, no graphics | the other gets out, the next game links |
 
 Not in it: a real Windows, the graphics build, copies on several computers.
