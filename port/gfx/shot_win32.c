@@ -1,8 +1,9 @@
 /*
  * Picture of the game's window for a dump (port/gfx/video_aurora.c), used
- * when Aurora cannot read its frame buffer back. Windows only: the window
- * is asked to draw itself into a bitmap (PrintWindow with
- * PW_RENDERFULLCONTENT, which also works for a Direct3D swap chain).
+ * when Aurora cannot read its frame buffer back, and for crash folders.
+ * Windows only: the window is asked to draw itself into a bitmap
+ * (PrintWindow with PW_RENDERFULLCONTENT, which also works for a Direct3D
+ * swap chain).
  * Elsewhere the function reports that it has nothing.
  */
 #include <stdbool.h>
@@ -11,6 +12,9 @@
 #include <string.h>
 
 #include <SDL3/SDL.h>
+
+bool mkgp2pc_window_shot(SDL_Window* window, uint8_t** rgba, uint32_t* width, uint32_t* height);
+bool mkgp2pc_window_shot_bounded(SDL_Window* window, uint8_t** rgba, uint32_t* width, uint32_t* height, unsigned ms);
 
 #ifdef _WIN32
 #include <windows.h>
@@ -68,7 +72,66 @@ bool mkgp2pc_window_shot(SDL_Window* window, uint8_t** rgba, uint32_t* width, ui
   ReleaseDC(hwnd, wdc);
   return ok;
 }
+
+/* The same for a crash folder, which a dying program writes: the window is
+ * drawn by a thread of its own and given up after `ms` when that thread does
+ * not come back (the window's thread may be the one that is stuck, or wait
+ * for the dying one). The window's own thread draws it directly: the
+ * message PrintWindow sends then goes straight to the window procedure. */
+typedef struct {
+  SDL_Window* window;
+  uint8_t* rgba;
+  uint32_t w, h;
+  bool ok;
+} ShotJob;
+
+static DWORD WINAPI shot_thread(LPVOID arg) {
+  ShotJob* job = (ShotJob*)arg;
+  job->ok = mkgp2pc_window_shot(job->window, &job->rgba, &job->w, &job->h);
+  return 0;
+}
+
+bool mkgp2pc_window_shot_bounded(SDL_Window* window, uint8_t** rgba, uint32_t* width, uint32_t* height, unsigned ms) {
+  if (window == NULL) {
+    return false;
+  }
+  HWND hwnd = (HWND)SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
+  if (hwnd == NULL) {
+    return false;
+  }
+  if (GetWindowThreadProcessId(hwnd, NULL) == GetCurrentThreadId()) {
+    return mkgp2pc_window_shot(window, rgba, width, height);
+  }
+  /* on the heap and left there when the thread does not finish in time:
+   * it may still write into it later */
+  ShotJob* job = (ShotJob*)calloc(1, sizeof(ShotJob));
+  if (job == NULL) {
+    return false;
+  }
+  job->window = window;
+  HANDLE t = CreateThread(NULL, 0, &shot_thread, job, 0, NULL);
+  if (t == NULL) {
+    free(job);
+    return false;
+  }
+  if (WaitForSingleObject(t, ms) != WAIT_OBJECT_0) {
+    CloseHandle(t);
+    return false;
+  }
+  CloseHandle(t);
+  bool ok = job->ok;
+  *rgba = job->rgba;
+  *width = job->w;
+  *height = job->h;
+  free(job);
+  return ok;
+}
 #else
+bool mkgp2pc_window_shot_bounded(SDL_Window* window, uint8_t** rgba, uint32_t* width, uint32_t* height, unsigned ms) {
+  (void)ms;
+  return mkgp2pc_window_shot(window, rgba, width, height);
+}
+
 bool mkgp2pc_window_shot(SDL_Window* window, uint8_t** rgba, uint32_t* width, uint32_t* height) {
   (void)window;
   (void)rgba;

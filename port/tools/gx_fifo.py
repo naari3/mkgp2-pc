@@ -3,6 +3,10 @@
 
     gx_fifo.py <dump folder or gx_fifo.bin.gz>            every command, one line each
     gx_fifo.py <...> --summary                            counts only
+    gx_fifo.py <...> --raw                                register values without their fields
+    gx_fifo.py <folder> --picture geo.png [--wire]        the frame's geometry, one colour per draw and its
+                                                          number (no textures), to see where draws land;
+                                                          --colours: vertex colours; needs Pillow
     gx_fifo.py <...> --verts                              also the vertices of every draw
     gx_fifo.py <...> --draw 37 --verts                    one draw (numbered from 1) with what led to it
     gx_fifo.py <folder> --prev                            the frame before (crash folders have it)
@@ -22,6 +26,9 @@ import gzip
 import os
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gx_regs  # noqa: E402
 
 ATTRS = ["PNMTXIDX", "TEX0MTXIDX", "TEX1MTXIDX", "TEX2MTXIDX", "TEX3MTXIDX", "TEX4MTXIDX", "TEX5MTXIDX", "TEX6MTXIDX",
          "TEX7MTXIDX", "POS", "NRM", "CLR0", "CLR1", "TEX0", "TEX1", "TEX2", "TEX3", "TEX4", "TEX5", "TEX6", "TEX7"]
@@ -171,29 +178,37 @@ class Listing:
         self.tex = {}         # map -> text of the last texture load
         self.blend = None
         self.reader = None    # reads the dump's memory (for vertices taken by index)
+        self.canvas = None    # --picture: an ImageDraw
+        self.scale = 1
+        self.labels = []      # --picture: draw numbers, written last
 
     def xff(self, addr):
         return struct.unpack(">f", struct.pack(">I", self.xf.get(addr, 0)))[0]
 
-    def screen_box(self, fmt, count, data):
-        """Where a draw falls on the 640x480 picture according to the matrices
-        and the projection loaded so far: (x0, y0, x1, y1, w0, w1), or None."""
+    def screen_points(self, fmt, count, data):
+        """Each vertex of a draw on the 640x480 picture according to the
+        matrices and the projection loaded so far: [(x, y, w, colour)], x and
+        y None behind the eye, colour (r, g, b, a) or None; None when a
+        position cannot be read."""
         st = self.st
         lay = st.layout(fmt)
         size = sum(x[2] for x in lay)
         proj = [self.xff(0x1020 + i) for i in range(6)]
         ortho = self.xf.get(0x1026, 0) == 1
         vp = [self.xff(0x101A + i) for i in range(6)]
-        box = None
+        out = []
         for i in range(count):
             at = i * size
             m = (self.mtx & 63) * 4
-            pos = None
+            pos = colour = None
             for a, kind, n in lay:
                 b = data[at:at + n]
                 at += n
                 if a == 0:
                     m = b[0] * 4
+                elif a == CLR0 and kind == "direct":
+                    typ = st.vat[fmt][CLR0][1]
+                    colour = self.colour(typ, b)
                 elif a == POS:
                     cnt, typ, shift = st.vat[fmt][POS]
                     cs, k = st.comp(POS, fmt)
@@ -229,17 +244,88 @@ class Listing:
             else:
                 cx, cy, w = proj[0] * v[0] + proj[1] * v[2], proj[2] * v[1] + proj[3] * v[2], -v[2]
             if w <= 1e-6:
-                x = y = None
+                out.append((None, None, w, colour))
             else:
-                x, y = vp[3] + vp[0] * cx / w - 342, vp[4] + vp[1] * cy / w - 342
-            if box is None:
-                box = [1e30, 1e30, -1e30, -1e30, w, w, False]
-            if x is None:
-                box[6] = True
+                out.append((vp[3] + vp[0] * cx / w - 342, vp[4] + vp[1] * cy / w - 342, w, colour))
+        return out
+
+    @staticmethod
+    def colour(typ, b):
+        try:
+            if typ == 0:     # rgb565
+                v = int.from_bytes(b[:2], "big")
+                return ((v >> 11) * 255 // 31, ((v >> 5) & 63) * 255 // 63, (v & 31) * 255 // 31, 255)
+            if typ in (1, 2):
+                return (b[0], b[1], b[2], 255)
+            if typ == 3:     # rgba4
+                v = int.from_bytes(b[:2], "big")
+                return tuple(((v >> s) & 15) * 17 for s in (12, 8, 4, 0))
+            if typ == 4:     # rgba6
+                v = int.from_bytes(b[:3], "big")
+                return tuple(((v >> s) & 63) * 255 // 63 for s in (18, 12, 6, 0))
+            return (b[0], b[1], b[2], b[3])
+        except IndexError:
+            return None
+
+    def screen_box(self, fmt, count, data):
+        """(x0, y0, x1, y1, w0, w1, part behind the eye) of a draw, or None."""
+        pts = self.screen_points(fmt, count, data)
+        if not pts:
+            return None
+        xs = [p[0] for p in pts if p[0] is not None]
+        ys = [p[1] for p in pts if p[0] is not None]
+        ws = [p[2] for p in pts]
+        if not xs:
+            return [1e30, 1e30, -1e30, -1e30, min(ws), max(ws), True]
+        return [min(xs), min(ys), max(xs), max(ys), min(ws), max(ws), len(xs) < len(pts)]
+
+    def paint(self, prim, fmt, count, data):
+        """Draws the primitive into the --picture image: flat colour (the
+        vertices' own, else one per draw), no textures, no depth test."""
+        try:
+            pts = self.screen_points(fmt, count, data)
+        except Stop:
+            pts = None
+        if not pts:
+            return
+        h = (self.draws * 2654435761) & 0xFFFFFF
+        fill = (64 + (h & 191), 64 + ((h >> 8) & 191), 64 + ((h >> 16) & 191), 90)
+        if self.a.colours and any(p[3] is not None for p in pts):
+            cs = [p[3] for p in pts if p[3] is not None]
+            fill = tuple(sum(c[i] for c in cs) // len(cs) for i in range(4))
+        groups = []
+        idx = list(range(len(pts)))
+        if prim in (0x80, 0x88):
+            groups = [idx[i:i + 4] for i in range(0, len(idx) - 3, 4)]
+        elif prim == 0x90:
+            groups = [idx[i:i + 3] for i in range(0, len(idx) - 2, 3)]
+        elif prim == 0x98:
+            groups = [idx[i:i + 3] for i in range(len(idx) - 2)]
+        elif prim == 0xA0:
+            groups = [[0, i, i + 1] for i in range(1, len(idx) - 1)]
+        elif prim == 0xA8:
+            groups = [idx[i:i + 2] for i in range(0, len(idx) - 1, 2)]
+        elif prim == 0xB0:
+            groups = [idx[i:i + 2] for i in range(len(idx) - 1)]
+        else:
+            groups = [[i] for i in idx]
+        s = self.scale
+        for g in groups:
+            if any(pts[i][0] is None for i in g):
+                continue
+            xy = [(pts[i][0] * s, pts[i][1] * s) for i in g]
+            if len(xy) >= 3:
+                if not self.a.wire:
+                    self.canvas.polygon(xy, fill=fill)
+                self.canvas.line(xy + xy[:1], fill=fill[:3] + (255,))
+            elif len(xy) == 2:
+                self.canvas.line(xy, fill=fill[:3] + (255,))
             else:
-                box[0], box[1], box[2], box[3] = min(box[0], x), min(box[1], y), max(box[2], x), max(box[3], y)
-            box[4], box[5] = min(box[4], w), max(box[5], w)
-        return box
+                self.canvas.point(xy, fill=fill[:3] + (255,))
+        xs = [p[0] * s for p in pts if p[0] is not None]
+        ys = [p[1] * s for p in pts if p[0] is not None]
+        if xs and max(xs) - min(xs) > 24 * s and max(ys) - min(ys) > 12 * s:
+            self.labels.append(((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, "#%d" % self.draws, fill[:3] + (255,)))
 
     def ptr(self, v):
         n = self.namer(v) if self.namer else ""
@@ -257,6 +343,15 @@ class Listing:
                 self.lines = []
             return
         print(text)
+
+    def decoded(self, text, fn, reg, v):
+        if self.a.raw:
+            return text
+        try:
+            fields = fn(reg, v)
+        except (IndexError, KeyError):
+            fields = "?"
+        return text + "  ; " + fields if fields else text
 
     def problem(self, text):
         self.problems.append(text)
@@ -322,7 +417,7 @@ class Listing:
             i = POS + addr - 0xB0
             st.strides[i] = v & 0xFF
             name = "arrayStride %s" % (ATTRS[i] if i < 21 else "array%d" % i)
-        self.emit("cp", "CP  %-24s %08x" % (name, v))
+        self.emit("cp", self.decoded("CP  %-24s %08x" % (name, v), gx_regs.cp, addr, v))
 
     def draw(self, off, cmd, count, data, how=""):
         st = self.st
@@ -341,6 +436,8 @@ class Listing:
                       (self.draws, PRIMS.get(prim, "prim%02x" % prim), count, box[0], box[2], box[1], box[3], box[4], box[5],
                        " (part behind the eye)" if box[6] else "", self.blend,
                        "; ".join(self.tex[k] for k in sorted(self.tex)) or "no texture loaded this frame"))
+        if self.canvas is not None:
+            self.paint(prim, fmt, count, data)
         self.emit("draw", "DRAW #%d %s fmt%d %d vertices%s  [%s]" %
                   (self.draws, PRIMS.get(prim, "prim%02x" % prim), fmt, count, how, st.describe(fmt)), draw=not self.a.verts)
         for a, kind, _ in st.layout(fmt):
@@ -406,7 +503,7 @@ class Listing:
                 reg = v >> 24
                 if reg == 0x41:
                     self.blend = "%06x" % (v & 0xFFFFFF)
-                self.emit("bp", "BP  %-24s %06x" % (BP.get(reg) or "bp%02x" % reg, v & 0xFFFFFF))
+                self.emit("bp", self.decoded("BP  %-24s %06x" % (BP.get(reg) or "bp%02x" % reg, v & 0xFFFFFF), gx_regs.bp, reg, v))
             elif op == 0x08:
                 addr = u(1)
                 self.cp(addr, u(4))
@@ -420,6 +517,11 @@ class Listing:
                     text = " ".join("%g" % struct.unpack(">f", struct.pack(">I", v))[0] for v in vals)
                 else:
                     text = " ".join("%08x" % v for v in vals)
+                    if not self.a.raw:
+                        fields = ["%s: %s" % (xf_place(addr + i), gx_regs.xf(addr + i, v)) if count > 1 else gx_regs.xf(addr + i, v)
+                                  for i, v in enumerate(vals) if gx_regs.xf(addr + i, v)]
+                        if fields:
+                            text += "  ; " + "; ".join(fields)
                 names = xf_place(addr) if count == 1 or addr < 0x1000 else "%s.. (%d)" % (xf_place(addr), count)
                 self.emit("xf", "XF  %-24s %s" % (names, text))
             elif op in (0x20, 0x28, 0x30, 0x38):
@@ -525,9 +627,14 @@ def main():
     ap.add_argument("--draw", type=int, default=0)
     ap.add_argument("--prev", action="store_true")
     ap.add_argument("--at", default="", metavar="X,Y")
+    ap.add_argument("--raw", action="store_true", help="register values only, without their fields")
+    ap.add_argument("--picture", metavar="PNG", help="draw the frame's geometry into a picture (needs Pillow)")
+    ap.add_argument("--wire", action="store_true", help="with --picture: outlines only")
+    ap.add_argument("--colours", action="store_true", help="with --picture: fill with the vertex colours")
+    ap.add_argument("--scale", type=int, default=2, help="with --picture: times 640x480 (default 2)")
     a = ap.parse_args()
     a.at = tuple(float(v) for v in a.at.split(",")) if a.at else None
-    if a.at:
+    if a.at or a.picture:
         a.summary = True
     import signal
     if hasattr(signal, "SIGPIPE"):
@@ -548,6 +655,14 @@ def main():
     out = Listing(a, namer)
     if namer:
         out.reader = dump.read
+    if a.picture:
+        try:
+            from PIL import Image, ImageDraw
+        except ImportError:
+            sys.exit("--picture needs Pillow (pip install pillow)")
+        img = Image.new("RGBA", (640 * a.scale, 480 * a.scale), (0, 0, 0, 255))
+        out.canvas = ImageDraw.Draw(img, "RGBA")
+        out.scale = a.scale
     at, total = 8, 0
     while at + 8 <= len(d):
         kind, size = struct.unpack("<II", d[at:at + 8])
@@ -569,6 +684,13 @@ def main():
               (total, out.draws, out.verts, c.get("bp", 0), c.get("cp", 0), c.get("xf", 0), c.get("indx", 0), c.get("aurora", 0), c.get("note", 0)))
     for p in out.problems:
         print("problem: " + p)
+    if a.picture:
+        for x, y, text, colour in out.labels:
+            w = len(text) * 6
+            out.canvas.rectangle((x - w / 2 - 1, y - 6, x + w / 2 + 1, y + 6), fill=(0, 0, 0, 200))
+            out.canvas.text((x - w / 2, y - 5), text, fill=colour)
+        img.save(a.picture)
+        print("%s: the geometry of %d draws in drawing order, one colour per draw (numbers as in --draw), no textures" % (a.picture, out.draws))
 
 
 if __name__ == "__main__":
