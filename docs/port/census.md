@@ -3573,3 +3573,51 @@ opened then). Peak memory is the same. Not measured: Windows and D3D12,
 where the hand-over costs differently and the holds may be longer or
 shorter; whether the GPU's memory suffices when the courses add up (Aurora
 keeps replacements up to 4 GB, as before).
+
+## 77. A single press in the network entry screen got lost (2026-12-30)
+
+What else besides the entry's roles (section 74) the link hands over in a
+way that a batch of late datagrams can spoil, read in `PCBCheck.cpp`. The
+connections deliver every message, in order (`netlink.c`); what
+`PCBCheck_HandleMessages` does with a batch is to copy each message over
+the one before, so only values that are a state survive it unharmed:
+
+- the host's snapshot (`PCBMSG_HOST_SNAPSHOT`, `PcbSyncSnapshot`): the
+  scene everybody waits at, the class, course and reverse votes, the random
+  seed, the common item, start positions, the two random characters,
+  `start.ready` and the music phase. Each is set and then kept until the
+  next screen or race (`ready` goes 0 at the load of a race and 1 once the
+  start voice is over; the snapshot is cleared when the menu flow starts),
+  so the newest one carries all of them. Course vote, item choice, results
+  and the next race wait for the scene in it, and that is a state too.
+- the sync table (`PCBMSG_SYNC_TABLE`): targets, roles and timers, states
+  (the roles were section 74).
+- race frames (`PCBMSG_RACE_FRAME`) go into a ring and are all used; the
+  display blocks and cards go to places of their own.
+- the four header bytes of every cabinet's broadcast (`PCBMSG_BROADCAST`):
+  states, but for two bits that are set for one broadcast only and cleared
+  once it is sent (`PCBComm_Process`): `entryPressed`, the button in the
+  entry screen (`PCBComm_SetEntryPressed`), and `creditChanged`, a coin
+  that did not start a play. The cabinet that runs the sync table takes
+  them in `TakeTimerEvents`: a press cuts the shared entry timer to whole
+  seconds and a coin starts it again. When the broadcast with the bit and
+  a later one without it came in one batch, the bit was gone.
+
+On the cabinets' cable that cost at most a fraction of a second of timer.
+On the PC a network game's entry screen stays open until somebody presses
+the button (`linkflow.c`, the press arrives there as that cut of the
+timer), so a press on any other cabinet than the one with the table did
+nothing when it came in a batch: the player had to press again.
+
+Made to happen with `link_conditions.py --press-once 2` (only copy 2
+presses, once, and it says whether the entry screen closed) at 100 ms,
+120 ms jitter and 3 % loss: on main the screen stayed open in
+6 of 10 entries; in the other four copy 2 itself ran the table (once) or
+the press came in a frame of its own.
+
+Fixed in `port/patches/src/game/PCBCheck.cpp.patch`:
+`PCBCheck_HandleMessages` keeps the two bits of every broadcast of a batch,
+so the cabinet that runs the table sees them once, as it does when one
+broadcast comes per frame. After the fix: 10 of 10 entries closed with the
+one press. The coin bit is kept the same way; no test puts a coin in
+during the entry. Linux, no-graphics build.
