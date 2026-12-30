@@ -3012,8 +3012,10 @@ say little (software rendering, about 25 frames a second), so the rendering
 build now counts the things that make a frame long on a real machine, for
 every frame in which a race's objects exist (`g_frameHooks.begin` set, from
 the course loading to the results): pipelines compiled, texture data
-uploaded to the GPU (`lastTextureUploadSize` of Aurora's statistics, summed
-over frames), new texture objects (`gx_shim.cpp`; Aurora reads the data of
+uploaded to the GPU (`lastTextureUploadSize` of Aurora's statistics, added
+when it changes: the value stays until a later frame uploads something, and
+adding it every frame counted one upload hundreds of times, 12 to 53 GB a
+race at full speed), new texture objects (`gx_shim.cpp`; Aurora reads the data of
 each new one to find a texture it has made already), files converted after
 loading (`port/platform/data`), reads from the disc with the file opened
 last, and blocks of 64 KB and more taken from the game's heap. At the end of

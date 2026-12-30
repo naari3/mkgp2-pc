@@ -241,9 +241,17 @@ automatic driver with the item button pressed every few seconds (items
 used and hit, the blocking item pictures, spins, a coin pickup), the goal
 tunnel, the podium, the title won, the coin tally, "new round added", the
 continue screen, the test menu's pages, and a time attack from the course
-screen through the race to the record and name entry. Apart from the
-faults below, everything at 16:9 showed what 4:3 shows with the scene
-continued at the sides.
+screen through the race to the record and name entry. Later the same
+day: two linked copies through the entry screen ("現在の参加者"), the
+versus selection screens, a versus race, its podium and coin tally; with
+the card unit on, the card questions, card creation, name entry, the card
+data page, a race, the item won, the "coins until the next prize" popup,
+continue and GAME OVER; and the ending (developers' scene list,
+`flow=19,0`): credits, course pictures, the kart parade, "Produced by".
+Apart from the faults below, everything at 16:9 showed what 4:3 shows
+with the scene continued at the sides. The frame of the card data page reaches from one
+edge to the other at 16:9 while its contents keep their 4:3 places: it is
+a row in the sense of rule 3, as intended.
 
 Fixed then:
 
@@ -270,8 +278,8 @@ background of the screen before a race, resources 2764 and 2765) is
 recognised as a row only from its second frame, so its first frame shows
 at 4:3 with black sides (one frame, 1/60 s).
 
-Not seen yet: start dash, card pages, versus screens, link screens,
-endings.
+Not seen yet: the start dash effect, the card writing and card error
+screens, the link error screens.
 
 # Survey (2026-11-11)
 
