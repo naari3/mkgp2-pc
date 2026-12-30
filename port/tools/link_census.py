@@ -135,6 +135,8 @@ GFX_WRAPPED = ("GXInitTexObj", "GXInitTexObjCI", "GXInitTexObjLOD", "GXLoadTexOb
                "GXSetViewport", "GXSetViewportJitter", "GXSetCurrentMtx", "GXSetScissor", "GXGetScissor", "GXGetProjectionv", "GXSetProjectionv", "GXCallDisplayList", "GXSetTevKColor",
                # dropped on frames that are not shown (full speed, gx_shim.cpp)
                "GXBegin", "GXCopyTex", "GXCopyDisp",
+               # copies at frame buffer sizes that are not whole multiples (gx_shim.cpp)
+               "GXSetTexCopySrc",
                # the draw commands of a frame, copied for dumps (gx_shim.cpp)
                "GXDrawDone",
                "GXPosition3f32", "GXPosition3u16", "GXPosition3s16", "GXPosition3u8", "GXPosition3s8", "GXPosition2f32", "GXPosition2u16", "GXPosition2s16", "GXPosition2u8", "GXPosition2s8", "GXPosition1x16", "GXPosition1x8",

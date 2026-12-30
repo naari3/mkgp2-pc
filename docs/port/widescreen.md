@@ -68,12 +68,11 @@ kart stayed in the same place and the HUD lettering kept its size.
 
 Known gaps:
 
-- In the race, a black area can show at a side where the course has no
-  ground beside the track (seen in Yoshi Park next to a fence, lower right).
-  Widening the culling frustum three times more (`MKGP2PC_WIDE_CULL=3`) did
-  not bring anything back there, so it is not the frustum test; whether the
-  game leaves that ground out by another rule (course section visibility)
-  or the course simply ends there is not established.
+- (Fixed 2026-12-30, see "Texture copies" below.) In the race, a black
+  area showed at a side, mostly lower left on Yoshi Park, and large black
+  areas during the goal camera there. It was not missing ground and not the
+  culling: it was the road's kart shadow lookup at frame buffer widths
+  that are not whole multiples of 640 (854x480).
 - Sliding elements made of several pieces (the title bar swinging in) can
   show a piece apart from the rest for a few frames, because each primitive
   is moved by its own share; and a piece that comes to rest across the edge
@@ -273,13 +272,50 @@ Fixed then:
   tile (repeated outwards), so it was drawn twice there. A piece of a row
   is no longer taken as a tile.
 
+- Black road at 854x480 (16:9 at scale 1), on Yoshi Park lower left
+  during the race and over large parts of the picture during the goal
+  camera, inside the 4:3 part too. See "Texture copies" below.
+
 Known, not changed: a whole-screen image cut into two textures (the
 background of the screen before a race, resources 2764 and 2765) is
 recognised as a row only from its second frame, so its first frame shows
 at 4:3 with black sides (one frame, 1/60 s).
 
-Not seen yet: the start dash effect, the card writing and card error
-screens, the link error screens.
+The start (accelerating off the line, the start dash) was seen at 16:9
+too, without faults.
+
+Not seen yet: the card writing and card error screens, the link error
+screens.
+
+### Texture copies
+
+The road materials draw the kart shadow image as a second texture
+(census.md, kart shadows): each frame the game draws the karts' shadow
+models into the left 480x480 of the frame buffer, copies that square into
+a texture (`GXSetTexCopySrc(0, 0, 480, 480)`, `GXCopyTex`) and maps it onto
+the road from above; road beyond the square's edge takes the edge texels.
+The rendering library maps a copy's source rectangle, given in 640x480
+units, outwards to whole pixels. At 854x480 the square's right edge is at
+pixel 640.5, so the copy took 641 columns; column 640 has its centre
+outside the square, the game's draws never reach it, and it still held the
+previous frame's picture, mostly black. Road whose shadow coordinates fall
+right of the square (behind and beside the camera, and much of the goal
+camera's view) repeated that column and came out black. It appeared only
+at that size: 768, 816, 888 and 960 wide at height 480, 1280x720 and
+1920x1080 put the edge on a whole pixel, and 4:3 at scale 1 is 640 wide.
+A run at 4:1 showed the ground in the same place, which first suggested
+culling; widening or narrowing the culling frustum (`MKGP2PC_WIDE_CULL`)
+and switching the occluders off changed nothing, and a frame's dumped draw
+commands redrawn by hand covered the area: the geometry was there.
+
+`__wrap_GXSetTexCopySrc` (`gx_shim.cpp`) now narrows a copy's rectangle by
+one unit where an edge would fall on half a pixel or less, so that the copy
+ends on a pixel the game drew; the copy keeps its size (stretched by one or
+two pixels). Rectangles that map to whole pixels, and so every copy at 4:3
+scale 1, 1280x720 and 1920x1080, are passed on unchanged. Checked on Linux:
+Yoshi Park at 854x480, the goal camera (30 pictures) and the stretch with
+the black wedge (11 pictures), no black left.
+
 
 # Survey (2026-11-11)
 
