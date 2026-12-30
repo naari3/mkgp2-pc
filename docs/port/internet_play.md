@@ -119,6 +119,10 @@ left to the LAN announcements, as without a room.
 
 ## When it does not connect
 
+The network entry screen says which of the cases below it is when it can
+tell (no answer from the room or STUN server, room full, nobody else in the
+room, others listed but none heard; census.md 79).
+
 - **Symmetric NAT** (the log line "gives every destination another outside
   port"): mobile connections, some shared-IPv4 access lines. The other side
   aims at a port that is not the one used towards it. Without a relay it
