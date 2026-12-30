@@ -781,7 +781,7 @@ def renew_empty(args):
     card = os.path.join(os.path.abspath(args.work), "used_up.bin")
     blank_card(card, 2)
     copies = sync_smoke.Copies(args, "net_renew_empty", 2, True, cards={0: card})
-    route, raced, armed, jammed_at = [], False, False, 0
+    route, raced, armed, jammed_at, tested = [], False, False, 0, False
     try:
         copies.all("wait 600")
         c = copies.cs[0]
@@ -819,6 +819,26 @@ def renew_empty(args):
                 if jammed_at and key == "3/2":
                     say("netplays: renew_empty: the eject failed and the game went on; route %s" % " ".join(route))
                     return True
+                if tested and st[0].get("flow") == "12":
+                    say("netplays: renew_empty: the eject failed, TEST opened the test menu; route %s" % " ".join(route))
+                    return True
+                if jammed_at and not tested and time.time() - jammed_at > 90:
+                    # the jam (E53) stops the result on the card error screen,
+                    # "call an attendant", until the operator's TEST button
+                    tested = True
+                    r = c.send("u32 g_cardErrorCode")
+                    say("netplays: renew_empty: on %s after the failed eject, card error %s; TEST pressed"
+                        % (key, r[1][0].split()[-1] if r and r[1] else "?"))
+                    c.send("press test 10")
+                    for _ in range(120):          # the game restarts (OSResetSystem): connect again
+                        time.sleep(1)
+                        try:
+                            c = copies.cs[0] = sync_smoke.Control(port=args.control, timeout=600.0)
+                            c.send("wait 600")
+                            break
+                        except Exception:
+                            pass
+                    continue
             copies.all("press item 4")
             c.send("wait 40")
         say("netplays: renew_empty: %s; route %s" % ("no way on after the failed eject" if jammed_at else
