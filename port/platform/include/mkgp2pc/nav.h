@@ -56,7 +56,7 @@ int mkgp2pc_nav_current_scene(void);
 /* Called by the patched game sources. */
 int mkgp2pc_nav_flow_hook(int current, int* entry); /* -2: nothing wanted */
 int mkgp2pc_nav_scene_hook(int next);
-void mkgp2pc_nav_race_linked(int linked); /* the race about to begin is one of several cabinets */
+void mkgp2pc_nav_play_linked(int linked); /* the play is one of several cabinets */
 int mkgp2pc_nav_can_restart(void);        /* a race that one player may begin again */
 int mkgp2pc_nav_link_error_hook(void);  /* 1: another flow is wanted */
 int mkgp2pc_nav_link_error_shown(void); /* the link error screen is up */

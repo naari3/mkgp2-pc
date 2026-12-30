@@ -30,7 +30,7 @@ closed)").
 | Choice | Does |
 |---|---|
 | ゲームに戻る / Resume | closes the menu |
-| 一つ前の画面に戻る / Back one screen | the same as the back key; grey outside the selection screens |
+| 一つ前の画面に戻る / Back one screen | the same as the back key; grey outside the selection screens and in a linked play |
 | このレースをやり直す / Restart this race | during a race, not a linked one (one cabinet that starts again waits for the others for ever): the race is built again from the current choices and begins with the course introduction |
 | タイトル / Title | ends the play and goes to the attract loop (title, demo, ranking) |
 | クラス選択 / Class selection | the class selection, as the game shows it after "continue" |
@@ -165,8 +165,8 @@ With a card the item selection (33) comes in as well.
 
 Not checked: the item selection (needs a card), time attack, a linked play
 (several cabinets). In a linked play the screens are kept in step between
-the cabinets; going back on one of them alone is likely to confuse the
-others, so leave it alone there.
+the cabinets: one that went back alone waited for the others for ever, and
+they for it (tried 2026-12-30), so the way back is grey there.
 Leaving a linked play for the title is fine: the other cabinet shows the
 game's link error, and the menu leads out of that too (census.md section 70).
 

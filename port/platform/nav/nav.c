@@ -24,14 +24,15 @@ static int s_flowEntry;
 static int s_flowNow = -1;      /* the flow MainLoop__14FlowDispatcherFv is running */
 static unsigned s_flowTicks;    /* counts the hook's calls */
 
-/* A linked race cannot be begun again by one of its cabinets: that one would
- * wait for the others' start signal for ever, and their clocks for its. */
-static int s_raceLinked;
-void mkgp2pc_nav_race_linked(int linked) { s_raceLinked = linked; }
-int mkgp2pc_nav_can_restart(void) { return s_flowNow == MKGP2PC_FLOW_RACE && !s_raceLinked; }
+/* One cabinet of a linked play cannot begin the race again or go back one
+ * screen by itself: it would wait for the others' signal for ever, and they
+ * for its. */
+static int s_playLinked;
+void mkgp2pc_nav_play_linked(int linked) { s_playLinked = linked; }
+int mkgp2pc_nav_can_restart(void) { return s_flowNow == MKGP2PC_FLOW_RACE && !s_playLinked; }
 
 void mkgp2pc_nav_request_flow(int flow, int entry) {
-  if (flow == MKGP2PC_FLOW_RACE && s_flowNow == MKGP2PC_FLOW_RACE && s_raceLinked) {
+  if (flow == MKGP2PC_FLOW_RACE && s_flowNow == MKGP2PC_FLOW_RACE && s_playLinked) {
     fprintf(stderr, "nav: a linked race is not begun again by one cabinet\n");
     return;
   }
@@ -139,7 +140,7 @@ void mkgp2pc_nav_scene_begin(int scene) {
 }
 
 void mkgp2pc_nav_request_back(void) { s_backWanted = 1; }
-int mkgp2pc_nav_can_back(void) { return backable(s_scene) && s_top > 0; }
+int mkgp2pc_nav_can_back(void) { return backable(s_scene) && s_top > 0 && !s_playLinked; }
 int mkgp2pc_nav_current_scene(void) { return s_scene; }
 
 int mkgp2pc_nav_scene_hook(int next) {

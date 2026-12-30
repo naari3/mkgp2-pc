@@ -3224,10 +3224,11 @@ back into the main loop (`FlowDispatcher.cpp.patch`,
 `mkgp2pc_nav_link_error_hook`). The screen itself is as it was, and TEST still
 works. `status` on the control port has `link_error`.
 
-**Found: "Restart this race" in a linked race hung both copies.** The one that
-restarted waited for a start signal that was not coming, and the other's clock
-stood at 120.00. The row is grey in a linked race now, and `flow=4,-1` is
-refused (`mkgp2pc_nav_can_restart`).
+**Found: "Restart this race" and "Back one screen" in a linked play hung both
+copies.** The one that restarted, or went back from the character to the class
+select, waited for a signal that was not coming, and the other for it. Both
+rows are grey in a linked play now, Backspace does nothing there, and
+`flow=4,-1` is refused (`mkgp2pc_nav_play_linked`).
 
 **Found: "cdemo" and "cmain" in the developers' scene list crashed.** The
 challenge game and its demo make no scene when no challenge cup is set, and
