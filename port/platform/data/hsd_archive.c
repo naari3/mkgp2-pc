@@ -489,7 +489,10 @@ static void light(Ctx* c, uint32_t o) {
     s16(c, o + 10);
     wobj(c, ptr(c, o + 0x10));
     wobj(c, ptr(c, o + 0x14));
-    floats(c, ptr(c, o + 0x18), type < 2 ? 1 : attn ? 6 : 5);
+    /* The word at +0x18, as LObjLoad reads it: HSD_LightPointDesc,
+     * HSD_LightSpotDesc, or HSD_LightAttn when a point or spot light carries
+     * its own coefficients. Nothing reads it for the other two types. */
+    floats(c, ptr(c, o + 0x18), type < 2 ? 1 : attn ? 6 : type == 2 ? 3 : 5);
     o = next;
   }
 }
