@@ -8,7 +8,8 @@ game code and no library of the port).
 
 State 2026-11-12: built with MinGW and tried under Wine on Linux with a
 stand-in for the game program (window, all five pages, saving, the key
-dialog, starting, log, exit code). Not yet run on Windows. `MKGP2PC_KEYS`
+dialog, starting, log, exit code). Since then naari3 starts the game with
+it on Windows 11 (pages, network mode, two copies; 2026-11-12 to 12-22). `MKGP2PC_KEYS`
 in the game was checked by compiling and by running its parser alone, not in
 a running game.
 The コントローラ page (added 2026-11-12) was tried the same way under Wine,

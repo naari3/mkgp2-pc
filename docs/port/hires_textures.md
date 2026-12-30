@@ -10,8 +10,8 @@ the generator section): written and tried on 32-bit Linux only (software GL unde
 Xvfb, window 1280x960, a recorded play replayed with and without the
 option through the menus into a race: the pictures are replaced, positions
 and sizes stay; also together with `MKGP2PC_ASPECT=16:9`). The glue compiles
-for the Windows target; **the Windows executable has not been linked or run
-with it yet.**
+for the Windows target. Later naari3 has played with it on Windows, the
+course textures at four times the size (peak 719 MB, 2026-11-13).
 
 One run out of eight with the option on ended in a segmentation fault
 during the attract race (between retrace 4500 and 6200; three copies of the

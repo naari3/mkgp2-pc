@@ -1,83 +1,84 @@
-# Open port work, cut for parallel agents
+# Open port work
 
-Written 2026-11-30 from the state of `main` on 2026-11-13 (`c17a050`), the
-pages of this folder and naari3's project notes. There were no open issues or
-pull requests on that day. Items go stale: reproduce before fixing, and
+Rewritten 2026-12-30 against `main` (`8ffe90caf`), the pages of this folder
+and naari3's project notes. Items go stale: reproduce before fixing, and
 search [`census.md`](census.md) for the symptom first. Rules and how to avoid
 collisions: [`agents.md`](agents.md). Matching and source-restoration work is
 listed in naari3/mkgp2-decomp, `docs/open_work.md`.
 
-One piece = one issue = one branch = one pull request. "Files" names where
+One piece = one issue or one branch = one pull request. "Files" names where
 the piece most likely lands, so that two agents can see whether they meet.
 
-## A. Confirm on Windows what only ran on Linux
+The work is in three parts: what can be done and checked in the cloud
+(32-bit Linux, software rendering under Xvfb, Wine), what needs naari3's
+Windows PC, a controller or the cabinet, and what is not done on purpose.
 
-Most features were built in the cloud and checked on 32-bit Linux (often
-headless) or under Wine. Each row is a small, independent piece for someone
-with a Windows PC and the disc image: build `main` with
-`.\port\docker\wsl-build.ps1`, try the feature, and write the result into the
-page (system, GPU, what was done, what was seen). A fault found here becomes
-its own piece in section B. These do not collide with each other except in
-the docs page they update.
+## A. Can be done in the cloud
 
-| Feature | Switch / where | Page |
-| --- | --- | --- |
-| Test button (F1) restarts instead of crashing | F1 | census.md 37 |
-| Controller and wheel, analog | `MKGP2PC_PAD` | controller.md (no real controller was tried) |
-| Webcam as the player camera | launcher | camera.md (Windows code never run) |
-| Boot check skipped; network mode from the launcher | `MKGP2PC_BOOT_CHECK`, `MKGP2PC_LINK_MODE` | cabinet_link.md |
-| LAN play, two copies on one PC and two PCs | launcher 通信 page | cabinet_link.md (never run on Windows) |
-| Internet play by room name | `MKGP2PC_LINK_SERVER` | internet_play.md |
-| Network thread at boot | boot | census.md |
-| High-resolution textures, 2D and course | `MKGP2PC_HIRES`, F8 | hires_textures.md |
-| Launcher pages on Windows 11 | `mkgp2-launcher.exe` | launcher.md (Wine-verified) |
-| Races from the developers' set-up page: settings without data no longer end the program | `MKGP2PC_DEBUG`, scene list | debug.md, census.md 52 (Linux only) |
-| Vulkan back end | `MKGP2PC_BACKEND=vulkan` | census.md 36 (untested on Windows) |
-
-## B. Open faults
-
-Independent of each other unless the Files column repeats. Each wants a dump
-(F9) or a crash folder and a script that reaches it.
+Ordered by how much a player notices it.
 
 | Piece | What is known | Files |
 | --- | --- | --- |
-| Kart shadows sometimes missing | not reproduced on main 2026-12-24 (census.md 51: Linux, solo race, demo races, 4:3 and 16:9); the cases in which the game itself shows none are listed there. Needs a dump (F9) from Windows if it is seen again; `port/tools/shadow_watch.py` watches a running race | `port/gfx/gx_shim.cpp`, shadow path |
-| Thin red horizontal quads at the grid on the night Mario course | seen on Linux; whether the cabinet shows them is not known | census.md 38 family, CPU vertex writers |
-| "coins until next prize" popup | worked around by replacing the resource list at load (census.md 31); how the cabinet gets the Japanese list is not found | `port/platform/data` |
-| Some F9 dumps have a black picture | seen on the Windows PC; not written up in a page yet | `port/gfx/shot_win32.c`, dump code |
-| Lag: one 1.1 s stall, about 40 ms disk hitches | census.md 36; stall folders `dumps\stall_f<n>` | `port/gfx/video_aurora.c`, pipeline cache |
-| Window resize or maximize ends in `webgpu_dawn.dll` | worked around with a fixed size (`MKGP2PC_SCALE`); cause unknown | `port/gfx/video_aurora.c`, Aurora |
-| Exit code 0xC0000005 after `MKGP2PC_FRAMES` on Windows | build.md, shutdown path, not verified | shutdown in `port/gfx` |
-| Aurora `GXSetChanMatColor` behaviour | found during bring-up; not reported to Aurora yet (ask naari3 before filing upstream) | Aurora |
+| Widescreen: the screens no run has looked at yet | [`widescreen.md`](widescreen.md) "Seen and not seen": start dash, item effects that block the view, hits and spins, goal, results and ranking, continue, name entry, card pages, time attack and versus screens, link screens, test menu, endings. Drive each with the control port ([`control.md`](control.md)) at `MKGP2PC_ASPECT=16:9` and compare with 4:3 | wide-picture code in `port/gfx`, patches |
+| Relay for internet play when hole punching fails | [`internet_play.md`](internet_play.md); no relay exists. The rendezvous Worker would carry the datagrams; test with the link's own delay and loss switches | `port/server/rendezvous`, `port/platform/triforce/netlink.c` |
+| Second player's controls, more controller mappings | [`controller.md`](controller.md); the code can be written and run with SDL's virtual joystick, a real pad is part B | `port/gfx/input_pad.c`, launcher |
+| "Coins until next prize" popup | worked around by replacing the resource list at load (census.md 31); how the cabinet gets the Japanese list is not found. A reading of the decomp's resource and region code | `port/platform/data`, mkgp2-decomp |
+| The last two address-named objects (upstream request 10) | the 315 game names are gone upstream; only jvsio's `tx` / `cmd` are still exposed under a second name by `STATIC_ALIASES` in `port/tools/link_census.py`. One global with one name in mkgp2-decomp's `src/triforce/jvsio.c` ends it | mkgp2-decomp `src/triforce`, `port/tools/link_census.py` |
+| Dump tools | [`dumps.md`](dumps.md) "Not done": decode GX register fields in `gx_fifo.py`, a heap walker and typed views in `dump_inspect.py`, a picture in a crash folder. Only for the people who read dumps | `port/tools/gx_fifo.py`, `dump_inspect.py` (no collision) |
 
-Looked for again and not found on 2026-12-24 (census.md 50): white smoke
-quads, cut-out edges, road colour blow-out. Open a row again only with a
-dump (F9) of the scene.
+## B. Needs Windows, a controller, a camera or the cabinet
 
-The rendering rows that name `video_aurora.c` / `gx_shim.cpp` can run
-in parallel only if each agent keeps its change local; expect conflicts.
+Each row is a small, independent piece for someone with the Windows PC
+(`.\port\docker\wsl-build.ps1`, [`build.md`](build.md)). A fault found here
+becomes its own piece. The cloud agents do not start the game on naari3's
+PC unless asked.
 
-## C. Features not done
+**Already seen working on Windows** (naari3's PC, D3D12): the launcher and
+its pages, the boot check skipped with the network mode set in the
+launcher, two copies on one PC linked through five races in a row (main
+`e83af8e2`, 2026-12-22), high-resolution textures with the course textures
+at four times the size (peak 719 MB), the shader list prepared before the
+game, the stall watch, the port's Esc menu, solo races to the title on
+autodrive.
 
-| Piece | Notes | Files |
+**Everything merged after `e83af8e2`** (the versus fixes of 12-22 onward,
+the set-up page crashes, every sanitizer and byte-order fix, the control
+port) ran on Linux only until naari3's next PC build.
+
+| Piece | What is known | Page |
 | --- | --- | --- |
-| Force feedback of the wheel (`StrPcb`) | controller.md "Not done" | `port/platform/triforce`, `port/gfx/input_pad.c` |
-| Second player's controls, more controller mappings | controller.md | `port/gfx/input_pad.c`, launcher |
-| Relay for internet play when hole punching fails | internet_play.md; no relay exists | `port/server/rendezvous`, `port/platform/triforce/netlink.c` |
-| Choose the network mode inside the game instead of in the launcher | today the launcher decides before the start | `port/gfx/port_menu.cpp`, netlink |
-| Widescreen: goal, time attack and versus HUD, effects still cut at 4:3 | widescreen.md Census | wide-picture code, patches |
-| Port screens with the game's frames | game_ui.md; the frame texture chosen by naari3 was in progress | `port/platform/ui/gameui.c` |
-| Dump tools: decode GX register fields, heap walker, typed views | dumps.md "Not done" | `port/tools/gx_fifo.py`, `dump_inspect.py` (new files, no collision) |
+| Test button (F1) restarts instead of crashing | the Windows supervisor ran only as a small test under Wine | census.md 37 |
+| Controller and wheel, analog | no real controller was tried | controller.md |
+| Force feedback of the wheel (`StrPcb`) | not written; needs a wheel to test | controller.md "Not done" |
+| Webcam as the player camera | Windows code never run | camera.md |
+| LAN play between two PCs | only two copies on one PC so far | cabinet_link.md |
+| Internet play by room name | never run on a real connection | internet_play.md |
+| Vulkan back end | `MKGP2PC_BACKEND=vulkan`, never run on Windows | census.md 36 |
+| Races from the developers' set-up page | fixed on Linux (census.md 52, PR 122) | debug.md |
+| Lag: one 1.1 s stall and about 40 ms disk hitches | the stall did not come back on 11-13; the hitches are slow small disc reads. Stall folders `dumps\stall_f<n>` | census.md 36; `port/gfx/video_aurora.c` |
+| Kart shadows sometimes missing | not reproduced on main 2026-12-24 (census.md 51). Needs a dump (F9) if seen again; `port/tools/shadow_watch.py` watches a running race | `port/gfx/gx_shim.cpp` |
+| Some F9 dumps have a black picture | seen on the Windows PC; not written up | `port/gfx/shot_win32.c` |
+| Window resize or maximize ends in `webgpu_dawn.dll` | worked around with a fixed size (`MKGP2PC_SCALE`); cause unknown | `port/gfx/video_aurora.c`, Aurora |
+| Exit code 0xC0000005 after `MKGP2PC_FRAMES` | build.md, shutdown path | `port/gfx` |
+| Thin red horizontal quads at the grid on the night Mario course | seen on Linux; whether the cabinet shows them is not known (naari3 owns a cabinet) | census.md 38 family |
 | Visual Studio generator, clang-cl | build.md "Not tried" | `port/CMakeLists.txt` |
-| 64-bit build | 64bit.md: decided to stay 32-bit; only as an experiment, not for `main` | - |
+| Aurora `GXSetChanMatColor` behaviour | found during bring-up; naari3 decides whether to report it to Aurora | Aurora |
 
-## D. Work that is done in mkgp2-decomp and arrives by merge
+## C. Not done on purpose
 
-Byte-identical under MWCC, so it follows mkgp2-decomp's rules and claims.
-
-| Piece | Notes |
+| What | Why |
 | --- | --- |
-| Upstream request 10: 317 names that reach another unit's object under a second, address-derived name | [`upstream_requests.md`](upstream_requests.md); the link stubs them today, so those reads see zeros. Batch by owning unit; each batch is independent |
-| Hand-written vtables to real classes (159 of 416 left) | each one removes a piece of the C++ ABI bridge (`port/tools/mwcc_cxx_abi.py`, [`cxx_abi_decision.md`](cxx_abi_decision.md)); onmokoworks's workers do these in rounds, coordinate through claims there |
-| Equivalent C for the 30 inline-asm game functions is complete but below 100 % | a wrong C side is a silent port fault: `python3 tools/nonmatching_audit.py UNIT FN` there |
-| Merge `upstream/main` into this repository | 21 commits behind on 2026-11-30 (before the merge that brings this page's sibling). One agent, own PR, full Linux and Windows cross build, patches re-checked |
+| Skipping draws to hide a hitch | naari3 wants no hitch at all, not a hidden one; draws wait for their pipelines instead (census.md 36) |
+| A speed cap on the frame rate | naari3 wants the true top speed (F10 / Tab) |
+| Choosing the network mode inside the game | naari3: the launcher chooses it before the start for now |
+| A 64-bit build | [`64bit.md`](64bit.md): the game's data layout is 32-bit; stays an experiment, not for `main` |
+
+## Done since the 2026-11-30 list
+
+- Upstream work that arrived by merge: every hand-written vtable is a real
+  class (427 of 427), no game function is inline asm any more, and the 315
+  address-named game objects of upstream request 10 have their one name.
+- Following upstream is a daily scheduled run ([`upstream_sync.md`](upstream_sync.md)).
+- Looked for again and not found on 2026-12-24 (census.md 50): white smoke
+  quads, cut-out edges, road colour blow-out. Open a row again only with a
+  dump (F9) of the scene.
