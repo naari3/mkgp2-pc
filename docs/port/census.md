@@ -3059,3 +3059,15 @@ and the streamed reads are served from memory. The log says
 the image was cached already). `MKGP2PC_DISC_WARM=0` turns it off. Whether
 the 40 ms frames seen on Windows on 2026-11-12 are gone can only be seen on
 Windows: the `disc` field of the `spike:` lines in a race should stay at 0.
+
+Texture objects (`port/gfx/gx_shim.cpp`): the list of texture objects made
+for Aurora is no longer started afresh on `GXInvalidateTexAll` or when a
+file is loaded. Each object keeps its Aurora id; after either event its
+data version goes up when it is next loaded (`GXInitTexObjData`), so Aurora
+reads the data again, finds the texture it made when nothing has changed
+and makes a new one when something has. Before, every texture of every
+frame got a new id (about 115 a frame, about a million a race), each kept in
+Aurora's object cache for 600 frames. The list itself starts afresh only
+once it has more than 8,192 objects. Cup 1 round 0 with the change: 146 new
+texture objects in the running race (9,944 with only the
+`GXInvalidateTexAll` part, about a million before).

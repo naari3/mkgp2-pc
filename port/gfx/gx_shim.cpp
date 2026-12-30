@@ -93,7 +93,14 @@ struct GameTlutObj {
 static_assert(sizeof(GameTlutObj) == 12, "the SDK's GXTlutObj is 12 bytes");
 
 using Key = std::tuple<const void*, uint16_t, uint16_t, uint8_t, uint8_t, uint32_t>;
-std::map<Key, GXTexObj> sTextures;
+/* epoch: the value of sTexEpoch when Aurora was last told that the data may
+ * have changed (__wrap_GXInvalidateTexAll) */
+struct CachedTex {
+  GXTexObj real;
+  unsigned epoch;
+};
+std::map<Key, CachedTex> sTextures;
+unsigned sTexEpoch;
 uint64_t sNewTextures, sNewTextureBytes;
 } // namespace
 
@@ -166,8 +173,17 @@ void __wrap_GXLoadTexObj(GameTexObj* o, u32 id) {
   const Key key{o->data, o->width, o->height, o->format, static_cast<uint8_t>(o->flags & (kMipmap | kIndexed)), o->tlut};
   static unsigned generation;
   if (generation != mkgp2pc_data_generation) {
+    /* A file was loaded, perhaps where other data was before
+     * (port/platform/data). The game opens a file for every stream it
+     * starts (the commentator's lines, the music), many times a race, so
+     * the objects are kept and only their data looked at again; the list is
+     * started afresh only once it has grown long (objects of earlier
+     * scenes). */
     generation = mkgp2pc_data_generation;
-    sTextures.clear();
+    sTexEpoch++;
+    if (sTextures.size() > 8192) {
+      sTextures.clear();
+    }
   }
   auto it = sTextures.find(key);
   if (it == sTextures.end()) {
@@ -180,11 +196,17 @@ void __wrap_GXLoadTexObj(GameTexObj* o, u32 id) {
       __real_GXInitTexObj(&real, o->data, o->width, o->height, static_cast<GXTexFmt>(o->format),
                           static_cast<GXTexWrapMode>(o->wrapS), static_cast<GXTexWrapMode>(o->wrapT), mip);
     }
-    it = sTextures.emplace(key, real).first;
+    it = sTextures.emplace(key, CachedTex{real, sTexEpoch}).first;
     sNewTextures++;
     sNewTextureBytes += GXGetTexBufferSize(o->width, o->height, o->format, mip, mip ? 11 : 0);
   }
-  GXTexObj* real = &it->second;
+  GXTexObj* real = &it->second.real;
+  if (it->second.epoch != sTexEpoch) {
+    /* Same object, new data version: Aurora reads the data again and finds
+     * the texture it made if nothing changed. */
+    it->second.epoch = sTexEpoch;
+    GXInitTexObjData(real, o->data);
+  }
   {
     /* The camera writes a new picture into the same memory
      * (port/platform/camera/camera.c). */
@@ -192,7 +214,7 @@ void __wrap_GXLoadTexObj(GameTexObj* o, u32 id) {
     if (o->data == mkgp2pc_camera_texture && cameraSerial != mkgp2pc_camera_texture_serial) {
       cameraSerial = mkgp2pc_camera_texture_serial;
       for (auto& [k, cached] : sTextures) {
-        if (std::get<0>(k) == o->data) GXInitTexObjData(&cached, o->data);
+        if (std::get<0>(k) == o->data) GXInitTexObjData(&cached.real, o->data);
       }
     }
   }
@@ -344,10 +366,15 @@ void set_chan_color(GXColor* reg, u32 id, GXColor color, void (*real)(GXChannelI
 void __wrap_GXSetChanAmbColor(u32 id, GXColor color) { set_chan_color(sAmb, id, color, __real_GXSetChanAmbColor); }
 void __wrap_GXSetChanMatColor(u32 id, GXColor color) { set_chan_color(sMat, id, color, __real_GXSetChanMatColor); }
 
-/* The game changes texture memory in place and says so with this call. */
-void mkgp2pc_gx_forget_textures(void) { sTextures.clear(); }
+/* The game changes texture memory in place and says so with this call.
+ * The texture objects are kept; each one's data version goes up when it is
+ * next loaded, so that Aurora looks at the data again. Making new objects
+ * instead gave Aurora a new texture id for every texture of every frame
+ * (the kart shadow pass calls this once a frame, HSD_ShadowEndRender), each
+ * kept in its caches for ten seconds. */
+void mkgp2pc_gx_forget_textures(void) { sTexEpoch++; }
 void __wrap_GXInvalidateTexAll(void) {
-  sTextures.clear();
+  sTexEpoch++;
   __real_GXInvalidateTexAll();
 }
 }
