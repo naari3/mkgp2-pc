@@ -14,8 +14,10 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <pthread.h>
 
 #ifdef _WIN32
+#include <windows.h>
 /* No pread in the Windows C library; one reader at a time is enough here
  * (the game's reads are serialised by its own DVD queue). */
 #include <io.h>
@@ -67,6 +69,64 @@ static const uint8_t* entry(uint32_t i) { return s_fst + i * 12; }
 static int is_dir(uint32_t i) { return entry(i)[0] != 0; }
 static const char* name_of(uint32_t i) { return (const char*)s_fst + s_entries * 12 + (be32(entry(i)) & 0xFFFFFF); }
 
+/*
+ * Reading ahead. The game reads its music and the commentator's voice from
+ * the disc while it races, 13 KB at a time a few times a second
+ * (clStream::updateAll, src/game/clstream/ClStream.cpp), on its own thread,
+ * and it waits for each read. From the system's file cache that takes
+ * microseconds; from the drive, each one can cost a frame or more (Windows,
+ * 2026-11-12: about 40 ms). So a thread of its own reads the whole image
+ * once at start-up, in the background and with the lowest priority, and
+ * throws the data away: what matters is that the system keeps it in its
+ * cache, outside the game's memory. MKGP2PC_DISC_WARM=0 leaves it out.
+ */
+static void* warm_main(void* arg) {
+  char* path = (char*)arg;
+  enum { CHUNK = 1 << 20 };
+  struct timespec t0, t1;
+  char* buf = (char*)malloc(CHUNK);
+  int fd = open(path, ISO_OPEN_FLAGS);
+  long long total = 0;
+#ifdef _WIN32
+  SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
+#endif
+  clock_gettime(CLOCK_MONOTONIC, &t0);
+  if (fd >= 0 && buf != NULL) {
+    for (;;) {
+#ifdef _WIN32
+      int n = _read(fd, buf, CHUNK);
+#else
+      ssize_t n = read(fd, buf, CHUNK);
+#endif
+      if (n <= 0) {
+        break;
+      }
+      total += n;
+    }
+    close(fd);
+  }
+  clock_gettime(CLOCK_MONOTONIC, &t1);
+  fprintf(stderr, "disc: image read ahead, %lld MB in %.1f s\n", total >> 20,
+          (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9);
+  free(buf);
+  free(path);
+  return NULL;
+}
+static void warm_start(const char* path) {
+  const char* e = getenv("MKGP2PC_DISC_WARM");
+  pthread_t t;
+  char* copy = strdup(path);
+  if ((e != NULL && strcmp(e, "0") == 0) || copy == NULL) {
+    free(copy);
+    return;
+  }
+  if (pthread_create(&t, NULL, warm_main, copy) == 0) {
+    pthread_detach(t);
+  } else {
+    free(copy);
+  }
+}
+
 static int disc(void) {
   static int tried;
   uint8_t head[0x440];
@@ -93,6 +153,7 @@ static int disc(void) {
   }
   s_entries = be32(s_fst + 8);
   memcpy((void*)0x80000000u, head, 0x20); /* disk id, where the game expects it */
+  warm_start(path);
   return 1;
 }
 
