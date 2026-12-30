@@ -1447,11 +1447,20 @@ static void export_sprites(const Work& wk, const Options& o, int threads, uint64
 // the file's enlarged textures at once, during the loading screen, instead of
 // the first time each is drawn in the race.
 static void write_sources(const Work& wk, const fs::path& dir) {
-  FILE* f = open_file(dir / "sources.txt", "wb");
-  if (!f) fail("cannot write %s", (dir / "sources.txt").u8string().c_str());
-  fprintf(f, "# mkgp2-hires: disc file, texture it holds (the game loads a file's textures when it opens the file)\n");
+  // first line: the format, which the game checks (gx_shim.cpp, SOURCES_HEADER)
+  // written beside it and renamed, so that the game never reads half a file
+  fs::path tmp = dir / ("sources.txt." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  FILE* f = open_file(tmp, "wb");
+  if (!f) fail("cannot write %s", tmp.u8string().c_str());
+  fprintf(f, "# mkgp2-hires sources 1: disc file, texture it holds (the game loads a file's textures when it opens it)\n");
   for (auto& s : wk.sources) fprintf(f, "%s %s\n", s.first.c_str(), s.second.c_str());
-  if (fclose(f) != 0) fail("cannot write %s", (dir / "sources.txt").u8string().c_str());
+  if (fclose(f) != 0) fail("cannot write %s", tmp.u8string().c_str());
+  std::error_code ec;
+  fs::rename(tmp, dir / "sources.txt", ec);
+  if (ec) {
+    fs::remove(tmp, ec);
+    fail("cannot write %s", (dir / "sources.txt").u8string().c_str());
+  }
 }
 
 static void make_pack(const Work& wk, const Options& o, const fs::path& outDir, int threads, uint64_t budget) {
