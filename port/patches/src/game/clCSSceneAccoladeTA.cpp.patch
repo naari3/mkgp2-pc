@@ -1,0 +1,17 @@
+--- a/src/game/clCSSceneAccoladeTA.cpp
++++ b/src/game/clCSSceneAccoladeTA.cpp
+@@ -112,7 +112,14 @@ void clCSSceneAccoladeTA::Destroy() { delete this; }
+  * for rank 0. Bug: k is never set, so whether the digits restart depends on
+  * whatever the register holds (the matched code compares it too). */
+ void clCSSceneAccoladeTA::DrawResult(float alpha) {
++#ifdef __MWERKS__
+     float k;
++#else
++    /* PC port: the arcade program reads this from f29 before setting it;
++     * nothing from main down to here sets it, and __OSFPRInit clears
++     * it, so it is 0 there. */
++    float k = 0.0f;
++#endif
+     float pulse = 1.0f - LUT_SinDeg(3.0f * x14);
+     Draw2D_SpriteScaledAlpha(1, 320.0f, 154.0f, 1.25f, 1.0f, alpha, RES_TA_BAND);
+     Draw2D_SpriteAlpha(1, 254.0f, 32.0f, alpha, kCourseNameAnims[g_cupId - 1][g_longRoundFlag]);

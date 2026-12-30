@@ -1,0 +1,17 @@
+--- a/src/game/clCGamePC.cpp
++++ b/src/game/clCGamePC.cpp
+@@ -135,7 +135,14 @@ inline void BiribiriObstacles::Update() {
+     Vec nearest = { 0.0f, 0.0f, 0.0f };
+     Vec camera = { 0.0f, 0.0f, 0.0f };
+     float best = -1.0f;
++#ifdef __MWERKS__
+     float dist;
++#else
++    /* PC port: with at most one gate left the arcade program reads this from
++     * f26; nothing from main down to here sets it, and __OSFPRInit
++     * clears it, so it is 0 there. */
++    float dist = 0.0f;
++#endif
+ 
+     if (GetCourseScene3D() != 0) {
+         GetCourseScene3D()->GetEyePosition(&camera);

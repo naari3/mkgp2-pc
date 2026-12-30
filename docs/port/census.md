@@ -2828,3 +2828,40 @@ Checked and in order:
 - Tables whose lengths or types upstream corrected on this day are linked in,
   not loaded, and the port's own declarations of game data have the same
   element sizes.
+
+## 61. Variables read before they are set (2026-12-30)
+
+The arcade program has places that read a register, a stack slot or a heap
+block nothing has written yet. The console gives such a read a fixed answer
+most of the time; here it is whatever the host's stack holds. Searched with
+the two tools of `docs/port/sanitize.md`, "Uninitialised reads": clang's
+warnings for every unit (77 are left; all were read, but for a few in
+library code) and Memcheck on whole plays. Everything below was checked on Linux
+without graphics only.
+
+Patched, with the console's value:
+
+| Place | Console | Here, before | Effect |
+|---|---|---|---|
+| `clCSSceneAccoladeTA::DrawResult`, `k` | f29 = 0 | -2.4e-38 in all 380 frames | the digits of the time restart every frame on the console and so stand still; here they pulsed |
+| `clCSSceneCardBrowse::DrawBasicData`, `pulseScale`, `pulseAlpha` in frames 20 to 24 | f29, f28 = 0 | 1 and 0.7 to 1 | after a change of volume a ring flashed up again for five frames |
+| `BiribiriObstacles::Update` (`clCGamePC.cpp`), `dist` with at most one gate left | f26 = 0 | 1e-16 to 1e-12, never negative in 200 frames | none seen; with a negative value the electric hum would stop |
+| `PathManager::UpdateAll`, `t` on the second cabinet of a linked race | a saved pointer, about -1e-38 | 6e-34 | none seen; `t` goes into the lap time, so another value there would spoil it |
+
+The last two gave the right result on this build by luck: the stack slot
+holds something else in another build. `t` was read in a linked race before
+and after: the lap times come out as whole frames in both.
+
+Not patched:
+
+- Heap blocks that a constructor leaves unset (`clEnemyThink`'s three item
+  timers, `DriveBehavior::jump`, `ItemUseStats`, `KartDriver::gapToLeader`,
+  `clEnemyFace::dist`, `RouletteReel`'s last pick, the card page's `show`).
+  The heaps and the sizes are the console's, so the leftovers are of the same
+  kind, and each value is set or reaches its limit soon after.
+- `ChoicePanel::PlaceTexts` and `clCSPartsGetTitle::Draw` ask a panel's
+  animation for the place of the text and do not look whether it has one yet.
+  The first text stays invisible (alpha 0) in those frames. The title's name
+  is drawn at (0, 12), the top left corner, for the first six frames of its
+  fade-in. What the console has there depends on the calls before it and was
+  not worked out.
