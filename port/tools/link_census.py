@@ -980,9 +980,9 @@ def write_stubs(missing, groups, path):
 # static is made global under the extern's name. Hand-kept until a tool
 # derives the pairs from the MWCC objects; see docs/port/upstream_requests.md.
 STATIC_ALIASES = {
-    # extern name: (defining file, name of the static there)
-    "g_jvsTx": ("src/triforce/jvsio.c", "tx"),
-    "g_jvsCmd": ("src/triforce/jvsio.c", "cmd"),
+    # extern name: (defining file, name of the static there). None left:
+    # jvsio.c's tx and cmd are the globals g_jvsTx and g_jvsCmd upstream, so
+    # objcopy found no symbol to rename.
 }
 
 
