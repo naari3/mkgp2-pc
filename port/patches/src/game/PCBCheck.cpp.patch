@@ -14,7 +14,62 @@
      return 1;
  }
  
-@@ -956,6 +963,13 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -899,6 +906,21 @@ signed char CommBroadcast_GetKartLap(int kart)
+ }
+ 
+ /* Takes a cabinet's entry press and credit change once. */
++#ifndef __MWERKS__
++/* PC port: the group a waiting cabinet was put in, kept until its own
++ * messages say it took it ([0] the entry, [1] the linked entry). The
++ * cabinet that runs the sync table moves on as soon as it has put itself in
++ * the group; from then on it counts only the other one at the wait, and a
++ * single cabinet at the wait gets role 0, "alone", and two or three a group
++ * of their own. When the others had not yet seen the table with their group
++ * (over a longer way, or when a late datagram brings the table with the
++ * group and the next ones in one batch and the last one wins), they went on
++ * alone or in another group, and the first raced without them
++ * (docs/port/census.md 74). Over the cabinets' cable the
++ * group comes back within a frame and this never mattered. */
++static unsigned char s_portGroupGiven[2][LINK_PCBS];
++#endif
++
+ static void TakeTimerEvents(int i, unsigned char *truncate, unsigned char *reset)
+ {
+     if (g_pcbLinkSlots[i].hdr.bytes.state.entryPressed == 1) {
+@@ -925,6 +947,11 @@ int PCBComm_UpdateSyncPhase1(void)
+     unsigned char truncate = 0;
+     unsigned char reset = 0;
+ 
++#ifndef __MWERKS__
++    for (int i = 0; i < LINK_PCBS; ++i) {
++        if (g_pcbLinkSlots[i].hdr.bytes.head.role != PCBROLE_ENTRY) s_portGroupGiven[0][i] = 0;
++    }
++#endif
+     for (int i = 0; i < LINK_PCBS; ++i) {
+         if (PCB_HDR_SCENE(g_pcbLinkSlots[i].hdr.word) == FLOW_ENTRY + 1) ++sceneCount;
+         if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY) {
+@@ -946,8 +973,20 @@ int PCBComm_UpdateSyncPhase1(void)
+             if (roleCount >= 2) {
+                 if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY)
+                     g_pcbSyncTable.roles[i] = PCBROLE_GROUP + first;
++#ifndef __MWERKS__
++                /* PC port: see s_portGroupGiven. */
++                if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY) {
++                    if (s_portGroupGiven[0][i] != 0) g_pcbSyncTable.roles[i] = s_portGroupGiven[0][i];
++                    else s_portGroupGiven[0][i] = PCBROLE_GROUP + first;
++                }
++#endif
+             } else {
+                 if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY) g_pcbSyncTable.roles[i] = PCBROLE_NONE;
++#ifndef __MWERKS__
++                /* PC port: see s_portGroupGiven. */
++                if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY && s_portGroupGiven[0][i] != 0)
++                    g_pcbSyncTable.roles[i] = s_portGroupGiven[0][i];
++#endif
+             }
+         }
+     }
+@@ -956,6 +995,13 @@ int PCBComm_UpdateSyncPhase1(void)
          g_pcbSyncPhaseTimers[0] -= 1.0f / 60.0f;
          if (truncate) g_pcbSyncPhaseTimers[0] = (int)g_pcbSyncPhaseTimers[0];
          if (reset) g_pcbSyncPhaseTimers[0] = 15.0f;
@@ -28,7 +83,7 @@
          for (int i = 0; i < 4; ++i) {
              if (g_pcbSyncPhasePerPcb[i] == PCBROLE_ENTRY) {
                  g_pcbSyncTable.timers[i] = g_pcbSyncPhaseTimers[0];
-@@ -964,6 +978,11 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -964,6 +1010,11 @@ int PCBComm_UpdateSyncPhase1(void)
          }
      }
      if (idle) g_pcbSyncPhaseTimers[0] = 15.0f;
@@ -40,7 +95,40 @@
      return 1;
  }
  
-@@ -1327,13 +1346,19 @@ static void PCBCheck_ResetLinks(int requested)
+@@ -983,6 +1034,11 @@ int PCBComm_UpdateSyncPhase5(void)
+         g_pcbSyncPhaseTimers[1] = -1.0f;
+         return 1;
+     }
++#ifndef __MWERKS__
++    for (int i = 0; i < LINK_PCBS; ++i) {
++        if (g_pcbLinkSlots[i].hdr.bytes.head.role != PCBROLE_ENTRY_BT) s_portGroupGiven[1][i] = 0;
++    }
++#endif
+     for (int i = 0; i < LINK_PCBS; ++i) {
+         if (PCB_HDR_SCENE(g_pcbLinkSlots[i].hdr.word) == FLOW_ENTRY_BT + 1) ++sceneCount;
+         if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY_BT) {
+@@ -1004,8 +1060,20 @@ int PCBComm_UpdateSyncPhase5(void)
+             if (roleCount >= 2) {
+                 if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY_BT)
+                     g_pcbSyncTable.roles[i] = PCBROLE_GROUP + first;
++#ifndef __MWERKS__
++                /* PC port: see s_portGroupGiven. */
++                if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY_BT) {
++                    if (s_portGroupGiven[1][i] != 0) g_pcbSyncTable.roles[i] = s_portGroupGiven[1][i];
++                    else s_portGroupGiven[1][i] = PCBROLE_GROUP + first;
++                }
++#endif
+             } else {
+                 if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY_BT) g_pcbSyncTable.roles[i] = PCBROLE_NONE;
++#ifndef __MWERKS__
++                /* PC port: see s_portGroupGiven. */
++                if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY_BT && s_portGroupGiven[1][i] != 0)
++                    g_pcbSyncTable.roles[i] = s_portGroupGiven[1][i];
++#endif
+             }
+         }
+         g_pcbSyncPhaseStartTime = OSGetTime();
+@@ -1327,13 +1395,19 @@ static void PCBCheck_ResetLinks(int requested)
      while (count != 0) {
          PcbLinkSlot *slot = &g_pcbLinkSlots[index];
          if (requested != -1) {

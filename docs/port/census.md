@@ -3410,12 +3410,8 @@ title by itself after some seconds.
 **The entry screen once split two copies.** In one of the first runs (20 ms,
 5 ms jitter, 5 % loss) the two copies did not race each other: both were in
 the entry screen and connected, but when it closed one took the versus role
-and the other went on alone (`PCBComm_ConfirmHostLobby` saw role 0). 13 more
-entries at real speed with 10 ms, 5 ms, 5 % (`versus_repeat.py` with those
-variables) all linked, so the cause is not found. With the no-graphics build
-at full speed, where 600 frames last two seconds, the same split came in game
-7 of 7: there the button closed the entry screen before the copies had
-finished trying each other's ports.
+and the other went on alone (`PCBComm_ConfirmHostLobby` saw role 0). Cause
+and fix: section 74.
 
 ## 73. Random input in a linked play (2026-12-30)
 
@@ -3451,3 +3447,51 @@ all links down, so each link error kept a socket. Both are in
 | `esc_versus.py` at 4 places, with the new coin in between | Linux, no graphics | the other gets out, the next game links |
 
 Not in it: a real Windows, the graphics build, copies on several computers.
+
+## 74. The entry screen split two copies (2026-12-30)
+
+Section 72 saw it once: two copies in one network entry screen, connected to
+each other, and when the screen closed one raced a versus game with one kart
+(it was the host) and the other raced alone. `versus_repeat.py` at real speed
+with 10 ms, 5 ms jitter and 5 % loss: 1 of 20 games.
+
+How the entry ends (`PCBCheck.cpp`): the cabinet with the lowest number that
+is connected both ways runs the sync table (`g_pcbSyncReady`,
+`PCBCheck_ProcessLinks`) and sends it to the others with every exchange.
+`PCBComm_UpdateSyncPhase1` counts the cabinets at the wait after the entry
+screen (scene `FLOW_ENTRY + 1`) and those whose messages say role 1
+(`PCBROLE_ENTRY`); when both counts are the same it gives them a group
+(role 2 + the first one's number), or role 0, "alone", when it is one.
+Each cabinet takes its role from the table in `PCBComm_ConfirmHostLobby`
+and moves on. The cabinet that runs the table takes its group at once and
+leaves the wait. In its next count it is no longer at the wait, the other
+one still is and its messages still say role 1 (it has not seen the group
+yet), so the count is one and one: the table now gives the other cabinet
+role 0. The other one reads the tables in order, the one with the group
+first, and nothing went wrong as long as that one arrived in a frame of its
+own. A late or lost datagram holds back the bytes behind it, and they then
+come in one batch; `PCBCheck_HandleMessages` copies every table of the batch
+over the last, and the cabinet saw only role 0. Over the cabinets' cable
+the group comes back within a frame and this does not happen.
+
+Made to happen with `link_conditions.py --entry-only` (stops once all copies
+are in the race and says whether they are in one race together) and 120 ms
+of jitter with 3 % loss, which brings datagrams in batches: 3 of 6 entries
+split, all the same way.
+
+With three or four copies the same count can also make a new group of the
+ones still waiting (two of them: role 2 + the first of those two), so a
+first version of the fix that only kept them from role 0 still split four
+copies into three and one, once in four entries.
+
+Fixed in `port/patches/src/game/PCBCheck.cpp.patch`: the cabinet that runs
+the table remembers the group it gave each cabinet and gives that again,
+instead of role 0 or a new group, while that cabinet's messages still say
+role 1; it forgets once they say anything else. The same for the linked
+entry after a race (`PCBComm_UpdateSyncPhase5`). A cabinet that enters alone
+gets role 0 as before. After the fix, with 120 ms jitter and 3 % loss: 6 of 6
+entries of two copies, 6 of 6 of three, 8 of 8 of four went into one race
+together; with the first version also 8 of 8 entries of two copies with 5 ms
+and 5 %, and 4 of 4 without delay. `sync_smoke.py` solo, timeout and versus
+pass. Linux, no-graphics build.
+
