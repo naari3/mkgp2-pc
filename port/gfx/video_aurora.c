@@ -326,23 +326,35 @@ static void shot_begin(void) {
   s_shotWait = 40;
 }
 
-/* Called with the frame drawn and not yet handed over. */
+/* A dump: the folder and its picture are begun where the picture is taken
+ * (start_wanted_shot), the files at the end of that frame (dump_files), so
+ * that the frame's command list holds the display copy too. */
+static char s_dumpDir[512];
+static bool s_dumpFilesDue;
 static void dump_capture(void) {
   const char* base = getenv("MKGP2PC_DUMP_DIR");
-  char dir[512];
   if (base == NULL || *base == 0) {
     base = "dumps";
   }
   SDL_CreateDirectory(base);
-  snprintf(dir, sizeof(dir), "%s/%03d_f%u", base, ++s_dumpCount, (unsigned)s_retrace);
-  SDL_CreateDirectory(dir);
-  dump_text(dir);
-  mkgp2pc_gxlog_write(dir, 0);
-  mkgp2pc_diag_dump(dir);
-  snprintf(s_shotPath, sizeof(s_shotPath), "%s/frame.png", dir);
+  snprintf(s_dumpDir, sizeof(s_dumpDir), "%s/%03d_f%u", base, ++s_dumpCount, (unsigned)s_retrace);
+  SDL_CreateDirectory(s_dumpDir);
+  snprintf(s_shotPath, sizeof(s_shotPath), "%s/frame.png", s_dumpDir);
   s_pictureOnly = false;
   shot_begin();
-  fprintf(stderr, "dump: %s (inputs, state, stacks and memory written)\n", dir);
+  s_dumpFilesDue = true;
+}
+
+/* Called with the frame drawn and not yet handed over. */
+static void dump_files(void) {
+  if (!s_dumpFilesDue) {
+    return;
+  }
+  s_dumpFilesDue = false;
+  dump_text(s_dumpDir);
+  mkgp2pc_gxlog_write(s_dumpDir, 0);
+  mkgp2pc_diag_dump(s_dumpDir);
+  fprintf(stderr, "dump: %s (inputs, state, stacks and memory written)\n", s_dumpDir);
 }
 
 /* The picture arrives when the GPU has finished with that frame. Where
@@ -363,6 +375,33 @@ static bool shot_write(const uint8_t* rgba, uint32_t w, uint32_t h) {
   mkgp2pc_jpeg_write(small, rgba, w, h, 640, 80);
   return png_write(s_shotPath, rgba, w, h);
 }
+/* One picture at a time: a dump asked for while the last one's picture is
+ * still on its way is made on the first frame after it. */
+static void start_wanted_shot(void) {
+  if (s_dumpWanted && s_shotWait == 0) {
+    s_dumpWanted = false;
+    dump_capture();
+  } else if (s_pictureWanted && s_shotWait == 0) {
+    s_pictureWanted = false;
+    s_pictureOnly = true;
+    snprintf(s_shotPath, sizeof(s_shotPath), "%s", s_picturePath);
+    shot_begin();
+  }
+}
+
+/* port/gfx/gx_shim.cpp, right before the game's GXCopyDisp: the picture is
+ * read from the frame buffer the game has finished. The copy clears it
+ * (GXCopyDisp(..., GX_TRUE), HSD_VICopyEFB2XFBPtr) and Aurora goes on in a
+ * new pass that starts with that clear, so a picture asked for after the
+ * copy, at the end of the frame, was the clear colour: black. */
+static bool s_inFrame;
+extern bool mkgp2pc_skip_draw;
+void mkgp2pc_video_before_copy_disp(void) {
+  if (s_inFrame && !mkgp2pc_skip_draw) {
+    start_wanted_shot();
+  }
+}
+
 static void dump_poll(void) {
   if (s_shotWait == 0) {
     return;
@@ -855,7 +894,6 @@ static void keyboard_tick(void) {
 }
 
 static RetraceCallback s_pre, s_post;
-static bool s_inFrame;
 static long s_frameLimit = -1;
 
 static char s_cacheMarker[1024]; /* see cache_check */
@@ -1640,17 +1678,9 @@ void VIWaitForRetrace(void) {
   stall_beat(false);
   mkgp2pc_ni_mode_frame();
   if (s_inFrame && !mkgp2pc_skip_draw) {
-    /* One picture at a time: a dump asked for while the last one's picture
-     * is still on its way is made on the first frame after it. */
-    if (s_dumpWanted && s_shotWait == 0) {
-      s_dumpWanted = false;
-      dump_capture();
-    } else if (s_pictureWanted && s_shotWait == 0) {
-      s_pictureWanted = false;
-      s_pictureOnly = true;
-      snprintf(s_shotPath, sizeof(s_shotPath), "%s", s_picturePath);
-      shot_begin();
-    }
+    /* A frame without a display copy (none seen so far) is taken here. */
+    start_wanted_shot();
+    dump_files();
     mkgp2pc_shadow_record_frame();
     mkgp2pc_gxlog_frame_end();
     mkgp2pc_debug_overlay_draw();
