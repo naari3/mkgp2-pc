@@ -3000,7 +3000,7 @@ the graphics, sound and window code are not in it.
   affected.
 - The second-race crash seen on the Windows PC on 2026-11-12 did not come
   back in any of these; the Esc menu it started from is part of the build
-  with graphics and was not run.
+  with graphics: section 68.
 - Under Wine a copy runs at about 40 % of the Linux copy's speed when nothing
   holds it back (`MKGP2PC_FAST`), and each copy drives its own kart. In a
   mixed race the slower copy's kart is then lapped; `--realtime` avoids that.
@@ -3071,3 +3071,44 @@ Aurora's object cache for 600 frames. The list itself starts afresh only
 once it has more than 8,192 objects. Cup 1 round 0 with the change: 146 new
 texture objects in the running race (9,944 with only the
 `GXInvalidateTexAll` part, about a million before).
+
+## 68. Races left through the Esc menu, over and over (2026-12-30)
+
+`port/tools/esc_repeat.py` starts a race (coin, the developers' scene list,
+their set-up page, time attack, challenge game), leaves it through a row of
+the Esc menu while it loads, runs or shows its result, and starts the next
+one in the same process. With a window the rows are chosen with real keys.
+The Windows build with graphics runs in the cloud now, under Wine, drawn by
+the processor through Vulkan (`port/tools/wine_gfx.sh`; `MKGP2PC_ALLOW_CPU=1`
+lets Aurora take such an adapter, else nothing is drawn). **Under Wine is not
+on Windows**, and Direct3D 12 is not in it.
+
+- **Fixed: a crash in the second result screen.** The game leaves its result
+  flow (13) only through `clResult::Update`, when the scene has ended; the
+  menu can delete it in the middle. The scene was then never deleted: about
+  1 MB stayed taken, and the podium's trophy and flowers stayed counted as
+  loaded (`g_podiumPropRefs`) while their file was purged. The next result
+  screen drew them: `HSD_Panic tobj.c "imagedesc->image_ptr"` on Linux,
+  whatever the freed memory holds elsewhere. Way there: race to the goal,
+  Esc and any row on the result screen, another race to the goal.
+  `clResult.cpp.patch` and `clResultInterface.cpp.patch` end the scene as
+  Update does. (The menu flow had the same treatment already, `nav.c`.)
+- Not that crash: the one of 2026-11-12, in `KartMovement_Init`, was fixed
+  by PR 54 (character -1); it was asked for in the same way here and did not
+  come back.
+- What Windows does differently, tried on Linux:
+  - what freed memory holds: the sanitizer build refuses every use of a freed
+    block. Nothing new over [`sanitize.md`](sanitize.md) "Findings".
+  - what new memory holds: `MKGP2PC_HEAP_FILL=0xff` or `0x7f` (new, sanitizer
+    build) fills every block the game gets.
+  - stack: 2 MB on Windows, 8 MB on Linux. The game's main thread uses under
+    150 KB without graphics, sanitizer build included. A Direct3D driver's
+    own need is not known from here.
+  - address space (32 bits): with graphics the process stays level when the same
+    race is left and started 15 times: 1.74 GB of address space on Linux,
+    3.1 GB of 4 under Wine, where the software renderer keeps the textures in
+    the same process.
+- A few KB (15 to 30 in 40 rounds, of 37 MB) stay taken after some challenge
+  game was left; not followed further.
+
+@@

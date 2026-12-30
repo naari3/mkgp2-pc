@@ -1,0 +1,21 @@
+--- a/src/game/clResult.cpp
++++ b/src/game/clResult.cpp
+@@ -61,6 +61,18 @@ struct clResult : clJobRunner {
+ 
+ clJobRunner *clResult_Create() { return new clResult; }
+ clResult::~clResult() {
++    /* PC port: the port's menu can leave the results in the middle; the game
++     * itself only leaves through Update, which has ended the scene by then.
++     * Without this the podium stayed counted as loaded, and the next result
++     * screen drew models whose files were gone. */
++    if (scene) {
++        scene->Destroy();
++        scene = 0;
++        SpriteHandle_ResetAll();
++        ResEntry_ReleaseAll();
++        clRom_PurgeAll();
++        SpriteSystem_End(1);
++    }
+     CupRoundTable::Destroy();
+     JobRunner_Destroy();
+     PreviewModel_FreeLists();
