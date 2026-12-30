@@ -47,6 +47,7 @@ int mkgp2pc_boot_check_frames(int arcade) {
 
 void mkgp2pc_netlink_set_active(int on);
 unsigned mkgp2pc_netlink_heard_mask(void);
+int mkgp2pc_netlink_mismatch(void);
 int mkgp2pc_netlink_address_ok(void);
 
 static int s_onDemand = -1;
@@ -271,7 +272,8 @@ int mkgp2pc_linkflow_lobby_button(void) { return !s_network || s_frames > 90; }
  * counts the timer for the others. */
 void mkgp2pc_linkflow_lobby_empty(void) { s_go = 0; }
 
-/* With a room (MKGP2PC_LINK_ROOM, netmeet.c), why nobody else may come:
+/* Another player's build or disc image differs (netlink.c, census.md 80);
+ * or with a room (MKGP2PC_LINK_ROOM, netmeet.c), why nobody else may come:
  * one line above the hint, only while it says something. Otherwise a wrong
  * room name, a server that does not answer or a full room all look like
  * an empty entry screen, and the race is played alone. The 16 pixel font
@@ -286,7 +288,12 @@ static void lobby_room_line(void) {
   for (int k = 0; k < 4; k++) {
     count += (heard >> k) & 1;
   }
-  switch (mkgp2pc_meet_state(&others)) {
+  int other = mkgp2pc_netlink_mismatch();
+  if (other & 1) { /* netlink.c VERSION_BUILD: the race may go apart */
+    line = english ? "ANOTHER PLAYER RUNS ANOTHER BUILD" : "相手と プログラムの版が違います";
+  } else if (other & 2) { /* VERSION_DISC */
+    line = english ? "ANOTHER PLAYER HAS ANOTHER DISC IMAGE" : "相手と ディスクが違います";
+  } else switch (mkgp2pc_meet_state(&others)) {
   case MEET_NO_SERVER:
     line = english ? "NO ANSWER FROM THE ROOM SERVER" : "へやに つながりません";
     break;
