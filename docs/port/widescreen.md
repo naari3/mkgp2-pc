@@ -83,8 +83,8 @@ Known gaps:
 - Draws that reach the renderer as display lists under an orthographic
   projection (HSD-drawn 2D) are centred and clipped but never stretched.
 - `MKGP2PC_RESIZABLE=1`: the factor follows the window's shape every frame,
-  so any shape works in principle; resizing itself still crashes on Windows
-  (build.md).
+  so any shape works in principle (narrower than 4:3: 4:3 with bars above
+  and below); resizing itself still crashes on Windows (build.md).
 
 `MKGP2PC_TRACE_WIDE=1` prints how each held-back primitive was classified.
 
@@ -275,6 +275,32 @@ Fixed then:
 - Black road at 854x480 (16:9 at scale 1), on Yoshi Park lower left
   during the race and over large parts of the picture during the goal
   camera, inside the 4:3 part too. See "Texture copies" below.
+
+Fixed later the same day, in a pass at the user's settings (16:9 at
+scale 2.25, 1920x1080, high-resolution textures on; Linux only):
+
+- The first frame of every screen with the star background (the "card
+  cannot be used" notice, the cup screen, the coin tally, the continue
+  question) showed the 4:3 part with black sides: the tile rule knew the
+  grid only from the frame after. An edge quad is now taken for a tile at
+  once when what is already drawn in the frame shows it (a neighbour of
+  the same size next to it, or the same column one row up or down with
+  such a neighbour), or when an earlier frame had a tile in that place
+  (the coin tally's grid is ten columns drawn from the left, so its left
+  end has no neighbour yet when it is drawn). Stepping into the notice
+  frame by frame, its first frame is now covered to the edges; a second
+  pass at the user's settings found no black sides on any screen. With
+  `MKGP2PC_FAST` (the cloud runs draw two frames a second) the very first
+  star screen after the start can still show its left side black in its
+  first drawn frame. Before, the black sides were one frame at normal
+  speed and half a second under `MKGP2PC_FAST`.
+- A window made narrower than 4:3 (resizing on Linux, or with
+  `MKGP2PC_RESIZABLE=1`) got the 4:3 picture stretched to its height
+  (800x800: everything a third too tall). While the window is not wider
+  than 4:3 the picture now keeps its shape with bars above and below
+  (the rendering library's "fit"), and it goes back to the wide picture
+  when the window is wider again. Checked at 800x800, 1000x800, 640x480,
+  700x900, 1280x720, 2000x600 and back to 854x480.
 
 Known, not changed: a whole-screen image cut into two textures (the
 background of the screen before a race, resources 2764 and 2765) is
