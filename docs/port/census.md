@@ -3190,3 +3190,51 @@ game makes the jump. Linux only.
 Tools used (not in the repository; they read the ISO): a DSP ADPCM decoder
 that follows clStream's reads, and window-by-window correlation against the
 recording.
+
+## 70. Crashes no fixed procedure finds (2026-12-30)
+
+`port/tools/fuzz.py` plays input made from a seed, and `--sweep` leaves every
+screen for the title at every age ([fuzz.md](fuzz.md)); `esc_versus.py` does
+that with one of two linked copies, `launcher_check.py` works the settings
+program and its file.
+
+**Found: the character select, left before a choice, freed a file twice.**
+`clFlowChara`'s destructor calls `clRom_PurgeAll`, which deletes every loaded
+file, and then deletes the screen's camera and lights, which give the same
+file back (`clRom::Release` on a deleted object). The game itself never gets
+there: it leaves the screen only after a choice, and `Update` has deleted
+both by then. The port's "one screen back" (Backspace) and the Esc menu leave
+it earlier. Both objects opened the file, so the stale count is 2, or 3 if the
+file was loaded while the resource loading flag was set. With 3 nothing
+happens beyond the reads of freed memory; with 2 the file is deleted a second
+time: seven blocks are freed twice and the list of loaded files is damaged,
+which can stop the game much later. Seen in 3 of the first 8 random runs of
+the sanitizer build, the double free in one (seed 101: back to the character
+select, forward, back again). `port/patches/src/game/clFlowChara.cpp.patch` deletes the two first.
+The other callers of `clRom_PurgeAll` were read: each gives its files back
+before the call.
+
+**Found: a cabinet left alone could not get out of the link error screen.**
+When one of two linked copies goes to the title through the Esc menu, on the
+selection screens after "waiting" or in the race, the other shows the arcade
+program's link error and waits for the operator's TEST button, in a loop of its
+own under `FlowDispatcher::MainLoop`; the Esc menu's ways out were grey there.
+The loop now runs the menu, and a way out clears `g_pcbLinkError` and goes
+back into the main loop (`FlowDispatcher.cpp.patch`,
+`mkgp2pc_nav_link_error_hook`). The screen itself is as it was, and TEST still
+works. `status` on the control port has `link_error`.
+
+**Found: "cdemo" and "cmain" in the developers' scene list crashed.** The
+challenge game and its demo make no scene when no challenge cup is set, and
+the main loop drew the null pointer (seed 505, graphics build under Wine; the
+same without graphics on Linux with `flow=14,0` and `flow=15,0`). The normal
+flow starts instead, as with the other entries that cannot start.
+
+The rest:
+
+| Check | Where | Result |
+| --- | --- | --- |
+(table)
+
+The sanitizer build's other reports are the ones explained in
+[sanitize.md](sanitize.md) (`port/tools/fuzz_known.txt`).

@@ -50,9 +50,11 @@
  /* The shared speed curve table, the build stamp, the label the constructor
   * prints, then the string literals of the functions. The label is a named
   * object: the constructor loads it by its own address, not through the section
-@@ -98,6 +134,25 @@ FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int start) {
+@@ -97,7 +133,27 @@ FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int start) {
+  * TEST is pressed. Then Game_Shutdown. */
  void FlowDispatcher::MainLoop() {
      unsigned char error = 0;
++again: /* PC port, see the end of the error screen */
      while (!error) {
 +        /* PC port: while the port's menu is open the game stands still
 +         * here, between two frames. */
@@ -76,7 +78,27 @@
          DrawDebugOverlay();
          MetricsTable_ResetAll();
          CardPrint_TickResults();
-@@ -339,6 +394,24 @@ void FlowDispatcher::TransitionTo(int index) {
+@@ -174,6 +230,19 @@ void FlowDispatcher::MainLoop() {
+             }
+             Frame_PostDrawOverlay();
+             Frame_UpdatePerFrameState();
++            if (g_pcbLinkError) {
++                /* PC port: the cabinet waits here for its operator's TEST
++                 * button. At home the other player has only gone back to the
++                 * title through the port's menu: the same menu works here. */
++                while (mkgp2pc_gamemenu_frame()) {
++                }
++                if (mkgp2pc_nav_link_error_hook()) {
++                    delete hud;
++                    g_pcbLinkError = 0;
++                    error = 0;
++                    goto again;
++                }
++            }
+         } while (!GetInputManager()->GetPlayer(0)->IsPressed(INPUT_TEST));
+         delete hud;
+         Frame_PostDrawOverlay();
+@@ -339,6 +408,24 @@ void FlowDispatcher::TransitionTo(int index) {
      SceneFlow_InitCleanupList();
      ++cleanupTag;
      SceneFlow_SetCleanupTag(cleanupTag);
@@ -101,3 +123,18 @@
      if (index == FLOWJUMP_MENU) {
          DebugPrintf("return main menu\n");
          currentIndex = FLOWJUMP_MENU;
+@@ -363,6 +450,14 @@ void FlowDispatcher::TransitionTo(int index) {
+         int size = HeapStats_DumpForTag(g_emptyLabel, 0);
+         DebugPrintf(entries[currentIndex].name);
+         current = entries[currentIndex].create();
++        if (current == 0) {
++            /* PC port: the challenge game and its demo ("cmain", "cdemo" of the
++             * developers' scene list) come back with nothing when no such cup
++             * is set. The normal flow instead of a null scene. */
++            mkgp2pc_nav_refused_empty(currentIndex);
++            currentIndex = 3;
++            current = entries[currentIndex].create();
++        }
+         DebugPrintf("--- construct after ---\n");
+         HeapStats_DumpForTag(g_emptyLabel, size);
+     }

@@ -63,6 +63,22 @@ int mkgp2pc_nav_flow_hook(int current, int* entry) {
   return wanted;
 }
 
+/* The link error screen, once a frame (it runs in a loop of its own, the
+ * flow under it stands still): is another flow wanted? The main loop then
+ * goes on and mkgp2pc_nav_flow_hook does the rest. The two counters stay as
+ * far apart as they were, so that it still knows whether the menu flow ran
+ * last. */
+static unsigned s_errorTick = ~0u;
+int mkgp2pc_nav_link_error_hook(void) {
+  if (s_sceneTick == s_flowTicks) {
+    s_sceneTick++;
+  }
+  s_flowTicks++;
+  s_errorTick = s_flowTicks;
+  return s_flowPending;
+}
+int mkgp2pc_nav_link_error_shown(void) { return s_errorTick == s_flowTicks; }
+
 /* ---- selection screens: one step back ---------------------------------- */
 
 /*
@@ -166,6 +182,12 @@ int mkgp2pc_nav_scene_hook(int next) {
 void mkgp2pc_nav_refused(int flow, int character, int ccClass) {
   fprintf(stderr, "nav: flow %d not started, no race is set up (character %d, class %d): flow 3 instead\n", flow, character,
           ccClass);
+}
+
+/* The flow made no scene (the challenge game without its cup). */
+void mkgp2pc_nav_refused_empty(int flow) {
+  fprintf(stderr, "nav: flow %d has no scene now: flow 3 instead\n", flow);
+  s_flowNow = 3;
 }
 
 /* A race was asked for on a course without data (the developers' set-up

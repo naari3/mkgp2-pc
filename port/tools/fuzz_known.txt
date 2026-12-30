@@ -1,0 +1,21 @@
+# Reports of the sanitizer build that are not news, for port/tools/fuzz.py:
+# parts of the line it prints. Reasons: docs/port/sanitize.md, "Findings".
+src/game/clEnemyParam.cpp:3760          # AIBaseSpeed[24]
+src/game/clstream/ClStream.cpp:270      # index -1
+src/game/clstream/ClStream.cpp:271
+src/game/sprite/SpriteAnimData.cpp:207  # float to unsigned char, converted as the console does
+src/game/FaceEffect.cpp:209             # RankKey[26]
+src/game/HitMessageOverlay.cpp:249
+src/game/ItemAlias.cpp:47               # index -1
+src/game/MathLib.cpp:244                # index 4
+src/game/StrPcbDevice.cpp:500
+src/game/clScreenEffect.cpp:553         # the iris' alpha, converted as the console does
+src/game/bitread/TaPassword.cpp:144     # the seed, the same
+src/game/ResourceTable.cpp:15889        # id -1 (coin mileage item window)
+src/game/ResourceTable.cpp:15896
+include/game/ChoicePanelInline.h:316    # a sample the animation does not have
+include/game/ChoicePanelInline.h:324
+include/game/ChoicePanelInline.h:333
+include/game/ChoicePanelInline.h:342
+stack-use-after-return DriveAnimMatrix  # Item_OjamaScreen_Render's local matrix, still in place when read
+stack-use-after-return PSMTXCopy
