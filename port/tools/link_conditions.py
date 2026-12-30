@@ -30,7 +30,7 @@ and the copies agree.
 Made for the no-graphics executable (build/pc-census/mkgp2-nogfx); the
 rendering one works too (--exe build/pc-gfx/cmake/mkgp2-gfx, with DISPLAY set;
 all copies may share one X display). Written
-for docs/port/census.md, section 72.
+for docs/port/census.md, sections 72 and 74.
 """
 import argparse
 import os
@@ -93,6 +93,7 @@ def main():
     ap.add_argument("--work", default=os.path.join(ROOT, "build", "link_conditions"))
     ap.add_argument("--link-port", type=int, default=29400, help="MKGP2PC_LINK_PORT (another one per group running at once)")
     ap.add_argument("--control", type=int, default=29801, help="control port of the first copy; the others take the next ones")
+    ap.add_argument("--entry-only", action="store_true", help="stop once all copies are in the race: did they enter it together?")
     ap.add_argument("--limit", type=float, default=420, help="seconds the race may take after its start")
     args = ap.parse_args()
     if not args.iso:
@@ -142,6 +143,16 @@ def main():
         else:
             say("NOT all copies in the race:", [status(c) for c in cs])
             return 1
+        if args.entry_only:
+            t0 = time.time()  # the karts exist once the course is loaded
+            while time.time() - t0 < 120 and not all((status(c) or {}).get("race_started") == "1" for c in cs):
+                time.sleep(0.25)
+            # in one race together: as many karts as copies on every copy, and one host
+            counts = [len([1 for t in cs[k].send("karts")[1] if "node" in t]) for k in range(n)]
+            hosts = [(status(c) or {}).get("host") for c in cs]
+            together = counts == [n] * n and hosts.count("1") == 1
+            say(("linked" if together else "NOT LINKED") + f": karts {counts}, host {hosts}")
+            return 0 if together else 1
         for c in cs:
             c.send("autodrive on")
         t0 = time.time()

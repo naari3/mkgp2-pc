@@ -1197,8 +1197,22 @@ static void wide_frame(void) {
   if (size.fb_width == 0 || size.fb_height == 0) {
     return;
   }
+  /* A window made narrower than 4:3 (MKGP2PC_RESIZABLE, or any resize on
+   * Linux) would get the 4:3 picture stretched to its height: the policy
+   * goes back to the library's own "fit" (bars above and below) while the
+   * window is not wider than 4:3, and to "stretch" when it is again. The
+   * shape is taken from the window, not from the frame buffer, which under
+   * "fit" keeps 4:3. */
+  static bool s_fit;
+  const bool fit = size.native_fb_width * 3 <= size.native_fb_height * 4;
+  if (size.native_fb_width != 0 && size.native_fb_height != 0 && fit != s_fit) {
+    s_fit = fit;
+    AuroraSetViewportPolicy(fit ? AURORA_VIEWPORT_FIT : AURORA_VIEWPORT_STRETCH);
+    fprintf(stderr, "wide picture: window %ux%u, %s\n", (unsigned)size.native_fb_width,
+            (unsigned)size.native_fb_height, fit ? "4:3 with bars" : "stretched again");
+  }
   float k = ((float)size.fb_width / (float)size.fb_height) / (4.0f / 3.0f);
-  mkgp2pc_wide_frame(k > 1.001f ? k : 1.0f);
+  mkgp2pc_wide_frame(k > 1.001f && !fit ? k : 1.0f);
 }
 /* One line in the log when the window's client area is not the size of the
  * picture drawn into it (the band around the picture is then not ours to
