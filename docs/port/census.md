@@ -3191,7 +3191,74 @@ Tools used (not in the repository; they read the ISO): a DSP ADPCM decoder
 that follows clStream's reads, and window-by-window correlation against the
 recording.
 
-## 70. Tenth sync with upstream (2026-12-30, daily run)
+## 70. Crashes no fixed procedure finds (2026-12-30)
+
+`port/tools/fuzz.py` plays input made from a seed, and `--sweep` leaves every
+screen for the title at every age ([fuzz.md](fuzz.md)); `esc_versus.py` does
+that with one of two linked copies, `launcher_check.py` works the settings
+program and its file.
+
+**Found: the character select, left before a choice, freed a file twice.**
+`clFlowChara`'s destructor calls `clRom_PurgeAll`, which deletes every loaded
+file, and then deletes the screen's camera and lights, which give the same
+file back (`clRom::Release` on a deleted object). The game itself never gets
+there: it leaves the screen only after a choice, and `Update` has deleted
+both by then. The port's "one screen back" (Backspace) and the Esc menu leave
+it earlier. Both objects opened the file, so the stale count is 2, or 3 if the
+file was loaded while the resource loading flag was set. With 3 nothing
+happens beyond the reads of freed memory; with 2 the file is deleted a second
+time: seven blocks are freed twice and the list of loaded files is damaged,
+which can stop the game much later. Seen in 3 of the first 8 random runs of
+the sanitizer build, the double free in one (seed 101: back to the character
+select, forward, back again). `port/patches/src/game/clFlowChara.cpp.patch` deletes the two first.
+The other callers of `clRom_PurgeAll` were read: each gives its files back
+before the call.
+
+**Found: a cabinet left alone could not get out of the link error screen.**
+When one of two linked copies goes to the title through the Esc menu, on the
+selection screens after "waiting" or in the race, the other shows the arcade
+program's link error and waits for the operator's TEST button, in a loop of its
+own under `FlowDispatcher::MainLoop`; the Esc menu's ways out were grey there.
+The loop now runs the menu, and a way out clears `g_pcbLinkError` and goes
+back into the main loop (`FlowDispatcher.cpp.patch`,
+`mkgp2pc_nav_link_error_hook`). The screen itself is as it was, and TEST still
+works. `status` on the control port has `link_error`.
+
+**Found: "Restart this race" and "Back one screen" in a linked play hung both
+copies.** The one that restarted, or went back from the character to the class
+select, waited for a signal that was not coming, and the other for it. Both
+rows are grey in a linked play now, Backspace does nothing there, and
+`flow=4,-1` is refused (`mkgp2pc_nav_play_linked`).
+
+**Found: "cdemo" and "cmain" in the developers' scene list crashed.** The
+challenge game and its demo make no scene when no challenge cup is set, and
+the main loop drew the null pointer (seed 505, graphics build under Wine; the
+same without graphics on Linux with `flow=14,0` and `flow=15,0`). The normal
+flow starts instead, as with the other entries that cannot start.
+
+The rest:
+
+| Check | Where | Result |
+| --- | --- | --- |
+| `fuzz.py`, random, 12000 to 20000 frames, 18 runs | Linux, no graphics, sanitizers | the double free above, nothing else new |
+| `fuzz.py --sweep 2600`, 9 runs (one-player selection screens up to the race) | the same | no stop, nothing new |
+| `fuzz.py --sweep 15000`, 1 run (race, results, continue) | the same | no stop, nothing new |
+| `fuzz.py`, 30000 frames, 16 runs | Windows build under Wine, no graphics | no stop |
+| `fuzz.py`, 4000 frames, 2 runs | Linux, graphics, real keys | no stop |
+| `fuzz.py`, 6000 to 8000 frames, 15 runs; 4 ended early at the menu's Quit | Windows build under Wine, graphics, real keys | the "cdemo" crash above (seed 505, passes since), no other stop |
+| `esc_versus.py`: a copy leaves at 6 places, then one more game | Linux, no graphics | the other gets out, the next game links |
+| the same at 2 places | Windows build under Wine, no graphics | the same |
+| `launcher_check.py`: 106 starts from the window, 24 settings files | the settings program under Wine | no stop; a missing or unreadable file means the defaults and the message that the disc image is not found |
+| `launcher_check.py --game`: 40 sets of variables | Linux, graphics | all start and end |
+
+Not in it: test mode is entered at the end of some random runs and only the
+buttons are pressed there (the Esc menu's ways out are grey in it, by design);
+random input in a linked play; a real Windows.
+
+The sanitizer build's other reports are the ones explained in
+[sanitize.md](sanitize.md) (`port/tools/fuzz_known.txt`).
+
+## 71. Tenth sync with upstream (2026-12-30, daily run)
 
 Upstream `53a0b63b6`, 83 commits after section 59's. No merge conflict.
 

@@ -34,11 +34,12 @@
      g_continueChosen = 0;
      g_continueAsBattleGuest = 0;
      g_continueAfterGpClear = 0;
-@@ -636,6 +644,8 @@ int clFlow::Update() {
+@@ -636,6 +644,9 @@ int clFlow::Update() {
      clButtonLamp::GetInstance()->Update();
      int next = -1;
      if (child) next = child->Update();
 +    /* PC port: one screen back on request (port/platform/nav/nav.c) */
++    mkgp2pc_nav_play_linked(g_gameMode == GAMEMODE_VS);
 +    next = mkgp2pc_nav_scene_hook(next);
      OpenChild(next);
      TickBanner();

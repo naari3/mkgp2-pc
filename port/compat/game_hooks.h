@@ -69,6 +69,7 @@ void mkgp2pc_acsock_forget(long s); /* s32 */
  * the developers' set-up page that cannot start */
 void mkgp2pc_nav_refused(int flow, int character, int ccClass);
 void mkgp2pc_nav_refused_course(int flow, int cup, const char *file);
+void mkgp2pc_nav_refused_empty(int flow);
 
 /* port/platform/ui/gamemenu.c */
 int mkgp2pc_gamemenu_frame(void);
