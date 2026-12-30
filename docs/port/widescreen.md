@@ -239,9 +239,11 @@ inputs and their windows captured with `import`: the attract loop with its
 demo races, the Grand Prix selection screens, a whole race on the
 automatic driver with the item button pressed every few seconds (items
 used and hit, the blocking item pictures, spins, a coin pickup), the goal
-tunnel, the podium, the title won, the coin tally, "new round added", and
-the continue screen. Apart from the two faults below, everything at 16:9
-showed what 4:3 shows with the scene continued at the sides.
+tunnel, the podium, the title won, the coin tally, "new round added", the
+continue screen, the test menu's pages, and a time attack from the course
+screen through the race to the record and name entry. Apart from the
+faults below, everything at 16:9 showed what 4:3 shows with the scene
+continued at the sides.
 
 Fixed then:
 
@@ -256,14 +258,20 @@ Fixed then:
   is drawn after the fourth, and the tile rule only looked at the quads
   drawn just before and after. It now looks for the neighbour anywhere in
   the frame.
+- The light curtain over the time attack course screen (resources 7838
+  and 7839, four pieces from the left edge to the right one) showed a
+  lighter band at the right, from the 4:3 edge out: its last piece was
+  taken both as part of the row (stretched with the others) and as an edge
+  tile (repeated outwards), so it was drawn twice there. A piece of a row
+  is no longer taken as a tile.
 
 Known, not changed: a whole-screen image cut into two textures (the
 background of the screen before a race, resources 2764 and 2765) is
 recognised as a row only from its second frame, so its first frame shows
 at 4:3 with black sides (one frame, 1/60 s).
 
-Not seen yet: start dash, name entry, card pages, time attack and versus
-screens, link screens, test menu, endings.
+Not seen yet: start dash, card pages, versus screens, link screens,
+endings.
 
 # Survey (2026-11-11)
 
