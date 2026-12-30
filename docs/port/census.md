@@ -3621,3 +3621,29 @@ so the cabinet that runs the table sees them once, as it does when one
 broadcast comes per frame. After the fix: 10 of 10 entries closed with the
 one press. The coin bit is kept the same way; no test puts a coin in
 during the entry. Linux, no-graphics build.
+
+## 78. Room play through the launcher's network versus never met (2026-12-30)
+
+The room (`MKGP2PC_LINK_ROOM`, internet_play.md) had been checked with the
+link on from boot (`MKGP2PC_LINK_MODE=arcade`). Through the launcher a
+player picks network versus at the title (`MKGP2PC_LINK_MODE=network`,
+`linkflow.c`), and the link sleeps until then. Two copies behind the test
+rig's two routers (`port/server/rendezvous/test/net.sh`, local STUN and
+rendezvous server), each with a coin and the button:
+
+- at boot the server gave them cabinets 1 and 2 (`mkgp2pc_boot_cabinet`);
+- with the link asleep the copies stopped asking, and the server dropped
+  them after 15 s;
+- at the choice `mkgp2pc_linkflow_begin` took the lowest number it did not
+  hear. Behind routers nobody is heard before the link is on, so both took
+  1. The second one's server answer was "cabinet number 1 is another
+  player's", nobody learned where the other was, and each raced alone. On
+  one PC or one LAN the announcements are heard first, so it worked there.
+
+Fixed in `linkflow.c`: with a room the choice asks the server for a number
+again (`mkgp2pc_meet_boot_id`, the one it gave at boot if still free;
+waits like the boot's request, five seconds at most, twice, when the server
+does not answer). After the fix, same rig: numbers 1 and 2 and one race of
+two karts, also with 50 ms, 60 ms jitter and 3 % loss on both, and with the
+second player starting 50 s after the first was in the entry screen.
+Before the fix: 2 of 2 tries raced alone. Linux, no-graphics build.

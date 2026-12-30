@@ -10,6 +10,8 @@ int mkgp2pc_meet_on(void);
  * (1-4, 0 any) is given when nobody in the room has it, else the first
  * free one. Waits for the answer, five seconds at most (twice). */
 int mkgp2pc_meet_boot_id(int wanted);
+/* The number it gave last, 0 none. */
+int mkgp2pc_meet_given(void);
 /* Every retrace. `socket_` is this cabinet's UDP socket, `index` its number
  * minus one or -1 while it has none. Asks the STUN server through the
  * socket and hands the room's members to mkgp2pc_netlink_room_peer(). */

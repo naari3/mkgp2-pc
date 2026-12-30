@@ -43,6 +43,7 @@ int mkgp2pc_boot_check_frames(int arcade) {
 #include <stdio.h>
 
 #include "mkgp2pc/gameui.h"
+#include "netmeet.h"
 
 void mkgp2pc_netlink_set_active(int on);
 unsigned mkgp2pc_netlink_heard_mask(void);
@@ -193,13 +194,24 @@ int mkgp2pc_linkflow_choose(int left, int right, int decide) {
 
 /* Network versus was chosen: link on, and the cabinet number to take: the
  * lowest one not heard, starting after `taken` (0 for the first try; the
- * number just tried when mkgp2pc_netlink_address_ok() said no). 0: all four
- * are in use. */
+ * number just tried when mkgp2pc_netlink_address_ok() said no); with a room
+ * first the one its server gives. 0: all four are in use. */
 int mkgp2pc_linkflow_begin(int taken) {
   unsigned heard;
-  int id;
+  int id, room = 0;
   mkgp2pc_netlink_set_active(1);
   heard = mkgp2pc_netlink_heard_mask();
+  if (taken == 0 && mkgp2pc_meet_on()) {
+    /* With a room the players are not heard before the link is on, and all
+     * of them would take cabinet 1: the room's server says which number is
+     * free (the one it gave at boot if nobody took it since). It forgot this
+     * copy while the link slept, so ask again. Waits for the answer, five
+     * seconds at most (twice), as at boot. */
+    room = mkgp2pc_meet_boot_id(mkgp2pc_meet_given());
+    if (room >= 1 && room <= 4 && (heard & (1u << (room - 1))) == 0) {
+      taken = room - 1;
+    }
+  }
   for (id = taken + 1; id <= 4; id++) {
     if ((heard & (1u << (id - 1))) == 0) {
       s_network = 1;
