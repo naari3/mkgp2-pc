@@ -557,6 +557,9 @@ program is started from (`MKGP2PC_CARD_FILE` names another file).
   of the play.
 - A new card bought while `card.bin` exists keeps the old file as
   `card.bin.bak<n>`.
+- Killed while it writes, no room on the disk, a read-only or damaged file,
+  two copies of the game with one card: [backup_memory.md](backup_memory.md),
+  "What can go wrong".
 - What is printed on the card's face is not kept. Without a picture source
   for the camera (`MKGP2PC_CAMERA`, [camera.md](camera.md)) the stand-in
   turns the game's camera option off during the power-on checks.

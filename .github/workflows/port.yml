@@ -72,6 +72,9 @@ jobs:
       - name: Test
         run: ctest --test-dir build/pc --output-on-failure
 
+      - name: Card and backup memory files under rough treatment
+        run: python3 port/tools/save_check.py
+
 
   # The whole game without graphics, compiled and linked on Linux the way
   # sync_smoke.py and the sanitizer build use it (docs/port/build.md, "The

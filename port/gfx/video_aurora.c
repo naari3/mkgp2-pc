@@ -23,6 +23,8 @@
 int OSDisableInterrupts(void);
 int OSRestoreInterrupts(int);
 void mkgp2pc_mediaboard_tick(void); /* port/platform/triforce/mediaboard.c */
+#include <mkgp2pc/save_file.h>
+
 /* port/platform/triforce/baseboard.c: the backup memory and its file */
 void mkgp2pc_baseboard_flush(void);
 int mkgp2pc_baseboard_save_start(const char* path);
@@ -1505,7 +1507,27 @@ RetraceCallback VISetPostRetraceCallback(RetraceCallback cb) {
 }
 uint32_t VIGetRetraceCount(void) { return s_retrace; }
 
+/* The window's title says when the card or the records cannot be saved: the
+ * game itself has nothing to say it with (docs/port/backup_memory.md). */
+static void show_save_problem(void) {
+  static const char* shown;
+  static char* title;
+  const char* problem = mkgp2pc_save_problem();
+  if (problem == shown || s_window == NULL) {
+    return;
+  }
+  if (title == NULL) {
+    title = SDL_strdup(SDL_GetWindowTitle(s_window));
+  }
+  char text[256];
+  snprintf(text, sizeof(text), "%s%s%s", title != NULL ? title : "mkgp2-pc", problem != NULL ? " - " : "",
+           problem != NULL ? problem : "");
+  SDL_SetWindowTitle(s_window, text);
+  shown = problem;
+}
+
 static void pump_events(void) {
+  show_save_problem();
   const AuroraEvent* event = aurora_update();
   while (event != NULL && event->type != AURORA_NONE) {
     if (event->type == AURORA_EXIT) {
