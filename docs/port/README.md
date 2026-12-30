@@ -17,6 +17,7 @@ build time; everything else is under `port/`. How to build and run:
 
 | Document | Content |
 |---|---|
+| [`next_pc_build.md`](next_pc_build.md) | In Japanese, for the player: what changed since the build on naari3's Windows PC (2026-12-22), and a short list of what only that PC can check |
 | [`agents.md`](agents.md) | For coding agents (Codex, Claude) and their operators: setup from a fresh clone, the rules, how to avoid collisions, how to land |
 | [`open_work.md`](open_work.md) | What is open, cut into pieces that can run in parallel, and which files they share |
 | [`build.md`](build.md) | How to build, run and test the PC executable; updating Aurora |

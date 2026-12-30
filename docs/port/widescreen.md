@@ -233,10 +233,37 @@ Seen in replays on Linux (recorded session, Yoshi Park, no card): attract
 logo and demo, class, character, cup and round select, the screen before a
 race, countdown, race HUD, the dash panel effect.
 
-Not seen, covered only as far as the rules reach: start dash, mushroom
-and other item effects on the screen (the ones that block the view), hits
-and spins, goal, results and ranking, continue, name entry, card pages,
-time attack and versus screens, link screens, test menu, endings.
+Seen on 2026-12-30 (Linux, Xvfb, software rendering; `wide_hud` center),
+two copies at 16:9 and 4:3 driven through the control port with the same
+inputs and their windows captured with `import`: the attract loop with its
+demo races, the Grand Prix selection screens, a whole race on the
+automatic driver with the item button pressed every few seconds (items
+used and hit, the blocking item pictures, spins, a coin pickup), the goal
+tunnel, the podium, the title won, the coin tally, "new round added", and
+the continue screen. Apart from the two faults below, everything at 16:9
+showed what 4:3 shows with the scene continued at the sides.
+
+Fixed then:
+
+- The title bar of the class and character select came apart while it
+  flew in and out: it is drawn turned, in 10 pixel slices, beyond the left
+  edge, and the rule for things moving across an edge moved each slice by
+  its own share, so single slices stood in the left side area. At
+  `wide_hud=center` the bar and what lies on it are now clipped at the
+  4:3 edge like any resting part (`title_bar_part` in `gx_shim.cpp`).
+- The dimmed band behind the item panels before a race (resource 6061,
+  ten tiles of 64 pixels) ended at the right 4:3 edge: the rightmost tile
+  is drawn after the fourth, and the tile rule only looked at the quads
+  drawn just before and after. It now looks for the neighbour anywhere in
+  the frame.
+
+Known, not changed: a whole-screen image cut into two textures (the
+background of the screen before a race, resources 2764 and 2765) is
+recognised as a row only from its second frame, so its first frame shows
+at 4:3 with black sides (one frame, 1/60 s).
+
+Not seen yet: start dash, name entry, card pages, time attack and versus
+screens, link screens, test menu, endings.
 
 # Survey (2026-11-11)
 
