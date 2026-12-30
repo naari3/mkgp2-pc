@@ -40,7 +40,7 @@
      return 1;
  }
  
-@@ -1325,13 +1344,19 @@ static void PCBCheck_ResetLinks(int requested)
+@@ -1327,13 +1346,19 @@ static void PCBCheck_ResetLinks(int requested)
      while (count != 0) {
          PcbLinkSlot *slot = &g_pcbLinkSlots[index];
          if (requested != -1) {

@@ -103,10 +103,10 @@ class Game:
     def random_part(self, r):
         self.seen, self.linked = set(), 0
         coins = [r.choice([0, 0, 0, 0, 0, 100, 700, None]) for _ in range(self.n)]
-        if r.random() < 0.6:
+        if r.random() < 0.75:
             coins = [0] * self.n
         leaves = [r.choice([0, 0, 0, 0.002, 0.01]) for _ in range(self.n)]
-        if r.random() < 0.7:   # they wait for each other at the entry
+        if r.random() < 0.9:   # they wait for each other at the entry
             entered = coins.count(0)
             for k in range(self.n):
                 if coins[k] == 0:

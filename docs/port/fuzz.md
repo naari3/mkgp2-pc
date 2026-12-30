@@ -52,6 +52,15 @@ screen.
 - `port/tools/esc_versus.py`: a network versus game that one of two copies
   leaves for the title, at the selection screens and in the race; the other
   must get out of the link error screen, and the next game must link again.
+  In every other pair of rounds the one that left puts in a coin again first.
+- `port/tools/fuzz_versus.py`: random input in 2 to 4 linked copies, from the
+  entry through races and results to the next play. A copy may come late, or
+  leave by any of the ways out. After each round everybody must get back to
+  the attract loop, and after the last one a plain game must start linked.
+  A copy that does neither is reported as HANGS. `inputs.txt` in the work
+  folder has what was sent; the link's timing is not the same twice, so
+  `--again` does not always bring a fault back. Try the fault's own moment
+  by hand then (that is how the one of section 73 was pinned down).
 - `port/tools/launcher_check.py`: every control of the settings program under
   Wine, settings files that are missing or damaged, and the game started with
   each set of variables that comes out ([launcher.md](launcher.md)).
@@ -60,3 +69,10 @@ screen.
 
 `port/tools/fuzz_known.txt` lists the sanitizer findings that are explained in
 [sanitize.md](sanitize.md); any other is printed as `new report`.
+
+## A build during a run
+
+Don't build while a run goes on, or give the run a copy of the executable
+(`--exe`): the linker writes into the file that is running. Under Wine that
+looked like a crash of the game (seed 543, 2026-12-30: "STOPPED", a page fault
+in the log at an address that made no sense; the same input passed later).

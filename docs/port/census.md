@@ -3256,7 +3256,7 @@ The rest:
 
 Not in it: test mode is entered at the end of some random runs and only the
 buttons are pressed there (the Esc menu's ways out are grey in it, by design);
-random input in a linked play; a real Windows.
+random input in a linked play (section 73); a real Windows.
 
 The sanitizer build's other reports are the ones explained in
 [sanitize.md](sanitize.md) (`port/tools/fuzz_known.txt`).
@@ -3403,3 +3403,34 @@ variables) all linked, so the cause is not found. With the no-graphics build
 at full speed, where 600 frames last two seconds, the same split came in game
 7 of 7: there the button closed the entry screen before the copies had
 finished trying each other's ports.
+
+## 73. Random input in a linked play (2026-12-30)
+
+`port/tools/fuzz_versus.py` ([fuzz.md](fuzz.md)), 2 to 4 copies on one
+computer. For a link with delay and loss see section 72.
+
+**Found: a copy that went to another selection screen left the others in a
+race without end.** "Class selection", "Character selection", "Cup / round
+selection" and the developers' scene list of the Esc menu keep the link up.
+In a race of 4 one copy went to the class selection and stayed there, waiting
+for the others; those reached the goal and then waited for it with the clock
+at 0. In a linked play only "Title" can be chosen now, which ends the link
+(`mkgp2pc_nav_can_jump`; `flow=` on the control port is refused in the same
+way). It counts from the first selection screen to the result.
+
+**Found: leaving the link error screen could crash.** One player leaves for
+the title and puts in a coin again; its copy connects to the other one, which
+still shows the link error. When that one leaves too, `PCBCheck_ProcessLinks`
+finds the new connection being cut and `PCBCheck_ResetLinks` resets the
+cabinet's own sending connection, which the link error had taken away (a null
+pointer; the console reads low memory there without a stop, and does not get
+there, since it waits for the TEST button and starts anew). The function also
+closed the sending connection twice and never the receiving one when it took
+all links down, so each link error kept a socket. Both are in
+`port/patches/src/game/PCBCheck.cpp.patch`; `esc_versus.py` plays it.
+
+| Check | Where | Result |
+| --- | --- | --- |
+@@ROWS@@
+
+Not in it: a real Windows, the graphics build, copies on several computers.
