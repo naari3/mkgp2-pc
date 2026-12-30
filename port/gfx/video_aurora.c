@@ -514,8 +514,12 @@ __attribute__((noinline)) static int script_overflow(volatile char* outer) {
   page[0] = outer != NULL ? outer[0] : 0;
   return script_overflow(page) + page[0];
 }
+void mkgp2pc_video_quit(void);
 static int script_extra(const char* cmd) {
-  if (strcmp(cmd, "menu") == 0) {
+  if (strcmp(cmd, "quit") == 0) {
+    fprintf(stderr, "script: quit at retrace %u\n", (unsigned)s_retrace);
+    mkgp2pc_video_quit();
+  } else if (strcmp(cmd, "menu") == 0) {
     menu_open(!mkgp2pc_menu_is_open());
   } else if (strcmp(cmd, "pause") == 0) {
     s_paused = !s_paused;
@@ -1180,12 +1184,14 @@ static const char* cache_check(const char* appName) {
 static bool s_wide;
 void mkgp2pc_wide_frame(float k); /* gx_shim.cpp */
 extern unsigned mkgp2pc_wide_retrace; /* for its trace lines */
+void mkgp2pc_copy_target(unsigned width, unsigned height); /* gx_shim.cpp: texture copies */
 static void wide_frame(void) {
+  AuroraWindowSize size = aurora_get_window_size();
+  mkgp2pc_copy_target(size.fb_width, size.fb_height);
   if (!s_wide) {
     return;
   }
   mkgp2pc_wide_retrace = (unsigned)s_retrace;
-  AuroraWindowSize size = aurora_get_window_size();
   if (size.fb_width == 0 || size.fb_height == 0) {
     return;
   }

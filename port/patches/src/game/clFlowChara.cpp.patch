@@ -1,0 +1,19 @@
+--- a/src/game/clFlowChara.cpp
++++ b/src/game/clFlowChara.cpp
+@@ -251,11 +251,15 @@ clFlowChara::~clFlowChara() {
+         delete alternateNormals[i];
+         delete models[i];
+     }
+-    clRom_PurgeAll();
++    /* PC port: these two hold a file and give it back when they go. The game
++     * leaves this screen only after a choice, which has deleted them by then;
++     * the port's menu and its "one screen back" leave it at any time, and the
++     * file must not be freed before them (it was freed twice). */
+     delete owner;
+     delete lightList;
+     owner = 0;
+     lightList = 0;
++    clRom_PurgeAll();
+     display = 0;
+     ReleaseResource(RES_CHARA_NAME_MARIO);
+     ReleaseResource(RES_CHARASEL_MARIO);

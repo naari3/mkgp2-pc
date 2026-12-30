@@ -24,7 +24,18 @@ static int s_flowEntry;
 static int s_flowNow = -1;      /* the flow MainLoop__14FlowDispatcherFv is running */
 static unsigned s_flowTicks;    /* counts the hook's calls */
 
+/* One cabinet of a linked play cannot begin the race again or go back one
+ * screen by itself: it would wait for the others' signal for ever, and they
+ * for its. */
+static int s_playLinked;
+void mkgp2pc_nav_play_linked(int linked) { s_playLinked = linked; }
+int mkgp2pc_nav_can_restart(void) { return s_flowNow == MKGP2PC_FLOW_RACE && !s_playLinked; }
+
 void mkgp2pc_nav_request_flow(int flow, int entry) {
+  if (flow == MKGP2PC_FLOW_RACE && s_flowNow == MKGP2PC_FLOW_RACE && s_playLinked) {
+    fprintf(stderr, "nav: a linked race is not begun again by one cabinet\n");
+    return;
+  }
   s_flowWanted = flow;
   s_flowEntry = entry;
   s_flowPending = 1;
@@ -62,6 +73,22 @@ int mkgp2pc_nav_flow_hook(int current, int* entry) {
   s_flowNow = wanted;
   return wanted;
 }
+
+/* The link error screen, once a frame (it runs in a loop of its own, the
+ * flow under it stands still): is another flow wanted? The main loop then
+ * goes on and mkgp2pc_nav_flow_hook does the rest. The two counters stay as
+ * far apart as they were, so that it still knows whether the menu flow ran
+ * last. */
+static unsigned s_errorTick = ~0u;
+int mkgp2pc_nav_link_error_hook(void) {
+  if (s_sceneTick == s_flowTicks) {
+    s_sceneTick++;
+  }
+  s_flowTicks++;
+  s_errorTick = s_flowTicks;
+  return s_flowPending;
+}
+int mkgp2pc_nav_link_error_shown(void) { return s_errorTick == s_flowTicks; }
 
 /* ---- selection screens: one step back ---------------------------------- */
 
@@ -113,7 +140,7 @@ void mkgp2pc_nav_scene_begin(int scene) {
 }
 
 void mkgp2pc_nav_request_back(void) { s_backWanted = 1; }
-int mkgp2pc_nav_can_back(void) { return backable(s_scene) && s_top > 0; }
+int mkgp2pc_nav_can_back(void) { return backable(s_scene) && s_top > 0 && !s_playLinked; }
 int mkgp2pc_nav_current_scene(void) { return s_scene; }
 
 int mkgp2pc_nav_scene_hook(int next) {
@@ -166,6 +193,12 @@ int mkgp2pc_nav_scene_hook(int next) {
 void mkgp2pc_nav_refused(int flow, int character, int ccClass) {
   fprintf(stderr, "nav: flow %d not started, no race is set up (character %d, class %d): flow 3 instead\n", flow, character,
           ccClass);
+}
+
+/* The flow made no scene (the challenge game without its cup). */
+void mkgp2pc_nav_refused_empty(int flow) {
+  fprintf(stderr, "nav: flow %d has no scene now: flow 3 instead\n", flow);
+  s_flowNow = 3;
 }
 
 /* A race was asked for on a course without data (the developers' set-up

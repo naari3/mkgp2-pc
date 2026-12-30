@@ -15,6 +15,11 @@ a running game.
 The コントローラ page (added 2026-11-12) was tried the same way under Wine,
 with a controller made in software (controller.md); no real controller yet.
 
+Checked again under Wine on 2026-12-30 with `port/tools/launcher_check.py`
+(every control, damaged settings files; [fuzz.md](fuzz.md)). It needs no
+disc image and takes about three minutes; run it after a change to
+`launcher.c`.
+
 ## How it works
 
 The game program reads its settings from environment variables at start-up

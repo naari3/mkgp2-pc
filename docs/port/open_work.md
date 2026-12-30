@@ -19,7 +19,7 @@ Ordered by how much a player notices it.
 
 | Piece | What is known | Files |
 | --- | --- | --- |
-| Widescreen: the few screens no run has looked at yet | [`widescreen.md`](widescreen.md) "Seen and not seen": the start dash effect, the card writing and card error screens, the link error screens. Everything else was looked at on 2026-12-30 (Linux). Drive with the control port ([`control.md`](control.md)) at `MKGP2PC_ASPECT=16:9` and compare with 4:3 | wide-picture code in `port/gfx`, patches |
+| Widescreen: the few screens no run has looked at yet | [`widescreen.md`](widescreen.md) "Seen and not seen": the card writing and card error screens, the link error screens. Everything else was looked at on 2026-12-30 (Linux). Drive with the control port ([`control.md`](control.md)) at `MKGP2PC_ASPECT=16:9` and compare with 4:3 | wide-picture code in `port/gfx`, patches |
 | Dump tools | [`dumps.md`](dumps.md) "Not done": textures in `gx_fifo.py --picture`, HSD object pools in the heap walker; try the crash folder's picture on Windows. Only for the people who read dumps | `port/tools/gx_fifo.py`, `dump_inspect.py`, `port/gfx/shot_win32.c` (no collision) |
 
 ## B. Needs Windows, a controller, a camera or the cabinet
@@ -46,7 +46,7 @@ port) ran on Linux only until naari3's next PC build.
 | Test button (F1) restarts instead of crashing | the Windows supervisor ran only as a small test under Wine | census.md 37 |
 | Controller and wheel, analog | no real controller was tried; also two controllers for two copies on one PC, each driving its window without the focus (`SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS`) | controller.md |
 | Force feedback of the wheel (`StrPcb`) | not written; needs a wheel to test | controller.md "Not done" |
-| The game on a real Windows | under Wine without graphics every play passes (census.md 66), with graphics (Vulkan) the Esc menu rounds (census.md 68); same operations in both builds, 32 ghosts pass under Wine without graphics; a real Windows with its graphics driver not tried, three steps to do | float_math.md, "The Windows build" |
+| The game on a real Windows | under Wine without graphics every play passes (census.md 66), with graphics (Vulkan) the Esc menu rounds (census.md 68) and random input (census.md 70); same operations in both builds, 32 ghosts pass under Wine without graphics; a real Windows with its graphics driver not tried, three steps to do | float_math.md, "The Windows build" |
 | Webcam as the player camera | Windows code never run | camera.md |
 | LAN play between two PCs | only two copies on one PC so far | cabinet_link.md |
 | Internet play by room name | never run on a real connection | internet_play.md |

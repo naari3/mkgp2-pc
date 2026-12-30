@@ -82,7 +82,6 @@ static void* challenge_kart(void) {
 float* GetTransformMatrix__11clCarObjectFv(void* car);
 extern int g_vsMyPcb; /* this cabinet's kart */
 extern unsigned char g_isCommHost;
-extern unsigned char g_pcbLinkError; /* PCBCheck.cpp: 1 = the game's "link error" screen, until the test button */
 extern unsigned char g_raceEnded;
 extern float g_raceTimeRemaining; /* the race's TIME, seconds */
 unsigned char IsRaceStarted__Fv(void);
@@ -650,9 +649,9 @@ static void cmd_status(Client* c) {
   say(c, "= flow %d", mkgp2pc_nav_current_flow());
   say(c, "= flow_ticks %u", mkgp2pc_nav_flow_ticks()); /* stands still while a flow loads: the menu's rows are grey then */
   say(c, "= scene %d", mkgp2pc_nav_current_scene());
+  say(c, "= link_error %d", mkgp2pc_nav_link_error_shown());
   say(c, "= cabinet %d", (int)(signed char)g_backupData[0x21]);
   say(c, "= host %d", (int)g_isCommHost);
-  say(c, "= link_error %d", (int)g_pcbLinkError);
   say(c, "= debug %d", mkgp2pc_debug_on());
   say(c, "= race_started %d", mkgp2pc_nav_current_flow() == MKGP2PC_FLOW_RACE ? (int)IsRaceStarted__Fv() : 0);
   say(c, "= race_ended %d", (int)g_raceEnded);
@@ -1048,6 +1047,23 @@ static void command(Client* c, char* line) {
 }
 
 /* The complete lines a client has sent, until one of them makes it wait. */
+/* The same commands from an input script ("ctl:press_item_4", '_' for a
+ * blank; port/nogfx/input_script.c). Needs MKGP2PC_CONTROL; "wait" and the
+ * commands that answer something do nothing useful here. */
+void mkgp2pc_control_script(const char* cmd) {
+  static Client none;
+  char line[64];
+  snprintf(line, sizeof(line), "%s", cmd);
+  for (char* p = line; *p != 0; p++) {
+    if (*p == '_') {
+      *p = ' ';
+    }
+  }
+  none.s = NO_SOCKET;
+  none.greeted = 1;
+  command(&none, line);
+}
+
 static void serve(Client* c) {
   for (;;) {
     char line[LINE_MAX_];
