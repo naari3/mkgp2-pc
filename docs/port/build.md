@@ -529,14 +529,30 @@ submodule commit fixes them too.
 ## Keyboard (rendering executable)
 
 `port/gfx/video_aurora.c` maps the keyboard to the cabinet's controls while
-the window has the focus: left / right = steering wheel, up or Z =
-accelerator, down or X = brake, space or enter = item button (also "decide"
-in the menus), 5 or C = coin, F1 / F2 = test / service button. Esc opens
-the port's menu and Backspace goes one selection screen back
-(docs/port/menu.md). Until a key
-is used, `MKGP2PC_SCRIPT` may drive the inputs. Not tested with a real
-keyboard yet (the cloud build machine has no input device); the same input
-calls driven by the script steer and accelerate the kart.
+the window has the focus. The default keys (`s_keyMap`; the settings
+program's キー page, the game's Esc menu 設定 → キー入力 or `MKGP2PC_KEYS`
+give others, [launcher.md](launcher.md)):
+
+| Key | Action | Does |
+| --- | --- | --- |
+| Left / Right | `left`, `right` | steering wheel |
+| Up or Z | `accel` | accelerator |
+| Down or X | `brake` | brake |
+| Space or Enter | `item` | item button (also "decide" in the menus) |
+| Left Shift | `cancel` | the cancel ("Mario") button |
+| 5 or C | `coin` | coin |
+| I | `card` | insert the card ("Magnetic card" below) |
+| F1 / F2 | `test`, `service` | test / service button |
+| Esc | `menu` | the port's menu ([menu.md](menu.md)) |
+| Backspace | `back` | one selection screen back (menu.md) |
+| P / O | `pause`, `step` | pause, and one frame while paused (below) |
+| F9 | `dump` | dump (below, [dumps.md](dumps.md)) |
+| F10 / Tab | `fast`, `fasthold` | full speed on / off, full speed while held (below) |
+| F8 | `hires` | high-resolution textures off / on ([hires_textures.md](hires_textures.md)) |
+| F3 / F4 | `debug`, `debugpage` | the game's debug output and its pages ([debug.md](debug.md)) |
+| PageUp, PageDown, End, Home | `devup`, `devdown`, `devstart`, `devsub` | the buttons of the developers' scenes (debug.md) |
+
+Until a key is used, `MKGP2PC_SCRIPT` may drive the inputs.
 
 A game controller or racing wheel gives the wheel and the pedals the
 positions in between: [controller.md](controller.md).
@@ -692,7 +708,7 @@ so far: [cabinet_link.md](cabinet_link.md).
 - `MKGP2PC_HIRES=1`: high-resolution 2D textures from the folder `hires`
   (`MKGP2PC_HIRES_DIR` names another), `F8` switches while running. The
   folder is made from the user's disc image; see
-  [hires_textures.md](hires_textures.md). Tried on Linux only.
+  [hires_textures.md](hires_textures.md). naari3 plays with it on Windows.
 
 ## Pause, frame step and dumps (rendering executable)
 
@@ -772,11 +788,13 @@ and `_Bool` in a C11 build; the game tests the whole register of a result.
 `port/gfx/audio_musyx.c` is the device layer: the link wraps `sndInit`, and
 an SDL audio stream (32 kHz stereo) pulls from `sndPCRender`. MusyX's
 critical section is tied to the game's interrupt lock. To check without a
-sound device: `SDL_AUDIODRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=out.raw`
-(16-bit stereo, 32 kHz).
+sound device: `SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=out.raw`
+(16-bit stereo, 32 kHz); `SDL_AUDIO_DRIVER=dummy` plays nothing.
 
-State: sound effects are produced (the logo jingle was verified in the
-written file). Background music is silent so far.
+State: music, commentary and sound effects play. The music and the
+commentary were compared with the disc's files decoded directly, and while
+the game stands still (P pause, the port's menu) the sound device stops and
+goes on from where it stopped (census.md section 69).
 
 ### Check before handing out a Windows executable
 

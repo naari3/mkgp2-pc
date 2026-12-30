@@ -37,6 +37,7 @@ closed)").
 | キャラクター選択 / Character selection | the character selection |
 | カップ・ラウンド選択 / Cup / round selection | the cup selection; the round selection while a cup is being played (the game's own rule) |
 | 開発用シーン一覧 / Developer scene list | the game's own list of its 20 flows (index -4 of the flow table), with the debug display switched on so that its text shows (docs/port/debug.md). In the list F2 (service) moves the cursor and Space (item) chooses. Only the list itself and the way back to the title were tried; the developers' scenes behind it may not work |
+| 設定 / Settings | the settings below (グラフィック, キー入力) |
 | ゲームを終了する / Quit the game | closes the program |
 
 The four destinations take no coin and do not look at the credits. They are
