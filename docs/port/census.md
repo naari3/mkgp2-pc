@@ -151,7 +151,10 @@ calls (all stubs) and then crashes at `BootDispatcher.cpp:377` copying a
 This is the loop for the next stage: run, look at the first crash or the
 stub log, replace the stub that matters with a real implementation in
 `port/sdk` or `port/platform`, repeat. `mkgp2pc_frsqrte` is a placeholder
-(`port/compat/ppc_math.c`), accurate but not bit-exact.
+(`port/compat/ppc_math.c`), accurate but not bit-exact. (Since 2026-12-30 it
+is the Gekko's table estimate, from Aurora's `dolphin/ppc_math.h`: with the
+exact value the time attack ghost, which replays inputs only, left its line
+after about 20 seconds; `port/tools/ghost_check.py` checks every course.)
 
 ## 8. Two ways to replace the Triforce libraries (measured, not decided)
 

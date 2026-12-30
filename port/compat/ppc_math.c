@@ -5,13 +5,15 @@
 #include <string.h>
 
 /*
- * frsqrte. PLACEHOLDER: returns the correctly rounded 1/sqrt(x), not the
- * Gekko table estimate. The callers (inlined MSL sqrtf) refine the estimate
- * with three Newton steps, so results agree with the console to within the
- * last bits but are not guaranteed bit-identical. Replace with the 32-entry
- * base/decrement table before relying on replay or network determinism.
+ * frsqrte: the Gekko's estimate (its 32-entry base/decrement table), as
+ * Aurora's dolphin/ppc_math.h computes it for the paired-single vector
+ * functions. The callers (the inlined MSL sqrtf) refine it with three Newton
+ * steps; starting from the hardware's estimate keeps their result the
+ * console's to the last bit, which the time attack ghost needs (it replays
+ * inputs only, so every difference moves its line).
  */
-double mkgp2pc_frsqrte(double x) { return 1.0 / sqrt(x); }
+#include "../extern/aurora/include/dolphin/ppc_math.h"
+double mkgp2pc_frsqrte(double x) { return frsqrte(x); }
 
 /* MSL float.h constants, referenced as objects by HSD. */
 float __float_nan = __builtin_nanf("");
