@@ -99,7 +99,7 @@ int clCGameDemoRB::Update() {
         PSVECCrossProduct(&heading, &fwd, &turn);
         angle = 4.0f * asinf(turn.x + turn.y + turn.z);
     }
-    driver->itemBus->SnapshotAndFullReset();
+    driver->itemBus->BeginFrame();
     DemoScene_DriveKart(driver, visual, angle, dist);
     driver->itemBus->TickStruckFrames();
     Vec eye;
@@ -107,7 +107,7 @@ int clCGameDemoRB::Update() {
     scene->GetEyePosition(&eye);
     scene->GetInterest(&target);
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(eye, target);
+    DrawEffectPool_Update(eye, target);
     return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL) ? SCENE_CHALLENGE : FLOWJUMP_STAY;
 }
 

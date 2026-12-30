@@ -17,7 +17,6 @@
 #include "game/DrawEffectPoolFns.h"
 #include "game/ItemObjectManager.h"
 #include "game/types/ItemObject.h"
-#include "game/car.h"
 #include "game/TransitionEffect.h"
 #include "sysdolphin/baselib/state.h"
 #include "game/speed_curves.h"
@@ -299,7 +298,7 @@ inline unsigned char BiribiriObstacles::CheckHit(Vec *pos) {
     return 0;
 }
 
-/* One frame: drives the kart (slowed to half speed after the end), counts
+/* One frame: drives the kart (it coasts at half speed after the end), counts
  * the time down, zaps the kart as by ITEM_DENGEKI_STICK when it touches a
  * bar, and at the goal or when time runs out pays the coins for the time
  * taken and shows the result. */
@@ -326,27 +325,26 @@ int clCGamePC::Update() {
             memset(&info, 0, sizeof(info));
             info.position = pos;
             info.kind = ITEM_DENGEKI_STICK;
-            car->HandleObstacleHit(
-                &info);
+            car->HandleObstacleHit(&info);
         }
         if (goal->IsPassed(&pos)) {
             success = true;
             finished = 1;
             car->CancelEffects();
-            car->GetDriver()->ResetOnGoal();
+            car->GetDriver()->ShowWinPose();
         }
     }
     scene->GetEyePosition(&g_biribiriCamEye);
     scene->GetInterest(&g_biribiriCamInterest);
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(g_biribiriCamEye, g_biribiriCamInterest);
+    DrawEffectPool_Update(g_biribiriCamEye, g_biribiriCamInterest);
     if (IsRaceStarted() && finished == 0 && g_raceTimeRemaining >= 0.0f) {
         g_raceTimeRemaining -= 1.0f / 60.0f;
         if (g_raceTimeRemaining < 0.0f) {
             g_raceTimeRemaining = 0.0f;
             finished = 1;
             car->CancelEffects();
-            car->GetDriver()->ResetOnTimeout();
+            car->GetDriver()->ShowLosePose();
         }
     }
     Challenge_UpdateHud(hud, car);

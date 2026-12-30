@@ -62,7 +62,6 @@
 #include "game/HideJointInline.h"
 #include "game/Lerp.h"
 #include "game/FloatStep.h"
-#include "game/types/List.h"
 #include "game/types/G2DSprite.h"
 #include "game/types/TPLHolder.h"
 #include "game/clDrawManager.h"
@@ -1363,7 +1362,7 @@ public:
             TEXLoadPalette_Retry(&palette, "at_sp_nintendo_j.tpl");
         }
         TEXBindPaletteEntry_RGB(palette, &texObj, 0);
-        if (g_currentSceneState != SYNC_NAMCAM_END) {
+        if (g_syncTarget != SYNC_NAMCAM_END) {
             SetSyncTarget(SYNC_ATTRACT);
         }
         Frame_SetClearColor(0xFF, 0xFF, 0xFF, 0xFF);
@@ -1916,7 +1915,7 @@ inline void clCSPartsExplain::Update() {
     SetCourseScene3D(cam);
 
     for (int i = 0; i < 2; i++) {
-        objs[i]->robj->itemBus->SnapshotAndFullReset();
+        objs[i]->robj->itemBus->BeginFrame();
         jobjs[i] = scene->ResolveJointByName(g_dkDemoJointNames[i]);
         HSD_JObj *jobj = jobjs[i];
         if (jobj != 0) {
@@ -2072,7 +2071,7 @@ inline void clCSPartsExplain::Update() {
     cam->GetEyePosition(&eye);
     cam->GetInterest(&target);
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(eye, target);
+    DrawEffectPool_Update(eye, target);
     GXDrawDone();
     cache->ReleaseUnused();
     Attract_FadeInOut(alpha, this->t, 900.0f);
@@ -2091,7 +2090,7 @@ inline clCSPartsExplain::~clCSPartsExplain() {
         delete objs[i];
     }
     ItemObjectManager_Reset();
-    VfxSlotMgr_Shutdown();
+    DrawEffectPool_Shutdown();
     ClRomTable_PurgeAll();
     if (stage != 0) {
         delete stage;
@@ -2634,8 +2633,8 @@ inline unsigned char clCSPartsSales::IsDone() {
 
 /* push_back, written out: list<SprInst>::push_back is only instantiated
  * after Draw is compiled, too late to be expanded in it. */
-static void SprList_PushBack(std::list<SprInst> *l, SprInst *h) {
-    l->insert(l->end(), *h);
+static void SprList_PushBack(std::list<SprInst> *l, SprInst *inst) {
+    l->insert(l->end(), *inst);
 }
 
 /* Queues attract sprite id on layer 0 or 1 at x, y with scale, rotation
@@ -2731,7 +2730,7 @@ inline void clCSPartsSales::Update() {
     SetCourseScene3D(cam);
     UpdateJoints();
     for (unsigned int n = 0; n < 6; n++) {
-        drivers[n]->itemBus->SnapshotAndFullReset();
+        drivers[n]->itemBus->BeginFrame();
     }
     for (i = 0;; i++) {
         if (kDemoItemEvents[i].time < 0.0f) {
@@ -2859,7 +2858,7 @@ inline void clCSPartsSales::Update() {
     cam->GetEyePosition(&eye);
     cam->GetInterest(&target);
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(eye, target);
+    DrawEffectPool_Update(eye, target);
     GXDrawDone();
     list->ReleaseUnused();
     t += 1.0f;
@@ -2913,7 +2912,7 @@ inline clCSPartsSales::~clCSPartsSales() {
         delete drivers[i];
     }
     ItemObjectManager_Reset();
-    VfxSlotMgr_Shutdown();
+    DrawEffectPool_Shutdown();
     ClRomTable_PurgeAll();
     if (stage != 0) {
         delete stage;
@@ -3054,7 +3053,7 @@ clCSPartsSales2::clCSPartsSales2(unsigned char card, int mode) {
     SceneLights_Init();
     ClRomTable_ClearPaths();
     ItemObjectManager_Init();
-    VfxSlotMgr_Init();
+    DrawEffectPool_Init();
     switch (Backup_GetRegion()) {
     case REGION_ENG_A:
         if (IsCardPlayAvailable() == 1) {
@@ -3214,7 +3213,7 @@ void clCSPartsSales2::Update() {
         }
     }
     int st = PcbSyncTable_Ptr()->ready;
-    if (mode == SALES_CUT1 && g_currentSceneState == SYNC_MOVIE_START) {
+    if (mode == SALES_CUT1 && g_syncTarget == SYNC_MOVIE_START) {
         if (g_pcbSyncReady && st == 2) {
             SetSyncTarget(SYNC_ATTRACT);
         } else if (st == 1) {
@@ -3336,7 +3335,7 @@ void clCSPartsSales2::Update() {
     }
     for (i = 0; i < 11; i++) {
         if (drivers[i] != 0) {
-            drivers[i]->itemBus->SnapshotAndFullReset();
+            drivers[i]->itemBus->BeginFrame();
         }
     }
     for (i = 0; i < 11; i++) {
@@ -3389,7 +3388,7 @@ void clCSPartsSales2::Update() {
         objs[mode]->GetInterest(&target);
     }
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(eye, target);
+    DrawEffectPool_Update(eye, target);
     SprSlot_ClearAll();
     for (i = 0; i < 48; i++) {
         if (sprites[i] != 0 && spriteOn[i] == 2 && !sprites[i]->AdvanceAnim(0.0165f) && mode != SALES_CUT20) {
@@ -3581,7 +3580,7 @@ clCSPartsSales2::~clCSPartsSales2() {
     }
     SetCourseScene3D(0);
     ItemObjectManager_Reset();
-    VfxSlotMgr_Shutdown();
+    DrawEffectPool_Shutdown();
     ClRomTable_PurgeAll();
     SceneLights_Reset();
     teSingleton<clDrawManager>::DeleteInstance();
@@ -3976,7 +3975,7 @@ clCSSceneAttract::clCSSceneAttract() {
     }
     InitRumbleController(1);
     SetRumbleOutput(0, rumble);
-    if (g_currentSceneState != SYNC_NAMCAM_END) {
+    if (g_syncTarget != SYNC_NAMCAM_END) {
         SetSyncTarget(SYNC_ATTRACT);
     }
     SetLocalPcbRole(PCBROLE_NONE);
@@ -4293,7 +4292,7 @@ inline clCSPartsSales::clCSPartsSales(int playBgm)
     }
     ClRomTable_ClearPaths();
     ItemObjectManager_Init();
-    VfxSlotMgr_Init();
+    DrawEffectPool_Init();
     g_kartStartSlot = -1;
     for (int i = 0; i < 6; i++) {
         PSMTXIdentity(mtx[i]);
@@ -4439,7 +4438,7 @@ inline clCSPartsExplain::clCSPartsExplain()
     CoinSystem_Init(kDemoCoinTable, COIN_KIND_MARIO);
     ClRomTable_ClearPaths();
     ItemObjectManager_Init();
-    VfxSlotMgr_Init();
+    DrawEffectPool_Init();
     g_kartStartSlot = -1;
     for (i = 0; i < 2; i++) {
         objs[i] = new clCSPartsKart(kDemoKartCharas[i], i);

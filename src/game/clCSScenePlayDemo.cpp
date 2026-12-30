@@ -235,7 +235,7 @@ DemoRace::DemoRace(int demo, int record) {
     ProcessSystemTick(0);
     ItemObjectManager_Init();
     ProcessSystemTick(0);
-    VfxSlotMgr_Init();
+    DrawEffectPool_Init();
     ProcessSystemTick(0);
     environment = new clMap;
     ProcessSystemTick(0);
@@ -317,10 +317,10 @@ inline void DemoRace::CheckLap() {
             scene->SetMode(CAMERA_ORBIT);
             if (g_finalRacePosition == 0) {
                 flag->SetKartDriver(g_carObjects[0]->GetDriver());
-                g_carObjects[0]->GetDriver()->ResetOnGoal();
+                g_carObjects[0]->GetDriver()->ShowWinPose();
                 RaceSound_OnFinish(1);
             } else {
-                g_carObjects[0]->GetDriver()->ResetOnTimeout();
+                g_carObjects[0]->GetDriver()->ShowLosePose();
                 RaceSound_OnFinish(0);
             }
             g_raceEnded = 1;
@@ -378,7 +378,7 @@ unsigned char DemoRace::Tick() {
     }
     g_carObjects[0]->ApplyInput(steer, pedal, brake, IsRaceStarted());
     g_carObjects[0]->FrameUpdate(0);
-    g_itemSelects[0]->ProcessPickup(g_carObjects[0], 0, buttons, 0, brake);
+    g_itemSelects[0]->Update(g_carObjects[0], 0, buttons, 0, brake);
     ai->Update();
     if (IsRaceStarted() == 1) {
         Waypoint *start = paths->LookupCheckpointOffset(0, 0);
@@ -403,7 +403,7 @@ unsigned char DemoRace::Tick() {
     scene->GetEyePosition(&g_playDemoEye);
     scene->GetInterest(&g_playDemoInterest);
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(g_playDemoEye, g_playDemoInterest);
+    DrawEffectPool_Update(g_playDemoEye, g_playDemoInterest);
     CountTimeDown();
     teSingleton<clScreenEffect>::GetInstance()->Tick();
     if (!g_finalLapBannerShown && g_currentLap >= g_totalLaps) g_finalLapBannerShown = 1;
@@ -436,7 +436,7 @@ void DemoRace::Draw() {
             collision->Render();
             AutoDrive_DebugDraw();
             ItemObjectManager_Render();
-            DrawEffect_TickAndCull();
+            DrawEffectPool_Draw();
             for (int i = 0; i < 8; i++) {
                 KartDriver *kart = RaceSlot_GetDriverPtr(i);
                 if (kart) {

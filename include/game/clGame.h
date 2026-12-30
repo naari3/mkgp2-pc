@@ -20,7 +20,7 @@ const char *GetCollisionFilename(void);
 struct SpawnRow *GetCourseItemBoxes(void);
 struct clCamera *GetCourseScene3D(void);
 float GetCourseStartYaw(void);
-int GetDisplayBufferIndex(void);
+int GetMyCabinetIndex(void);
 Vec *GetFinishLineSegment(void);
 void *GetDisplayContext(int);
 struct KartModelFiles *GetKartModelNameEntry(int chara, int kart = -1);
@@ -45,7 +45,7 @@ float GetCourseFarPlane(void);
 int RaceSlot_GetDriverId(int);
 int RaceSlot_InitSlot(int, int, int, int, int);
 void RaceSlot_ResetAll(void);
-int RaceSlot_SetItemSlotByte(int i, int slot, unsigned char v);
+int RaceSlot_SetItemSlotByte(int i, int slot, unsigned char item);
 struct RankSlotName;
 int RankSlot_AppendOrUpdate(unsigned char localPlayer, int slotIndex, int character, struct RankSlotName *name,
                             unsigned char flag18, unsigned char flag19, int icon, unsigned char finished,
@@ -76,7 +76,7 @@ extern int g_namCamFrameChoice;
 extern int g_countdownPhase;
 extern int g_courseVariantIdx;
 extern int g_cupId;
-extern int g_currentSceneState;
+extern int g_syncTarget;
 extern unsigned char g_firstPersonView;
 extern int g_gameMode;
 extern unsigned char g_gameOverReturned;

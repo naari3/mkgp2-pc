@@ -27,13 +27,6 @@
 #include "game/QuadFrame.h"
 #include "game/types/Mtx34Orthonormalize.h"
 #include "game/KeepWithin.h"
-/* A file setting: loops are unrolled up to this many instructions. Without
- * it KartMovement's constructor's inlined matrix product is unrolled two columns at a
- * time instead of four; the other functions come out the same. Any value
- * from 68 to 90 gives this object, below that five functions change and
- * above it UpdateSuspension does. */
-#pragma ppc_unroll_instructions_limit 80
-
 /* Nothing reads this table. */
 extern "C" extern const float g_kartMovementUnusedScales[3] = {1.0f, 0.7f, 0.9f};
 
@@ -871,9 +864,9 @@ void KartMovement::PitchUpAndLift(float, float, float) {
     orientation.m[3][2] = position.z;
 }
 
-/* Starts a jump of strength f while at least two wheels touch and no jump is
- * under way. Returns 1 when it jumped. */
-unsigned char KartMovement::TryJump(float f) {
+/* Starts a jump of the given strength while at least two wheels touch and
+ * no jump is under way. Returns 1 when it jumped. */
+unsigned char KartMovement::TryJump(float strength) {
     float zero;
 
     int n = 0;
@@ -885,7 +878,7 @@ unsigned char KartMovement::TryJump(float f) {
     if (n <= 1 || liftVelocity.y > (zero = 0.0f)) {
         return 0;
     }
-    liftVelocity.y = 12.5f * (1.0f - orientation.m[1][1]) + 12.5f * f;
+    liftVelocity.y = 12.5f * (1.0f - orientation.m[1][1]) + 12.5f * strength;
     SetVec(&supportNormal, orientation.m[1][0], orientation.m[1][1], orientation.m[1][2]);
     LeaveGround();
     return 1;

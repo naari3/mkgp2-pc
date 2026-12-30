@@ -183,7 +183,7 @@ void Item_Pump_Held(ItemObject *self, LauncherItemWork *work) {
         self->sprite.alpha = 0.0f;
         self->subStep++;
     case ITEM_STEP_RUN:
-        Item_BuildLocalTransformFromHandJoint(g_pumpHandHeight, g_pumpHandYaw, g_pumpHandScale, self, ITEMHOLD_FADE_IN);
+        Item_PlaceAtHand(g_pumpHandHeight, g_pumpHandYaw, g_pumpHandScale, self, ITEMHOLD_FADE_IN);
         switch (work->launch) {
         case ITEM_LAUNCH_RELEASE:
             work->launch = 0;
@@ -503,8 +503,8 @@ void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *work) {
     case ITEMCOLL_DEFLECTED:
         self->SayDeflected(work->driver);
         work->homing = 0;
-        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
-                                        self->velocity);
+        Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
+                             self->velocity);
         self->FlyFreeFor(&work->timers[1], 5);
         break;
     case ITEMCOLL_NO_HIT:
@@ -533,7 +533,7 @@ void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *work) {
         self->React(ITEM_REACT_WALL);
         return;
     }
-    if (Item_AdvanceProjectileSimple(15.0f, 1.0f, self, &work->groundY) == 0) {
+    if (Item_FollowGround(15.0f, 1.0f, self, &work->groundY) == 0) {
         self->HitOff();
         self->sprite.shown = 0;
         self->state = ITEM_STATE_DONE;

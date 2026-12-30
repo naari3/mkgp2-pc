@@ -24,7 +24,7 @@ DriveBehavior, clEnemyRunInterface (jump members).
 - clInputInterface, ResCtrl, clShadow, RoundResult, LakituStart, ItemSelect,
   Coin: names and comments agree with their users; no change.
 - clCarObject: `boostBlend` -> `catchUpFrames` (the VS catch-up's counter,
-  KartMovement_UpdateBoostVisualBlend, which is a catch-up, not a visual).
+  KartMovement_UpdateCatchUp, which is a catch-up, not a visual).
 - RaceContextSlot: `modeTimer` -> `phaseTimer`; driverIndex and targetDist
   are never read.
 - KartVisual: `renderFrames` -> `tornadoFadeFrames`; matrixRow, localMatrix
@@ -32,7 +32,36 @@ DriveBehavior, clEnemyRunInterface (jump members).
 - TextManager: mode 1 draws at z, depth-tested (EName3D).
 - VfxSlot: visible stops the animation too (same as SpriteSlot::shown).
 
-Still to check: DrawEffect (and its work views), HSD_* (SDK shapes),
-FlowPanel, ISESlot, ChoicePanel, clEnemyThink, clCSAnim, PathEntry,
-NamCamCapture, clACamera, SceneLightSlot, RankSlot, KartAudioChannel,
-FinalLapBanner, CharacterData, CameraFrustum and the rest used by 2-4 files.
+- RankSlot: flag18, flag19, value20, value24 always 0, never read.
+- DrawEffect (and its work views): thunder.hidden is never set; the rest
+  agrees with the callbacks.
+- PcbSyncTable: `tail` -> `pad_19` (padding of the message).
+- Checked with no change: CameraFrustum, clACamera, NamCamCapture,
+  SceneLightSlot, KartTuningEntry, ZoneVisibility, KartTireFX, KPPlayerKart,
+  PcbListener, clItemBoxResponder, TaEntry, clCSAnim, FlowPanel, ISESlot,
+  CharacterData, KartAudioChannel, FinalLapBanner, PathEntry, clShadow,
+  clEffectSteering, clEffectSpeed, WarpZone, RearTarget. Members the scan
+  found never written (BobItemWork, ThrownItemWork, SpeedTable,
+  KartParamSet, CourseSelectEntry ...) are table data or are written
+  through another union member or a pointer.
+
+Not traced member by member: the HSD_* shapes (SDK), ChoicePanel (the fable
+thread's), and the per-scene classes used by 2-3 files (clFlow*, clCGame*,
+clMn*), which their own close reads covered.
+
+## Screen classes used by 2-3 files (12-30 from 10:50Z)
+
+Ranked by members named flag/timer/state/value/count/unused.
+
+- clCSPartsGetTitle (resultscene_shared.h): `rank`/`character` ->
+  `titleParam`/`titleName` (clRankLog::GetTitleResult's outputs, stored in
+  PlayerData under those names); `flag` -> `cardInReader`; mode, timer2,
+  resource are never read.
+- clEFacePolyEffect: faceScale is never read; `sub` is the step or a frame
+  count.
+- Checked with no change: ResultFlakes, ResultFade, clDNBress, clFlowCup,
+  clCSPartsPedal/Handle/PageChange, clRecDisp, clNameDisp, clTimDisp,
+  clFAllDisp, clRnkDisp, HitPostureMgr, clTitleDisp2, clFlowRound,
+  clFlowClass, clFaceEffect, clCSPartsContPlayerBT, clCrsDisp, clRubStar,
+  clRsContinueTask, clMnSystem01Battle, clLapDisp, clFlowFigureBT,
+  clDNStartDino, KartParamSet (table data).

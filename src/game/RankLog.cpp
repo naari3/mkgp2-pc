@@ -114,11 +114,11 @@ void DetermineTitle(unsigned char mode); /* defined below */
 extern const char *g_rankLogEmptyText;
 char g_titleTextBuf[0x200];
 
-typedef struct TitleEntry {
+struct TitleEntry {
     int type;
     const char *jp;
     const char *en;
-} TitleEntry;
+};
 
 extern TitleName g_titleNames[38];
 
@@ -447,7 +447,7 @@ static unsigned char IsLocalSlot(int slot) {
     if (g_gameMode != GAMEMODE_VS) {
         return 1;
     }
-    if (slot == GetDisplayBufferIndex()) {
+    if (slot == GetMyCabinetIndex()) {
         return 1;
     }
     return 0;
@@ -847,16 +847,16 @@ void clRankLog::HandleRaceResult(int result, int running) {
 
 void clRankLog::NokoNokoHook(int value, int text) {}
 
-void clRankLog::CaptureRoundContext(int v, float f)
+void clRankLog::CaptureRoundContext(int rank, float time)
 {
-    g_titleRoundRank = v;
-    g_titleRoundTime = f;
+    g_titleRoundRank = rank;
+    g_titleRoundTime = time;
     g_titleRoundCup = g_cupId - 1;
     g_titleRoundLong = g_longRoundFlag;
     g_titleRoundReverse = g_reverseRoundFlag;
 }
 
-void clRankLog::RefreshDerivedStats() {
+void clRankLog::CountPlay() {
     g_playerData.IncPlayCount();
 }
 
@@ -977,12 +977,13 @@ void clRankLog::SetCourseCoinCount(int v)
     }
 }
 
-/* For the local kart: when round 1 ends with every coin of the course taken,
- * coin grade 0; clears the item-box and hazard-zone masks. */
-void clRankLog::ResetPerRound(int slot, int newRound)
+/* A new lap for the local kart: when the first lap ended with every coin of
+ * the course taken, coin grade 0; clears the item-box and hazard-zone masks
+ * of the lap. */
+void clRankLog::StartLap(int slot, int lapsDone)
 {
     if (IsLocalSlot(slot) == 1) {
-        if (newRound == 1 && g_courseCoinCount > 0) {
+        if (lapsDone == 1 && g_courseCoinCount > 0) {
             if (RoundResult_GetInstance()->coinGoal == RoundResult_GetInstance()->coins) {
                 g_coinTitleGrade = 0;
             }

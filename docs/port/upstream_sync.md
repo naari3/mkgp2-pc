@@ -4,7 +4,7 @@ mkgp2-pc is mkgp2-decomp plus `port/` and `docs/port/`. The decompilation
 keeps moving (units are joined and renamed, data gets names and types,
 classes come back), and the port follows by merging it. This page is the
 procedure; what each sync ran into is in [`census.md`](census.md)
-(sections 42, 48, 49, 53 to 58).
+(sections 42, 48, 49, 53 to 59, 70).
 
 The rule for the result: the merged build gets through everything the build
 before the merge got through. CI in this repository builds the port's own
@@ -211,7 +211,9 @@ sync; the checks below do.
    list nothing under "new".
 
    Last, the Windows executable without graphics under Wine, about eight
-   minutes with the build (packages: `port/tools/wine_nogfx.sh`):
+   minutes with the build (packages: `port/tools/wine_nogfx.sh`; install
+   them BEFORE the Windows link, or zlib is stubbed and the game stands still
+   after the start-up screens, `stub: inflateInit_` in its log):
 
    ```
    python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --os windows --link

@@ -22,7 +22,6 @@
 #include "game/types/ItemWorkCommon.h"
 #include "game/types/Vec.h"
 #include "game/types/SpriteSlot.h"
-#include "game/JointByName.h"
 #include "game/ItemTracker.h"
 #include "game/clGame.h"
 
@@ -209,8 +208,8 @@ void Item_DokuKinoko_Active(ItemObject *self, ItemWorkCommon *work) {
         case ITEMCOLL_DEFLECTED:
             self->SayDeflected(work->driver);
             work->homing = 0;
-            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
-                                            self->velocity);
+            Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
+                                 self->velocity);
             self->FlyFreeFor(&work->timers[1], 5);
             break;
         case ITEMCOLL_HELD:
@@ -240,7 +239,7 @@ void Item_DokuKinoko_Active(ItemObject *self, ItemWorkCommon *work) {
             self->React(ITEM_REACT_WALL);
             return;
         }
-        if (Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &work->groundY) == 0) {
+        if (Item_FollowGround(7.0f, 1.0f, self, &work->groundY) == 0) {
             self->HitOff();
             self->sprite.castShadow = 0;
             self->React(ITEM_REACT_FELL);
@@ -255,8 +254,8 @@ void Item_DokuKinoko_Active(ItemObject *self, ItemWorkCommon *work) {
     }
 }
 
-static void DokuKinokoItem_Fall(float *v, float g) {
-    *v += g;
+static void DokuKinokoItem_Fall(float *speed, float gravity) {
+    *speed += gravity;
 }
 
 /* Hit by an item, against a wall, off the course or out of time: falls
@@ -320,7 +319,7 @@ void Item_DokuKinoko_ReboundOrCarry(ItemObject *self, ItemWorkCommon *work) {
         self->step++;
         /* fallthrough */
     case ITEM_REBOUND_SLIDE:
-        Vec3_AddNormalizedXZ(self, &work->vel, work->anchor);
+        Item_NudgeAlongXZ(self, &work->vel, work->anchor);
         if (work->timers[0] == 0) {
             self->SetStep(ITEM_REBOUND_FADE);
         }
@@ -358,7 +357,7 @@ void Item_DokuKinoko_ReboundOrCarry(ItemObject *self, ItemWorkCommon *work) {
 /* ITEMCOLL_HELD (ItemObject::CheckCollision never returns it): shrinks into
  * the target's teresa joint (KARTJOINT_TERESA); the target gets the item. */
 static void DokuKinokoItem_TetherToKart(ItemObject *self, ItemWorkCommon *work) {
-    self->ReturnToOwner(&work->t, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
+    self->PullIntoKart(&work->t, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }
 
 /* Caught by a tornado (ITEM_REACT_TORNADO): whirls round it for 30 frames. */
