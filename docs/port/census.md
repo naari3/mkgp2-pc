@@ -2988,6 +2988,16 @@ the graphics, sound and window code are not in it.
   the heap held before. The normal game never has more than five. The kart
   gets list 0 now (`clEnemyParam.cpp.patch`), and ranks 6 and 7 the last
   column of the distance bonus table.
+- **Fixed:** two copies on one PC put in the coin at the same moment and each
+  raced alone ("four cabinets are already there"; seen once, in
+  renew_empty). A copy without a cabinet number finds the taken numbers by
+  binding their ports (`local_probe`, netlink.c); two copies started together
+  probed in step and took each other for all four cabinets. In a small test
+  of only the binds, started together, this happened in about 40 % of the
+  probes under Wine; on Linux a wrong cabinet in 17 %, never all four. A
+  number now counts as taken after two failed probes in a row, and the pauses
+  between probes vary from copy to copy. Copies on different PCs were never
+  affected.
 - The second-race crash seen on the Windows PC on 2026-11-12 did not come
   back in any of these; the Esc menu it started from is part of the build
   with graphics and was not run.
