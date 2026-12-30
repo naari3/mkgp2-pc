@@ -27,6 +27,9 @@ Every player sets the same two things and starts the game:
 
 In the launcher: tab 通信, 合言葉 and 仲介サーバー; PCB ID can stay as it is
 (two players with the same number are sorted out by the server) or 自動.
+The 通信 choice must not be ひとりで遊ぶ, which switches the link off
+(`MKGP2PC_LINK=0`) and with it the room; the checks on this page ran with
+アーケード方式 (`MKGP2PC_LINK_MODE=arcade`, link on from the start).
 `MKGP2PC_LINK_PEERS` and port forwarding are not needed.
 
 What to look for in the log (`gfx.log` / standard error):

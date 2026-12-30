@@ -18,10 +18,14 @@ by people. Two rendering copies on one Windows PC linked and raced on
 
 ## Using it
 
-Nothing has to be set. After the coin the game asks "ひとりで遊ぶ" (1 PLAYER)
-or "通信対戦" (NETWORK VS): steer to choose, the button or the accelerator to
-decide (let the accelerator go first if it is still down from confirming the
-coin). The window is drawn with the game's own text and panels
+What a coin does is chosen before the start: the settings program's 通信
+page (ひとりで遊ぶ, 通信対戦, ゲーム内で選ぶ, アーケード方式), that is
+`MKGP2PC_LINK_MODE` (table below). The default is ひとりで遊ぶ, which plays
+alone and keeps the link off. With 通信対戦 a coin leads straight to the
+network entry screen described next. With ゲーム内で選ぶ the game asks after
+the coin "ひとりで遊ぶ" (1 PLAYER) or "通信対戦" (NETWORK VS): steer to
+choose, the button or the accelerator to decide (let the accelerator go
+first if it is still down from confirming the coin). The window is drawn with the game's own text and panels
 ([`game_ui.md`](game_ui.md)). Every copy
 that chooses NETWORK VS, on this PC or on the same LAN, meets the others in
 the entry screen; it shows how many are there and stays open until one of
@@ -32,7 +36,7 @@ game may bring up the firewall question for the program; it has to be allowed
 on private networks. How this is done: "Network versus on demand" below.
 
 Since 2026-11-12 (owner's decision: the mode is chosen before the start for
-the time being) that question only comes with `MKGP2PC_LINK_MODE=ask`. The
+the time being) the question only comes with `MKGP2PC_LINK_MODE=ask`. The
 variable, which the launcher's 通信 choice sets, says what a coin does:
 
 | `MKGP2PC_LINK_MODE` | a coin leads to |
@@ -52,7 +56,7 @@ when another cabinet is connected, and each copy needs its own number:
 | variable | meaning |
 |---|---|
 | `MKGP2PC_LINK_MODE=solo`, `network`, `ask`, `arcade` | what a coin does, see the table above; `arcade` is link always on and no question, as on the cabinet |
-| `MKGP2PC_PCB_ID=1..4` | cabinet number at start-up, for `MKGP2PC_LINK_MODE=arcade`; a network game chosen after the coin takes its own number. Without it every copy starts as cabinet 1, because the backup memory (where the test menu's PCB ID lives) is not kept between runs |
+| `MKGP2PC_PCB_ID=1..4` | cabinet number at start-up, for `MKGP2PC_LINK_MODE=arcade`; a network game chosen after the coin takes its own number. Without it a copy keeps the number of the test menu's PCB ID, which is saved in the backup memory (`backup_ram.bin`, backup_memory.md; 1 on a new one) |
 | `MKGP2PC_NET_CHOICE=1` or `2` | answers the question after the coin at once (1 alone, 2 network), for scripted runs |
 | `MKGP2PC_BOOT_CHECK=1` | show the arcade program's 60 second screen "PCB ID : n CHECKING..." at start-up; another number is that many seconds. Without it the screen is skipped (see "Start-up without the wait") |
 | `MKGP2PC_LINK=0` | no link and no question: every socket command fails, as before 2026-11-11 |
@@ -69,7 +73,7 @@ listens for announcements. No TCP.
 
 ### Two copies on one PC, from one folder
 
-Start `mkgp2-launcher.exe` twice, choose 通信 = ネットワーク対戦 (`network`)
+Start `mkgp2-launcher.exe` twice, choose 通信 = 通信対戦 (`network`)
 with the cabinet number on 自動 in both, and start the game from each. Put a
 coin into each window (5); both come to the entry screen and count each
 other. No second port or folder is needed: every copy takes the lowest
@@ -82,7 +86,7 @@ What the two copies share in the folder:
 | `mkgp2-pc.ini` | one file; the launcher that saves last wins. Harmless when both use the same settings |
 | `gfx.log` | the first game's. The second writes `gfx.2.log` (launcher; `run-gfx.cmd` started twice would write both into one file) |
 | `backup_ram.bin` | the first game's. The second uses `backup_ram.bin.2` (and so on to `.4`) |
-| `card.bin` | both read the same card and the one that writes last wins. Insert the card in one window only, or give the second copy another file (`MKGP2PC_CARD_FILE`) |
+| `card.bin` | a card is in one copy at a time: while one copy has it (at the slot or in the unit), the other goes on with `card.bin.2` (and so on to `.4`), so a card inserted there finds no file unless one was made there. Give the second copy a card of its own with `MKGP2PC_CARD_FILE` (backup_memory.md, "What can go wrong") |
 | shader caches in the user directory | shared SQLite files |
 
 The keyboard goes to the window that has the focus. Controllers drive their
