@@ -2727,7 +2727,7 @@ became members; one-array structs became local arrays. No merge conflict.
 
 ## 59. Ninth sync with upstream (2026-12-30, prepared ahead of the daily run)
 
-Upstream `@UP@`, more than 200 commits after section 58's. Another 600 or
+Upstream `22136da47`, 503 commits after section 58's. Another 600 or
 so `extern "C"` functions are C++ functions again, the data tables of
 `src/game` have their real types and lengths, and many names changed. No
 merge conflict.
@@ -2757,4 +2757,12 @@ merge conflict.
   in range up to the last one.
 - Checks: `stub_diff.py` no difference, `anchor_census.py` 0 missing,
   `arity_census.py` 0, `arg_order_census.py` as before. `sync_smoke.py` on
-  the no-graphics build: solo, time-out and versus all pass.
+  the no-graphics build: solo, time-out and versus all pass. The graphics
+  build only had its units compiled (519 of 519), not linked or played.
+- Upstream's `docs/notes/original_bugs.md` against the patches: the tables
+  that characters 11 and 12 overrun are padded in `PieItem`,
+  `JigenBakudanItem`, `TaraiItem`, `Item_MameBlock` and `DrawEffectKartFx`.
+  No port patch, as before: `g_hitCharaSE` (`HitMessageOverlay_Show` reads the
+  table that follows it on the console), `sRankKeys` (`FaceEffect.cpp`),
+  and the factor `DrawEffect::Kakukaku_FollowItem` never sets for the rear
+  wheels.

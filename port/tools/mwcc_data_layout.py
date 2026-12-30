@@ -20,7 +20,7 @@ _GLOBAL = re.compile(
 
 
 # String literals. MWCC starts each on a 4-byte boundary and fills up with
-# zeros; the host puts them back to back. SetTextureW__11TextManagerFPCve copies its
+# zeros; the host puts them back to back. SetTextW__11TextManagerFPCve copies its
 # format as 16-bit words up to a zero word and is handed plain Shift-JIS
 # strings: after an even number of bytes the end mark it finds is the
 # string's zero byte plus one byte of that padding. Without the padding the
