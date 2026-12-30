@@ -19,7 +19,7 @@ Ordered by how much a player notices it.
 
 | Piece | What is known | Files |
 | --- | --- | --- |
-| Widescreen: the screens no run has looked at yet | [`widescreen.md`](widescreen.md) "Seen and not seen": start dash, item effects that block the view, hits and spins, goal, results and ranking, continue, name entry, card pages, time attack and versus screens, link screens, test menu, endings. Drive each with the control port ([`control.md`](control.md)) at `MKGP2PC_ASPECT=16:9` and compare with 4:3 | wide-picture code in `port/gfx`, patches |
+| Widescreen: the screens no run has looked at yet | [`widescreen.md`](widescreen.md) "Seen and not seen": start dash, name entry, card pages, time attack and versus screens, link screens, test menu, endings (races, goal, results and continue were looked at on 2026-12-30). Drive each with the control port ([`control.md`](control.md)) at `MKGP2PC_ASPECT=16:9` and compare with 4:3 | wide-picture code in `port/gfx`, patches |
 | Relay for internet play when hole punching fails | [`internet_play.md`](internet_play.md); no relay exists. The rendezvous Worker would carry the datagrams; test with the link's own delay and loss switches | `port/server/rendezvous`, `port/platform/triforce/netlink.c` |
 | Second player's controls, more controller mappings | [`controller.md`](controller.md); the code can be written and run with SDL's virtual joystick, a real pad is part B | `port/gfx/input_pad.c`, launcher |
 | "Coins until next prize" popup | worked around by replacing the resource list at load (census.md 31); how the cabinet gets the Japanese list is not found. A reading of the decomp's resource and region code | `port/platform/data`, mkgp2-decomp |
