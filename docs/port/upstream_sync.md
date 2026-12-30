@@ -210,8 +210,23 @@ sync; the checks below do.
    `port/tools/lockstep_known.txt`, each with its reason; the report must
    list nothing under "new".
 
+   Last, the Windows executable without graphics under Wine, about eight
+   minutes with the build (packages: `port/tools/wine_nogfx.sh`):
+
+   ```
+   python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --os windows --link
+   python3 port/tools/float_ops_diff.py
+   python3 port/tools/sync_smoke.py --iso <image> --exe port/tools/wine_nogfx.sh solo versus
+   ```
+
+   The second line compares the float operations of the two builds (0 must
+   differ; it reads `build/pc-census`, linked in step 5). Alone on the machine, or the races take
+   twice as long. This is where a fault only Windows has shows: another
+   calling convention, structure layout or C library.
+
 8. **Pull request, CI, merge.** Say in the pull request what was run and on
-   which system; the Windows build is only known to compile if it was built.
+   which system: "built for Windows", "runs under Wine without graphics" and
+   "runs on Windows" are three different things.
 
 ## What to tell upstream
 

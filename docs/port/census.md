@@ -2963,3 +2963,34 @@ Linux only.
 the thread that calls alarm handlers did not have the console's mode for tiny
 numbers on Windows, where a new thread does not get its creator's. No handler
 of the game calculates with floats, so nothing was wrong to see.
+
+## 66. The Windows executable played under Wine (2026-12-30)
+
+`port/tools/wine_nogfx.sh` as the `--exe` of the play scripts: the no-graphics
+Windows build under Wine 9 in the cloud. **This is not a real Windows**, and
+the graphics, sound and window code are not in it.
+
+| Play | Result under Wine |
+| --- | --- |
+| `sync_smoke.py` solo, timeout, versus | pass |
+| versus of a Windows and a Linux copy, each as the host once (`--realtime`) | pass; both show the karts at the same places |
+| `sync_smoke.py` versus3, versus4 | pass |
+| `extra_plays.py continue`, `items` (three races in one process) | pass |
+| `extra_plays.py testmode --newcard` | pass |
+| `extra_plays.py netplays`: continue, join, drop_race, drop_entry, bonus, renew_empty | pass |
+| `extra_plays.py cardfaults`: a new card, a race with a card, cards of the first game, ten faults of the card unit | no copy ended; the same screens in the same order as on Linux |
+| `setup_page_sweep.py`, 134 lines: races left for another race, other modes, classes, karts | one died, below; after the fix all 134 are alive |
+
+- **Fixed:** more than six computer karts. `clEnemyParam::itemListIds` has six
+  entries; with "enemy max" 07 on the developers' set-up page the seventh kart
+  took the word behind the object as a list number and `UpdateKart` read far
+  outside. A fault of the game, on Linux too, and by chance: the word is what
+  the heap held before. The normal game never has more than five. The kart
+  gets list 0 now (`clEnemyParam.cpp.patch`), and ranks 6 and 7 the last
+  column of the distance bonus table.
+- The second-race crash seen on the Windows PC on 2026-11-12 did not come
+  back in any of these; the Esc menu it started from is part of the build
+  with graphics and was not run.
+- Under Wine a copy runs at about 40 % of the Linux copy's speed when nothing
+  holds it back (`MKGP2PC_FAST`), and each copy drives its own kart. In a
+  mixed race the slower copy's kart is then lapped; `--realtime` avoids that.

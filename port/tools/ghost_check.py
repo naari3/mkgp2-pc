@@ -48,7 +48,7 @@ COMPLETED = 0x28
 ENTRY0, ENTRY_SIZE = 0x10, 0x98
 E_NODE, E_PX, E_TIME, E_LAP = 0x04, 0x0C, 0x4C, 0x50
 AROUND = 299    # frames of a recording before the start and after the goal (296 to 302 in the 32 plays)
-FAR = 400.0   # course units off the path that count as off the course (karts on it reach ~170)
+FAR = 600.0   # course units off the path that count as off the course (long jumps reach 511; before the fixes ghosts were thousands off)
 
 
 def seg_dist(x, z, a, b):

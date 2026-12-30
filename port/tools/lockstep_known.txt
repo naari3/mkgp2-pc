@@ -24,3 +24,6 @@ DList_SetSequentialIndices__FP8HSD_PObji  # display lists keep the console's byt
 DList_SetIndices__FP8HSD_PObjiPUsi  # display lists keep the console's byte order
 DList_CountVertices__FP8HSD_PObj  # display lists keep the console's byte order
 Tactics__7RIRivalFv  # takes its random number from the clock (OSGetTick), which stands still on the console's side
+Append__13clKPCharaDataFP13clKPCharaData  # the class's table pointer stands behind its members in main.dol
+Update__22clKPCharaData_NokoPataFv  # the class's table pointer stands behind its members in main.dol
+Update__20clKPCharaData_MKoopaFv  # the class's table pointer stands behind its members in main.dol

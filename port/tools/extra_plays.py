@@ -689,6 +689,8 @@ CARD_FAULTS = {
     "new_print_error": ("7C", "-5-", 3, "new"),
     "new_write_error": ("53", "-2-", 3, "new"),
     "new_silent": ("B0", "mute", 60, "new"),
+    "file_ok": (None, None, 0, "file"),                # no fault: a race with a card
+    "new_ok": (None, None, 0, "new"),                  # no fault: a card made after the race
     # not a fault: a card of the first game (GP 1, card versions 0 and 1),
     # which this game reads and rewrites (CardSaveData_Parser.cpp)
     "gp1_v0": (None, None, 0, "gp1v0"),
@@ -890,9 +892,9 @@ def netplays(args):
                 # winner races again for free (clCSSceneAccolade), the next
                 # race screens of a linked game (clCSSceneNextRaceBT ...)
                 for c in copies.cs:
-                    base = int(c.send("sym g_backupData")[1][0].split()[-1], 16) + 0x28
-                    w = int(c.send("u32 %s" % hex(base))[1][0].split()[-1], 16)
-                    c.send("w32 %s %s" % (hex(base), hex((w & ~0xFF00) | 0x0100)))
+                    at = int(c.send("sym g_backupData")[1][0].split()[-1], 16) + 0x28
+                    w = int(c.send("u32 %s" % hex(at))[1][0].split()[-1], 16)
+                    c.send("w32 %s %s" % (hex(at), hex((w & ~0xFF00) | 0x0100)))
             for k in playing:
                 copies.cs[k].send("coin")
             copies.cs[0].send("wait 600")
@@ -944,7 +946,8 @@ def netplays(args):
                     os.killpg(copies.procs[1].pid, 9)
                     say("netplays: drop_entry: copy 2 killed on scene %s" % st[1].get("scene"))
                     continue
-                if reported and st[0].get("flow") == "3" and st[0].get("scene") == "2":
+                # (TEST restarts the game into the test menu, flow 12)
+                if reported and (st[0].get("flow") == "12" or st[0].get("flow") == "3" and st[0].get("scene") == "2"):
                     break
                 if races >= (2 if name in ("continue", "join", "bonus") else 1) and all(
                         st[k].get("flow") == "3" and st[k].get("scene") == "2" for k in live):

@@ -30,6 +30,7 @@ Without lines, the built-in list (134 lines, about ten minutes with the
 no-graphics executable on four cores). --exe build/pc-gfx/cmake/mkgp2-gfx
 runs the full executable under xvfb-run, one copy at a time (several copies
 under a software renderer give false failures), about three minutes a line.
+--exe port/tools/wine_nogfx.sh runs the Windows executable under Wine.
 
 The cabinet link is off (`MKGP2PC_LINK=0`) unless `MKGP2PC_LINK_MODE` is set
 in the environment, which is then passed on.
@@ -55,6 +56,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 ROWS = {"stage": 0, "type": 1, "direction": 2, "zone": 3, "chara": 4, "kart": 5, "mode": 6, "enemy": 7, "count": 8,
         "round": 9, "class": 10, "jump": 11, "level": 12, "item0": 13, "item1": 14, "item2": 15}
 GAME_ROW = 8   # overlay row of "Game" in the scene list (entry 2, the list starts at row 6)
+
+
+def full(exe):
+    """The executable with graphics?"""
+    return "gfx" in os.path.basename(exe).replace("nogfx", "")
 
 
 def builtin():
@@ -103,7 +109,9 @@ def one(args, number, line):
     for sig in ("SIGSEGV", "SIGBUS", "SIGFPE", "SIGILL", "SIGABRT"):
         cmd += ["-ex", f"handle {sig} stop print"]
     cmd += ["-ex", "run", "-ex", "bt 14", os.path.abspath(args.exe)]
-    if "gfx" in os.path.basename(args.exe):
+    if args.exe.endswith(".sh"):   # wine_nogfx.sh: Wine writes the backtrace
+        cmd = [os.path.abspath(args.exe)]
+    if full(args.exe):
         cmd = ["xvfb-run", "-a"] + cmd
     with open(os.path.join(d, "log.txt"), "w") as log:
         p = subprocess.Popen(cmd, cwd=d, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -232,6 +240,8 @@ def one(args, number, line):
                 at = re.search(r" at (\S+)$", row)
                 frames.append(re.sub(r"^#\d+ +(0x[0-9a-f]+ in )?", "", row).split(" (")[0] + (" " + at.group(1) if at else ""))
             result = f"DIED {m.group(1)}: " + " < ".join(frames)
+        elif "Unhandled exception" in text:
+            result = "DIED " + " ".join(text[text.index("Unhandled exception"):].split())[:300]
         else:
             result = f"FAILED {type(e).__name__}: {e}"[:300]
     finally:
@@ -253,7 +263,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=0, help="copies at a time (default: 3, and 1 for the full executable)")
     args = ap.parse_args()
     lines = args.lines or builtin()
-    jobs = args.jobs or (1 if "gfx" in os.path.basename(args.exe) else 3)
+    jobs = args.jobs or (1 if full(args.exe) else 3)
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
         results = list(pool.map(lambda nl: one(args, nl[0], nl[1]), enumerate(lines, 1)))
     print(f"{sum(results)} of {len(results)} alive")

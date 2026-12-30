@@ -28,6 +28,10 @@ takes a few minutes for everything; --exe build/pc-gfx/cmake/mkgp2-gfx runs
 the full one, each copy in its own Xvfb display (xvfb-run), which is several
 times slower.
 
+--exe port/tools/wine_nogfx.sh plays the Windows executable under Wine; two
+names with a comma between them give linked copies of two builds (then with
+--realtime, or the faster build's kart laps the other).
+
 Each copy runs in its own folder under --work and logs to log.txt there.
 Exit status 0 when every check passed.
 """
@@ -60,7 +64,8 @@ class Copies:
     def __init__(self, args, name, count, linked, cards=None):
         """cards: {copy: card file} fits a card unit to those copies."""
         self.procs, self.cs, self.dirs = [], [], []
-        gfx = "gfx" in os.path.basename(args.exe)
+        exes = args.exe.split(",")
+        gfx = "gfx" in os.path.basename(args.exe).replace("nogfx", "")
         for k in range(count):   # a copy left over from another run would answer in the new one's place
             with socket.socket() as probe:
                 if probe.connect_ex(("127.0.0.1", args.control + k)) == 0:
@@ -71,7 +76,7 @@ class Copies:
             os.makedirs(d)
             self.dirs.append(d)
             env = dict(os.environ, MKGP2_ISO=os.path.abspath(args.iso), MKGP2PC_CONTROL=str(args.control + k),
-                       MKGP2PC_CARD="0", SDL_AUDIODRIVER="dummy", MKGP2PC_FAST="1")
+                       MKGP2PC_CARD="0", SDL_AUDIODRIVER="dummy", **({"MKGP2PC_HZ": "60"} if getattr(args, "realtime", False) else {"MKGP2PC_FAST": "1"}))
             if linked:
                 env.update(MKGP2PC_LINK_MODE="network", MKGP2PC_LINK_PORT=str(args.link_port), MKGP2PC_TRACE_LINK="1")
             else:
@@ -79,7 +84,7 @@ class Copies:
             if cards and k in cards:
                 shutil.copy(cards[k], os.path.join(d, "card.bin"))
                 env.update(MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=os.path.join(d, "card.bin"))
-            cmd = (["xvfb-run", "-a"] if gfx else []) + [os.path.abspath(args.exe)]
+            cmd = (["xvfb-run", "-a"] if gfx else []) + [os.path.abspath(exes[k % len(exes)])]
             log = open(os.path.join(d, "log.txt"), "w")
             self.procs.append(subprocess.Popen(cmd, cwd=d, env=env, stdout=log, stderr=subprocess.STDOUT,
                                                start_new_session=True))
@@ -250,6 +255,9 @@ def main():
     ap.add_argument("--iso", default=os.environ.get("MKGP2_ISO"), help="disc image (default: MKGP2_ISO)")
     ap.add_argument("--work", default=os.path.join(ROOT, "build", "sync_smoke"))
     ap.add_argument("--control", type=int, default=29711, help="control port of the first copy")
+    ap.add_argument("--realtime", action="store_true",
+                    help="60 frames a second in place of as many as possible: for copies of different speed, whose karts "
+                         "each drive at their own copy's pace")
     ap.add_argument("--link-port", type=int, default=29520)
     ap.add_argument("--limit", type=float, default=150, help="seconds the way to the race may take (the rest: 12 times that)")
     args = ap.parse_args()
