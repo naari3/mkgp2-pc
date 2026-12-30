@@ -19,7 +19,6 @@ Ordered by how much a player notices it.
 
 | Piece | What is known | Files |
 | --- | --- | --- |
-| Widescreen: the few screens no run has looked at yet | [`widescreen.md`](widescreen.md) "Seen and not seen": the card writing and card error screens, the link error screens. Everything else was looked at on 2026-12-30 (Linux). Drive with the control port ([`control.md`](control.md)) at `MKGP2PC_ASPECT=16:9` and compare with 4:3 | wide-picture code in `port/gfx`, patches |
 | Dump tools | [`dumps.md`](dumps.md) "Not done": textures in `gx_fifo.py --picture`, HSD object pools in the heap walker; try the crash folder's picture on Windows. Only for the people who read dumps | `port/tools/gx_fifo.py`, `dump_inspect.py`, `port/gfx/shot_win32.c` (no collision) |
 
 ## B. Needs Windows, a controller, a camera or the cabinet

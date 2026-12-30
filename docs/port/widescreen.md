@@ -284,8 +284,16 @@ at 4:3 with black sides (one frame, 1/60 s).
 The start (accelerating off the line, the start dash) was seen at 16:9
 too, without faults.
 
-Not seen yet: the card writing and card error screens, the link error
-screens.
+Also seen at 854x480 on 2026-12-30 (Linux), with the card unit answering
+with errors through the control port's `cardfault` (control.md): a read
+error ("係員を呼んでください。カードが詰まりました。E53"), no card in the
+dispenser ("カードがありません。"), a write error at the end of the game
+("データを正しく保存できませんでした。E52"), and a game that writes the
+card without error (no screen of its own: continue declined, GAME OVER,
+card ejected). With two linked copies, one killed at the start of a race:
+the other shows "係員を呼んでください 通信エラーが発生しました". All are
+text on black, centred, and look as at 4:3. No screen is left that no run
+has looked at.
 
 ### Texture copies
 
