@@ -12,6 +12,7 @@
  * docs/port/float_math.md. link_census.py compiles this file for SSE2: with
  * the x87 every intermediate would keep more digits than the console's.
  */
+#include <stdio.h>
 #include <string.h>
 #include <xmmintrin.h>
 
@@ -411,5 +412,21 @@ float mkgp2pc_fmaddf(float a, float c, float b) { return madds(a, c, b); }
 
 /* The CPU's non-IEEE mode, which OSInit sets on the console: results and
  * operands too small for a normal number count as zero. Per thread: before
- * main for the first, and os_thread.c calls it in those it starts. */
+ * main for the first, and os_thread.c calls it in those it starts (a new
+ * thread has its creator's mode on Linux, the processor's default on
+ * Windows). */
 __attribute__((constructor)) void mkgp2pc_ni_mode(void) { _mm_setcsr(_mm_getcsr() | 0x8040); }
+
+/* Once a frame, on the game's thread: the same mode still, whatever the
+ * graphics driver and other libraries did in between? Says so in the log
+ * after 600 frames, and at the first frame that finds another one. */
+void mkgp2pc_ni_mode_frame(void) {
+  static unsigned frames, changed;
+  const unsigned want = 0x9FC0, now = _mm_getcsr() & 0xFFC0; /* all but the sticky flags */
+  frames++;
+  if (now != want) {
+    if (changed++ == 0) fprintf(stderr, "float mode: %04x instead of %04x at frame %u, set back\n", now, want, frames);
+    _mm_setcsr(want);
+  }
+  if (frames == 600) fprintf(stderr, "float mode: %04x, changed by others in %u of 600 frames\n", want, changed);
+}

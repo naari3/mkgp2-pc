@@ -144,6 +144,37 @@ sync; the checks below do.
    - `arg_order_census.py`: compare its list with the old worktree's and
      read the new entries that are not destructors.
 
+   Then compare the build with `main.dol` itself (the disc image is needed,
+   nothing is run, 15 seconds):
+
+   ```
+   python3 port/tools/dol_check.py --iso <image> --static
+   ```
+
+   For each game function it compares the functions it calls, the slots of
+   virtual tables, the variables and the offsets in structures with the
+   console's machine code. The decomp's own build is `main.dol` byte for
+   byte, so whatever differs came in on this side: a patch taken over
+   wrongly, a name wired to another symbol, a header of `port/compat`, a
+   virtual slot moved by `mwcc_cxx_abi.py`. It would have shown the fault of
+   the syncs from 12-28 to 12-30 (19 units asked for "held" instead of
+   "pressed", census section 63) at once, with 53 lines. Read each line as follows:
+
+   - `slot 24 only here` with `slot 20 only in main.dol`: another virtual
+     function is called. Look for a class description missing in the unit
+     (`.abi-notes`), then at the patch.
+   - `calls X only here` / `only in main.dol`, `uses V ...`: compare the
+     function with `src/` of the decomp, then its patch.
+   - `offset 9c only in main.dol`: a member is never read or written here.
+     Mostly a loop MWCC unrolled (offsets at equal distances); otherwise
+     another member is used, or the structure's layout differs.
+   - `no longer there`: take the line out of
+     `port/tools/dol_census_known.txt`. After a rename upstream the same
+     line comes back under the new name: rename it there.
+
+   A difference that is none goes into `dol_census_known.txt` with its
+   reason, in the same pull request. It must print 0 differences.
+
    Also read `build/pc-census/data_layout.notes`: objects that could not be
    put at their original distance from their neighbours, and why.
 
@@ -162,11 +193,22 @@ sync; the checks below do.
    the no-graphics one: start it under `gdb` with `MKGP2PC_CONTROL` set and
    drive it with `port/tools/mkgp2ctl.py`.
 
-   When a sync brings much new or changed calculation, also run the check of
-   the game's functions against `main.dol` on a solo race
-   ([`float_math.md`](float_math.md), "The check of the game's code", about
-   four minutes with the build). It finds a wrong operator or a wrong order of
-   operands that no race would show.
+   Then the game's functions against `main.dol` while the game runs
+   ([`float_math.md`](float_math.md), "The check of the game's code"), on
+   every sync:
+
+   ```
+   python3 port/tools/dol_check.py --iso <image>
+   ```
+
+   builds the lockstep executable and makes four plays with it at the same
+   time: a solo race, a race that runs out of time with a continue, the
+   attract loop and the test menu (`--versus` adds a linked race). About six
+   minutes with the build. It finds what the
+   comparison without a play cannot: a wrong operator or order of operands,
+   two arguments swapped, another value in a table. Known differences are in
+   `port/tools/lockstep_known.txt`, each with its reason; the report must
+   list nothing under "new".
 
 8. **Pull request, CI, merge.** Say in the pull request what was run and on
    which system; the Windows build is only known to compile if it was built.

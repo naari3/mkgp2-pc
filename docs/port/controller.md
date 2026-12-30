@@ -51,11 +51,29 @@ controller's, a pedal key is the pedal to the floor, and a controller's
 buttons do what the keys of the same action do. A controller gives nothing
 until it has been touched (a button, or an axis moved by more than a seventh
 of its travel), so one that merely lies there does not disturb a script.
-Controllers may be attached and removed while the game runs. Like the keys,
-a controller counts only while the game window has the focus.
+Controllers may be attached and removed while the game runs. Unlike the
+keys, a controller drives its game also while another window has the focus
+(`background=0` turns that off): two cabinets on one PC are two windows, and
+only one of them can have the focus.
 
-Not done: force feedback (the cabinet's wheel motor, `StrPcb`), a second
-player's controls, curves other than the straight line.
+Not done: force feedback (the cabinet's wheel motor, `StrPcb`), curves
+other than the straight line.
+
+### Two players on one PC
+
+Two cabinets on one PC are two copies of the game (cabinet_link.md, "Two
+copies on one PC"), and each takes a controller of its own: with the
+controller on 自動 the first game the launcher starts takes the first
+controller of the default order below, the second game the second one, and
+so on. The launcher passes the copy's number (the one of its log,
+`gfx.2.log` for the second) as `MKGP2PC_PAD_PLAYER`; without the launcher,
+`MKGP2PC_PAD=player=2` says the same. A copy whose number is higher than the
+count of controllers has none (the log says so). A controller chosen by name
+or number (`device=`) is taken whatever the copy's number.
+
+The keyboard still goes to the window that has the focus: one player can
+drive with the keys and the other with a controller, or both with
+controllers.
 
 ### Defaults
 
@@ -93,6 +111,8 @@ Entries separated by `;`; what is not named keeps its default.
 | `<action>=<source>[,<source>...]` | an action of `MKGP2PC_KEYS` (launcher.md), up to four sources. For `accel` and `brake` an axis gives the pedal's position; for any other action an axis counts as pressed beyond half its travel. Nothing after `=`: no source |
 | `deadzone=<n>` | percent of the steering axis around its centre that counts as centre |
 | `range=<n>` | percent of the steering axis' travel that is full lock (default 100). The cabinet's wheel turns about 270 degrees; a 900 degree wheel set to 30 turns the same way |
+| `player=<n>` | without `device=`: the n-th controller of the default order instead of the first (two players on one PC, below). Default `MKGP2PC_PAD_PLAYER`, else 1 |
+| `background=0` | the controller counts only while the game window has the focus (default 1: also without it) |
 
 Sources:
 
@@ -154,3 +174,12 @@ moves, or whose button goes down, a second after 変更. Under Wine that gave
 `a0` (wheel), `a2` (axis resting at its lowest), `a3~` (resting at its
 highest), `a1-` (from the middle downwards) and `b5`, and the game program's
 stand-in received `MKGP2PC_PAD=deadzone=5;range=30;steer=a0;accel=a2;brake=a3~;item=b5;cancel=a1-;`.
+
+Two test controllers: `MKGP2PC_PAD_TEST=wheel,gamepad` adds both;
+`v2ax<n>=`, `v2bt<n>=`, `v2hat<n>=` move the second. Checked 2026-12-30
+(Linux, input_pad.c with SDL 3 alone, no game): `MKGP2PC_PAD_PLAYER=2` takes
+`#2 'mkgp2pc test gamepad'` and its button 0 fires `item`; player 3 has none
+("only 2 controllers found"); `device=#1` takes the wheel whatever the
+player; `SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS` is `1` (`0` with
+`background=0`). Not checked: two game windows, one without the focus,
+each driven by its controller; real controllers (part B of open_work.md).

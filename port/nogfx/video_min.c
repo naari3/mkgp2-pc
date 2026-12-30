@@ -37,7 +37,10 @@ VIRetraceCallback VISetPostRetraceCallback(VIRetraceCallback cb) {
 }
 uint32_t VIGetRetraceCount(void) { return s_retrace; }
 
+void mkgp2pc_ni_mode_frame(void); /* gekko_math.c */
+
 void VIWaitForRetrace(void) {
+  mkgp2pc_ni_mode_frame();
   struct timespec ts = {0, 1000000}; /* 1 ms: fast-forward, not 60 Hz */
   static int hz = -1;
   static struct timespec next;

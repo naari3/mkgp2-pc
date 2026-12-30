@@ -111,7 +111,8 @@ was wrong because of them.
         --iso /path/to/the.iso --exe build/pc-census-lockstep/mkgp2-nogfx solo
     python3 port/tools/lockstep_check.py report
 
-Any play that takes `--exe` will do (`extra_plays.py giveitems`,
+`port/tools/dol_check.py --iso /path/to/the.iso` does all of this with four
+short plays at once ([`upstream_sync.md`](upstream_sync.md) step 7). Any play that takes `--exe` will do (`extra_plays.py giveitems`,
 `sync_smoke.py versus`, `ghost_check.py`). Each copy of the game writes its
 own `build/lockstep/notes.<pid>`; `report` adds them up and `table` removes
 them. Linux, no graphics.
@@ -140,7 +141,7 @@ What the check cannot do:
 - A call that reaches the OS, GX, the disc, or a variable the port does not
   have is given up (`report --stopped` lists the reasons). `new` and `delete` are
   followed; the time they measure of themselves is not compared.
-- Differences that are none: display lists (`DObj_*`, `DList_*`: the port
+- Differences that are none (`port/tools/lockstep_known.txt`; `report` leaves them out, `--all` shows them): display lists (`DObj_*`, `DList_*`: the port
   keeps their bytes in the console's order and the console's code reads them
   as the port's), values nobody has written (`PlaceTexts`, the return value of
   `CalcEarnedCoins`), classes whose first virtual function
@@ -160,9 +161,9 @@ What the check cannot do:
 ## Results (2026-12-30, Linux, without graphics)
 
 A solo race and a linked race of two copies to the end, and races in which
-the player is handed one item after another (the first 40 item ids only: the
-checker is slow there): 2,473 of the 4,700 or so functions of the game were
-called, 1,865 of them compared in several million calls. The rest are given
+the player is handed all 139 items one after another: 2,739 of the 4,700 or
+so functions of the game were called, 2,102 of them compared in 7.7 million
+calls. The rest are given
 up, most of them because they load models or start sounds. Kart movement,
 collision, the computer karts, items, camera and the race order have no
 difference left; every one that `report` still lists is of the kinds above.
@@ -175,6 +176,50 @@ cut to a tenth of a second. The other two (`ta_cup7_long`, `ta_cup8_long`) have
 another time to beat, but as everywhere the recording is 296 to 302 frames
 longer than the race, which is what the script checks. Before, the ghosts left the road after 8 to 20
 seconds.
+
+## The Windows build (2026-12-30)
+
+Both systems compile the game with the same clang flags and the same two
+scripts, and the arithmetic is SSE2, whose results the processor defines. Checked:
+
+- `port/tools/float_ops_diff.py` compares the LLVM IR of the two builds:
+  19,097 functions with 18,281 float operations, comparisons, conversions and
+  calls of the port's float functions, the same ones in the same order. The
+  units of the Windows build with graphics too. No unit's machine code holds
+  x87 arithmetic.
+- `port/tools/gekko_math_check.py --windows` runs the 53 math functions of the
+  Linux and of the Windows objects on the same 20,000 random arguments each
+  and compares checksums of the results: no difference (3 seconds, no disc
+  needed).
+- The Windows executable without graphics
+  (`link_census.py ... --os windows --link`) under Wine 9: all 32 ghosts reach
+  the goal, with the same frame and goal time as on Linux.
+
+      python3 port/tools/ghost_check.py --iso /path/to/the.iso --exe wine_nogfx.sh
+
+  where `wine_nogfx.sh` starts `wine build/pc-census-win/mkgp2-nogfx.exe` with its full path.
+  The cloud container needs the packages `wine wine32:i386
+  g++-mingw-w64-i686-posix libz-mingw-w64-dev`, and Wine an almost empty
+  environment (`env -i` with `PATH`, `HOME`, `WINEPREFIX` and the `MKGP2*`
+  variables): with the container's own it ends with `free(): invalid pointer`.
+- On the game's thread `mkgp2pc_ni_mode_frame` looks once a frame whether the
+  rounding mode is still the console's, sets it back if not, and writes one
+  line after 600 frames.
+
+**Not checked:** a real Windows, and the executable with graphics, where the
+graphics driver runs on the game's thread. On the PC, about five minutes:
+
+1. Start the game as usual and wait about 15 seconds after its picture
+   appears. `gfx.log` has a line `float mode: 9fc0, changed by others in 0 of
+   600 frames`. Another number than 0 means that a library changes the mode; the port
+   sets it back each frame, but the line is worth reporting.
+2. Time attack at 150cc, on a course whose ghost the card has: let your kart
+   stand on the grid. The ghost has to stay on the road to the goal. If
+   it runs into walls or stops, the calculation differs.
+3. With Python on the PC, step 2 for four courses without playing (not tried on
+   Windows yet): `python port\tools\ghost_check.py --iso <iso> --exe
+   build\pc-gfx-win\dist\mkgp2-gfx.exe --jobs 1 --only ta_cup1`. All four
+   lines have to say PASS.
 
 ## Sources
 

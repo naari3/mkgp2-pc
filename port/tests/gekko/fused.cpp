@@ -347,3 +347,75 @@ extern float T[4][3][4],U[4],P[4][4];
 /* left */ float s51(S*s,float x,int c,int t,float y){ return 0.7f*(T[c][t][2]) - 0.8f*(s->w-s->v); }
 /* left */ float s52(S*s,float x,int c,int t,float y){ return 0.7f*(T[c][t][2]) - 0.8f*P[t][c]; }
 }
+
+#ifndef __MWERKS__
+#define __fabs __builtin_fabs
+#endif
+
+/* a product used again behind a branch */
+namespace x_ {
+struct V { float x,y,z; };
+extern float G; float g(float);
+/* 0 */ float c1(float a,float b,float c,float d){ float s=a*b+c; if (s==0.0f) return 0.0f; return a*b-d; }
+/* 0 */ float c2(const V*a,const V*b,float c,float d){ float s=a->x*b->y+c; if (s==0.0f) return 0.0f; return a->x*b->y-d; }
+/* 2 */ float c3(const V*a,const V*b,float c,float d){ float s=a->x*b->y+c; if (s==0.0f) { G=c; } return a->x*b->y-d; }
+/* 2 */ float c4(const V*a,const V*b,float c,float d){ float s; if (c>0.0f) s=a->x*b->y+c; else s=c; return s*(a->x*b->y-d); }
+/* 1 */ float c6(const V*a,const V*b,float c,float d){ float s=a->x*b->y+c; if (s==0.0f) return 0.0f; return d*c-a->x*b->y; }
+/* 0 */ float c8(float a,float b,float c,float d){ float s=a*b+c; if (s==0.0f) g(s); return a*b-d; }
+/* 1 */ float c9(float m[3][4]){ float t=m[0][0]*m[1][1]*m[2][2]+m[1][0]*m[0][1]*m[2][2]; if (t==0.0f) return 0.0f; return (m[0][0]*m[1][1]-m[1][0]*m[0][1])*t; }
+}
+
+/* calls in one of the two products of a sum */
+namespace y_ {
+struct V { float x,y,z; };
+extern float G; float g(float);
+extern const float T[64];
+extern float P[4][4];
+inline float Sq(float a){ return a*3.0f; }
+inline float Ab(float a){ return a<0.0f?-a:a; }
+struct H { int n; float s, s1, s2, u[4]; float R(){ if(++n>=64) n=0; return T[n]; } float R1(){ return s; } float R2(){ return s1*s2; } };
+/* right */ float p1(H*h,V*v){ return 0.7f*h->R() + 0.8f*v->x; }
+/* right */ float p2(H*h,V*v){ return 0.7f*h->R1() + 0.8f*v->x; }
+/* right */ float p3(H*h,V*v){ return 0.7f*h->R1() + 0.8f*(v->x-v->y); }
+/* left */ float p4(H*h,V*v){ return 0.7f*h->R1() + 0.8f*h->R(); }
+/* left */ float p5(H*h,V*v){ return 0.7f*h->R() + 0.8f*h->R(); }
+/* left */ float p6(H*h,V*v){ return 0.7f*h->R1() + 0.8f*h->R1(); }
+/* right */ float p7(H*h,V*v,int i,int j){ return 0.7f*h->R1() + 0.8f*P[i][j]; }
+/* left */ float p8(H*h,V*v,int i,int j){ return 0.7f*P[i][j] + 0.8f*h->R1(); }
+/* left */ float p9(H*h,V*v,int i,int j){ return 0.7f*P[i][j] + 0.8f*(h->R1()-v->x); }
+/* left */ float p10(H*h,V*v,int i,int j){ return 0.7f*v->x + 0.8f*g(v->y); }
+/* right */ float p11(H*h,V*v,int i,int j){ return 0.7f*g(v->x) + 0.8f*v->y; }
+/* left */ float p12(H*h,V*v,int i,int j){ return 0.7f*g(v->x) + 0.8f*g(v->y); }
+/* left */ float p13(H*h,V*v,int i,int j){ return 0.7f*v->x - 0.8f*h->R1(); }
+/* left */ float p14(H*h,V*v,int i,int j){ return 0.7f*v->x - 0.8f*h->R(); }
+/* left */ float p15(H*h,V*v,int i,int j){ return 0.7f*v->x + 0.8f*Sq(v->y); }
+/* left */ float p16(H*h,V*v,int i,int j){ return 0.7f*v->x + 0.8f*Ab(v->y); }
+/* left */ float p17(H*h,V*v,int i,int j){ return 0.7f*Ab(v->x) + 0.8f*Ab(v->y); }
+/* left */ float p18(H*h,V*v,int i,int j){ return 0.7f*v->x + 0.8f*(float)__fabs(v->y); }
+/* right */ float p19(H*h,V*v,int i,int j){ return 0.7f*(1.0f+h->R1()) + 0.8f*v->x; }
+}
+
+namespace z_ {
+struct V { float x,y,z; };
+float g(float);
+extern float P[4][4];
+struct H { int n; float s; float R1(){ return s; } };
+/* left */ float p1(H*h,V*v){ return 0.7f*h->R1() - 0.8f*v->x; }
+/* left */ float p2(H*h,V*v){ return 0.7f*g(v->y) - 0.8f*v->x; }
+/* left */ float p3(H*h,V*v,int i,int j){ return 0.7f*P[i][j] + 0.8f*(float)__fabs(v->x); }
+/* right */ float p4(H*h,V*v,int i,int j){ return 0.7f*(float)__fabs(v->x)+0.8f*v->y; }
+/* right */ float p5(H*h,V*v,int i,int j){ return 0.7f*(float)__fabs(v->x)+0.8f*P[i][j]; }
+/* left */ float p6(H*h,V*v,int i,int j){ float r=h->R1(); return 0.7f*r+0.8f*v->y; }
+/* left */ float p7(H*h,V*v,int i,int j){ float r=h->R1(); return 0.7f*r+0.8f*P[i][j]; }
+/* right */ float p8(H*h,V*v,int i,int j){ return 0.7f*(v->x+(float)__fabs(v->y))+0.8f*P[i][j]; }
+}
+
+/* a local variable set between the two places of a product */
+namespace w_ {
+struct V { float x,y,z; };
+/* 0 */ float w1(const V*a,const V*b,float c,float d){ float t=a->x*b->y+c; if (t==0.0f) return 0.0f; t=1.0f/t; return (a->x*b->y-d)*t; }
+/* 2 */ float w2(const V*a,float b,float c,float d){ float t=a->x*b+c; b=t; return a->x*b-d; }
+/* 0 */ float w3(const V*a,int n,float c,float d){ float t=0.0f; for(int i=0;i<n;i++){ t+=a[i].x*a[i].y+c; t=t*0.5f; t-=a[i].x*a[i].y-d; } return t; }
+/* 0 */ float w4(const V*a,int i,float c,float d){ float t=a[i].x*a[i].y+c; i++; t*=a[i].x*a[i].y-d; return t; }
+/* 2 */ float w5(const V*a,float b,float c,float d){ float t=a->x*b+c; b*=c; return t*(a->x*b-d); }
+}

@@ -85,9 +85,10 @@ What the two copies share in the folder:
 | `card.bin` | both read the same card and the one that writes last wins. Insert the card in one window only, or give the second copy another file (`MKGP2PC_CARD_FILE`) |
 | shader caches in the user directory | shared SQLite files |
 
-The keyboard goes to the window that has the focus, so one person drives one
-kart at a time; a controller can be given to one copy on the launcher's
-コントローラ page.
+The keyboard goes to the window that has the focus. Controllers drive their
+copy with or without the focus, and with the controller on 自動 each copy
+the launcher starts takes its own: the first game the first controller, the
+second game the second (controller.md, "Two players on one PC").
 
 Checked: several copies on one Linux machine, no-graphics build; two
 rendering copies on one Windows PC through five races in a row (main

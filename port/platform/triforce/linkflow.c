@@ -173,9 +173,9 @@ int mkgp2pc_linkflow_choose(int left, int right, int decide) {
     s_cursor = 1;
   }
   /* The pedal that confirmed the coin is usually still down when the
-   * question comes up, and `decide` is its state, not the moment it goes
-   * down (the game's InputPlayer::IsPressed says "is down"). The answer has
-   * to be a press made after the pedal was let go, with the window open. */
+   * question comes up. The answer has to be a press made after the pedal was
+   * let go, with the window open. (`decide` is the moment it goes down, the
+   * game's IsPressed; this works for its state just as well.) */
   s_up = decide || s_age < CHOICE_GUARD ? 0 : s_up + 1;
   if (s_up >= ARM_FRAMES) {
     s_armed = 1;

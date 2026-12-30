@@ -1,4 +1,4 @@
-# Play between distant PCs (room name, STUN, hole punching)
+# Play between distant PCs (room name, STUN, hole punching, relay)
 
 [cabinet_link.md](cabinet_link.md) says how the link between cabinets works
 and how its data travels (UDP, one port per cabinet). This page is about the
@@ -13,6 +13,10 @@ get cabinet numbers 1 and 2 and connect (`port/server/rendezvous/test/`).
 Not checked: Windows (the executable links with the WinHTTP code, it has not
 run), the Worker on Cloudflare, Cloudflare's STUN server, real routers,
 three and four players, a race played this way.
+
+2026-12-30: a TURN relay for players behind symmetric routers
+([below](#the-relay-turn-for-symmetric-routers), `netrelay.c`), checked the
+same way with coturn as the relay. Cloudflare's relay is not switched on.
 
 ## Using it
 
@@ -37,6 +41,8 @@ What to look for in the log (`gfx.log` / standard error):
 | `MKGP2PC_LINK_ROOM` | room name, any text (sent percent-encoded, UTF-8). Whoever knows it can join, so it is also the password |
 | `MKGP2PC_LINK_SERVER` | address of the rendezvous server, `https://...` (or `http://` for tests) |
 | `MKGP2PC_LINK_STUN` | `host:port[,host:port]`, default `stun.cloudflare.com:3478,stun.cloudflare.com:53`. The second is only asked to see what kind of router this is |
+| `MKGP2PC_LINK_RELAY` | `auto` (default): use a relay only behind a symmetric router; `1` always; `0` never |
+| `MKGP2PC_LINK_TURN`, `_TURN_USER`, `_TURN_PASS` | a TURN relay `host:port` and its credentials, instead of the one the rendezvous server hands out |
 
 ## Setting up the server (once, by whoever hosts it)
 
@@ -51,6 +57,11 @@ the game runs with a room).
 `wrangler deploy` prints the address (`https://mkgp2pc-rendezvous.<account>.workers.dev`);
 that is `MKGP2PC_LINK_SERVER` for everybody. `npm test` runs the room logic's
 tests, `npm run local` serves the same rooms from Node on 127.0.0.1:8787.
+
+For the relay (optional; see the relay section for what it costs): create a
+Cloudflare Realtime TURN key (dashboard, Realtime, TURN), then
+`npx wrangler secret put TURN_KEY_ID` and `npx wrangler secret put
+TURN_KEY_API_TOKEN` with its id and secret, and deploy again.
 
 ## How it works
 
@@ -101,10 +112,9 @@ left to the LAN announcements, as without a room.
 
 - **Symmetric NAT** (the log line "gives every destination another outside
   port"): mobile connections, some shared-IPv4 access lines. The other side
-  aims at a port that is not the one used towards it. It still works when
-  the other side's router accepts datagrams from any port of an address it
-  has sent to; otherwise not. What would help: a relay (TURN, for example
-  Cloudflare's, or a small VPS), not built.
+  aims at a port that is not the one used towards it. Without a relay it
+  works only when the other side's router accepts datagrams from any port
+  of an address it has sent to. With a relay, see below.
 - **Routers that answer instead of dropping.** Found while testing with
   Linux routers: if the first datagram from the other side arrives before
   this side has sent one, and the router does not silently drop it, the
@@ -116,21 +126,75 @@ left to the LAN announcements, as without a room.
   been tried. IPv6 between such lines would avoid NAT altogether and is the
   obvious next step.
 
+## The relay (TURN), for symmetric routers
+
+A cabinet whose router turned out symmetric (step 2) asks a TURN server
+(RFC 8656; `port/platform/triforce/netrelay.c`) for an address of its own
+there, and names that one in the room instead of the one from STUN. The
+others need nothing new: they treat it like any member's address, send
+their announcements there (which opens their own routers for the
+answers), and the server hands their datagrams to the cabinet. The
+cabinet sends its own through the server too (one ChannelBind per
+destination, then ChannelData frames: 4 bytes more per datagram). Only
+the players behind such routers use the relay; a race between two of
+them goes through it both ways.
+
+Where the relay comes from, first found wins:
+
+    MKGP2PC_LINK_TURN=host:port      a TURN server named by hand, with
+    MKGP2PC_LINK_TURN_USER=<name>    its long-term credentials
+    MKGP2PC_LINK_TURN_PASS=<text>
+    the rendezvous server            asked with `&relay=1`, it answers
+                                     `turn <host> <port> <user> <pass>`
+                                     when it has a relay to hand out
+
+`MKGP2PC_LINK_RELAY=auto` (default) uses the relay only behind a
+symmetric router, `1` always (some firewalls block hole punching
+outright), `0` never.
+
+The Worker hands out Cloudflare's relay (Cloudflare Realtime TURN) only
+when it has the secrets `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` of a TURN
+key; it then generates one set of credentials per room (valid 24 h,
+renewed after 12 h). Without them, as deployed now, it never answers a
+`turn` line and nothing changes. Setting up a TURN key and putting the
+secrets on the Worker is the owner's decision: Cloudflare counts the data
+it sends to the players (1000 GB a month free, then $0.05 per GB). Anybody
+who knows the server's address can get the credentials, as anybody can
+join a room; the usage shows in Cloudflare's TURN analytics under the
+identifier `mkgp2pc`.
+
+How much passes: a two-player race at 60 frames a second, measured on the
+link (`MKGP2PC_TRACE_LINK`, sync_smoke versus with `MKGP2PC_HZ=60`), is
+about 22 KB/s from the host and 5 KB/s from a client, 120 datagrams a
+second each way; with UDP and relay headers about 26 and 9 KB/s. A relayed
+player is therefore sent at most about 100 MB an hour of racing (less in
+the menus, about 1.5 KB/s).
+
+Logs: `relay: asking ... for an address`, `relay: this cabinet is reached
+through the relay at A:P`, `relay: datagrams to A:P go through the relay`;
+`relay: refused (error 401, the credentials)` and `no answer from the
+relay server` when it does not work (tried again every 30 s).
+
 ## The test rig
 
 `port/server/rendezvous/test/net.sh` (root, needs `iproute2` and `iptables`)
 builds this out of network namespaces:
 
-    inet (203.0.113.1: STUN and rendezvous) -- r1 (203.0.113.11) -- h1 (192.168.1.2)
+    inet (203.0.113.1: STUN, rendezvous, TURN) -- r1 (203.0.113.11) -- h1 (192.168.1.2)
                                             \_ r2 (203.0.113.12) -- h2 (192.168.2.2)
 
 `NAT1=random` / `NAT2=random` makes that router a symmetric one.
 `test/run.sh SECONDS` (with `ISO=`) starts the servers and one copy in h1
-and h2. Results 2026-11-12:
+and h2. `TURN=1` also runs coturn's `turnserver` (`apt install coturn`) on
+203.0.113.1:3479 and has the rendezvous server (`src/local.js`, from
+`MKGP2PC_TEST_TURN`) hand it out as the Worker would hand out Cloudflare's.
+Results 2026-11-12, relay rows 2026-12-30:
 
 | routers | result |
 |---|---|
 | both keep ports | numbers 1 and 2 given, addresses exchanged, connected, 2 connections, round trip 1-2 ms |
 | both keep ports, both players ask for number 1 | the second is told "taken" and becomes 2; connected |
 | r2 symmetric | noticed and logged on h2; no connection (r1 is port-restricted) |
+| r2 symmetric, `TURN=1` | h2 gets a relayed address, h1 aims at it; connected both ways |
+| both symmetric, `TURN=1` | both get relayed addresses; connected through the relay both ways, 6 minutes without a break (allocation refreshed at 5 min, channels every 2 min) |
 | no room, two copies on one PC | found by announcements as before |

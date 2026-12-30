@@ -345,8 +345,12 @@ A review of the game's own faults (12-30, mkgp2-decomp
   linked race with a card that has no plays left (versus takes it and leaves
   it in the unit; a single game gives it back before the race).
   `extra_plays.py netplays --only renew_empty` plays it: without the patch the
-  copy ends in `ChoicePanel::Close`, with it the game returns to the attract
-  loop.
+  copy ends in `ChoicePanel::Close`, with it the renew menu closes and the
+  result shows the card error screen ("call an attendant", E53 for the
+  jammed eject, `clCardErrCheck::UpdateScenes`), which waits for the
+  operator as the cabinet does; the play then presses TEST and passes on the
+  test menu. (With #161's build the game went on to the attract loop
+  instead; the card error screen is what the game's code asks for.)
 - Several items write to a new effect without asking whether one was free
   (`DrawEffect_SpawnDirect` returns 0 with all 512 slots in use). `giveitems`
   used 168 slots at most over 113 of the 158 items, so nothing was changed.

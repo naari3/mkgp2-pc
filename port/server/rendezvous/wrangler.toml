@@ -2,6 +2,10 @@ name = "mkgp2pc-rendezvous"
 main = "src/index.js"
 compatibility_date = "2026-01-01"
 
+# Optional secrets (wrangler secret put): TURN_KEY_ID, TURN_KEY_API_TOKEN
+# of a Cloudflare Realtime TURN key; then members behind symmetric routers
+# are handed a relay (docs/port/internet_play.md).
+
 [[durable_objects.bindings]]
 name = "ROOMS"
 class_name = "Room"

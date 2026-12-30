@@ -475,7 +475,8 @@ static HANDLE start_game(const Settings* s, wchar_t* error, int errorSize) {
    * gfx.log taken and writes gfx.2.log, the third gfx.3.log, ... instead of
    * emptying the log of the first. */
   HANDLE out = INVALID_HANDLE_VALUE;
-  for (int copy = 1; copy <= 4 && out == INVALID_HANDLE_VALUE; copy++) {
+  int copy;
+  for (copy = 1; copy <= 4 && out == INVALID_HANDLE_VALUE; copy++) {
     if (copy == 1) {
       wcscpy(g_logName, LOG_NAME);
     } else {
@@ -487,6 +488,12 @@ static HANDLE start_game(const Settings* s, wchar_t* error, int errorSize) {
       break;
     }
   }
+  /* The same count says which player this game is: with the controller on
+   * 自動, the second game takes the second controller (input_pad.c). The
+   * loop's last step counted one past the copy whose log was taken. */
+  wchar_t player[8];
+  swprintf(player, LEN(player), L"%d", copy - 1);
+  SetEnvironmentVariableW(L"MKGP2PC_PAD_PLAYER", player);
   HANDLE in = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL);
   if (out == INVALID_HANDLE_VALUE) {
     if (in != INVALID_HANDLE_VALUE) CloseHandle(in);
