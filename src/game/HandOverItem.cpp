@@ -10,7 +10,6 @@
 #include "game/types/Vec.h"
 
 #include "game/types/SpriteSlot.h"
-#include "game/JointByName.h"
 #include "game/Item.h"
 #include "game/KartItem.h"
 #include "game/types/math_fns.h"
@@ -84,7 +83,7 @@ enum HandOverStealSubStep {
 /* The item floats a little above a kart's hand. */
 static inline void GetPlaceAboveHand(KartDriver *&kart, Vec &at) {
     kart->GetJointTranslation(KARTJOINT_HAND, &at);
-    at.y += kart->GetVfxBindHeightOffset();
+    at.y += kart->GetHeldItemLift();
     at.y += 3.0f;
 }
 

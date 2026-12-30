@@ -32,7 +32,6 @@
 #include "game/ItemDispose.h"
 #include "game/ItemSpriteInline.h"
 #include "game/types/SpriteSlot.h"
-#include "game/JointByName.h"
 #include "game/ItemTicks.h"
 #include "game/FloatStep.h"
 #include "game/ItemHitVoice.h"
@@ -222,7 +221,7 @@ void Item_GreenShell_HeldThrown(ItemObject *self, GreenShellWork *work) {
         if (self->variant != ITEMORIGIN_HAND) {
             Item_BendVelocityByGroundProbe(&self->velocity, self->position, self->rotation.y,
                                            g_ccClass == CCCLASS_50 ? 17.0f : 22.0f, 0.0f);
-            KartDriver_TransformWorldToLocalY0(&self->position, self->position, work->driver);
+            KartDriver_MoveToCentrePlane(&self->position, self->position, work->driver);
             self->scale = 1.75f;
             self->sprite.alpha = 1.0f;
             self->sprite.shown = 1;
@@ -269,8 +268,8 @@ void Item_GreenShell_HeldThrown(ItemObject *self, GreenShellWork *work) {
             return;
         case ITEMCOLL_DEFLECTED:
             self->SayDeflected(work->driver);
-            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
-                                            self->velocity);
+            Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
+                                 self->velocity);
             ItemTracker_SetTrackPhase(self, 0);
             work->timers[1] = 5;
             break;
@@ -406,7 +405,7 @@ static void GreenShell_Rebound(ItemObject *self, GreenShellWork *work) {
         GreenShell_Shatter(self, work, 1);
         return;
     }
-    Vec3_AddNormalizedXZ(self, &work->rebound, work->launchPos);
+    Item_NudgeAlongXZ(self, &work->rebound, work->launchPos);
     Item_StayBesideKart(self, work->target, work->rebound, root);
     GreenShell_Spin(self, work);
 }
@@ -414,7 +413,7 @@ static void GreenShell_Rebound(ItemObject *self, GreenShellWork *work) {
 /* ITEMCOLL_HELD (ItemObject::CheckCollision never returns it): shrinks into
  * the target's teresa joint (KARTJOINT_TERESA); the target gets the item. */
 static void GreenShell_TetherToKart(ItemObject *self, GreenShellWork *work) {
-    self->ReturnToOwner(&work->groundY, &work->spin, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
+    self->PullIntoKart(&work->groundY, &work->spin, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }
 
 /* Caught by a tornado (ITEM_REACT_TORNADO): whirls round it for 30 frames. */

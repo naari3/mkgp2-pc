@@ -1,6 +1,6 @@
 --- a/src/game/PieItem.cpp
 +++ b/src/game/PieItem.cpp
-@@ -432,7 +432,12 @@ void Item_Pie_SplatOnFace(ItemObject *self, ItemWorkCommon *work)
+@@ -431,7 +431,12 @@ void Item_Pie_SplatOnFace(ItemObject *self, ItemWorkCommon *work)
      }
      /* How far from the head joint, per character; the last two have no entry
       * (docs/notes/original_bugs.md). */

@@ -297,7 +297,7 @@ inline void ItemSelect::TickBlink() {
  * voice, and the HUD shows it with its uses. With no roulette running, the
  * item button uses the item (not in the air) and counts a use; the last
  * use empties the slot. */
-void ItemSelect::ProcessPickup(clCarObject *car, int unused, unsigned int buttons, unsigned char active,
+void ItemSelect::Update(clCarObject *car, int unused, unsigned int buttons, unsigned char active,
                                float value) {
     KartDriver *kart = car->GetDriver();
     if (queuedItem >= 0 && !IsBusy(car->GetDriver())) {
@@ -365,6 +365,7 @@ void ItemSelect::DrawHud() {
     }
 }
 
+/* Original slip: % 3 even with five choices (original_bugs.md). */
 inline void ItemSelect::RollSlot() {
     slot = ItemRoulette_TickAndGetCounter() % 3;
     if (slot == lastSlot) {

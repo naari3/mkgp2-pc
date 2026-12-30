@@ -1598,7 +1598,7 @@ int mkgp2pc_link_backlog(int kart, int queued) {
  * PCBCommBroadcast.c; the host overwrites it with its answer, above).
  *
  * Called from port/patches/src/game/clGameBattle.cpp.patch. */
-extern int g_currentSceneState;
+extern int g_syncTarget;
 extern unsigned char g_pcbBroadcastSlot[];
 
 enum { KART_CAN = 0x5A, KART_DOES = 0xA5, KART_PART = 0xB0 };
@@ -1852,11 +1852,11 @@ int mkgp2pc_link_start_due(int host, const char* ownSlot) {
  * kart had at the end of one race is not taken for its place in the next. */
 static void own_kart_tick(void) {
   static int scene = -1;
-  if (s_trace && g_currentSceneState != scene) {
-    scene = g_currentSceneState;
+  if (s_trace && g_syncTarget != scene) {
+    scene = g_syncTarget;
     TRACE("scene 0x%X", scene);
   }
-  if (own_kart() && (g_currentSceneState < 0x2B || g_currentSceneState > 0x2D)) {
+  if (own_kart() && (g_syncTarget < 0x2B || g_syncTarget > 0x2D)) {
     memset(g_pcbBroadcastSlot + 0x2C + 0x10, 0, 0x12);
     g_pcbBroadcastSlot[0x2C + 0x23] = 0;
     s_driving = 0;
@@ -1894,7 +1894,7 @@ static void probe_tick(uint64_t now) {
     still++; /* a retrace in which the race did not move: the host waited, or this client had no frame */
   }
   clockLast = g_raceTimeRemaining;
-  if (g_currentSceneState == 0x2C && g_vsMyPcb >= 0 && g_vsMyPcb < 4) {
+  if (g_syncTarget == 0x2C && g_vsMyPcb >= 0 && g_vsMyPcb < 4) {
     float* back = (float*)RingBuffer_GetKartSlot__Fi(g_vsMyPcb);
     if (memcmp(s_probeLocal, mine, sizeof(s_probeLocal)) != 0) {
       memcpy(s_probeLocal, mine, sizeof(s_probeLocal));
@@ -1906,7 +1906,7 @@ static void probe_tick(uint64_t now) {
     }
   }
   if (now - second >= 1000) {
-    if (second != 0 && g_currentSceneState == 0x2C) {
+    if (second != 0 && g_syncTarget == 0x2C) {
       fprintf(stderr,
               "probe: %s race clock %.2f s/s, %d retraces, input comes back after %d ms (worst %d, %d changes), "
               "%d retraces without a step\n",

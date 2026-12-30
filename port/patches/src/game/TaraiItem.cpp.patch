@@ -1,6 +1,6 @@
 --- a/src/game/TaraiItem.cpp
 +++ b/src/game/TaraiItem.cpp
-@@ -317,7 +317,10 @@ void Item_Tarai_DropOnKart(ItemObject *self, ItemWorkCommon *work)
+@@ -316,7 +316,10 @@ void Item_Tarai_DropOnKart(ItemObject *self, ItemWorkCommon *work)
          {
              /* How far above the head joint it rides, by character; the last
               * two have no entry (docs/notes/original_bugs.md). */

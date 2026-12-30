@@ -16,7 +16,6 @@
 #include "game/types/Vec.h"
 #include "game/types/ItemBendParam.h"
 #include "game/types/SpriteSlot.h"
-#include "game/JointByName.h"
 #include "game/KartItem.h"
 #include "game/ItemTracker.h"
 #include "game/MathLib.h"
@@ -41,7 +40,7 @@
  * (g_kannsyakuDamaPieceBends), falling and steering by
  * ItemObject::HomingScanAndSteer. A piece that hits a kart or an item bursts
  * (Effect_Kansyakudama_Update); caught by a tornado, it whirls round it; a fall
- * makes it fall and fade; when the hit registry drops it, it is just gone. */
+ * makes it fall and fade; when the laid item registry drops it, it is just gone. */
 ItemBendParam g_kannsyakuDamaPieceBends[7] = {
     { DEG_TO_RAD(-7.0f), DEG_TO_RAD(12.0f), 0.0f },
     { DEG_TO_RAD(-8.5f), DEG_TO_RAD(8.0f), 0.0f },
@@ -211,14 +210,14 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *work) {
             self->sprite.alpha = 1.0f;
             self->scale = 0.8f * work->driver->GetItemSizeFactor();
             work->driver->GetJointTranslation(KARTJOINT_HAND, &self->position);
-            KartDriver_TransformWorldToLocalY0(&self->position, self->position, work->driver);
+            KartDriver_MoveToCentrePlane(&self->position, self->position, work->driver);
             Item_BendVelocityByGroundProbe(&self->velocity, self->position, Vec3_ToYaw(&work->dir), 5.0f,
                                            g_kannsyakuDamaPieceBends[self->variant].pitch);
             Vec2_RotateY(&self->velocity, &self->velocity, g_kannsyakuDamaPieceBends[self->variant].yaw);
             self->FaceVelocity();
             self->HitOnWithShadow();
             work->timers[0] = 900;
-            self->AddHitEntry();
+            self->RegisterLaid();
             work->timers[1] = 0;
             self->subStep++;
         case ITEM_TOSS_FLY:
@@ -241,14 +240,14 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *work) {
             }
             if (self->subStep == ITEM_TOSS_FLY && hit == ITEMCOLL_DEFLECTED) {
                 work->homing = 0;
-                Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
-                                                self->position, self->velocity);
+                Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self),
+                                     self->position, self->velocity);
                 ItemTracker_SetTrackPhase(self, 0);
                 work->timers[1] = 5;
                 break;
             }
             self->StrikeAndEnd(hit, &work->target);
-            Item_ComputeBiasedTargetPos(&self->position, self->position, work->target);
+            Item_PointTowardFromKart(&self->position, self->position, work->target);
             self->Stop();
             self->React(ITEM_REACT_HIT_KART);
             return;
@@ -291,7 +290,7 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *work) {
                 return;
             }
         }
-        if (self->RemoveHitEntry(work->timers[0])) {
+        if (self->MustLeaveCourse(work->timers[0])) {
             self->HitOff();
             Vanish(self);
         }
@@ -316,7 +315,7 @@ static void Item_KannsyakuDama_Fall(ItemObject *self, ItemWorkCommon *work) {
 }
 
 static void Item_KannsyakuDama_TetherToKart(ItemObject *self, ItemWorkCommon *work) {
-    self->ReturnToOwner(&work->tether, &work->tetherScale, 0.0f, 0.0f);
+    self->PullIntoKart(&work->tether, &work->tetherScale, 0.0f, 0.0f);
 }
 
 /* Caught by a tornado (ITEM_REACT_TORNADO): whirls round it for 30 frames. */

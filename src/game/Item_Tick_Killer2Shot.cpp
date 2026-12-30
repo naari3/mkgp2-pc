@@ -105,7 +105,7 @@ static void Item_Killer2Shot_Rebound(ItemObject *self, ItemWorkCommon *work) {
         Item_Killer2Shot_Shatter(self, work);
     } else {
         Vec kartPos;
-        Vec3_AddNormalizedXZ(self, &work->vel, work->anchor);
+        Item_NudgeAlongXZ(self, &work->vel, work->anchor);
         Item_StayBesideKart(self, work->target, work->vel, kartPos);
     }
 }
@@ -163,8 +163,8 @@ void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *work) {
         return;
     case ITEMCOLL_DEFLECTED:
         self->SayDeflected(work->driver);
-        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
-                                        self->velocity);
+        Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
+                             self->velocity);
         self->FlyFreeFor(&work->timers[0], 5);
         break;
     case ITEMCOLL_NO_HIT:
@@ -183,7 +183,7 @@ void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *work) {
         self->StopAndReact(ITEM_REACT_WALL);
         return;
     }
-    if (Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &work->groundY) == 0) {
+    if (Item_FollowGround(7.0f, 1.0f, self, &work->groundY) == 0) {
         self->HitOffAndReact(ITEM_REACT_FELL);
     }
 }
@@ -205,5 +205,5 @@ static void Item_Killer2Shot_Fade(ItemObject *self, ItemWorkCommon *work) {
 /* ITEMCOLL_HELD (ItemObject::CheckCollision never returns it): shrinks into
  * the target's teresa joint (KARTJOINT_TERESA); the target gets the item. */
 static void Item_Killer2Shot_TetherToKart(ItemObject *self, ItemWorkCommon *work) {
-    self->ReturnToOwner(&work->tether, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
+    self->PullIntoKart(&work->tether, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }

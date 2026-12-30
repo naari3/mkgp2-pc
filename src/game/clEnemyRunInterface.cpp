@@ -155,7 +155,7 @@ clEnemyRunInterface::~clEnemyRunInterface() {
  * (or fly on while airborne), apply the knock-back, resolve walls and karts,
  * stand on the ground, and move the speed range toward its target by at most
  * the tuning's accelRate. */
-void clEnemyRunInterface::UpdateSmoothing() {
+void clEnemyRunInterface::UpdateMovement() {
     if (!path.get()) return;
     if (!IsRaceStarted()) return;
     velocity.x = position.x - previous.x;
@@ -570,7 +570,7 @@ void clEnemyRunInterface::GroundedMovement() {
 
 #undef Vec3_Lerp
 
-/* The kart that AvoidRivals steers around, filled by FindRival. */
+/* The kart that CalcRivalAvoidance steers around, filled by FindRival. */
 struct RivalAvoidanceCandidate {
     int id;
     float distance, angle;
@@ -1028,7 +1028,7 @@ static void ApplyHitMovement(Vec3c &movement, Vec3c &position, const Vec3c &prev
 
 /* The item effects of one kart, asked by mask. The class is assumed: built by
  * value from the local `effects`, it keeps that a variable of its own, where
- * three plain HasCollisionFlag calls swap r5 and r6 (18 lines). */
+ * three plain ItemEffectBus::HasFlag calls swap r5 and r6 (18 lines). */
 struct ItemEffectFlags {
     const ItemEffectBus *bus;
     ItemEffectFlags(const ItemEffectBus *b) : bus(b) {}
@@ -1156,7 +1156,7 @@ void clEnemyRunInterface::RenewLine() {
 }
 
 /* The step along the heading, shared by the grounded movement and the
- * airborne branch of clEnemyRunInterface::UpdateSmoothing. A plain static: the
+ * airborne branch of clEnemyRunInterface::UpdateMovement. A plain static: the
  * deferred inliner expands it into both, but it is compiled here, between
  * clEnemyRunInterface::RenewLine and PickStartDash, which is where the target's
  * float pool has its 1.0f, 0.5 and 3.0. */

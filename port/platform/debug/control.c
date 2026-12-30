@@ -130,7 +130,8 @@ typedef struct {
   int node; /* the path node the kart is at */
   int field8;
   float *px, *py, *pz; /* where the kart is: into its transform matrix */
-  char pad18[0x38];
+  char pad18[0x34];
+  float totalTime; /* the race time it took, set at its goal (PathEntry::totalTime) */
   int lap;
   float distance;
   int rank;
@@ -676,7 +677,7 @@ static void cmd_karts(Client* c) {
         char path[96] = "";
         if (manager != NULL) { /* where the game's own ranking has it */
           const PathEntryView* e = path_entry(manager, entry);
-          snprintf(path, sizeof(path), " node %d lap %d rank %d", e->node, e->lap, e->rank);
+          snprintf(path, sizeof(path), " node %d lap %d rank %d time %.3f", e->node, e->lap, e->rank, (double)e->totalTime);
         }
         say(c, "= kart %d%s x %.3f y %.3f z %.3f%s", i, i == own_kart() ? " own" : "", (double)m[12], (double)m[13],
             (double)m[14], path);

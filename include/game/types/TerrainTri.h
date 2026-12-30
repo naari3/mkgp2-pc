@@ -3,7 +3,7 @@
 
 #include "game/types/TerrainVertex.h"
 
-/* One course collision triangle (0x6C bytes): its XZ bounds, corners, edge
+/* One course collision triangle (0x70 bytes): its XZ bounds, corners, edge
  * normals, which edges are walls and its plane. */
 struct TerrainTri {
     float minX;
@@ -15,7 +15,7 @@ struct TerrainTri {
     unsigned int wallEdges;
     unsigned int attr;  /* surface attribute; bit 31 = special face */
     float plane[4];
-    int EdgeSide(int e, float x, float z);
+    int EdgeSide(int edge, float x, float z);
     int OutsideEdges(float x, float z);
     float PlaneSide(float x, float y, float z);
 };

@@ -20,7 +20,6 @@
 #include "game/types/ItemWorkCommon.h"
 #include "game/types/Vec.h"
 #include "game/types/SpriteSlot.h"
-#include "game/JointByName.h"
 #include "game/ItemTracker.h"
 #include "game/ItemObjectManager.h"
 #include "game/clGame.h"
@@ -167,8 +166,8 @@ void Item_Egg_HeldAndHoming(ItemObject *self, ItemWorkCommon *work) {
             return;
         case ITEMCOLL_DEFLECTED:
             self->SayDeflected(work->driver);
-            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
-                                            self->velocity);
+            Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
+                                 self->velocity);
             self->FlyFreeFor(&work->timers[2], 5);
             break;
         case ITEMCOLL_HELD:
@@ -294,7 +293,7 @@ static void EggItem_ReboundHit(ItemObject *self, ItemWorkCommon *work) {
         Item_ShellPile_Spawn(self, work);
         self->Finish();
     } else {
-        Vec3_AddNormalizedXZ(self, &work->vel, work->anchor);
+        Item_NudgeAlongXZ(self, &work->vel, work->anchor);
         Vec3_Add_DestFirst(&self->position, &kartPos, &work->vel);
         self->EaseScale(3.0f);
         Angle_TurnBy(self->rotation.x, 15.0f);
@@ -304,5 +303,5 @@ static void EggItem_ReboundHit(ItemObject *self, ItemWorkCommon *work) {
 /* Plain static helpers of Item_Tick_Egg, inlined there: defined
  * here, their constants open the unit's pool. */
 static void EggItem_TetherToKart(ItemObject *self, ItemWorkCommon *work) {
-    self->ReturnToOwner(&work->tether, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
+    self->PullIntoKart(&work->tether, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }

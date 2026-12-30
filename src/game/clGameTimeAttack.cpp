@@ -291,7 +291,7 @@ clGameTimeAttack::clGameTimeAttack() {
     g_spawnedKartCount = 1;
     int character = g_characterId;
     g_vsPeerLap = 0;
-    RaceSlot_InitSlot(0, GetDisplayBufferIndex(), character, 1, 0);
+    RaceSlot_InitSlot(0, GetMyCabinetIndex(), character, 1, 0);
     g_firstPersonView = 0;
     ProcessSystemTick("OK clGame::setting()");
     SetResourceLoadingFlag(0);
@@ -299,7 +299,7 @@ clGameTimeAttack::clGameTimeAttack() {
     TransitionEffect_GetOrCreate();
     ClRomTable_ClearPaths();
     ItemObjectManager_Init();
-    VfxSlotMgr_Init();
+    DrawEffectPool_Init();
     ProcessSystemTick("OK ObjectWorkInit & EffectWorkInit");
     environment = new clMap;
     CourseData_GetOrCreate(g_cupId, g_longRoundFlag, g_reverseRoundFlag);
@@ -308,10 +308,10 @@ clGameTimeAttack::clGameTimeAttack() {
     GetRaceContextPtr()->ClearSlots();
     clItemBoxManager_GetOrCreate(0);
     CoinSystem_Init(0, COIN_KIND_MARIO);
-    g_taKartSlot = GetKartStartSlot(GetDisplayBufferIndex());
+    g_taKartSlot = GetKartStartSlot(GetMyCabinetIndex());
     g_kartStartSlot = g_taKartSlot;
     GetStartPosition(g_taKartSlot, &startX, 0, &startY);
-    g_carObjects[0] = new clCarObject(GetDisplayBufferIndex(), GetKartSlotCharId(g_taKartSlot),
+    g_carObjects[0] = new clCarObject(GetMyCabinetIndex(), GetKartSlotCharId(g_taKartSlot),
                                       startX, startY, GetCourseStartYaw(), GetCcClass(),
                                       GetKartVariant(), 1, -1, 0, 0);
     g_carObjects[0]->GetDriver()->EnableEffects();
@@ -492,7 +492,7 @@ inline void clGameTimeAttack::RecordCourseResult(int rank) {
     } else if (g_ccClass == CCCLASS_100 && rank < 3) g_playerData.IncStreak();
     clRankLog *stats = teSingleton<clRankLog>::GetInstance();
     if (stats) {
-        stats->SetRaceResult(GetDisplayBufferIndex(), g_finalRacePosition, (int)g_raceTimeRemaining);
+        stats->SetRaceResult(GetMyCabinetIndex(), g_finalRacePosition, (int)g_raceTimeRemaining);
         stats->CaptureRoundContext(rank, g_totalRaceTime);
         stats->FinalizeRacePlayCountThenTitle();
     }
@@ -533,7 +533,7 @@ inline void clGameTimeAttack::StepItemLamps() {
  * left and the lamps start blinking. */
 inline void clGameTimeAttack::UseBoostItem() {
     clRankLog *stats = teSingleton<clRankLog>::GetInstance();
-    if (stats) stats->OnItemUsed(GetDisplayBufferIndex(), 0);
+    if (stats) stats->OnItemUsed(GetMyCabinetIndex(), 0);
     g_carObjects[0]->ApplyBoost(SPEEDCLASS_DASH, 3.0f);
     --g_taBoostItemsLeft;
     if (g_taItemIcon) {
@@ -677,7 +677,7 @@ int clGameTimeAttack::Update()
     scene->GetEyePosition(&g_taCamEye);
     scene->GetInterest(&g_taCamInterest);
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(g_taCamEye, g_taCamInterest);
+    DrawEffectPool_Update(g_taCamEye, g_taCamInterest);
     StepTimeLimit();
     Tachometer_RenderDigits();
     Race_ShowStatus(hud, g_carObjects[0]);
@@ -754,7 +754,7 @@ void clGameTimeAttack::Draw()
             Race_DrawCourse(jyugemuFlag, jyugemuReverse, lapBanner, environment);
             AutoDrive_DebugDraw();
             ItemObjectManager_Render();
-            DrawEffect_TickAndCull();
+            DrawEffectPool_Draw();
             Race_DrawCoinsAndTransparent(environment);
             hud->DrawMasked(g_hudPartMask6 | g_hudPartMask4 | g_hudPartMask5 | g_hudPartMask3 | g_hudPartMask8 | g_hudPartMask9);
             if (g_taItemIcon != 0) {

@@ -153,7 +153,8 @@ extern "C" const RankVec2 sRankNamePos[13][6] = {
     {{296.0f, 18.0f}, {184.0f, 34.0f}, {399.0f, 50.0f}, {40.0f, 95.0f}, {484.0f, 94.0f}, {566.0f, 126.0f}},
     {{296.0f, 48.0f}, {184.0f, 56.0f}, {399.0f, 72.0f}, {40.0f, 117.0f}, {484.0f, 116.0f}, {566.0f, 140.0f}},
 };
-extern "C" const RankVec2 sRankPos990[13][6] = {
+/* Another layout, near the portrait places (5 right, 27 down in the first row); no code reads it. */
+extern "C" const RankVec2 sRankUnusedPos[13][6] = {
     {{325.0f, 119.0f}, {213.0f, 143.0f}, {428.0f, 159.0f}, {69.0f, 208.0f}, {513.0f, 207.0f}, {595.0f, 223.0f}},
     {{325.0f, 111.0f}, {213.0f, 143.0f}, {428.0f, 159.0f}, {69.0f, 200.0f}, {513.0f, 199.0f}, {595.0f, 223.0f}},
     {{325.0f, 111.0f}, {213.0f, 143.0f}, {428.0f, 159.0f}, {69.0f, 208.0f}, {513.0f, 207.0f}, {595.0f, 223.0f}},
@@ -221,13 +222,13 @@ extern "C" const char *g_accoladeWinnerText[4] = {
 
 /* 0x230-byte text drawer. */
 
-inline void GtSetPos(clCSModel *o, const Vec &p, float k) {
-    o->SetPos(p.x * k, p.y * k, p.z * k);
+inline void GtSetPos(clCSModel *model, const Vec &pos, float factor) {
+    model->SetPos(pos.x * factor, pos.y * factor, pos.z * factor);
 }
 
-inline void GtSetScale(clCSModel *o, float s, float k) {
-    float v = s * k;
-    o->SetScale(v, v, v);
+inline void GtSetScale(clCSModel *model, float scale, float factor) {
+    float v = scale * factor;
+    model->SetScale(v, v, v);
 }
 
 /* The three bananas of ITEM_BANANA_TRAIN for the item panel, placed by the
@@ -302,6 +303,8 @@ public:
     virtual void Draw();
     void DrawPrize(float alpha);
     void DrawItem(float alpha);
+    inline void GoAfterPrize();
+    inline void FadeTitleIn(int next);
 
     /* 0x008 */ clCSPartsPlatform *platform;
     /* 0x00C */ clCSPartsResultStage *resultStage;
@@ -615,7 +618,7 @@ void clCSSceneAccolade::DrawItem(float alpha) {
     } else {
         tierSprite = -1;
     }
-    int overlaySprite = overlay >= 0 ? overlay + RES_ITEM_OVERLAY_0 : -1;
+    int overlaySprite = overlay >= 0 ? overlay + RES_ITEM_USAGE_0 : -1;
     ItemClassColor *col = ItemClass_GetColor(tier);
     Draw2D_SpriteScaledAlpha(0, 320.0f, 373.0f, 1.25f, 1.0f, alpha, RES_AWARD_BANNER);
     Draw2D_SpriteAlpha(0, 204.0f, 394.0f, alpha, RES_AWARD_WINDOW_LEFT);
@@ -713,6 +716,34 @@ inline void clCSSceneAccolade::RunBothScenes() {
     titleScene->Draw();
 }
 
+/* The results stay on while the black fill over them darkens to half over
+ * 30 frames; then next. */
+inline void clCSSceneAccolade::FadeTitleIn(int next) {
+    resultStage->Update();
+    resultStage->Draw();
+    if (titleFade < 0.5f) {
+        titleFade = 0.5f * t / 30.0f;
+    }
+    if (t >= 30.0f) {
+        state = next;
+        t = 0.0f;
+    }
+}
+
+/* What follows the prize: the title, the cleared cup's coins, the title
+ * scene, or the fade out. */
+inline void clCSSceneAccolade::GoAfterPrize() {
+    if (titleEarned != 0) {
+        state = STATE_TITLE_FADE_IN;
+    } else if (cupCleared != 0) {
+        state = STATE_COINS_FADE_IN;
+    } else if (titleChanged != 0) {
+        state = STATE_TITLE_SCENE_IN;
+    } else {
+        state = STATE_FADE_OUT;
+    }
+}
+
 /* The accolade sequence: fanfare and fade in (30 frames), the podium, 120
  * frames of results, then in turn the prize panel (up to 240, or a pedal or
  * item press), a new title, the coin panel and the title change scene,
@@ -774,14 +805,8 @@ void clCSSceneAccolade::Update() {
         if (t >= 120.0f) {
             if (item != 0) {
                 state = STATE_PRIZE_IN;
-            } else if (titleEarned != 0) {
-                state = STATE_TITLE_FADE_IN;
-            } else if (cupCleared != 0) {
-                state = STATE_COINS_FADE_IN;
-            } else if (titleChanged != 0) {
-                state = STATE_TITLE_SCENE_IN;
             } else {
-                state = STATE_FADE_OUT;
+                GoAfterPrize();
             }
             t = 0.0f;
         }
@@ -822,15 +847,7 @@ void clCSSceneAccolade::Update() {
         }
         if (t >= 30.0f) {
             t = 0.0f;
-            if (titleEarned != 0) {
-                state = STATE_TITLE_FADE_IN;
-            } else if (cupCleared != 0) {
-                state = STATE_COINS_FADE_IN;
-            } else if (titleChanged != 0) {
-                state = STATE_TITLE_SCENE_IN;
-            } else {
-                state = STATE_FADE_OUT;
-            }
+            GoAfterPrize();
         }
         break;
     case STATE_TITLE_SCENE_IN:
@@ -863,15 +880,7 @@ void clCSSceneAccolade::Update() {
         }
         break;
     case STATE_TITLE_FADE_IN:
-        resultStage->Update();
-        resultStage->Draw();
-        if (titleFade < 0.5f) {
-            titleFade = 0.5f * t / 30.0f;
-        }
-        if (t >= 30.0f) {
-            state = STATE_TITLE_PANEL;
-            t = 0.0f;
-        }
+        FadeTitleIn(STATE_TITLE_PANEL);
         break;
     case STATE_TITLE_PANEL:
         resultStage->Update();
@@ -892,15 +901,7 @@ void clCSSceneAccolade::Update() {
         t = 0.0f;
         break;
     case STATE_COINS_FADE_IN:
-        resultStage->Update();
-        resultStage->Draw();
-        if (titleFade < 0.5f) {
-            titleFade = 0.5f * t / 30.0f;
-        }
-        if (t >= 30.0f) {
-            state = STATE_COINS;
-            t = 0.0f;
-        }
+        FadeTitleIn(STATE_COINS);
         break;
     case STATE_COINS:
         resultStage->Update();

@@ -104,7 +104,7 @@
      SceneFlow_SetCleanupTag(cleanupTag);
 +    if (index == MKGP2PC_FLOW_RACE) { /* PC port */
 +        mkgp2pc_nav_play_linked(g_gameMode == 2);
-+        int character = GetKartSlotCharId(GetKartStartSlot(GetDisplayBufferIndex()));
++        int character = GetKartSlotCharId(GetKartStartSlot(GetMyCabinetIndex()));
 +        /* VSMode_Init builds the kart slots from the peer records after the
 +         * selection flow has finished. A developer jump has no such grid. */
 +        bool versusGridPending = currentIndex == MKGP2PC_FLOW_MENU &&

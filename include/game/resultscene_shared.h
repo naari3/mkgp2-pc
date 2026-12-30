@@ -94,16 +94,16 @@ struct clCSPartsGetTitle : clCTaskInterface {
     virtual void run();
     virtual ~clCSPartsGetTitle();
     virtual void Finish();
-    int mode;
+    int mode;  /* the constructor's argument; nothing reads it */
     int state;  /* enum State */
     float timer;
-    unsigned char flag;
-    float timer2;
+    unsigned char cardInReader;  /* Card_IsCardInReader at construction; nothing reads it */
+    float timer2;  /* cleared by the constructor; nothing reads it */
     float countdown;  /* seconds left to answer (TimerDisp), -1 when not shown */
-    int resource;
+    int resource;  /* RES_TITLE_NEW_TITLE_WON; nothing reads it */
     unsigned char hasTitle;
     bool titleChanged;
-    int title, rank, character;
+    int title, titleParam, titleName;  /* clRankLog::GetTitleResult, as PlayerData keeps them */
     int sprite;
     TextManager *texts[2];
     struct SpriteAnimHandle *anims[3];
@@ -160,29 +160,29 @@ struct ResultFlakes {
     }
 };
 
-static inline void ResultStar_Draw(ResultFlakes *p, ResultStar *e) {
-    if (e->on >= 0) {
+static inline void ResultStar_Draw(ResultFlakes *flakes, ResultStar *star) {
+    if (star->on >= 0) {
         for (int j = 0; j < 10; j++) {
-            if (e->subs[j].n >= 0) {
+            if (star->subs[j].n >= 0) {
                 float t;
-                float ssc = 0.035f * (t = 1.0f - (float)e->subs[j].n / 15.0f);
-                clCSModel *b = p->b;
-                b->SetScreenPos(e->subs[j].x, e->subs[j].y);
-                p->b->SetAlpha(t);
-                p->b->SetScale(ssc, ssc, ssc);
-                p->b->Draw();
+                float ssc = 0.035f * (t = 1.0f - (float)star->subs[j].n / 15.0f);
+                clCSModel *b = flakes->b;
+                b->SetScreenPos(star->subs[j].x, star->subs[j].y);
+                flakes->b->SetAlpha(t);
+                flakes->b->SetScale(ssc, ssc, ssc);
+                flakes->b->Draw();
             }
         }
-        float sc = 0.05f * e->scale;
-        p->a->SetScreenPos(e->x, e->y);
-        p->a->SetRotation(MTXDegToRad(e->rx), MTXDegToRad(e->ry), MTXDegToRad(e->rz));
-        p->a->SetScale(sc, sc, sc);
-        p->a->Draw();
+        float sc = 0.05f * star->scale;
+        flakes->a->SetScreenPos(star->x, star->y);
+        flakes->a->SetRotation(MTXDegToRad(star->rx), MTXDegToRad(star->ry), MTXDegToRad(star->rz));
+        flakes->a->SetScale(sc, sc, sc);
+        flakes->a->Draw();
     }
 }
 
-static inline void ResultFlakes_Draw(ResultFlakes *p) {
-    for (int i = 0; i < 3; i++) ResultStar_Draw(p, &p->e[i]);
+static inline void ResultFlakes_Draw(ResultFlakes *flakes) {
+    for (int i = 0; i < 3; i++) ResultStar_Draw(flakes, &flakes->e[i]);
 }
 
 class clRankLog;
@@ -193,20 +193,20 @@ static inline bool RSInput_Pressed(clMenuInput *in) {
     return in->command == 1;
 }
 
-static inline int RSDetail_Mode(ChoicePanel *d) {
-    return d->state < ChoicePanel::STATE_START_CONFIRM ? 2 : d->mode;
+static inline int RSDetail_Mode(ChoicePanel *panel) {
+    return panel->state < ChoicePanel::STATE_START_CONFIRM ? 2 : panel->mode;
 }
 
-static inline bool RSDetail_Accept(ChoicePanel *d) {
-    return RSDetail_Mode(d) == 0;
+static inline bool RSDetail_Accept(ChoicePanel *panel) {
+    return RSDetail_Mode(panel) == 0;
 }
 
 inline void clCSPartsGetTitle::SaveTitle() {
     clRankLog *t = teSingleton<clRankLog>::GetInstance();
-    if (titleChanged == 1 && t && t->GetTitleResult(&title, &rank, &character) == 1) {
+    if (titleChanged == 1 && t && t->GetTitleResult(&title, &titleParam, &titleName) == 1) {
         g_playerData.title = title;
-        g_playerData.titleParam = rank;
-        g_playerData.titleName = character;
+        g_playerData.titleParam = titleParam;
+        g_playerData.titleName = titleName;
     }
 }
 
@@ -275,7 +275,7 @@ struct ResultKartSlot {
         driver = new KartDriver(6, n, out, 0, 0, 0);
         id = n;
         x = -1000.0f;
-        driver->ResetOnGoal();
+        driver->ShowWinPose();
         PSMTXScale(s, 1.0f, 1.0f, 1.0f);
         PSMTXIdentity(m);
         PSMTXConcat(s, m, m);
@@ -351,11 +351,11 @@ static inline void KartSet_Draw(ResultKartSet *k) {
 }
 
 struct ResultFade {
-    ResultFade(int h) {
+    ResultFade(int half_) {
         timer = 0;
         state = 0;
         step = 0;
-        half = h;
+        half = half_;
         a.centered = 1;
         a.x = 139.0f;
         a.y = 171.0f;
@@ -479,8 +479,8 @@ static inline void Fade_Next(ResultFade *f) {
     }
 }
 
-static inline void Col_SetAlpha(unsigned int *col, int a) {
-    unsigned int c = (0xFFFFFF00 | (unsigned char)(a));
+static inline void Col_SetAlpha(unsigned int *col, int alpha) {
+    unsigned int c = (0xFFFFFF00 | (unsigned char)(alpha));
     col[0] = c;
     col[1] = c;
     col[2] = c;
