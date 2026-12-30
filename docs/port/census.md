@@ -3256,7 +3256,7 @@ The rest:
 
 Not in it: test mode is entered at the end of some random runs and only the
 buttons are pressed there (the Esc menu's ways out are grey in it, by design);
-random input in a linked play; a real Windows.
+random input in a linked play (section 73); a real Windows.
 
 The sanitizer build's other reports are the ones explained in
 [sanitize.md](sanitize.md) (`port/tools/fuzz_known.txt`).
@@ -3398,9 +3398,44 @@ title by itself after some seconds.
 5 ms jitter, 5 % loss) the two copies did not race each other: both were in
 the entry screen and connected, but when it closed one took the versus role
 and the other went on alone (`PCBComm_ConfirmHostLobby` saw role 0). Cause
-and fix: section 73.
+and fix: section 74.
 
-## 73. The entry screen split two copies (2026-12-30)
+## 73. Random input in a linked play (2026-12-30)
+
+`port/tools/fuzz_versus.py` ([fuzz.md](fuzz.md)), 2 to 4 copies on one
+computer. For a link with delay and loss see section 72.
+
+**Found: a copy that went to another selection screen left the others in a
+race without end.** "Class selection", "Character selection", "Cup / round
+selection" and the developers' scene list of the Esc menu keep the link up.
+In a race of 4 one copy went to the class selection and stayed there, waiting
+for the others; those reached the goal and then waited for it with the clock
+at 0. The same from the entry screen: the other cabinet stayed there without
+end. In a linked play only "Title" can be chosen now, which ends the link
+(`mkgp2pc_nav_can_jump`; `flow=` on the control port is refused in the same
+way). It counts from the entry screen to the result.
+
+**Found: leaving the link error screen could crash.** One player leaves for
+the title and puts in a coin again; its copy connects to the other one, which
+still shows the link error. When that one leaves too, `PCBCheck_ProcessLinks`
+finds the new connection being cut and `PCBCheck_ResetLinks` resets the
+cabinet's own sending connection, which the link error had taken away (a null
+pointer; the console reads low memory there without a stop, and does not get
+there, since it waits for the TEST button and starts anew). The function also
+closed the sending connection twice and never the receiving one when it took
+all links down, so each link error kept a socket. Both are in
+`port/patches/src/game/PCBCheck.cpp.patch`; `esc_versus.py` plays it.
+
+| Check | Where | Result |
+| --- | --- | --- |
+| `fuzz_versus.py`, 2 copies 5 rounds, 3 copies 4 rounds, 4 copies 6 rounds, each with a linked game at the end | Linux, no graphics | all back at the title, no stop |
+| the same, 2 copies 2 rounds | Linux, no graphics, sanitizers | the entry screen case of the first fault (seed 51, passes since); no new report |
+| the same, 2 copies 5 rounds, 3 and 4 copies 2 rounds each | Windows build under Wine, no graphics | no stop |
+| `esc_versus.py` at 4 places, with the new coin in between | Linux, no graphics | the other gets out, the next game links |
+
+Not in it: a real Windows, the graphics build, copies on several computers.
+
+## 74. The entry screen split two copies (2026-12-30)
 
 Section 72 saw it once: two copies in one network entry screen, connected to
 each other, and when the screen closed one raced a versus game with one kart

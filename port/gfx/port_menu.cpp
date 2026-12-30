@@ -47,6 +47,7 @@ void flow(int index, int entry) {
 
 bool main_loop() { return mkgp2pc_video_main_loop_runs(); }
 bool can_restart() { return main_loop() && mkgp2pc_nav_can_restart(); }
+bool can_jump() { return main_loop() && mkgp2pc_nav_can_jump(); }
 bool can_back() { return main_loop() && mkgp2pc_nav_can_back(); }
 
 portui::ListMenu& menu() {
@@ -61,18 +62,18 @@ portui::ListMenu& menu() {
           Item{Text{"Go to", "移動"}, {}},
           Item{Text{"Title", "タイトル"}, [] { flow(MKGP2PC_FLOW_MENU, MKGP2PC_ENTRY_TITLE); }, main_loop,
                Text{"Ends the current play", "いまのプレイを終了します"}},
-          Item{Text{"Class selection", "クラス選択"}, [] { flow(MKGP2PC_FLOW_MENU, MKGP2PC_ENTRY_CLASS); }, main_loop,
+          Item{Text{"Class selection", "クラス選択"}, [] { flow(MKGP2PC_FLOW_MENU, MKGP2PC_ENTRY_CLASS); }, can_jump,
                Text{"No coin is taken", "コインは消費しません", "コインは使いません"}},
           Item{Text{"Character selection", "キャラクター選択"}, [] { flow(MKGP2PC_FLOW_MENU, MKGP2PC_ENTRY_CHARACTER); },
-               main_loop, Text{"No coin is taken", "コインは消費しません", "コインは使いません"}},
-          Item{Text{"Cup / round selection", "カップ・ラウンド選択"}, [] { flow(MKGP2PC_FLOW_MENU, MKGP2PC_ENTRY_CUP); }, main_loop,
+               can_jump, Text{"No coin is taken", "コインは消費しません", "コインは使いません"}},
+          Item{Text{"Cup / round selection", "カップ・ラウンド選択"}, [] { flow(MKGP2PC_FLOW_MENU, MKGP2PC_ENTRY_CUP); }, can_jump,
                Text{"No coin is taken", "コインは消費しません", "コインは使いません"}},
           Item{Text{"Developer scene list", "開発用シーン一覧", "開発用シーンリスト"},
                [] {
                  mkgp2pc_debug_set(1); /* the list is debug text: invisible without it */
                  flow(-4, -1);
                },
-               main_loop,
+               can_jump,
                Text{"The game's own list; some scenes may not work. F2: move, Space: choose",
                     "ゲーム内蔵の一覧です。動かないシーンもあります。F2: 移動、Space: 決定",
                     "動かないシーンもあります。F2: 移動、Space: 決定"}},
