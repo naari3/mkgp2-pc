@@ -1663,6 +1663,9 @@ executable.
   config version the old rows are dropped by the tool and the list has to
   be collected again.
 
+- 2026-12-30: 1,123 GX pipelines (section 67): the lists of all 55 GP
+  courses played in the cloud, each copy with only the shipped list, plus
+  one row another thread met with other settings.
 - 2026-11-13: 779 GX pipelines after merging the user's list of that day
   (187 new: more play, MSAA 4x and SSAA on, x4 course textures). That run
   (main 972bdd30, 13 min, 4 races) had `1310 pipelines ready` at the start
@@ -3257,6 +3260,21 @@ random input in a linked play; a real Windows.
 
 The sanitizer build's other reports are the ones explained in
 [sanitize.md](sanitize.md) (`port/tools/fuzz_known.txt`).
+
+All 55 GP courses (`sanitize_play.py gp --exe <rendering build>`, each copy
+with a user folder of its own and so only the shipped list of 780 rows):
+pipelines first met in the running race, 3 to 75 a race, 1,185 in all; cups
+2, 5 and 8 the most (40 to 75 a race). Disc reads in the running race,
+about 1,000 a race on average. Large heap blocks: 0 to 5 a race. The table
+per course is in the project folder (`lane3/hitch/gp-census-2026-12-30.md`,
+not in the repository). Merged into `port/gfx/package/initial_pipeline_cache.db`
+those lists give 1,123 rows. With that list, cup 2 round 1 met 0 pipelines in
+the running race (62 before), cup 8 round 1 met 0 (65) and cup 5 round 5
+met 5 (75), which were added too. A race with other items and other
+opponents' lines can still meet a few more. Settings (MSAA, SSAA, 16:9,
+scale, high-resolution textures) add none: the configuration holds neither
+the sample count nor the texture format, and the start-up pass compiles
+each row for the render target in use.
 
 ## 71. Tenth sync with upstream (2026-12-30, daily run)
 
