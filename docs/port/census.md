@@ -3582,6 +3582,11 @@ Tried on Linux with the file removed: made and read before the first file
 with high-resolution textures was opened (retrace 608), then everything as
 above.
 
+Lane 1 pointed out (reading the diff) that the hold also stops the link:
+linked copies give up on one that sends nothing for 180 polls, 3 s
+(section 72), and a hold may last up to 20 s. In a linked play
+(`mkgp2pc_netlink_enabled`) the hold now ends after 1 s.
+
 ## 77. A single press in the network entry screen got lost (2026-12-30)
 
 What else besides the entry's roles (section 74) the link hands over in a
