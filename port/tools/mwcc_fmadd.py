@@ -44,6 +44,7 @@ the i686 otherwise, keeps 64 bits until the result is stored.
 -mstackrealign: SSE wants 16-byte stack slots, and not every caller (thread
 entries, the ABI thunks) leaves the stack so.
 """
+import functools
 import os
 import re
 
@@ -65,27 +66,30 @@ _NUMBER = re.compile(r"-?[\d.]+(e[+-]\d+)?$|0x\w+$")
 _SIZE = {"float": 4, "i32": 4, "ptr": 4, "double": 8, "i64": 8, "i16": 2}
 
 
-def _separate(name, known={}):
+@functools.lru_cache(maxsize=None)
+def _dol_functions():
+    """main.dol's function names, and the same by the part before the arguments
+    (made whole before anyone sees them: link_census.py asks from several threads)"""
+    with open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8") as f:
+        names = {l.split(" = ")[0] for l in f if " = .text:" in l}
+    prefix = {}
+    for x in names:
+        prefix.setdefault(x.split("__")[0] if not x.startswith("__") else x, []).append(x)
+    return names, prefix
+
+
+def _separate(name):
     """is the function one of its own in main.dol? Then it stands in no caller."""
-    if not known:
-        known["names"] = set()
-        with open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8") as f:
-            for l in f:
-                if " = .text:" in l:
-                    known["names"].add(l.split(" = ")[0])
+    names, prefix = _dol_functions()
     ids, rest = [], re.sub(r"^_ZN?K?L?", "", name.strip('"'))
     while rest[:1].isdigit():
         n = re.match(r"\d+", rest).group()
         ids.append(rest[len(n):len(n) + int(n)])
         rest = rest[len(n) + int(n):]
     if not ids:
-        return name in known["names"]
+        return name in names
     key = ids[-1] + "__" + ("%d%s" % (len(ids[-2]), ids[-2]) if len(ids) > 1 else "F")
-    if "prefix" not in known:
-        known["prefix"] = {}
-        for x in known["names"]:
-            known["prefix"].setdefault(x.split("__")[0] if not x.startswith("__") else x, []).append(x)
-    return any(x.startswith(key) for x in known["prefix"].get(ids[-1], ()))
+    return any(x.startswith(key) for x in prefix.get(ids[-1], ()))
 
 
 def _order(a, b, weight):
