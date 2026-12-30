@@ -36,6 +36,7 @@ import mwcc_cxx_abi
 import mwcc_byvalue
 import mwcc_data_layout  # noqa: E402
 import mwcc_int_div  # noqa: E402
+import mwcc_fmadd  # noqa: E402
 import mwcc_fp_conv  # noqa: E402
 import mwcc_memcpy  # noqa: E402
 import mwcc_struct_return  # noqa: E402
@@ -99,6 +100,9 @@ SAN_SKIP = ("src/game/OSAlloc_Game.cpp",)
 COV = False
 # --valgrind: a build to run under Memcheck (port/valgrind/heap_undefined.c)
 VALGRIND = False
+# --lockstep: a build that runs main.dol's code beside the game's functions
+# (port/lockstep/lockstep.c)
+LOCKSTEP = False
 SAN_WRAPPED = ("OSAllocFromHeap", "OSFreeToHeap", "OSCreateHeap", "OSDestroyHeap", "OSInitAlloc", "AcLib_Shutdown__Fv")
 
 
@@ -459,7 +463,7 @@ def tools_key(target):
                      _WIN_LINKAGE.pattern, _WIN_COMDAT.pattern):
             h.update(part.encode() + b"\0")
         for mod in (cc, source_patches, sjis_literals, mwcc_cxx_abi, mwcc_byvalue, mwcc_data_layout,
-                    mwcc_int_div, mwcc_fp_conv, mwcc_struct_return, mwcc_fifo, mwcc_memcpy, tc):
+                    mwcc_int_div, mwcc_fmadd, mwcc_fp_conv, mwcc_struct_return, mwcc_fifo, mwcc_memcpy, tc):
             h.update((file_hash(mod.__file__) or "").encode() + b"\0")
         for fn in (compile_unit, win_ir, win_plain_names, asm_name):
             h.update(inspect.getsource(fn).encode() + b"\0")
@@ -708,7 +712,7 @@ def compile_unit(path, target, obj, dep, generated):
     # after the per-unit renames two different classes called DemoScene
     # shared one `.refptr.__ZTV9DemoScene` and one of them was constructed
     # with the other's vtable (census section 26).
-    cmd = ["clang", "-target", target, "-c", "-O0", "-g", "-fno-exceptions", "-fno-rtti", "-fcommon", "-fshort-wchar", "-fkeep-static-consts", "-fkeep-persistent-storage-variables"] + (["-mno-ms-bitfields", "-fpcc-struct-return", "-fno-auto-import"] if WIN else ["-malign-double"]) + (["-DMKGP2PC_GFX"] if GFX else []) + cc.base_flags(path)[1:] + san_flags(path, False)
+    cmd = ["clang", "-target", target, "-c", "-O0", "-g", "-fno-exceptions", "-fno-rtti", "-fcommon", "-fshort-wchar", "-fkeep-static-consts", "-fkeep-persistent-storage-variables"] + (["-mno-ms-bitfields", "-fpcc-struct-return", "-fno-auto-import"] if WIN else ["-malign-double"]) + mwcc_fmadd.FLAGS + (["-fpatchable-function-entry=5"] if LOCKSTEP else []) + (["-DMKGP2PC_GFX"] if GFX else []) + cc.base_flags(path)[1:] + san_flags(path, False)
     if SJIS_OVERLAY:
         cmd += ["-ivfsoverlay", SJIS_OVERLAY]
     # port-side corrections (port/tools/source_patches.py): the unit is
@@ -779,11 +783,26 @@ def compile_unit(path, target, obj, dep, generated):
         notes = []
         if os.path.exists(obj[:-2] + ".abi-notes"):
             os.remove(obj[:-2] + ".abi-notes")
-        text, _ = mwcc_cxx_abi.rewrite(open(ll, encoding="utf-8", errors="surrogateescape").read(), notes.append)
+        read_ll = lambda: open(ll, encoding="utf-8", errors="surrogateescape").read()
+        text, _ = mwcc_cxx_abi.rewrite(read_ll(), notes.append)
+        if any(n.startswith("no debug info for") for n in notes):
+            # a class the unit only calls through (`GetPlayer(0)->IsPressed(..)`,
+            # no variable of the type) has no description, and without one the
+            # calls would go to the slot after the right one: ask for the
+            # descriptions of unused types as well (slower, so only then)
+            del notes[:]
+            subprocess.run([c for c in cmd if c != "-c"] + irflags + ["-fno-eliminate-unused-debug-types", src_in, "-o", ll], cwd=ROOT, check=True, capture_output=True)
+            text, _ = mwcc_cxx_abi.rewrite(read_ll(), notes.append)
+            missing = [n for n in notes if n.startswith("no debug info for")]
+            if missing:
+                with open(obj[:-2] + ".abi-error", "w") as f:
+                    f.write("\n".join(missing) + "\n")
+                return path, None
         text, _ = mwcc_data_layout.rewrite(text, DATA_OBJECTS, mwcc_data_layout.unit_ranges(ROOT).get(path.replace(os.sep, "/"), ()),
                                         mwcc_data_layout.unit_renames(ROOT, path.replace(os.sep, "/")))
         text, _ = mwcc_int_div.rewrite(text)
         text, _ = mwcc_fp_conv.rewrite(text)
+        text, _ = mwcc_fmadd.rewrite(text, path)
         text, _ = mwcc_struct_return.rewrite(text)
         text, _ = mwcc_byvalue.rewrite(text)
         text, _ = mwcc_memcpy.rewrite(text)
@@ -818,6 +837,7 @@ def compile_unit(path, target, obj, dep, generated):
                                         mwcc_data_layout.unit_renames(ROOT, path.replace(os.sep, "/")))
     text, _ = mwcc_int_div.rewrite(text)
     text, _ = mwcc_fp_conv.rewrite(text)
+    text, _ = mwcc_fmadd.rewrite(text, path)
     text, _ = mwcc_struct_return.rewrite(text)
     text, _ = mwcc_byvalue.rewrite(text)
     text, _ = mwcc_memcpy.rewrite(text)
@@ -1467,6 +1487,9 @@ def main():
     ap.add_argument("--coverage", action="store_true",
                     help="with --sanitize: build/pc-census-cov/mkgp2-nogfx, which also records the game functions "
                          "reached (ASAN_OPTIONS=coverage=1; port/tools/coverage_report.py)")
+    ap.add_argument("--lockstep", action="store_true",
+                    help="room for a hook at the start of every game function, and the checker that uses it "
+                         "(port/tools/lockstep_check.py), in build/pc-census-lockstep")
     ap.add_argument("--valgrind", action="store_true",
                     help="Linux, no graphics: build/pc-census-vg/mkgp2-nogfx, to run under Memcheck: new blocks of the "
                          "game's heaps count as undefined (docs/port/sanitize.md)")
@@ -1474,7 +1497,7 @@ def main():
                     help="compile every unit, also those whose inputs did not change (same as MKGP2PC_NO_UNIT_CACHE=1)")
     args = ap.parse_args()
     target = cc.TARGET
-    global OUT, WIN, GFX, UNIT_CACHE, SAN, COV, VALGRIND
+    global OUT, WIN, GFX, UNIT_CACHE, SAN, COV, VALGRIND, LOCKSTEP
     if args.no_cache:
         UNIT_CACHE = False
     if args.gfx:
@@ -1502,6 +1525,11 @@ def main():
             raise SystemExit("--valgrind: only the plain Linux build without graphics")
         VALGRIND = True
         OUT = os.path.join(ROOT, "build", "pc-census-vg")
+    if args.lockstep:
+        if WIN or GFX or SAN or VALGRIND:
+            raise SystemExit("--lockstep: only the plain Linux build without graphics")
+        LOCKSTEP = True
+        OUT = os.path.join(ROOT, "build", "pc-census-lockstep")
     os.makedirs(OUT, exist_ok=True)
 
     # literals of included files (headers, .inc files): converted copies
@@ -1718,10 +1746,10 @@ def main():
         if SAN:
             HOSTCC += ["-fsanitize=" + SAN, "-fsanitize-recover=all", "-DMKGP2PC_SANITIZE"]
         port_objs, port_jobs = [], []
-        for sub in ("sdk", "platform", "compat", "nogfx") + (("sanitize",) if "address" in SAN else ()) + (("sanitize", "valgrind") if VALGRIND else ()):
+        for sub in ("sdk", "platform", "compat", "nogfx") + (("sanitize",) if "address" in SAN else ()) + (("sanitize", "valgrind") if VALGRIND else ()) + (("sanitize", "lockstep") if LOCKSTEP else ()):
             for base, _, names in os.walk(os.path.join(ROOT, "port", sub)):
                 for n in sorted(names):
-                    if VALGRIND and sub == "sanitize" and n != "control_host.c":
+                    if (VALGRIND or LOCKSTEP) and sub == "sanitize" and n != "control_host.c":
                         continue  # the control port's w32 yes, the red zones no
                     if GFX and sub == "nogfx" and n in GFX_REPLACED:
                         continue
@@ -1733,6 +1761,11 @@ def main():
                         placed = ["-mllvm", "-asan-globals=0"] if "address" in SAN and n == "exported_literals.c" else []
                         if n == "gekko_math.c":
                             placed = SSE_MATH + ["-ffp-contract=off"]
+                        if n == "lockstep.c":
+                            placed = SSE_MATH + ["-frounding-math"]
+                            src2 = os.path.join(ROOT, "port", "tests", "gekko", "gekko.c")
+                            obj2 = os.path.join(OUT, "port__tests__gekko.o")
+                            port_jobs.append((["clang"] + HOSTCC + placed + ["-g", "-c", src2, "-o", obj2], src2, obj2))
                         port_jobs.append((["clang"] + HOSTCC + ["-O0"] + placed + ["-g", "-c", src, "-o", obj,
                                            "-I" + os.path.join(ROOT, "port", "sdk", "include"),
                                            "-I" + os.path.join(ROOT, "port", "platform", "include")], src, obj))

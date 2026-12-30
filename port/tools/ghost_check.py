@@ -46,7 +46,8 @@ ROOT = sanitize_play.ROOT
 COMPLETED = 0x28
 # PathManager: entries of 0x98 bytes from 0x10 (port/platform/debug/control.c)
 ENTRY0, ENTRY_SIZE = 0x10, 0x98
-E_NODE, E_PX, E_LAP = 0x04, 0x0C, 0x50
+E_NODE, E_PX, E_TIME, E_LAP = 0x04, 0x0C, 0x4C, 0x50
+AROUND = 299    # frames of a recording before the start and after the goal (296 to 302 in the 32 plays)
 FAR = 400.0   # course units off the path that count as off the course (karts on it reach ~170)
 
 
@@ -64,10 +65,18 @@ def records():
     out = {}
     for table, rev in (("taNormalRecords", 0), ("taReverseRecords", 1)):
         body = text.split(table, 1)[1].split("};", 1)[0]
-        rows = re.findall(r"\{\s*CHARA_\w+,\s*\"[^\"]+\",\s*(\d+),", body)
-        for i, frames in enumerate(rows[:16]):
-            out[(i // 2, i % 2, rev)] = int(frames)
+        rows = re.findall(r"\{\s*CHARA_\w+,\s*\"[^\"]+\",\s*(\d+),\s*([\d.]+)f", body)
+        for i, (frames, secs) in enumerate(rows[:16]):
+            out[(i // 2, i % 2, rev)] = int(frames), float(secs)
     return out
+
+
+def plays():
+    """The courses the time attack course menu offers (clFlowCourse::TickDecision):
+    short and long, forwards and in reverse, of the eight cups; variant 0. The
+    grand prix rounds with another variant change the road under the ghost."""
+    return [("ta_cup%d_%s%s" % (cup, "long" if lng else "short", "R" if rev else ""), "ta", cup, lng + (4 if rev else 0), (lng, 0, rev))
+            for cup in range(1, 9) for rev in (0, 1) for lng in (0, 1)]
 
 
 def play(args, ports, spec, frames_of):
@@ -80,7 +89,7 @@ def play(args, ports, spec, frames_of):
 
 def play1(args, port, spec, frames_of):
     name, _, cup, rnd, (long_round, variant, reverse) = spec
-    frames = frames_of.get((cup - 1, long_round, reverse))
+    frames, secs = frames_of.get((cup - 1, long_round, reverse), (None, 0.0))
     work = os.path.join(args.work, name)
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
@@ -169,6 +178,7 @@ def play1(args, port, spec, frames_of):
         if args.drive:
             c.send("autodrive on")
         laps = u32("g_totalLaps")
+        goal = 0.0
         far, last_lap, frame, t0 = 0.0, 0, 0, time.time()
         while time.time() - t0 < args.limit and p.poll() is None:
             time.sleep(args.step)
@@ -187,14 +197,15 @@ def play1(args, port, spec, frames_of):
                 far = max(far, dist)
             if args.trace and px:
                 print(name, "frame", frame, "lap", lap, "node", u32(e + E_NODE),
-                      "at %.0f %.0f" % (f32(px), f32(px + 8)), flush=True)
+                      "at %.0f %.0f, %.0f from the path" % (f32(px), f32(px + 8), dist), flush=True)
             last_lap = max(last_lap, lap if lap < 100 else 0)
+            goal = f32(e + E_TIME)
             if last_lap >= laps or d.get("race_ended") == "1":
                 break
         finished = last_lap >= laps
-        ok = finished and far < FAR and (frames is None or frame >= frames - 120)
-        res = "%s ghost lap %d of %d, frame %d of %s, farthest from the path %.0f" % (
-            "PASS" if ok else "FAIL", last_lap, laps, frame, frames, far)
+        ok = finished and far < FAR and (frames is None or abs(frames - 60 * goal - AROUND) <= 6)
+        res = "%s ghost lap %d of %d, frame %d of %s, time %.3f (recorded %.1f), farthest from the path %.0f" % (
+            "PASS" if ok else "FAIL", last_lap, laps, frame, frames, goal, secs, far)
         try:
             c.send("quit")
         except Exception:
@@ -227,7 +238,7 @@ def main():
     if not args.iso:
         ap.error("no disc image: --iso or MKGP2_ISO")
     frames_of = records()
-    todo = [s for s in sanitize_play.plays(["ta"]) if not args.only or args.only in s[0]]
+    todo = [s for s in plays() if not args.only or args.only in s[0]]
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as ex:
         ports = queue.Queue()

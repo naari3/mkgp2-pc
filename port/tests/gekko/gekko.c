@@ -24,14 +24,36 @@ uint8_t* gekko_mem(uint32_t a) {
   }
   return mem + (a - 0x80000000u);
 }
-static uint32_t rd32(uint32_t a) { uint8_t* p = gekko_mem(a); return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
-static void wr32(uint32_t a, uint32_t v) { uint8_t* p = gekko_mem(a); p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
+const GekkoEnv* gk_env;
+static uint32_t fetch(uint32_t a) { uint8_t* p = gekko_mem(a); return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
+int gk_float_load;
+static uint64_t rd(uint32_t a, int n) {
+  if (gk_env) return gk_env->read(a, n);
+  uint8_t* p = gekko_mem(a);
+  uint64_t v = 0;
+  for (int i = 0; i < n; i++) v = v << 8 | p[i];
+  return v;
+}
+static void wr(uint32_t a, int n, uint64_t v) {
+  if (gk_env) { gk_env->write(a, n, v); return; }
+  uint8_t* p = gekko_mem(a);
+  for (int i = n; i-- > 0; v >>= 8) p[i] = v;
+}
+static uint32_t rd32(uint32_t a) { return rd(a, 4); }
+/* a word on its way to a float register */
+static uint32_t rdf(uint32_t a) {
+  gk_float_load = 1;
+  uint32_t v = rd(a, 4);
+  gk_float_load = 0;
+  return v;
+}
+static void wr32(uint32_t a, uint32_t v) { wr(a, 4, v); }
 static float bits_f(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 static uint32_t f_bits(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
 static double bits_d(uint64_t u) { double f; memcpy(&f, &u, 8); return f; }
 static uint64_t d_bits(double f) { uint64_t u; memcpy(&u, &f, 8); return u; }
 void gekko_put_floats(uint32_t a, const float* v, int n) { for (int i = 0; i < n; i++) wr32(a + 4 * i, f_bits(v[i])); }
-void gekko_get_floats(uint32_t a, float* v, int n) { for (int i = 0; i < n; i++) v[i] = bits_f(rd32(a + 4 * i)); }
+void gekko_get_floats(uint32_t a, float* v, int n) { for (int i = 0; i < n; i++) v[i] = bits_f(rdf(a + 4 * i)); }
 
 int gekko_load(const char* path) {
   static uint8_t h[0x100];
@@ -120,7 +142,7 @@ static uint32_t mask(int mb, int me) {
   return mb <= me ? a & b : a | b;
 }
 static uint32_t rotl(uint32_t v, int n) { return n ? v << n | v >> (32 - n) : v; }
-static void bad(uint32_t pc, uint32_t op) { fprintf(stderr, "gekko: %08x: %08x not known\n", pc, op); abort(); }
+static void bad(uint32_t pc, uint32_t op) { if (gk_env) gk_env->stop("instruction", pc, op); fprintf(stderr, "gekko: %08x: %08x not known\n", pc, op); abort(); }
 static uint32_t cmpf(double a, double b) { return isnan(a) || isnan(b) ? 1 : a < b ? 8 : a > b ? 4 : 2; }
 
 static void psq(uint32_t pc, uint32_t op, uint32_t ea, int fd, int w, int store) {
@@ -129,22 +151,23 @@ static void psq(uint32_t pc, uint32_t op, uint32_t ea, int fd, int w, int store)
     wr32(ea, f_bits(flush_s((float)gk_f[fd][0])));
     if (!w) wr32(ea + 4, f_bits(flush_s((float)gk_f[fd][1])));
   } else {
-    gk_f[fd][0] = bits_f(rd32(ea));
-    gk_f[fd][1] = w ? 1.0 : bits_f(rd32(ea + 4));
+    gk_f[fd][0] = bits_f(rdf(ea));
+    gk_f[fd][1] = w ? 1.0 : bits_f(rdf(ea + 4));
   }
 }
 
 double gekko_call(uint32_t fn) {
-  uint32_t pc = fn;
+  uint32_t pc = fn, lr_to = 0;
   uint32_t* r = gk_r;
   lr = 0xDEAD0000;
   gk_steps = 0;
   while (pc != 0xDEAD0000) {
-    uint32_t op = rd32(pc), next = pc + 4;
+    if (gk_env && pc - 0x80003100u > 0x3C0000u) gk_env->stop("jump", pc, lr);
+    uint32_t op = fetch(pc), next = pc + 4;
     int d = op >> 21 & 31, a = op >> 16 & 31, b = op >> 11 & 31, c = op >> 6 & 31;
     int32_t si = (int16_t)op;
     uint32_t ui = op & 0xFFFF, base = a ? r[a] : 0;
-    gk_steps++;
+    if (gk_steps++ > 0 && gk_env && gk_steps > gk_env->max_steps) gk_env->stop("steps", pc, 0);
 #define FA gk_f[a][0]
 #define FB gk_f[b][0]
 #define FC gk_f[c][0]
@@ -170,7 +193,10 @@ double gekko_call(uint32_t fn) {
       case 18: PAIR(divs_(A0, B0), divs_(A1, B1)); break;
       case 20: PAIR(adds_(A0, -B0), adds_(A1, -B1)); break;
       case 21: PAIR(adds_(A0, B0), adds_(A1, B1)); break;
+      case 23: PAIR(A0 >= -0.0 ? C0 : B0, A1 >= -0.0 ? C1 : B1); break;
+      case 24: PAIR(gekko_fres(B0), gekko_fres(B1)); break;
       case 25: PAIR(muls_(A0, C0), muls_(A1, C1)); break;
+      case 26: PAIR(s1(frsqrte(B0)), s1(frsqrte(B1))); break;
       case 28: PAIR(madds_(A0, C0, -B0), madds_(A1, C1, -B1)); break;
       case 29: PAIR(madds_(A0, C0, B0), madds_(A1, C1, B1)); break;
       case 30: PAIR(neg_(madds_(A0, C0, -B0)), neg_(madds_(A1, C1, -B1))); break;
@@ -179,6 +205,7 @@ double gekko_call(uint32_t fn) {
         switch (x10) {
         case 32: set_crf(d >> 2, cmpf(A0, B0)); break;
         case 40: PAIR(neg_(B0), neg_(B1)); break;
+        case 264: PAIR(fabs(B0), fabs(B1)); break;
         case 72: PAIR(B0, B1); break;
         case 528: PAIR(A0, B0); break;
         case 560: PAIR(A0, B1); break;
@@ -204,7 +231,7 @@ double gekko_call(uint32_t fn) {
       if (take) next = pc + (int16_t)(op & 0xFFFC);
       break;
     }
-    case 18: if (op & 1) lr = pc + 4; next = pc + ((int32_t)(op << 6) >> 6 & ~3); break;
+    case 18: if (op & 1) lr = pc + 4; next = lr_to = pc + ((int32_t)(op << 6) >> 6 & ~3); break;
     case 19: {
       int x = op >> 1 & 1023;
       uint32_t p = cr >> (31 - a) & 1, q = cr >> (31 - b) & 1, v;
@@ -214,7 +241,7 @@ double gekko_call(uint32_t fn) {
         if (!(d & 4)) { ctr--; take = (ctr != 0) ^ (d >> 1 & 1); }
         if (!(d & 16)) take &= p == (unsigned)(0), take = (d & 4 ? 1 : take) && (cr >> (31 - a) & 1) == (unsigned)(d >> 3 & 1);
         if (op & 1) lr = pc + 4;
-        if (take) next = to & ~3u;
+        if (take) next = lr_to = to & ~3u;
         break;
       }
       switch (x) {
@@ -223,6 +250,11 @@ double gekko_call(uint32_t fn) {
       case 257: v = p & q; break;
       case 33: v = !(p | q); break;
       case 289: v = !(p ^ q); break;
+      case 129: v = p & !q; break;
+      case 417: v = p | !q; break;
+      case 225: v = !(p & q); break;
+      case 150: goto done; /* isync */
+      case 0: set_crf(d >> 2, cr >> (28 - 4 * (a >> 2)) & 15); goto done;
       default: v = 0; bad(pc, op);
       }
       cr = (cr & ~(1u << (31 - d))) | v << (31 - d);
@@ -236,6 +268,7 @@ double gekko_call(uint32_t fn) {
     case 26: r[a] = r[d] ^ ui; break;
     case 27: r[a] = r[d] ^ ui << 16; break;
     case 28: r[a] = r[d] & ui; rc0(r[a]); break;
+    case 29: r[a] = r[d] & ui << 16; rc0(r[a]); break;
     case 31: {
       int x = op >> 1 & 1023, rec = op & 1;
       uint32_t s = r[d], v;
@@ -263,25 +296,59 @@ double gekko_call(uint32_t fn) {
       case 202: { uint64_t t = (uint64_t)r[a] + xer_ca; r[d] = t; xer_ca = t >> 32; if (rec) rc0(r[d]); break; }
       case 200: { uint64_t t = (uint64_t)(uint32_t)~r[a] + xer_ca; r[d] = t; xer_ca = t >> 32; if (rec) rc0(r[d]); break; }
       case 23: r[d] = rd32(base + r[b]); break;
+      case 55: r[d] = rd32(base + r[b]); r[a] += r[b]; break;
+      case 87: r[d] = rd(base + r[b], 1); break;
+      case 119: r[d] = rd(base + r[b], 1); r[a] += r[b]; break;
+      case 279: r[d] = rd(base + r[b], 2); break;
+      case 311: r[d] = rd(base + r[b], 2); r[a] += r[b]; break;
+      case 343: r[d] = (int16_t)rd(base + r[b], 2); break;
+      case 183: wr32(base + r[b], s); r[a] += r[b]; break;
+      case 215: wr(base + r[b], 1, s); break;
+      case 247: wr(base + r[b], 1, s); r[a] += r[b]; break;
+      case 407: wr(base + r[b], 2, s); break;
+      case 439: wr(base + r[b], 2, s); r[a] += r[b]; break;
+      case 567: SETS(bits_f(rdf(base + r[b]))); r[a] += r[b]; break;
+      case 695: wr32(base + r[b], f_bits((float)gk_f[d][0])); r[a] += r[b]; break;
+      case 983: wr32(base + r[b], d_bits(gk_f[d][0])); break;
+      case 11: r[d] = (uint64_t)r[a] * r[b] >> 32; if (rec) rc0(r[d]); break;
+      case 491: r[d] = r[b] == 0 || (r[a] == 0x80000000u && r[b] == ~0u) ? 0 : (int32_t)r[a] / (int32_t)r[b]; if (rec) rc0(r[d]); break;
+      case 459: r[d] = r[b] ? r[a] / r[b] : 0; if (rec) rc0(r[d]); break;
+      case 234: { uint64_t t = (uint64_t)r[a] + 0xFFFFFFFFu + xer_ca; r[d] = t; xer_ca = t >> 32; if (rec) rc0(r[d]); break; }
+      case 232: { uint64_t t = (uint64_t)(uint32_t)~r[a] + 0xFFFFFFFFu + xer_ca; r[d] = t; xer_ca = t >> 32; if (rec) rc0(r[d]); break; }
+      case 954: r[a] = (int8_t)s; if (rec) rc0(r[a]); break;
+      case 922: r[a] = (int16_t)s; if (rec) rc0(r[a]); break;
+      case 124: r[a] = ~(s | r[b]); if (rec) rc0(r[a]); break;
+      case 476: r[a] = ~(s & r[b]); if (rec) rc0(r[a]); break;
+      case 284: r[a] = ~(s ^ r[b]); if (rec) rc0(r[a]); break;
+      case 412: r[a] = s | ~r[b]; if (rec) rc0(r[a]); break;
+      case 19: r[d] = cr; break;
+      case 144: { uint32_t m = 0; for (int i = 0; i < 8; i++) if (op >> (12 + i) & 1) m |= 0xFu << (4 * i); cr = (cr & ~m) | (s & m); break; }
+      case 54: case 86: case 246: case 278: case 470: case 598: case 982: break; /* caches, sync */
+      case 1014: for (int i = 0; i < 32; i += 4) wr32(((base + r[b]) & ~31u) + i, 0); break;
       case 151: wr32(base + r[b], s); break;
       case 339: r[d] = (a | b << 5) == 8 ? lr : ctr; break;
       case 467: if ((a | b << 5) == 8) lr = s; else ctr = s; break;
-      case 535: SETS(bits_f(rd32(base + r[b]))); break;
+      case 535: SETS(bits_f(rdf(base + r[b]))); break;
       case 663: wr32(base + r[b], f_bits((float)gk_f[d][0])); break;
-      case 599: gk_f[d][0] = bits_d((uint64_t)rd32(base + r[b]) << 32 | rd32(base + r[b] + 4)); break;
-      case 727: wr32(base + r[b], d_bits(gk_f[d][0]) >> 32); wr32(base + r[b] + 4, d_bits(gk_f[d][0])); break;
+      case 599: gk_f[d][0] = bits_d(rd(base + r[b], 8)); break;
+      case 727: wr(base + r[b], 8, d_bits(gk_f[d][0])); break;
       default: bad(pc, op);
       }
       break;
     }
     case 32: case 33: r[d] = rd32(base + si); if (op >> 26 == 33) r[a] += si; break;
     case 36: case 37: wr32(base + si, r[d]); if (op >> 26 == 37) r[a] += si; break;
+    case 34: case 35: r[d] = rd(base + si, 1); if (op >> 26 == 35) r[a] += si; break;
+    case 38: case 39: wr(base + si, 1, r[d]); if (op >> 26 == 39) r[a] += si; break;
+    case 40: case 41: r[d] = rd(base + si, 2); if (op >> 26 == 41) r[a] += si; break;
+    case 42: case 43: r[d] = (int16_t)rd(base + si, 2); if (op >> 26 == 43) r[a] += si; break;
+    case 44: case 45: wr(base + si, 2, r[d]); if (op >> 26 == 45) r[a] += si; break;
     case 46: for (int i = d; i < 32; i++) r[i] = rd32(base + si + 4 * (i - d)); break;
     case 47: for (int i = d; i < 32; i++) wr32(base + si + 4 * (i - d), r[i]); break;
-    case 48: case 49: SETS(bits_f(rd32(base + si))); if (op >> 26 == 49) r[a] += si; break;
-    case 50: case 51: gk_f[d][0] = bits_d((uint64_t)rd32(base + si) << 32 | rd32(base + si + 4)); if (op >> 26 == 51) r[a] += si; break;
+    case 48: case 49: SETS(bits_f(rdf(base + si))); if (op >> 26 == 49) r[a] += si; break;
+    case 50: case 51: gk_f[d][0] = bits_d(rd(base + si, 8)); if (op >> 26 == 51) r[a] += si; break;
     case 52: case 53: wr32(base + si, f_bits((float)gk_f[d][0])); if (op >> 26 == 53) r[a] += si; break;
-    case 54: case 55: { uint64_t u = d_bits(gk_f[d][0]); wr32(base + si, u >> 32); wr32(base + si + 4, u); if (op >> 26 == 55) r[a] += si; break; }
+    case 54: case 55: wr(base + si, 8, d_bits(gk_f[d][0])); if (op >> 26 == 55) r[a] += si; break;
     case 56: case 57: case 60: case 61: {
       int32_t o = (int32_t)(op << 20) >> 20;
       psq(pc, op, base + o, d, op >> 15 & 1, op >> 26 >= 60);
@@ -339,6 +406,8 @@ double gekko_call(uint32_t fn) {
     }
     default: bad(pc, op);
     }
+    if (gk_env && (op & 1) && (op >> 26 == 18 || (op >> 26 == 19 && ((op >> 1 & 1023) == 528 || (op >> 1 & 1023) == 16))) && next == lr_to) { if (gk_env->call(&next)) next = pc + 4; }
+  done:
     pc = next;
   }
   return gk_f[1][0];
