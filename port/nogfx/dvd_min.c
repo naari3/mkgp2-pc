@@ -143,8 +143,13 @@ int DVDFastOpen(int32_t entrynum, DVDFileInfo* fi) {
   return 1;
 }
 
+/* the file opened last and how many reads there were, for the race event
+ * count (port/gfx/video_aurora.c, hitch_log) */
+char mkgp2pc_perf_dvd_last[64];
+uint64_t mkgp2pc_perf_dvd_reads;
 int DVDOpen(const char* name, DVDFileInfo* fi) {
   int32_t e = DVDConvertPathToEntrynum(name);
+  snprintf(mkgp2pc_perf_dvd_last, sizeof(mkgp2pc_perf_dvd_last), "%s", name);
   if (e < 0) {
     fprintf(stderr, "nogfx: DVDOpen(%s): not found\n", name);
     return 0;
@@ -178,6 +183,7 @@ static int32_t read_at(void* addr, int32_t length, uint32_t offset) {
   clock_gettime(CLOCK_MONOTONIC, &t1);
   mkgp2pc_perf_dvd_ns += (uint64_t)((int64_t)(t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec));
   mkgp2pc_perf_dvd_bytes += (uint64_t)(length > 0 ? length : 0);
+  mkgp2pc_perf_dvd_reads++;
   if (n < 0) {
     memset(addr, 0, (size_t)length);
     return -1;

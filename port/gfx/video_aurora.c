@@ -1698,6 +1698,107 @@ static void stall_beat(bool gameRuns) {
   }
 }
 
+/*
+ * Race event count. Frame times say little where rendering is slow (the
+ * cloud's software renderer), so this counts the things that make a frame
+ * long on a real machine, wherever they happen while a race's objects exist
+ * (g_frameHooks.begin set, from the course loading to the results):
+ * pipelines compiled, texture data uploaded to the GPU (converted from the
+ * game's formats first), new texture objects (Aurora reads each one's data
+ * to find a texture made already), files converted
+ * after loading (port/platform/data), reads from the disc, and blocks of
+ * 64 KB and more taken from the game's heap. When the race ends one line
+ * sums them up, split into the first two seconds (the race being set up)
+ * and the rest:
+ *
+ *   race events: 9664 frames from retrace 2183 | start: pipelines +0
+ *     upload 9120 KB textures +310 (9120 KB) files +40 disc 1599 reads
+ *     3375 KB allocs 22 (1749 KB) | running: pipelines +1 upload 0 KB
+ *     textures +0 (0 KB) files +0 disc 1171 reads 14330 KB allocs 5 (385 KB)
+ *     in 1118 frames
+ *
+ * "in N frames": how many frames of the running race had any of these.
+ * MKGP2PC_HITCH_LOG=1 also writes one "hitch:" line for every frame of a
+ * race with any of them, with the file opened last.
+ */
+extern struct {
+  void* begin;
+  void* end;
+} g_frameHooks;
+extern char mkgp2pc_perf_dvd_last[64];                                  /* port/nogfx/dvd_min.c */
+extern uint64_t mkgp2pc_perf_dvd_reads;                                 /* port/nogfx/dvd_min.c */
+extern uint64_t mkgp2pc_perf_big_allocs, mkgp2pc_perf_big_alloc_bytes; /* gx_shim.cpp */
+void mkgp2pc_texture_counts(uint64_t out[3]);                           /* gx_shim.cpp */
+static void hitch_log(void) {
+  enum { PIPELINES, UPLOAD, TEXTURES, TEXTURE_BYTES, CONVERTED, READS, READ_BYTES, ALLOCS, ALLOC_BYTES, N };
+  enum { START_FRAMES = 120 };
+  static int detail = -1;
+  static bool racing;
+  static unsigned frame, firstRetrace, eventFrames;
+  static uint64_t last[N], start[N], running[N];
+  uint64_t now[N], tex[3];
+  if (detail < 0) {
+    const char* e = getenv("MKGP2PC_HITCH_LOG");
+    detail = e != NULL && *e != 0 && strcmp(e, "0") != 0;
+  }
+  mkgp2pc_texture_counts(tex);
+  now[PIPELINES] = aurora_get_stats()->createdPipelines;
+  /* texture data handed to the GPU in the frame the rendering thread
+   * finished last: summed, it counts each frame about once */
+  now[UPLOAD] = last[UPLOAD] + aurora_get_stats()->lastTextureUploadSize;
+  now[TEXTURES] = tex[0];
+  now[TEXTURE_BYTES] = tex[1];
+  now[CONVERTED] = tex[2];
+  now[READS] = mkgp2pc_perf_dvd_reads;
+  now[READ_BYTES] = mkgp2pc_perf_dvd_bytes;
+  now[ALLOCS] = mkgp2pc_perf_big_allocs;
+  now[ALLOC_BYTES] = mkgp2pc_perf_big_alloc_bytes;
+  bool live = g_frameHooks.begin != NULL;
+  if (live && !racing) {
+    racing = true;
+    frame = eventFrames = 0;
+    firstRetrace = (unsigned)s_retrace;
+    memset(start, 0, sizeof(start));
+    memset(running, 0, sizeof(running));
+  } else if (racing) {
+    uint64_t d[N];
+    bool any = false;
+    for (int i = 0; i < N; i++) {
+      d[i] = now[i] - last[i];
+      (frame < START_FRAMES ? start : running)[i] += d[i];
+    }
+    any = d[PIPELINES] || d[UPLOAD] || d[TEXTURES] || d[CONVERTED] || d[READS] || d[ALLOCS];
+    if (any && frame >= START_FRAMES) {
+      eventFrames++;
+    }
+    if (any && detail) {
+      fprintf(stderr,
+              "hitch: race frame %u retrace %u | pipelines +%u upload %u KB textures +%u (%u KB) files +%u disc %u reads %u KB (%s) "
+              "allocs %u (%u KB)\n",
+              frame, (unsigned)s_retrace, (unsigned)d[PIPELINES], (unsigned)(d[UPLOAD] >> 10), (unsigned)d[TEXTURES],
+              (unsigned)(d[TEXTURE_BYTES] >> 10), (unsigned)d[CONVERTED], (unsigned)d[READS],
+              (unsigned)(d[READ_BYTES] >> 10), mkgp2pc_perf_dvd_last, (unsigned)d[ALLOCS],
+              (unsigned)(d[ALLOC_BYTES] >> 10));
+    }
+    frame++;
+    if (!live) {
+      racing = false;
+      char part[2][200];
+      for (int k = 0; k < 2; k++) {
+        const uint64_t* c = k == 0 ? start : running;
+        snprintf(part[k], sizeof(part[k]),
+                 "pipelines +%u upload %u KB textures +%u (%u KB) files +%u disc %u reads %u KB allocs %u (%u KB)",
+                 (unsigned)c[PIPELINES], (unsigned)(c[UPLOAD] >> 10), (unsigned)c[TEXTURES], (unsigned)(c[TEXTURE_BYTES] >> 10),
+                 (unsigned)c[CONVERTED], (unsigned)c[READS], (unsigned)(c[READ_BYTES] >> 10), (unsigned)c[ALLOCS],
+                 (unsigned)(c[ALLOC_BYTES] >> 10));
+      }
+      fprintf(stderr, "race events: %u frames from retrace %u | start: %s | running: %s in %u frames\n", frame,
+              firstRetrace, part[0], part[1], eventFrames);
+    }
+  }
+  memcpy(last, now, sizeof(last));
+}
+
 void mkgp2pc_ni_mode_frame(void); /* gekko_math.c */
 
 void VIWaitForRetrace(void) {
@@ -1819,5 +1920,6 @@ void VIWaitForRetrace(void) {
   mkgp2pc_skip_draw = s_inFrame && !show_next_frame();
   t[6] = lastReturn = SDL_GetTicksNS();
   spike_log(t, skip);
+  hitch_log();
   stall_beat(true);
 }

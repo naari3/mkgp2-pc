@@ -94,6 +94,7 @@ static_assert(sizeof(GameTlutObj) == 12, "the SDK's GXTlutObj is 12 bytes");
 
 using Key = std::tuple<const void*, uint16_t, uint16_t, uint8_t, uint8_t, uint32_t>;
 std::map<Key, GXTexObj> sTextures;
+uint64_t sNewTextures, sNewTextureBytes;
 } // namespace
 
 extern "C" {
@@ -180,6 +181,8 @@ void __wrap_GXLoadTexObj(GameTexObj* o, u32 id) {
                           static_cast<GXTexWrapMode>(o->wrapS), static_cast<GXTexWrapMode>(o->wrapT), mip);
     }
     it = sTextures.emplace(key, real).first;
+    sNewTextures++;
+    sNewTextureBytes += GXGetTexBufferSize(o->width, o->height, o->format, mip, mip ? 11 : 0);
   }
   GXTexObj* real = &it->second;
   {
@@ -219,6 +222,11 @@ void __wrap_GXLoadTlut(const GameTlutObj* o, u32 idx) {
   __real_GXLoadTlut(&real, idx);
 }
 
+/* Blocks of 64 KB and more, for the race event count (video_aurora.c,
+ * hitch_log). */
+extern "C" uint64_t mkgp2pc_perf_big_allocs, mkgp2pc_perf_big_alloc_bytes;
+uint64_t mkgp2pc_perf_big_allocs, mkgp2pc_perf_big_alloc_bytes;
+
 /* Every block of the game's heap comes from here. What the archive
  * conversion recorded about those addresses belongs to an archive that has
  * been freed since. */
@@ -230,6 +238,10 @@ void* __wrap_OSAllocFromHeap(int heap, u32 size) {
 #endif
   if (p != nullptr) {
     mkgp2pc_array_forget(p, size);
+    if (size >= (64u << 10)) {
+      mkgp2pc_perf_big_allocs++;
+      mkgp2pc_perf_big_alloc_bytes += size;
+    }
   }
   return p;
 }
@@ -2331,4 +2343,13 @@ void mkgp2pc_hires_toggle(void) { hires_set(!sHiresOn); }
 /* the menu's setting (port_settings.h) */
 int mkgp2pc_hires_on(void) { return sHiresOn; }
 void mkgp2pc_hires_set(int on) { hires_set(on != 0); }
+}
+
+/* Texture objects made for Aurora, for the race event count (video_aurora.c,
+ * hitch_log). Aurora reads the data of each new one to find a texture made
+ * already, and converts and uploads it when there is none. */
+extern "C" void mkgp2pc_texture_counts(uint64_t out[3]) {
+  out[0] = sNewTextures;
+  out[1] = sNewTextureBytes;
+  out[2] = mkgp2pc_data_generation; /* files converted after loading (port/platform/data) */
 }
