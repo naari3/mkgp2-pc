@@ -3301,3 +3301,105 @@ Upstream `53a0b63b6`, 83 commits after section 59's. No merge conflict.
   link had been made before `libz-mingw-w64-dev` was installed, so
   `inflate` was a stub. Install the packages first.
 
+## 72. Network versus over a worse network (2026-12-30)
+
+`port/tools/link_conditions.py` starts 2 to 4 copies of the no-graphics
+build at 60 retraces a second (`MKGP2PC_HZ=60`) in network versus, lets every
+kart drive itself through one race, and prints per copy how fast its race
+clock ran, how long a change of its own pedals or wheel took to reach its kart
+(`MKGP2PC_LINK_PROBE`), and what it holds as each kart's rank, laps and race
+time (`karts` on the control port now says `time`). `--event` takes one copy
+out during the race: `kill` (a crash), `stop K at S for D` (SIGSTOP, a PC
+that hangs), `pause` (the P key, rendering build only), `title` (the Esc
+menu's row). The worse network is made inside each copy where a datagram
+leaves (`MKGP2PC_LINK_DELAY` = half the round trip, `MKGP2PC_LINK_JITTER`,
+`MKGP2PC_LINK_LOSS`): the cloud container has no `tc netem`. Linux only;
+nothing here ran on Windows or between two real PCs.
+
+**Race speed and input delay.** One race per row (about 140 s of racing).
+"Late frames" is the most retraces in which a copy's race clock did not move
+(the host waited for a client, or a client for the host). "Own input" is the
+worst a client waited for its own pedals or wheel; the host always 1 frame
+(17 ms). "Client time" is how much later than the host a client counted a
+kart's race time, before the fix below.
+
+| copies | round trip, jitter (each way), loss | race clock, worst second | seconds under 0.95 | late frames | own input, worst | client time, before the fix |
+|---|---|---|---|---|---|---|
+| 2 | 20 ms | 0.98 | 0 | 25 | 5 ms | +0.11 s |
+| 2 | 20 ms, 5 ms, 1 % | 0.98 | 0 | 56 | 6 ms | +0.21 s |
+| 2 | 50 ms | 1.00 | 0 | 41 | 7 ms | +0.13 s |
+| 2 | 50 ms, 10 ms, 1 % | 0.98 | 0 | 44 | 6 ms | +0.40 s |
+| 2 | 50 ms, 10 ms, 5 % | 0.98 | 0 | 78 | 10 ms | +0.66 s |
+| 2 | 100 ms | 0.98 | 0 | 24 | 19 ms | +0.22 s |
+| 2 | 100 ms, 20 ms, 1 % | 0.98 | 0 | 45 | 8 ms | +0.29 s |
+| 2 | 100 ms, 20 ms, 5 % | 0.98 | 0 | 66 | 17 ms | +0.69 s |
+| 2 | 150 ms | 1.00 | 0 | 50 | 9 ms | +0.22 s |
+| 2 | 150 ms, 30 ms, 1 % | 0.98 | 0 | 70 | 11 ms | +0.47 s |
+| 2 | 150 ms, 30 ms, 5 % | 0.82 | 1 | 81 | 5 ms | +0.96 s |
+| 4 | 0 | 1.00 | 0 | 0 | 7 ms | +0.09 s |
+| 4 | 20 ms, 5 ms, 1 % | 0.58 | 1 | 81 | 20 ms | +0.78 s |
+| 4 | 50 ms, 10 ms, 2 % | 0.95 | 0 | 76 | 15 ms | +0.88 s |
+| 4 | 100 ms, 20 ms, 2 % | 0.79 | 3 | 71 | 16 ms | +1.27 s |
+| 4 | 150 ms | 0.98 | 0 | 54 | 22 ms | +0.27 s |
+| 4 | 150 ms, 30 ms, 5 % | 0.77 | 3 | 126 | 9 ms | +1.52 s |
+
+Every race ran at 1.00 of real time over the whole race and ended within a
+second of the others. Nothing stopped. With four copies and lost datagrams,
+one to three seconds of a race ran at 0.6 to 0.8 (the host waits for the
+slowest client). A client's own kart answers its pedals and wheel in the same
+frame; the item button still takes the way to the host and back (not
+measured; by design about the round trip plus the client's reserve of frames,
+cabinet_link.md, "Every cabinet drives its own kart").
+
+**Results.** Every copy agreed on every kart's rank and laps in all races.
+The race times did not: a client counted each kart up to 1.5 s later than the
+host, more the worse the network. Two causes, both of the port's making: a
+client starts its countdown before the host does (the port evens out the
+start, `mkgp2pc_link_start_due`), and it steps a frame again when the next
+one is late. Each of those frames went into its lap times
+(`PathManager::UpdateAll` adds a frame's time per step). On the cabinet both
+are the host's frames. Fixed in `port/patches/src/game/PathManager.cpp.patch`:
+a client of a versus race counts lap time only in a step in which the host's
+race clock (which it copies from every frame) moved. Afterwards all copies
+agree on every kart's time to a frame (0.011 s, 0.013 s and 0.015 s apart at
+50 ms with 1 %, 100 ms with 2 % and four copies, 150 ms with 5 % and four
+copies). The race itself is unchanged; only the time a client shows and keeps
+as its record.
+
+**A copy that leaves.** At 50 ms, 10 ms, 1 %, 40 s into the race:
+
+| what | copies | the others |
+|---|---|---|
+| a client ends (SIGKILL) | 2 and 4 | link error screen after 3 s, all of them |
+| the host ends | 2 and 4 | link error screen after 3 s, all of them |
+| a client goes to the title (Esc menu) | 2 | link error screen |
+| the host goes to the title | 2 | link error screen |
+| a client stands still 8 s (SIGSTOP) | 2 | both get the link error screen when it goes on |
+| the host stands still 2 s | 2 | the race goes on, both finish |
+| P pause for 20 s on a client (rendering build) | 2 | both get the link error screen |
+
+This is the arcade program's own rule: a connection without data for 180
+polls (three seconds at 60 frames) is a link error, and the game stops with
+"係員を呼んでください / 通信エラーが発生しました" until TEST. Since section 70
+the Esc menu's ways out work on that screen. A pause, or the Esc menu, stands
+the whole game still, so in a network game anything longer than three seconds
+ends the game for everybody. (P pause for 6 s did not, but the rendering build
+ran at 0.3 of real time under the cloud's software rendering, so its three
+seconds were ten.)
+
+Not changed, because each changes how a network game is played (for the
+owner to choose): the remaining players go on racing when one leaves (the
+host drops that cabinet instead of the link error; a lost host would need
+another to take over); P and the Esc menu do not stop a network race (the
+menu shows over the running game); or the link error screen goes back to the
+title by itself after some seconds.
+
+**The entry screen once split two copies.** In one of the first runs (20 ms,
+5 ms jitter, 5 % loss) the two copies did not race each other: both were in
+the entry screen and connected, but when it closed one took the versus role
+and the other went on alone (`PCBComm_ConfirmHostLobby` saw role 0). 13 more
+entries at real speed with 10 ms, 5 ms, 5 % (`versus_repeat.py` with those
+variables) all linked, so the cause is not found. With the no-graphics build
+at full speed, where 600 frames last two seconds, the same split came in game
+7 of 7: there the button closed the entry screen before the copies had
+finished trying each other's ports.
