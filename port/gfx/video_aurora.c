@@ -1744,8 +1744,15 @@ static void hitch_log(void) {
   mkgp2pc_texture_counts(tex);
   now[PIPELINES] = aurora_get_stats()->createdPipelines;
   /* texture data handed to the GPU in the frame the rendering thread
-   * finished last: summed, it counts each frame about once */
-  now[UPLOAD] = last[UPLOAD] + aurora_get_stats()->lastTextureUploadSize;
+   * finished last. The value stays as it is until a later frame uploads
+   * something (seen 400 to 700 frames unchanged), so only a change is
+   * added: two frames in a row that upload exactly as much count once. */
+  {
+    static uint32_t seenUpload;
+    uint32_t u = aurora_get_stats()->lastTextureUploadSize;
+    now[UPLOAD] = last[UPLOAD] + (u != seenUpload ? u : 0);
+    seenUpload = u;
+  }
   now[TEXTURES] = tex[0];
   now[TEXTURE_BYTES] = tex[1];
   now[CONVERTED] = tex[2];
