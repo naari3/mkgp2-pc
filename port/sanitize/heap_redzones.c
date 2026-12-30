@@ -214,6 +214,17 @@ void* __wrap_OSAllocFromHeap(int heap, unsigned long size) {
   }
   if (p != NULL) {
     ASAN_UNPOISON_MEMORY_REGION(p, size);
+    /* MKGP2PC_HEAP_FILL=<byte>: what a new block holds. Without it that is
+     * whatever was there before, mostly zeros here, while on the console and
+     * on another system it may be anything. */
+    static int fill = -2;
+    if (fill == -2) {
+      const char* e = getenv("MKGP2PC_HEAP_FILL");
+      fill = e != NULL ? (int)(strtoul(e, NULL, 0) & 255u) : -1;
+    }
+    if (fill >= 0) {
+      memset(p, fill, size);
+    }
     live_add((uintptr_t)p, (uint32_t)size, heap);
   }
   pthread_mutex_unlock(&s_lock);

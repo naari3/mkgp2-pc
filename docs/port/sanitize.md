@@ -20,6 +20,9 @@ report, and UndefinedBehaviorSanitizer reports each place once.
 
 ## What is checked
 
+- **What a new block holds.** `MKGP2PC_HEAP_FILL=<byte>` fills every block
+  the game's allocator hands out, so that code that reads before it writes
+  sees something other than the zeros this host mostly has.
 - **The game's heaps.** The game allocates from Dolphin OS heaps inside main
   memory (`OSAllocFromHeap`, `src/game/OSAlloc_Game.cpp`), which
   AddressSanitizer sees as one big mapping. `port/sanitize/heap_redzones.c`

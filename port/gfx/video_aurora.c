@@ -1301,6 +1301,10 @@ int __wrap_main(int argc, char** argv) {
     else if (strcmp(backend, "opengl") == 0) config.desiredBackend = BACKEND_OPENGL;
     else fprintf(stderr, "MKGP2PC_BACKEND: unknown backend '%s'\n", backend);
   }
+  /* Vulkan or Direct3D done by the processor (llvmpipe, WARP) is refused
+   * otherwise, and then nothing is drawn at all. For tests on machines
+   * without a graphics card (port/tools/wine_gfx.sh). */
+  config.allowCpuAdapter = getenv("MKGP2PC_ALLOW_CPU") != NULL;
   const char* msaaText = getenv("MKGP2PC_MSAA");
   if (msaaText != NULL && msaaText[0] != 0 && strcmp(msaaText, "0") != 0 && strcmp(msaaText, "1") != 0) {
     /* WebGPU knows one and four samples only */

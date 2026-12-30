@@ -579,7 +579,11 @@ program is started from (`MKGP2PC_CARD_FILE` names another file).
   At both sizes the image reached all four client edges, with no white band
   around the road or scenery. The maximize button was disabled.
 - `MKGP2PC_BACKEND=d3d12|d3d11|vulkan|opengl` asks Aurora for that backend
-  instead of its own order. Not tried on Windows yet.
+  instead of its own order. Not tried on Windows yet; `vulkan` runs under
+  Wine (census.md 68).
+- `MKGP2PC_ALLOW_CPU=1` accepts an adapter that is the processor (llvmpipe,
+  WARP). Without it Aurora passes over those and ends at a back end that
+  draws nothing.
 - `MKGP2PC_SHADOW_NEAREST=1`: the kart shadow is an image the game draws
   each frame (480x480 here, every kart within 300 units in it, so about
   40x90 texels a kart on the starting grid) and samples with GX_NEAR when

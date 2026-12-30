@@ -646,6 +646,7 @@ static void cmd_status(Client* c) {
   say(c, "= paused %d", s_hooks != NULL && s_hooks->paused != NULL ? s_hooks->paused() : 0);
   say(c, "= menu %d", s_hooks != NULL && s_hooks->menu_open != NULL ? s_hooks->menu_open() : 0);
   say(c, "= flow %d", mkgp2pc_nav_current_flow());
+  say(c, "= flow_ticks %u", mkgp2pc_nav_flow_ticks()); /* stands still while a flow loads: the menu's rows are grey then */
   say(c, "= scene %d", mkgp2pc_nav_current_scene());
   say(c, "= cabinet %d", (int)(signed char)g_backupData[0x21]);
   say(c, "= host %d", (int)g_isCommHost);

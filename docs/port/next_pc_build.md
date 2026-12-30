@@ -77,6 +77,9 @@ link.
    - `race events:` の行：`running:` のあとの `pipelines +N` が 0 か。0 でなければ、その行を送ってください（census.md 67）。
    - `spike:` の行：レース中のものに `disc` が 0.0 ms でないものがあれば送ってください。ディスクの待ちが残っているということです。
    - 走っていて引っかかりを感じたら、そのときの `spike:` と `stall:` の行を送ってください。クラウドではソフトウェア描画なので、時間は Windows でしか測れません。
-10. **Python が PC にあれば**（遊ばずに済む確認）：`python port\tools\ghost_check.py --iso <iso> --exe build\pc-gfx-win\dist\mkgp2-gfx.exe --jobs 1 --only ta_cup1` を実行し、4 行とも PASS になるか。
+10. **レースの途中や結果画面から Esc で戻る操作**（census.md 68）：次の 2 つを、続けて 3 回ずつ。どちらもクラウドの Wine（Vulkan、ソフトウェアの描画）では通りました。Direct3D 12 と実際のグラフィックスドライバーでは試していません。
+   - レース中に Esc →「タイトル」、コインを入れて次のレースを始める。
+   - ゴール後の表彰台の画面で Esc →「タイトル」、次のレースもゴールまで走って表彰台を見る。直す前は、2 回目の表彰台で落ちることがありました。
+11. **Python が PC にあれば**（遊ばずに済む確認）：`python port\tools\ghost_check.py --iso <iso> --exe build\pc-gfx-win\dist\mkgp2-gfx.exe --jobs 1 --only ta_cup1` を実行し、4 行とも PASS になるか。
 
 筐体でだけ見られること：テストメニューのシステム情報のページにある品番とビルド日時です（VER の行とその下）。この吸い出しは `MK2100-1-NA-MPR0-A36`、`Feb  6 2007 08:25:20` です。違っていれば、コイン案内が英語の画像を指す理由がそれで説明できます（census.md 31）。
