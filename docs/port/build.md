@@ -615,6 +615,16 @@ program is started from (`MKGP2PC_CARD_FILE` names another file).
   line in the log with where the time went (default 25; 0 turns it off).
   Fields: comment above `spike_log` in port/gfx/video_aurora.c, background
   in census.md section 36.
+- `MKGP2PC_HITCH_LOG=1`: one `hitch:` line for every frame of a race in
+  which a pipeline was compiled, texture data was uploaded, a texture object
+  or a file was made, the disc was read or a heap block of 64 KB or more was
+  taken. Without it there is one `race events:` line per race (census.md
+  section 67).
+- `MKGP2PC_DISC_WARM=0`: no reading ahead of the disc image. By default a
+  thread reads the whole image once at start-up so that the system keeps it
+  in its file cache, and the game's reads during a race (streamed music and
+  commentary) do not wait for the drive (log line `disc: image read ahead`;
+  census.md section 67).
 - `MKGP2PC_NO_CACHE_CHECK=1` skips the start-up check of Aurora's two cache
   files (`dawn_cache.db`, `pipeline_cache.db` in the user directory). The
   check sets a damaged file aside as `<name>.broken`; without it Aurora runs

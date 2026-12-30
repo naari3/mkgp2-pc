@@ -3048,3 +3048,14 @@ shipped pipeline list):
 - Large blocks from the heap: 5 a race after the start, 385 KB.
 
 Linux only.
+
+Reading ahead (`port/nogfx/dvd_min.c`, `warm_start`): at start-up a thread
+of its own reads the whole disc image once, in 1 MB pieces, at the lowest
+priority (Windows: `THREAD_MODE_BACKGROUND_BEGIN`, which lowers its disc
+priority too), and throws the data away, so that the system's file cache
+holds the image (480 MB, outside the game's memory) before the first race
+and the streamed reads are served from memory. The log says
+`disc: image read ahead, 480 MB in 6.7 s` (cloud, first start; 0.6 s when
+the image was cached already). `MKGP2PC_DISC_WARM=0` turns it off. Whether
+the 40 ms frames seen on Windows on 2026-11-12 are gone can only be seen on
+Windows: the `disc` field of the `spike:` lines in a race should stay at 0.
