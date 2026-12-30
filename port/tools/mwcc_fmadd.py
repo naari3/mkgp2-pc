@@ -21,9 +21,11 @@ products unfused; clang decides on the source. The IR is changed to match:
 - of two products in a sum the one that needs more registers is calculated
   first and the other one is fused, the left one if they need the same
   (and always in a difference):
-  `k * table[i][j] + k * v->x` fuses the second (_Function.cost).
+  `k * table[i][j] + k * v->x` fuses the second (_Function.cost). A product
+  with a call in it, also of an inline function, comes before one without.
 - the same product stands there more than once, `a * b + c` and later
-  `a * b - d` (not `b * a`): it is calculated once, and that is a value.
+  `a * b - d` (not `b * a`): it is calculated once, and that is a value. The
+  second one may stand behind an `if`, not inside another branch than the first.
 - nothing in the product changes in the loop it stands in, `a[i] + k * d`:
   it is calculated before the loop.
 - `l[i][0] * r[0][c] + l[i][1] * r[1][c]`, the first product of a matrix
@@ -42,6 +44,7 @@ the i686 otherwise, keeps 64 bits until the result is stored.
 -mstackrealign: SSE wants 16-byte stack slots, and not every caller (thread
 entries, the ABI thunks) leaves the stack so.
 """
+import functools
 import os
 import re
 
@@ -56,34 +59,37 @@ _CALL = re.compile(r"^(\s*)(%[\w.]+) = call (float|double) @llvm\.fmuladd\.f(?:3
 _DEF = re.compile(r"^\s*(%[\w.]+) = (.*?)(?:, !dbg !\d+)?$")
 _NAME = re.compile(r"%[\w.]+")
 _LOAD = re.compile(r"load ([\w.]+), ptr ([%@][\w.]+)")
-_STORE = re.compile(r"^\s*store ([\w.]+) ([^,]+), ptr (%[\w.]+),")
+_STORE = re.compile(r"^\s*store ([\w.]+) ([^,]+), ptr ([%@][\w.]+),")
 _NUMBER = re.compile(r"-?[\d.]+(e[+-]\d+)?$|0x\w+$")
 
 
 _SIZE = {"float": 4, "i32": 4, "ptr": 4, "double": 8, "i64": 8, "i16": 2}
 
 
-def _separate(name, known={}):
+@functools.lru_cache(maxsize=None)
+def _dol_functions():
+    """main.dol's function names, and the same by the part before the arguments
+    (made whole before anyone sees them: link_census.py asks from several threads)"""
+    with open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8") as f:
+        names = {l.split(" = ")[0] for l in f if " = .text:" in l}
+    prefix = {}
+    for x in names:
+        prefix.setdefault(x.split("__")[0] if not x.startswith("__") else x, []).append(x)
+    return names, prefix
+
+
+def _separate(name):
     """is the function one of its own in main.dol? Then it stands in no caller."""
-    if not known:
-        known["names"] = set()
-        with open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8") as f:
-            for l in f:
-                if " = .text:" in l:
-                    known["names"].add(l.split(" = ")[0])
+    names, prefix = _dol_functions()
     ids, rest = [], re.sub(r"^_ZN?K?L?", "", name.strip('"'))
     while rest[:1].isdigit():
         n = re.match(r"\d+", rest).group()
         ids.append(rest[len(n):len(n) + int(n)])
         rest = rest[len(n) + int(n):]
     if not ids:
-        return name in known["names"]
+        return name in names
     key = ids[-1] + "__" + ("%d%s" % (len(ids[-2]), ids[-2]) if len(ids) > 1 else "F")
-    if "prefix" not in known:
-        known["prefix"] = {}
-        for x in known["names"]:
-            known["prefix"].setdefault(x.split("__")[0] if not x.startswith("__") else x, []).append(x)
-    return any(x.startswith(key) for x in known["prefix"].get(ids[-1], ()))
+    return any(x.startswith(key) for x in prefix.get(ids[-1], ()))
 
 
 def _order(a, b, weight):
@@ -189,6 +195,7 @@ class _Function:
         places or for all turns of a loop"""
         block, label, order, succ, text = {}, "entry", ["entry"], {}, {}
         found, clock = {}, 0
+        turns = {}   # how often each local variable was set
         for l in lines:
             m = re.match(r"([\w.]+):", l)
             if m:
@@ -198,7 +205,9 @@ class _Function:
             if l.startswith("  br ") or l.startswith("  switch ") or l.lstrip().startswith("i32 ") or " to label %" in l:
                 succ.setdefault(label, []).extend(re.findall(r"label %([\w.]+)", l))
             m = _STORE.match(l)
-            if " call " in l and "@llvm." not in l or m and not (self.simple(m.group(3)) and len(self.stores[m.group(3)]) == 1):
+            if m and self.simple(m.group(3)):   # a local variable: it changes nothing else
+                turns[m.group(3)] = turns.get(m.group(3), 0) + 1
+            elif " call " in l and "@llvm." not in l or l.lstrip().startswith("store "):
                 clock += 1
             m = _DEF.match(l)
             if not m:
@@ -206,6 +215,7 @@ class _Function:
             o = re.match(r"fmul \w+ ([^,]+), ([^,]+)$", m.group(2)) or re.match(r"call \w+ @llvm\.fmuladd\.f\d+\(\w+ ([^,]+), \w+ ([^,]+),", m.group(2))
             if o and not (_NUMBER.match(o.group(1)) and _NUMBER.match(o.group(2))):
                 k = [self.key(o.group(1)), self.key(o.group(2))]
+                k += sorted((v, turns[v]) for v in set(_NAME.findall(k[0] + k[1])) if v in turns)
                 fixed = all(self.fixed(v) for v in o.groups())
                 whole = tuple(self.key(v) for v in re.findall(r"\w+ ([^,()]+)", m.group(2).split("(", 1)[-1])) if "fmuladd" in m.group(2) else ()
                 found.setdefault(tuple(k), []).append((m.group(1), label, clock if not fixed else -1, whole))
@@ -214,10 +224,16 @@ class _Function:
         # (where the whole sum is the same, that is the value calculated once)
         found = {k: v for k, v in found.items() if len(v) > 1 and len({p[3] for p in v}) > 1 or sum(p[3] == () for p in v) > 1}
 
+        at = {b: i for i, b in enumerate(order)}
+
+        def straight(b1, b2):
+            """b2 comes behind b1, and no loop turns back to between them"""
+            return b1 in dom[b2] and not any(at.get(t, 0) > at[b1] and at[t] <= at[b2] < at.get(b, 0) for b, to in succ.items() for t in to if t in at)
+
         for places in found.values():
             for i, (r1, b1, c1, w1) in enumerate(places):
                 for r2, b2, c2, w2 in places[i + 1:]:
-                    if (w1 != w2 or w1 == ()) and (b1 == b2 and c1 == c2 or c1 == c2 == -1 and b1 in dom[b2]):
+                    if (w1 != w2 or w1 == ()) and (c1 == c2 and (b1 == b2 or straight(b1, b2)) or c1 == c2 == -1 and b1 in dom[b2]):
                         out |= {r1, r2}
         return out
 
@@ -344,7 +360,11 @@ class _Function:
                 if b == at_store[0][1] and (c == at_store[0][2] or not alike(value, None)):
                     name_of[v] = (p, value)
         names = {p for p, _ in name_of.values()}
-        turning = {p for p, w in stored.items() if self.simple(p) and len(w) > 1}  # (loop counters)
+        order, pred = _blocks(lines)
+        nth = {b: i for i, b in enumerate(order)}
+        back = [(nth[t], nth[b]) for t, bs in pred.items() for b in bs if t in nth and nth[t] <= nth.get(b, -1)]
+        turning = {p for p, w in stored.items() if self.simple(p) and len(w) > 1 and any(
+            i <= nth.get(x[1], -1) <= j for x in w for i, j in back)}  # (loop counters)
 
         self.name_of = name_of
         size = {}
@@ -507,8 +527,9 @@ class _Function:
     def cost(self, v, depth=0):
         """the registers MWCC reckons with for v: of two products in a sum it
         calculates the costlier one first, and fuses the other"""
-        if v in self.name_of:
-            return self.cost(self.name_of[v][1], depth + 1)
+        if v in self.name_of:   # (a variable that holds a call's result is only a variable)
+            v = self.name_of[v][1]
+            return 1 if " call " in " " + self.defs.get(v, "") and "@llvm.fmuladd" not in self.defs[v] else self.cost(v, depth + 1)
         d = self.defs.get(v)
         if d is None:
             return 0 if _NUMBER.match(v) else 1
@@ -517,7 +538,7 @@ class _Function:
         m = _LOAD.match(d)
         if m:
             return self.address_cost(m.group(2))
-        m = re.match(r"fneg \w+ (\S+)$", d)
+        m = re.match(r"fneg \w+ (\S+)$", d) or re.match(r"fp(?:trunc|ext) \w+ (\S+) to", d)
         if m:
             return self.cost(m.group(1), depth + 1)
         m = re.match(r"f(?:add|sub|mul|div) \w+ ([^ ,]+), ([^ ,]+)$", d)
@@ -527,6 +548,8 @@ class _Function:
             a, b, c = re.findall(r"(?:float|double) ([^,()]+)", d.split("(", 1)[1])
             x, y = self.both(a, b, depth), self.cost(c, depth + 1)
             return max(x, y) + (x == y)
+        if re.match(r"(?:tail )?call ", d):   # also of an inline function, and __fabs
+            return 100
         return 1
 
     def both(self, a, b, depth=0):

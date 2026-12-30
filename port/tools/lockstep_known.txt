@@ -1,0 +1,21 @@
+# Functions port/tools/lockstep_check.py reports whose difference is none, with the reason.
+DObj_GetBoundingSphere__FP8HSD_JObjP8HSD_DObjP3VecPf  # display lists keep the console's byte order
+DObj_ExtendBounds__FP8HSD_JObjP8HSD_DObjP3VecP3Vec  # display lists keep the console's byte order
+DList_GetWorldQuad__FP8HSD_JObjP8HSD_PObjP3VecP3VecP3VecP3Vec  # display lists keep the console's byte order
+DList_GetPObjWorldQuads__FP8HSD_JObjP8HSD_PObjP9DListQuad  # display lists keep the console's byte order
+Draw__9clCSPartsFv  # the class's table pointer stands behind its members in main.dol
+Update__9clCSPartsFv  # the class's table pointer stands behind its members in main.dol
+Append__10clAreaDataFP10clAreaData  # the class's table pointer stands behind its members in main.dol
+Update__21clCSPartsContPlayerBTFv  # bit fields of a link packet, kept in the console's byte order
+SyncSlot_ApplyCourseChoice__Fv  # bit fields of a link packet, kept in the console's byte order
+Update__12clFlowCourseFv  # bit fields of a link packet, kept in the console's byte order
+Poll__11clFlowEntryFv  # port/patches
+Draw__11clFlowEntryFv  # port/patches
+PlaceTexts__11ChoicePanelFv  # reads a position nobody has written
+RefreshLayout__11ChoicePanelFv  # reads a position nobody has written
+run__17clCSPartsGetTitleFv  # reads a position nobody has written
+CalcEarnedCoins__Fv  # returns a value nobody has written
+SetAngle__11TextManagerFf  # called with a denormal angle nobody has written
+QueueItemReaction__13DriveBehaviorFi  # the port's own <deque>
+UseItem__10KartDriverFUcUc  # row -1 of g_itemClassTable without an item
+CObjInfoInit  # pointers to static functions

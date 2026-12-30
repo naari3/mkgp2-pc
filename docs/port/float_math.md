@@ -111,7 +111,8 @@ was wrong because of them.
         --iso /path/to/the.iso --exe build/pc-census-lockstep/mkgp2-nogfx solo
     python3 port/tools/lockstep_check.py report
 
-Any play that takes `--exe` will do (`extra_plays.py giveitems`,
+`port/tools/dol_check.py --iso /path/to/the.iso` does all of this with four
+short plays at once ([`upstream_sync.md`](upstream_sync.md) step 7). Any play that takes `--exe` will do (`extra_plays.py giveitems`,
 `sync_smoke.py versus`, `ghost_check.py`). Each copy of the game writes its
 own `build/lockstep/notes.<pid>`; `report` adds them up and `table` removes
 them. Linux, no graphics.
@@ -140,7 +141,7 @@ What the check cannot do:
 - A call that reaches the OS, GX, the disc, or a variable the port does not
   have is given up (`report --stopped` lists the reasons). `new` and `delete` are
   followed; the time they measure of themselves is not compared.
-- Differences that are none: display lists (`DObj_*`, `DList_*`: the port
+- Differences that are none (`port/tools/lockstep_known.txt`; `report` leaves them out, `--all` shows them): display lists (`DObj_*`, `DList_*`: the port
   keeps their bytes in the console's order and the console's code reads them
   as the port's), values nobody has written (`PlaceTexts`, the return value of
   `CalcEarnedCoins`), classes whose first virtual function
@@ -160,9 +161,9 @@ What the check cannot do:
 ## Results (2026-12-30, Linux, without graphics)
 
 A solo race and a linked race of two copies to the end, and races in which
-the player is handed one item after another (the first 40 item ids only: the
-checker is slow there): 2,473 of the 4,700 or so functions of the game were
-called, 1,865 of them compared in several million calls. The rest are given
+the player is handed all 139 items one after another: 2,739 of the 4,700 or
+so functions of the game were called, 2,102 of them compared in 7.7 million
+calls. The rest are given
 up, most of them because they load models or start sounds. Kart movement,
 collision, the computer karts, items, camera and the race order have no
 difference left; every one that `report` still lists is of the kinds above.

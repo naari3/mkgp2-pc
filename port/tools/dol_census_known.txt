@@ -1,0 +1,195 @@
+# Differences port/tools/dol_census.py finds that are none, each with the reason.
+AdjustColorMObj_Load__FP8MObjViewPv: offset 22 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+AllBroken__12CastleDebrisFv: offset 28 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+AmCoin_PopEvent: offset 14 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+AmJvs_GetCoinsNoLock: uses g_amJvsInitNode only in main.dol  # reached from the address of its neighbour, or a constant put into the code
+AmJvs_GetErrorStats: offset 14 18 1c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+AmSys_StartNetThreads: calls Net_SetSendHook only in main.dol  # port/patches
+AnimExtra__9HudResSetFv: offset 1f4 1f8 1fc 200 204 208 24c 250 254 258 25c 260 2a4 2a8 2ac 2b0 2b4 2b8 2fc 300 304 308 30c 310 35c 360 364 368 3b4 3b8 3bc 3c0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+AnimResult__9HudResSetFv: offset 9c a4 ec f0 f4 f8 fc 100 144 148 14c 150 154 158 19c 1a0 1a4 1a8 1ac only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+BaseReq_Cmd12: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+BaseReq_GetAnalog: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+BaseReq_GetBoardInfo: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+BaseReq_GetFirmVersion: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+BaseReq_GetFpgaVersion: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+BaseReq_GetSerial: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+BaseReq_GetStatus: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+BaseReq_SetDefaultOutputs: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+BaseReq_SetOutputReg: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+BaseReq_UartConfig0: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+BaseReq_UartConfig1: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+BaseReq_UartStatus: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+BaseReq_UartWrite: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+CObjInfoInit: uses cobjload_default_up only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+ClearSlots__16RaceContextArrayFv: offset 17c 180 184 1e8 1fc 200 204 208 20c 234 238 23c 240 2a4 2b8 2bc 2c0 2c4 2c8 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Clear__12KPPlayerKartFv: offset 2c 48 4c 50 54 58 5c 64 68 6c 70 74 78 7c 80 84 88 8c 90 94 98 9c a0 a4 a8 ac b0 b4 b8 bc c0 c4 c8 cc d0 d4 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+CommBroadcast_SetKartRankNibble__Fii: offset d5 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+CopyTransform__10clNormal3DFP8HSD_JObjP8HSD_JObj: offset 28 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+CountBroken__12CastleDebrisFv: offset 28 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+CountItems__10PlayerDataFv: offset e5 e6 e7 e8 e9 ea eb ec 10c 10d only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+CountPreparing__21clCSPartsContPlayerBTFv: offset 38 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Cup_GetName__Fii: offset c0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+CurveEval<10CurveKeyKV>__FP10CurveKeyKVifPf: offset 14 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+DrawNamCamImage__FPvPvUsUs9_GXTexFmtUsUsUsUsUsUs9_GXTexFmt: calls GXSetCurrentMtx only here  # port/patches
+Draw__13HomingReticleFv: offset 15c 1f0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Draw__8SprSceneFUiUiUifffffffff: calls __as__9G2DSpriteFRC9G2DSprite only here  # an inline function one compiler expands and the other calls
+Draw__Q28nsWakeup15clButtonCheckerFv: offset 10 18 1c 44 48 4c 50 54 58 5c 80 84 88 8c 90 94 98 9c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Draw__Q28nsWakeup15clCameraCheckerFv: offset 14 44 48 4c 50 54 58 5c 80 84 88 8c 90 94 98 9c c0 c4 c8 cc d0 d4 d8 dc only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Effect_FogSpawner_Update__FP10DrawEffect: offset 18c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Effect_RefreshSpawner_Update__FP10DrawEffect: offset 18c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Effect_SmokeSpawner_Update__FP10DrawEffect: offset 18c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+GetCourseFarPlane__Fv: uses g_kartModelFileNames only in main.dol  # reached from the address of its neighbour, or a constant put into the code
+GetCourseFarPlane__Fv: uses g_cupFarPlanes2 only here  # reached from the address of its neighbour, or a constant put into the code
+GetCourseFarPlane__Fv: uses g_cupFarPlanes3 only here  # reached from the address of its neighbour, or a constant put into the code
+GetCourseFarPlane__Fv: uses g_cupFarPlanes4 only here  # reached from the address of its neighbour, or a constant put into the code
+GetCourseFarPlane__Fv: uses g_cupFarPlanes5 only here  # reached from the address of its neighbour, or a constant put into the code
+GetCourseFarPlane__Fv: uses g_cupFarPlanes6 only here  # reached from the address of its neighbour, or a constant put into the code
+GetItemTotal__10PlayerDataFv: offset e5 e6 e7 e8 e9 ea eb ec 10c 10d only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+GrantItem__10PlayerDataFiUc: offset e5 e6 e7 e9 ea eb ec 10c 10d only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+HSD_AllocateXFB: offset 14 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+HSD_DisableChannel: offset 74 78 7c 84 88 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+HSD_JObjResolveRefsAll: uses hsdJObj only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+HSD_MtxScaledAdd: offset 10 14 18 1c 20 24 28 2c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+HSD_ObjAllocInit: uses obj_heap only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+HSD_PObjResolveRefsAll: uses hsdPObj only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+HSD_SetInitParameter: calls __va_arg only in main.dol  # variable arguments
+HSD_TExpMakeDag: offset 14 18 1c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+HSD_TObjSetup: uses hsdTObj only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+HSD_TObjSetup: uses default_lod only here  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+HideAll__10HudManagerFv: offset 2c 3c 64 68 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+InitDefaults__14LegacyCardDataFUc: offset 1f 20 21 22 23 24 25 26 29 2c 2d 2e 30 31 32 37 38 39 3a 3b 3c 3d 3e b6 b9 ba bb bd be bf only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Init__12clMnCardInfoFv: offset 51 54 55 58 59 5a 5d 5e 5f 63 64 65 66 144 148 15a 162 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Init__16RearTargetPickerFi: uses __ptmf_null only in main.dol  # MWCC's constant for an empty member pointer
+Init__9AnimStateFP9AnimEntry: offset 1c 20 24 2e 31 32 33 36 39 3a 3b 3e 41 42 43 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Init__Q215nsCarBodyDamage11clFlyDamageFv: offset 4c 60 70 80 84 88 8c a0 a4 b0 b8 c0 c4 c8 cc only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Init__Q215nsCarBodyDamage15clTornadoDamageFv: offset 70 74 80 90 98 9c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Init__Q215nsCarBodyDamage8clDamageFv: offset 4c 60 70 80 84 88 8c a0 a4 b0 b8 c0 c4 c8 cc only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Item_BuildOrUpdateAttachTransform__FPA4_fP10ItemObjectP10KartDriver: uses g_itemHitKinds only in main.dol  # reached from the address of its neighbour, or a constant put into the code
+JObjTree_SetAdjustColorAlpha__FP8HSD_JObjUc: calls HSD_DObjGetMObj only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+JObjTree_SetAdjustColorAlpha__FP8HSD_JObjUc: calls HSD_DObjGetNext only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+JObjTree_SetPEDesc__FP8HSD_JObjP10HSD_PEDesc: calls HSD_DObjGetMObj only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+JObjTree_SetPEDesc__FP8HSD_JObjP10HSD_PEDesc: calls HSD_DObjGetNext only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+JObjTree_TranslateTObjs__FP8HSD_JObjff: calls HSD_DObjGetMObj only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+JvsReq_End: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+JvsRing_Count: uses g_jvsCmd only in main.dol  # reached from the address of its neighbour, or a constant put into the code
+JvsRing_Count: uses g_jvsTx only here  # reached from the address of its neighbour, or a constant put into the code
+JvsRing_Count: offset 5232 5234 523c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+JvsRing_GetByte: uses g_jvsCmd only in main.dol  # reached from the address of its neighbour, or a constant put into the code
+JvsRing_GetByte: uses g_jvsTx only here  # reached from the address of its neighbour, or a constant put into the code
+JvsRing_GetByte: offset 5232 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+JvsRing_Init: uses g_jvsCmd only in main.dol  # reached from the address of its neighbour, or a constant put into the code
+JvsRing_Init: uses g_jvsTx only here  # reached from the address of its neighbour, or a constant put into the code
+JvsRing_Init: offset 5230 5232 5234 5238 523c 523d 523e 523f only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+JvsRx_DecodeReplies: offset 5061 50fa 511c 5130 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+JvsTx_Finish: offset 4fe0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+KartFx_ScreenTint_Update__FP10DrawEffect: offset 890 894 898 89c 8a0 8a4 8a8 8ac 8b0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+KartFx_SmokePieceSpawner_Update__FP10DrawEffect: offset 18c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+LateralOffset_GetMagnitude__Fi: uses g_rivalPatterns only in main.dol  # reached from the address of its neighbour, or a constant put into the code
+Load__5clMapFi: calls ShadowTree_GetDObjCount__FPv only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+Load__5clMapFi: calls ShadowTree_GetJObjCount__FPv only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+MJObj_InitMember_RGBA__FPv: offset 8a only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Matrix4_Copy__FPA4_fPA4_f: offset 14 18 1c 20 24 28 2c 30 34 38 3c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Mtx44_Lerp__FPA4_fPA4_fPA4_ff: offset 10 14 18 1c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Mtx44_Scale_PerAxis__FPA4_fPA4_ffff: offset 28 2c 34 38 3c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Mtx44_Scale_Uniform__FfPA4_fPA4_f: offset 34 3c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Mtx_TransposeFromMtx44__FPA4_fPA4_f: offset 14 18 1c 20 24 28 2c 30 34 38 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Mtx_TransposeToMtx44__FPA4_fPA4_f: offset 1c 2c 34 38 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+NameCheck_ScanBannedWords__FPUs: calls strcat only in main.dol  # the word search is written out in main.dol; string functions are the host's
+NameCheck_ScanBannedWords__FPUs: calls strcmp only in main.dol  # the word search is written out in main.dol; string functions are the host's
+NameCheck_ScanBannedWords__FPUs: calls strcpy only in main.dol  # the word search is written out in main.dol; string functions are the host's
+NameCheck_ScanBannedWords__FPUs: calls strncmp only in main.dol  # the word search is written out in main.dol; string functions are the host's
+NameCheck_ScanBannedWords__FPUs: calls strstr only in main.dol  # the word search is written out in main.dol; string functions are the host's
+PlayStats_LoadOrInitForBoot__Fv: calls __as__9PlayStatsFRC9PlayStats only in main.dol  # an inline function one compiler expands and the other calls
+PlayStats_PublishStatsBlockShadow__Fv: calls __as__9PlayStatsFRC9PlayStats only in main.dol  # an inline function one compiler expands and the other calls
+PollEntry__11clFlowTitleFv: calls OSSignalSemaphore only here  # port/patches
+PollEntry__11clFlowTitleFv: calls PCBComm_Init__Fv only here  # port/patches
+PollEntry__11clFlowTitleFv: calls PCBComm_Shutdown__Fv only here  # port/patches
+RaceFlow_ResetState_FullColdInit__Fv: offset 5a 71 74 78 7c 84 86 94 98 9c 9d a0 a4 b2 c9 dc de ec f0 f4 f5 f8 fc 100 104 108 10a 118 11c 120 128 12c 130 134 144 148 14c 154 158 15c 6338 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+RaceVoice_TickLeaderCall__Fv: offset 2a only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Raycast__17clPlaneHitManagerFPC3VecPC3VecP3VecP3Vec: uses __dt__5Vec3cFv only in main.dol  # MWCC's array constructor takes the element's destructor
+RegisterCarObject__11PathManagerFPfPfPfP11clCarObjectP10KartDriveri: offset 34 38 3c 144 1dc 274 3a4 43c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Reset__10PlayerDataFUc: offset aa ad ae af b1 b2 b3 1bf 1c3 1c8 1ca 1cb 1cd 1ce 1cf 1d1 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Reset__9AnimStateFP9AnimEntry: offset 9c b8 c4 cc only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+RotateByYaw__12KartMovementFf: offset f4 104 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Round_GetName__Fii: offset 88 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+SetColor__9G2DSpriteFUi: offset 50 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+SetCourseParams__Fiiii: offset 5a 68 6c 70 71 74 78 7c 80 84 86 94 98 9c 9d a0 a4 a8 ac b0 b2 c0 c4 c8 c9 cc d0 d4 d8 dc de ec f0 f4 f5 f8 fc 100 104 108 10a 118 11c 120 121 124 128 12c 130 134 136 144 148 14c 14d 150 154 158 15c 6338 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+SetEnabledTimers__9AnimStateFf: offset 14 18 1c 20 24 3e 3f 41 42 43 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+SetFlags__10clNormal3DFUiP8HSD_JObj: calls HSD_DObjGetNext only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+SetFlags__10clNormal3DFUiP8HSD_JObj: calls HSD_JObjGetChild only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+SetFlags__10clNormal3DFUiP8HSD_JObj: calls HSD_JObjGetNext only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+SetLayer__21clCSPartsContPlayerBTFi: offset 48 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+SetModelMatrix__10KartVisualFPCf: offset 14 18 2c 30 34 44 48 4c 50 54 58 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+SetPlayerName__10KartDriverFPUs: offset 34c 350 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+SetRGBA__9G2DSpriteFiiii: offset 50 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+SetupEnvelopeModelMtx: uses hsdPObj only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+ShadowTree_Free__FP8HSD_JObjUc: calls HSD_DObjGetNext only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+ShowViewUnlock__7ItemWndFv: offset 1064 1068 106c 1070 10bc 10c0 10c4 10c8 1114 1118 111c 1120 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+SmokeCloud_DriveSubslots__10DrawEffectF3Vec3Vecf: offset 18c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Spawn__12clLavaSplashFffff: offset 64 68 6c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+SpriteHandle_SetRGB__FiUcUcUc: offset 70 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+SpriteHandle_SetUV__FiPf: offset 14 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Step__Q216nsEffectSteering17clActionViscosityFv: offset 9c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Step__Q216nsEffectSteering22clActionInputViscosityFv: offset 9c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+SyncPrevMatrices__12KartMovementFv: offset 64 68 6c 70 74 7c 80 84 88 8c 90 94 a4 a8 ac b4 bc c0 c4 c8 cc d0 d4 e4 e8 ec f4 fc 100 104 108 10c 110 114 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+TaRecord_GetTime_Current__Fi: offset 15c0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+TaRecord_GetTime_Indexed__Fiiiii: offset 15c0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+TornadoLift__16CarDamageActionsFPC8Matrix44: offset 40 4c 50 90 98 9c a0 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+TransitionTo__14FlowDispatcherFi: calls DVDConvertPathToEntrynum only here  # port/patches
+TryJump__12KartMovementFf: offset 256 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Update__10clModelMgrFv: offset 1c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Update__11clKPThunderFv: offset 44 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Update__12CourseBannerFv: offset ec f0 f4 f8 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Update__12clGetCoinSumFv: offset fc 104 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Update__12clLavaSplashFv: offset 6c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Update__12clTitleDisp2Fv: offset 284 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Update__13KoopaFireballFv: offset 6c 70 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Update__13clCoinPerfectFv: offset 344 348 34c 350 39c 3a0 3a4 3a8 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Update__14clCSPartsSalesFv: uses g_attractFadeFrames only in main.dol  # reached from the address of its neighbour, or a constant put into the code
+Update__15clCSPartsNamcamFv: uses g_attractFadeFrames only in main.dol  # reached from the address of its neighbour, or a constant put into the code
+Update__16clCSPartsExplainFv: uses g_attractFadeFrames only in main.dol  # reached from the address of its neighbour, or a constant put into the code
+Update__16clCSPartsRankingFv: uses g_attractFadeFrames only in main.dol  # reached from the address of its neighbour, or a constant put into the code
+Update__22clKPCharaData_NokoPataFv: offset 2c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+Update__9HudResSetFv: offset 628 858 aec af0 b44 b48 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+VoiceQueue_GetRemainingSeconds__Fv: offset 1e 24 2a only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+ZeroInit__5clMapFv: offset f0 f4 f8 fc 100 114 118 11c 120 124 128 134 138 13c 140 144 148 14c 150 154 158 15c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+__ct__10PrintStateFv: uses __ptmf_null only in main.dol  # MWCC's constant for an empty member pointer
+__ct__11PathManagerFP8WaypointP11clCarObjectP10KartDriverPfPfPf: offset 144 1dc 274 3a4 43c 4d6 4d9 4da 4db only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+__ct__11WarpDashMgrFiUcUcUc: uses __dt__5Vec3cFv only in main.dol  # MWCC's array constructor takes the element's destructor
+__ct__11clCarObjectFiifffiiUciUcUc: calls StlList_InitEmpty only in main.dol  # an inline function one compiler expands and the other calls
+__ct__11clCarObjectFiifffiiUciUcUc: calls StlList_InsertBefore only in main.dol  # an inline function one compiler expands and the other calls
+__ct__11clEnemyFaceFP11PathManageri: uses __dt__5Vec3cFv only in main.dol  # MWCC's array constructor takes the element's destructor
+__ct__12KartMovementFRC12KartMovement: offset 22 84 94 ac b4 b8 bc c0 c4 c8 cc d0 d4 d8 dc e0 e4 e8 ec f0 f4 f8 fc 100 104 108 10c 110 114 118 11c 120 124 128 12c 130 134 138 13c 140 144 148 14c 150 154 230 240 245 246 24c 26c 270 274 27c 284 2be 2fd 2fe only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+__ct__12KartMovementFiPC12KartParamSetP16KartAudioChannelfff: uses __dt__5Vec3cFv only in main.dol  # MWCC's array constructor takes the element's destructor
+__ct__12clLavaSplashFv: offset 1790 1e70 1fd0 2130 2290 23f0 2550 26b0 2810 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+__ct__12clModelGroupFP10ModelEntry: calls Append__Q223@unnamed@mapobject_cpp@7clModelFPQ223@unnamed@mapobject_cpp@7clModel only in main.dol  # an inline function one compiler expands and the other calls
+__ct__16RaceContextArrayFv: offset 17c 180 184 1e8 1fc 200 204 208 20c 234 238 23c 240 2a4 2b8 2bc 2c0 2c4 2c8 2f0 2f4 2f8 2fc 360 374 378 37c 380 384 3ac 3b0 3b4 3b8 41c 430 434 438 43c 440 468 46c 470 474 4d8 4ec 4f0 4f4 4f8 4fc 524 528 52c 530 594 5a8 5ac 5b0 5b4 5b8 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+__ct__16RearTargetPickerFP10KartDriver: uses __ptmf_null only in main.dol  # MWCC's constant for an empty member pointer
+__ct__17SpecialFaceNativeFPC17SpecialFaceSource: uses __dt__5Vec3cFv only in main.dol  # MWCC's array constructor takes the element's destructor
+__ct__8OccluderFP3VecP3VecP3VecP3Vec: offset 34 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+__ct__8WarpZoneFPC8WarpNode: uses __dt__5Vec3cFv only in main.dol  # MWCC's array constructor takes the element's destructor
+__ct__9AnimStateFP9AnimEntry: offset 9c b8 c4 cc only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+__dt__11clCarObjectFv: calls StlList_RemoveByValueField only in main.dol  # an inline function one compiler expands and the other calls
+__dt__11clEnemyFaceFv: uses __dt__5Vec3cFv only in main.dol  # MWCC's array constructor takes the element's destructor
+__dt__12KartMovementFv: uses __dt__5Vec3cFv only in main.dol  # MWCC's array constructor takes the element's destructor
+__dt__12clCollPlayerFv: calls StlList_EraseRange only in main.dol  # an inline function one compiler expands and the other calls
+__dt__14FaceRaySegmentFv: uses __dt__5Vec3cFv only in main.dol  # MWCC's array constructor takes the element's destructor
+__dt__15clEnemyRunType1Fv: offset 24 28 2c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+__dt__17clCSPartsInerfaceFv: offset 14 only in main.dol  # a loop MWCC unrolled, or an array the port indexes
+__dt__17clPlaneHitManagerFv: uses __dt__5Vec3cFv only in main.dol  # MWCC's array constructor takes the element's destructor
+__dt__8WarpZoneFv: uses __dt__5Vec3cFv only in main.dol  # MWCC's array constructor takes the element's destructor
+_hsdClassInfoInit: calls hsdInitClassInfo only here  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
+acos: calls __ieee754_acos only in main.dol  # the console's mathematics, port/mathlib
+asin: calls __ieee754_asin only in main.dol  # the console's mathematics, port/mathlib
+atan2: calls __ieee754_atan2 only in main.dol  # the console's mathematics, port/mathlib
+cos: calls __ieee754_rem_pio2 only in main.dol  # the console's mathematics, port/mathlib
+cos: calls __kernel_cos only in main.dol  # the console's mathematics, port/mathlib
+cos: calls __kernel_sin only in main.dol  # the console's mathematics, port/mathlib
+fadeOutGroup__7clSoundFUiUc: calls Clamp<Uc>__FUcUcUc only in main.dol  # an inline function one compiler expands and the other calls
+fadeOut__7clSoundFUiUc: calls Clamp<Uc>__FUcUcUc only in main.dol  # an inline function one compiler expands and the other calls
+fade__8clStreamFUiUc: calls Clamp<Uc>__FUcUcUc only in main.dol  # an inline function one compiler expands and the other calls
+sin: calls __ieee754_rem_pio2 only in main.dol  # the console's mathematics, port/mathlib
+sin: calls __kernel_cos only in main.dol  # the console's mathematics, port/mathlib
+sin: calls __kernel_sin only in main.dol  # the console's mathematics, port/mathlib
+tan: calls __ieee754_rem_pio2 only in main.dol  # the console's mathematics, port/mathlib
+tan: calls __kernel_tan only in main.dol  # the console's mathematics, port/mathlib
