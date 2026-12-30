@@ -34,6 +34,16 @@ sounds do not compress), `image.bin.gz` 2.5 MB, `symbols.txt.gz` 0.8 MB,
 folders always have them. `frame.png` is now deflated (it was stored
 uncompressed, about 6 MB at 1280x960).
 
+Where the picture comes from: Aurora reads the frame buffer back (where the
+graphics backend can: not with MSAA, and not on Linux without a graphics
+card, where the log says "Asynchronous readback is unavailable"); otherwise,
+on Windows, the window's own picture (`port/gfx/shot_win32.c`). The read
+back is asked for right before the game's display copy (`GXCopyDisp`,
+`port/gfx/gx_shim.cpp`): that copy clears the frame buffer, and until
+2026-12-30 the picture was asked for after it, at the end of the frame, and
+came out as the clear colour, black. The other files are still written at
+the end of the frame, so `gx_fifo.bin.gz` keeps the copy.
+
 Dumps hold game data and, when a card is in, the card's contents: they are
 not committed (`dumps/` is in `.gitignore`).
 

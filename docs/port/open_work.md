@@ -56,7 +56,7 @@ port) ran on Linux only until naari3's next PC build.
 | Races from the developers' set-up page | fixed on Linux (census.md 52, PR 122) | debug.md |
 | Lag: one 1.1 s stall and about 40 ms disk hitches | the stall did not come back on 11-13; the hitches are slow small disc reads. Stall folders `dumps\stall_f<n>` | census.md 36; `port/gfx/video_aurora.c` |
 | Kart shadows sometimes missing | not reproduced on main 2026-12-24 (census.md 51). Needs a dump (F9) if seen again; `port/tools/shadow_watch.py` watches a running race | `port/gfx/gx_shim.cpp` |
-| Some F9 dumps have a black picture | seen on the Windows PC; not written up | `port/gfx/shot_win32.c` |
+| Some F9 dumps have a black picture | the read-back picture was taken after the display copy had cleared the frame buffer: fixed 2026-12-30 (dumps.md), not yet tried on Windows. A black picture with MSAA on would be the window's own (`PrintWindow`) | `port/gfx/video_aurora.c`, `port/gfx/shot_win32.c` |
 | Window resize or maximize ends in `webgpu_dawn.dll` | worked around with a fixed size (`MKGP2PC_SCALE`); cause unknown | `port/gfx/video_aurora.c`, Aurora |
 | Exit code 0xC0000005 after `MKGP2PC_FRAMES` | build.md, shutdown path | `port/gfx` |
 | Thin red horizontal quads at the grid on the night Mario course | seen on Linux; whether the cabinet shows them is not known (naari3 owns a cabinet) | census.md 38 family |
