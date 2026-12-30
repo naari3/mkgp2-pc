@@ -177,6 +177,50 @@ another time to beat, but as everywhere the recording is 296 to 302 frames
 longer than the race, which is what the script checks. Before, the ghosts left the road after 8 to 20
 seconds.
 
+## The Windows build (2026-12-30)
+
+Both systems compile the game with the same clang flags and the same two
+scripts, and the arithmetic is SSE2, whose results the processor defines. Checked:
+
+- `port/tools/float_ops_diff.py` compares the LLVM IR of the two builds:
+  19,097 functions with 18,281 float operations, comparisons, conversions and
+  calls of the port's float functions, the same ones in the same order. The
+  units of the Windows build with graphics too. No unit's machine code holds
+  x87 arithmetic.
+- `port/tools/gekko_math_check.py --windows` runs the 53 math functions of the
+  Linux and of the Windows objects on the same 20,000 random arguments each
+  and compares checksums of the results: no difference (3 seconds, no disc
+  needed).
+- The Windows executable without graphics
+  (`link_census.py ... --os windows --link`) under Wine 9: all 32 ghosts reach
+  the goal, with the same frame and goal time as on Linux.
+
+      python3 port/tools/ghost_check.py --iso /path/to/the.iso --exe wine_nogfx.sh
+
+  where `wine_nogfx.sh` starts `wine build/pc-census-win/mkgp2-nogfx.exe` with its full path.
+  The cloud container needs the packages `wine wine32:i386
+  g++-mingw-w64-i686-posix libz-mingw-w64-dev`, and Wine an almost empty
+  environment (`env -i` with `PATH`, `HOME`, `WINEPREFIX` and the `MKGP2*`
+  variables): with the container's own it ends with `free(): invalid pointer`.
+- On the game's thread `mkgp2pc_ni_mode_frame` looks once a frame whether the
+  rounding mode is still the console's, sets it back if not, and writes one
+  line after 600 frames.
+
+**Not checked:** a real Windows, and the executable with graphics, where the
+graphics driver runs on the game's thread. On the PC, about five minutes:
+
+1. Start the game as usual and wait about 15 seconds after its picture
+   appears. `gfx.log` has a line `float mode: 9fc0, changed by others in 0 of
+   600 frames`. Another number than 0 means that a library changes the mode; the port
+   sets it back each frame, but the line is worth reporting.
+2. Time attack at 150cc, on a course whose ghost the card has: let your kart
+   stand on the grid. The ghost has to stay on the road to the goal. If
+   it runs into walls or stops, the calculation differs.
+3. With Python on the PC, step 2 for four courses without playing (not tried on
+   Windows yet): `python port\tools\ghost_check.py --iso <iso> --exe
+   build\pc-gfx-win\dist\mkgp2-gfx.exe --jobs 1 --only ta_cup1`. All four
+   lines have to say PASS.
+
 ## Sources
 
 Facts only; no code of a GPL project was copied.

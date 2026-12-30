@@ -83,7 +83,9 @@ def aurora_tree():
 
 def win_zlib():
     """zlib's import library, built with Aurora (the game's own zlib calls go there)."""
-    return os.path.join(aurora_tree()[0], "_deps", "zlib-build", "libzlib.dll.a")
+    aurora = os.path.join(aurora_tree()[0], "_deps", "zlib-build", "libzlib.dll.a")
+    ubuntu = "/usr/i686-w64-mingw32/lib/libz.a"  # package libz-mingw-w64-dev, linked into the executable
+    return ubuntu if not GFX and not os.path.exists(aurora) and os.path.exists(ubuntu) else aurora
 
 
 # --gfx: objects for the rendering executable, which CMake links with Aurora
@@ -1746,10 +1748,10 @@ def main():
         if SAN:
             HOSTCC += ["-fsanitize=" + SAN, "-fsanitize-recover=all", "-DMKGP2PC_SANITIZE"]
         port_objs, port_jobs = [], []
-        for sub in ("sdk", "platform", "compat", "nogfx") + (("sanitize",) if "address" in SAN else ()) + (("sanitize", "valgrind") if VALGRIND else ()) + (("sanitize", "lockstep") if LOCKSTEP else ()):
+        for sub in ("sdk", "platform", "compat", "nogfx") + (("sanitize",) if "address" in SAN else ()) + (("sanitize", "valgrind") if VALGRIND else ()) + (("sanitize", "lockstep") if LOCKSTEP else ()) + (("sanitize",) if WIN and not GFX else ()):
             for base, _, names in os.walk(os.path.join(ROOT, "port", sub)):
                 for n in sorted(names):
-                    if (VALGRIND or LOCKSTEP) and sub == "sanitize" and n != "control_host.c":
+                    if (VALGRIND or LOCKSTEP or WIN) and sub == "sanitize" and n != "control_host.c":
                         continue  # the control port's w32 yes, the red zones no
                     if GFX and sub == "nogfx" and n in GFX_REPLACED:
                         continue
