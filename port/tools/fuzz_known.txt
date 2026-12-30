@@ -24,3 +24,8 @@ src/game/clGame.cpp:6876                # parts[part][5] in the card name check
 src/game/clGame.cpp:6923
 src/game/clDNFlash.cpp:192              # 20 entries of counts[9]
 src/game/clDNFlash.cpp:292              # division by 0, the console's result
+src/game/sprite/SpriteAnimData.cpp:206  # as line 207
+src/game/clFlowRoulette.cpp:369         # an alpha over 255, its low byte is kept as on the console
+src/triforce/acsocket.c:                # offsets into a buffer counted from a console address
+src/game/flow_course.cpp:393            # a peer's round 127
+stack-use-after-scope DriveAnimMatrix   # FollowShadow's local matrix, still in place when read

@@ -3414,9 +3414,10 @@ race without end.** "Class selection", "Character selection", "Cup / round
 selection" and the developers' scene list of the Esc menu keep the link up.
 In a race of 4 one copy went to the class selection and stayed there, waiting
 for the others; those reached the goal and then waited for it with the clock
-at 0. In a linked play only "Title" can be chosen now, which ends the link
+at 0. The same from the entry screen: the other cabinet stayed there without
+end. In a linked play only "Title" can be chosen now, which ends the link
 (`mkgp2pc_nav_can_jump`; `flow=` on the control port is refused in the same
-way). It counts from the first selection screen to the result.
+way). It counts from the entry screen to the result.
 
 **Found: leaving the link error screen could crash.** One player leaves for
 the title and puts in a coin again; its copy connects to the other one, which

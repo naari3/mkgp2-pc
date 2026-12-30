@@ -32,9 +32,13 @@ static unsigned s_flowTicks;    /* counts the hook's calls */
 static int s_playLinked;
 static int s_scene; /* the selection screen running now, 0: unknown */
 void mkgp2pc_nav_play_linked(int linked) { s_playLinked = linked; }
+int mkgp2pc_linkflow_network(void); /* port/platform/triforce/linkflow.c */
 static int in_linked_play(void) {
-  return s_playLinked && (s_flowNow == MKGP2PC_FLOW_RACE || s_flowNow == 13 /* result */ ||
-                          (s_flowNow == MKGP2PC_FLOW_MENU && s_scene > MKGP2PC_SCENE_ENTRY));
+  /* The mode is set only behind the screen where the cabinets find each
+   * other (7), and that one waits for a cabinet that has gone, too. */
+  int linked = s_playLinked || mkgp2pc_linkflow_network() || s_scene == 7;
+  return linked && (s_flowNow == MKGP2PC_FLOW_RACE || s_flowNow == 13 /* result */ ||
+                    (s_flowNow == MKGP2PC_FLOW_MENU && s_scene > MKGP2PC_SCENE_ENTRY));
 }
 int mkgp2pc_nav_can_restart(void) { return s_flowNow == MKGP2PC_FLOW_RACE && !in_linked_play(); }
 int mkgp2pc_nav_can_jump(void) { return !in_linked_play(); }
