@@ -21,7 +21,7 @@ Ordered by how much a player notices it.
 | --- | --- | --- |
 | Widescreen: the screens no run has looked at yet | [`widescreen.md`](widescreen.md) "Seen and not seen": start dash, item effects that block the view, hits and spins, goal, results and ranking, continue, name entry, card pages, time attack and versus screens, link screens, test menu, endings. Drive each with the control port ([`control.md`](control.md)) at `MKGP2PC_ASPECT=16:9` and compare with 4:3 | wide-picture code in `port/gfx`, patches |
 | Relay for internet play when hole punching fails | [`internet_play.md`](internet_play.md); no relay exists. The rendezvous Worker would carry the datagrams; test with the link's own delay and loss switches | `port/server/rendezvous`, `port/platform/triforce/netlink.c` |
-| Second player's controls, more controller mappings | [`controller.md`](controller.md); the code can be written and run with SDL's virtual joystick, a real pad is part B | `port/gfx/input_pad.c`, launcher |
+| More controller mappings | [`controller.md`](controller.md) "Not done": curves other than the straight line. Two players on one PC (a controller each, also without the focus) is done and checked with SDL's virtual joysticks; real controllers are part B | `port/gfx/input_pad.c`, launcher |
 | "Coins until next prize" popup | worked around by replacing the resource list at load (census.md 31); how the cabinet gets the Japanese list is not found. A reading of the decomp's resource and region code | `port/platform/data`, mkgp2-decomp |
 | Dump tools | [`dumps.md`](dumps.md) "Not done": decode GX register fields in `gx_fifo.py`, a heap walker and typed views in `dump_inspect.py`, a picture in a crash folder. Only for the people who read dumps | `port/tools/gx_fifo.py`, `dump_inspect.py` (no collision) |
 
@@ -47,7 +47,7 @@ port) ran on Linux only until naari3's next PC build.
 | Piece | What is known | Page |
 | --- | --- | --- |
 | Test button (F1) restarts instead of crashing | the Windows supervisor ran only as a small test under Wine | census.md 37 |
-| Controller and wheel, analog | no real controller was tried | controller.md |
+| Controller and wheel, analog | no real controller was tried; also two controllers for two copies on one PC, each driving its window without the focus (`SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS`) | controller.md |
 | Force feedback of the wheel (`StrPcb`) | not written; needs a wheel to test | controller.md "Not done" |
 | Webcam as the player camera | Windows code never run | camera.md |
 | LAN play between two PCs | only two copies on one PC so far | cabinet_link.md |
