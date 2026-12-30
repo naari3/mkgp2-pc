@@ -68,6 +68,12 @@ TURN_KEY_API_TOKEN` with its id and secret, and deploy again.
 1. **Cabinet number.** At boot (`mkgp2pc_boot_cabinet`) the game asks the
    server for a number: the one of `MKGP2PC_PCB_ID` if nobody in the room
    has it, else the first free one. This request waits (5 s at most).
+   In the launcher's network versus (`MKGP2PC_LINK_MODE=network`) the link
+   sleeps until a player chooses network versus at the title, and the
+   server forgets the number meanwhile; the choice asks again
+   (`mkgp2pc_linkflow_begin`), for the number given at boot if it is still
+   free. Before 2026-12-30 it took the lowest number it did not hear, which
+   behind routers is always 1 (census.md 78).
 2. **Own public address.** The cabinet's UDP socket (29564 + number - 1)
    sends a STUN Binding request (RFC 8489) to the STUN server. The answer
    names the address and port the router gave that socket. It is asked
@@ -198,3 +204,4 @@ Results 2026-11-12, relay rows 2026-12-30:
 | r2 symmetric, `TURN=1` | h2 gets a relayed address, h1 aims at it; connected both ways |
 | both symmetric, `TURN=1` | both get relayed addresses; connected through the relay both ways, 6 minutes without a break (allocation refreshed at 5 min, channels every 2 min) |
 | no room, two copies on one PC | found by announcements as before |
+| launcher's network versus (2026-12-30), both keep ports | before: both took cabinet 1, the server said "taken", nobody met, each raced alone; now numbers 1 and 2, one race of two karts, also with 50 ms, 60 ms jitter and 3 % loss and with the second player starting 50 s later |

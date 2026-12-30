@@ -99,6 +99,7 @@ static struct {
   uint16_t port;
 } s_listed[MAX_CABINETS];
 static int s_listedNew;
+static int s_given;              /* the number the server gave last (mkgp2pc_meet_boot_id), 0 none */
 static int s_relayWanted;        /* the game's thread decided: ask the server for a relay */
 static uint32_t s_relayHost;     /* the relay's address for this cabinet, 0 none */
 static uint16_t s_relayPort;
@@ -433,6 +434,8 @@ static void ask(int id, uint32_t mapped, uint16_t mappedPort, int relay, char* a
   http_get(url, answer, cap);
 }
 
+int mkgp2pc_meet_given(void) { return s_given; }
+
 int mkgp2pc_meet_boot_id(int wanted) {
   char answer[512];
   int id;
@@ -448,6 +451,9 @@ int mkgp2pc_meet_boot_id(int wanted) {
   if (id == 0 && wanted != 0 && strncmp(answer, "taken", 5) == 0) { /* then whichever is free */
     ask(0, 0, 0, 0, answer, sizeof(answer));
     id = parse_answer(answer, 0);
+  }
+  if (id != 0) {
+    s_given = id;
   }
   return id;
 }
