@@ -22,6 +22,7 @@ build time; everything else is under `port/`. How to build and run:
 | [`build.md`](build.md) | How to build, run and test the PC executable; updating Aurora |
 | [`dumps.md`](dumps.md) | What an F9 dump and a crash folder hold (memory, stacks of all threads, minidump), how to read them with `port/tools/dump_inspect.py` |
 | [`census.md`](census.md) | Measured: how much of the source a host compiler accepts, and what a link would need |
+| [`float_math.md`](float_math.md) | Matrix, vector, trigonometry and square root functions with the console's results to the last bit, and the check against `main.dol`'s own code |
 | [`64bit.md`](64bit.md) | Assessment: what assumes 4-byte pointers, counted, and the ways to a 64-bit build |
 | [`layout.md`](layout.md) | Directory map, which SDK library comes from where, stub and back end conventions, open questions |
 | [`readiness.md`](readiness.md) | Assessment of how far the decomp is from a port: measured gaps, comparable projects, staged plan (estimates) |

@@ -1,6 +1,6 @@
-/* PC replacement for include/libc/math.h: same declarations, with the two
- * PowerPC `asm("frsqrte ...")` statements routed to mkgp2pc_frsqrte so the
- * inlined MSL sqrtf keeps its original arithmetic. Keep in step with
+/* PC replacement for include/libc/math.h: same declarations; the inlined MSL
+ * sqrtf is a function of the port with the console's arithmetic, and sin and
+ * the like are renamed by gekko_math.h. Keep in step with
  * include/libc/math.h when upstream changes it. */
 #ifndef _MATH_H_
 #define _MATH_H_
@@ -33,41 +33,12 @@ double copysign(double x, double y);
 
 double floor(double x);
 
-static inline float sqrtf(float x)
-{
-    static const double _half = .5;
-    static const double _three = 3.0;
-    volatile float y;
-    if (x > 0.0f)
-    {
-        double guess = mkgp2pc_frsqrte((double)x);
-        guess = _half*guess*(_three - guess*guess*x);  // now have 12 sig bits
-        guess = _half*guess*(_three - guess*guess*x);  // now have 24 sig bits
-        guess = _half*guess*(_three - guess*guess*x);  // now have 32 sig bits
-        y = (float)(x*guess);
-        return y ;
-    }
-    return x;
-}
-
+/* the MSL inline function (frsqrte and three Newton steps with fused
+ * multiply-adds): gekko_math.c */
+#define sqrtf mkgp2pc_sqrtf
 /* upstream declares `float sqrt(float)` here for GXDraw.o only; the name
  * would clash with the real double sqrt, so it is renamed on PC. */
-static inline float sqrt_f32(float x)
-{
-    static const double _half = .5;
-    static const double _three = 3.0;
-    volatile float y;
-    if (x > 0.0f)
-    {
-        double guess = mkgp2pc_frsqrte((double)x);
-        guess = _half*guess*(_three - guess*guess*x);  // now have 12 sig bits
-        guess = _half*guess*(_three - guess*guess*x);  // now have 24 sig bits
-        guess = _half*guess*(_three - guess*guess*x);  // now have 32 sig bits
-        y = (float)(x*guess);
-        return y ;
-    }
-    return x;
-}
+#define sqrt_f32 mkgp2pc_sqrtf
 
 #ifdef __MWERKS__
 #define fabs(x) __fabs(x)

@@ -1,0 +1,17 @@
+--- a/src/MSL_C/math/e_pow.c
++++ b/src/MSL_C/math/e_pow.c
+@@ -359,7 +359,14 @@ double x, y;
+     z = u + v;
+     w = v - (z - u);
+     t = z * z;
++#ifdef __MWERKS__
+     t1 = z - t * (P1 + t * (P2 + t * (P3 + t * (P4 + t * P5))));
++#else
++    /* PC port: MWCC does not fuse this product with the subtraction. clang
++     * would, inside one expression. */
++    const double w1 = t * (P1 + t * (P2 + t * (P3 + t * (P4 + t * P5))));
++    t1 = z - w1;
++#endif
+     r = (z * t1) / (t1 - two) - (w + z * w);
+     z = one - (r - z);
+     j = __HI(z);
