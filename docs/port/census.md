@@ -3526,7 +3526,55 @@ again. `mkgp2-pc.ini` was written in place like the card and now is not.
 
 Not in it: a real Windows.
 
-## 76. A single press in the network entry screen got lost (2026-12-30)
+## 76. High-resolution textures handed to the GPU in the race (2026-12-30)
+
+Asked for: with the high-resolution textures on (the user plays with them,
+course textures at four times), no frame of a race should be long because
+a texture is seen for the first time. Measured in the cloud (Linux, 32-bit
+graphics build, lavapipe, so GPU memory is in the process and the times
+are those of a software renderer): a pack made with the built-in filter,
+`--models --scale-courses 4` (2.6 GB, 8,942 textures, the same size as the
+user's AI pack), GP cup 5 round 5 with `sanitize_play.py`, the time of
+`aurora_end_frame` written for every frame.
+
+| | longest end of frame | frames over 16 ms in the race | GPU upload in the race (start / running) | peak resident memory |
+|---|---|---|---|---|
+| hires off | 6 ms | 0 | 11 / 13 MB | 1.60 GB |
+| hires on, before | 708 ms | 27 (6 in the first 2 s) | 176 / 162 MB | 2.39 GB |
+| hires on, loading ahead | under 16 ms | 0 | 13 / 2 MB | 2.41 GB |
+
+Where the time went: all of it in Aurora's `gx::texture::end_frame`, which
+hands pictures its worker threads have read and converted
+(`texture_replacement::process_streaming`) to the GPU, up to 12 MB a frame;
+reading the fifo took nothing. So the work was already off the game thread
+and already cut into pieces; what was left is the hand-over itself, in the
+race, where the course's textures are first drawn (3 to 20 MB a frame;
+time not in proportion to size: 64 KB once took 35 ms). Cutting it finer is
+not possible from outside Aurora (one 2048 x 2048 picture with its levels
+is 21 MB, more than a frame's 12), so the hand-over is moved before the
+race instead.
+
+How (hires_textures.md "Loading ahead"): `mkgp2-hires` writes
+`sources.txt`, every disc file with the textures it holds (13,752 lines;
+`--index-only` makes it alone in 2 s). `DVDFastOpen` tells the graphics
+side every file opened; in the next frame Aurora is asked for all its
+textures (`find_source_replacement`, which queues the file reads on its
+threads). Outside a race and in a race's first 120 frames the game is then
+held between two frames until Aurora has nothing left to load
+(`texture_stats().pendingLoads`), making frames that show the last picture
+again. A first try handed the pictures over between frames and crashed:
+Aurora records an upload into the current frame (`queue_texture_upload_data`
+needs a frame), so the hold makes frames.
+
+In the race above: holds of 0.01 to 0.13 s at each loading (the course:
+375 textures, 0.06 s, 7 frames; the next race's 552 + 270 textures 1.2 s),
+then 2 MB handed over in the running race, once, near the goal (a file
+opened then). Peak memory is the same. Not measured: Windows and D3D12,
+where the hand-over costs differently and the holds may be longer or
+shorter; whether the GPU's memory suffices when the courses add up (Aurora
+keeps replacements up to 4 GB, as before).
+
+## 77. A single press in the network entry screen got lost (2026-12-30)
 
 What else besides the entry's roles (section 74) the link hands over in a
 way that a batch of late datagrams can spoil, read in `PCBCheck.cpp`. The

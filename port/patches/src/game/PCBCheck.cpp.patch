@@ -139,7 +139,7 @@
 +     * before. When a late datagram brings several in one batch and a later
 +     * one has the bit clear, the press was lost: in a network game the
 +     * entry screen stays open until somebody presses the button, and another
-+     * cabinet's single press did nothing (docs/port/census.md 76). Kept for
++     * cabinet's single press did nothing (docs/port/census.md 77). Kept for
 +     * the batch here, as it is when one broadcast comes per frame. */
 +    unsigned char portPressed = 0;
 +    unsigned char portCredit = 0;

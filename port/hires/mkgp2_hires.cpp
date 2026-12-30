@@ -10,6 +10,9 @@
 //                        nothing wider than 2048 texels is made
 //   mkgp2-hires --iso ... --export-sprites <folder>
 //   mkgp2-hires --iso ... --out ... --import-sprites <folder>
+//   mkgp2-hires --iso ... --out <folder> --index-only
+//                        only <folder>/sources.txt (which disc file holds which texture; every
+//                        run writes it), for a folder made by an older mkgp2-hires
 //
 // Every texture palette file (*.tpl) on the disc is decoded and written back
 // enlarged as PNG, named the way Dolphin names custom textures, which is what
@@ -929,7 +932,7 @@ struct Tex {
 struct Options {
   std::string iso, out, exportDir, importDir, only, ai, aiModels, work, tool;
   int scale = 2, scaleCourses = 0, jobs = 0, tile = 0;
-  bool download = false, models = false;
+  bool download = false, models = false, indexOnly = false;
 };
 
 static const int MODEL_PAD = 4;     // texels of surrounding added to a model texture before enlarging
@@ -1195,7 +1198,8 @@ static void run_jobs(size_t n, int threads, uint64_t budget, W weight, F fn, con
 }
 
 static bool dat_bytes(Bytes& d);
-static void dat_textures(const Bytes& d, std::vector<Tex>& out, std::set<std::string>& seen, int& skipped, bool course);
+static void dat_textures(const Bytes& d, std::vector<Tex>& out, std::set<std::string>& seen, int& skipped, bool course,
+                         std::set<std::pair<std::string, std::string>>& sources, const std::string& base);
 static bool course_archive(const std::string& name);
 
 struct Work {
@@ -1204,6 +1208,10 @@ struct Work {
   std::vector<Tex> strayOutlines;  // enlarged like sprites, at the font scale
   std::vector<GlyphJob> glyphs;
   int skipped = 0;
+  // {disc file name (lower case), texture name} of every texture found, a
+  // texture in several files once for each: sources.txt, which the game
+  // reads to load a file's textures when the file is opened
+  std::set<std::pair<std::string, std::string>> sources;
 };
 
 static Work collect(Disc& disc, const Options& o) {
@@ -1227,7 +1235,8 @@ static Work collect(Disc& disc, const Options& o) {
     if (o.models && base.size() >= 4 && base.compare(base.size() - 4, 4, ".dat") == 0) {
       Bytes d = disc.at(f.second.first, f.second.second);
       if (dat_bytes(d)) {
-        dat_textures(d, wk.models, seen, wk.skipped, course_archive(f.first.substr(f.first.rfind('/') + 1)));
+        dat_textures(d, wk.models, seen, wk.skipped, course_archive(f.first.substr(f.first.rfind('/') + 1)), wk.sources,
+                     base);
       } else {
         wk.skipped++;
       }
@@ -1254,6 +1263,7 @@ static Work collect(Disc& disc, const Options& o) {
         wk.skipped++;
         continue;
       }
+      wk.sources.insert({base, stem});
       if (!seen.insert(stem).second) continue;
       Tex t{data, e, stem};
       auto g = glyphOf.find(base);
@@ -1351,7 +1361,8 @@ static int model_scale(const Tex& t, const Options& o) {
   return s;
 }
 
-static void dat_textures(const Bytes& d, std::vector<Tex>& out, std::set<std::string>& seen, int& skipped, bool course) {
+static void dat_textures(const Bytes& d, std::vector<Tex>& out, std::set<std::string>& seen, int& skipped, bool course,
+                         std::set<std::pair<std::string, std::string>>& sources, const std::string& base) {
   static std::map<std::string, size_t> place;  // of a model texture in out
   uint32_t ds = be32(&d[4]), nrel = be32(&d[8]);
   if ((uint64_t)0x20 + ds + (uint64_t)nrel * 4 > d.size()) return;
@@ -1404,6 +1415,7 @@ static void dat_textures(const Bytes& d, std::vector<Tex>& out, std::set<std::st
       continue;
     }
     tex.course = course;
+    sources.insert({base, tex.stem});
     if (seen.insert(tex.stem).second) {
       place[tex.stem] = out.size();
       out.push_back(tex);
@@ -1430,8 +1442,21 @@ static void export_sprites(const Work& wk, const Options& o, int threads, uint64
   say("note %d sprite textures exported", (int)all.size());
 }
 
+// sources.txt: which disc file each texture comes from. The game reads it
+// (port/gfx/gx_shim.cpp) and, when the game opens one of these files, loads
+// the file's enlarged textures at once, during the loading screen, instead of
+// the first time each is drawn in the race.
+static void write_sources(const Work& wk, const fs::path& dir) {
+  FILE* f = open_file(dir / "sources.txt", "wb");
+  if (!f) fail("cannot write %s", (dir / "sources.txt").u8string().c_str());
+  fprintf(f, "# mkgp2-hires: disc file, texture it holds (the game loads a file's textures when it opens the file)\n");
+  for (auto& s : wk.sources) fprintf(f, "%s %s\n", s.first.c_str(), s.second.c_str());
+  if (fclose(f) != 0) fail("cannot write %s", (dir / "sources.txt").u8string().c_str());
+}
+
 static void make_pack(const Work& wk, const Options& o, const fs::path& outDir, int threads, uint64_t budget) {
   fs::create_directories(outDir);
+  write_sources(wk, outDir);
   if (!wk.models.empty()) fs::create_directories(outDir / "models");
   say("note %d sprite textures (x%d), %d characters (x%d), %d model textures, %d files skipped",
       (int)(wk.sprites.size() + wk.strayOutlines.size()), o.scale, (int)wk.glyphs.size(), FONT_SCALE, (int)wk.models.size(),
@@ -1676,6 +1701,7 @@ static int run(const std::vector<std::string>& args) {
     else if (a == "--tile") o.tile = atoi(value().c_str());
     else if (a == "--download") o.download = true;
     else if (a == "--models") o.models = true;
+    else if (a == "--index-only") o.indexOnly = o.models = true;
     else fail("unknown argument %s", a.c_str());
   }
   if (o.iso.empty()) fail("--iso <disc image> is needed");
@@ -1696,6 +1722,14 @@ static int run(const std::vector<std::string>& args) {
   Disc disc;
   disc.open(o.iso);
   Work wk = collect(disc, o);
+
+  if (o.indexOnly) {  // sources.txt alone, for a folder made before it existed
+    fs::create_directories(upath(o.out));
+    write_sources(wk, upath(o.out));
+    say("note %d sources", (int)wk.sources.size());
+    say("done %s", o.out.c_str());
+    return 0;
+  }
 
   if (!o.exportDir.empty() && !ai) {
     export_sprites(wk, o, threads, budget, true, true);

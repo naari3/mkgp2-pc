@@ -194,9 +194,16 @@ int32_t DVDConvertPathToEntrynum(const char* path) {
   return (int32_t)dir;
 }
 
+/* Told the name of every file the game opens (set by port/gfx/gx_shim.cpp:
+ * the high-resolution textures of the file are loaded from then on). */
+void (*mkgp2pc_dvd_open_hook)(const char* name);
+
 int DVDFastOpen(int32_t entrynum, DVDFileInfo* fi) {
   if (!disc() || entrynum < 0 || (uint32_t)entrynum >= s_entries || is_dir((uint32_t)entrynum)) {
     return 0;
+  }
+  if (mkgp2pc_dvd_open_hook != NULL) {
+    mkgp2pc_dvd_open_hook(name_of((uint32_t)entrynum));
   }
   memset(fi, 0, sizeof(*fi));
   fi->startAddr = be32(entry((uint32_t)entrynum) + 4);
