@@ -195,7 +195,6 @@ class Copy:
     def go_in(self, way):
         """To a race that has just been asked for."""
         now = self.flow()
-        self.mini = False
         if way == "coin" or now == 3 and self.at_selection:
             if now != 3:
                 self.send(OUT["title"])
@@ -215,8 +214,7 @@ class Copy:
             if self.flow() != 2:
                 raise RuntimeError("the set-up page did not open")
             self.row = 0
-            self.mini = way == "mini"
-            if self.mini:
+            if way == "mini":
                 self.setting(0, lambda v: v >= 9, 1 + self.minis % 8)
                 self.minis += 1
             elif self.minis:
@@ -232,11 +230,11 @@ class Copy:
 
     def stay(self, at):
         kind, frames = at
-        if kind != "load" and self.mini:   # a challenge game has no race clock: just stay
-            self.send(f"wait {600 + frames}")
-            return
         if kind != "load":
-            self.until(lambda: self.status()["race_started"] == "1", "the start", 12000)
+            self.until(lambda: self.status()["race_started"] == "1" or self.flow() == 15, "the start", 12000)
+            if self.flow() == 15:   # a challenge game has no race clock: just stay
+                self.send(f"wait {600 + frames}")
+                return
             self.send("autodrive on")
         if kind == "goal":
             self.until(lambda: self.status()["race_ended"] == "1" or self.flow() != 4, "the goal", 30000, step=60)
@@ -290,6 +288,7 @@ def one(args, number):
                 f.write(f"{done + 1} {where}\n")
             copy.round(way, at, out, r)
             done += 1
+        copy.send(OUT["title"])   # the last round may have ended in the scene list
         copy.until(lambda: copy.flow() == 3, "the title", 600)
         result = "PASS"
     except Exception as e:

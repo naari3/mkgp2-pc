@@ -3111,4 +3111,10 @@ on Windows**, and Direct3D 12 is not in it.
 - A few KB (15 to 30 in 40 rounds, of 37 MB) stay taken after some challenge
   game was left; not followed further.
 
-@@
+| Executable | Rounds | Result after the fix |
+| --- | --- | --- |
+| Linux, no graphics | 2 x 60 (coin, list, page), 40 (time attack, challenge games, page), 2 x 40 (all five) | no stop; free game memory level |
+| Linux, no graphics, sanitizers, new blocks filled with 0xff, and with 0x7f | 15 each | no stop |
+| Linux, graphics | 10 (all five), real keys | no stop |
+| Windows build under Wine, graphics, real keys | 3 times to the podium and out | no stop |
+| Windows build under Wine, graphics, real keys | 20 rounds (all five) | no stop |
