@@ -1,0 +1,18 @@
+--- a/src/game/MnCardRenew.cpp
++++ b/src/game/MnCardRenew.cpp
+@@ -233,7 +233,15 @@ void clMnCardRenew::Eject() {
+             case CARDACT_ERROR_LINK:
+             case CARDACT_ERROR_DEVICE:
+                 text->Close();
++#ifdef __MWERKS__
+                 choice->Close();
++#else
++                /* PC port: with an empty dispenser the card comes out before
++                 * the yes/no panel is made (STATE_NO_NEW_CARD). */
++                if (choice) {
++                    choice->Close();
++                }
++#endif
+                 state = STATE_DONE;
+                 break;
+             }
