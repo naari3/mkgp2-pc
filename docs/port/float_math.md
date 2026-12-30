@@ -167,6 +167,9 @@ calls. The rest are given
 up, most of them because they load models or start sounds. Kart movement,
 collision, the computer karts, items, camera and the race order have no
 difference left; every one that `report` still lists is of the kinds above.
+The same for the 32 time attack courses with the automatic driver and the
+ghost (1,130 functions compared in 49 million calls), the eight challenge
+games, the attract loop, the test menu and a continue.
 
 Time attack ghosts (`port/tools/ghost_check.py`): each of the 32 recordings
 on the disc drives its kart to the goal, and the goal time fits the record
@@ -195,13 +198,9 @@ scripts, and the arithmetic is SSE2, whose results the processor defines. Checke
   (`link_census.py ... --os windows --link`) under Wine 9: all 32 ghosts reach
   the goal, with the same frame and goal time as on Linux.
 
-      python3 port/tools/ghost_check.py --iso /path/to/the.iso --exe wine_nogfx.sh
+      python3 port/tools/ghost_check.py --iso /path/to/the.iso --exe port/tools/wine_nogfx.sh
 
-  where `wine_nogfx.sh` starts `wine build/pc-census-win/mkgp2-nogfx.exe` with its full path.
-  The cloud container needs the packages `wine wine32:i386
-  g++-mingw-w64-i686-posix libz-mingw-w64-dev`, and Wine an almost empty
-  environment (`env -i` with `PATH`, `HOME`, `WINEPREFIX` and the `MKGP2*`
-  variables): with the container's own it ends with `free(): invalid pointer`.
+  (the script names the packages it needs).
 - On the game's thread `mkgp2pc_ni_mode_frame` looks once a frame whether the
   rounding mode is still the console's, sets it back if not, and writes one
   line after 600 frames.

@@ -145,7 +145,8 @@ static HostSocket s_announce = NO_SOCKET; /* this cabinet's port: announcements 
 static int s_announceIndex = -1;
 static HostSocket s_observe = NO_SOCKET; /* hears the announcements without a cabinet number */
 static uint64_t s_heard[MAX_CABINETS];   /* when each cabinet was last heard; 0 never */
-static uint64_t s_probed;
+static uint64_t s_probeAt;               /* the next local_probe */
+static unsigned s_probeFailed[MAX_CABINETS]; /* probes in a row that found the port taken */
 static int s_active = 1; /* mkgp2pc_netlink_set_active */
 static uint64_t s_announced;
 static int s_state; /* 0 not looked at, 1 on, -1 off */
@@ -790,8 +791,23 @@ static void observe_open(void) {
 }
 
 /* Cabinets on this PC, for a copy that has no number and so no announcement
- * port of its own: a number is taken when its port cannot be bound. */
+ * port of its own: a number is taken when its port cannot be bound twice in
+ * a row. Once is not enough: another copy without a number may be probing
+ * the port this instant, and two copies started together probe in step.
+ * They took each other for all four cabinets, and the coin led to a game
+ * alone ("four cabinets are already there"). So the pauses differ as well.
+ * A taken number not noticed yet does no harm: announce_open cannot have it
+ * and the next one is tried. */
 static void local_probe(uint64_t now) {
+#ifdef _WIN32
+  static uint32_t pause;
+  if (pause == 0) pause = (uint32_t)GetCurrentProcessId();
+#else
+  static uint32_t pause;
+  if (pause == 0) pause = (uint32_t)getpid();
+#endif
+  pause = pause * 1103515245u + 12345u;
+  s_probeAt = now + 600 + (pause >> 16) % 700;
   for (int k = 0; k < MAX_CABINETS; k++) {
     struct sockaddr_in a;
     HostSocket s = socket(AF_INET, SOCK_DGRAM, 0);
@@ -802,7 +818,8 @@ static void local_probe(uint64_t now) {
     a.sin_family = AF_INET;
     a.sin_addr.s_addr = htonl(INADDR_ANY);
     a.sin_port = htons((uint16_t)(s_base + 64 + k));
-    if (bind(s, (struct sockaddr*)&a, sizeof(a)) != 0) {
+    s_probeFailed[k] = bind(s, (struct sockaddr*)&a, sizeof(a)) != 0 ? s_probeFailed[k] + 1 : 0;
+    if (s_probeFailed[k] >= 2) {
       s_heard[k] = now;
     }
     close_host(s);
@@ -893,8 +910,7 @@ static void announce_tick(uint64_t now) {
   wire_input(s_observe, now);
   mkgp2pc_meet_tick((uintptr_t)s_announce, s_announce != NO_SOCKET ? s_announceIndex : -1, now);
   if (s_announce == NO_SOCKET) {
-    if (now - s_probed >= 1000) {
-      s_probed = now;
+    if (now >= s_probeAt) {
       local_probe(now);
     }
     return;
@@ -2036,8 +2052,7 @@ unsigned mkgp2pc_netlink_heard_mask(void) {
     return 0;
   }
   now = now_ms();
-  if (s_announce == NO_SOCKET && (s_probed == 0 || now - s_probed >= 1000)) {
-    s_probed = now;
+  if (s_announce == NO_SOCKET && now >= s_probeAt) {
     local_probe(now);
   }
   for (int k = 0; k < MAX_CABINETS; k++) {

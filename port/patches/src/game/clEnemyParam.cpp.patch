@@ -1,0 +1,23 @@
+--- a/src/game/clEnemyParam.cpp
++++ b/src/game/clEnemyParam.cpp
+@@ -3802,7 +3802,9 @@ GPSpeedParams *clEnemyParam::GetKartTuningGPSpeedParams(int cup, int round, int
+ /* The item list FillItemListIds chose for this kart (list 0 if none); mode,
+  * cup and round are not used. */
+ int *clEnemyParam::GetItemList(int mode, int cup, int round, int kart) {
+-    int idx = g_clEnemyParam->itemListIds[kart];
++    /* port: the developers' race set-up page starts up to 7 computer karts;
++     * the seventh has no entry here and read the memory behind the object. */
++    int idx = kart < 6 ? g_clEnemyParam->itemListIds[kart] : -1;
+     if (idx < 0) {
+         return g_aiItemLists[0].ids;
+     }
+@@ -4229,7 +4231,8 @@ unsigned char AI_RollItemUseProbability(int rank) {
+ float AI_CalcDistanceSpeedBonus(int kart, int playerRank, int rank) {
+     for (int i = 0; i < g_distanceSpeedBonusCount; i++) {
+         if (KartCond_Matches(g_aiDistanceBonusTable[i].cond, kart)) {
+-            return g_aiDistanceBonusTable[i].bonus[playerRank][rank];
++            /* port: ranks 6 and 7 (more than five computer karts, see GetItemList) */
++            return g_aiDistanceBonusTable[i].bonus[playerRank < 6 ? playerRank : 5][rank < 6 ? rank : 5];
+         }
+     }
+     return 0.0f;
