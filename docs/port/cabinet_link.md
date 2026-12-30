@@ -12,9 +12,9 @@ running on all), also with delay, jitter and loss added between them (table
 below). Since 2026-11-12 everything travels in UDP datagrams, the host's
 waiting rule is the port's own and every cabinet drives its own kart
 itself, all three with play over the internet in mind.
-Not checked: pictures (the rendering build), Windows (the file compiles,
-nothing more), two different PCs, a real internet connection, a race played
-by people.
+Not checked: two different PCs, a real internet connection, a race played
+by people. Two rendering copies on one Windows PC linked and raced on
+2026-12-22 ("Seen on Windows" below).
 
 ## Using it
 
@@ -89,8 +89,9 @@ The keyboard goes to the window that has the focus, so one person drives one
 kart at a time; a controller can be given to one copy on the launcher's
 コントローラ page.
 
-Checked: several copies on one Linux machine, no-graphics build. Two
-rendering copies on one Windows PC have not been run yet.
+Checked: several copies on one Linux machine, no-graphics build; two
+rendering copies on one Windows PC through five races in a row (main
+`e83af8e2`, 2026-12-22, "Seen on Windows" below).
 
 ### Between two networks (not tried on a real connection yet)
 
@@ -455,7 +456,9 @@ loop:
 | after, second coin 300 frames after the first | 2 | 7 of 7 linked |
 | after, 130 s in the attract loop between games | 3 | 3 of 3 linked |
 
-Not run: Windows, the rendering executable, three or four copies, two PCs.
+Not run then: Windows, the rendering executable, three or four copies, two
+PCs. Two rendering copies on one Windows PC ran on 2026-12-22 (above);
+three or four copies and two PCs are still not run.
 
 ## How a race is kept in step
 
