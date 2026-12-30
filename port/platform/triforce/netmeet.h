@@ -14,8 +14,14 @@ int mkgp2pc_meet_boot_id(int wanted);
  * minus one or -1 while it has none. Asks the STUN server through the
  * socket and hands the room's members to mkgp2pc_netlink_room_peer(). */
 void mkgp2pc_meet_tick(uintptr_t socket_, int index, uint64_t now);
-/* A datagram that arrived at the socket: 1 when it was a STUN answer. */
-int mkgp2pc_meet_datagram(const uint8_t* d, int n, const void* from);
+/* A datagram that arrived at the socket: 1 when it was a STUN answer or
+ * the relay's own. A peer's datagram that came through the relay is
+ * unwrapped in place (d, *n, the sender in *from: a struct sockaddr_in)
+ * and gives 0, as every other one. */
+int mkgp2pc_meet_datagram(uint8_t* d, int* n, void* from);
+/* Instead of sendto() to another cabinet: 1 when the relay took the
+ * datagram, 0 when it must go directly. */
+int mkgp2pc_meet_send(uintptr_t socket_, const uint8_t* d, int n, const void* to);
 /* With a room: 0 for a sender (address in network order) that is neither a
  * member of the room nor on this PC or LAN. Without a room always 1. */
 int mkgp2pc_meet_allows(uint32_t host);

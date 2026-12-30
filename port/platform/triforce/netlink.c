@@ -271,7 +271,9 @@ static void wire_out(int peer, const uint8_t* data, int length) {
   to.sin_family = AF_INET;
   to.sin_addr = s_peer[peer].host;
   to.sin_port = s_peer[peer].port;
-  sendto(s_announce, (const char*)data, length, 0, (struct sockaddr*)&to, sizeof(to));
+  if (!mkgp2pc_meet_send((uintptr_t)s_announce, data, length, &to)) {
+    sendto(s_announce, (const char*)data, length, 0, (struct sockaddr*)&to, sizeof(to));
+  }
 }
 
 static void wire_send(int peer, const uint8_t* data, int length) {
@@ -708,7 +710,7 @@ static void announce_input(const uint8_t* msg, const struct sockaddr_in* from, u
 
 /* Everything that has arrived at one of the two ports. */
 static void wire_input(HostSocket source, uint64_t now) {
-  uint8_t d[HEADER + MSS + 16];
+  uint8_t d[HEADER + MSS + 64]; /* room for a relay's framing */
   struct sockaddr_in from;
   for (int errors = 0; source != NO_SOCKET && errors < 16;) {
     socklen_t_ size = sizeof(from);
@@ -720,8 +722,8 @@ static void wire_input(HostSocket source, uint64_t now) {
       errors++; /* Windows reports here that an earlier datagram found no port open */
       continue;
     }
-    if (source == s_announce && mkgp2pc_meet_datagram(d, n, &from)) {
-      continue; /* the STUN server's answer */
+    if (source == s_announce && mkgp2pc_meet_datagram(d, &n, &from)) {
+      continue; /* the STUN server's answer, or the relay's */
     }
     if (!mkgp2pc_meet_allows(from.sin_addr.s_addr)) {
       s_dropped++; /* with a room, only its members and this LAN are heard */
@@ -923,7 +925,9 @@ static void announce_tick(uint64_t now) {
         to.sin_family = AF_INET;
         to.sin_addr = s_peer[k].host;
         to.sin_port = s_peer[k].port;
-        sendto(s_announce, (const char*)msg, sizeof(msg), 0, (struct sockaddr*)&to, sizeof(to));
+        if (!mkgp2pc_meet_send((uintptr_t)s_announce, msg, sizeof(msg), &to)) {
+          sendto(s_announce, (const char*)msg, sizeof(msg), 0, (struct sockaddr*)&to, sizeof(to));
+        }
       }
     }
   }
