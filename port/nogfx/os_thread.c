@@ -400,6 +400,7 @@ static int s_timerStarted;
 
 static void* timer_main(void* arg) {
   (void)arg;
+  mkgp2pc_ni_mode(); /* the handlers are the game's */
   for (;;) {
     struct timespec ts = {0, 1000000}; /* 1 ms resolution */
     nanosleep(&ts, NULL);

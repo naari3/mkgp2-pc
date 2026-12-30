@@ -1655,6 +1655,8 @@ static void stall_beat(bool gameRuns) {
   }
 }
 
+void mkgp2pc_ni_mode_frame(void); /* gekko_math.c */
+
 void VIWaitForRetrace(void) {
   static Uint64 lastReturn;
   Uint64 t[7];
@@ -1674,6 +1676,7 @@ void VIWaitForRetrace(void) {
   t[0] = lastReturn;
   t[1] = SDL_GetTicksNS();
   stall_beat(false);
+  mkgp2pc_ni_mode_frame();
   if (s_inFrame && !mkgp2pc_skip_draw) {
     /* A frame without a display copy (none seen so far) is taken here. */
     start_wanted_shot();

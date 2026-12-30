@@ -28,6 +28,14 @@
  * The server gives the cabinet number, asked once at boot: the one of
  * MKGP2PC_PCB_ID if nobody in the room has it, else the first free one.
  *
+ * Behind a symmetric router this cabinet can still be reached through a
+ * TURN relay (netrelay.c): it then names the relay's address in the room.
+ *   MKGP2PC_LINK_RELAY=auto|1|0    auto (default): only behind a symmetric
+ *                                  router; 1 always; 0 never
+ *   MKGP2PC_LINK_TURN=host:port    the relay server; else the rendezvous
+ *   MKGP2PC_LINK_TURN_USER=<name>  server names one with its credentials
+ *   MKGP2PC_LINK_TURN_PASS=<text>  (port/server/rendezvous, TURN_KEY_ID)
+ *
  * Name lookups and HTTP requests wait, so they run on a thread of their own
  * that only exchanges plain values with the rest under s_lock. The STUN
  * datagrams go through netlink.c's socket on the game's thread.
@@ -61,6 +69,7 @@ typedef pthread_mutex_t Lock;
 #endif
 
 #include "netmeet.h"
+#include "netrelay.h"
 
 #define MAX_CABINETS 4
 #define STUN_SERVERS 2
@@ -74,6 +83,8 @@ static char s_stunName[STUN_SERVERS][128];
 static int s_stunPort[STUN_SERVERS];
 static int s_stunCount;
 static char s_token[17];
+static int s_relayMode = -1;     /* -1 auto, 0 never, 1 always */
+static char s_turnEnv[160];      /* host:port from the environment */
 
 /* shared with the thread */
 static Lock s_lock;
@@ -88,6 +99,12 @@ static struct {
   uint16_t port;
 } s_listed[MAX_CABINETS];
 static int s_listedNew;
+static int s_relayWanted;        /* the game's thread decided: ask the server for a relay */
+static uint32_t s_relayHost;     /* the relay's address for this cabinet, 0 none */
+static uint16_t s_relayPort;
+static struct sockaddr_in s_turn; /* the relay server, found by the thread */
+static char s_turnUser[160], s_turnPass[160];
+static int s_turnNew;
 
 /* the game's thread only */
 static uintptr_t s_socket = (uintptr_t)-1;
@@ -96,6 +113,8 @@ static uint64_t s_asked[STUN_SERVERS], s_heardStun[STUN_SERVERS];
 static uint16_t s_seenPort[STUN_SERVERS];
 static uint32_t s_seenHost[STUN_SERVERS];
 static int s_natSaid;
+static int s_symmetric;
+static uint32_t s_relaySaid;
 static int s_threadStarted;
 static struct {
   int placed;
@@ -146,6 +165,8 @@ static uint32_t random32(void) {
   return (uint32_t)(s_seed >> 16);
 }
 
+uint32_t mkgp2pc_meet_random(void) { return random32(); }
+
 /* The room name as UTF-8, whatever the code page of the process. */
 static void read_text(const char* name, char* out, int cap) {
   out[0] = 0;
@@ -172,12 +193,17 @@ static void read_text(const char* name, char* out, int cap) {
 
 static int configured(void) {
   if (s_state == 0) {
-    char room[128], stun[256];
+    char room[128], stun[256], relay[16];
     const char* p;
     int n = 0;
     read_text("MKGP2PC_LINK_ROOM", room, sizeof(room));
     read_text("MKGP2PC_LINK_SERVER", s_server, sizeof(s_server));
     read_text("MKGP2PC_LINK_STUN", stun, sizeof(stun));
+    read_text("MKGP2PC_LINK_RELAY", relay, sizeof(relay));
+    read_text("MKGP2PC_LINK_TURN", s_turnEnv, sizeof(s_turnEnv));
+    read_text("MKGP2PC_LINK_TURN_USER", s_turnUser, sizeof(s_turnUser));
+    read_text("MKGP2PC_LINK_TURN_PASS", s_turnPass, sizeof(s_turnPass));
+    s_relayMode = relay[0] == '1' ? 1 : relay[0] == '0' ? 0 : -1;
     for (p = room; *p != 0 && n < (int)sizeof(s_room) - 4; p++) {
       unsigned char c = (unsigned char)*p;
       if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || c == '_') {
@@ -304,6 +330,38 @@ static int http_get(const char* url, char* out, int cap) {
 }
 #endif
 
+/* The relay server named by the environment or the rendezvous server,
+ * looked up here on the thread, for the game's thread. */
+static int turn_found(const char* name, int port, const char* user, const char* pass) {
+  static char lastName[128];
+  static int lastPort;
+  static struct sockaddr_in last;
+  struct addrinfo hints, *info = NULL;
+  if (strcmp(name, lastName) != 0 || port != lastPort) {
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(name, NULL, &hints, &info) != 0 || info == NULL) {
+      fprintf(stderr, "link: relay: cannot find the relay server \"%s\"\n", name);
+      return 0;
+    }
+    last = *(struct sockaddr_in*)info->ai_addr;
+    last.sin_port = htons((uint16_t)port);
+    freeaddrinfo(info);
+    snprintf(lastName, sizeof(lastName), "%s", name);
+    lastPort = port;
+  }
+  lock(&s_lock);
+  if (memcmp(&s_turn, &last, sizeof(last)) != 0 || strcmp(user, s_turnUser) != 0 || strcmp(pass, s_turnPass) != 0) {
+    s_turn = last;
+    snprintf(s_turnUser, sizeof(s_turnUser), "%s", user);
+    snprintf(s_turnPass, sizeof(s_turnPass), "%s", pass);
+    s_turnNew = 1;
+  }
+  unlock(&s_lock);
+  return 1;
+}
+
 /* The answer's "id N" (0 none); what else it says goes to the log once. */
 static int parse_answer(const char* text, int wantPeers) {
   static char last[64];
@@ -314,7 +372,11 @@ static int parse_answer(const char* text, int wantPeers) {
   char problem[64] = "";
   while (*p != 0) {
     int k, a, b, c, d, udp;
-    if (sscanf(p, "id %d", &k) == 1 && k >= 1 && k <= MAX_CABINETS) {
+    char turnHost[128], user[160], pass[160];
+    if (wantPeers && s_turnEnv[0] == 0 && sscanf(p, "turn %127s %d %159s %159s", turnHost, &udp, user, pass) == 4 && udp > 0 &&
+        udp < 65536) {
+      turn_found(turnHost, udp, user, pass);
+    } else if (sscanf(p, "id %d", &k) == 1 && k >= 1 && k <= MAX_CABINETS) {
       id = k;
     } else if (sscanf(p, "peer %d %d.%d.%d.%d %d", &k, &a, &b, &c, &d, &udp) == 6 && k >= 1 && k <= MAX_CABINETS &&
                (unsigned)a < 256 && (unsigned)b < 256 && (unsigned)c < 256 && (unsigned)d < 256 && udp > 0 && udp < 65536) {
@@ -357,12 +419,16 @@ static int parse_answer(const char* text, int wantPeers) {
   return id;
 }
 
-static void ask(int id, uint32_t mapped, uint16_t mappedPort, char* answer, int cap) {
+static void ask(int id, uint32_t mapped, uint16_t mappedPort, int relay, char* answer, int cap) {
   char url[1024];
   int n = snprintf(url, sizeof(url), "%s/v1/room/%s?token=%s&id=%d", s_server, s_room, s_token, id);
   if (mapped != 0) {
     const uint8_t* a = (const uint8_t*)&mapped;
-    snprintf(url + n, sizeof(url) - (size_t)n, "&ip=%u.%u.%u.%u&port=%u", a[0], a[1], a[2], a[3], (unsigned)ntohs(mappedPort));
+    n += snprintf(url + n, sizeof(url) - (size_t)n, "&ip=%u.%u.%u.%u&port=%u", a[0], a[1], a[2], a[3],
+                  (unsigned)ntohs(mappedPort));
+  }
+  if (relay) { /* the server adds a relay with credentials when it has one */
+    snprintf(url + n, sizeof(url) - (size_t)n, "&relay=1");
   }
   http_get(url, answer, cap);
 }
@@ -373,14 +439,14 @@ int mkgp2pc_meet_boot_id(int wanted) {
   if (!configured()) {
     return 0;
   }
-  ask(wanted, 0, 0, answer, sizeof(answer));
+  ask(wanted, 0, 0, 0, answer, sizeof(answer));
   if (answer[0] == 0) {
     fprintf(stderr, "link: room: no answer from %s; the cabinet number stays as it is\n", s_server);
     return 0;
   }
   id = parse_answer(answer, 0);
   if (id == 0 && wanted != 0 && strncmp(answer, "taken", 5) == 0) { /* then whichever is free */
-    ask(0, 0, 0, answer, sizeof(answer));
+    ask(0, 0, 0, 0, answer, sizeof(answer));
     id = parse_answer(answer, 0);
   }
   return id;
@@ -395,8 +461,20 @@ static void* meet_thread(void* unused) {
 #endif
   int silent = 0;
   (void)unused;
+  if (s_turnEnv[0] != 0) {
+    char name[160];
+    char* colon;
+    snprintf(name, sizeof(name), "%s", s_turnEnv);
+    colon = strrchr(name, ':');
+    if (colon != NULL) {
+      *colon = 0;
+    }
+    for (int tries = 0; tries < 3 && !turn_found(name, colon != NULL ? atoi(colon + 1) : 3478, s_turnUser, s_turnPass); tries++) {
+      sleep_ms(2000);
+    }
+  }
   for (;;) {
-    int known, id;
+    int known, id, relay;
     uint32_t mapped;
     uint16_t mappedPort;
     lock(&s_lock);
@@ -404,6 +482,11 @@ static void* meet_thread(void* unused) {
     id = s_id;
     mapped = s_mapped;
     mappedPort = s_mappedPort;
+    relay = s_relayWanted;
+    if (s_relayHost != 0) { /* the others aim at the relay */
+      mapped = s_relayHost;
+      mappedPort = s_relayPort;
+    }
     unlock(&s_lock);
     if (!known) {
       struct sockaddr_in found[STUN_SERVERS];
@@ -435,8 +518,8 @@ static void* meet_thread(void* unused) {
       }
     }
     if (id != 0 && mapped != 0) {
-      char answer[512];
-      ask(id, mapped, mappedPort, answer, sizeof(answer));
+      char answer[1024];
+      ask(id, mapped, mappedPort, relay && s_turnEnv[0] == 0, answer, sizeof(answer));
       if (answer[0] != 0) {
         parse_answer(answer, 1);
       }
@@ -490,12 +573,23 @@ static void stun_ask(uintptr_t socket_, int server, const struct sockaddr_in* to
 #endif
 }
 
-int mkgp2pc_meet_datagram(const uint8_t* d, int n, const void* from_) {
-  int server, length, found = 0;
+int mkgp2pc_meet_datagram(uint8_t* d, int* n_, void* from_) {
+  int server, length, found = 0, n;
   uint32_t host = 0;
   uint16_t port = 0;
-  (void)from_;
-  if (s_state != 1 || n < 20 || d[0] != 0x01 || d[1] != 0x01 || d[4] != 0x21 || d[5] != 0x12 || d[6] != 0xA4 || d[7] != 0x42 ||
+  if (s_state != 1) {
+    return 0;
+  }
+  switch (mkgp2pc_relay_input(d, n_, (struct sockaddr_in*)from_, now_ms())) {
+  case 1:
+    return 1;
+  case 2:
+    return 0; /* a peer's, unwrapped */
+  default:
+    break;
+  }
+  n = *n_;
+  if (n < 20 || d[0] != 0x01 || d[1] != 0x01 || d[4] != 0x21 || d[5] != 0x12 || d[6] != 0xA4 || d[7] != 0x42 ||
       memcmp(d + 8, "MK2", 3) != 0) {
     return 0;
   }
@@ -552,11 +646,13 @@ int mkgp2pc_meet_datagram(const uint8_t* d, int n, const void* from_) {
     if (!s_natSaid && s_stunCount > 1 && s_heardStun[0] != 0 && s_heardStun[1] != 0) {
       s_natSaid = 1;
       if (s_seenPort[0] != s_seenPort[1] || s_seenHost[0] != s_seenHost[1]) {
+        s_symmetric = 1;
         fprintf(stderr,
                 "link: room: this router gives every destination another outside port (%u and %u): the others "
                 "cannot aim at it, and a direct connection will often fail\n",
                 (unsigned)ntohs(s_seenPort[0]), (unsigned)ntohs(s_seenPort[1]));
       } else {
+        s_symmetric = 0;
         fprintf(stderr, "link: room: the router keeps one outside port for all destinations; direct connections can work\n");
       }
     }
@@ -564,14 +660,18 @@ int mkgp2pc_meet_datagram(const uint8_t* d, int n, const void* from_) {
   return 1;
 }
 
-int mkgp2pc_meet_allows(uint32_t host) {
+static int on_this_lan(uint32_t host) {
   const uint8_t* a = (const uint8_t*)&host;
+  return a[0] == 127 || a[0] == 10 || (a[0] == 192 && a[1] == 168) || (a[0] == 172 && (a[1] & 0xF0) == 16) ||
+      (a[0] == 169 && a[1] == 254);
+}
+
+int mkgp2pc_meet_allows(uint32_t host) {
   if (s_state != 1) {
     return 1;
   }
   /* this PC and the LAN: found by announcements as without a room */
-  if (a[0] == 127 || a[0] == 10 || (a[0] == 192 && a[1] == 168) || (a[0] == 172 && (a[1] & 0xF0) == 16) ||
-      (a[0] == 169 && a[1] == 254)) {
+  if (on_this_lan(host)) {
     return 1;
   }
   for (int k = 0; k < MAX_CABINETS; k++) {
@@ -580,6 +680,14 @@ int mkgp2pc_meet_allows(uint32_t host) {
     }
   }
   return 0;
+}
+
+int mkgp2pc_meet_send(uintptr_t socket_, const uint8_t* d, int n, const void* to_) {
+  const struct sockaddr_in* to = (const struct sockaddr_in*)to_;
+  if (s_state != 1 || on_this_lan(to->sin_addr.s_addr)) {
+    return 0;
+  }
+  return mkgp2pc_relay_send(socket_, d, n, to);
 }
 
 void mkgp2pc_meet_tick(uintptr_t socket_, int index, uint64_t now) {
@@ -600,9 +708,14 @@ void mkgp2pc_meet_tick(uintptr_t socket_, int index, uint64_t now) {
     memset(s_asked, 0, sizeof(s_asked));
     memset(s_heardStun, 0, sizeof(s_heardStun));
     s_natSaid = 0;
+    s_symmetric = 0;
+    s_relaySaid = 0;
+    mkgp2pc_relay_reset();
     lock(&s_lock);
     s_mapped = 0;
     s_mappedPort = 0;
+    s_relayHost = 0;
+    s_relayPort = 0;
     s_id = index < 0 ? 0 : index + 1;
     unlock(&s_lock);
   }
@@ -613,6 +726,27 @@ void mkgp2pc_meet_tick(uintptr_t socket_, int index, uint64_t now) {
   s_listedNew = 0;
   memcpy(listed, s_listed, sizeof(listed));
   mapped = s_mapped;
+  {
+    int wanted = s_relayMode == 1 || (s_relayMode < 0 && s_symmetric);
+    uint32_t relayHost = 0;
+    uint16_t relayPort = 0;
+    s_relayWanted = wanted && index >= 0;
+    if (s_turnNew) {
+      s_turnNew = 0;
+      mkgp2pc_relay_offer(&s_turn, s_turnUser, s_turnPass);
+    }
+    unlock(&s_lock);
+    if (index >= 0) {
+      mkgp2pc_relay_tick(socket_, wanted, now);
+      if (!mkgp2pc_relay_address(&relayHost, &relayPort)) {
+        relayHost = 0;
+        relayPort = 0;
+      }
+    }
+    lock(&s_lock);
+    s_relayHost = relayHost;
+    s_relayPort = relayPort;
+  }
   unlock(&s_lock);
   if (index >= 0 && known) {
     /* Until answered once a second, then every 20 s: the router may give

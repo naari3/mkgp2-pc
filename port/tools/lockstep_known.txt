@@ -19,3 +19,8 @@ SetAngle__11TextManagerFf  # called with a denormal angle nobody has written
 QueueItemReaction__13DriveBehaviorFi  # the port's own <deque>
 UseItem__10KartDriverFUcUc  # row -1 of g_itemClassTable without an item
 CObjInfoInit  # pointers to static functions
+DList_GetIndices__FP8HSD_PObjiPUsi  # display lists keep the console's byte order
+DList_SetSequentialIndices__FP8HSD_PObji  # display lists keep the console's byte order
+DList_SetIndices__FP8HSD_PObjiPUsi  # display lists keep the console's byte order
+DList_CountVertices__FP8HSD_PObj  # display lists keep the console's byte order
+Tactics__7RIRivalFv  # takes its random number from the clock (OSGetTick), which stands still on the console's side
