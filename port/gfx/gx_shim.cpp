@@ -2003,6 +2003,7 @@ struct WideQuad {
 static std::vector<WideQuad> sQuads;
 static std::set<std::tuple<int, int, int, int>> sTiles;
 static std::set<std::tuple<int, int, int, int>> sRows;
+static std::set<std::tuple<int, int, int, int>> sTilesSeen; /* edge tiles of any frame so far */
 static std::tuple<int, int, int, int> tile_key(const WideQuad& q) {
   return {static_cast<int>(std::lround(q.lo * 500)), static_cast<int>(std::lround(q.hi * 500)),
           static_cast<int>(std::lround(q.ylo * 500)), static_cast<int>(std::lround(q.yhi * 500))};
@@ -2071,11 +2072,54 @@ void wide_tiles_frame(void) {
       const bool same = std::fabs((n.hi - n.lo) - w) < 0.004f && std::fabs(n.ylo - q.ylo) < 0.004f && std::fabs(n.yhi - q.yhi) < 0.004f;
       if (it->second != i && same && ((left && std::fabs(n.lo - q.hi) < 0.004f) || (right && std::fabs(n.hi - q.lo) < 0.004f))) {
         sTiles.insert(tile_key(q));
+        if (sTilesSeen.size() < 512) {
+          sTilesSeen.insert(tile_key(q));
+        }
         break;
       }
     }
   }
   sQuads.clear();
+}
+
+/* The rule above knows a grid only one frame after it was first drawn, so
+ * the first frame of a screen with a tiled background had black side areas
+ * (seen stepping frame by frame into the "card cannot be used" notice and
+ * the coin tally, 2026-12-30). Within the frame, an edge quad is taken for
+ * a tile at once when what is already drawn shows it: a neighbour of the
+ * same size next to it (the grid is drawn row by row, so the right end of
+ * each row comes after its neighbour), or the same column one row up or
+ * down that has such a neighbour itself (the left end of every row after
+ * the first). A grid drawn column by column from the left (the coin
+ * tally: ten columns of 64x480) shows its left end only afterwards; the
+ * places of edge tiles of earlier frames are kept for that (sTilesSeen):
+ * the menus use the same few grids again and again. */
+static bool wide_neighbour(const WideQuad& q, bool leftward) {
+  const float w = q.hi - q.lo;
+  for (const WideQuad& n : sQuads) {
+    if (std::fabs((n.hi - n.lo) - w) < 0.004f && std::fabs(n.ylo - q.ylo) < 0.004f && std::fabs(n.yhi - q.yhi) < 0.004f &&
+        std::fabs(leftward ? n.hi - q.lo : n.lo - q.hi) < 0.004f) {
+      return true;
+    }
+  }
+  return false;
+}
+static bool wide_tile_now(const WideQuad& q) {
+  const float w = q.hi - q.lo, h = q.yhi - q.ylo;
+  const bool left = std::fabs(q.lo + 1.0f) < 0.004f, right = std::fabs(q.hi - 1.0f) < 0.004f;
+  if (!(left || right) || w > 0.5f || w < 0.02f || sRows.count(tile_key(q)) != 0) {
+    return false;
+  }
+  if (sTilesSeen.count(tile_key(q)) != 0 || wide_neighbour(q, right)) {
+    return true;
+  }
+  for (const WideQuad& n : sQuads) {
+    const bool column = std::fabs(n.lo - q.lo) < 0.004f && std::fabs(n.hi - q.hi) < 0.004f && std::fabs((n.yhi - n.ylo) - h) < 0.004f;
+    if (column && (std::fabs(n.yhi - q.ylo) < 0.004f || std::fabs(n.ylo - q.yhi) < 0.004f) && wide_neighbour(n, right)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /* An image's identity that is the same in every run: a hash of its size,
@@ -2154,8 +2198,9 @@ void mkgp2pc_wide_end(void) {
     }
     if (per == 4 && groups == 1 && sQuads.size() < 4096) {
       const WideQuad q{lo, hi, ylo, yhi};
+      const bool tile = sTiles.count(tile_key(q)) != 0 || wide_tile_now(q);
       sQuads.push_back(q);
-      if (sTiles.count(tile_key(q)) != 0) {
+      if (tile) {
         /* an edge tile of a background grid: draw it, then its copies */
         wide_census_draw(3);
         wide_replay(start[0], start[per], per);

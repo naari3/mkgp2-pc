@@ -1663,6 +1663,9 @@ executable.
   config version the old rows are dropped by the tool and the list has to
   be collected again.
 
+- 2026-12-30, later: 1,201 GX pipelines (section 67): time attack on all
+  courses, the eight challenge games and linked versus with two and four
+  copies added.
 - 2026-12-30: 1,123 GX pipelines (section 67): the lists of all 55 GP
   courses played in the cloud, each copy with only the shipped list, plus
   one row another thread met with other settings.
@@ -3076,6 +3079,16 @@ Aurora's object cache for 600 frames. The list itself starts afresh only
 once it has more than 8,192 objects. Cup 1 round 0 with the change: 146 new
 texture objects in the running race (9,944 with only the
 `GXInvalidateTexAll` part, about a million before).
+
+Time attack (55 courses), the challenge games (8) and linked versus
+(`sync_smoke.py versus`, `versus4`, the default course), each copy starting
+with the 1,123-row list: time attack met 0 pipelines in the running race on
+47 courses and 1 on the 8 of cup 5; the challenge games 0 to 13; versus 10
+and 14 with two copies, 9 to 17 with four (the versus screen draws things a
+single race does not). With their lists merged (1,201 rows) replays met:
+versus with four copies 2 to 5 (17 before), challenge game 10 met 1 (13),
+challenge game 16 met 0 (11), time attack cup 5 0 (1); those were added
+too. Versus on other courses than the default one has not been played.
 
 ## 68. Races left through the Esc menu, over and over (2026-12-30)
 
