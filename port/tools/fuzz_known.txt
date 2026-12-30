@@ -19,3 +19,8 @@ include/game/ChoicePanelInline.h:333
 include/game/ChoicePanelInline.h:342
 stack-use-after-return DriveAnimMatrix  # Item_OjamaScreen_Render's local matrix, still in place when read
 stack-use-after-return PSMTXCopy
+src/game/TextRenderer_Draw.cpp:1187     # glyphs[-1] of an empty text
+src/game/clGame.cpp:6876                # parts[part][5] in the card name check
+src/game/clGame.cpp:6923
+src/game/clDNFlash.cpp:192              # 20 entries of counts[9]
+src/game/clDNFlash.cpp:292              # division by 0, the console's result

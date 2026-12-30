@@ -3240,7 +3240,20 @@ The rest:
 
 | Check | Where | Result |
 | --- | --- | --- |
-(table)
+| `fuzz.py`, random, 12000 to 20000 frames, 18 runs | Linux, no graphics, sanitizers | the double free above, nothing else new |
+| `fuzz.py --sweep 2600`, 9 runs (one-player selection screens up to the race) | the same | no stop, nothing new |
+| `fuzz.py --sweep 15000`, 1 run (race, results, continue) | the same | no stop, nothing new |
+| `fuzz.py`, 30000 frames, 16 runs | Windows build under Wine, no graphics | no stop |
+| `fuzz.py`, 4000 frames, 2 runs | Linux, graphics, real keys | no stop |
+| `fuzz.py`, 6000 to 8000 frames, 15 runs; 4 ended early at the menu's Quit | Windows build under Wine, graphics, real keys | the "cdemo" crash above (seed 505, passes since), no other stop |
+| `esc_versus.py`: a copy leaves at 6 places, then one more game | Linux, no graphics | the other gets out, the next game links |
+| the same at 2 places | Windows build under Wine, no graphics | the same |
+| `launcher_check.py`: 106 starts from the window, 24 settings files | the settings program under Wine | no stop; a missing or unreadable file means the defaults and the message that the disc image is not found |
+| `launcher_check.py --game`: 40 sets of variables | Linux, graphics | all start and end |
+
+Not in it: test mode is entered at the end of some random runs and only the
+buttons are pressed there (the Esc menu's ways out are grey in it, by design);
+random input in a linked play; a real Windows.
 
 The sanitizer build's other reports are the ones explained in
 [sanitize.md](sanitize.md) (`port/tools/fuzz_known.txt`).
