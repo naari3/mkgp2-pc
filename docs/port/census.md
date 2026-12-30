@@ -3466,12 +3466,19 @@ are in the race and says whether they are in one race together) and 120 ms
 of jitter with 3 % loss, which brings datagrams in batches: 3 of 6 entries
 split, all the same way.
 
+With three or four copies the same count can also make a new group of the
+ones still waiting (two of them: role 2 + the first of those two), so a
+first version of the fix that only kept them from role 0 still split four
+copies into three and one, once in four entries.
+
 Fixed in `port/patches/src/game/PCBCheck.cpp.patch`: the cabinet that runs
-the table remembers the group it gave each cabinet and gives it again,
-instead of role 0, while that cabinet's messages still say role 1; it forgets
-once they say anything else. The same for the linked entry after a race
-(`PCBComm_UpdateSyncPhase5`). A cabinet that enters alone gets role 0 as
-before. After the fix: 10 of 10 entries with 120 ms jitter and 3 % loss, 8 of
-8 with 5 ms and 5 %, 4 of 4 without delay, and four copies with 120 ms and 3 %
-(see below) went into one race together. Linux, no-graphics build.
+the table remembers the group it gave each cabinet and gives that again,
+instead of role 0 or a new group, while that cabinet's messages still say
+role 1; it forgets once they say anything else. The same for the linked
+entry after a race (`PCBComm_UpdateSyncPhase5`). A cabinet that enters alone
+gets role 0 as before. After the fix, with 120 ms jitter and 3 % loss: 6 of 6
+entries of two copies, 6 of 6 of three, 8 of 8 of four went into one race
+together; with the first version also 8 of 8 entries of two copies with 5 ms
+and 5 %, and 4 of 4 without delay. `sync_smoke.py` solo, timeout and versus
+pass. Linux, no-graphics build.
 
