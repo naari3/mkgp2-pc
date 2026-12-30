@@ -3,6 +3,9 @@
 
 #include "port_ui.hpp"
 
+#include <mkgp2pc/save_file.h>
+
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -124,6 +127,11 @@ bool put_lines(const char* section, const char* const* keys, const char* const* 
   }
   std::string raw;
   const bool exists = read_all(path, raw);
+  std::uint8_t first;
+  if (!exists && mkgp2pc_save_read(path, &first, 1) != SAVE_MISSING) {
+    std::fprintf(stderr, "settings: cannot read %s, not written\n", path);
+    return false;
+  }
   const bool utf16 = !exists || raw.empty() || (raw.size() >= 2 && raw.compare(0, 2, "\xFF\xFE", 2) == 0);
   const std::string text = utf16 ? utf16_to_utf8(raw) : raw;
   std::vector<std::string> lines;
@@ -189,14 +197,11 @@ bool put_lines(const char* section, const char* const* keys, const char* const* 
   if (utf16) {
     out = utf8_to_utf16(out);
   }
-  std::FILE* f = std::fopen(path, "wb");
-  if (f == nullptr) {
+  if (!mkgp2pc_save_write(path, reinterpret_cast<const std::uint8_t*>(out.data()), static_cast<int>(out.size()), nullptr)) {
     std::fprintf(stderr, "settings: cannot write %s\n", path);
     return false;
   }
-  const bool ok = std::fwrite(out.data(), 1, out.size(), f) == out.size();
-  std::fclose(f);
-  return ok;
+  return true;
 }
 
 std::vector<const Mkgp2pcSettingRow*>& extra_rows() {
