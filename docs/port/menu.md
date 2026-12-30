@@ -32,7 +32,7 @@ closed)").
 | ゲームに戻る / Resume | closes the menu |
 | 一つ前の画面に戻る / Back one screen | the same as the back key; grey outside the selection screens and in a linked play |
 | このレースをやり直す / Restart this race | during a race, not a linked one (one cabinet that starts again waits for the others for ever): the race is built again from the current choices and begins with the course introduction |
-| タイトル / Title | ends the play and goes to the attract loop (title, demo, ranking) |
+| タイトル / Title | ends the play and goes to the attract loop (title, demo, ranking). In a linked play the only one of these rows that is not grey: the others keep the link up, and the other cabinets wait for this one for ever (census.md section 73) |
 | クラス選択 / Class selection | the class selection, as the game shows it after "continue" |
 | キャラクター選択 / Character selection | the character selection |
 | カップ・ラウンド選択 / Cup / round selection | the cup selection; the round selection while a cup is being played (the game's own rule) |

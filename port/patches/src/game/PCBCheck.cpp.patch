@@ -40,3 +40,26 @@
      return 1;
  }
  
+@@ -1327,13 +1346,19 @@ static void PCBCheck_ResetLinks(int requested)
+     while (count != 0) {
+         PcbLinkSlot *slot = &g_pcbLinkSlots[index];
+         if (requested != -1) {
+-            slot->primary->Reset();
++            /* PC port: none after a link error (below) that was left by the
++             * port's menu, with the other cabinet already calling again. The
++             * console waits on the error screen for the TEST button. */
++            if (slot->primary != 0) slot->primary->Reset();
+             if (slot->secondary != 0) slot->secondary->Close();
+             slot->secondary = 0;
+         } else {
+             if (slot->primary != 0) slot->primary->Close();
+-            /* The game closes primary a second time here, not secondary. */
+-            if (slot->secondary != 0) slot->primary->Close();
++            /* The game closes primary a second time here, not secondary.
++             * PC port: secondary, else each link error left by the menu
++             * keeps a socket, and with a missing primary there is nothing
++             * to close twice. */
++            if (slot->secondary != 0) slot->secondary->Close();
+             slot->primary = 0;
+             slot->secondary = 0;
+         }
