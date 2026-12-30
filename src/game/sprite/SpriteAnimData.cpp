@@ -9,8 +9,9 @@
 #include "game/types/SpriteAnimData.h"
 #include "game/SpriteHandle.h"
 #include "game/types/ResCtrl.h"
+#include <dolphin/gx/GXEnum.h>
 #include "game/types/SprMgr.h"
-extern "C" {
+#include "game/KeepWithin.h"
 
 /* The resources that SprSlot_Create draws additively. */
 int g_sprSlotSpecialIds[24] = {
@@ -30,10 +31,9 @@ int g_spriteAnimDataRefCount;
 SprMgr g_sprSlotState; /* the sprite being built by the SprSlot_ calls */
 int g_sprSlotHandles[200];
 short g_spritePreloadIds[50];
-}
 
-extern "C" void SprFile_RelocateNodes(SpriteAnimData *base, SpriteAnimFrame *n);
-extern "C" int SprFile_Relocate(SpriteAnimData *f, short *params);
+void SprFile_RelocateNodes(SpriteAnimData *base, SpriteAnimFrame *n);
+int SprFile_Relocate(SpriteAnimData *f, short *params);
 
 /* Starts a preload list (g_spriteSystemInited counts its entries, -1 for
  * none), so that the sprites a screen loads keep their resources until
@@ -147,24 +147,23 @@ void SprSlot_ClearAll(void) {
 static void SetSlotBlend(int id) {
     for (int i = 0; i < 24; i++) {
         if (id == g_sprSlotSpecialIds[i]) {
-            g_sprSlotState.rc.blendMode = 1;
-            g_sprSlotState.rc.blendSrc = 4;
-            g_sprSlotState.rc.blendDst = 1;
+            g_sprSlotState.rc.blendMode = GX_BM_BLEND;
+            g_sprSlotState.rc.blendSrc = GX_BL_SRCALPHA;
+            g_sprSlotState.rc.blendDst = GX_BL_ONE;
             return;
         }
     }
-    g_sprSlotState.rc.blendMode = 1;
-    g_sprSlotState.rc.blendSrc = 4;
-    g_sprSlotState.rc.blendDst = 5;
+    g_sprSlotState.rc.blendMode = GX_BM_BLEND;
+    g_sprSlotState.rc.blendSrc = GX_BL_SRCALPHA;
+    g_sprSlotState.rc.blendDst = GX_BL_INVSRCALPHA;
 }
 
 /* addR, addG, addB: any above 0 makes the slot additive (RESCTRL_TEV_ADD);
  * the values themselves are not kept. */
 void SprSlot_Create(int id, int layer, short addR, short addG, short addB) {
-    ResCtrl *rc;
     if (g_sprSlotCount < 199) {
         g_sprSlotState.id = id;
-        rc = &g_sprSlotState.rc;
+        ResCtrl *rc = &g_sprSlotState.rc;
         rc->Clear();
         rc->resId = id;
         if (addR > 0 || addG > 0 || addB > 0) {
@@ -191,9 +190,9 @@ void SprSlot_SetScale(float x, float y) {
     }
 }
 
-void SprSlot_SetUV(void *uv) {
+void SprSlot_SetUV(float *uv) {
     if (g_sprSlotHandles[g_sprSlotCount] != -1) {
-        SpriteHandle_SetUV(g_sprSlotHandles[g_sprSlotCount], (float *)uv);
+        SpriteHandle_SetUV(g_sprSlotHandles[g_sprSlotCount], uv);
     }
 }
 
@@ -211,7 +210,7 @@ void SprSlot_SetColor(float r, float g, float b, float a) {
 static void OffsetChannel(short &value, float base, short offset) {
     value = (int)(255.0f * base) + offset;
     if (value > 255) value -= 255;
-    if (value < 0) value = 0;
+    KeepAtLeast(value, 0);
 }
 
 /* The colour last set by SprSlot_SetColor plus an offset a channel (0-255;
@@ -235,7 +234,7 @@ void SprSlot_SetColorOffset(short r, short g, short b, short a) {
 /* Shows the slot's sprite and moves on to the next slot. */
 void SprSlot_Commit(void) {
     if (g_sprSlotHandles[g_sprSlotCount] != -1) {
-        SpriteHandle_SetActiveFlag(g_sprSlotHandles[g_sprSlotCount], 1);
+        SpriteHandle_SetVisible(g_sprSlotHandles[g_sprSlotCount], 1);
         SpriteHandle_RecomputeCull(g_sprSlotHandles[g_sprSlotCount]);
         g_sprSlotCount++;
     }

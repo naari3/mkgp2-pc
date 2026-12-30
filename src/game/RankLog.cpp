@@ -1,35 +1,53 @@
-/* game/ranklog.cpp (the file name is in its own error strings),
- * 0x800A59F0..0x800A8D34: clRankLog, the per-race stat counters used to pick
- * the player's title after a race, the title check predicates and the
- * name/title lookup. Each counter function takes the tracker singleton
- * (unused) and a display slot that must be the local player's.
- *
- * -inline deferred: the functions are defined in reverse address order. */
-/* ~teSingleton<clRankLog> is defined in RankLog_singleton.inc. */
-#define TESINGLETON_DTOR_SPECIALIZED
-/* Ahead of dolphin/os.h: its <memory> brings the MSL va_list. */
 #include "game/types/clCarObject.h"
 #include "libc/wchar.h"
-#include "game/RankLog.h"
 #include "dolphin/os.h"
 #include "game/mapeffect/clItemboxCheck.h"
 #include "game/GameIds.h"
 #include "game/KartItem.h"
 #include "game/objtable/ZoneTable.h"
 #include "game/types/size_t.h"
+#include "game/types/RoundResult.h"
+#include "game/BootDispatcher.h"
+#include "game/CoinSystem.h"
+#include "game/car.h"
+#include "game/types/KartDriver.h"
+#include "game/Debug.h"
+#include "game/types/BackupData.h"
+#include "game/Backup.h"
+extern "C" {
+#include <dolphin/os/OSTime.h>
+}
+#include "game/PlayerData.h"
+#include "game/types/str_fns.h"
+#include "game/types/mem_fns.h"
+#include "game/types/operator_new.h"
+#include "game/types/Vec.h"
+#include "game/speed_curves.h"
+#include "game/types/TitleName.h"
+#include "game/RaceParamsGp.h"
+#include "game/RaceParamsVs.h"
+#include "game/RaceParamsTa.h"
+#include "game/PlayerDataCard.h"
+/* game/ranklog.cpp (the file name is in its own error strings), clRankLog, the
+ * per-race stat counters used to pick the player's title after a race, the
+ * title check predicates and the name/title lookup. Each counter function
+ * takes the tracker singleton (unused) and a display slot that must be the
+ * local player's.
+ *
+ * -inline deferred: the functions are defined in reverse address order. */
+/* ~teSingleton<clRankLog> is defined in RankLog_singleton.inc. */
+#define TESINGLETON_DTOR_SPECIALIZED
+/* Ahead of dolphin/os.h: its <memory> brings the MSL va_list. */
+#include "game/RankLog.h"
 
 extern "C" {
+#include <stdint.h>
+}
 #ifdef __MWERKS__
 #else
-#include <stdint.h>
 #endif
 
 /* The name lookups share the read-only table of 187 bilingual titles. */
-
-}
-#include "game/types/RoundResult.h"
-extern "C" {
-#include "game/types/KartDriver.h"
 
 #include "game/clGame.h"
 
@@ -84,32 +102,23 @@ extern int g_rankLogPrevZone;
 extern int g_rankLogStandstillFrames;
 extern int g_longestLeadStandstill;
 
-#include "game/PlayerData.h"
-
 PlayerData g_playerDataAtRaceStart;
 
-#include "game/Debug.h"
+/* DetermineTitle's mode. */
+enum TitlePass {
+    TITLEPASS_AFTER_RACE = 0, /* the checks of g_gameMode */
+    TITLEPASS_NAME_ONLY = 1,  /* only the name id (GetTitleResult's first call) */
+    TITLEPASS_OTHER = 2       /* any other value: g_otherModeTitleChecks; nothing passes one */
+};
 void DetermineTitle(unsigned char mode); /* defined below */
 extern const char *g_rankLogEmptyText;
 char g_titleTextBuf[0x200];
-}
-#include "game/BootDispatcher.h"
-extern "C" {
-#include "game/types/str_fns.h"
-#include "game/types/mem_fns.h"
-#include "game/types/operator_new.h"
 
 typedef struct TitleEntry {
     int type;
     const char *jp;
     const char *en;
 } TitleEntry;
-
-#include "game/types/Vec.h"
-
-#include "game/speed_curves.h"
-
-#include "game/types/TitleName.h"
 
 extern TitleName g_titleNames[38];
 
@@ -118,12 +127,6 @@ extern TitleCheckFn RankLog_GpTitleChecks[32];
 extern TitleCheckFn RankLog_TaTitleChecks[16];
 extern TitleCheckFn RankLog_BtTitleChecks[40];
 
-#include <dolphin/os/OSTime.h>
-
-#include "game/types/BackupData.h"
-#include "game/RaceParamsGp.h"
-#include "game/RaceParamsVs.h"
-#include "game/RaceParamsTa.h"
 /* The title names: their file names are literals, right after the speed
  * table, ahead of the title table and of the functions' data. */
 TitleName g_titleNames[38] = {
@@ -421,13 +424,11 @@ extern TitleCheckFn g_otherModeTitleChecks[1];
 unsigned char TitleCheck_AlwaysFalse(void);
 TitleCheckFn g_bonusCupTitleChecks[1] = { TitleCheck_AlwaysFalse };
 TitleCheckFn g_otherModeTitleChecks[1] = { TitleCheck_AlwaysFalse };
-#include "game/PlayerDataCard.h"
 
 /* defined in RankLog_titlecheck.inc, further down */
 int DetermineNameId(int score, int chara);
 unsigned char TitleCheck_NewClearedRecord_Race(void);
 unsigned char TaTitle_CheckAllCoursesRecorded(void);
-#include "game/Backup.h"
 
 int DateTitle_GetHourSlot(void); /* defined below */
 
@@ -481,7 +482,7 @@ static int CurrentNameScore(void) {
     for (long i = 0; i < 2; i++) {
         for (j = 1; j < 9; j++) {
             for (k = 0; k < 8; k++) {
-                if (PlayerData_HasReachedRound(&g_playerData, i, j, k) == 1) {
+                if (g_playerData.HasClearedRound(i, j, k) == 1) {
                     score++;
                 }
             }
@@ -512,8 +513,6 @@ static int CupSlot(int cup) {
     return 0;
 }
 
-#include "game/CoinSystem.h"
-
 /* How many item boxes the race's laps pass in all. The tables start at the
  * first cup, but the cup number (from 1) is used as it is, so this reads the
  * next cup's laps. */
@@ -539,26 +538,22 @@ extern int g_rankLogStandstillFrames;  /* current standstill frames */
 extern int g_longestLeadStandstill;    /* longest standstill in first place, frames */
 extern int g_rankLogPrevZone;  /* previous hazard zone */
 
-}
-
 /* clRankLog : teSingleton<clRankLog> (names from the game's RTTI,
  * tools/rtti_classes.py). The compiler emits both vtables, the base list,
  * the RTTI records and the class-name strings. */
 template <> teSingleton<clRankLog>::~teSingleton();
 #include "game/types/clRankLog.h"
 
-extern "C" {
 /* The hour of the clock as a title slot: 0 before 10:00, then one slot an
  * hour up to 12 from 21:00, and 13 at night (22:00 to 05:00). */
 int DateTitle_GetHourSlot(void)
 {
     OSCalendarTime td;
     long long now;
-    int hour;
 
     now = OSGetTime();
     OSTicksToCalendarTime(now, &td);
-    hour = td.hour;
+    int hour = td.hour;
     if (hour < 5 || hour >= 22) {
         return 13;
     }
@@ -607,7 +602,7 @@ int DateTitle_GetHourSlot(void)
 #include "src/game/RankLog_titlecheck.inc"
 
 /* Picks the title to give after a play: none where cards are off; the name
- * only for mode 1; else runs the title checks of the mode (GP, bonus cup,
+ * only for TITLEPASS_NAME_ONLY; else runs the title checks of the mode (GP, bonus cup,
  * time attack, versus, or the one for other modes) after the mode's extra
  * check, and keeps the first title found that differs from the card's. */
 void DetermineTitle(unsigned char mode) {
@@ -615,16 +610,17 @@ void DetermineTitle(unsigned char mode) {
     int count = 0;
     TitleCheckFn pre = 0;
 
-    if (g_backupData.options.region == REGION_ENG || (g_backupData.options.region == REGION_ENG_A && g_backupData.options.cardRw == 0)) {
+    if (g_backupData.options.region == REGION_ENG ||
+        (g_backupData.options.region == REGION_ENG_A && g_backupData.options.cardRw == 0)) {
         SetTitle(0, 0);
         g_nameId = 0;
         return;
     }
     g_nameId = CurrentPlayerNameId(g_characterId);
-    if (mode == 1) {
+    if (mode == TITLEPASS_NAME_ONLY) {
         return;
     }
-    if (mode != 0) {
+    if (mode != TITLEPASS_AFTER_RACE) {
         checks = g_otherModeTitleChecks;
         count = 1;
     } else {
@@ -683,7 +679,7 @@ clRankLog *TitleTracker_GetOrCreateSingleton(void) {
 /* The title this play earned (decided on the first call): false when none. */
 bool clRankLog::GetTitleResult(int *title, int *param, int *name) {
     if (g_titleResultDetermined == 0) {
-        DetermineTitle(1);
+        DetermineTitle(TITLEPASS_NAME_ONLY);
         g_titleResultDetermined = 1;
     }
     if (g_stagingTitleId > 0) {
@@ -819,12 +815,12 @@ void clRankLog::FinalizeRaceWithRankSnapshot() {
         g_scoreThreshold = RaceResult_GetRankEntry(1)->time;
     }
     DebugPrintf("BeforeRank : %d, Rank : %d\n", g_prevRaceResult, g_raceResult);
-    DetermineTitle(0);
+    DetermineTitle(TITLEPASS_AFTER_RACE);
 }
 
 void clRankLog::FinalizeRacePlayCountThenTitle() {
     UpdatePlayCount();
-    DetermineTitle(0);
+    DetermineTitle(TITLEPASS_AFTER_RACE);
 }
 
 /* A versus race ended (clGameBattle): `result` is the finishing position, 0
@@ -846,7 +842,7 @@ void clRankLog::HandleRaceResult(int result, int running) {
         g_consecutiveWins = 0;
     }
     g_scoreThreshold = RaceResult_GetRankEntry(1)->time;
-    DetermineTitle(0);
+    DetermineTitle(TITLEPASS_AFTER_RACE);
 }
 
 void clRankLog::NokoNokoHook(int value, int text) {}
@@ -879,10 +875,8 @@ void clRankLog::IncJumpCount(int slot)
 
 void clRankLog::OnDriftEnd(int slot, float seconds)
 {
-    if (IsLocalSlot(slot) == 1) {
-        if (seconds >= 5.0f) {
-            g_longDriftDone = 1;
-        }
+    if (IsLocalSlot(slot) == 1 && seconds >= 5.0f) {
+        g_longDriftDone = 1;
     }
 }
 
@@ -1014,11 +1008,9 @@ void clRankLog::SetRaceResult(int slot, int result, int score)
 void clRankLog::OnAttract() {}
 
 void clRankLog::OnRaceStart() {}
-}
 
 /* Title-check tables; defined last so that they follow the
  * other .data objects of the unit. */
-extern "C" {
 /* The title checks DetermineTitle runs, per game mode. */
 TitleCheckFn RankLog_GpTitleChecks[32] = {
     TitleCheck_FirstPlayEver, TitleCheck_CoinMilage, TitleCheck_RoundCountMilestone, TitleCheck_FifteenLadyBumps,
@@ -1048,9 +1040,6 @@ TitleCheckFn RankLog_BtTitleChecks[40] = {
     TitleCheck_CoinsOneShort, TitleCheck_NamCamFrame, TitleCheck_RankingPosition, TitleCheck_SundayThirdRound,
     TitleCheck_FirstResult, TitleCheck_MidpointMilestone, TitleCheck_CupCleared, TitleCheck_AlwaysFalse
 };
-}
-
-#include "game/car.h"
 
 /* teSingleton<clRankLog>::~teSingleton, generated right after ~clRankLog;
  * in a file of its own so that under -sym on its .text follows the main
@@ -1067,7 +1056,6 @@ clRankLog::~clRankLog() {}
  * slowed below half speed in (and counts each zone it left without), and
  * marks the item boxes it hit. */
 void clRankLog::UpdatePerFrame() {
-    int coins;
     int rank;
 
     clCarObject *car = GetPlayerCarObject();
@@ -1081,7 +1069,7 @@ void clRankLog::UpdatePerFrame() {
         return;
     }
     rank = car->GetDriver()->rank;
-    coins = car->GetDriver()->coins;
+    int coins = car->GetDriver()->coins;
     float (*m)[4] = car->GetDriver()->GetKartRootMtx();
     Vec pos = {0.0f, 0.0f, 0.0f};
     Mtx_GetTranslation(&pos, m);

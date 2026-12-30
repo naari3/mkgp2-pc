@@ -1,24 +1,19 @@
 #ifndef GAME_CLRECDISP_H
 #define GAME_CLRECDISP_H
-
-class clRecDisp;
-
-clRecDisp *clRecDisp_Create(int mode, int layer);
-extern "C" {
-
-
-}
-
-/* clRecDisp: the lap time records of the race HUD (game/clRecDisp.cpp). */
 #include "game/types/Vec2.h"
 #include "game/FlowScene.h"
 #include "game/types/DigitPosition.h"
 #include "game/SpriteHandle.h"
 #include "game/clGame.h"
-
-extern "C++" {
 #include <list>
-}
+#include "game/types/clCDispInterface.h"
+
+class clRecDisp;
+
+clRecDisp *clRecDisp_Create(int mode, int layer);
+
+/* clRecDisp: the total and lap times of the race HUD (game/clRecDisp.cpp). */
+
 unsigned int RecTime_GetDigit(int pos, float time);
 extern "C" {
 extern Vec2 g_recDigitOffsets[3][10];
@@ -31,7 +26,7 @@ struct DigitPanel {
     enum State {
         STATE_WAIT = -1,       /* until the countdown reaches 3 */
         STATE_SLIDE_IN = 0,
-        STATE_READY = 1,       /* until the countdown reaches 1 */
+        STATE_READY = 1,       /* until the countdown reaches 2 */
         STATE_POP_GROW = 2,    /* scales to 1.2 */
         STATE_POP_SHRINK = 3,  /* and back to 1.0 */
         STATE_SHOWN = 4,
@@ -41,7 +36,7 @@ struct DigitPanel {
     int layer;
     int sprites[10];
     int state;
-    unsigned char variant;
+    unsigned char isTotal;  /* the panel of the total time */
     std::auto_ptr<clFloatCounter> slide;
     std::auto_ptr<clIntCounter> reveal;
     clFloatCounter *tweens;
@@ -58,7 +53,6 @@ struct DigitPanel {
     void BeginHide();
 };
 typedef std::auto_ptr<DigitPanel> DigitOwner;
-#include "game/types/clCDispInterface.h"
 class clRecDisp : public clCDispInterface {
 public:
     /* state: the race HUD panel's steps (the same in clRecDisp, DigitPanel,
@@ -66,7 +60,7 @@ public:
     enum State {
         STATE_WAIT = -1,       /* until the countdown reaches 3 */
         STATE_SLIDE_IN = 0,
-        STATE_READY = 1,       /* until the countdown reaches 1 */
+        STATE_READY = 1,       /* until the countdown reaches 2 */
         STATE_POP_GROW = 2,    /* scales to 1.2 */
         STATE_POP_SHRINK = 3,  /* and back to 1.0 */
         STATE_SHOWN = 4,
@@ -74,7 +68,7 @@ public:
         STATE_HIDDEN = 6
     };
     int layer;
-    int sprites[4];
+    int sprites[4]; /* the labels "lap time" and "total time", then the panel behind each */
     int state;
     int gameMode;  /* g_gameMode when created; not read */
     float offset, scale;
@@ -92,7 +86,7 @@ public:
 };
 
 extern "C" {
-extern const DigitPosition g_raceDigitPositions[2][4]; /* clRecDisp.cpp */
+extern const DigitPosition g_recSpritePositions[2][4]; /* clRecDisp.cpp */
 }
 
 #endif /* GAME_CLRECDISP_H */

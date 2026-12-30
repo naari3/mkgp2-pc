@@ -1,10 +1,10 @@
 #ifndef GAME_TYPES_CASTLEDEBRIS_H
 #define GAME_TYPES_CASTLEDEBRIS_H
+#include "game/types/Vec.h"
 
 struct clNormal3D;
 struct clLavaSplash;
 struct DebrisGroup;
-#include "game/types/Vec.h"
 
 /* The castle fragments of the KP mini-game (KP_challenge_ashi.dat, joints
  * KP_castle_hahen_*): four groups that the shells knock loose, plus the lava
@@ -23,8 +23,8 @@ struct CastleDebris {
     /* Bursts the first intact group within radius + 10 of at (XZ); its
      * index, or -1 when none is near. */
     int TriggerNear(Vec *at, float radius);
-    int CountActive();
-    unsigned char AllActive();
+    int CountBroken();
+    unsigned char AllBroken();
 };
 
 #endif /* GAME_TYPES_CASTLEDEBRIS_H */

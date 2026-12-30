@@ -25,7 +25,7 @@ struct PcbStateByte {
 };
 struct PcbStatusByte {
     BITFIELDS8(unsigned char cardUse:1, unsigned char camera:1 /* g_playerData.camera != 0 */, unsigned char confirmed:1 /* g_confirmFlag and the camera available and on */, unsigned char cardRw:1,
-               unsigned char unused3:1, unsigned char flag2:1, unsigned char pcbHost:1 /* g_isPcbHost */, unsigned char vsBonus:1)
+               unsigned char unused3:1, unsigned char flag2:1, unsigned char inEntry:1 /* g_pcbWaitingInEntry */, unsigned char vsBonus:1)
 };
 /* word: the scene sits in bits 22..15 (PCB_HDR_SCENE in pcb_link.h). */
 typedef union PcbLinkHeader {
@@ -39,7 +39,7 @@ typedef union PcbLinkHeader {
  * classes.half.frame crosses a byte: read it with PCB_SLOT_FRAME. */
 struct PcbLinkInfo {
     /* 0x04 */ struct { BITFIELDS2(unsigned char character:4 /* g_characterId */, unsigned char screen:4 /* display buffer index */) } display;
-    /* 0x05 */ struct { BITFIELDS2(unsigned char round:7 /* g_syncCupId */, unsigned char reverse:1 /* g_reverseRoundFlag */) } round;
+    /* 0x05 */ struct { BITFIELDS2(unsigned char track:7 /* g_courseSelection: the course this cabinet votes for */, unsigned char reverse:1 /* g_reverseRoundFlag */) } course;
     /* 0x06 */ union {
         struct {
             BITFIELDS5(unsigned char mode:2, unsigned char cc:2 /* g_ccClass */, unsigned char allCleared:1, unsigned char kart:2 /* g_kartVariant, enum KartType */, unsigned char low:1)
@@ -85,9 +85,10 @@ struct PcbSyncSnapshot {
     /* 0x03 */ unsigned char pad_03;
     /* 0x04 */ int commonItem;
     /* 0x08 */ unsigned char scene;
-    /* 0x09 */ unsigned char position[4];
-    /* 0x0D */ unsigned char pad_0D[8];
-    /* 0x15 */ unsigned char randomCharacter[2];
+    /* 0x09 */ signed char position[4];
+    /* 0x0D */ unsigned char pad_0D[4];
+    /* 0x11 */ signed char unwritten[4]; /* one per cabinet: read (clGameBattle as the peer's lap, clEzNamCam2 as the icon row) but no code writes it, so always 0 */
+    /* 0x15 */ signed char randomCharacter[2];
     /* 0x17 */ unsigned char pad_17;
     /* 0x18 */ short voiceId; /* the host's time-attack voice, -1: none (RaceVoice) */
     /* 0x1A */ unsigned char sequence;

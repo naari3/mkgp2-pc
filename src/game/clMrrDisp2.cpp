@@ -26,6 +26,7 @@
 
 #include "game/ResourceTable.h"
 #include "game/SafeDelete.h"
+#include "game/KeepWithin.h"
 #include <dolphin/gx/GXEnum.h>
 extern "C" {
 extern const Vec2 g_itemPanelFacePartOffsets[6];
@@ -44,12 +45,12 @@ struct clMrrItemEffect {
     float x,y,scale;
     bool Draw(unsigned char);
     void SetPosition(float px, float py) { x=px; y=py; }
-    std::auto_ptr<clFloatCounter> grow, size;
+    std::auto_ptr<clFloatCounter> grow, turn;
     std::auto_ptr<clIntCounter> alpha;
     clMrrItemEffect(int l) : layer(l), x(0.0f), y(0.0f), scale(1.0f),
-        grow(new clFloatCounter), size(new clFloatCounter), alpha(new clIntCounter) {
+        grow(new clFloatCounter), turn(new clFloatCounter), alpha(new clIntCounter) {
         grow->Set(0.0f, 1.0f, 10);
-        size->Set(0.0f, MTXDegToRad(90.0f), 20);
+        turn->Set(0.0f, MTXDegToRad(90.0f), 20);
         alpha->Set(0,255,10);
     }
 };
@@ -83,7 +84,7 @@ bool clMrrItemEffect::Draw(unsigned char draw) {
     float y = this->y;
     c.Show(x, y);
     c.SetScale(scale);
-    c.rotation = size->Value();
+    c.rotation = turn->Value();
     c.blendMode = GX_BM_BLEND;
     c.blendSrc = GX_BL_ONE;
     c.blendDst = GX_BL_ONE;
@@ -93,7 +94,7 @@ bool clMrrItemEffect::Draw(unsigned char draw) {
         c.DrawOnce(layer);
     }
     MrrTweenTick(grow.get());
-    MrrTweenTick(size.get());
+    MrrTweenTick(turn.get());
     MrrTweenTick(alpha.get());
     if (grow->frame >= grow->duration) {
         if (grow->Value() == 1.0f) {
@@ -167,6 +168,14 @@ void clMrrItem::Trigger() {
     }
 }
 
+/* One pulse of the marker over ten frames: zoom and size from from to to,
+ * the flash from flashFrom to flashTo. */
+static inline void Pulse(clMrrItem *item, float from, float to, int flashFrom, int flashTo) {
+    item->zoom->Set(from, to, 10);
+    item->size->Set(from, to, 10);
+    item->flash->Set(flashFrom, flashTo, 10);
+}
+
 /* Steps the counters and the icon's states: it pops in at 1.5 and settles,
  * on use pops again and then flies up (thrown), stays and pulses (self) or
  * drops down and fades (dropped). */
@@ -178,10 +187,10 @@ void clMrrItem::Update() {
     flash->Step();
     offset->Step();
     if (zoom->Done()) {
-        float v = zoom->Value();
+        float reached = zoom->Value();
         switch (state) {
         case STATE_APPEAR: {
-            if (v == 1.5f) {
+            if (reached == 1.5f) {
                 zoom->Set(1.5f, 1.0f, 8);
                 size->Set(1.5f, 1.0f, 8);
             } else {
@@ -192,7 +201,7 @@ void clMrrItem::Update() {
             break;
         }
         case STATE_POP: {
-            if (v == 1.5f) {
+            if (reached == 1.5f) {
                 switch (category) {
                 case USE_THROWN:
                     zoom->Set(1.5f, 1.0f, 10);
@@ -213,16 +222,12 @@ void clMrrItem::Update() {
             } else {
                 switch (category) {
                 case USE_THROWN:
-                    zoom->Set(1.0f, 1.2f, 10);
-                    size->Set(1.0f, 1.2f, 10);
-                    flash->Set(0, 255, 10);
+                    Pulse(this, 1.0f, 1.2f, 0, 255);
                     offset->Set(-59.0f, -59.0f, 1);
                     state = STATE_PULSE;
                     break;
                 case USE_SELF:
-                    zoom->Set(1.0f, 1.2f, 10);
-                    size->Set(1.0f, 1.2f, 10);
-                    flash->Set(0, 255, 10);
+                    Pulse(this, 1.0f, 1.2f, 0, 255);
                     state = STATE_PULSE;
                     break;
                 default:
@@ -240,21 +245,17 @@ void clMrrItem::Update() {
         case STATE_GONE:
             break;
         case STATE_PULSE:
-            if (v == 1.2f) {
-                zoom->Set(1.2f, 1.0f, 10);
-                size->Set(1.2f, 1.0f, 10);
-                flash->Set(255, 0, 10);
+            if (reached == 1.2f) {
+                Pulse(this, 1.2f, 1.0f, 255, 0);
             } else {
-                zoom->Set(1.0f, 1.2f, 10);
-                size->Set(1.0f, 1.2f, 10);
-                flash->Set(0, 255, 10);
+                Pulse(this, 1.0f, 1.2f, 0, 255);
             }
             break;
         }
     }
     if (alpha->Done()) {
-        int v = alpha->Value();
-        if (state == STATE_POP && category == USE_DROPPED && v == 255) {
+        int reached = alpha->Value();
+        if (state == STATE_POP && category == USE_DROPPED && reached == 255) {
             alpha->Set(255, 0, 3);
         }
     }
@@ -349,13 +350,13 @@ void clMrrItem::Draw(unsigned char visible) {
  * is gone, and draws it at x, y. */
 inline void clMrrFace::DrawPanelItem(float x, float y, float scale) {
     unsigned char visible = active;
-    int item = render->itemStats->GetEquippedItemId();
+    int item = kart->itemStats->GetEquippedItemId();
     if (item > -1) {
         if (this->item) {
             delete this->item;
         }
-        this->item = new clMrrItem(render, item, layer);
-    } else if (render->GetCurrentItemId() == -1) {
+        this->item = new clMrrItem(kart, item, layer);
+    } else if (kart->GetCurrentItemId() == -1) {
         delete this->item;
         this->item = 0;
     }
@@ -391,7 +392,7 @@ void clMrrFace::DrawCaution(float x, float y, float scale) {
     unsigned char visible = active;
     if (scale <= 1.0f && scale >= 0.95f) {
         if (!caution) {
-            caution = new clMrrCaution((int)render, layer);
+            caution = new clMrrCaution((int)kart, layer);
         }
     } else {
         SAFE_DELETE(caution);
@@ -403,16 +404,16 @@ void clMrrFace::DrawCaution(float x, float y, float scale) {
     }
 }
 
-/* A rival's face in the mirror: the arrow, the NamCam photo or emblem, the
- * character, the caution mark (drawn twice, original_bugs.md), the face
- * mark and the item icon, all scaled with the face; nothing while the rival
- * is invisible. */
+/* A rival's face in the mirror: the arrow, the NamCam photo in its frame, the
+ * driver's face or headgear, the caution mark (drawn twice, original_bugs.md),
+ * the face mark and the item icon, all scaled with the face; nothing while the
+ * rival is invisible. */
 void clMrrFace::DrawItemPanel() {
     unsigned char saved = active;
     unsigned char visible = saved;
     float x = this->x, y = this->y, scale = this->scale;
     float itemX, px, itemY, py, size;
-    if (render->itemBus->HasFlag(ITEMFX_INVISIBLE) == 1) {
+    if (kart->itemBus->HasFlag(ITEMFX_INVISIBLE) == 1) {
         active = 0;
         visible = 0;
     }
@@ -435,9 +436,9 @@ void clMrrFace::DrawItemPanel() {
             overlay.DrawOnce(layer);
         }
     }
-    if (texture != -1) {
+    if (frame != -1) {
         ResCtrl extra;
-        extra.resId = texture;
+        extra.resId = frame;
         extra.Show(g_itemPanelFacePartOffsets[5].x * scale + x, g_itemPanelFacePartOffsets[5].y * scale + y);
         extra.SetScaleXY(320.0f / 450.0f * scale, 390.0f / 545.0f * scale);
         if (visible) {
@@ -448,14 +449,14 @@ void clMrrFace::DrawItemPanel() {
     py = g_itemPanelFacePartOffsets[2].y * this->scale + y;
     if (photo < 0) {
         size = this->scale;
-    } else if (flip == 0) {
+    } else if (isWig == 0) {
         size = 320.0f / 450.0f * this->scale;
         py -= 10.0f * this->scale;
     } else {
         size = 320.0f / 450.0f * this->scale;
     }
     rc.Clear();
-    rc.resId = resource;
+    rc.resId = face;
     rc.Show(px, py);
     rc.SetScale(size);
     if (visible) {
@@ -473,7 +474,7 @@ void clMrrFace::DrawItemPanel() {
     itemX = g_itemPanelFacePartOffsets[4].x * scale + x;
     itemY = g_itemPanelFacePartOffsets[4].y * scale + y;
     DrawPanelItem(itemX, itemY, scale);
-    if (render->itemBus->HasFlag(ITEMFX_INVISIBLE) == 1) {
+    if (kart->itemBus->HasFlag(ITEMFX_INVISIBLE) == 1) {
         active = saved;
     }
 }
@@ -491,7 +492,6 @@ clMrrDisp2 *clMrrDisp2_Create(int layer) { return new clMrrDisp2(layer); }
  * computer karts' five item lists for this round. */
 void clMrrDisp2_Load(void) {
     int round, cup, mode;
-    int *items;
     PreloadResource(RES_CP_FACE_MARIO);
     PreloadResource(RES_CP_MARK_DOWN);
     PreloadResource(RES_CP_ROUND_FRAME);
@@ -503,7 +503,7 @@ void clMrrDisp2_Load(void) {
             round = g_roundIndex;
             cup = g_cupId;
             mode = g_gameMode;
-            items = GetEnemyParam()->GetItemList(mode, cup, round, i);
+            int *items = GetEnemyParam()->GetItemList(mode, cup, round, i);
             while (*items != -1) {
                 PreloadResource(Item_GetResourceId(*items));
                 ++items;
@@ -559,7 +559,8 @@ static float ScaleFromOffset(float offset, float range, float factor, float bias
 
 /* Places each rival's face: x by how far it is to the side of the course
  * from the player, size by how many waypoints it is behind (1..30 shown;
- * a kart a lap down counts a lap further), and sorts the faces farthest
+ * a kart in a lower place that the waypoints
+ * put ahead counts as a lap behind), and sorts the faces farthest
  * first so the nearest draws on top. */
 void clMrrDisp2::UpdateFaces() {
     float slide = this->slide->Value();
@@ -593,7 +594,7 @@ void clMrrDisp2::UpdateFaces() {
                 while (delta[i] <= -total) {
                     delta[i] += total;
                 }
-                /* 0x23C (KartDriver::rank) compared as a lap count */
+                /* ahead by waypoints but in a lower place: a lap behind */
                 if (player->GetDriver()->rank < karts[i]->rank && delta[i] < 0) {
                     delta[i] += total;
                 }
@@ -674,16 +675,16 @@ static float RotatedAngle(float ax, float az, float bx, float bz, double angle) 
 float clMrrDisp2::CalcCenter(int index, const RivalPosition *position) {
     PathManager *path = GetPath();
     int next = (index + 1) % path->cursor.GetTotalCount();
-    Waypoint *a = path->cursor.GetWaypointPtr(index);
-    Waypoint *b = path->cursor.GetWaypointPtr(next);
-    if (!a || !b) {
+    Waypoint *from = path->cursor.GetWaypointPtr(index);
+    Waypoint *to = path->cursor.GetWaypointPtr(next);
+    if (!from || !to) {
         DebugPrintf("clMrrDisp2::calcCenter error.\n");
         return 0.0f;
     }
-    float angle = RotatedAngle(a->x, a->z, b->x, b->z, 0.0);
-    float side = RotatedAngle(a->x, a->z, position->x, position->z, angle);
-    RivalVector end(b->x, b->y, b->z);
-    RivalVector start(a->x, a->y, a->z);
+    float angle = RotatedAngle(from->x, from->z, to->x, to->z, 0.0);
+    float side = RotatedAngle(from->x, from->z, position->x, position->z, angle);
+    RivalVector end(to->x, to->y, to->z);
+    RivalVector start(from->x, from->y, from->z);
     RivalVector point(position->x, position->y, position->z);
     end.Sub(start);
     point.Sub(start);
@@ -720,8 +721,8 @@ static void ReleaseRivalResources() {
     }
 }
 
-/* Slides in when the countdown starts, counts hideTimer down to slide out,
- * releases the pictures at the end, and draws the faces. */
+/* Slides in when the start countdown reaches 3, counts hideTimer down to slide
+ * out, releases the pictures at the end, and draws the faces. */
 void clMrrDisp2::Update() {
     switch (state) {
     case STATE_WAIT:
@@ -780,7 +781,5 @@ void clMrrDisp2::Draw() {
 }
 
 void clMrrDisp2::Start(int) {
-    if (state < STATE_SLIDE_OUT) {
-        state = STATE_SLIDE_OUT;
-    }
+    KeepAtLeast(state, STATE_SLIDE_OUT);
 }

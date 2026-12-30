@@ -18,7 +18,7 @@
 #include "game/unused_zero.h"
 
 /*
- * 0x802280F8..0x80228FB0: clDNFlash (Dino Dino Jungle camera flashes),
+ * clDNFlash (Waluigi Stadium camera flashes),
  * src/game/clDNFlash.cpp.
  * Flash points are read from DNA_cameraF_trans.dat into a 3x3 grid of
  * areas; while the player is near, flashes pop at random points of the
@@ -124,8 +124,8 @@ inline void FlashPart::StartPart(FlashPoint *pt) {
  * order (docs/notes/rtti_classes.md, clDNFlash). */
 
 #define BOX(i) g_dnFlashTriggerBoxes[i]
-/* Bounds of the trigger boxes. Dynamically initialized: the compiler's
- * static initializer is __sinit_clDNFlash_cpp, Min<float> / Max<float> follow it. */
+/* Bounds of the trigger boxes. Dynamically initialized: the compiler's static
+ * initializer is __sinit_clDNFlash_cpp, Min<float> / Max<float> follow it. */
 const Vec g_dnFlashAreaMin[4] = {
     { Min(BOX(0).a.x, BOX(0).b.x), 0.0f, Min(BOX(0).a.z, BOX(0).b.z) },
     { Min(BOX(1).a.x, BOX(1).b.x), 0.0f, Min(BOX(1).a.z, BOX(1).b.z) },
@@ -171,6 +171,10 @@ void FlashPart::Tick() {
     }
 }
 
+/* Loads the camera flash model, then sorts the points of the
+ * DNA_cameraF_trans.dat path into the 3 x 3 areas (at most 30 each). A point
+ * outside the grid would loop forever: `continue` skips the step to the next
+ * joint (original_bugs.md). */
 clDNFlash::clDNFlash(HSD_JObj *) {
     fx = 0;
     timer = 0;
@@ -178,7 +182,7 @@ clDNFlash::clDNFlash(HSD_JObj *) {
     burst = 0;
     DebugPrintf(" CreateMapEffect : clDNFlash\n");
     fx = new clNormal3D("ef_camflash.dat", 1);
-    JObjTree_SetMObjBufferPreset(fx->GetRootJObj(), 1);
+    JObjTree_SetPEPreset(fx->GetRootJObj(), PE_PRESET_ADD);
     HSD_JObjSetFlags(fx->GetRootJObj(), JOBJ_BILLBOARD);
     for (int i = 0; i < 20; i++) {
         parts[i].active = 0;
@@ -220,8 +224,9 @@ clDNFlash::~clDNFlash() {
     DebugPrintf(" DeleteMapEffect : clDNFlash\n");
 }
 
-/* A flash at a random interval (0-9 frames), and one every frame for 180
- * frames after the player crosses the trigger line; then ages the 20 flashes. */
+/* A flash at a random interval (0-9 frames), and one more every frame for
+ * 180 frames after the player crosses the trigger line; then ages the 20
+ * flashes. */
 void clDNFlash::Update() {
     if (Check() == 1) {
         burst = 180;
@@ -365,14 +370,13 @@ unsigned char clDNFlash::Check() {
 /* Draws each of the 20 live flashes as a copy of the effect model at its
  * owner's position, scaled and faded. */
 void clDNFlash::Draw() {
-    Mtx m;
-
     if (fx == 0) {
         return;
     }
     GXChannel ch(fx->GetRootJObj(), HSD_JObjGetDObj(fx->GetRootJObj()), RENDER_XLU, 1);
     for (int i = 0; i < 20; i++) {
         if (parts[i].active && parts[i].owner) {
+            Mtx m;
             PSMTXScale(m, parts[i].scale, parts[i].scale, parts[i].scale);
             Mtx_SetTranslation(m, parts[i].owner->pos);
             fx->SetColorAlphaOnly(parts[i].alpha);

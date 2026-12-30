@@ -8,9 +8,7 @@
  * 8 stage - 1, 9 type, 10 dir, 11..16 the time digits). */
 /* The getters come first in .text. The data is defined above them, so
  * .rodata and .bss keep the order of the definitions. */
-/* Not game/bitread/TaPassword.h: it declares TaPassword_Build with the
- * callers' int parameters, and the definition's bytes and unsigned int
- * make the two forms clash (see the header). */
+#include "game/bitread/TaPassword.h"
 #include "game/TextRenderer_Draw.h"
 #include <dolphin/os/OSTime.h>
 
@@ -78,7 +76,7 @@ static void WriteBits(int start, int n, unsigned char value) {
     }
 }
 
-static void WriteField(int field, int value) {
+static void WriteField(int field, unsigned char value) {
     WriteBits(g_taPasswordFieldStart[field], g_taPasswordFieldBits[field], value);
 }
 
@@ -139,7 +137,7 @@ static void ShufflePacked(int schedule) {
  * writes a 4-bit checksum into the first and last two bits, and turns the
  * groups into text (g_taPasswordText; also g_taPasswordSavedText when
  * saveBackup is 1). kart above 1 is stored one lower. */
-extern "C" void TaPassword_Build(const unsigned short *name, int chara, int kart, int ccClass, int cup, int longRound,
+void TaPassword_Build(const unsigned short *name, int chara, int kart, int ccClass, int cup, int longRound,
                       int reverse, unsigned int coins, unsigned char title, unsigned char titleParam,
                       unsigned char titleName, unsigned char saveBackup, float time) {
     int i;
@@ -151,28 +149,28 @@ extern "C" void TaPassword_Build(const unsigned short *name, int chara, int kart
         WriteField(i, EncodeNameChar(name + i));
     }
     WriteField(5, chara);
-    WriteField(6, (unsigned char)(ccClass - 1));
+    WriteField(6, ccClass - 1);
     WriteField(7, encodedKart);
-    WriteField(8, (unsigned char)(cup - 1));
+    WriteField(8, cup - 1);
     WriteField(9, longRound);
     WriteField(10, reverse);
-    WriteField(11, (unsigned char)((int)(time / 60.0f) % 10));
-    WriteField(12, (unsigned char)((int)(time / 10.0f) % 6));
-    WriteField(13, (unsigned char)((int)time % 10));
-    WriteField(14, (unsigned char)((int)(10.0f * time) % 10));
-    WriteField(15, (unsigned char)((int)(100.0f * time) % 10));
-    WriteField(16, (unsigned char)((int)(1000.0f * time) % 10));
-    WriteField(17, (unsigned char)((coins & 0x10000u) >> 16));
-    WriteField(18, (unsigned char)(coins >> 8));
+    WriteField(11, (int)(time / 60.0f) % 10);
+    WriteField(12, (int)(time / 10.0f) % 6);
+    WriteField(13, (int)time % 10);
+    WriteField(14, (int)(10.0f * time) % 10);
+    WriteField(15, (int)(100.0f * time) % 10);
+    WriteField(16, (int)(1000.0f * time) % 10);
+    WriteField(17, (coins & 0x10000u) >> 16);
+    WriteField(18, coins >> 8);
     WriteField(19, coins);
     WriteField(20, title);
     WriteField(21, titleParam);
     WriteField(22, titleName);
-    WriteField(25, (unsigned char)(seed & 8));
-    WriteField(26, (unsigned char)(seed & 0x30));
-    WriteField(27, (unsigned char)(seed & 0xC0));
-    WriteField(28, (unsigned char)(seed & 0x300));
-    WriteField(29, (unsigned char)(seed & 0xC00));
+    WriteField(25, seed & 8);
+    WriteField(26, seed & 0x30);
+    WriteField(27, seed & 0xC0);
+    WriteField(28, seed & 0x300);
+    WriteField(29, seed & 0xC00);
 
     unsigned char schedule = seed % 6;
     ShufflePacked(schedule);

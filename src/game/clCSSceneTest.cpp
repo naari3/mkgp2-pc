@@ -48,11 +48,9 @@
 #include "game/SafeDelete.h"
 #include "game/types/clCSPartsInerface.h"
 #include <dolphin/gx/GXManage.h>
+#include "game/Backup.h"
 extern "C" {
 class clRankLog;
-/* Backup.cpp takes the four entries as unsigned char; with that prototype
- * this call would truncate g_characterId, which the target does not. */
-int TaRecord_InsertResult(unsigned short *name, unsigned char title, unsigned char titleParam, unsigned char titleName, int kart, float time);
 }
 struct clCSModel;
 
@@ -224,12 +222,6 @@ public:
         delete[] table;
     }
     virtual void run() {
-        int next;
-        int tier;
-        int overlay;
-        int tierSprite;
-        int overlaySprite;
-        ItemClassColor *params;
         if (quit == 1) { finishState = 1; return; }
         TickPedalRepeat(&repeat);
         if (GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL)) {
@@ -245,7 +237,7 @@ public:
                 else if (--editRepeat < -20) editRepeat = -18;
             } else editRepeat = 0;
         }
-        next = item;
+        int next = item;
         if (repeat == 1) next = item + 1;
         else if (repeat == -1) next = item - 1;
         if (next != item) {
@@ -292,6 +284,7 @@ public:
             model->SetScreenScale(0.0f, 1.0f);
         }
         if (model) {
+            int tierSprite;
             model->SetScreenPos(114.0f, 358.0f);
             Item_PoseModel(model, p, 0.02f);
             Draw2D_TextF1(layer, 70.0f, 24.0f * (cursor + 1) + 50.0f, ">");
@@ -303,12 +296,12 @@ public:
             Draw2D_TextF1(layer, 100.0f, 170.0f, "ＲＹ：%f", p->rot.y);
             Draw2D_TextF1(layer, 100.0f, 194.0f, "ＲＺ：%f", p->rot.z);
             Draw2D_TextF1(layer, 100.0f, 218.0f, "Ｓ　：%f", p->scale);
-            tier = Item_GetTier(item);
-            overlay = Item_GetOverlayIcon(item);
+            int tier = Item_GetTier(item);
+            int overlay = Item_GetOverlayIcon(item);
             if (tier < 0) tierSprite = -1;
             else tierSprite = tier + RES_CARD_ITEM_CLASS_0;
-            overlaySprite = overlay < 0 ? -1 : overlay + RES_CARD_ITEM_OVERLAY_0;
-            params = ItemClass_GetColor(tier);
+            int overlaySprite = overlay < 0 ? -1 : overlay + RES_CARD_ITEM_OVERLAY_0;
+            ItemClassColor *params = ItemClass_GetColor(tier);
             Draw2D_SpriteScaledRGBA(layer, 320.0f, 373.0f, 1.1f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, RES_CEREMONY_BAND, 0);
             Draw2D_SpriteRGBA(layer, 114.0f, 373.0f, 1.0f, 1.0f, 1.0f, 1.0f, RES_CEREMONY_WREATH);
             int icon = Cup_GetModelResource(g_cupId, 0);
@@ -451,6 +444,8 @@ void clCSSceneTest::Destroy() {
     delete this;
 }
 
+/* A test scene of kind id: a result screen (GP, TA, challenge with value
+ * cups set as cleared) or a sprite test panel. */
 clCSSceneTest::clCSSceneTest(unsigned int id, unsigned int value) {
     SpriteHandle_ResetAll();
     active = 0;

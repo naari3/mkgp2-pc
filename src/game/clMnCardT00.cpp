@@ -1,7 +1,6 @@
-/* clMnCardT00 (0x801FAB58..0x801FB720): the card menu's read task: the reader
- * takes in a card while a yes/no lets the player stop, then the card read; an
- * unreadable or unusable card gets its message and is ejected, and the read
- * is tried again. */
+/* clMnCardT00: the card menu's read task: the reader takes in a card while a
+ * yes/no lets the player stop, then the card read; an unreadable or unusable
+ * card gets its message and is ejected, and the read is tried again. */
 #include "game/PlayerData.h"
 #include "game/types/InputPlayer.h"
 #include "game/types/clButtonLamp.h"
@@ -34,7 +33,6 @@ void clMnCardT00::InsertCard() {
     InputPlayer *input = GetInputManager()->GetPlayer(0);
     unsigned char busy = YesNo_GetPromptActive();
     int prev = cursor;
-    unsigned char retry;
 
     if (MsgPopup_GetCurrent() == -1) {
         cursor += MenuInput_GetDir(input);
@@ -60,7 +58,7 @@ void clMnCardT00::InsertCard() {
         }
     }
     if (done == 1) {
-        retry = 1;
+        unsigned char retry = 1;
         if (timer <= 1) {
             retry = 0;
         }

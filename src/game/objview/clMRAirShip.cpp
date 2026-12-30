@@ -70,6 +70,8 @@ inline const Vec *AirShipPathState::CyclicPoint(int count, int index) {
     }
     return &points[index];
 }
+/* The MR airships: the model of the variant and the joints and path of
+ * each ship. */
 clMRAirShip::clMRAirShip() {
     DebugPrintf(" CreateMapEffect : clMRAirShip\n");
     object = 0;
@@ -184,13 +186,13 @@ void clMRAirShip::Draw() {
     const AirShipPathState *renderPath;
     int i;
     HSD_JObj *joint;
-    Vec probe;
     if (object == 0 || paths == 0) {
         return;
     }
-    float swing = MTXDegToRad(60.0f) * LUT_Sin12Bit(360.0f * phase);
+    float swing = MTXDegToRad(60.0f) * LUT_SinDeg(360.0f * phase);
     float turn = MTXDegToRad(360.0f) * phase2;
     for (i = 0; i < AIRSHIPS; i++) {
+        Vec probe;
         p = &paths[i];
         probe.x = p->position.x;
         probe.y = 150.0f + p->position.y;

@@ -1,9 +1,9 @@
-/* The "hit" message overlay of a race (0x800ABF58..0x800AC884), one unit:
- * HitMessageOverlay_Show / _FrameUpdate / _Destroy / _Init and the two
- * counters it fades with, clFloatCounter : clCounterInterface (the ones of
- * game/FlowScene.h). Both destructors are inline, so their tables, records
- * and names are weak/local data of this unit; the other units that use the
- * counters only reference them.
+/* The "hit" message overlay of a race, one unit: HitMessageOverlay_Show /
+ * _FrameUpdate / _Destroy / _Init and the two counters it fades with,
+ * clFloatCounter : clCounterInterface (the ones of game/FlowScene.h). Both
+ * destructors are inline, so their tables, records and names are weak/local
+ * data of this unit; the other units that use the counters only reference
+ * them.
  *
  * Built with -inline deferred, the functions are generated in reverse source
  * order, which is why the source runs Init, Destroy, FrameUpdate, Show. That
@@ -14,6 +14,7 @@
  * in that order (generation: Show, FrameUpdate, Destroy, ~clFloatCounter,
  * Init, ~clCounterInterface). */
 #include <dolphin/gx/GXEnum.h>
+#include "game/SoundIds.h"
 #include "game/DegToRad.h"
 #include "game/HitMessageOverlay.h"
 #include "game/RaceSound.h"
@@ -33,8 +34,17 @@ extern "C" {
 /* Sound effect per character, the frame-update scale per name kind and the
  * camera photo resources (a local of Show). */
 extern const int g_hitCharaSE[11] = {
-    235, 256, 277, 298, 319, 341, 362, 383,
-    404, 425, 446
+    SE_VOICE_MARIO + 20,
+    SE_VOICE_LUIGI + 20,
+    SE_VOICE_WARIO + 20,
+    SE_VOICE_PEACH + 20,
+    SE_VOICE_BOWSER + 20,
+    SE_VOICE_TOAD + 20,
+    SE_VOICE_DK + 20,
+    SE_VOICE_YOSHI + 20,
+    SE_VOICE_PACMAN + 20,
+    SE_VOICE_MSPACMAN + 20,
+    SE_VOICE_BLINKY + 20
 };
 extern const float g_hitMessageScales[3] = {
     1.3f, 1.0f, 1.0f
@@ -134,7 +144,7 @@ int HitMessageOverlay_FrameUpdate()
     g_hitMessageFrame++;
     g_hitMessageSlideTween->TickTween();
     if (g_hitMessageFrame == 166) {
-        g_hitMessageSlideTween->Set(0.0f, 140.0f, 0x10);
+        g_hitMessageSlideTween->Set(0.0f, 140.0f, 16); /* out by frame 182 */
     }
     if (g_hitMessageFrame == 182) {
         g_hitMessageNameRes = -1;
@@ -247,8 +257,8 @@ int HitMessageOverlay_Show(KartDriver *src, KartDriver *dst, unsigned char playS
         if (set != RACESLOT_CPU_KART && g_namCamPhotoTaken == 1) {
             nameRes = FaceEffect_GetNameRes(set, src->chara, 1);
             g_hitMessagePhotoRes = photos[set];
-            g_hitMessageEmblemRes = FaceEffect_GetEmblemRes(set);
-            g_hitMessageScaleIndex = (FaceEffect_IsEmblemId(nameRes) == 1 ? 1 : 0) + 1;
+            g_hitMessageEmblemRes = FaceEffect_GetSlotFrameRes(set);
+            g_hitMessageScaleIndex = (FaceEffect_IsWigRes(nameRes) == 1 ? 1 : 0) + 1;
         } else {
             nameRes = FaceEffect_GetNameRes(RACESLOT_CPU_KART, src->chara, 1);
             ShowNoPhoto();
@@ -259,10 +269,10 @@ int HitMessageOverlay_Show(KartDriver *src, KartDriver *dst, unsigned char playS
             if (FaceEffect_GetSlotRes(&g_hitMessagePhotoRes, &nameRes, &g_hitMessageEmblemRes, set,
                                       src->chara) == 0) {
                 nameRes = FaceEffect_GetNameRes(RACESLOT_CPU_KART, src->chara, 0);
-                g_hitMessageEmblemRes = FaceEffect_GetEmblemRes(src->slot);
+                g_hitMessageEmblemRes = FaceEffect_GetSlotFrameRes(src->slot);
                 g_hitMessageScaleIndex = 0;
             } else {
-                g_hitMessageScaleIndex = (FaceEffect_IsEmblemId(nameRes) == 1 ? 1 : 0) + 1;
+                g_hitMessageScaleIndex = (FaceEffect_IsWigRes(nameRes) == 1 ? 1 : 0) + 1;
             }
         } else {
             nameRes = FaceEffect_GetNameRes(RACESLOT_CPU_KART, src->chara, 1);

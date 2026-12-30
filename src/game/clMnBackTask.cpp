@@ -1,8 +1,8 @@
 /*
- * Menu tasks @ 0x801FEBD8..0x80202180: the select background (clMnBackTask,
- * which fades in the 150cc model), the steering wheel and pedal prompt
- * animations (clMnHandle*, clMnPedal*) and the menu time-limit counter
- * (clMnTimeSprTask with its digits and lights).
+ * Menu tasks: the select background (clMnBackTask, which fades in the 150cc
+ * model), the steering wheel and pedal prompt animations (clMnHandle*,
+ * clMnPedal*) and the menu time-limit counter (clMnTimeSprTask with its digits
+ * and lights).
  */
 
 #include "game/clMnBackTask.h"
@@ -108,7 +108,7 @@ const Vec2 kCountdownDigitOffsets[2] = {
     { 14.0f, 2.0f }
 };
 
-/* Gauge sprite (vtable __vt__14clMnHandleFont). */
+/* The "select" caption by the wheel (clMnHandleTask). */
 struct clMnHandleFont {
     virtual ~clMnHandleFont();
     void Draw();
@@ -132,7 +132,8 @@ struct clMnHandleFont {
     }
 };
 
-/* Character-class 3D badge (vtable __vt__12clMnBackTask). */
+/* The menus' 3D background: two models of kSelectBgFiles, the second shown
+ * only above 50 cc. */
 struct clMnBackTask : clMnTaskInterface {
     std::auto_ptr<clCamera> scene;
     std::auto_ptr<LObjList> lobj;
@@ -174,12 +175,12 @@ clMnTaskInterface *clMnBackTask_Create(int id) { return new clMnBackTask(id); }
 
 void clMnBackTask::Finish() { delete this; }
 
-/* Fades the 150 cc background model in or out over 10 frames when the
- * class changes, and animates both models. */
+/* Fades the second background model in (100 or 150 cc) or out (50 cc) over
+ * 10 frames when the class changes, and animates both models. */
 void clMnBackTask::run() {
     int cc = g_ccClass;
     if (ccClass != cc) {
-        if (cc != 0) {
+        if (cc != CCCLASS_50) {
             fade->Set(0.0f, 1.0f, 10);
         } else {
             fade->Set(1.0f, 0.0f, 10);
@@ -738,12 +739,10 @@ void clMnTimeLightsSpr::Draw() {}
 clMnTimeSprTask::clMnTimeSprTask(int layer_, int id)
     : clMnTaskInterface(id), list(new clMnTaskManager), layer(layer_), x(586.0f), y(55.0f), fade(new clIntCounter),
       timer(0), unused28(0) {
-    clMnTaskManager *l;
-    int lay;
     PreloadResource(RES_SEL_TIMER_RING);
     for (int i = 0; i < 15; i++) {
-        l = list.get();
-        lay = layer;
+        clMnTaskManager *l = list.get();
+        int lay = layer;
         l->Add(new clMnTimeLightsSpr(i, lay), 0);
         clMnTaskInterface *t = list->Find(i);
         if (t) {
@@ -795,11 +794,10 @@ void clMnTimeSprTask::run() {
             }
         }
         if (frac == 0) {
-            clMnTaskManager *list;
             int secs = timer / 60;
             int id = TASK_SECONDS + secs;
             if (this->list->Find(id) == 0) {
-                list = this->list.get();
+                clMnTaskManager *list = this->list.get();
                 int layer = this->layer;
                 list->Add(new clMnTimeNumSpr(id, layer, secs), 0);
                 clMnTaskInterface *t = this->list->Find(id);

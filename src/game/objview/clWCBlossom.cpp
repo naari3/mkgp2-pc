@@ -127,10 +127,9 @@ void clWCBlossom::Update() {
         return;
     }
     Vec camera;
-    Vec delta;
-    Mtx rotation;
     scene->GetEyePosition(&camera);
     for (int i = 0; i < BLOSSOM_EMITTERS; i++) {
+        Vec delta;
         if (directions[i].cooldown > 0) {
             directions[i].cooldown--;
             continue;
@@ -141,6 +140,7 @@ void clWCBlossom::Update() {
         if (distance < 9000000.0f && facing >= 0.0f) {
             BlossomPetal *p = FindFreeParticle();
             if (p != 0) {
+                Mtx rotation;
                 p->age = 0.0f;
                 p->position.x = PositionRandom(50.0f, -25.0f) + kBlossomEmitters[i].start.x;
                 p->position.y = PositionRandom(40.0f, -20.0f) + kBlossomEmitters[i].start.y;
@@ -172,8 +172,8 @@ void clWCBlossom::Update() {
         if (p->age != -1.0f) {
             PSVECAdd(&p->position, &p->velocity, &p->position);
             PSVECAdd(&p->rotation, &p->spin, &p->rotation);
-            p->position.x += p->sway * LUT_Sin12Bit(p->phase);
-            p->position.z += p->sway * LUT_CosineDeg(p->phase);
+            p->position.x += p->sway * LUT_SinDeg(p->phase);
+            p->position.z += p->sway * LUT_CosDeg(p->phase);
             p->phase += p->phaseStep;
             p->age += p->ageStep;
             if (p->age < 30.0f) {
@@ -196,11 +196,11 @@ struct clNormal3D;
  * angles, with its own alpha. */
 void clWCBlossom::Draw() {
     GXChannel ch(model->GetRootJObj(), HSD_JObjGetDObj(model->GetRootJObj()), RENDER_XLU, 1);
-    Mtx rot;
-    Mtx m;
 
     for (BlossomPetal *e = particles; e < particles + BLOSSOM_PETALS; e++) {
         if (e->age != -1.0f && Cull_SphereVisible(&e->position, 6.0f)) {
+            Mtx rot;
+            Mtx m;
             PSMTXScale(m, 0.6f, 0.6f, 0.6f);
             PSMTXRotRad(rot, 'Z', e->rotation.z);
             PSMTXConcat(m, rot, m);

@@ -1,4 +1,5 @@
 /* clCrsDisp, the course minimap HUD (layout in game/clCrsDisp.h). */
+#include "game/types/RaceContextSlot.h"
 #include "game/clCrsDisp.h"
 #include "game/DegToRad.h"
 #include "game/types/ResCtrl.h"
@@ -141,15 +142,14 @@ void clCrsDisp::SetPath(PathManager *pm) {
         return;
     }
     path = pm;
-    PathEntry *e;
     int n = 0;
     for (int i = 0; i < 8; i++) {
-        e = pm->GetEntry(i);
+        PathEntry *e = pm->GetEntry(i);
         if (e == 0 || e->node == -1) {
             continue;
         }
         int c = e->kart->chara;
-        if (c <= -1 || c >= 13) {
+        if (c <= -1 || c >= CHARA_COUNT) {
             continue;
         }
         if (IsDisplayPlayer(e->kart->slot)) {
@@ -176,6 +176,14 @@ static void RotateMapPoint(float angle, float *px, float *pz, float *rx, float *
     }
 }
 
+static inline void ClampTilt(float &angle) {
+    if (angle < -500.0f) {
+        angle = -500.0f;
+    } else if (angle > 500.0f) {
+        angle = 500.0f;
+    }
+}
+
 /* World x/z to screen position on the map: course rotation, per-course scale
  * and offset, clamped to +-500 before the offset. */
 inline void clCrsDisp::WorldToMap(float *ppx, float *ppz) {
@@ -190,16 +198,8 @@ inline void clCrsDisp::WorldToMap(float *ppx, float *ppz) {
     RotateMapPoint(ang, ppx, ppz, &rx, &rz);
     rx *= mi->sx;
     rz *= mi->sy;
-    if (rx < -500.0f) {
-        rx = -500.0f;
-    } else if (rx > 500.0f) {
-        rx = 500.0f;
-    }
-    if (rz < -500.0f) {
-        rz = -500.0f;
-    } else if (rz > 500.0f) {
-        rz = 500.0f;
-    }
+    ClampTilt(rx);
+    ClampTilt(rz);
     rx += mi->ox;
     rz += mi->oy;
     rx -= slideX;
@@ -212,25 +212,22 @@ static void SetMarkerVisible(int sprite, int showAll, bool sameSegment) {
     if (showAll || sameSegment) {
         visible = 1;
     }
-    SpriteHandle_SetActiveFlag(sprite, visible);
+    SpriteHandle_SetVisible(sprite, visible);
 }
 
 /* Places a marker per kart: this screen's own (with the blinking halo in
- * sprites[1]), other players smaller, CPUs plain; a CPU that has finished is
- * hidden. Outside Yoshi Island only karts on the same map part are shown.
- * Note: SetPath packs kart indices into order[], but this tests order[i]
- * and then reads entry i itself. */
+ * sprites[1]), other players smaller, CPUs plain; the time-attack ghost is
+ * hidden once it has finished. Outside Yoshi Park only karts on the same map
+ * part are shown. Note: SetPath packs kart indices into order[], but this tests
+ * order[i] and then reads entry i itself. */
 void clCrsDisp::UpdateMarkers() {
     float px = 0.0f;
     float pz = 0.0f;
-    PathEntry *e;
     struct {
         int mySegment;
         int showAll;
         int playerId;
     } marker;
-    int i;
-    int slot;
     int me = GetDisplayBufferIndex();
     marker.mySegment = self->lapSegment;
     if (g_cupId == CUP_YI) {
@@ -238,12 +235,12 @@ void clCrsDisp::UpdateMarkers() {
     } else {
         marker.showAll = 0;
     }
-    for (i = 7; i >= 0; i--) {
+    for (int i = 7; i >= 0; i--) {
         if (order[i] == -1) {
             continue;
         }
-        e = path->GetEntry(i);
-        slot = i + 3;
+        PathEntry *e = path->GetEntry(i);
+        int slot = i + 3;
         marker.playerId = e->kart->slot;
         if (marker.playerId >= 0 && marker.playerId <= 3) {
             if (marker.playerId == me) {
@@ -257,8 +254,8 @@ void clCrsDisp::UpdateMarkers() {
                 SpriteLayer_SetResource(sprites[slot], marker.playerId + RES_MARKER_PLAYER_1);
                 smallMarker[i] = 1;
             }
-        } else if (marker.playerId == 4 && e->kart->goalReached == 1) {
-            SpriteHandle_SetActiveFlag(sprites[slot], 0);
+        } else if (marker.playerId == RACESLOT_TA_GHOST && e->kart->goalReached == 1) {
+            SpriteHandle_SetVisible(sprites[slot], 0);
             continue;
         } else {
             SpriteLayer_SetResource(sprites[slot], RES_MARKER_OTHER);
@@ -274,13 +271,13 @@ void clCrsDisp::UpdateMarkers() {
         if (marker.playerId == me) {
             SpriteHandle_SetCornerAlpha(sprites[1], blink->Value());
             SpriteHandle_SetPos(sprites[1], px, pz);
-            SpriteHandle_SetActiveFlag(sprites[1], 1);
+            SpriteHandle_SetVisible(sprites[1], 1);
         }
     }
 }
 
-/* Slides the map in during the countdown, pops it at "GO", and slides it out
- * when hideTimer runs out. Courses with several map parts (Pac-Man long,
+/* Slides the map in at 3 of the start countdown, pops it at 2, and slides it
+ * out when hideTimer runs out. Courses with several map parts (Pac-Man long,
  * Rainbow Road) switch picture by the own kart's lapSegment. Once hidden it
  * releases the map picture again on every later frame. */
 void clCrsDisp::Update() {
@@ -375,7 +372,7 @@ void clCrsDisp::Update() {
         SpriteHandle_SetPos(sprites[0], x - slideX, y);
         SpriteHandle_SetRot(sprites[0], rotation);
         SpriteLayer_SetResource(sprites[0], res);
-        SpriteHandle_SetActiveFlag(sprites[0], 1);
+        SpriteHandle_SetVisible(sprites[0], 1);
         UpdateMarkers();
     }
     blink->Step();

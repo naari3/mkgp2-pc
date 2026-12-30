@@ -34,6 +34,8 @@ inline int clRsInfomation::SelectCardMode() {
     return mode;
 }
 
+/* Starts in attract mode, or, when a round result asks for it, goes
+ * straight to the menu (playing its music) or to state 1. */
 clMnSystem::clMnSystem() : task(0), state(MNSYSTEM_ATTRACT) {
     clButtonLamp::GetInstance();
     clButtonLamp::GetInstance()->SetEnabled(1);
@@ -317,11 +319,9 @@ clMnSystem01Single::clMnSystem01Single() : list(new clMnTaskManager), fade(new c
     clSound::playBgm(BGM_SYS_SLT);
     list->AddInitialTask();
     int id = state;
-    int mode;
-    int chara;
     if (task == 0) {
-        mode = clMnSetting_GetInstance()->mode;
-        chara = clMnSetting_GetInstance()->chara;
+        int mode = clMnSetting_GetInstance()->mode;
+        int chara = clMnSetting_GetInstance()->chara;
         Factory(id, mode, chara);
     }
 }
@@ -422,11 +422,9 @@ void clMnSystem01Single::Update() {
             done = true;
         } else {
             int id = state;
-            int mode;
-            int chara;
             if (task == 0) {
-                mode = clMnSetting_GetInstance()->mode;
-                chara = clMnSetting_GetInstance()->chara;
+                int mode = clMnSetting_GetInstance()->mode;
+                int chara = clMnSetting_GetInstance()->chara;
                 Factory(id, mode, chara);
             }
         }
@@ -441,7 +439,7 @@ void clMnSystem01Single::Update() {
     DrawFade(fade);
 }
 
-void clMnSystem01Single::Draw() {
+static inline void DrawTasks(std::auto_ptr<clMnTaskManager> &list, clSceneInterface *&task) {
     list->Draw();
     if (task != 0) {
         task->Draw();
@@ -449,7 +447,12 @@ void clMnSystem01Single::Draw() {
     SpriteHandle_DrawAllLayersThunk2();
 }
 
-/* Same menuFactory machine for the battle menu. */
+void clMnSystem01Single::Draw() {
+    DrawTasks(list, task);
+}
+
+/* The battle menu starts with the card, or without a card reader with the
+ * character. */
 
 clMnSystem01Battle::clMnSystem01Battle() : list(new clMnTaskManager), fade(new clIntCounter), task(0), state(0) {
     clMnLabelManager_Load(0);
@@ -545,11 +548,9 @@ void clMnSystem01Battle::OnTaskDone(int st) {
 /* As clMnSystem01Single::Update, starting the menu music once the link
  * reaches the menu phase. */
 void clMnSystem01Battle::Update() {
-    if (!bgmStarted) {
-        if (SyncSlot_GetRecv()->choice.bytes.phase == LINKPHASE_MENU) {
-            clSound::playBgm(BGM_SYS_SLT);
-            bgmStarted = true;
-        }
+    if (!bgmStarted && SyncSlot_GetRecv()->choice.bytes.phase == LINKPHASE_MENU) {
+        clSound::playBgm(BGM_SYS_SLT);
+        bgmStarted = true;
     }
     clMnLabelManager_Update();
     list->Update();
@@ -572,9 +573,5 @@ void clMnSystem01Battle::Update() {
 }
 
 void clMnSystem01Battle::Draw() {
-    list->Draw();
-    if (task != 0) {
-        task->Draw();
-    }
-    SpriteHandle_DrawAllLayersThunk2();
+    DrawTasks(list, task);
 }

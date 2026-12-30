@@ -1,11 +1,10 @@
 /*
- * 0x801D7920..0x801D878C: clFlowKart, the kart select step of the menu
- * flow: the chosen character's normal or original kart in 3D, its stats by
- * enhancement level (g_kartSelectStatTable), its weight class and the
- * coin mileage of its enhancements.
- * The class's methods, tables and compiler-made RTTI are all here; the
- * definitions are in reverse target-address order (deferred generation),
- * and the mangled symbols keep their link names through
+ * clFlowKart, the kart select step of the menu flow: the chosen character's
+ * normal or original kart in 3D, its stats by enhancement level
+ * (g_kartSelectStatTable), its weight class and the coin mileage of its
+ * enhancements. The class's methods, tables and compiler-made RTTI are all
+ * here; the definitions are in reverse target-address order (deferred
+ * generation), and the mangled symbols keep their link names through
  * tools/extab_user_renames.json.
  */
 #include "game/SpriteAnimIds.h"
@@ -14,6 +13,7 @@
 #include "game/TextRenderer_Draw.h"
 #include "game/GameIds.h"
 #include "game/sprite/Sprite.h"
+#include "game/sprite/OptionalSprite.h"
 #include "game/Rumble.h"
 #include "game/PlayerData.h"
 #include "game/types/operator_new.h"
@@ -38,13 +38,12 @@
 #include "game/InputMgr.h"
 #include "game/SpriteGroupCreate.h"
 #include "game/types/teSingleton.h"
+#include "game/KeepWithin.h"
 /* .rodata 0x8039E508..0x8039E9F8 */
 /* The shared tables come first. */
 static const Vec s_position = { 10.0f, -5.5f, 3.0f };
 
-/* SDK and C library functions: their headers need MSL's <stdarg.h>, which game units do not see (docs/open_work.md). */
 inline void clFlowKart::ApplyInput(clMenuInput *state) { selection += state->dir; }
-struct FKParams { int v[5]; };
 
 signed char g_kartSelectStatTable[3][CHARA_COUNT][3] = {
     { /* level 0 */
@@ -93,10 +92,10 @@ signed char g_kartSelectStatTable[3][CHARA_COUNT][3] = {
         { 4, 2, 4 } /* CHARA_MAMETCH */
     }
 };
-short g_kartSelectCharaSprites[14] = {
+short g_kartSelectCharaSprites[CHARA_COUNT] = {
     RES_CHARA_NAME_MARIO, RES_CHARA_NAME_LUIGI, RES_CHARA_NAME_WARIO, RES_CHARA_NAME_PEACH,
     RES_CHARA_NAME_BOWSER, RES_CHARA_NAME_TOAD, RES_CHARA_NAME_DK, RES_CHARA_NAME_YOSHI, RES_CHARA_NAME_PACMAN,
-    RES_CHARA_NAME_MSPACMAN, RES_CHARA_NAME_BLINKY, RES_CHARA_NAME_WALUIGI, RES_CHARA_NAME_MAMETCH, 0
+    RES_CHARA_NAME_MSPACMAN, RES_CHARA_NAME_BLINKY, RES_CHARA_NAME_WALUIGI, RES_CHARA_NAME_MAMETCH
 };
 
 /* The kart choice (normal or original kart) for the chosen character, with
@@ -130,7 +129,7 @@ clFlowKart::clFlowKart() {
     SetupDrivers(character);
     MenuInput_Enable();
     FlowTimer_Set(-1.0f);
-    FlowGuide_Open(0x1ae2);
+    FlowGuide_Open(RES_TITLE_KART_SELECT);
     classText = new TextManager;
     classText->SetTexture(GetLangText(sCharacterWeightClass[g_characterId] + LANG_KART_CLASS));
     classText->SetPos(80.0f, 347.0f);
@@ -202,12 +201,8 @@ int clFlowKart::Update() {
         int previous = selection;
         if (teSingleton<clMenuInput>::GetInstance()) {
             ApplyInput(teSingleton<clMenuInput>::GetInstance());
-            if (selection > 1) {
-                selection = 1;
-            }
-            if (selection < 0) {
-                selection = 0;
-            }
+            KeepAtMost(selection, 1);
+            KeepAtLeast(selection, 0);
             if (previous != selection) {
                 PlaySelectChangeSE();
             }
@@ -259,25 +254,13 @@ int clFlowKart::Update() {
     case STATE_DONE:
         return result;
     }
-    if (nameplate) {
-        nameplate->AdvanceAnim(0.0165f);
-    }
-    if (leftArrow) {
-        leftArrow->AdvanceAnim(0.0165f);
-    }
-    if (rightArrow) {
-        rightArrow->AdvanceAnim(0.0165f);
-    }
+    AdvanceSprite(nameplate);
+    AdvanceSprite(leftArrow);
+    AdvanceSprite(rightArrow);
     AnimateDrivers(drivers);
-    if (accelBar) {
-        accelBar->AdvanceAnim(0.0165f);
-    }
-    if (weightBar) {
-        weightBar->AdvanceAnim(0.0165f);
-    }
-    if (topSpeedBar) {
-        topSpeedBar->AdvanceAnim(0.0165f);
-    }
+    AdvanceSprite(accelBar);
+    AdvanceSprite(weightBar);
+    AdvanceSprite(topSpeedBar);
     return -1;
 }
 
@@ -310,25 +293,15 @@ void clFlowKart::Draw() {
             enhancedMark.DrawOnce(5);
         }
     }
-    if (nameplate != 0) {
-        nameplate->Draw();
-    }
+    DrawSprite(nameplate);
     if (selection == 0) {
-        if (rightArrow != 0) {
-            rightArrow->Draw();
-        }
+        DrawSprite(rightArrow);
     } else if (leftArrow != 0) {
         leftArrow->Draw();
     }
-    if (accelBar != 0) {
-        accelBar->Draw();
-    }
-    if (weightBar != 0) {
-        weightBar->Draw();
-    }
-    if (topSpeedBar != 0) {
-        topSpeedBar->Draw();
-    }
+    DrawSprite(accelBar);
+    DrawSprite(weightBar);
+    DrawSprite(topSpeedBar);
 }
 
 /* On a press or when time runs out: the kart variant (the original kart's
@@ -336,9 +309,6 @@ void clFlowKart::Draw() {
  * in a linked game, without a card or when the card keeps a photo, else the
  * cup or course choice. -1 until then. */
 int clFlowKart::HandleConfirm() {
-    PlayerData *pd;
-    unsigned char flag;
-
     if (result != -1) {
         return result;
     }
@@ -357,8 +327,8 @@ int clFlowKart::HandleConfirm() {
                 SetKartVariant(2);
             }
         }
-        pd = &g_playerData;
-        flag = 0;
+        PlayerData *pd = &g_playerData;
+        unsigned char flag = 0;
         if (g_gameMode != GAMEMODE_VS) {
             if (pd->cardUse == 0) {
                 flag = 1;

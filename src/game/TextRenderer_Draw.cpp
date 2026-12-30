@@ -855,23 +855,21 @@ TextRenderer *g_textRenderer;
 
 /*
  * The TextManager setters, 0x801F8E90..0x801F9518 (types/TextManager.h):
- * TextManager::ApplyAlign (lays the glyphs out for the alignment), align and mode, the printf-style glyph setters (SJIS: wide glyphs below
- * index 654, narrow ones from 654), angle, scale and position, Init
- * (the inline constructor's body) and TexMgr_Apply (preloads the glyphs'
- * resources). One C++ file built with -Cpp_exceptions on; joined 12-04 from
- * TexMgr_SetAlign.c, TexMgr_SetTextureW.cpp, TexMgr_SetTexture.cpp,
- * TexMgr_SetAngle.c, TexMgr_Init.c, TexMgr_Apply.c and TexMgr_ApplyAlign.c.
+ * TextManager::ApplyAlign (lays the glyphs out for the alignment), align and
+ * mode, the printf-style glyph setters (SJIS: wide glyphs below index 654,
+ * narrow ones from 654), angle, scale and position, Init (the inline
+ * constructor's body) and TexMgr_Apply (preloads the glyphs' resources). One
+ * C++ file built with -Cpp_exceptions on; joined 12-04 from TexMgr_SetAlign.c,
+ * TexMgr_SetTextureW.cpp, TexMgr_SetTexture.cpp, TexMgr_SetAngle.c,
+ * TexMgr_Init.c, TexMgr_Apply.c and TexMgr_ApplyAlign.c.
  */
-/* wcscpy on the game's 16-bit characters: MSL_C/wstring.h says wchar_t, which
- * is a type of its own in C++. */
-
 /* Glyph lookup: the sprite resource of a character code in sGlyphTable, for
- * the normal, large and alt fonts. Two-byte codes (bit 0x8000 set) are in the
- * first GLYPH_WIDE_COUNT entries, one-byte codes in the GLYPH_NARROW_COUNT
- * entries after them. A code not found gets the space glyph's sprite in the
- * normal and large fonts (0x1ECD, 0x23E5) and 0x3F6 in the alt font. The
- * three lookups each keep their own loops: one inline search returning the
- * entry makes them longer (tried 12-28). */
+ * the normal (16-pixel), large (24-pixel) and 64-pixel fonts. Two-byte codes
+ * (bit 0x8000 set) are in the first GLYPH_WIDE_COUNT entries, one-byte codes
+ * in the GLYPH_NARROW_COUNT entries after them. A code not found gets the
+ * first picture of the font's file: RES_BLANK, 0x23E5 and 0x3F6. The three
+ * lookups each keep their own loops: one inline search returning the entry
+ * makes them longer (tried 12-28). */
 
 enum {
     GLYPH_WIDE_BIT = 0x8000,
@@ -1071,13 +1069,13 @@ void TextManager::SetTexture(const char *format, ...) {
 /* The same from a card-name string (two-byte SJIS characters in shorts),
  * which is read back as bytes. */
 void TextManager::SetTextureW(const void *format, ...) {
-    unsigned short narrowFormat[0x200];
+    unsigned short wideCopy[0x200];
     char buffer[0x200];
     va_list args;
-    wcscpy(narrowFormat, (const unsigned short *)format);
+    wcscpy(wideCopy, (const unsigned short *)format);
     int enabled = OSDisableInterrupts();
     va_start(args, format);
-    vsprintf(buffer, (const char *)narrowFormat, args);
+    vsprintf(buffer, (const char *)wideCopy, args);
     va_end(args);
     OSRestoreInterrupts(enabled);
     DecodeText(buffer);
@@ -1124,6 +1122,9 @@ void TextManager::ApplyAlign() {
             narrow = 0.5f * full;
         }
     }
+    /* Bug: every glyph is measured a full cell wide, though Draw advances
+     * the normal font's one-byte glyphs by a narrow one, so such text is
+     * placed too far left (docs/notes/original_bugs.md). */
     for (i = 0; glyphs[i] != 0xFFFF && i < 0x100; i++) {
         width += full;
         width += spacing;
@@ -1212,8 +1213,6 @@ void TextRenderer::Draw(TextManager *manager, int layer) {
         int layer;
     } draw;
     float specialAdvance, normalAdvance, lineAdvance;
-    float cursorX;
-    float px;
 
     draw.text = manager;
     draw.layer = layer;
@@ -1238,7 +1237,7 @@ void TextRenderer::Draw(TextManager *manager, int layer) {
             specialAdvance = 0.5f * width;
         }
     }
-    cursorX = draw.text->cursorX;
+    float cursorX = draw.text->cursorX;
     float cursorY = 0.0f;
     int i = 0;
     float sine = sinf(draw.text->angle);
@@ -1249,7 +1248,7 @@ void TextRenderer::Draw(TextManager *manager, int layer) {
         float y = cursorY * draw.text->scaleY;
         float x = cursorX * draw.text->scaleX;
         extraAdvance += draw.text->advance;
-        px = cosine * x - sine * y + draw.text->x + extraAdvance;
+        float px = cosine * x - sine * y + draw.text->x + extraAdvance;
         float py = sine * x + cosine * y + draw.text->y;
         const unsigned short &glyph = draw.text->glyphs[i];
         if (glyph == GLYPH_WIDE_COUNT) {
@@ -1269,9 +1268,9 @@ void TextRenderer::Draw(TextManager *manager, int layer) {
             ctrl.SetColor(draw.text->color);
             ctrl.SetScaleXY(draw.text->scaleX, draw.text->scaleY);
             ctrl.rotation = draw.text->angle;
-            ctrl.textMode = draw.text->mode;
+            ctrl.depthTest = draw.text->mode;
             if (!(draw.text->mode > -1 && draw.text->mode < 2)) {
-                ctrl.textMode = 0;
+                ctrl.depthTest = 0;
             }
             if (draw.text->mode == 1) {
                 ctrl.Show(px, py, draw.text->z);

@@ -1,8 +1,8 @@
-/* cmd.cpp (the name is in its debug messages), 0x8005AA04..0x8005B118: the
- * input command buffer, a ring of the kart's pedal and steering samples, and
- * the detector of the jump input set in the operator menu (both pedals
- * pressed together, the brake added while the accelerator is held, or the
- * accelerator pressed twice, each within about 15 samples).
+/* cmd.cpp (the name is in its debug messages): the input command buffer, a
+ * ring of the kart's pedal and steering samples, and the detector of the jump
+ * input set in the operator menu (both pedals pressed together, the brake
+ * added while the accelerator is held, or the accelerator pressed twice, each
+ * within about 15 samples).
  *
  * The helpers are ordinary static functions that -inline auto expands at
  * their only callers. MWCC still generates each of them, which is what puts
@@ -113,12 +113,11 @@ int InputCmd::ScanAccelAndBrake() {
     int index = WrapInRange(writeIndex - 1, 0, capacity - 1);
     while (index != readIndex) {
         InputCmdSample *sample = &samples[index];
-        float accel, brake;
         if (!sample->live) {
             return 0;
         }
-        accel = sample->accel;
-        brake = sample->brake;
+        float accel = sample->accel;
+        float brake = sample->brake;
         switch (phase) {
         case 0:
             if (accel > 0.7f && brake > 0.8f) {
@@ -150,12 +149,11 @@ int InputCmd::ScanAccelAddBrake() {
     int index = WrapInRange(writeIndex - 1, 0, capacity - 1);
     while (index != readIndex) {
         InputCmdSample *sample = &samples[index];
-        float accel, brake;
         if (!sample->live) {
             return 0;
         }
-        accel = sample->accel;
-        brake = sample->brake;
+        float accel = sample->accel;
+        float brake = sample->brake;
         switch (phase) {
         case 0:
             if (accel > 0.7f && brake > 0.8f) {
@@ -180,7 +178,8 @@ int InputCmd::ScanAccelAddBrake() {
     return 0;
 }
 
-/* Going back from the newest sample: the accelerator pressed (over 0.8),
+/* Going back from writeIndex (the slot the next sample goes to; see
+ * docs/notes/original_bugs.md): the accelerator pressed (over 0.8),
  * released (under 0.3), pressed and released again, each step within 15
  * samples. */
 int InputCmd::ScanDoubleAccel() {

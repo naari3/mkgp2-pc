@@ -22,10 +22,13 @@
 #include "dolphin/gx/GXManage.h"
 #include "game/types/clCSSceneEnding.h"
 
-extern "C" {
-extern const int kResultKartOrder[13] = {0, 8, 12, 1, 5, 3, 6, 7, 9, 10, 2, 11, 4};
-extern const float kResultModelPosA[3] = {0.0f, 0.0f, -5.0f};
-extern const float kResultModelPosB[3] = {0.0f, 0.0f, -5.0f};
+extern const int kResultKartOrder[CHARA_COUNT] = {
+    CHARA_MARIO, CHARA_PACMAN, CHARA_MAMETCH, CHARA_LUIGI, CHARA_TOAD,
+    CHARA_PEACH, CHARA_DK, CHARA_YOSHI, CHARA_MSPACMAN,
+    CHARA_BLINKY, CHARA_WARIO, CHARA_WALUIGI, CHARA_BOWSER
+};
+extern const Vec kResultModelPosA = {0.0f, 0.0f, -5.0f};
+extern const Vec kResultModelPosB = {0.0f, 0.0f, -5.0f};
 extern const float kStaffRollColors[3][4] = {
     {1.0f, 0.0f, 0.0f, 1.0f},
     {1.0f, 0.5f, 0.0f, 1.0f},
@@ -138,14 +141,13 @@ ResultMessageRecord g_resultMessageRecords[99] = {
 };
 #undef STAFF
 /* First sprite of the 13-frame ending picture set per cup half. */
-extern const short g_resultFrameAnimBase[4] = {
-    RES_ENDING_50CC_01, RES_ENDING_100CC_01, RES_ENDING_150CC_01, 0
+extern const short g_resultFrameAnimBase[3] = {
+    RES_ENDING_50CC_01, RES_ENDING_100CC_01, RES_ENDING_150CC_01
 };
 extern const int EndingIntroSpriteIds[6] = {
     SPR_ANI_RES_CLEAR_50CC, SPR_ANI_RES_CLEAR_SP50CC, SPR_ANI_RES_CLEAR_100CC,
     SPR_ANI_RES_CLEAR_SP100CC, SPR_ANI_RES_CLEAR_150CC, SPR_ANI_RES_CLEAR_SP150CC,
 };
-}
 
 void clCSSceneEnding::clTaskInterface::Update() {}
 
@@ -237,10 +239,8 @@ void clAccoladeTask::Update() {
     if (stage == STAGE_DONE) {
         return;
     }
-    if (!soundStarted) {
-        if (SoundMgr_Play(sound)) {
-            soundStarted = 1;
-        }
+    if (!soundStarted && SoundMgr_Play(sound)) {
+        soundStarted = 1;
     }
     bool pressed = teSingleton<clMenuInput>::GetInstance()->held == MENUCMD_DECIDE;
     switch (stage) {
@@ -443,11 +443,10 @@ void clStaffrollTask::Update() {
     float base = 1.2785f * (timer - 20.0f) + -332.0f;
     for (int i = 0;; i++) {
         const char *text = g_resultMessageRecords[i].text;
-        float y;
         if (!text) {
             break;
         }
-        y = g_resultMessageRecords[i].y - base;
+        float y = g_resultMessageRecords[i].y - base;
         if (y > -32.0f && y < 332.0f) {
             float x = g_resultMessageRecords[i].big == 1 ? 280.0f : 312.0f;
             EndingText_Draw(this, x, y, g_resultMessageRecords[i].color, text);
@@ -521,6 +520,8 @@ clCSSceneEnding::~clCSSceneEnding() {
     clSound::stopStreamIfPlaying(BGM_SYS_END);
 }
 
+/* The staff roll after cup: karts, slides and snow, the caption backdrop
+ * and the region's ending textures preloaded. */
 clStaffrollTask::clStaffrollTask(int cup) {
     SpriteHandle_ResetAll();
     region = Backup_GetRegion();
@@ -564,9 +565,8 @@ clStaffrollTask::clStaffrollTask(int cup) {
     clSound::playBgm(BGM_SYS_END);
 }
 
-extern "C" {
-unsigned char IsCardPlayAvailable(); bool PlayerData_IsUraUnlocked(const PlayerData *,int);
-}
+unsigned char IsCardPlayAvailable();
+extern "C" bool PlayerData_IsUraUnlocked(const PlayerData *, int);
 /* The ending message over its plate animation: the URA cups opening on even
  * endings, the 4000-coin hint on odd ones, each with its sound. */
 inline clMessageTask::clMessageTask(int i) :

@@ -30,10 +30,10 @@
 #include "game/types/SpriteAnimHandle.h"
 #include "game/SpriteGroupCreate.h"
 #include "game/types/clCSPartsConquer.h"
+#include "game/SafeDelete.h"
 
 static const float s_cupScale[8] = {0.03f, 0.03f, 0.026f, 0.03f, 0.03f, 0.03f, 0.03f, 0.03f};
 #include "game/CupOrder.h"
-#include "game/SafeDelete.h"
 static const int sUnusedZeros16[16] = {0}; /* nothing reads it */
 static const char *s_trophyFiles[8][2] = {
     {"trpy_YI_A.dat", "trpy_YI_B.dat"},
@@ -74,6 +74,9 @@ static float Lerp(float a, float b, float r) {
     return d * r + a;
 }
 
+/* The cup-cleared trophy: the trophy model of the cup's place in kCupOrder
+ * and which cups are cleared (rank 4, or 9 for the ura trophy, which needs
+ * ura unlocked and a round past ROUND_INDEX_LAST_NORMAL). */
 clCSPartsConquer::clCSPartsConquer() {
     state = STATE_DONE;
     t = 0.0f;
@@ -166,7 +169,7 @@ unsigned char clCSPartsConquer::IsDone() {
  * at 22 while the caption fades in; it spins 3 degrees a frame for 360
  * frames, shrinks into its cup's slot over 30, the stamp plays and the
  * slot shows the cup; 80 frames later (the last 10 fading) the sprites
- * are freed. The first call fades out sound 0x1F and starts 0x23. */
+ * are freed. The first call fades out SE_FANFARE and starts SE_CONQUER. */
 void clCSPartsConquer::Update() {
     SpriteAnimSample pos;
     float u;

@@ -1,9 +1,9 @@
 /*
- * 0x80210078..0x80210A50: clCGameDemoYI, the demo scene of the coin
- * challenge minigame (clCGameYI; challenge_demo_YI.dat): the player's kart
- * on the course with collision and a line of coins. A real class like clCGameDemoDN
- * (clCGameDemoDN.cpp): the unit emits its base lists, vtable, RTTI and
- * names. -inline deferred, so the members are in reverse address order.
+ * clCGameDemoYI, the demo scene of the coin challenge minigame (clCGameYI;
+ * challenge_demo_YI.dat): the player's kart on the course with collision and a
+ * line of coins. A real class like clCGameDemoDN (clCGameDemoDN.cpp): the unit
+ * emits its base lists, vtable, RTTI and names. -inline deferred, so the
+ * members are in reverse address order.
  */
 
 #include "game/DemoKartScene.h"
@@ -32,7 +32,7 @@ const char *g_demoYIDatName = "challenge_demo_YI.dat";
 const char *g_demoYIPlayerJointName = "YI_challengete_player_set_joint";
 const char *g_demoYICoinJointPrefix = "YI_challengete_coin";
 
-/* The intro of the Yoshi Island challenge game: the camera run with the
+/* The intro of the Yoshi Park challenge game: the camera run with the
  * player's kart on a joint, and the 50 coins placed on the
  * g_demoYICoinJointPrefix joints. */
 clCGameDemoYI::clCGameDemoYI() {
@@ -40,22 +40,22 @@ clCGameDemoYI::clCGameDemoYI() {
     time = 0.0f;
     scene = 0;
     lightsOwner = -1;
-    normal = 0;
+    map = 0;
     driver = 0;
     visual = 0;
     joint = 0;
     PSMTXIdentity(matrix);
-    DemoScene_Load(scene, normal, g_demoYIDatName);
+    DemoScene_Load(scene, map, g_demoYIDatName);
     collision = new CollisionFile(GetCollisionFilename());
     Collision_SetGlobalData(collision->collision, 0);
     DemoScene_CreateKart(driver, visual, matrix, 0);
-    joint = normal->ResolveJointByName(g_demoYIPlayerJointName);
+    joint = map->ResolveJointByName(g_demoYIPlayerJointName);
     ProcessSystemTick(0);
-    DemoScene_FinishSetup(&scene, &normal, &lightsOwner);
+    DemoScene_FinishSetup(&scene, &map, &lightsOwner);
     for (int i = 0; i < 50; i++) {
         char name[0x40];
         sprintf(name, "%s_%d_joint", g_demoYICoinJointPrefix, i);
-        HSD_JObj *jobj = normal->ResolveJointByName(name);
+        HSD_JObj *jobj = map->ResolveJointByName(name);
         if (jobj) {
             coins[i].x = HSD_JObjGetTranslationX(jobj);
             coins[i].y = HSD_JObjGetTranslationY(jobj);
@@ -65,9 +65,9 @@ clCGameDemoYI::clCGameDemoYI() {
             coins[i].y = 0.0f;
             coins[i].z = 0.0f;
         }
-        coins[i].flags = 1;
+        coins[i].flags = SPAWN_ON_GROUND;
     }
-    coins[50].flags = 2;
+    coins[50].flags = SPAWN_END;
     CoinSystem_Init(coins, COIN_KIND_ITEM);
     CoinRows_CollectAll();
 }
@@ -82,7 +82,7 @@ clCGameDemoYI::~clCGameDemoYI() {
     SetCourseScene3D(0);
     delete scene;
     delete collision;
-    delete normal;
+    delete map;
     delete visual;
     delete driver;
     DemoScene_ReleaseManagers();
@@ -96,23 +96,23 @@ int clCGameDemoYI::Update() {
     } else if ((time += 1.0f) >= 300.0f) {
         return SCENE_CHALLENGE;
     }
-    DemoScene_Seek(normal, scene, time);
+    DemoScene_Seek(map, scene, time);
     Vec prev;
     Mtx_GetTranslation(&prev, matrix);
     DemoScene_PlaceOnJoint(joint, matrix, 1.45f);
     Vec cur;
     Mtx_GetTranslation(&cur, matrix);
-    Vec d;
-    PSVECSubtract(&cur, &prev, &d);
-    float dist = PSVECMag(&d);
+    Vec heading;
+    PSVECSubtract(&cur, &prev, &heading);
+    float dist = PSVECMag(&heading);
     if (dist != 0.0f && time > 0.0f) {
         Vec fwd;
         Mtx_GetAxisZ(&fwd, matrix);
-        PSVECNormalize(&d, &d);
+        PSVECNormalize(&heading, &heading);
         PSVECNormalize(&fwd, &fwd);
-        Vec c;
-        PSVECCrossProduct(&d, &fwd, &c);
-        asin(c.x + c.y + c.z);
+        Vec turn;
+        PSVECCrossProduct(&heading, &fwd, &turn);
+        asin(turn.x + turn.y + turn.z);
     }
     float speed = 4.0f * 3.1415f / 180.0f * dist;
     driver->ItemStateMachine_Timed(0, 0.0f, speed);
@@ -138,7 +138,7 @@ void clCGameDemoYI::Draw() {
         for (int k = 0; k < 4; k++) (&frustum.top.x)[k] += 20.0f;
         Cull_BeginFrame(scene->GetViewMatrix_Cached(), &frustum);
         SceneFog_Apply();
-        normal->RenderJObjTree(7);
+        map->RenderJObjTree(7);
         driver->RenderTimed(KART_RENDER_ALL, 1);
         CoinRows_DrawTimed();
         Scene_DrawItemsAndFlush();

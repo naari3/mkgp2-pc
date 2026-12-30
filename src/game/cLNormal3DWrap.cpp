@@ -1,8 +1,8 @@
 /*
  * clNormal3DNodeManager (cLNormal3DWrap): pool of 0x200 render slots over
- * 0x99 shared model handles, 0x80088C84..0x80089834.
+ * 0x99 shared model handles.
  * The base is clNodeManager<char *, clNormal3D *> (a std::map at +4); the
- * map's tree functions (0x80089834..0x80089C58) are this unit's template
+ * map's tree functions are this unit's template
  * instances and follow the header's destructor.
  *
  * ModelHandle, the shared model, is a class template too (clRefNode).
@@ -202,7 +202,7 @@ cLNormal3DWrap_Slot::~cLNormal3DWrap_Slot() {
 static const char *EffectArchiveForHandle(int index) {
 #ifndef __MWERKS__
     /* The final unused handle reads the zero following the 152 archive rows
-     * in the GameCube image (g_dbgPaletteColors[0]). */
+     * in the GameCube image (kTlutNames[0]). */
     if (index == 0x98) {
         return 0;
     }
@@ -252,13 +252,12 @@ clNormal3DNodeManager::~clNormal3DNodeManager() {
  * first time; 0 for a bad index or when no slot is free (that is checked
  * only once the model is loaded). */
 cLNormal3DWrap_Slot *clNormal3DNodeManager::AcquireSlot(int index, unsigned char flags) {
-    const char *archive;
     cLNormal3DWrap_Slot *slot;
 
     if (index < 0 || index >= 0x98) {
         return 0;
     }
-    archive = g_effectModelTable[index].archive;
+    const char *archive = g_effectModelTable[index].archive;
     if (m_handles[index]->GetInstance() != 0) {
         slot = PopFreeSlot();
         if (slot == 0) {

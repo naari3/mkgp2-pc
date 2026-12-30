@@ -16,14 +16,11 @@ struct clSceneInterface *clCSSceneGetRace_Create(void);
 struct clSceneInterface *clCSSceneNextRace_Create(void);
 struct clSceneInterface *clCSScenePlayDemo_Create(int demo, int record);
 struct clSceneInterface *clCSSceneTest_Create(unsigned int id, unsigned int value);
-struct clSceneInterface *clEzNamCam2_Create(int player, int mode);
+struct clSceneInterface *clEzNamCam2_Create(int chara, int mode);
 struct clSceneInterface *clMnCard_Create(void);
 struct clSceneInterface *clRsContinueGP_Create(void);
-extern "C" {
 
 struct clSceneInterface *clCSSceneEnding_Create(int cup);
 struct clSceneInterface *clCSSceneGetTitle_Create(void);
-
-}
 
 #endif /* GAME_CLCSSCENECREATORS_H */

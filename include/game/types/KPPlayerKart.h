@@ -2,6 +2,7 @@
 #define GAME_TYPES_KPPLAYERKART_H
 
 #include "game/types/Vec.h"
+#include "game/types/KartAnimId.h"
 
 struct clNormal3D;
 struct KartTireFX;
@@ -17,9 +18,9 @@ struct KPPlayerKart {
     /* 0x000 */ struct clNormal3D *kart;
     /* 0x004 */ struct KartTireFX *tireFx;
     /* 0x008 */ struct clNormal3D *body;    /* the driver: chara->body, drawn after the kart */
-    /* 0x00C */ struct clNormal3D *hand;    /* chara->hand, blended onto body */
-    /* 0x010 */ struct clNormal3D *effect;  /* chara->effect */
-    /* 0x014 */ struct clNormal3D *parts[49]; /* chara->parts: the animations, indexed by a KartAnimId */
+    /* 0x00C */ struct clNormal3D *pose;    /* skeleton (bone_model) that takes the animation, copied to body */
+    /* 0x010 */ struct clNormal3D *blendPose; /* a second one (bone_b_model), to blend two animations */
+    /* 0x014 */ struct clNormal3D *anims[KARTANIM_COUNT]; /* chara->anims: the animations, indexed by a KartAnimId */
     /* 0x0D8 */ int unkD8;                  /* 0 at Clear; nothing reads it */
     /* 0x0DC */ Vec vel;
     /* 0x0E8 */ int characterId;
@@ -32,7 +33,7 @@ struct KPPlayerKart {
     /* 0x104 */ int leanSet;
     /* 0x108 */ float frame;
     /* 0x10C */ float speed;                /* g_kartAnim*Speed */
-    /* 0x110 */ float frameEnd;             /* g_kartAnim*Weight */
+    /* 0x110 */ float frameEnd;             /* g_kartAnim*FrameEnd */
     /* 0x114 */ float inBlend;
     /* 0x118 */ float inBlendStep;          /* g_kartAnim*BlendIn */
     /* 0x11C */ float outBlend;
@@ -49,7 +50,7 @@ struct KPPlayerKart {
     /* 0x148 */ struct HSD_JObj *tireFR;
     /* 0x14C */ struct HSD_JObj *tireRL;
     /* 0x150 */ struct HSD_JObj *tireRR;
-    /* 0x154 */ int pose;                   /* CharacterData::pose (the start pose); the hand pose Update shows */
+    /* 0x154 */ int handPose;               /* HANDPOSE_*: the hand Update shows; starts as CharacterData::handPose */
     /* 0x158 */ struct HSD_JObj *handGoo;
     /* 0x15C */ struct HSD_JObj *handPa;
     /* 0x160 */ struct HSD_JObj *handFin;
@@ -58,6 +59,13 @@ struct KPPlayerKart {
     ~KPPlayerKart();
     void Draw();
     int Update(float target);
+    void PlayResultPose();
+    void PlayItemHandle(float leanFrame);
+    void Lean();
+    void BlendAnim(float leanFrame);
+    void DriveLeanBetween(float leanFrame);
+    void ShowHandPose();
+    void TickAttach();
     int AnimDropShell();
     unsigned char AnimThrowShell();
     unsigned char AnimHoldShell();
@@ -71,6 +79,7 @@ struct KPPlayerKart {
     void HideHand(HSD_JObj *hand);
     void DriveLean(int set);
     void StartAnim(int anim, const float &speed, const float &inStep, const float &outStep, const float &end);
+    void PlayJumpAnim(int anim);
 };
 
 typedef char KPPlayerKart_size_check[sizeof(KPPlayerKart) == 0x168 ? 1 : -1];

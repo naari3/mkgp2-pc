@@ -4,16 +4,17 @@
 #include "game/types/KartDriver.h"
 #include "game/types/Vec.h"
 
-/* Work area (ItemObject::work) of the hand-held item kinds 0x24..0x29
- * (Item_Tick_Powerup): shown in the driver's hand, then
- * dropped, spun off or attached to the kart by the kind's own tick. */
+/* Work area (ItemObject::work) of the powerups (Item_Tick_Powerup): shown
+ * in the driver's hand, then spun off or kept round the kart by the kind's own
+ * tick. */
 typedef struct HandheldItemWork HandheldItemWork;
 struct HandheldItemWork {
     /* 0x000 */ unsigned char applyTransform;  /* push position/rotation to the sprite */
     /* 0x004 */ unsigned int timers[4];
     /* 0x014 */ union {
-        float angle;
-        float speed;
+        float angle;  /* fairy, shield: the way round the kart */
+        float speed;  /* rising speed */
+        float t;      /* UsoAlarm: blend, 0..1 */
     };
     /* 0x018 */ float angleStart;
     /* 0x01C */ unsigned char pad_01C[0x18];

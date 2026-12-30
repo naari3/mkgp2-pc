@@ -1,5 +1,4 @@
-/* PathManager: the path manager of a race (cursor at 0, eight participants),
- * 0x8003B314..0x8003D2FC. */
+/* PathManager: the path manager of a race (cursor at 0, eight participants). */
 #include "game/types/RaceContextSlot.h"
 #include "game/PathManager.h"
 #include "game/types/clCarObject.h"
@@ -13,9 +12,8 @@
 #include "game/types/ISESlot.h"
 #include "game/MathInline.h"
 #include "MSL_C/arith.h"
-extern "C" {
 
-/* Set by SceneFlow while the attract demo runs (.sbss 0x806D1048). */
+/* Set by SceneFlow while the attract demo runs. */
 unsigned char g_playDemoActive;
 
 static int FindNode(PathCursor &cursor, PathEntry *e, int start, int from, int to) {
@@ -27,10 +25,9 @@ static int FindNode(PathCursor &cursor, PathEntry *e, int start, int from, int t
 /* One sixtieth of a second: the time a frame adds to a lap. */
 #define FRAME_TIME (1.0f / 60.0f)
 
-}
-
 /* Defined below. */
-extern "C" unsigned char Math_Segment2DIntersect(float ax, float ay, float bx, float by, float cx, float cy, float dx, float dy, float *outT, float *outPos);
+unsigned char Math_Segment2DIntersect(float ax, float ay, float bx, float by, float cx, float cy,
+                                      float dx, float dy, float *outT, float *outPos);
 float Point_Distance(float ax, float ay, float az, float bx, float by, float bz);
 
 /* The path manager embeds the path cursor at offset 0 (PathManager.h has the
@@ -149,7 +146,8 @@ int PathManager::CompareKartProgress(int a, int b)
 inline float PathManager::Distance(int a, int b)
 {
     if (!cursor.HasPathLoaded()) return -1.0f;
-    return Point_Distance(*entries[a].px, *entries[a].py, *entries[a].pz, *entries[b].px, *entries[b].py, *entries[b].pz);
+    return Point_Distance(*entries[a].px, *entries[a].py, *entries[a].pz, *entries[b].px,
+                          *entries[b].py, *entries[b].pz);
 }
 
 /* Puts the kart on the first node of its lap segment (1, or the other one). */
@@ -159,6 +157,48 @@ inline void PathEntry::SetSegmentNode(int segment, int first, int second, int re
     } else {
         if (segment == 1) node = reverseFirst; else node = reverseSecond;
     }
+}
+
+/* The kart's last lap is done: its finishing rank (not in the demo), the goal
+ * or time-out ending, and a CPU kart's goal voice. */
+inline void PathManager::FinishKart(PathEntry *e) {
+    if (!g_playDemoActive) e->rank = e->kart->RecordFinishRank(1);
+    if (e->kart->rank == 0) e->kart->ResetOnGoal();
+    else e->kart->ResetOnTimeout();
+    if (e->item && !e->kart->localPlayer) {
+        e->item->OnGoal();
+        e->item->SetIsPlayer(0);
+        e->item->PlayGoalVoice(e->rank);
+    }
+    e->kart->SetGoalReached(1);
+}
+
+/* The kart's nearest node becomes its progress (past the line it counts on
+ * from the lap's end) and its best progress when it is just ahead. */
+inline void PathManager::MoveToNode(PathEntry *e, int node) {
+    if (node <= 5 && cursor.GetTotalCount()-1 <= e->progress)
+        e->progress = node + cursor.GetTotalCount();
+    else if (node < 50 || e->progress > 10 || e->crossedEnd != 0)
+        e->progress = node;
+    if (e->maxProgress < e->progress && e->progress < e->maxProgress+10)
+        e->maxProgress = e->progress;
+    e->node = node;
+}
+
+/* The kart took another route: on the courses with a split the nodes of that
+ * route are switched in. */
+inline void PathManager::FollowLapSegment(PathEntry *e) {
+    int variant = e->kart->lapSegment;
+    if (g_cupId == CUP_PC && g_longRoundFlag == 1) {
+        e->SetSegmentNode(variant, 46, 101, 14, 71);
+    }
+    if (g_cupId == CUP_RB_CHALLENGE || (g_cupId == CUP_RB && g_longRoundFlag == 0)) {
+        e->SetSegmentNode(variant, 56, 183, 71, 321);
+    }
+    if (g_cupId == CUP_RB && g_longRoundFlag == 1) {
+        e->SetSegmentNode(variant, 59, 163, 36, 130);
+    }
+    e->pathVariant = variant;
 }
 
 /* Once a frame, for every kart on the path: moves its entry to the node it
@@ -180,7 +220,7 @@ int PathManager::UpdateAll()
     PathEntry *own;
     float u[3], t;
 
-    float *finish = GetFinishLineSegment();
+    Vec *finish = GetFinishLineSegment();
     if (!cursor.HasPathLoaded()) return -1;
     if (g_gameMode == GAMEMODE_VS) {
         for (count = 0; count < PATH_KARTS; count++) {
@@ -195,17 +235,7 @@ int PathManager::UpdateAll()
         e = &entries[i];
         if (e->node < 0) continue;
         if (e->pathVariant != e->kart->lapSegment) {
-            int variant = e->kart->lapSegment;
-            if (g_cupId == CUP_PC && g_longRoundFlag == 1) {
-                e->SetSegmentNode(variant, 46, 101, 14, 71);
-            }
-            if (g_cupId == CUP_RB_CHALLENGE || (g_cupId == CUP_RB && g_longRoundFlag == 0)) {
-                e->SetSegmentNode(variant, 56, 183, 71, 321);
-            }
-            if (g_cupId == CUP_RB && g_longRoundFlag == 1) {
-                e->SetSegmentNode(variant, 59, 163, 36, 130);
-            }
-            e->pathVariant = variant;
+            FollowLapSegment(e);
         }
         if (g_cupId == CUP_RB_CHALLENGE || (g_cupId == CUP_RB && g_longRoundFlag == 0)) {
             if (g_reverseRoundFlag == 0) {
@@ -228,8 +258,9 @@ int PathManager::UpdateAll()
                 else if (RANGE(129,135)) node = FindNode(cursor, e, e->node,0,4);
                 else if (RANGE(50,120)) node = FindNode(cursor, e, e->node,0,5);
                 else NORMAL();
-                if (node >= e->node) { if (node == 0x64) node++; }
-                else { if (node == 0x64) node--; }
+                /* node 100 is stepped over, in the direction of travel */
+                if (node >= e->node) { if (node == 100) node++; }
+                else { if (node == 100) node--; }
             }
         } else if (g_cupId == CUP_KP) {
             if (g_longRoundFlag == 0) {
@@ -261,13 +292,7 @@ int PathManager::UpdateAll()
             }
         } else NORMAL();
         if (node >= 0) {
-            if (node <= 5 && cursor.GetTotalCount()-1 <= e->progress)
-                e->progress = node + cursor.GetTotalCount();
-            else if (node < 50 || e->progress > 10 || e->crossedEnd != 0)
-                e->progress = node;
-            if (e->maxProgress < e->progress && e->progress < e->maxProgress+10)
-                e->maxProgress = e->progress;
-            e->node = node;
+            MoveToNode(e, node);
         }
         e->changed = 0;
         count++;
@@ -283,9 +308,11 @@ int PathManager::UpdateAll()
         if (g_raceTimeRemaining == 0.0f || e->node < 0 || e->lap >= 10) continue;
         unsigned char crossed = 0;
         if (g_gameMode == GAMEMODE_VS && !g_isCommHost) {
-            if (e->lap != (signed char)CommBroadcast_GetKartLap(e->kart->raceSlot)) crossed = 1;
+            if (e->lap != CommBroadcast_GetKartLap(e->kart->raceSlot)) crossed = 1;
         } else if (e->maxProgress > cursor.GetTotalCount()-10 && e->crossedEnd == 1) {
-            if (Math_Segment2DIntersect(e->previous[0], e->previous[2], *e->px, *e->pz, finish[0], finish[2], finish[3], finish[5], &t, u) == 1) crossed = 1;
+            if (Math_Segment2DIntersect(e->previous[0], e->previous[2], *e->px, *e->pz, finish[0].x,
+                                        finish[0].z, finish[1].x, finish[1].z, &t, u) == 1)
+                crossed = 1;
         }
         if (crossed) {
             e->progress = 0;
@@ -303,16 +330,9 @@ int PathManager::UpdateAll()
                 e->lap++;
                 if (g_gameMode == GAMEMODE_VS && g_isCommHost) CommBroadcast_SetKartLap(e->kart->raceSlot,e->lap);
                 if (e->lap >= g_totalLaps) {
-                    if (!g_playDemoActive) e->rank = e->kart->RecordFinishRank(1);
-                    if (e->kart->rank == 0) e->kart->ResetOnGoal();
-                    else e->kart->ResetOnTimeout();
-                    if (e->item && !e->kart->localPlayer) {
-                        e->item->OnGoal();
-                        e->item->SetIsPlayer(0);
-                        e->item->PlayGoalVoice(e->rank);
-                    }
-                    e->kart->SetGoalReached(1);
-                } else if (e->kart->slot >= RACESLOT_KART_FIRST && e->kart->slot <= RACESLOT_KART_LAST && e->lap-1 == bonusLap) {
+                    FinishKart(e);
+                } else if (e->kart->slot >= RACESLOT_KART_FIRST &&
+                           e->kart->slot <= RACESLOT_KART_LAST && e->lap-1 == bonusLap) {
                     if (IsTimerModeEnabled() == 1) g_raceTimeRemaining += g_lapBonusTimeDelta;
                     bonusLap++;
                 }
@@ -348,7 +368,8 @@ int PathManager::UpdateAll()
                     if (candidate->lap < entries[j].lap) candidate = &entries[j];
                     else if (candidate->lap == entries[j].lap) {
                         if (candidate->progress < entries[j].progress) candidate = &entries[j];
-                        else if (candidate->progress == entries[j].progress && entries[j].distance < candidate->distance) candidate = &entries[j];
+                        else if (candidate->progress == entries[j].progress &&
+                                 entries[j].distance < candidate->distance) candidate = &entries[j];
                     }
                 }
                 if (!g_playDemoActive) {
@@ -365,7 +386,8 @@ int PathManager::UpdateAll()
                 else candidate->rankImproved = 0;
                 rank++;
                 if (rank >= limit) break;
-                if (g_gameMode == GAMEMODE_VS) CommBroadcast_SetKartRankNibble(candidate->kart->raceSlot,candidate->rank);
+                if (g_gameMode == GAMEMODE_VS)
+                    CommBroadcast_SetKartRankNibble(candidate->kart->raceSlot,candidate->rank);
             }
         } else {
             for (i = 0; i < 4; i++) {
@@ -504,7 +526,8 @@ Waypoint *PathManager::LookupCheckpointOffset(int kartIndex, int offsetDelta) {
 
 /* Whether segments a-b and c-d cross: 1 with t along a-b and the crossing
  * point (x, 0, y) when they do; 0 for parallel or zero-length segments. */
-unsigned char Math_Segment2DIntersect(float ax, float ay, float bx, float by, float cx, float cy, float dx, float dy, float *outT, float *outPos) {
+unsigned char Math_Segment2DIntersect(float ax, float ay, float bx, float by, float cx, float cy,
+                                      float dx, float dy, float *outT, float *outPos) {
     float abx = bx - ax;
     float aby = by - ay;
     float cdx = dx - cx;

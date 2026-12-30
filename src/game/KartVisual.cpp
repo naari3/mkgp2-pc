@@ -1,5 +1,5 @@
 /* The kart's visual controller (KartVisual): wheel and tire effects, the
- * tornado model and its draw effect, .text 0x80056CB0..0x80058DE8.
+ * tornado model and its draw effect.
  *
  * The file is built with -inline deferred: the whole file is read first and
  * the functions are generated from the last one to the first. They therefore
@@ -20,12 +20,13 @@
 #include "game/clNormal3D.h"
 #include "game/ItemEffectBusPrivate.h"
 #include "game/types/KartDriver.h"
-#include "game/ItemGroundProbe.h"
+#include "game/Terrain_FlagsToTypeId.h"
 #include "game/DrawEffectPool.h"
 #include "game/types/KartVisual.h"
 #include "game/Item.h"
 #include "game/clDrawManager.h"
 #include "game/types/teSingleton.h"
+#include "game/KeepWithin.h"
 
 /* Whether the item being set is the one already shown; the tests on it read
  * it once and keep it, as an enum does. The names are ours. */
@@ -46,11 +47,11 @@ inline void ItemEffectBus::GetPosition(float *const x, float *const y, float *co
     *z = position[2];
 }
 
-inline void KartVisual::SetVisualState(int r, int restart) {
+inline void KartVisual::SetVisualState(int r, unsigned char restart) {
     if (r == 0) {
         return;
     }
-    if ((unsigned char)restart == 1) {
+    if (restart == 1) {
         visualStateFrames = 0;
     }
     visualState = r;
@@ -126,9 +127,11 @@ void KartVisual::TriggerShadowArea() {
 }
 
 /* Shows the item's effect on the kart: the giant mushroom's scale-up, or a
- * KartVisualState (KARTVIS_HEAVY and KARTVIS_INVISIBLE, the heavy and
- * invisible mushrooms', in the secondary state). restart 1 starts the
- * state's frame count again. */
+ * KartVisualState (KARTVIS_SLIPPERY, KARTVIS_POWER_GLOW or
+ * KARTVIS_WHITE_GLOW; the heavy and invisible mushrooms' KARTVIS_HEAVY and
+ * KARTVIS_INVISIBLE in the secondary state, counted in
+ * g_kartVisualSecondaryCount). restart 1 starts the state's frame count
+ * again. */
 void KartVisual::SetPrimaryItemVisual(int item, int restart) {
     ItemVisualChange change = item == primaryItem ? ITEM_VISUAL_SAME : ITEM_VISUAL_CHANGED;
     bool same = change != ITEM_VISUAL_CHANGED;
@@ -187,6 +190,14 @@ void KartVisual::SetPrimaryItemVisual(int item, int restart) {
     }
     if (r2 != 0) {
         SetSecondaryVisualState(r2, restart);
+    }
+}
+
+static inline void SetBodyAlpha(unsigned char &tireEffectsEnabled, clNormal3D *&model) {
+    if (tireEffectsEnabled == 1) {
+        model->SetColorAlphaOnly(0.3f);
+    } else {
+        model->SetColorAlphaOnly(0.7f);
     }
 }
 
@@ -265,11 +276,7 @@ void KartVisual::SetSecondaryItemVisual(int item, int restart) {
         case ITEM_TATUMAKI_HIT:
             model->SetJObjPositionXYZ(modelMatrix.v[12], modelMatrix.v[13],
                                             modelMatrix.v[14]);
-            if (tireEffectsEnabled == 1) {
-                model->SetColorAlphaOnly(0.3f);
-            } else {
-                model->SetColorAlphaOnly(0.7f);
-            }
+            SetBodyAlpha(tireEffectsEnabled, model);
             renderFrames = 60;
             break;
         case ITEM_BOSS_GARAGA:
@@ -574,7 +581,7 @@ void KartVisual::Tick(int display) {
         shadowAreaFrames--;
     }
     if (st->HasOrHadFlag(ITEMFX_KIN_STUCK) == 1) {
-        driver->ReportStuckItem(st->heldItemType);
+        driver->ReportStuckItem(st->stuckItemKind);
     } else {
         driver->ReportStuckItem(-1);
     }
@@ -599,9 +606,7 @@ void KartVisual::Tick(int display) {
     case WHEELSCALE_NORMAL:
         if (old > 1.0f) {
             wheelScale -= 0.1f;
-            if (wheelScale < 1.0f) {
-                wheelScale = 1.0f;
-            }
+            KeepAtLeast(wheelScale, 1.0f);
         } else {
             wheelScale += 0.1f;
             if (wheelScale > 1.0f) {
@@ -789,9 +794,9 @@ void KartVisual::Tick(int display) {
 /* Queues KartVisual_RenderCallback at the effect's joint position unless the
  * race is seen from this kart's driver seat. */
 void KartVisual::SubmitRender() {
-    Vec pos;
 
     if (driver->IsFirstPersonViewer() == 0 && renderFrames > 0) {
+        Vec pos;
         model->GetJObjPositionVec(&pos);
         teSingleton<clDrawManager>::GetInstance()
             ->AddSorted(KartVisual_RenderCallback, model, pos.x, pos.y, pos.z, 30.0f);
@@ -822,7 +827,7 @@ KartVisual::KartVisual(unsigned char raceKart, KartDriver *drv, float x, float y
 void KartVisual::InitDetails(KartDriver *drv, float x, float y, float z) {
     Vec pos = { x, y, z };
     effect = DrawEffect_SpawnWithDescriptor(DRAWFX_KART, pos);
-    effect->SetTarget((int)drv);
+    effect->SetTarget(drv);
     SetMatrixRow(0.0f, 0.0f, 0.0f);
     localMatrix.Identity();
     SetSteer(0.0f);
@@ -863,14 +868,10 @@ void KartVisual::InitDetails(KartDriver *drv, float x, float y, float z) {
     primaryItem = -1;
     secondaryItem = -1;
     model = new clNormal3D("tornado.dat", 1);
-    if (tireEffectsEnabled == 1) {
-        model->SetColorAlphaOnly(0.3f);
-    } else {
-        model->SetColorAlphaOnly(0.7f);
-    }
+    SetBodyAlpha(tireEffectsEnabled, model);
     model->SetJObjScaleXYZ(1.0f, 3.0f, 1.0f);
 }
 
-/* .sbss 0x806D10A8..0x806D10B0, last definition first. The draw
- * manager pointer stands in this file's data, 4 bytes behind the counter. */
+/* This file's .sbss, last definition first. The draw manager pointer stands in
+ * this file's data, 4 bytes behind the counter. */
 unsigned int g_kartVisualSecondaryCount;

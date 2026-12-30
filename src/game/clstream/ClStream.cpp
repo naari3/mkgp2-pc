@@ -25,17 +25,29 @@ enum ClStreamState {
 /* One streamed-audio slot (g_ClStreams: BGM and race voice tracks read from
  * DVD in blocks into a ring buffer); a stereo track uses a pair of slots. */
 typedef struct ClStream ClStream;
+/* The streams. The clStream calls check an index with `> CLSTREAM_COUNT`,
+ * so they let CLSTREAM_COUNT itself through (docs/notes/original_bugs.md). */
+enum { CLSTREAM_COUNT = 5 };
+
+/* ClStream::flags. */
+enum {
+    CLSTREAM_RESEND_RATE = 0x1,   /* only from the unused setSpeed */
+    CLSTREAM_RESEND_VOLUME = 0x2,
+    CLSTREAM_RESEND_PAN = 0x4,    /* only from the unused setPan */
+    CLSTREAM_RESEND = 0x7,
+    CLSTREAM_FADE_MASK = 0x38,    /* fade-out step per frame (clStream::fade) */
+    CLSTREAM_FADE_SHIFT = 3,
+    CLSTREAM_SILENT_ONE = 0x40,   /* the count of silent buffers after the end of */
+    CLSTREAM_SILENT_MASK = 0x1C0, /* a stream without a loop; at CLSTREAM_SILENT_END */
+    CLSTREAM_SILENT_END = 0x100   /* the stream callback stops it */
+};
+
 struct ClStream {
     /* 0x000 */ unsigned char state; /* ClStreamState */
     /* 0x004 */ ClStream *pair;  /* on a stereo left slot: the right slot */
     /* 0x008 */ ClStream *pair2; /* on a stereo right slot: the left slot */
     /* 0x00C */ unsigned int handle;
-    /* 0x010 */ unsigned int flags; /* 0x1 resend the rate, 0x2 resend the volume, 0x4 resend
-                                     * the pan (0x1 and 0x4 only from
-                                     * the unused setters); 0x38 fade-out step
-                                     * per frame (clStream::fade); 0x1C0 counts the silent
-                                     * buffers after the end of a stream without a loop, and
-                                     * at 0x100 the stream callback stops it */
+    /* 0x010 */ unsigned int flags; /* CLSTREAM_RESEND_*, _FADE_*, _SILENT_* */
     /* 0x014 */ unsigned char rate;
     /* 0x015 */ unsigned char volume;
     /* 0x016 */ unsigned char pan;
@@ -69,7 +81,7 @@ enum {
     CLSTREAM_BUFS = 4
 };
 
-ClStream g_ClStreams[5];
+ClStream g_ClStreams[CLSTREAM_COUNT];
 unsigned char g_ClStream_Initialized;
 unsigned char g_clStreamAttractMode;
 int g_ClStream_SavedInterruptLevel;
@@ -91,17 +103,17 @@ static void ResetStream(int i) {
     g_ClStreams[i].base = 0;
 }
 
-/* The gotos stay: breaking out of the loop and testing i < 5 after it gives
- * different code (tried 12-28). */
+/* The gotos stay: breaking out of the loop and testing i < CLSTREAM_COUNT
+ * after it gives different code (tried 12-28). */
 void clStream::init(void) {
     int i;
     if (g_ClStream_Initialized) return;
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < CLSTREAM_COUNT; i++) {
         ResetStream(i);
     }
     g_clStreamReadBuffer = (unsigned char *)OSAllocFromHeap(__OSCurrHeap, 0x35c0);
     if (g_clStreamReadBuffer == 0) goto fail;
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < CLSTREAM_COUNT; i++) {
         g_ClStreams[i].info = (StreamInfo *)OSAllocFromHeap(__OSCurrHeap, 0x60);
         if (g_ClStreams[i].info == 0) goto fail;
         g_ClStreams[i].base = (unsigned char *)OSAllocFromHeap(__OSCurrHeap, CLSTREAM_BUFS * CLSTREAM_BUF_BYTES);
@@ -121,7 +133,7 @@ fail:
         OSFreeToHeap(__OSCurrHeap, g_clStreamReadBuffer);
         g_clStreamReadBuffer = 0;
     }
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < CLSTREAM_COUNT; i++) {
         if (g_ClStreams[i].info != 0) OSFreeToHeap(__OSCurrHeap, g_ClStreams[i].info);
         if (g_ClStreams[i].base != 0) OSFreeToHeap(__OSCurrHeap, g_ClStreams[i].base);
         g_ClStreams[i].state = CLSTREAM_IDLE;
@@ -142,7 +154,7 @@ void clStream::shutdown(void) {
         OSFreeToHeap(__OSCurrHeap, g_clStreamReadBuffer);
         g_clStreamReadBuffer = 0;
     }
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < CLSTREAM_COUNT; i++) {
         sndStreamFree(g_ClStreams[i].handle);
         OSFreeToHeap(__OSCurrHeap, g_ClStreams[i].info);
         OSFreeToHeap(__OSCurrHeap, g_ClStreams[i].base);
@@ -199,7 +211,7 @@ static void Unlock(void) {
 /* Takes the first idle of the five stream slots and clears it. -1 when all
  * are in use. */
 static unsigned int AllocStream(void) {
-    for (unsigned int i = 0; i < 5; i++) {
+    for (unsigned int i = 0; i < CLSTREAM_COUNT; i++) {
         if (g_ClStreams[i].state == CLSTREAM_IDLE) {
             g_ClStreams[i].state = CLSTREAM_OPEN;
             g_ClStreams[i].pair = 0;
@@ -249,7 +261,6 @@ static ClStream *GetStream(unsigned int i) {
  * slot, the right's pair2 the left). Returns the left slot, or -1. When
  * only one slot is free, the -1 of the other indexes g_ClStreams[-1]. */
 int clStream::playStereo(const char *left, const char *right, unsigned char rate) {
-    DVDFileInfo *file;
     if (!g_ClStream_Initialized) return -1;
     Lock();
     unsigned int i = AllocStream();
@@ -261,7 +272,7 @@ int clStream::playStereo(const char *left, const char *right, unsigned char rate
         return -1;
     }
     ClStream *s = GetStream(i);
-    file = &s->file;
+    DVDFileInfo *file = &s->file;
     if (!DVDOpen(left, file)) {
         s->state = CLSTREAM_IDLE;
         g_ClStreams[j].state = CLSTREAM_IDLE;
@@ -295,10 +306,10 @@ unsigned char clStream::fade(unsigned int index, unsigned char speed) {
     if (!g_ClStream_Initialized) {
         return 1;
     }
-    if (index > 5) {
+    if (index > CLSTREAM_COUNT) {
         return 0;
     }
-    unsigned int bits = Clamp<unsigned char>(speed, 1, 7) << 3;
+    unsigned int bits = Clamp<unsigned char>(speed, 1, 7) << CLSTREAM_FADE_SHIFT;
     ClStream *p = &g_ClStreams[index];
     if (p->state != CLSTREAM_IDLE) {
         p->flags |= bits;
@@ -331,7 +342,7 @@ unsigned char clStream::stop(unsigned int i) {
     if (!g_ClStream_Initialized) {
         return 1;
     }
-    if (i > 5) {
+    if (i > CLSTREAM_COUNT) {
         return 0;
     }
     ClStream *s = &g_ClStreams[i];
@@ -353,7 +364,7 @@ unsigned char clStream::setVolume(unsigned int i, unsigned char vol) {
     if (!g_ClStream_Initialized) {
         return 1;
     }
-    if (i > 5) {
+    if (i > CLSTREAM_COUNT) {
         return 0;
     }
     ClStream *s = &g_ClStreams[i];
@@ -363,34 +374,34 @@ unsigned char clStream::setVolume(unsigned int i, unsigned char vol) {
             s->volume = vol;
             p->volume = vol;
             if (s->state > CLSTREAM_START) {
-                s->flags |= 2;
-                p->flags |= 2;
+                s->flags |= CLSTREAM_RESEND_VOLUME;
+                p->flags |= CLSTREAM_RESEND_VOLUME;
             }
         }
     } else if (s->state != CLSTREAM_IDLE) {
         s->volume = vol;
         if (s->state > CLSTREAM_START) {
-            s->flags |= 2;
+            s->flags |= CLSTREAM_RESEND_VOLUME;
         }
     }
     return 1;
 }
 
 /* ASSUMED: the setters behind clStream::setPan and setSpeed (ClSound.cpp),
- * dropped by the linker with them. The update still handles their flags 0x4 and
- * 0x1, which nothing else sets. */
+ * dropped by the linker with them. The update still handles their
+ * CLSTREAM_RESEND_PAN and _RATE, which nothing else sets. */
 unsigned char clStream::setPan(unsigned int i, unsigned char pan) {
     if (!g_ClStream_Initialized) {
         return 1;
     }
-    if (i > 5) {
+    if (i > CLSTREAM_COUNT) {
         return 0;
     }
     ClStream *s = &g_ClStreams[i];
     if (s->state != CLSTREAM_IDLE) {
         s->pan = pan;
         if (s->state > CLSTREAM_START) {
-            s->flags |= 4;
+            s->flags |= CLSTREAM_RESEND_PAN;
         }
     }
     return 1;
@@ -400,14 +411,14 @@ unsigned char clStream::setSpeed(unsigned int i, unsigned char speed) {
     if (!g_ClStream_Initialized) {
         return 1;
     }
-    if (i > 5) {
+    if (i > CLSTREAM_COUNT) {
         return 0;
     }
     ClStream *s = &g_ClStreams[i];
     if (s->state != CLSTREAM_IDLE) {
         s->rate = speed;
         if (s->state > CLSTREAM_START) {
-            s->flags |= 1;
+            s->flags |= CLSTREAM_RESEND_RATE;
         }
     }
     return 1;
@@ -417,7 +428,7 @@ unsigned char clStream::isActive(unsigned int i) {
     if (!g_ClStream_Initialized) {
         return 0;
     }
-    if (i > 5) {
+    if (i > CLSTREAM_COUNT) {
         return 0;
     }
     return g_ClStreams[i].state != CLSTREAM_IDLE;
@@ -428,15 +439,13 @@ unsigned char clStream::isActive(unsigned int i) {
  * file it goes back to the loop start, or, without a loop, fills the
  * buffer with silence and counts it. */
 void ClStream::FillChunk() {
-    unsigned int aligned;
-    unsigned int len;
     if (((mask >> (head * 2)) & 3) != 0) return;
     unsigned int rem = CLSTREAM_BUF_BYTES - fill;
     unsigned int n = rem;
     if (pos + rem > size) n = size - pos;
     if (n != 0) {
-        aligned = pos & ~3;
-        len = (pos + n - aligned + 0x1f) & ~0x1f;
+        unsigned int aligned = pos & ~3;
+        unsigned int len = (pos + n - aligned + 0x1f) & ~0x1f;
         int r = DVDReadPrio(&file, g_clStreamReadBuffer, len, aligned + 0x60, 2);
         if (r < len) {
             if (r < 0) {
@@ -459,7 +468,7 @@ void ClStream::FillChunk() {
         memset(base + head * CLSTREAM_BUF_BYTES + fill, 0, rem);
         mask |= 1 << (head * 2);
         fill = 0;
-        if ((flags & 0x1c0) != 0x100) flags += 0x40;
+        if ((flags & CLSTREAM_SILENT_MASK) != CLSTREAM_SILENT_END) flags += CLSTREAM_SILENT_ONE;
     }
 }
 
@@ -500,13 +509,13 @@ inline unsigned int ClStream::GetFrequency() {
 void clStream::updateAll(void) {
     DVDFileInfo *firstFile;
     ClStream *end;
-    unsigned int loopEnd;
     if (g_ClStream_Initialized) {
         if (g_ClStream_LockDepth++ == 0) g_ClStream_SavedInterruptLevel = OSDisableInterrupts();
         ClStream *s = g_ClStreams;
         firstFile = &g_ClStreams[0].file;
         end = &g_ClStreams[4];
         for (; s <= end; s++) {
+            unsigned int loopEnd;
             if (!s->state) continue;
             switch (s->state) {
             case CLSTREAM_OPEN:
@@ -558,22 +567,22 @@ void clStream::updateAll(void) {
                     s->mask |= 2 << (s->head * 2);
                     if (++s->head >= 4) s->head = 0;
                 }
-                if (s->flags & 0x38) {
-                    unsigned char step = (s->flags & 0x38) >> 3;
+                if (s->flags & CLSTREAM_FADE_MASK) {
+                    unsigned char step = (s->flags & CLSTREAM_FADE_MASK) >> CLSTREAM_FADE_SHIFT;
                     if (s->volume > step) {
                         s->volume -= step;
-                        s->flags |= 2;
+                        s->flags |= CLSTREAM_RESEND_VOLUME;
                     } else {
                         s->volume = 0;
-                        s->flags |= 2;
+                        s->flags |= CLSTREAM_RESEND_VOLUME;
                         s->state = CLSTREAM_STOP;
                         break;
                     }
                 }
-                if (s->flags & 1) sndStreamFrq(s->handle, s->GetFrequency());
-                if ((s->flags & 2) || (s->flags & 4)) {
+                if (s->flags & CLSTREAM_RESEND_RATE) sndStreamFrq(s->handle, s->GetFrequency());
+                if ((s->flags & CLSTREAM_RESEND_VOLUME) || (s->flags & CLSTREAM_RESEND_PAN)) {
                     sndStreamMixParameter(s->handle, s->GetVolume(), s->pan, 64, 0);
-                    s->flags &= ~7;
+                    s->flags &= ~CLSTREAM_RESEND;
                 }
                 break;
             case CLSTREAM_STOP:
@@ -613,7 +622,7 @@ u32 clStream::fillCallback(void *buffer1, u32 avail, void *buffer2, u32 extra, u
         total -= CLSTREAM_BUF_SAMPLES;
         freed += CLSTREAM_BUF_SAMPLES;
     }
-    if (s->flags & 0x100) {
+    if (s->flags & CLSTREAM_SILENT_END) {
         s->state = CLSTREAM_STOP;
     }
     return freed;

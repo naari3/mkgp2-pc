@@ -8,8 +8,8 @@
  * those of game/resultscene/resultscene_nm1.cpp.
  *
  * The units that own a panel include the bodies: resultscene_nm1,
- * clCSSceneAccoladeTA, clFlowCard, clCSSceneNextRaceBT, BattleContinueScene,
- * ContinueScene, clFlowEntry, clFlowEntryBT, clMnCardT01, CardCreditFlow.
+ * clCSSceneAccoladeTA, clFlowCard, clCSSceneNextRaceBT,  clRsContinueTaskBT,
+ *  clRsContinueTask, clFlowEntry, clFlowEntryBT, clMnCardT01, CardCreditFlow.
  * What a unit needs:
  *   - game/ChoicePanelClass.h as its first include (the class with its
  *     std::vector lists and TextManager's inline destructor), then
@@ -56,10 +56,10 @@ extern const PopupAnim g_titlePopupAnims[];
 class clMenuInput;
 }
 #include "game/BootDispatcher.h"
-extern "C" {
 #include "game/CreditMgr.h"
-
 #include "game/PopupInline.h"
+extern "C" {
+
 #include "game/types/clMenuInput.h"
 }
 #endif
@@ -266,7 +266,7 @@ inline void ChoicePanel::RefreshLayout() {
 inline void ChoicePanel::UpdateCredits() {
     if (state < STATE_START_CONFIRM && creditOn == 1) {
         int needed = CreditMgr_GetCoinsNeeded(creditMgr);
-        bool unavailable = needed <= 0 || CreditMgr_GetCoinsPerCredit(creditMgr) == -1;
+        bool unavailable = needed <= 0 || CreditMgr_GetCoinsPerStart(creditMgr) == -1;
         if (!unavailable && credits != needed) {
             credits = needed;
             if (!isEnglishVersion()) {
@@ -412,7 +412,7 @@ inline void ResCtrl::Draw(int layer) { DrawOnce(layer); }
 inline void ChoicePanel::Draw() {
     if (showFrame) {
         ResCtrl r;
-        r.mode = 2;
+        r.mode = RESCTRL_TEV_COLOR;
         r.SetSize(640.0f, 480.0f);
         r.Show(320.0f, 240.0f);
         r.SetColor(0x80);

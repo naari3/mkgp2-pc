@@ -1,10 +1,9 @@
-/* The NAM camera, 0x8004895C..0x80049940: the link to the cabinet's
- * network camera (JPEG stills over HTTP on the AC socket layer), the still
- * decoders and AcError_LogIfError (the last function here, the first in
- * .text), whose switch is the unit's jump table (.data 0x803F74A8..0x803F75D0).
- * Written last function first and built with -inline deferred: the functions
- * come out in address order and the strings in the order the target has
- * (docs/thread_tips.md). */
+/* The NAM camera: the link to the cabinet's network camera (JPEG stills over
+ * HTTP on the AC socket layer), the still decoders and AcError_LogIfError (the
+ * last function here, the first in .text), whose switch is the unit's jump
+ * table. Written last function first and built with -inline deferred: the
+ * functions come out in address order and the strings in the order the target
+ * has (docs/thread_tips.md). */
 
 #include "game/Debug.h"
 #include "triforce/acsocket.h"
@@ -70,8 +69,6 @@ int NamCam_Init() {
  * until the socket state is CLOSE, then while it stays CLOSE (each wait
  * times out after 120 frames), then free the receiver. */
 int NamCam_End() {
-    char *handle1;
-    char *handle2;
 
     DebugPrintf("namcam end\n");
     if (g_namCam == 0) {
@@ -81,6 +78,7 @@ int NamCam_End() {
     g_namCam->sock.countdown = 120;
     unsigned char ok = 1;
     while (g_namCam->sock.state != NAMCAM_SOCK_CLOSE) {
+        char *handle1;
         Frame_PostDrawOverlay();
         NamCam_PollImage(&handle1, 0);
         Frame_UpdatePerFrameState();
@@ -93,6 +91,7 @@ int NamCam_End() {
     if (ok == 1) {
         g_namCam->sock.countdown = 120;
         while (g_namCam->sock.state == NAMCAM_SOCK_CLOSE) {
+            char *handle2;
             Frame_PostDrawOverlay();
             NamCam_PollImage(&handle2, 0);
             Frame_UpdatePerFrameState();
@@ -147,7 +146,7 @@ int NamCam_PollEnd()
 enum NamCamSendStep {
     NAMCAM_SEND_BEGIN = 0,
     NAMCAM_SEND_WRITE = 1,   /* once the socket is writable, sends the rest of the request */
-    NAMCAM_SEND_WAIT_ACK = 2 /* waits for the send's result; back to WRITE until all 26 bytes are out */
+    NAMCAM_SEND_WAIT_ACK = 2 /* waits for the send's result; back to WRITE until all 26 bytes (the NUL too) are out */
 };
 enum NamCamRecvStep {
     NAMCAM_RECV_BEGIN = 0,
@@ -230,13 +229,15 @@ int NamCam_PollImage(char **outData, unsigned int *outSize) {
             if (!(fds.bits[(unsigned int)NAMCAM_CONN->socket / 32] & NAMCAM_FD_BIT(NAMCAM_CONN->socket))) {
                 return 0;
             }
-            unsigned int len = AcSock_WriteTxBuf((unsigned char *)request, NAMCAM_CONN->sent, 0x1A - NAMCAM_CONN->sent);
-            if (len != 0x1A - NAMCAM_CONN->sent) {
+            unsigned int len = AcSock_WriteTxBuf((unsigned char *)request, NAMCAM_CONN->sent,
+                                                 sizeof(request) - NAMCAM_CONN->sent);
+            if (len != sizeof(request) - NAMCAM_CONN->sent) {
                 DebugPrintf("%d %d \n", NAMCAM_CONN->sent, len);
                 for (;;) {
                 }
             }
-            if (acSend(NAMCAM_CONN->socket, NAMCAM_CONN->sent, 0x1A - NAMCAM_CONN->sent, 0) < 0) {
+            if (acSend(NAMCAM_CONN->socket, NAMCAM_CONN->sent, sizeof(request) - NAMCAM_CONN->sent,
+                       0) < 0) {
                 DebugPrintf("acSendRequest error\n");
                 for (;;) {
                 }
@@ -255,7 +256,7 @@ int NamCam_PollImage(char **outData, unsigned int *outSize) {
                 return 0;
             }
             NAMCAM_CONN->sent += n;
-            if (NAMCAM_CONN->sent < 0x1A) {
+            if (NAMCAM_CONN->sent < sizeof(request)) {
                 NAMCAM_CONN->step = NAMCAM_SEND_WRITE;
                 return 0;
             }
@@ -308,7 +309,7 @@ int NamCam_PollImage(char **outData, unsigned int *outSize) {
                 return 0;
             }
             char *end = g_namCam->frame + g_namCam->sock.received;
-            if (end[-2] == -1 && end[-1] == -0x27) {
+            if (end[-2] == (char)0xFF && end[-1] == (char)0xD9) {
                 for (*outData = g_namCam->frame + 3; (*outData)[0] != '\n' || (*outData)[-1] != '\r' ||
                                                 (*outData)[-2] != '\n' || (*outData)[-3] != '\r';
                      (*outData)++) {

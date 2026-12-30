@@ -84,8 +84,8 @@ struct WaveTex {
         for (int i = 0; i < count; i++) {
             dst = &output[i];
             src = &input[indices[i]];
-            GXDATA_SET_F32(&dst->u, ampU * LUT_CosineDeg(GXDATA_F32(&src->u) * fu + phaseV) + GXDATA_F32(&src->u));
-            GXDATA_SET_F32(&dst->v, ampV * LUT_Sin12Bit(GXDATA_F32(&src->v) * fv + phaseV) + GXDATA_F32(&src->v));
+            GXDATA_SET_F32(&dst->u, ampU * LUT_CosDeg(GXDATA_F32(&src->u) * fu + phaseV) + GXDATA_F32(&src->u));
+            GXDATA_SET_F32(&dst->v, ampV * LUT_SinDeg(GXDATA_F32(&src->v) * fv + phaseV) + GXDATA_F32(&src->v));
         }
     }
 };
@@ -120,7 +120,7 @@ WaveTex::WaveTex(HSD_JObj *joint) {
             if (a->count != 1) {
                 goto fail;
             }
-            if (a->format != 4) {
+            if (a->format != GX_TF_RGB565) {
                 goto fail;
             }
             attrIndex = i;
@@ -170,6 +170,8 @@ fail:
     Reset();
 }
 
+/* The sea of the MR course: the day, twilight or night model of the
+ * variant (day in the challenge). */
 clSea::clSea() {
     DebugPrintf(" CreateMapEffect : clSea\n");
     model = 0;
@@ -202,7 +204,7 @@ clSea::clSea() {
         return;
     }
     model = new clNormal3D(name, 0);
-    JObjTree_SetMObjBufferPreset(model->GetRootJObj(), 1);
+    JObjTree_SetPEPreset(model->GetRootJObj(), PE_PRESET_ADD);
     wave = new WaveTex(model->ResolveJointByName(joint));
     wave->speedU = 1.0f;
     wave->speedV = 1.2f;

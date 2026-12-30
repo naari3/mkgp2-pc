@@ -37,6 +37,7 @@
 #include "game/types/ResCtrl.h"
 #include "game/types/ResTrio.h"
 #include "game/unused_zero.h"
+#include "game/KeepWithin.h"
 
 struct HudResSet;
 
@@ -95,12 +96,12 @@ static const short sRecordDigitTex[10] = {
  * TextManager's constructor, the destructors of the std::auto_ptr members) get .text sections of their own behind the main file's, in the
  * order their bodies are first read. */
 
-static unsigned int HudColor_SetAlpha(unsigned int c, int a) {
-    return (c & ~0xFF) | (unsigned char)a;
+static unsigned int HudColor_SetAlpha(unsigned int c, unsigned char a) {
+    return (c & ~0xFF) | a;
 }
 
-static int HudColor_SetAlpha(int c, int a) {
-    return (c & ~0xFF) | (unsigned char)a;
+static int HudColor_SetAlpha(int c, unsigned char a) {
+    return (c & ~0xFF) | a;
 }
 
 inline void HudResSet::SetTailScale(float sx, float sy) {
@@ -145,6 +146,8 @@ static inline void ShowDigit(ResCtrl &digit, ResCtrl &flash, short v, float x) {
  * those places, expanded into Update by automatic inlining and dropped by
  * the linker. The names are ours. */
 
+/* The challenge result plate: the coin count in two digits and the score
+ * (record) in three, each digit twice, the second copy tinted. */
 inline HudResSet::HudResSet(int coins, int score, int ly) : HudResState(ly) {
     int i;
     DebugPrintf("Param : %d, Coin : %d\n", score, coins);
@@ -425,9 +428,7 @@ inline void HudResSet::AnimExtra() {
     if (timer < 20) {
         float t = timer / 20.0f;
         int a = (int)(3.0f * (255.0f * t));
-        if (a > 255) {
-            a = 255;
-        }
+        KeepAtMost(a, 255);
         float s = 0.2f * t + 1.0f;
         SetScale(5, 9, s);
         unsigned int color = HudColor_SetAlpha(0xFFFFFF00, a);
@@ -456,9 +457,7 @@ inline void HudResSet::AnimResult() {
     if (timer < 20) {
         float t = timer / 20.0f;
         int a = (int)(3.0f * (255.0f * t));
-        if (a > 255) {
-            a = 255;
-        }
+        KeepAtMost(a, 255);
         SetScale(1, 5, 0.2f * t + 1.1f);
         unsigned int color = HudColor_SetAlpha(0xFFFFFF00, a);
         SetColor(1, 5, color);

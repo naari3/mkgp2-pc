@@ -53,9 +53,9 @@ struct clCSPartsYNWindowNR : clCSPartsYNWindow {
     unsigned char IsCreditReady() const;
     clCSPartsYNWindowNR() : clCSPartsYNWindow(0) {
         this->SetTimer(1200);
-        coinsNeeded = CreditMgr_GetCoinsNeeded(1);
+        coinsNeeded = CreditMgr_GetCoinsNeeded(CREDIT_SLOT_NEXT_RACE);
         changed = 0;
-        int coins = CreditMgr_GetCoinsPerCredit(1);
+        int coins = CreditMgr_GetCoinsPerStart(1);
         if (coins > 1 && coins != coinsNeeded) changed = 1;
         creditReady = 0;
         expired = 0;
@@ -79,7 +79,7 @@ struct clCSPartsYNWindowNR : clCSPartsYNWindow {
      * in moves the cursor to yes once. */
     virtual bool IsReady() {
     int oldNeeded = coinsNeeded;
-    coinsNeeded = CreditMgr_GetCoinsNeeded(1);
+    coinsNeeded = CreditMgr_GetCoinsNeeded(CREDIT_SLOT_NEXT_RACE);
     if (oldNeeded != coinsNeeded) {
         changed = 1;
         SetTimer(1200);
@@ -125,7 +125,7 @@ struct clCSPartsYNWindowNR : clCSPartsYNWindow {
     }
 finish:
     if (GetCursor() == 0) {
-        if (coinsNeeded <= 0 && CreditMgr_TryConfirmPlay(1)) {
+        if (coinsNeeded <= 0 && CreditMgr_TryConfirmPlay(CREDIT_SLOT_NEXT_RACE)) {
             g_continueChosen = 1;
             clRankLog *t = teSingleton<clRankLog>::GetInstance();
             if (t) {
@@ -199,7 +199,8 @@ struct clCSSceneNextRace : clSceneInterface {
     float timer;
     unsigned char cardRw;  /* card reader usable: without it no reward item is picked or shown */
     int cup, round;  /* the next race (clRsInfomation) */
-    int course, variant;  /* from CupRoundTable; -1 without the table */
+    int longRound, variant;  /* from CupRoundTable: which of the cup's two courses (as
+                              * g_longRoundFlag) and its variant; -1 without the table */
     int item;
     clCSSceneNextRace();
 };
@@ -219,12 +220,12 @@ inline clCSSceneNextRace::clCSSceneNextRace() {
     }
     cup = RoundResult_GetInstance()->nextCup;
     round = RoundResult_GetInstance()->nextRound;
-    course = -1;
+    longRound = -1;
     variant = -1;
     item = 0;
     CupRoundTable *p = CupRoundTable::GetInstance();
     if (p != 0) {
-        course = p->GetCourse(cup, round);
+        longRound = p->GetLongRound(cup, round);
         variant = p->GetVariant(cup, round);
         item = CardReward_Pick(cup, round);
         if (item <= 0 || item >= ITEM_COUNT) {
@@ -254,9 +255,9 @@ clCSSceneNextRace::~clCSSceneNextRace() {
  * the item the winner gets (its icon, a plus for the special items from 159,
  * and its name in its class colour). */
 inline void clCSSceneNextRace::DrawInfo(float alpha) {
-    Draw2D_SpriteAlpha(0, 104.0f, 113.0f, alpha, Cup_GetSpriteResource(cup, course, variant));
+    Draw2D_SpriteAlpha(0, 104.0f, 113.0f, alpha, Cup_GetSpriteResource(cup, longRound, variant));
     Draw2D_TextF1Alpha(0, 185.0f, 93.0f, alpha, "%s　%s", Round_GetName(round, -1),
-                       Course_GetName(cup, course, -1));
+                       Course_GetName(cup, longRound, -1));
     if (cardRw && item != 0) {
         int special = (item >= ITEM_NO_EQUIP) ? 1 : 0;
         int descriptor = Item_GetTier(item);

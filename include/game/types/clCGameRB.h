@@ -8,6 +8,8 @@ struct clCarObject; struct ChallengeGoalCamera; struct clMap; struct HSD_LObj; s
 /* The RB rival-run challenge (src/game/clCGameRB.cpp). */
 struct clCGameRB : clCGame {
     virtual int Update();
+    void CheckGoal();
+    void ShowResult();
     virtual void Draw();
     virtual ~clCGameRB();
     clCarObject *car;         /* 0x08 */
@@ -22,9 +24,9 @@ struct clCGameRB : clCGame {
     clObjCollChecker *collision;   /* 0x2C */
     RIRival *rival;             /* 0x30 */
     unsigned char active;       /* 0x34 */
-    unsigned char x35;          /* only cleared in the constructor */
+    unsigned char unused35;          /* only cleared in the constructor */
     unsigned char finished;     /* 0x36 */
-    unsigned char won;          /* 0x37 */
+    bool won;                   /* 0x37 */
     int resultFrames;           /* 0x38 */
     clCGameRB();
     static clCGameRB *CheckType(clJobRunner *);

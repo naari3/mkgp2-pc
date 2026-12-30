@@ -1,5 +1,4 @@
-/* 0x8011040C..0x80111124: the mystery egg (ITEM_NAZO_NO_TAMAGO,
- * it_p_03_mystery_egg.dat). */
+/* The mystery egg (ITEM_NAZO_NO_TAMAGO, it_p_03_mystery_egg.dat). */
 #include "game/SoundIds.h"
 #include "game/DegToRad.h"
 #include "game/voice/RaceVoice.h"
@@ -43,62 +42,63 @@ enum {
 };
 
 /* The nazo no tamago (ITEM_NAZO_NO_TAMAGO, it_p_03_mystery_egg.dat), the
- * mystery egg. Held until used, then thrown; it rolls and bounces off walls,
- * steering by ItemObject::HomingScanAndSteer (Item_NazoNoTamago_HeldThrown).
- * On a kart or an item it opens (Item_ResolveHit): a kart it struck directly
- * takes the hit and, by what the egg holds, also a teresa (ITEM_TERESA) or an
- * explosion (ITEM_BOMB_EXPLOSION). Pushed, it circles the pusher; a fall or
- * the hit registry dropping it make it fall and fade. */
-extern void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub);
+ * mystery egg. Held until used, then thrown; it rolls and bounces off
+ * walls, steering by ItemObject::HomingScanAndSteer
+ * (Item_NazoNoTamago_HeldThrown). On a kart or an item it opens
+ * (Item_ResolveHit): a kart it struck directly takes the hit and, by what
+ * the egg holds, also a teresa (ITEM_TERESA) or an explosion
+ * (ITEM_BOMB_EXPLOSION). Caught by a tornado, it whirls round it; a fall
+ * makes it fall and fade; when the hit registry drops it, it is just gone. */
+extern void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *work);
 
-static void Item_NazoNoTamago_OrbitBack(ItemObject *self, ItemWorkCommon *sub);
-static void Item_NazoNoTamago_TetherToKart(ItemObject *self, ItemWorkCommon *sub);
-static void Item_TickFall(ItemObject *self, ItemWorkCommon *sub);
+static void Item_NazoNoTamago_Whirl(ItemObject *self, ItemWorkCommon *work);
+static void Item_NazoNoTamago_TetherToKart(ItemObject *self, ItemWorkCommon *work);
+static void Item_TickFall(ItemObject *self, ItemWorkCommon *work);
 
 /* The egg cracks open. On a direct kart hit it hits the kart, and by
  * contents holds nothing (0), lets out a Boo (1, ITEM_TERESA) or
  * blows up (2, ITEM_BOMB_EXPLOSION). */
-static void Item_ResolveHit(ItemObject *self, ItemWorkCommon *sub) {
-    ItemObject *e;
+static void Item_ResolveHit(ItemObject *self, ItemWorkCommon *work) {
 
-    if (self->mode == ITEM_REACT_HIT_KART && sub->reboundHit != 0) {
-        self->DispatchHit(0, &self->position, sub->target);
-        switch (sub->contents) {
+    if (self->mode == ITEM_REACT_HIT_KART && work->reboundHit != 0) {
+        ItemObject *teresa;
+        self->DispatchHit(0, &self->position, work->target);
+        switch (work->contents) {
         case EGG_EMPTY:
-            self->sprite.SetJointVisibilityByName("item_mystery_egg_top_joint", JOBJ_HIDDEN, 1);
+            self->sprite.HideJoint("item_mystery_egg_top_joint");
             break;
         case EGG_TERESA:
-            self->sprite.SetJointVisibilityByName("item_mystery_egg_top_joint", JOBJ_HIDDEN, 1);
-            e = ItemObject_SpawnWithAlias(ITEM_TERESA);
-            if (e != 0) {
-                e->variant = ITEMORIGIN_LOOSE;
-                Vec3_Copy(&e->position, &self->position);
-                e->common.SetUserFrom(*sub);
-                e->common.target = sub->target;
+            self->sprite.HideJoint("item_mystery_egg_top_joint");
+            teresa = ItemObject_SpawnWithAlias(ITEM_TERESA);
+            if (teresa != 0) {
+                teresa->variant = ITEMORIGIN_LOOSE;
+                Vec3_Copy(&teresa->position, &self->position);
+                teresa->common.SetUserFrom(*work);
+                teresa->common.target = work->target;
             }
             break;
         case EGG_BOMB:
-            self->LeaveHit(ITEM_BOMB_EXPLOSION, *sub);
+            self->LeaveHit(ITEM_BOMB_EXPLOSION, *work);
             break;
         }
     } else {
-        self->sprite.SetJointVisibilityByName("item_mystery_egg_top_joint", JOBJ_HIDDEN, 1);
+        self->sprite.HideJoint("item_mystery_egg_top_joint");
     }
     self->Finish();
 }
 
-/* The egg's states: held, thrown and homing; a kart hit, an item hit or a
- * push open it, a fall or a time-out make it fall and fade. */
+/* The egg's states: held, thrown and homing; a kart hit or an item hit open
+ * it, a tornado whirls it round, a fall makes it fall and fade. */
 void Item_Tick_NazoNoTamago(ItemObject *self) {
-    ItemWorkCommon *sub = &self->common;
+    ItemWorkCommon *work = &self->common;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
-        sub->active = 1;
+        work->active = 1;
         self->sprite.Init(ITEMMODEL_IT_P_03_MYSTERY_EGG);
-        self->sprite.SetJointVisibilityByName("item_mystery_egg_top_joint", JOBJ_HIDDEN, 0);
-        self->sprite.SetJointVisibilityByName("item_hahen_joint", JOBJ_HIDDEN, 1);
-        self->hitPriority = 3;
+        self->sprite.ShowJoint("item_mystery_egg_top_joint");
+        self->sprite.HideJoint("item_hahen_joint");
+        self->hitPriority = ITEMPRI_MEDIUM;
         self->hitState = ITEMHIT_OFF;
         {
             /* In versus mode the fixed sequence, in turn, else at random. */
@@ -106,34 +106,34 @@ void Item_Tick_NazoNoTamago(ItemObject *self) {
                                      EGG_BOMB, EGG_EMPTY, EGG_TERESA };
 
             if (g_gameMode == GAMEMODE_VS) {
-                sub->contents = tbl[g_tamagoPickCursor++ % 9];
+                work->contents = tbl[g_tamagoPickCursor++ % 9];
             } else {
-                sub->contents = Rand_RangeIntMax(15) % EGG_CONTENTS;
+                work->contents = Rand_RangeIntMax(15) % EGG_CONTENTS;
             }
         }
         self->SetState(ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
-        Item_NazoNoTamago_HeldThrown(self, sub);
+        Item_NazoNoTamago_HeldThrown(self, work);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
         case ITEM_REACT_HIT_KART:
-            Item_ResolveHit(self, sub);
+            Item_ResolveHit(self, work);
             break;
         case ITEM_REACT_TETHER:
-            Item_NazoNoTamago_TetherToKart(self, sub);
+            Item_NazoNoTamago_TetherToKart(self, work);
             break;
         case ITEM_REACT_ITEM_HIT:
-            Item_ResolveHit(self, sub);
+            Item_ResolveHit(self, work);
             break;
-        case ITEM_REACT_PUSHED:
-            Item_NazoNoTamago_OrbitBack(self, sub);
+        case ITEM_REACT_TORNADO:
+            Item_NazoNoTamago_Whirl(self, work);
             break;
         case ITEM_REACT_FELL:
-            Item_TickFall(self, sub);
+            Item_TickFall(self, work);
             break;
         case ITEM_REACT_TIMEOUT:
-            Item_TickFall(self, sub);
+            Item_TickFall(self, work);
             break;
         }
         break;
@@ -143,13 +143,26 @@ void Item_Tick_NazoNoTamago(ItemObject *self) {
     }
     self->Move();
     self->sprite.SetTransform(self->position, self->rotation, self->scale);
-    ItemObject_TickTimers(sub->timers);
+    Timers_Tick(work->timers);
+}
+
+/* In the hand, until it is thrown or taken away. */
+static inline void TickHeld(ItemObject *self, ItemWorkCommon *work) {
+    switch (self->subStep) {
+    case ITEM_STEP_SETUP:
+        self->ShowFadingIn();
+        self->subStep++;
+    case ITEM_STEP_RUN:
+        self->HoldOnHandJoint(work->driver, 3.0f, 0.0f, 1.2f);
+        self->ThrowOrDiscard(&work->launch, 1.0f, 0.0f);
+        break;
+    }
 }
 
 /* In the hand until thrown or dropped, then flies at its target, bouncing
  * off walls (SE_ITEM_HIT), and turns into the reaction its collision gives. */
-void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
-    Vec n;
+void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *work) {
+    Vec normal;
     int landed;
     int hit;
 
@@ -157,34 +170,18 @@ void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
     case ITEM_STEP_SETUP:
         self->NextStep();
     case ITEM_STEP_HELD:
-        switch (self->subStep) {
-        case ITEM_STEP_SETUP:
-            self->ShowFadingIn();
-            self->subStep++;
-        case ITEM_STEP_RUN:
-            self->HoldOnHandJoint(sub->driver, 3.0f, 0.0f, 1.2f);
-            switch (sub->launch) {
-            case ITEM_LAUNCH_RELEASE:
-                self->Throw(&sub->launch, 1.0f, 0.0f, 0);
-                break;
-            case ITEM_LAUNCH_DISCARD:
-                self->Discard(&sub->launch);
-                break;
-            }
-            break;
-        }
+        TickHeld(self, work);
         break;
     case ITEM_STEP_THROWN:
         switch (self->subStep) {
         case ITEM_STEP_SETUP:
             self->HitOnWithShadow();
-            sub->timers[0] = 900;
+            work->timers[0] = 900;
             self->AddHitEntry();
-            sub->timers[1] = 0;
+            work->timers[1] = 0;
             self->subStep++;
         case ITEM_TOSS_FLY:
-            self->velocity.y += -0.1f;
-            self->HomingScanAndSteer(&self->rotation.y, 1);
+            self->FallAndSteer();
             break;
         case ITEM_TOSS_LANDED:
             break;
@@ -194,27 +191,25 @@ void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
         hit = self->CheckCollision();
         switch (hit) {
         case ITEMCOLL_HIT:
-            Item_SayHit(self, sub->driver, self->subStep == ITEM_TOSS_LANDED ? 1 : 0);
+            self->SayHit(work->driver, self->subStep == ITEM_TOSS_LANDED ? 1 : 0);
         case ITEMCOLL_BLOCKED:
-            if (hit == ITEMCOLL_BLOCKED) {
-                Item_SayBlocked(self, sub->driver);
-            }
+            self->SayIfBlocked(work, hit);
         case ITEMCOLL_DEFLECTED:
             if (hit == ITEMCOLL_DEFLECTED) {
-                Item_SayDeflected(self, sub->driver);
+                self->SayDeflected(work->driver);
             }
         case ITEMCOLL_HELD:
             if (hit == ITEMCOLL_HELD) {
-                Item_SayHeld(self, sub->driver);
+                self->SayHeld(work->driver);
             }
             if (hit == ITEMCOLL_DEFLECTED && self->subStep == ITEM_TOSS_FLY) {
-                sub->homing = 0;
+                work->homing = 0;
                 Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
                                                 self->position, self->velocity);
-                self->FlyFreeFor(&sub->timers[1], 5);
+                self->FlyFreeFor(&work->timers[1], 5);
                 break;
             }
-            self->EndHit(&sub->target, &sub->reboundHit, hit);
+            self->EndHit(&work->target, &work->reboundHit, hit);
             self->ReactToKart(hit);
             return;
         case ITEMCOLL_NO_HIT:
@@ -222,16 +217,16 @@ void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
             break;
         }
 
-        self->BackOnTrackAfter(sub->timers[1]);
+        self->TrackAgainAfter(work->timers[1]);
         if (self->hitState == ITEMHIT_HIT) {
             self->HitOff();
             self->ReactToHit();
             return;
         }
         if (self->subStep == ITEM_TOSS_FLY) {
-            if (self->CheckWallCollision(&n)) {
-                Item_BounceOffWall(0.2f, 0.0f, self, n, SE_ITEM_HIT, HITFX_MEDIUM);
-                self->rotation.y = Vec3_ToYaw(&self->velocity);
+            if (self->CheckWallCollision(&normal)) {
+                Item_BounceOffWall(0.2f, 0.0f, self, normal, SE_ITEM_HIT, HITFX_MEDIUM);
+                self->FaceVelocity();
             }
             if (self->AdvanceFallingDrop(4.0f, &landed, 0)) {
                 if (landed != 0) {
@@ -244,7 +239,7 @@ void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
                 return;
             }
         }
-        if (self->RemoveHitEntry(sub->timers[0])) {
+        if (self->RemoveHitEntry(work->timers[0])) {
             self->HitOff();
             self->Dispose();
         }
@@ -253,19 +248,17 @@ void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
 }
 
 /* Off the course or out of time: falls (not on a time-out) and fades. */
-static void Item_TickFall(ItemObject *self, ItemWorkCommon *sub) {
+static void Item_TickFall(ItemObject *self, ItemWorkCommon *work) {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        self->SetFadeDelay(&sub->timers[0]);
+        self->SetFadeDelay(&work->timers[0]);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
-    if (sub->timers[0] == 0) {
-        if (self->FadeStep(0.05f)) {
-            self->Finish();
-            return;
-        }
+    if (work->timers[0] == 0 && self->FadeStep(0.05f)) {
+        self->Finish();
+        return;
     }
     if (self->mode == ITEM_REACT_FELL) {
         self->velocity.y += -0.1f;
@@ -278,11 +271,11 @@ static void Item_TickFall(ItemObject *self, ItemWorkCommon *sub) {
 
 /* ITEMCOLL_HELD (ItemObject::CheckCollision never returns it): shrinks into
  * the target's teresa joint (KARTJOINT_TERESA); the target gets the item. */
-static void Item_NazoNoTamago_TetherToKart(ItemObject *self, ItemWorkCommon *sub) {
-    self->ReturnToOwner(&sub->tether, &sub->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
+static void Item_NazoNoTamago_TetherToKart(ItemObject *self, ItemWorkCommon *work) {
+    self->ReturnToOwner(&work->tether, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }
 
-/* Pushed by a kart (ITEM_REACT_PUSHED): circles it for 30 frames. */
-static void Item_NazoNoTamago_OrbitBack(ItemObject *self, ItemWorkCommon *sub) {
-    self->OrbitHitter(&sub->anchor, &sub->timers[0], 3.0f, DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
+/* Caught by a tornado (ITEM_REACT_TORNADO): whirls round it for 30 frames. */
+static void Item_NazoNoTamago_Whirl(ItemObject *self, ItemWorkCommon *work) {
+    self->WhirlReaction(&work->anchor, &work->timers[0], 3.0f, DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
 }

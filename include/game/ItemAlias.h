@@ -3,10 +3,8 @@
 
 struct ItemObject;
 
-extern "C" {
-
 int ItemAlias_DestToSource(int destId, signed char *foundOut);
-int ItemAlias_HitRemapLookup(int srcId);
+int ItemAlias_HitRemapLookup(int hitId);
 signed char ItemClass_GetCategory(int id);
 void Item_Tick_Null(ItemObject *self);
 
@@ -14,7 +12,5 @@ int ItemAliasTable_LookupSlotIndex(int id);
 int ItemAlias_SourceToDest(int srcId);
 unsigned char ItemClass_IsSelectable(int id);
 void ItemTable_PopulateAliasedSlots();
-
-}
 
 #endif /* GAME_ITEMALIAS_H */

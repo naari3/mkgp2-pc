@@ -1,11 +1,10 @@
-/* Debug text output, 0x8002FD4C..0x8002FFB8: the two printf-style entries,
- * the counters set at boot, and a global object whose class has a
- * destructor: the file's static initializer registers it for destruction at
- * exit and the (inline) destructor follows it. Nothing else refers to the
- * object.
- * One unit: its .bss holds the destructor record, g_profilerBuf and the
- * format buffer in that order, which two units linked one after the other
- * cannot give (the format buffer's functions come first in .text). */
+/* Debug text output: the two printf-style entries, the counters set at boot,
+ * and a global object whose class has a destructor: the file's static
+ * initializer registers it for destruction at exit and the (inline) destructor
+ * follows it. Nothing else refers to the object. One unit: its .bss holds the
+ * destructor record, g_profilerBuf and the format buffer in that order, which
+ * two units linked one after the other cannot give (the format buffer's
+ * functions come first in .text). */
 #include "game/Profiler.h"
 #include "game/types/BackupData.h"
 #include "game/Debug.h"
@@ -58,9 +57,9 @@ void OverlayText_SetColor(unsigned int color) {
 }
 
 void OverlayText(int layer, int x, int y, const char *fmt, ...) {
-    va_list args;
 
     if (IsDisplayModeEnabled(layer) && g_backupData.options.debugDisplay != 0) {
+        va_list args;
         int enabled = OSDisableInterrupts();
         va_start(args, fmt);
         vsprintf(g_debugTextBuffer, fmt, args);
@@ -73,9 +72,9 @@ void OverlayText(int layer, int x, int y, const char *fmt, ...) {
  * mode and the debug display option are on (formatted into
  * g_debugTextBuffer). */
 void DebugTextOutput(int channel, const char *fmt, ...) {
-    va_list args;
 
     if (IsDisplayModeEnabled(channel) && g_backupData.options.debugDisplay != 0) {
+        va_list args;
         int enabled = OSDisableInterrupts();
         va_start(args, fmt);
         vsprintf(g_debugTextBuffer, fmt, args);

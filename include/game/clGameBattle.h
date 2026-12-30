@@ -1,5 +1,6 @@
 #ifndef GAME_CLGAMEBATTLE_H
 #define GAME_CLGAMEBATTLE_H
+#include "game/types/clGameWorld.h"
 
 extern "C" {
 extern unsigned char g_vsFirstFrameDone;
@@ -8,7 +9,6 @@ extern int g_vsSeedDelay;
 }
 
 struct LakituStart;
-#include "game/types/clGameWorld.h"
 struct JyugemuFlag; struct JyugemuReverseFlag; struct FinalLapBanner;
 struct clMap; struct clCamera; struct clShadow; struct HudManager;
 struct clEnemyThinkManager; struct clObjCollChecker; struct ItemShowcase;
@@ -17,6 +17,9 @@ public:
     clGameBattle();
     virtual ~clGameBattle();
     virtual int Update();
+    void StepTimeLimit();
+    void StepLapOrGoal();
+    void PublishRouletteSlots();
     virtual void Draw();
 
     /* filled by VSMode_Init */

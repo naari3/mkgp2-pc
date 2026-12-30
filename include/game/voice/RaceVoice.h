@@ -13,8 +13,6 @@
  * did not start.
  */
 
-extern "C" {
-
 struct KartDriver;
 
 /* System lifetime and per-race setup. */
@@ -38,7 +36,7 @@ int RaceVoice_PlaySyncRecvVoice(void);
 
 /* Reports from the item code: kart used, blocked or hit target. */
 int RaceVoice_OnItemUse(int kart, int item);
-void RaceVoice_OnItemMove(void *pos);
+void RaceVoice_OnItemMove(struct Vec *pos);
 int RaceVoice_OnItemBlocked(struct KartDriver *kart, struct KartDriver *target);
 int RaceVoice_OnItemHitKart(struct KartDriver *kart, struct KartDriver *target, short item, bool trapHit = 0);
 int RaceVoice_OnItemDeflected(struct KartDriver *kart, struct KartDriver *target);
@@ -58,6 +56,5 @@ int RaceVoice_OnItemHitWall(struct KartDriver *kart);
 
 struct PathManager;
 extern struct PathManager *g_raceRankingPathObject;
-}
 
 #endif /* GAME_VOICE_RACEVOICE_H */

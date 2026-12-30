@@ -1,11 +1,11 @@
 /*
- * 0x80226954..0x802280F8: clDNBress (dnBress.cpp), the dinosaur's fire
- * breath on Dino Dino Jungle (its joint is named DNA_ef_ice_joint). When the
- * race leader (or the player) comes close, the dinosaur animation plays and
- * breath particles are spawned through pointer-to-member tables: white puffs
- * that turn red, with one of two motions picked by the reverse-course flag.
- * The breath is drawn and heard only while the player is inside
- * g_dnBressPlayerAreaRect. Four smoke puffs rise from a box beside it.
+ * clDNBress (dnBress.cpp), the dinosaur's fire breath on Waluigi Stadium (its
+ * joint is named DNA_ef_ice_joint). When the race leader (or the player) comes
+ * close, the dinosaur animation plays and breath particles are spawned through
+ * pointer-to-member tables: white puffs that turn red, with one of two motions
+ * picked by the reverse-course flag. The breath is drawn and heard only while
+ * the player is inside g_dnBressPlayerAreaRect. Four smoke puffs rise from a
+ * box beside it.
  *
  * One TU (docs/notes/rtti_classes.md, "clDNBress"): deferred code generation,
  * so the definitions are in reverse address order. Its .rodata starts with the
@@ -27,7 +27,6 @@
 #include "game/types/pmf.h"
 
 #include "game/types/operator_new.h"
-
 
 #include "game/types/Vec.h"
 #include "game/types/HSD_JObj.h"
@@ -113,7 +112,7 @@ extern const int g_dnBressPhaseFrames[4][2] = {
 extern const float g_dnBressSmokeColor[3] = {
     1.0f, 0.3f, 0.3f
 };
-extern const float g_dnBressBreathColor[3] = {
+extern const Vec g_dnBressBreathColor = {
     1.0f, 1.0f, 1.0f
 };
 extern const float g_dnBressPlayerAreaRect[10] = {
@@ -163,8 +162,8 @@ Vec g_dnBressSmokeSpread[2] = {
 };
 }
 
-/* The fire-breathing dinosaur of the long Dino course (none on the short
- * one); the reverse course has its own model and breath (SpawnFire1, the
+/* The fire-breathing dinosaur of Waluigi Stadium's long course (none on the
+ * short one); the reverse course has its own model and breath (SpawnFire1, the
  * forward course SpawnFire2). Both branches look up the same breath joint. */
 clDNBress::clDNBress(HSD_JObj *) {
     type = 0;
@@ -217,7 +216,7 @@ clDNBress::clDNBress(HSD_JObj *) {
     fx = new clNormal3D("ef_dino_bress.dat", 1);
     if (fx) {
         fx->HideJObj(fx->GetRootJObj(), 4);
-        JObjTree_SetMObjBufferPreset(fx->GetRootJObj(), 1);
+        JObjTree_SetPEPreset(fx->GetRootJObj(), PE_PRESET_ADD);
         HSD_JObjSetFlags(fx->GetRootJObj(), JOBJ_BILLBOARD);
     }
     for (int i = 0; i < 20; i++) {
@@ -329,7 +328,7 @@ void clDNBress::SpawnFire2() {
     freeSlot->speed = 0.4f * g_randTable48[randIdx] + 1.2f;
     freeSlot->grow = 0.1f * g_randTable48[randIdx] + 0.1f;
     freeSlot->active = 1;
-    *(Vec *)freeSlot->c = *(const Vec *)g_dnBressBreathColor;
+    *(Vec *)freeSlot->c = g_dnBressBreathColor;
     float a = DEG_TO_RAD(180.0f) * g_randTable48[randIdx] - DEG_TO_RAD(90.0f);
     freeSlot->dvx = dir.x * LUTTrig_SinRad(a);
     freeSlot->dvz = dir.z * LUTTrig_CosRad(a);
@@ -390,7 +389,7 @@ void clDNBress::SpawnFire1() {
     freeSlot->speed = 0.4f * g_randTable48[randIdx] + 1.3f;
     freeSlot->grow = 0.1f * g_randTable48[randIdx] + 0.1f;
     freeSlot->active = 1;
-    *(Vec *)freeSlot->c = *(const Vec *)g_dnBressBreathColor;
+    *(Vec *)freeSlot->c = g_dnBressBreathColor;
     freeSlot->dvx = dir.x * g_randTable48[randIdx];
     if (++randIdx >= 48) {
         randIdx = 0;
@@ -501,9 +500,9 @@ static KartDriver *FindLeaderKart() {
     return kart;
 }
 
-/* STATE_WAIT_KART until the leader (or the player) is within the trigger distance,
- * then WINDUP (roar at its sound frame), BREATHE, RECOVER, REST, and again
- * from WINDUP. */
+/* STATE_WAIT_KART until the leader (or the player) is within the trigger
+ * distance, then WINDUP (roar at its sound frame), BREATHE, RECOVER, REST, and
+ * again from WINDUP. */
 void clDNBress::Update() {
     if (model == 0 || fx == 0) {
         return;
@@ -584,7 +583,7 @@ void clDNBress::Update() {
 
 /* Draws the dinosaur, then its 20 breath puffs and, outside versus, its 4
  * smoke puffs as copies of the effect model in their own colour and alpha.
- * pos is read and never used. */
+ * Its position is read and never used. */
 void clDNBress::Draw() {
     Mtx m;
 

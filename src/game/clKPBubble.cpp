@@ -2,8 +2,8 @@
  * course. Each child of the course's KP_castle_KP_fb_null_joint gives one
  * fireball its three points; it leaps out of the lava and back (a lava
  * splash at both ends), drawn as red_sphere.dat inside an animated
- * bubble_fire.dat, with a trail of bubble_fire_drop.dat billboards. Deferred compilation emits the definitions in reverse source
- * order. */
+ * bubble_fire.dat, with a trail of bubble_fire_drop.dat billboards.
+ * Deferred compilation emits the definitions in reverse source order. */
 #include "game/DegToRad.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/HSD_RenderMode.h"
@@ -125,8 +125,6 @@ clKPBubble::~clKPBubble() {
  * drops shrink by 0.1 a frame. Last, the bubble animation steps to its
  * next frame of 15. */
 void clKPBubble::Update() {
-    int spawned;
-    Vec d;
 
     if (count == 0) {
         return;
@@ -139,6 +137,7 @@ void clKPBubble::Update() {
                 it->t = 0.0f;
             }
         } else {
+            Vec d;
             if (it->t == 0.0f && splash) {
                 splash->Spawn(it->points[1].x, it->points[1].y, it->points[1].z, 5.0f);
             }
@@ -161,7 +160,7 @@ void clKPBubble::Update() {
             it->cooldown--;
         }
 
-        spawned = 0;
+        int spawned = 0;
         for (int i = 0; i < 10; i++) {
             if (it->drops[i].scale > 0.0f) {
                 Float_StepDown(&it->drops[i].scale, 0.1f, 0.0f);
@@ -183,6 +182,16 @@ void clKPBubble::Update() {
     selected++;
     if (selected >= 15) {
         selected = 0;
+    }
+}
+
+static inline void DrawBall(FireballSlot *&it, clNormal3D *&model) {
+    if (it->visible) {
+        model->SetJObjPositionVec(&it->pos);
+        model->SetJObjRotationX(it->rx);
+        model->SetJObjRotationY(it->ry);
+        model->SetJObjRotationZ(it->rz);
+        model->RenderJObjTree(7);
     }
 }
 
@@ -213,23 +222,11 @@ void clKPBubble::Draw() {
     }
 
     for (it = slots; it <= &slots[count - 1]; it++) {
-        if (it->visible) {
-            sphere->SetJObjPositionVec(&it->pos);
-            sphere->SetJObjRotationX(it->rx);
-            sphere->SetJObjRotationY(it->ry);
-            sphere->SetJObjRotationZ(it->rz);
-            sphere->RenderJObjTree(7);
-        }
+        DrawBall(it, sphere);
     }
 
     for (it = slots; it <= &slots[count - 1]; it++) {
-        if (it->visible) {
-            fireBubble->SetJObjPositionVec(&it->pos);
-            fireBubble->SetJObjRotationX(it->rx);
-            fireBubble->SetJObjRotationY(it->ry);
-            fireBubble->SetJObjRotationZ(it->rz);
-            fireBubble->RenderJObjTree(7);
-        }
+        DrawBall(it, fireBubble);
     }
 
     GXChannel ch(drop->GetRootJObj(), HSD_JObjGetDObj(drop->GetRootJObj()), RENDER_XLU, 1);

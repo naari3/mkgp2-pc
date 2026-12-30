@@ -49,6 +49,11 @@ struct Coin {
     void WrapSpin();
     void StartHoming();
     void StartCollect();
+    void Rise();
+    void WaitRespawn();
+    void WaitDrop();
+    void CountForOwner();
+    void AgeSparks();
 };
 
 #endif /* GAME_TYPES_COIN_H */

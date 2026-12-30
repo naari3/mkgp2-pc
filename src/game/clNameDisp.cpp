@@ -1,7 +1,7 @@
-/* clNameDisp and clNoDisp: the race HUD's player-name and card-number
- * panels (0x80245834..0x80246460), both `clCDispInterface`. One TU; in
- * address order clNameDisp Start/Draw/Update/factory/destructor/constructor,
- * then the same six for clNoDisp.
+/* clNameDisp and clNoDisp: the race HUD's player-name and player-number panels,
+ * both `clCDispInterface`. One TU; in address order clNameDisp
+ * Start/Draw/Update/factory/destructor/constructor, then the same six for
+ * clNoDisp.
  *
  * GC/2.6 `-inline deferred`: the definitions below are written highest
  * address first (code comes out in the reverse of definition order), which
@@ -10,11 +10,10 @@
  * through one section base (r31 + 0x74), as in the target.
  *
  * The counters' and the display base's destructors are inline, so this unit
- * also writes the weak tables of clCounterInterface (0x804EE88C),
- * clFloatCounter (0x804EE8A4) and clCDispInterface (0x804EE8B0, four slots).
- * mwld keeps the copies of HitMessageOverlay.cpp and clCoinDisp.cpp and
- * zero-fills these; only clFloatCounter's base list at 0x804EE898, a local,
- * is left between them. */
+ * also writes the weak tables of clCounterInterface, clFloatCounter and
+ * clCDispInterface (0x804EE8B0, four slots). mwld keeps the copies of
+ * HitMessageOverlay.cpp and clCoinDisp.cpp and zero-fills these; only
+ * clFloatCounter's base list at 0x804EE898, a local, is left between them. */
 #include "game/clNameDisp.h"
 #include "game/Sci2CardRW.h"
 #include "game/clRecDisp.h"
@@ -92,14 +91,14 @@ clNoDisp::~clNoDisp() {
 
 clNoDisp *clNoDisp_Create(int layer) { return new clNoDisp(layer); }
 
-/* Slides the cabinet-number panel in when the countdown reaches 3, pops it
+/* Slides the player-number badge in when the countdown reaches 3, pops it
  * to 1.2x at 2, then slides it out once hideTimer runs out. */
 void clNoDisp::Update() {
     switch (state) {
     case STATE_WAIT:
         if (g_countdownPhase <= 3) {
             state = STATE_SLIDE_IN;
-            SpriteHandle_SetActiveFlag(sprite, 1);
+            SpriteHandle_SetVisible(sprite, 1);
         }
         return;
     case STATE_SLIDE_IN:
@@ -187,7 +186,7 @@ clNameDisp::~clNameDisp() {
 
 clNameDisp *clNameDisp_Create(int layer) { return new clNameDisp(layer); }
 
-/* Slides in during the countdown, pops at "GO", slides out when hideTimer
+/* Slides in at 3 of the start countdown, pops at 2, slides out when hideTimer
  * runs out; the text is drawn from here. */
 void clNameDisp::Update() {
     switch (state) {

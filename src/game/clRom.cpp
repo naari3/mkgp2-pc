@@ -1,8 +1,7 @@
-/* clRom: a .dat archive loaded from disc, kept in a global list and shared
- * by path, 0x80034A84..0x80035220. One file: the constructor's retry message
- * ("%s retry %d") is one string for the out-of-line constructor and for the
- * copy expanded into FileLoader_Open, and the destructor is expanded into the
- * three deletes. */
+/* clRom: a .dat archive loaded from disc, kept in a global list and shared by
+ * path. One file: the constructor's retry message ("%s retry %d") is one
+ * string for the out-of-line constructor and for the copy expanded into
+ * FileLoader_Open, and the destructor is expanded into the three deletes. */
 #include "game/clPlaneHitManager.h"
 #include "game/clRom.h"
 #include "game/types/operator_new.h"
@@ -15,6 +14,7 @@
 #include "sysdolphin/baselib/archive.h"
 #include "sysdolphin/baselib/memory.h"
 #include "libc/string.h"
+#include "game/KeepWithin.h"
 
 extern "C" {
 clRom *g_romListHead;
@@ -152,9 +152,7 @@ void *DVDFile_LoadSync(const char *path) {
  * path.) */
 clRom::clRom(const char *name) {
     g_romActiveCount++;
-    if (g_romActiveCountPeak < g_romActiveCount) {
-        g_romActiveCountPeak = g_romActiveCount;
-    }
+    KeepAtLeast(g_romActiveCountPeak, g_romActiveCount);
     rawBlock = 0;
     references = 1;
     path = name;

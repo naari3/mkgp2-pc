@@ -5,7 +5,7 @@
 
 struct Archive;
 
-extern "C" {
+bool DVDLoad_ReadChunkHandle(DVDFileInfo *file, void *dst, long length, long offset, int stage);
 
 int DVDLoad_GetFileLength(const char *path);
 struct Archive *DVDLoad_OpenAllocReadRelocSync(const char *path);
@@ -20,8 +20,5 @@ int TevStageHook_Begin(TevStageHookFunc stage, TevStageHookFunc done, int arg);
 void TevStageHook_End(void);
 float DVDLoad_GetLastReadSec(void);
 float DVDLoad_GetMaxReadSec(void);
-
-int DVDLoad_ReadChunkHandle(DVDFileInfo *file, void *dst, long length, long offset, int stage);
-}
 
 #endif /* GAME_DVDLOAD_H */

@@ -5,8 +5,6 @@
 
 #include "game/CreditIds.h"
 
-extern "C" {
-
 extern bool g_creditReadyAtTitle;
 extern bool g_testModeActive;
 
@@ -15,7 +13,7 @@ void CreditMgr_DrawCoinCreditBanner(int slot, unsigned int color, int joined);
 /* player is not used; the callers pass -1 or their player number. */
 int CreditMgr_GetCoinCount(bool noClamp, int player = -1);
 int CreditMgr_GetCoinsNeeded(int slot);
-int CreditMgr_GetCoinsPerCredit(int slot);
+int CreditMgr_GetCoinsPerStart(int slot);
 int CreditMgr_GetPlayState(int slot);
 int CreditMgr_PollAcceptor();
 void CreditMgr_PollInsertAndPlay(unsigned char silent);
@@ -23,8 +21,6 @@ void CreditMgr_PollInsertAndPlay(unsigned char silent);
 int CreditMgr_ResetState(int initialized);
 bool CreditMgr_SetActiveSlot(int slot);
 bool CreditMgr_TryConfirmPlay(int slot);
-
-}
 
 /* A coin put in starts the screen's timer again. */
 static inline void Menu_RestartTimerOnCoin(int &coins, int &timer, int start) {

@@ -1,6 +1,6 @@
-/* 0x800DF56C..0x800DFC9C: how the shell-type items (barrel, eggs, Kuppa
- * shell, blocks, ...) break into flying pieces: the piece tables,
- * Item_ShellPile_Spawn and the pieces' tick. */
+/* How the shell-type items (barrel, eggs, Kuppa shell, blocks, ...) break into
+ * flying pieces: the piece tables, Item_ShellPile_Spawn and the pieces' tick.
+ */
 #include "game/DegToRad.h"
 #include "game/ItemFinish.h"
 #include "game/types/ItemObject.h"
@@ -25,8 +25,7 @@
 #include "game/DrawEffectScatter.h"
 #include "game/RandAngleInline.h"
 
-/* How each shell-type item breaks into pieces (.data
- * 0x8041EEC0..0x80420808). */
+/* How each shell-type item breaks into pieces. */
 /* ITEM_TARU */
 static ShellPilePieceDef sPieces37[18] = {
     { "item_hahen_taru_futa_joint", { -1.85f, 0.0f, 0.0f }, 0.0f },
@@ -125,8 +124,6 @@ void Item_ShellPilePiece_Tick(ItemObject *self);
  * center. Not used in game mode 2. */
 void Item_ShellPile_Spawn(ItemObject *item, ItemWorkCommon *owner) {
     float root[4][4];
-    float m[4][4];
-    float scale[4][4];
     Vec center;
     ShellPileConfig *cfg;
 
@@ -178,6 +175,8 @@ void Item_ShellPile_Spawn(ItemObject *item, ItemWorkCommon *owner) {
     for (int i = 0; i < cfg->count; i++) {
         ItemObject *e = ItemObject_AllocFromPool(Item_ShellPilePiece_Tick);
         if (e != 0) {
+            float m[4][4];
+            float scale[4][4];
             e->common.kind = item->kind;
             e->variant = (unsigned char)i;
             Matrix4_Identity(m);
@@ -260,7 +259,7 @@ void Item_ShellPilePiece_Tick(ItemObject *self) {
         self->velocity.y = Math_FAbs(self->velocity.y);
         w->timers[0] = 30;
         if (w->target != 0) {
-            Mtx44_GetTranslation_RowMajor(&w->anchor, w->target->GetKartRootMtx());
+            w->target->GetRootPosition(&w->anchor);
         }
         self->state++;
     case ITEM_STATE_ACTIVE:
@@ -269,16 +268,14 @@ void Item_ShellPilePiece_Tick(ItemObject *self) {
 
     self->HideInFirstPerson(w->target);
     self->velocity.y -= 0.01f * w->spin;
-    if (w->timers[0] == 0) {
-        if (self->FadeStep(0.05f)) {
-            self->FreeToPool();
-            return;
-        }
+    if (w->timers[0] == 0 && self->FadeStep(0.05f)) {
+        self->FreeToPool();
+        return;
     }
     Mtx_TransposeToMtx44(m, self->sprite.matrix);
     Mtx44_Translate(m, m, self->velocity);
     if (w->target != 0) {
-        Mtx44_GetTranslation_RowMajor(&cur, w->target->GetKartRootMtx());
+        w->target->GetRootPosition(&cur);
         Vec3_Subtract_DestFirst(&delta, &cur, &w->anchor);
         Mtx44_Translate(m, m, delta);
         Vec3_Copy(&w->anchor, &cur);
@@ -291,5 +288,5 @@ void Item_ShellPilePiece_Tick(ItemObject *self) {
     Matrix4_PreMultiplyRotY(w->heading, m, m);
     Mtx44_Translate(m, m, self->position);
     self->sprite.SetMatrix(m);
-    ItemObject_TickTimers(w->timers);
+    Timers_Tick(w->timers);
 }

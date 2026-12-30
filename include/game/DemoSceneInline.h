@@ -8,11 +8,11 @@
 #include <dolphin/mtx.h>
 
 /* Plays the demo scene's model and camera at `time`. */
-static inline void DemoScene_Seek(clNormal3D *&normal, clACamera *&scene, float &time)
+static inline void DemoScene_Seek(clNormal3D *&map, clACamera *&scene, float &time)
 {
-    normal->SetAnimFrame(time);
-    normal->Exec();
-    DemoScene_SeekCamera(scene, time);
+    map->SetAnimFrame(time);
+    map->Exec();
+    scene->SetFrame(time);
     scene->Tick(-1.0f);
 }
 

@@ -9,6 +9,9 @@
 #include "game/MathLib.h"
 #include "game/ItemTracker.h"
 #include "game/GameIds.h"
+#include "game/AngleTurnInline.h"
+#include "game/DegToRad.h"
+#include "game/voice/RaceVoice.h"
 
 /* Stop the item: zero velocity (Vec3_Set sets a vector). */
 inline void ItemObject::Stop()
@@ -52,25 +55,31 @@ inline void ItemObject::PopUp(float keep)
     Bounce(2.0f, keep);
 }
 
-/* Turn the item to face where it is going and take it off the track
- * phase (it now flies freely). */
-inline void ItemObject::FaceVelocityOffTrack()
+/* Turns the item to face where it is going. */
+inline void ItemObject::FaceVelocity()
+{
+    rotation.y = Vec3_ToYaw(&velocity);
+}
+
+/* Turn the item to face where it is going and stop its tracker looking for a
+ * kart (it now flies freely). */
+inline void ItemObject::FaceVelocityUntracked()
 {
     rotation.y = Vec3_ToYaw(&velocity);
     ItemTracker_SetTrackPhase(this, 0);
 }
 
-/* Face the velocity, off the track, for `frames` frames counted down in
- * `*timer` (the tick puts the item back on the track when it runs out). */
+/* Face the velocity and track no kart for `frames` frames, counted down in
+ * `*timer` (the tick calls TrackAgainAfter with it). */
 inline void ItemObject::FlyFreeFor(unsigned int *timer, unsigned int frames)
 {
-    FaceVelocityOffTrack();
+    FaceVelocityUntracked();
     *timer = frames;
 }
 
-/* The other end of Item_FlyFreeFor: puts the item back on the track once
- * `timer` has run out. */
-inline void ItemObject::BackOnTrackAfter(unsigned int timer)
+/* The other end of FlyFreeFor: the tracker looks for a kart again once `timer`
+ * has run out. */
+inline void ItemObject::TrackAgainAfter(unsigned int timer)
 {
     if (timer == 0) {
         ItemTracker_SetTrackPhase(this, 1);
@@ -90,6 +99,72 @@ inline void ItemObject::KnockUp(float keep)
 inline void ItemObject::AccelForClass(float cap50, float cap)
 {
     AccelClampVelocity(g_ccClass == CCCLASS_50 ? cap50 : cap, g_ccClass == CCCLASS_50 ? 1.0f : 2.0f);
+}
+
+/* One frame of a rolling egg or barrel: falls, speeds up, turns over and
+ * faces where it goes. */
+inline void ItemObject::RollOn()
+{
+    velocity.y += -0.2f;
+    AccelForClass(12.0f, 17.0f);
+    RaceVoice_OnItemMove(&position);
+    Angle_TurnBy(rotation.x, 15.0f);
+    rotation.y = AngleStepTowards_Shortest(rotation.y, Vec3_ToYaw(&velocity), DEG_TO_RAD(10.0f));
+}
+
+/* One frame of a thrown item that runs along the ground: speeds up, with
+ * its voice line. */
+inline void ItemObject::RunOn()
+{
+    AccelForClass(17.0f, 22.0f);
+    RaceVoice_OnItemMove(&position);
+}
+
+/* One frame of a homing item in the air: falls and turns to its target. */
+inline void ItemObject::FallAndSteer()
+{
+    velocity.y += -0.1f;
+    HomingScanAndSteer(&rotation.y, 1);
+}
+
+/* Gives the item a tracker (a race slot) and lets it look for a kart. */
+inline void ItemObject::BeginTracking()
+{
+    ItemTracker_AcquireLock(this);
+    ItemTracker_SetTrackPhase(this, 1);
+}
+
+/* Turns probe by yaw and moves it to stand off origin. */
+static inline void TurnAndMove(Vec &probe, float yaw, Vec &origin) {
+    Vec2_RotateY(&probe, &probe, yaw);
+    Vec3_Add_DestFirst(&probe, &probe, &origin);
+}
+
+/* A rolling item on a slope to the side (`tilt`) of more than 15 degrees
+ * turns downhill. */
+static inline void Item_TurnDownSlope(ItemObject *self, const float &tilt)
+{
+    if (DEG_TO_RAD(15.0f) < Math_FAbs(tilt)) {
+        if (0.0f < tilt) {
+            Vec2_RotateY(&self->velocity, &self->velocity, 0.1f * -(tilt - DEG_TO_RAD(15.0f)));
+        } else {
+            Vec2_RotateY(&self->velocity, &self->velocity, 0.1f * -(DEG_TO_RAD(15.0f) + tilt));
+        }
+    }
+}
+
+/* Where the item is as seen from the kart, for Item_StayBesideKart. */
+static inline void Item_SetOffsetFromKart(ItemObject *self, KartDriver *kart, Vec &offset, Vec &kartPos)
+{
+    kart->GetRootPosition(&kartPos);
+    Vec3_Subtract_DestFirst(&offset, &self->position, &kartPos);
+}
+
+/* Puts the item where it was beside the kart it hit: `offset` from the kart. */
+static inline void Item_StayBesideKart(ItemObject *self, KartDriver *kart, const Vec &offset, Vec &kartPos)
+{
+    kart->GetRootPosition(&kartPos);
+    Vec3_Add_DestFirst(&self->position, &kartPos, &offset);
 }
 
 #endif /* GAME_ITEMMOTIONINLINE_H */

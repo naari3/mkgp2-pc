@@ -14,9 +14,9 @@
 #include "game/clMnYesNoWindow.h"
 #include "game/Debug.h"
 #include "game/SafeDelete.h"
-/* clMnCdAllow's start position, and the x / y offsets of the two button
- * sprites (RES_SEL3_SHADOW, then RES_SEL3_WINDOW): named objects, the head of the .sdata2 pool
- * (0x806DAAF8..0x806DAB10). */
+/* clMnCdAllow's start position, and the x / y offsets of the two button sprites
+ * (RES_SEL3_SHADOW, then RES_SEL3_WINDOW): named objects, the head of the
+ * .sdata2 pool (0x806DAAF8..0x806DAB10). */
 const YesNoPos g_yesNoArrowStartPos = { 314.0f, 242.0f };
 const float g_yesNoButtonSpriteX[2] = { 10.0f, 0.0f };
 const float g_yesNoButtonSpriteY[2] = { 10.0f, 0.0f };
@@ -110,7 +110,7 @@ static float TextRow(float row, float origin) { return row + origin; }
  */
 
 inline float clMnYesNoInterface::SlidingX(float offset, float slide) const {
-    return scaleX * (offset + slide) + (x + slideX);
+    return ButtonX(offset + slide);
 }
 
 /* The button's shadow and its window, the window slid by the fade. */
@@ -121,11 +121,7 @@ inline void clMnSelYes::DrawBackground() {
     float f = -fade->Value();
     c.Clear();
     c.resId = RES_SEL3_SHADOW;
-    c.SetColor(col);
-    c.SetScaleXY(scaleX, scaleY);
-    float px = SpriteX(g_yesNoButtonSpriteX[0]);
-    float py = SpriteY(g_yesNoButtonSpriteY[0]);
-    c.Show(px, py);
+    PlaceButtonSprite(c, col, g_yesNoButtonSpriteX[0], g_yesNoButtonSpriteY[0]);
     c.DrawOnce(lay);
     c.Clear();
     c.resId = RES_SEL3_WINDOW;
@@ -137,10 +133,9 @@ inline void clMnSelYes::DrawBackground() {
     c.DrawOnce(lay);
 }
 
-/*
- * clMnYesNoInterface base ctor and the yes/no popup service (0x80207324..0x80207E3C):
- * open/close entry points, option queries and service init/shutdown.
- */
+/* clMnYesNoInterface base ctor and the yes/no popup service
+ * (0x80207324..0x80207E3C): open/close entry points, option queries and service
+ * init/shutdown. */
 
 clMnYesNoWindow *clMnYesNoWindow_Create(int kind, unsigned char defYes, int layer, int id);
 extern "C" {
@@ -202,7 +197,8 @@ int YesNo_SetChoice(int choice) {
     return 0;
 }
 
-/* Whether the yes button's glowing prompt is shown (see clMnSelYes::FadePrompt). */
+/* Whether the yes button's glowing prompt is shown (see
+ * clMnSelYes::FadePrompt). */
 unsigned char YesNo_GetPromptActive(void) {
     if (g_yesNoTasks == 0) {
         return 0;
@@ -458,7 +454,7 @@ void clMnSelYes::DrawLabel() {
         float sx = scaleX * glowScaleX->Value();
         c.SetScaleXY(sx, sy);
         float px = scaleX * (kYesLabelOffsetX[0] + f) + (x + slideX);
-        float py = scaleY * (kYesLabelOffsetY[0] + oy) + (y + slideY);
+        float py = ButtonY(kYesLabelOffsetY[0] + oy);
         c.Show(px, py);
         c.DrawOnce(lay);
     }
@@ -476,17 +472,13 @@ void clMnSelYes::DrawLabel() {
         PutAbs(c, res, col, px, py, lay);
     } else {
         float py;
-        float px = scaleX * (kYesLabelOffsetX[1] + f) + (x + slideX);
+        float px = SlidingX(kYesLabelOffsetX[1], f);
         py = scaleY * (kYesLabelOffsetY[1] + oy) + (y + slideY);
         PutAbs(c, RES_SEL3_YES, col, px, py, lay);
     }
     c.Clear();
     c.resId = buttonRes;
-    c.SetColor(col);
-    c.SetScaleXY(scaleX, scaleY);
-    float px = ButtonX(kYesLabelOffsetX[2] + f);
-    float py = ButtonY(kYesLabelOffsetY[2] + oy);
-    c.Show(px, py);
+    PlaceButton(c, col, kYesLabelOffsetX[2] + f, kYesLabelOffsetY[2] + oy);
     c.DrawOnce(lay);
 }
 
@@ -563,7 +555,7 @@ void clMnSelYes::DrawCredits() {
     for (int i = 0; i < 2; i++) {
         float dy = (float)(i * 0x1C);
         texts[i].color = col;
-        texts[i].SetPos(scaleX * tx + (x + slideX), scaleY * (dy + oy) + (y + slideY));
+        texts[i].SetPos(ButtonX(tx), ButtonY(dy + oy));
         texts[i].SetScale(scaleX, scaleY);
         TextRenderer::GetInstance()->Draw(&texts[i], lay);
     }
@@ -634,7 +626,7 @@ void clMnSelNo::DrawLabel() {
     if (!isEnglishVersion()) {
         int res = RES_SEL3_NO;
         float py;
-        float px = scaleX * (kNoLabelOffsetX[0] + f) + (x + slideX);
+        float px = SlidingX(kNoLabelOffsetX[0], f);
         py = scaleY * (kNoLabelOffsetY[0] + oy) + (y + slideY);
         if (kind == YESNO_HAVE_CARD) {
             res = RES_SEL_DONT_HAVE_IT;
@@ -659,8 +651,8 @@ void clMnSelNo::DrawLabel() {
         oy = kNoLabelOffsetY[2] + oy;
         for (int i = 0; i < 2; i++) {
             texts[i].color = col;
-            texts[i].SetPos(scaleX * tx + (x + slideX),
-                          scaleY * TextRow((float)(i * 0x1C), oy) + (y + slideY));
+            texts[i].SetPos(ButtonX(tx),
+                          ButtonY(TextRow((float)(i * 0x1C), oy)));
             texts[i].SetScale(scaleX, scaleY);
             TextRenderer::GetInstance()->Draw(&texts[i], lay);
         }
@@ -719,7 +711,8 @@ clMnCdAllow::~clMnCdAllow() {
 
 void clMnCdAllow::Finish() { delete this; }
 
-/* The arrows beside the yes button: a new one every 15 frames. */
+/* The arrows between the two buttons: every 15 frames a new one sets off
+ * towards the button that is not chosen. */
 void clMnCdAllow::run() {
     int t = timer->Value();
     if (t % 15 == 0) {
@@ -728,7 +721,7 @@ void clMnCdAllow::run() {
         float px;
         clMnTaskManager *l = list.get();
         int lay = layer;
-        f = visible;
+        f = toRight;
         float py = y;
         px = x;
         l->SpawnSpark(id, lay, px, py, f);
@@ -775,15 +768,15 @@ clMnYesNoWindow::clMnYesNoWindow(int kind_, unsigned char defYes, int layer_, in
     clMnTaskInterface *c = list->Find(0xA);
     if (c) {
         bool v = choice == 0;
-        CastYesNoCursor(c)->visible = v;
+        CastYesNoCursor(c)->toRight = v;
     }
 }
 
-/* Fades the yes button's "insert card" prompt in or out (YesNo_SetPromptActive).
- * Defined here, between the constructor and the destructor: -inline deferred
- * generates it just before the constructor, which is where the target pools
- * its 2.5 / 2.65 / 2.6 / 0.5; it is inlined, and the out-of-line copy is
- * dropped at link. */
+/* Fades the yes button's "insert card" prompt in or out
+ * (YesNo_SetPromptActive). Defined here, between the constructor and the
+ * destructor: -inline deferred generates it just before the constructor, which
+ * is where the target pools its 2.5 / 2.65 / 2.6 / 0.5; it is inlined, and the
+ * out-of-line copy is dropped at link. */
 void clMnSelYes::FadePrompt(unsigned char on) {
     if (on) {
         glowAlpha->Set(0, 0xFF, 0x14);
@@ -816,7 +809,7 @@ void clMnYesNoWindow::run() {
     }
     clMnTaskInterface *c = list->Find(0xA);
     if (c) {
-        CastYesNoCursor(c)->visible = sel == 0;
+        CastYesNoCursor(c)->toRight = sel == 0;
     }
     if (list->Count() <= 0) {
         finishState = 1;

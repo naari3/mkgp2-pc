@@ -1,6 +1,7 @@
-/* 0x80113F30..0x80115474: the pump (ITEM_PUMP, it_w_09_pump.dat) and its
- * shot. */
+/* The pump (ITEM_PUMP, it_w_09_pump.dat) and its shot. */
 #include "game/DegToRad.h"
+#include "game/ItemPlaceInline.h"
+#include "game/AngleTurnInline.h"
 #include "game/SoundIds.h"
 #include "game/ItemReactInline.h"
 #include "game/voice/RaceVoice.h"
@@ -44,22 +45,21 @@
 /* The animations of the pump's model. */
 enum PumpAnim {
     PUMPANIM_READY = 0,
-    PUMPANIM_SWING = 1,
+    PUMPANIM_STROKE = 1,
     PUMPANIM_HELD = 2
 };
 
 /* The pump (ITEM_PUMP, it_w_09_pump.dat on its stand it_w_09_pump_dodai.dat).
  * Held in the hand (Item_Pump_Held), then mounted on the kart for 600
  * frames while the kart carries ITEMFX_PUMP (Item_Pump_MountedAimFire): it
- * swings from side to side and fires a ball 10 frames after each pump
- * stroke, aimed at the nearest kart within 100 units and 15 degrees of its
+ * swings from side to side for 10 frames, then fires a ball with a stroke of
+ * the pump, aimed at the nearest kart within 100 units and 15 degrees of its
  * aim if there is one (ITEM_PUMP_HIT, Item_Tick_PumpShot;
  * it_w_09_pump_ball.dat), then fades. A ball flies
  * homing for 300 frames; it splats ink on a kart or an item it hits
  * (Item_PumpShot_InkSplat), bursts sideways at a wall, fades at the end of
- * its time and, pushed, circles the pusher. */
+ * its time and, caught by a tornado, whirls round it. */
 
-/* The unit's initialised small data (.sdata 0x806CF400..0x806CF428). */
 int g_pumpModelIndex = ITEMMODEL_IT_W_09_PUMP;
 float g_pumpHandHeight = 1.0f;
 float g_pumpHandYaw = DEG_TO_RAD(-150.0f);
@@ -75,36 +75,35 @@ extern Vec g_pumpMountOffsets[CHARA_COUNT];
 static const char sNozzleJoint[] = "item_jnt26_1_joint";
 static const char sBodyJoint[] = "item_jnt25_1_joint";
 
-/* This unit's .data, 0x80421DC8..0x80421F20. */
-int g_pumpAnimACh8Keys[4] = { 0, 9, 15, -2 };
-float g_pumpAnimACh8Values[3] = { 1.0f, 1.3f, 1.0f };
-int g_pumpAnimACh9Keys[5] = { 0, 4, 10, 15, -2 };
-float g_pumpAnimACh9Values[4] = { 1.0f, 2.0f, 1.0f, 1.0f };
-int g_pumpAnimACh10Keys[6] = { 0, 6, 10, 13, 15, -2 };
-float g_pumpAnimACh10Values[5] = { 1.0f, 2.0f, 1.2f, 1.0f, 1.0f };
-AnimEntry g_pumpAnimA[7] = {
-    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_pumpAnimACh8Keys },
-    { ANIMTRACK_SCALE_X, { 0, 0, 0 }, &g_pumpAnimACh8Values },
-    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_pumpAnimACh9Keys },
-    { ANIMTRACK_SCALE_Y, { 0, 0, 0 }, &g_pumpAnimACh9Values },
-    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_pumpAnimACh10Keys },
-    { ANIMTRACK_SCALE_Z, { 0, 0, 0 }, &g_pumpAnimACh10Values },
-    { ANIMTRACK_END, { 0, 0, 0 }, 0 }
+int g_pumpBodyScaleXKeys[4] = { 0, 9, 15, -2 };
+float g_pumpBodyScaleXValues[3] = { 1.0f, 1.3f, 1.0f };
+int g_pumpBodyScaleYKeys[5] = { 0, 4, 10, 15, -2 };
+float g_pumpBodyScaleYValues[4] = { 1.0f, 2.0f, 1.0f, 1.0f };
+int g_pumpBodyScaleZKeys[6] = { 0, 6, 10, 13, 15, -2 };
+float g_pumpBodyScaleZValues[5] = { 1.0f, 2.0f, 1.2f, 1.0f, 1.0f };
+AnimEntry g_pumpBodyScaleAnim[7] = {
+    { ANIMTRACK_KEYS, &g_pumpBodyScaleXKeys },
+    { ANIMTRACK_SCALE_X, &g_pumpBodyScaleXValues },
+    { ANIMTRACK_KEYS, &g_pumpBodyScaleYKeys },
+    { ANIMTRACK_SCALE_Y, &g_pumpBodyScaleYValues },
+    { ANIMTRACK_KEYS, &g_pumpBodyScaleZKeys },
+    { ANIMTRACK_SCALE_Z, &g_pumpBodyScaleZValues },
+    { ANIMTRACK_END, 0 }
 };
-int g_pumpAnimBCh8Keys[5] = { 0, 4, 9, 15, -2 };
-float g_pumpAnimBCh8Values[4] = { 1.0f, 1.1f, 1.55f, 1.0f };
-int g_pumpAnimBCh9Keys[6] = { 0, 5, 10, 12, 15, -2 };
-float g_pumpAnimBCh9Values[5] = { 1.0f, 0.25f, 1.625f, 0.84f, 1.0f };
-int g_pumpAnimBCh10Keys[6] = { 0, 5, 10, 12, 15, -2 };
-float g_pumpAnimBCh10Values[5] = { 1.0f, 0.36f, 1.33f, 1.0f, 1.0f };
-AnimEntry g_pumpAnimB[7] = {
-    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_pumpAnimBCh8Keys },
-    { ANIMTRACK_SCALE_X, { 0, 0, 0 }, &g_pumpAnimBCh8Values },
-    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_pumpAnimBCh9Keys },
-    { ANIMTRACK_SCALE_Y, { 0, 0, 0 }, &g_pumpAnimBCh9Values },
-    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_pumpAnimBCh10Keys },
-    { ANIMTRACK_SCALE_Z, { 0, 0, 0 }, &g_pumpAnimBCh10Values },
-    { ANIMTRACK_END, { 0, 0, 0 }, 0 }
+int g_pumpNozzleScaleXKeys[5] = { 0, 4, 9, 15, -2 };
+float g_pumpNozzleScaleXValues[4] = { 1.0f, 1.1f, 1.55f, 1.0f };
+int g_pumpNozzleScaleYKeys[6] = { 0, 5, 10, 12, 15, -2 };
+float g_pumpNozzleScaleYValues[5] = { 1.0f, 0.25f, 1.625f, 0.84f, 1.0f };
+int g_pumpNozzleScaleZKeys[6] = { 0, 5, 10, 12, 15, -2 };
+float g_pumpNozzleScaleZValues[5] = { 1.0f, 0.36f, 1.33f, 1.0f, 1.0f };
+AnimEntry g_pumpNozzleScaleAnim[7] = {
+    { ANIMTRACK_KEYS, &g_pumpNozzleScaleXKeys },
+    { ANIMTRACK_SCALE_X, &g_pumpNozzleScaleXValues },
+    { ANIMTRACK_KEYS, &g_pumpNozzleScaleYKeys },
+    { ANIMTRACK_SCALE_Y, &g_pumpNozzleScaleYValues },
+    { ANIMTRACK_KEYS, &g_pumpNozzleScaleZKeys },
+    { ANIMTRACK_SCALE_Z, &g_pumpNozzleScaleZValues },
+    { ANIMTRACK_END, 0 }
 };
 
 /* Where the pump sits on each kart, by KartDriver::GetCharaIndex. */
@@ -117,65 +116,64 @@ Vec g_pumpMountOffsets[CHARA_COUNT] = {
 };
 
 /* Defined below. */
-static void Item_PumpShot_GroundFade(ItemObject *self, ItemWorkCommon *sub);
-static void Item_PumpShot_SideBurst(ItemObject *self, ItemWorkCommon *sub);
-static void Item_PumpShot_OrbitBack(ItemObject *self, ItemWorkCommon *sub);
-static void Item_PumpShot_InkSplat(ItemObject *self, ItemWorkCommon *sub);
-void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub);
-void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *sub);
-void Item_Pump_Held(ItemObject *self, LauncherItemWork *sub);
+static void Item_PumpShot_GroundFade(ItemObject *self, ItemWorkCommon *work);
+static void Item_PumpShot_SideBurst(ItemObject *self, ItemWorkCommon *work);
+static void Item_PumpShot_Whirl(ItemObject *self, ItemWorkCommon *work);
+static void Item_PumpShot_InkSplat(ItemObject *self, ItemWorkCommon *work);
+void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *work);
+void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *work);
+void Item_Pump_Held(ItemObject *self, LauncherItemWork *work);
 
 /* The pump: the pump and its stand (child), in the driver's hand until it
  * is used, then mounted on the kart and firing. */
 void Item_Tick_Pump(ItemObject *self) {
-    LauncherItemWork *sub = (LauncherItemWork *)self->work;
+    LauncherItemWork *work = (LauncherItemWork *)self->work;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         self->sprite.Init(g_pumpModelIndex);
         self->sprite.SetMatrixSourceEnabled(1);
         self->sprite.flags = SPRITE_OWN_ANIM;
-        sub->child = ItemObject_AllocFromPool(Item_Tick_Null);
-        if (sub->child) {
-            sub->child->sprite.Init(g_pumpStandModelIndex);
-            sub->child->sprite.SetMatrixSourceEnabled(1);
+        work->child = ItemObject_AllocFromPool(Item_Tick_Null);
+        if (work->child) {
+            work->child->sprite.Init(g_pumpStandModelIndex);
+            work->child->sprite.SetMatrixSourceEnabled(1);
         }
-        sub->animA = AnimStatePool_Alloc(g_pumpAnimA);
-        sub->animB = AnimStatePool_Alloc(g_pumpAnimB);
+        work->animA = AnimStatePool_Alloc(g_pumpBodyScaleAnim);
+        work->animB = AnimStatePool_Alloc(g_pumpNozzleScaleAnim);
         self->SetState(ITEM_STATE_ACTIVE);
         self->subStep = 0;
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
         case ITEM_STEP_SETUP:
-            Item_Pump_Held(self, sub);
+            Item_Pump_Held(self, work);
             break;
         case ITEM_STEP_RUN:
-            Item_Pump_MountedAimFire(self, sub);
+            Item_Pump_MountedAimFire(self, work);
             break;
         }
         break;
     case ITEM_STATE_REACT:
         break;
     case ITEM_STATE_DONE:
-        if (sub->animA) {
-            AnimStatePool_Free(sub->animA);
+        if (work->animA) {
+            AnimStatePool_Free(work->animA);
         }
-        if (sub->animB) {
-            AnimStatePool_Free(sub->animB);
+        if (work->animB) {
+            AnimStatePool_Free(work->animB);
         }
-        if (sub->child) {
-            sub->child->FreeToPool();
+        if (work->child) {
+            work->child->FreeToPool();
         }
         self->FreeToPool();
         return;
     }
-    ItemObject_TickTimers(sub->timers);
+    Timers_Tick(work->timers);
 }
 
-/* The pump in the driver's hand: shows it when the driver uses it
- * (ITEM_LAUNCH_RELEASE) and goes on to mounting, or drops it when it is taken
- * away (ITEM_LAUNCH_DISCARD). */
-void Item_Pump_Held(ItemObject *self, LauncherItemWork *sub) {
+/* The pump in the driver's hand: used (ITEM_LAUNCH_RELEASE) it goes on to
+ * the kart, taken away (ITEM_LAUNCH_DISCARD) it is gone. */
+void Item_Pump_Held(ItemObject *self, LauncherItemWork *work) {
     float rotMtx[4][4];
     float spriteMtx[4][4];
 
@@ -186,36 +184,36 @@ void Item_Pump_Held(ItemObject *self, LauncherItemWork *sub) {
         self->subStep++;
     case ITEM_STEP_RUN:
         Item_BuildLocalTransformFromHandJoint(g_pumpHandHeight, g_pumpHandYaw, g_pumpHandScale, self, ITEMHOLD_FADE_IN);
-        switch (sub->launch) {
+        switch (work->launch) {
         case ITEM_LAUNCH_RELEASE:
-            sub->launch = 0;
+            work->launch = 0;
             self->sprite.alpha = 1.0f;
             self->NextStep();
             break;
         case ITEM_LAUNCH_DISCARD:
-            sub->launch = 0;
+            work->launch = 0;
             self->Finish();
             break;
         }
         break;
     }
-    if (sub->driver->IsFirstPersonViewer()) {
+    if (work->driver->IsFirstPersonViewer()) {
         self->sprite.animated = 0;
     } else {
         self->sprite.animated = 1;
     }
     Matrix4_Identity(rotMtx);
     Matrix4_PreMultiplyRotY(DEG_TO_RAD(90.0f), rotMtx, rotMtx);
-    Mtx_TransposeToMtx44(spriteMtx, self->sprite.matrix);
+    self->GetMatrix44(spriteMtx);
     Matrix4_Multiply(spriteMtx, rotMtx, spriteMtx);
     self->sprite.SetMatrix(spriteMtx);
     self->sprite.TickAnim();
-    if (sub->child) {
-        Mtx_Copy(sub->child->sprite.matrix, self->sprite.matrix);
-        ItemObject *o = sub->child;
-        Mtx44_GetTranslation_RowMajor(&o->position, o->sprite.matrix);
-        sub->child->sprite.animated = self->sprite.animated;
-        sub->child->sprite.alpha = self->sprite.alpha;
+    if (work->child) {
+        Mtx_Copy(work->child->sprite.matrix, self->sprite.matrix);
+        ItemObject *shot = work->child;
+        shot->PositionFromMatrix();
+        work->child->sprite.animated = self->sprite.animated;
+        work->child->sprite.alpha = self->sprite.alpha;
     }
 }
 
@@ -223,13 +221,13 @@ void Item_Pump_Held(ItemObject *self, LauncherItemWork *sub) {
  * joint. */
 inline void DrawEffect::PlaceAtNozzle(ItemObject *self) {
     float m[4][4];
-    Vec jp;
+    Vec jointPos;
     Vec tr;
 
-    JointByName_GetWorldPosition(&jp, &self->sprite, sNozzleJoint);
-    Mtx_TransposeToMtx44(m, self->sprite.matrix);
+    JointByName_GetWorldPosition(&jointPos, &self->sprite, sNozzleJoint);
+    self->GetMatrix44(m);
     Mtx44_GetTranslation_ColMajor(&tr, m);
-    Matrix4_PreMultiplyTranslation(-tr.x + jp.x, -tr.y + jp.y, -tr.z + jp.z, m, m);
+    Matrix4_PreMultiplyTranslation(-tr.x + jointPos.x, -tr.y + jointPos.y, -tr.z + jointPos.z, m, m);
     slot.SetMatrix(m);
 }
 
@@ -248,75 +246,99 @@ static void ScaleJointsByAnim(ItemObject *self, AnimState *a, AnimState *b) {
                                      b->GetTotalScaleZ());
 }
 
+/* Fires a shot at the target from the pump's nozzle. */
+static inline void FireShot(ItemObject *self, LauncherItemWork *work) {
+    ItemObject *other = ItemObject_SpawnWithAlias(ITEM_PUMP_HIT);
+    if (other != 0) {
+        JointByName_GetWorldPosition(&other->position, &self->sprite, sNozzleJoint);
+        other->rotation.y = Mtx_GetYawOfPosZ(work->driver->GetKartRootMtx());
+        Angle_Turn(other->rotation.y, work->swing);
+        other->common.SetUserFrom(*work);
+        other->common.homing = work->target;
+    }
+}
+
+/* The splash at the nozzle as it fires. */
+static inline void SplashAtNozzle(ItemObject *self, LauncherItemWork *work) {
+    DrawEffect *splat = DrawEffect_SpawnDirect(Effect_PompSplat_Spawn);
+    splat->PlaceAtNozzle(self);
+    splat->work.driver = work->driver;
+    Effect_PompSplat_Spawn(splat);
+}
+
 /* The sub steps of the mounted pump (0 is ITEM_STEP_SETUP). */
 enum PumpMountSubStep {
     PUMP_MOUNT = 1,     /* moves from where it was onto the kart */
-    PUMP_RELOAD = 2,    /* restarts the swing animation */
+    PUMP_RELOAD = 2,    /* ready for the next shot */
     PUMP_SWING = 3,     /* swings and aims; fires after 10 frames */
-    PUMP_FIRE_ANIM = 4, /* until the firing animation ends */
+    PUMP_FIRE_ANIM = 4, /* until the stroke's animation ends */
     PUMP_FADE_OUT = 5
 };
+
+/* The nozzle turns from side to side. */
+static inline void Swing(LauncherItemWork *work) {
+    if (work->swingRight) {
+        work->swing += g_pumpSwingStep;
+        if (g_pumpSwingMax < work->swing) {
+            work->swing = g_pumpSwingMax;
+            work->swingRight = 0;
+        }
+    } else {
+        work->swing -= g_pumpSwingStep;
+        if (work->swing < -g_pumpSwingMax) {
+            work->swing = -g_pumpSwingMax;
+            work->swingRight = 1;
+        }
+    }
+}
 
 /* The pump mounted on the kart for 600 frames (or until ITEMFX_PUMP
  * ends): swings left and right, and every cycle fires a shot (ITEM_PUMP_HIT)
  * at the nearest kart in the cone, with the nozzle splash and SE_PUMP_FIRE;
  * then fades out. */
-void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *sub) {
+void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *work) {
     float joint[4][4];
     float m[4][4];
     float prev[4][4];
     float r[4][4];
     Vec pos;
-    ItemObject *it; /* also holds the burst effect below: a variable of its own allocates differently */
 
     switch (self->subStep) {
     case ITEM_STEP_SETUP:
-        sub->timers[0] = 600;
-        sub->swing = 0.0f;
-        sub->swingRight = 0;
-        sub->mount = 0.0f;
-        sub->unk_01C = 0.0f;
-        sub->fire = 0;
-        sub->timers[2] = 60;
+        work->timers[0] = 600;
+        work->swing = 0.0f;
+        work->swingRight = 0;
+        work->mount = 0.0f;
+        work->unk_01C = 0.0f;
+        work->fire = 0;
+        work->timers[2] = 60;
         self->subStep++;
     case PUMP_MOUNT:
-        sub->mount += 0.1f;
-        if (1.0f < sub->mount) {
-            sub->mount = 1.0f;
+        work->mount += 0.1f;
+        if (1.0f < work->mount) {
+            work->mount = 1.0f;
             self->subStep++;
         }
         break;
     case PUMP_RELOAD:
-        sub->timers[1] = 10;
+        work->timers[1] = 10;
         self->sprite.SetAnim(PUMPANIM_READY);
         self->subStep++;
     case PUMP_SWING:
-        if (sub->swingRight) {
-            sub->swing += g_pumpSwingStep;
-            if (g_pumpSwingMax < sub->swing) {
-                sub->swing = g_pumpSwingMax;
-                sub->swingRight = 0;
+        Swing(work);
+        if (work->timers[1] == 0) {
+            float yaw = Mtx_GetYawOfPosZ(work->driver->GetKartRootMtx());
+            Angle_Turn(yaw, work->swing);
+            work->driver->GetRootPosition(&pos);
+            work->target = FindNearestDriverWithinConeAndRadius(pos, work->driver, 1, yaw, g_pumpAimCone,
+                                                                g_pumpAimRadius);
+            if (work->target != 0 && work->target->itemBus->HasFlag(ITEMFX_UNHITTABLE)) {
+                work->target = 0;
             }
-        } else {
-            sub->swing -= g_pumpSwingStep;
-            if (sub->swing < -g_pumpSwingMax) {
-                sub->swing = -g_pumpSwingMax;
-                sub->swingRight = 1;
-            }
-        }
-        if (sub->timers[1] == 0) {
-            float yaw = Mtx_GetYawOfPosZ(sub->driver->GetKartRootMtx());
-            yaw = Angle_Wrap(yaw + sub->swing);
-            Mtx44_GetTranslation_RowMajor(&pos, sub->driver->GetKartRootMtx());
-            sub->target = FindNearestDriverWithinConeAndRadius(pos, sub->driver, 1, yaw, g_pumpAimCone,
-                                                               g_pumpAimRadius);
-            if (sub->target != 0 && sub->target->itemBus->HasFlag(ITEMFX_UNHITTABLE)) {
-                sub->target = 0;
-            }
-            sub->fire = 1;
-            self->sprite.SetAnim(PUMPANIM_SWING);
+            work->fire = 1;
+            self->sprite.SetAnim(PUMPANIM_STROKE);
             self->subStep++;
-        } else if (sub->timers[0] == 0) {
+        } else if (work->timers[0] == 0) {
             self->subStep = PUMP_FADE_OUT;
         }
         break;
@@ -333,50 +355,49 @@ void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *sub) {
         break;
     }
 
-    self->HideInFirstPerson(sub->driver);
-    if (sub->timers[2] == 0 && !sub->driver->itemBus->HasFlag(ITEMFX_PUMP)) {
-        sub->timers[0] = 0;
+    self->HideInFirstPerson(work->driver);
+    if (work->timers[2] == 0 && !work->driver->itemBus->HasFlag(ITEMFX_PUMP)) {
+        work->timers[0] = 0;
     }
 
-    Mtx_TransposeToMtx44(joint, sub->driver->GetJointByIdx(KARTJOINT_HEAD));
+    work->driver->GetJointMatrix44(KARTJOINT_HEAD, joint);
     Matrix4_Identity(m);
     Matrix4_PreMultiplyRotY(DEG_TO_RAD(90.0f), m, m);
-    Mtx44_Translate(m, m, g_pumpMountOffsets[sub->driver->GetCharaIndex()]);
+    Mtx44_Translate(m, m, g_pumpMountOffsets[work->driver->GetCharaIndex()]);
     Matrix4_Multiply(m, m, joint);
     if (self->subStep == PUMP_MOUNT) {
-        if (sub->child != 0) {
-            Mtx_TransposeToMtx44(prev, sub->child->sprite.matrix);
+        if (work->child != 0) {
+            work->child->GetMatrix44(prev);
         } else {
-            Mtx_TransposeToMtx44(prev, self->sprite.matrix);
+            self->GetMatrix44(prev);
         }
-        Mtx44_Lerp(m, m, prev, sub->mount);
+        Mtx44_Lerp(m, m, prev, work->mount);
     }
-    if (sub->child != 0) {
-        sub->child->sprite.SetMatrix(m);
-        it = sub->child;
-        Mtx44_GetTranslation_RowMajor(&it->position, it->sprite.matrix);
-        sub->child->sprite.animated = self->sprite.animated;
-        sub->child->sprite.alpha = self->sprite.alpha;
+    if (work->child != 0) {
+        work->child->sprite.SetMatrix(m);
+        work->child->PositionFromMatrix();
+        work->child->sprite.animated = self->sprite.animated;
+        work->child->sprite.alpha = self->sprite.alpha;
     }
 
     self->scale = Mtx44_GetZAxisScale(m);
     Vec3_Set(&self->position, 0.0f, 1.0f, 0.0f);
     Mtx44_TransformVec3(&self->position, m, self->position);
-    self->rotation.x = Mtx_GetPitchOfPosZ(sub->driver->GetKartRootMtx());
-    self->rotation.y = Mtx_GetYawOfPosZ(sub->driver->GetKartRootMtx());
+    self->rotation.x = Mtx_GetPitchOfPosZ(work->driver->GetKartRootMtx());
+    self->rotation.y = Mtx_GetYawOfPosZ(work->driver->GetKartRootMtx());
     Matrix4_Identity(r);
     Matrix4_PreMultiplyTranslation(0.0f, -1.0f, 0.0f, r, r);
     Matrix4_PreMultiplyRotY(DEG_TO_RAD(90.0f), r, r);
-    Matrix4_PreMultiplyRotY(sub->swing, r, r);
+    Matrix4_PreMultiplyRotY(work->swing, r, r);
     Mtx44_Scale_Uniform(self->scale, r, r);
     Matrix4_PreMultiplyRotX(self->rotation.x, r, r);
     Matrix4_PreMultiplyRotY(self->rotation.y, r, r);
     Mtx44_Translate(r, r, self->position);
     self->sprite.SetMatrix(r);
 
-    if (self->sprite.anim == PUMPANIM_SWING && sub->animA && sub->animB) {
-        AnimState *const a = sub->animA;
-        AnimState *const b = sub->animB;
+    if (self->sprite.anim == PUMPANIM_STROKE && work->animA && work->animB) {
+        AnimState *const a = work->animA;
+        AnimState *const b = work->animB;
         ScaleJointsByAnim(self, a, b);
     }
 
@@ -385,58 +406,48 @@ void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *sub) {
     self->sprite.TickAnim();
     self->sprite.animated = visible;
 
-    if (sub->fire) {
-        it = ItemObject_SpawnWithAlias(ITEM_PUMP_HIT);
-        if (it != 0) {
-            JointByName_GetWorldPosition(&it->position, &self->sprite, sNozzleJoint);
-            it->rotation.y = Mtx_GetYawOfPosZ(sub->driver->GetKartRootMtx());
-            it->rotation.y = Angle_Wrap(it->rotation.y + sub->swing);
-            it->common.SetUserFrom(*sub);
-            it->common.homing = sub->target;
-        }
+    if (work->fire) {
+        FireShot(self, work);
         if (self->sprite.animated) {
-            it = (ItemObject *)DrawEffect_SpawnDirect(Effect_PompSplat_Spawn);
-            ((DrawEffect *)it)->PlaceAtNozzle(self);
-            ((DrawEffect *)it)->work.driver = sub->driver;
-            Effect_PompSplat_Spawn((DrawEffect *)it);
+            SplashAtNozzle(self, work);
         }
         SoundMgr_PlaySE_Positional(SE_PUMP_FIRE, self->position);
-        sub->fire = 0;
+        work->fire = 0;
     }
 }
 
 /* One pump shot (ITEM_PUMP_HIT, it_w_09_pump_ball.dat): homes in, and
- * splashes on a kart or an item, bounces round the kart that pushed it,
+ * splashes on a kart or an item, whirls round a tornado that catches it,
  * bursts on a wall or sinks when its time is up. */
 void Item_Tick_PumpShot(ItemObject *self) {
-    ItemWorkCommon *sub = &self->common;
+    ItemWorkCommon *work = &self->common;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         self->sprite.Init(ITEMMODEL_IT_W_09_PUMP_BALL);
-        self->hitPriority = 2;
+        self->hitPriority = ITEMPRI_LIGHT;
         self->hitState = ITEMHIT_OFF;
         self->scale = 3.0f;
         self->SetState(ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
-        Item_PumpShot_Homing(self, sub);
+        Item_PumpShot_Homing(self, work);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
         case ITEM_REACT_HIT_KART:
-            Item_PumpShot_InkSplat(self, sub);
+            Item_PumpShot_InkSplat(self, work);
             break;
         case ITEM_REACT_ITEM_HIT:
-            Item_PumpShot_InkSplat(self, sub);
+            Item_PumpShot_InkSplat(self, work);
             break;
-        case ITEM_REACT_PUSHED:
-            Item_PumpShot_OrbitBack(self, sub);
+        case ITEM_REACT_TORNADO:
+            Item_PumpShot_Whirl(self, work);
             break;
         case ITEM_REACT_WALL:
-            Item_PumpShot_SideBurst(self, sub);
+            Item_PumpShot_SideBurst(self, work);
             break;
         case ITEM_REACT_TIMEOUT:
-            Item_PumpShot_GroundFade(self, sub);
+            Item_PumpShot_GroundFade(self, work);
             break;
         }
         break;
@@ -446,12 +457,12 @@ void Item_Tick_PumpShot(ItemObject *self) {
     }
     self->Move();
     self->sprite.SetTransform(self->position, self->rotation, self->scale);
-    ItemObject_TickTimers(sub->timers);
+    Timers_Tick(work->timers);
 }
 
 /* Flies at the target for 300 frames; a hit kart gets the ink drip
  * (Effect_PompInkDrip_Update). */
-void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub) {
+void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *work) {
     Vec wallN;
     Vec wallPos;
     float speedCap;
@@ -461,10 +472,9 @@ void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub) {
         speedCap = (g_ccClass == CCCLASS_50) ? 12.0f : 17.0f;
         Item_BendVelocityByGroundProbe(&self->velocity, self->position, self->rotation.y, speedCap, 0.0f);
         self->HitOnWithShadow();
-        ItemObject_GetGroundTypeAt(self->position, &sub->groundY);
-        sub->groundY = self->position.y - sub->groundY;
-        sub->timers[0] = 300;
-        sub->timers[1] = 0;
+        ItemObject_GetGroundTypeAt(self->position, &work->groundY);
+        work->groundY = self->position.y - work->groundY;
+        Timers_Start(work->timers, 300);
         self->step++;
     case ITEM_STEP_RUN:
         break;
@@ -475,17 +485,15 @@ void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub) {
     int collision = self->CheckCollision();
     switch (collision) {
     case ITEMCOLL_HIT:
-        Item_SayHit(self, sub->driver);
+        self->SayHit(work->driver);
     case ITEMCOLL_BLOCKED:
-        if (collision == ITEMCOLL_BLOCKED) {
-            Item_SayBlocked(self, sub->driver);
-        }
-        sub->target = ItemTracker_GetTargetKart(self);
+        self->SayIfBlocked(work, collision);
+        work->target = ItemTracker_GetTargetKart(self);
         if (collision == ITEMCOLL_HIT) {
             self->DispatchHit(0, 0, 0);
-            if (sub->target->effectsEnabled != 0) {
-                DrawEffect *e = DrawEffect_SpawnDirect(Effect_PompInkDrip_Update);
-                e->work.driver = sub->target;
+            if (work->target->effectsEnabled != 0) {
+                DrawEffect *drip = DrawEffect_SpawnDirect(Effect_PompInkDrip_Update);
+                drip->work.driver = work->target;
             }
         }
         self->HitOff();
@@ -493,17 +501,17 @@ void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub) {
         self->React(ITEM_REACT_HIT_KART);
         return;
     case ITEMCOLL_DEFLECTED:
-        Item_SayDeflected(self, sub->driver);
-        sub->homing = 0;
+        self->SayDeflected(work->driver);
+        work->homing = 0;
         Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
                                         self->velocity);
-        self->FlyFreeFor(&sub->timers[1], 5);
+        self->FlyFreeFor(&work->timers[1], 5);
         break;
     case ITEMCOLL_NO_HIT:
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
-    self->BackOnTrackAfter(sub->timers[1]);
+    self->TrackAgainAfter(work->timers[1]);
     if (self->hitState == ITEMHIT_HIT) {
         self->HitOff();
         if (self->hitSource == ITEMHIT_SRC_ITEM) {
@@ -512,7 +520,7 @@ void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub) {
             self->React(ITEM_REACT_ITEM_HIT);
             return;
         }
-        self->React(ITEM_REACT_PUSHED);
+        self->React(ITEM_REACT_TORNADO);
         return;
     }
     if (self->CheckWallCollision(&wallN, &wallPos) != 0) {
@@ -525,82 +533,82 @@ void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub) {
         self->React(ITEM_REACT_WALL);
         return;
     }
-    if (Item_AdvanceProjectileSimple(15.0f, 1.0f, self, &sub->groundY) == 0) {
+    if (Item_AdvanceProjectileSimple(15.0f, 1.0f, self, &work->groundY) == 0) {
         self->HitOff();
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
         return;
     }
-    if (sub->timers[0] != 0) {
+    if (work->timers[0] != 0) {
         return;
     }
     self->HitOffAndReact(ITEM_REACT_TIMEOUT);
 }
 
 /* Five ink blots flung up from the hit, then the shot is gone. */
-static void Item_PumpShot_InkSplat(ItemObject *self, ItemWorkCommon *sub) {
+static void Item_PumpShot_InkSplat(ItemObject *self, ItemWorkCommon *work) {
     for (int i = 0; i < 5; i++) {
-        DrawEffect *e = DrawEffect_SpawnDirect(Effect_InkSplat_Update);
-        if (e) {
-            e->variant = HITSPLASH_INK;
-            Vec3_Copy(&e->pos, &self->position);
-            Vec3_Set(&e->vel, 0.0f, 0.0f, Rand_RangeFloat(0.8f, 1.2f));
-            e->Scatter(-90.0f, -30.0f);
-            e->work.driver = sub->target;
+        DrawEffect *splat = DrawEffect_SpawnDirect(Effect_InkSplat_Update);
+        if (splat) {
+            splat->variant = HITSPLASH_INK;
+            Vec3_Copy(&splat->pos, &self->position);
+            Vec3_Set(&splat->vel, 0.0f, 0.0f, Rand_RangeFloat(0.8f, 1.2f));
+            splat->Scatter(-90.0f, -30.0f);
+            splat->work.driver = work->target;
         }
     }
     self->sprite.animated = 0;
     self->state = ITEM_STATE_DONE;
 }
 
-/* Pushed by a kart: splashes and circles that kart for 30 frames. */
-static void Item_PumpShot_OrbitBack(ItemObject *self, ItemWorkCommon *sub) {
+/* Caught by a tornado: splashes and whirls round it for 30 frames. */
+static void Item_PumpShot_Whirl(ItemObject *self, ItemWorkCommon *work) {
     switch (self->step) {
     case ITEM_STEP_SETUP: {
         for (int i = 0; i < 5; i++) {
-            DrawEffect *e = DrawEffect_SpawnDirect(Effect_HitSplash_Update);
-            if (e) {
-                e->variant = HITSPLASH_INK;
-                Vec3_Copy(&e->pos, &self->position);
-                e->work.target = self->hitBy;
+            DrawEffect *splash = DrawEffect_SpawnDirect(Effect_HitSplash_Update);
+            if (splash) {
+                splash->variant = HITSPLASH_INK;
+                Vec3_Copy(&splash->pos, &self->position);
+                splash->work.item = self->hitBy;
             }
         }
-        self->BeginOrbitHitterFor(&sub->anchor, &sub->timers[0], 30);
+        self->BeginWhirlFor(&work->anchor, &work->timers[0], 30);
         self->step++;
     }
     case ITEM_STEP_RUN:
         break;
     }
     self->EaseScale(3.0f);
-    self->OrbitThenFinish(&sub->anchor, sub->timers[0], DEG_TO_RAD(30.0f), DEG_TO_RAD(15.0f));
+    self->WhirlThenFinish(&work->anchor, work->timers[0], DEG_TO_RAD(30.0f), DEG_TO_RAD(15.0f));
 }
 
 /* On a wall: five ink blots flung back from it and an ink mark on the
  * wall (Effect_RakugakiInk_Update). */
-static void Item_PumpShot_SideBurst(ItemObject *self, ItemWorkCommon *sub) {
-    DrawEffect *e;
+static void Item_PumpShot_SideBurst(ItemObject *self, ItemWorkCommon *work) {
+    DrawEffect *splat;
     for (int i = 0; i < 5; i++) {
-        e = DrawEffect_SpawnDirect(Effect_InkSplat_Update);
-        if (e) {
-            e->variant = HITSPLASH_INK;
-            Vec3_Copy(&e->pos, &self->position);
-            Vec3_Set(&e->vel, 0.0f, 0.0f, Rand_RangeFloat(0.8f, 1.2f));
-            Vec2_RotateX(&e->vel, &e->vel, Rand_Angle(-90.0f, -30.0f));
+        splat = DrawEffect_SpawnDirect(Effect_InkSplat_Update);
+        if (splat) {
+            splat->variant = HITSPLASH_INK;
+            Vec3_Copy(&splat->pos, &self->position);
+            Vec3_Set(&splat->vel, 0.0f, 0.0f, Rand_RangeFloat(0.8f, 1.2f));
+            Vec2_RotateX(&splat->vel, &splat->vel, Rand_Angle(-90.0f, -30.0f));
             Vec2_RotateY(
-                &e->vel, &e->vel,
+                &splat->vel, &splat->vel,
                 Angle_Wrap(DEG_TO_RAD(Rand_RangeFloat(90.0f, 270.0f)) + self->rotation.y));
         }
     }
-    e = DrawEffect_SpawnDirect(Effect_RakugakiInk_Update);
-    if (e) {
-        Vec3_Copy(&e->pos, &self->position);
-        Vec3_Set(&e->rot, 0.0f, DEG_TO_RAD(180.0f) + self->rotation.y, 0.0f);
+    splat = DrawEffect_SpawnDirect(Effect_RakugakiInk_Update);
+    if (splat) {
+        Vec3_Copy(&splat->pos, &self->position);
+        Vec3_Set(&splat->rot, 0.0f, DEG_TO_RAD(180.0f) + self->rotation.y, 0.0f);
     }
     self->sprite.animated = 0;
     self->state = ITEM_STATE_DONE;
 }
 
 /* Time is up: drops to the ground and fades. */
-static void Item_PumpShot_GroundFade(ItemObject *self, ItemWorkCommon *sub) {
-    self->DropAndFade(&sub->groundY, 3.0f, 15.0f);
+static void Item_PumpShot_GroundFade(ItemObject *self, ItemWorkCommon *work) {
+    self->DropAndFade(&work->groundY, 3.0f, 15.0f);
 }

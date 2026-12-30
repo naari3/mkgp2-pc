@@ -1,9 +1,9 @@
-/* The 2D resource table, 0x801223E8..0x80122BB0: kResourcePathTable (the tpl
- * file names) and one ResourceTableEntry per RES_* id with its file, rectangle,
- * offset, scale and chain; IsValidResourceId and the ResourceTable_Get*
- * lookups. */
+/* The 2D resource table: kResourcePathTable (the tpl file names) and one
+ * ResourceTableEntry per RES_* id with its file, rectangle, offset, scale and
+ * chain; IsValidResourceId and the ResourceTable_Get* lookups. */
 #include "game/ResourceTable.h"
-/* This unit's .rodata, 0x80332678..0x80355078. */
+#include "game/types/SpriteAnchor.h"
+/* This unit's .rodata. */
 const char *const kResourcePathTable[4804] = {
     "adjust.tpl",
     "at_sp_aouver.tpl",
@@ -4826,7 +4826,7 @@ const char *const g_namcamPhotoNames[4] = {
     "namcam_photo4"
 };
 
-/* This unit's .data, 0x80422208..0x8048DAA8. */
+/* This unit's .data. */
 /* One sprite/texture resource record (stride 0x28). Field meanings from the
  * accessors below. */
 struct ResourceTableEntry {
@@ -4842,7 +4842,7 @@ struct ResourceTableEntry {
     short pad1A;            /* 0x1A always 0 */
     float scaleX;            /* 0x1C */
     float scaleY;            /* 0x20 */
-    unsigned char flags;     /* 0x24 */
+    unsigned char anchor;    /* 0x24 enum SpriteAnchor */
     unsigned char pad25[3]; /* 0x25..0x27 */
 };
 
@@ -15866,10 +15866,10 @@ ResourceTableEntry kResourceTableExt[4] = {
     { 11011, 0, 0.0f, 0.0f, 128.0f, 128.0f, 0, 4808, -1, 0, 1.0f, 1.0f, 4, { 0, 0, 0 } }
 };
 
-/* The getters (0x801223E8..): every one looks an id up through
- * ResourceTable_Find below, which caches the last hit. */
+/* The getters: every one looks an id up through ResourceTable_Find below,
+ * which caches the last hit. */
 
-/* The unit's initialised small data (.sdata 0x806CF458..0x806CF460). */
+/* The unit's initialised small data. */
 unsigned int gResTableCacheKey = 0xFFFFFFFF;
 unsigned int gResTableCacheIdx = 0xFFFFFFFF;
 
@@ -15994,10 +15994,10 @@ void ResourceTable_GetScaleXY(int id, float *outX, float *outY) {
     *outY = sy;
 }
 
-unsigned char ResourceTable_GetFlagsByte(int id) {
+unsigned char ResourceTable_GetAnchor(int id) {
     ResourceTableEntry *entry = ResourceTable_Find(id);
     if (entry != 0) {
-        return entry->flags;
+        return entry->anchor;
     }
-    return 4;
+    return SPRITE_ANCHOR_CENTER;
 }

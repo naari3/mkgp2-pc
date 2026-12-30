@@ -1,6 +1,6 @@
-/* 0x800F8FD8..0x800FA3D8: the tornado (ITEM_TATUMAKI, tornado_item.dat and
- * tornado.dat): held in the hand, its flight, its endings and the kart it
- * carries off (the homing child). */
+/* The tornado (ITEM_TATUMAKI, tornado_item.dat and tornado.dat): held in the
+ * hand, its flight, its endings and the helper that carries a kart it caught
+ * along with it. */
 #include "game/DegToRad.h"
 #include "game/SoundIds.h"
 #include "game/ItemDispose.h"
@@ -31,7 +31,6 @@
 #include "game/types/math_fns.h"
 #include "game/ItemTicks.h"
 #include "game/ItemHitVoice.h"
-#include "game/KartJointPosition.h"
 
 /* Held and thrown tornadoes keep TORNADO_CHILDREN child sprites in the
  * common child slot and the two slots that follow it. */
@@ -45,7 +44,7 @@ union TornadoFlightWork {
         float phase;
         float widthScale;
         unsigned char pad24[0x1c];
-        Vec previousTargetPosition;
+        Vec previousTornadoPosition;
         unsigned char *fx;
         unsigned char pad50[12];
         ItemObject *children[TORNADO_CHILDREN];
@@ -53,10 +52,10 @@ union TornadoFlightWork {
 };
 
 /* Defined below. */
-void Item_Tornado_HomingChildTick(ItemObject *self);
+void Item_Tornado_CarryKart_Tick(ItemObject *self);
 static void TornadoFlight_TetherToKart(ItemObject *self, TornadoFlightWork *sub);
 static void TornadoFlight_Shrink(ItemObject *self, TornadoFlightWork *sub);
-void Item_Tornado_LockOnHoming(ItemObject *self, ItemWorkCommon *work);
+void Item_Tornado_Fly(ItemObject *self, ItemWorkCommon *work);
 void Item_Tornado_Flight(ItemObject *self);
 
 /* The sub steps of the tornado's flight, and the steps of its two endings
@@ -73,7 +72,6 @@ enum TornadoEndStep {
 /* The three funnel sprites orbit the hand joint until the item is launched. */
 void Item_Tick_TornadoHold(ItemObject *self) {
     float handMtx[4][4];
-    float m[4][4];
     TornadoFlightWork *sub = (TornadoFlightWork *)&self->common;
     int i;
 
@@ -144,11 +142,12 @@ void Item_Tick_TornadoHold(ItemObject *self) {
         return;
     }
 
-    KartDriver_GetJointPosition(&sub->common.anchor, sub->common.driver, KARTJOINT_HAND);
+    sub->common.driver->GetJointTranslation(KARTJOINT_HAND, &sub->common.anchor);
     Item_BuildLocalTransformFromHandJoint(0.0f, 0.0f, 1.2f, self, ITEMHOLD_FADE_IN);
     Mtx_TransposeToMtx44(handMtx, self->sprite.matrix);
     i = 0;
     for (; i < TORNADO_CHILDREN; i++) {
+        float m[4][4];
         if (sub->tornado.children[i] == 0) {
             continue;
         }
@@ -182,8 +181,6 @@ void Item_Tick_TornadoHold(ItemObject *self) {
 void Item_Tornado_Flight(ItemObject *self) {
     int j;
     TornadoFlightWork *sub;
-    float phase;
-    Vec scale;
     int i;
 
     sub = (TornadoFlightWork *)&self->common;
@@ -192,7 +189,7 @@ void Item_Tornado_Flight(ItemObject *self) {
         self->kind = ITEM_TATUMAKI_HIT;
         self->sprite.Init(ITEMMODEL_TORNADO);
         self->sprite.animated = 0;
-        self->hitPriority = 5;
+        self->hitPriority = ITEMPRI_TORNADO;
         self->hitState = ITEMHIT_OFF;
         sub->tornado.phase = 0.0f;
         sub->tornado.widthScale = 1.0f;
@@ -221,7 +218,7 @@ void Item_Tornado_Flight(ItemObject *self) {
         self->SetState(ITEM_STATE_ACTIVE);
         /* fall through */
     case ITEM_STATE_ACTIVE:
-        Item_Tornado_LockOnHoming(self, &sub->common);
+        Item_Tornado_Fly(self, &sub->common);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
@@ -270,12 +267,13 @@ void Item_Tornado_Flight(ItemObject *self) {
 
     j = 0;
     for (; j < TORNADO_CHILDREN; j++) {
+        Vec scale;
         if (sub->tornado.children[j] == 0) {
             continue;
         }
         Vec3_Copy(&sub->tornado.children[j]->position, &self->position);
         sub->tornado.children[j]->sprite.SetPositionFromVec(sub->tornado.children[j]->position);
-        phase = sub->tornado.phase;
+        float phase = sub->tornado.phase;
         if (j == 2) {
             phase += 0.5f;
             if (1.0f < phase) {
@@ -311,13 +309,13 @@ void Item_Tornado_Flight(ItemObject *self) {
         }
     }
 
-    ItemObject_TickTimers(sub->common.timers);
+    Timers_Tick(sub->common.timers);
 }
 
-/* The tornado's flight: fades in and runs at its target for 300 frames; a
- * kart it hits gets a Item_Tornado_HomingChildTick that carries the kart along
- * with it. */
-void Item_Tornado_LockOnHoming(ItemObject *self, ItemWorkCommon *work) {
+/* The tornado's flight: fades in, drops to the ground and runs straight on for
+ * 300 frames; for a kart it hits it makes an Item_Tornado_CarryKart_Tick
+ * object, which carries the kart along with it. */
+void Item_Tornado_Fly(ItemObject *self, ItemWorkCommon *work) {
     int landed;
     float groundY;
     ItemObject *child;
@@ -330,8 +328,7 @@ void Item_Tornado_LockOnHoming(ItemObject *self, ItemWorkCommon *work) {
         switch (self->subStep) {
         case ITEM_STEP_SETUP:
             self->HitOn();
-            work->timers[0] = 300;
-            work->timers[1] = 0;
+            Timers_Start(work->timers, 300);
             work->timers[2] = 0;
             self->sprite.alpha = 0.0f;
             self->scale = 0.1f;
@@ -349,9 +346,9 @@ void Item_Tornado_LockOnHoming(ItemObject *self, ItemWorkCommon *work) {
         self->FadeIn(0.1f);
         switch (self->CheckCollision()) {
         case ITEMCOLL_HIT:
-            Item_SayHit(self, work->driver);
+            self->SayHit(work->driver);
             self->DispatchHit(0, 0, 0);
-            child = ItemObject_AllocFromPool(Item_Tornado_HomingChildTick);
+            child = ItemObject_AllocFromPool(Item_Tornado_CarryKart_Tick);
             if (child != 0) {
                 ((TornadoFlightWork *)&child->common)->tornado.children[0] = self;
                 child->common.driver = ItemTracker_GetTargetKart(self);
@@ -359,32 +356,31 @@ void Item_Tornado_LockOnHoming(ItemObject *self, ItemWorkCommon *work) {
             ItemTracker_SetTrackPhase(self, 1);
             break;
         case ITEMCOLL_DEFLECTED:
-            Item_SayDeflected(self, work->driver);
+            self->SayDeflected(work->driver);
             Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
                                             self->velocity);
             ItemTracker_SetTrackPhase(self, 0);
             work->timers[2] = 5;
             break;
         case ITEMCOLL_HELD:
-            Item_SayHeld(self, work->driver);
+            self->SayHeld(work->driver);
             work->target = ItemTracker_GetTargetKart(self);
             self->HitOffAndReact(ITEM_REACT_TETHER);
             return;
         case ITEMCOLL_BLOCKED:
-            Item_SayBlocked(self, work->driver);
+            self->SayBlocked(work->driver);
             /* fall through */
         case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
-        self->BackOnTrackAfter(work->timers[2]);
+        self->TrackAgainAfter(work->timers[2]);
         if (self->hitState == ITEMHIT_HIT) {
             self->HitOffAndReact(ITEM_REACT_ITEM_HIT);
             return;
         }
         if (self->CheckWallCollision() != 0) {
-            self->HitOffAndStop();
-            self->React(ITEM_REACT_WALL);
+            self->StopAndReact(ITEM_REACT_WALL);
             return;
         }
         if (self->AdvanceFallingDrop(0.0f, &landed, &groundY) != 0) {
@@ -401,8 +397,7 @@ void Item_Tornado_LockOnHoming(ItemObject *self, ItemWorkCommon *work) {
                 }
             }
         } else {
-            self->HitOffAndStop();
-            self->React(ITEM_REACT_FELL);
+            self->StopAndReact(ITEM_REACT_FELL);
             return;
         }
         self->TimeOut(work->timers[0]);
@@ -478,7 +473,7 @@ static void Tornado_SetBusPosition(float *v, float x, float y, float z) {
 
 /* Carries the caught kart with the tornado (through the kart's item bus
  * position) until ITEMFX_ITEM_HIT ends or the tornado is done. */
-void Item_Tornado_HomingChildTick(ItemObject *self) {
+void Item_Tornado_CarryKart_Tick(ItemObject *self) {
     Vec kartPos;
     Vec prev;
     Vec moved;
@@ -488,9 +483,9 @@ void Item_Tornado_HomingChildTick(ItemObject *self) {
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
-        Mtx44_GetTranslation_RowMajor(&kartPos, self->common.driver->GetKartRootMtx());
+        self->common.driver->GetRootPosition(&kartPos);
         Vec3_Subtract_DestFirst(&self->common.anchor, &kartPos, &work->tornado.children[0]->position);
-        Vec3_Copy(&work->tornado.previousTargetPosition, &work->tornado.children[0]->position);
+        Vec3_Copy(&work->tornado.previousTornadoPosition, &work->tornado.children[0]->position);
         work->tornado.finished = 0;
         self->state++;
         break;
@@ -502,15 +497,15 @@ void Item_Tornado_HomingChildTick(ItemObject *self) {
         work->tornado.finished = 1;
     }
     Vec3_Copy(&prev, &self->common.anchor);
-    if (work->tornado.children[0]->AdvanceTrackedHomingState(&self->common.anchor, 1.0f) != 0) {
+    if (work->tornado.children[0]->AdvanceWhirl(&self->common.anchor, 1.0f) != 0) {
         work->tornado.finished = 1;
     }
     Vec3_Subtract_DestFirst(&moved, &self->common.anchor, &prev);
     Vec3_Subtract_DestFirst(&toTarget, &work->tornado.children[0]->position,
-                            &work->tornado.previousTargetPosition);
+                            &work->tornado.previousTornadoPosition);
     Vec3_Add_DestFirst(&sum, &moved, &toTarget);
     Tornado_SetBusPosition(ctrl->position, sum.x, sum.y, sum.z);
-    Vec3_Copy(&work->tornado.previousTargetPosition, &work->tornado.children[0]->position);
+    Vec3_Copy(&work->tornado.previousTornadoPosition, &work->tornado.children[0]->position);
     if (work->tornado.finished != 0) {
         self->FreeToPool();
     }

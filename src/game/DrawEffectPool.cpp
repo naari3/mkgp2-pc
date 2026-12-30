@@ -12,7 +12,6 @@
 #include "game/types/VfxSlot.h"
 #include "game/Cull_SphereInFrustum.h"
 
-extern "C" {
 /* The update callback of each DrawEffect type, read by the spawn functions. */
 CameraView g_drawEffectCamera;
 DrawEffectCallback g_drawEffectTypeCallbacks[18] = {
@@ -35,19 +34,16 @@ DrawEffectCallback g_drawEffectTypeCallbacks[18] = {
     Effect_FadeToBlackB_Update,
     0
 };
-}
 
 /* The model manager the slots take their models from. */
-extern "C" { clNormal3DNodeManager *g_normal3DWrapMgr; }
+clNormal3DNodeManager *g_normal3DWrapMgr;
 
 /* The pool. */
-extern "C" {
-DrawEffect g_drawEffectSlots[0x200];
-}
+DrawEffect g_drawEffectSlots[DRAWEFFECT_SLOTS];
 
 /* Pool start-up: every slot free, a new model manager. */
 void VfxSlotMgr_Init() {
-    for (int i = 0; i < 0x200; i++) {
+    for (int i = 0; i < DRAWEFFECT_SLOTS; i++) {
         g_drawEffectSlots[i].active = 0;
     }
     g_normal3DWrapMgr = new clNormal3DNodeManager;
@@ -70,8 +66,7 @@ static void BuildCamera(Vec origin, const Vec &target) {
 /* Runs each active effect's callback and sets its culling sphere (radius
  * 20 times its scale). */
 static void UpdateSlots(DrawEffect *slot) {
-    int i = 0;
-    do {
+    for (int i = 0; i < DRAWEFFECT_SLOTS; i++, slot++) {
         if (slot->active) {
             if (slot->callback) {
                 slot->callback(slot);
@@ -82,9 +77,7 @@ static void UpdateSlots(DrawEffect *slot) {
                 slot->cullRadius = 1.0f;
             }
         }
-        ++i;
-        ++slot;
-    } while (i < 512);
+    }
 }
 
 /* The effect camera and the per-frame slot update. */
@@ -98,7 +91,7 @@ void VfxSlotMgr_Update(Vec position, Vec target) {
 
 /* Pool shutdown: release every slot, then the model manager. */
 void VfxSlotMgr_Shutdown() {
-    for (int i = 0; i < 512; ++i) {
+    for (int i = 0; i < DRAWEFFECT_SLOTS; ++i) {
         DrawEffect *slot = &g_drawEffectSlots[i];
         slot->slot.Release();
         slot->active = 0;
@@ -111,13 +104,12 @@ void VfxSlotMgr_Shutdown() {
 /* Frustum-cull each live entry, advance its VfxSlot animation and run its
  * draw hook. */
 static void TickDrawEffectPool() {
-    Vec view;
-
-    for (int i = 0; i < 0x200; i++) {
+    for (int i = 0; i < DRAWEFFECT_SLOTS; i++) {
         if (g_drawEffectSlots[i].active) {
             if (g_drawEffectSlots[i].slot.flags & SPRITE_ALWAYS_VISIBLE) {
                 g_drawEffectSlots[i].inView = 1;
             } else {
+                Vec view;
                 g_drawEffectSlots[i].inView = Cull_SphereVisibleEx(&g_drawEffectSlots[i].cullCenter,
                                                                    &view, g_drawEffectSlots[i].cullRadius);
                 if (g_drawEffectSlots[i].inView && view.z < (-1000.0f)) {
@@ -127,7 +119,7 @@ static void TickDrawEffectPool() {
             g_drawEffectSlots[i].slot.TickAnim(g_drawEffectSlots[i].inView);
             if (g_drawEffectSlots[i].inView && g_drawEffectSlots[i].slot.draw != 0) {
                 if (g_drawEffectSlots[i].slot.drawArg != 0) {
-                    g_drawEffectSlots[i].slot.draw((VfxSlot *)g_drawEffectSlots[i].slot.drawArg);
+                    g_drawEffectSlots[i].slot.draw(g_drawEffectSlots[i].slot.drawArg);
                 } else {
                     g_drawEffectSlots[i].slot.draw(&g_drawEffectSlots[i].slot);
                 }
@@ -136,49 +128,67 @@ static void TickDrawEffectPool() {
     }
 }
 
-/* Timed into profiler slot 26. */
+/* Timed as METRIC_EFFECT_DRAW. */
 void DrawEffect_TickAndCull() {
     ScopedTimer timer(METRIC_EFFECT_DRAW);
     TickDrawEffectPool();
 }
 
+/* Takes a free entry of the pool and clears it: its index, or -1. */
+static inline int DrawEffect_AllocSlot() {
+    DrawEffect *effect;
+    for (int i = 0; i < DRAWEFFECT_SLOTS; i++) {
+        if (g_drawEffectSlots[i].active == 0) {
+            effect = &g_drawEffectSlots[i];
+            memset(effect, 0, sizeof(DrawEffect));
+            effect->active = 1;
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* A new effect run by callback, or 0. */
 DrawEffect *DrawEffect_SpawnDirect(DrawEffectCallback callback) {
-    return DrawEffect_SpawnInline(callback);
+    if (callback == 0) {
+        return 0;
+    }
+    int i = DrawEffect_AllocSlot();
+    if (i < 0) {
+        return 0;
+    }
+    DrawEffect *effect = &g_drawEffectSlots[i];
+    effect->callback = callback;
+    return effect;
 }
 
 DrawEffect *DrawEffect_SpawnByType(unsigned char type) {
-    DrawEffect *e = DrawEffect_SpawnInline(g_drawEffectTypeCallbacks[type]);
-    if (e != 0) {
-        e->type = type;
+    DrawEffect *effect = DrawEffect_SpawnDirect(g_drawEffectTypeCallbacks[type]);
+    if (effect != 0) {
+        effect->type = type;
     }
-    return e;
+    return effect;
 }
 
 DrawEffect *DrawEffect_SpawnWithDescriptor(unsigned char type, Vec pos) {
-    DrawEffect *e = DrawEffect_SpawnInline(g_drawEffectTypeCallbacks[type]);
-    if (e != 0) {
-        e->type = type;
+    DrawEffect *effect = DrawEffect_SpawnByType(type);
+    if (effect != 0) {
+        Vec3_Copy(&effect->pos, &pos);
     }
-    if (e != 0) {
-        Vec3_Copy(&e->pos, &pos);
-    }
-    return e;
+    return effect;
 }
 
 /* Spawns an effect of `type` at the matrix's position, facing along its z
  * axis. */
 DrawEffect *DrawEffect_SpawnWithMatrix(unsigned char type, float (*mtx)[4]) {
-    float m[4][4];
-    DrawEffect *e = DrawEffect_SpawnInline(g_drawEffectTypeCallbacks[type]);
-    if (e != 0) {
-        e->type = type;
-    }
-    if (e != 0) {
+    DrawEffect *effect = DrawEffect_SpawnByType(type);
+    if (effect != 0) {
+        float m[4][4];
         Mtx_TransposeToMtx44(m, mtx);
-        Mtx44_GetTranslation_ColMajor(&e->pos, m);
-        Mtx44_GetYawPitchOfPosZ(m, &e->rot.x, &e->rot.y);
+        Mtx44_GetTranslation_ColMajor(&effect->pos, m);
+        Mtx44_GetYawPitchOfPosZ(m, &effect->rot.x, &effect->rot.y);
     }
-    return e;
+    return effect;
 }
 
 void DrawEffect::Free() {

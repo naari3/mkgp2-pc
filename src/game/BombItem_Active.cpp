@@ -35,7 +35,7 @@
 /* Defined below. */
 extern void Item_Bomb_Active(ItemObject *, BombWork *);
 
-static void BombItem_OrbitBack(ItemObject *item, ItemWorkCommon *work);
+static void BombItem_Whirl(ItemObject *item, ItemWorkCommon *work);
 static void BombItem_TetherToKart(ItemObject *item, ItemWorkCommon *work);
 static void BombItem_UpdateFade(ItemObject *item, ItemWorkCommon *work);
 
@@ -46,7 +46,7 @@ static void BombItem_Explode(ItemObject *item, ItemWorkCommon *work)
 }
 
 /* The bob-omb's tick: held and thrown, then its reaction (explode on a kart
- * or an item, circle back when pushed, else fade). */
+ * or an item, whirl round a tornado, else fade). */
 void Item_Tick_Bomb(ItemObject *item) {
     ItemWorkCommon *work = &item->common;
     Vec joint;
@@ -55,7 +55,7 @@ void Item_Tick_Bomb(ItemObject *item) {
         work->active = 1;
         item->sprite.Init(ITEMMODEL_IT_O_05_BOM_HEI);
         item->sprite.flags = SPRITE_OWN_ANIM;
-        item->StartActiveWithPriority(3);
+        item->StartActiveWithPriority(ITEMPRI_MEDIUM);
         /* fall through */
     case ITEM_STATE_ACTIVE:
         Item_Bomb_Active(item, (BombWork *)work);
@@ -71,8 +71,8 @@ void Item_Tick_Bomb(ItemObject *item) {
         case ITEM_REACT_ITEM_HIT:
             BombItem_Explode(item, work);
             break;
-        case ITEM_REACT_PUSHED:
-            BombItem_OrbitBack(item, work);
+        case ITEM_REACT_TORNADO:
+            BombItem_Whirl(item, work);
             break;
         case ITEM_REACT_FELL:
             BombItem_UpdateFade(item, work);
@@ -83,10 +83,7 @@ void Item_Tick_Bomb(ItemObject *item) {
         }
         break;
     case ITEM_STATE_DONE:
-        if (work->fx) {
-            ((ItemObject *)work->fx)->step = ITEM_STEP_RUN;
-        }
-        work->fx = 0;
+        DrawEffect_FinishAndClear(&work->fx);
         item->Dispose();
         return;
     }
@@ -95,7 +92,7 @@ void Item_Tick_Bomb(ItemObject *item) {
     item->sprite.TickAnim();
     JointByName_GetWorldPosition(&joint, &item->sprite, "item_effect_joint");
     work->fx->TipSparkPair_FollowItem(joint, item->scale, item->sprite.alpha);
-    ItemObject_TickTimers(work->timers);
+    Timers_Tick(work->timers);
 }
 
 /* Held and flying states of the bomb item. Sub-state 1 holds it in the
@@ -124,14 +121,7 @@ void Item_Bomb_Active(ItemObject *self, BombWork *w) {
             self->HoldInHand(offset, rotation, ITEMHOLD_FADE_IN, 1.0f);
         }
             self->HideInFirstPerson(w->driver);
-            switch (w->launch) {
-            case ITEM_LAUNCH_RELEASE:
-                self->Throw(&w->launch, 1.0f, 0.0f, 0);
-                break;
-            case ITEM_LAUNCH_DISCARD:
-                self->Discard(&w->launch);
-                break;
-            }
+            self->ThrowOrDiscard(&w->launch, 1.0f, 0.0f);
             break;
         }
         break;
@@ -156,14 +146,14 @@ void Item_Bomb_Active(ItemObject *self, BombWork *w) {
         hit = self->CheckCollision();
         switch (hit) {
         case ITEMCOLL_HIT:
-            Item_SayHit(self, w->driver);
+            self->SayHit(w->driver);
         case ITEMCOLL_BLOCKED:
             if (hit == ITEMCOLL_BLOCKED) {
-                Item_SayBlocked(self, w->driver);
+                self->SayBlocked(w->driver);
             }
         case ITEMCOLL_DEFLECTED:
             if (hit == ITEMCOLL_DEFLECTED) {
-                Item_SayDeflected(self, w->driver);
+                self->SayDeflected(w->driver);
             }
             if (hit == ITEMCOLL_DEFLECTED && self->subStep == ITEM_TOSS_FLY) {
                 w->homing = 0;
@@ -184,7 +174,7 @@ void Item_Bomb_Active(ItemObject *self, BombWork *w) {
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
-        self->BackOnTrackAfter(w->timers[1]);
+        self->TrackAgainAfter(w->timers[1]);
         if (self->hitState == ITEMHIT_HIT) {
             self->HitOff();
             self->ReactToHit();
@@ -250,6 +240,6 @@ static void BombItem_TetherToKart(ItemObject *item, ItemWorkCommon *work) {
 
 /* Plain static helpers of Item_Tick_Bomb, inlined there: defined here, their
  * constants open the unit's pool. */
-static void BombItem_OrbitBack(ItemObject *item, ItemWorkCommon *work) {
-    item->OrbitHitter(&work->anchor, &work->timers[0], 2.0f, DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
+static void BombItem_Whirl(ItemObject *item, ItemWorkCommon *work) {
+    item->WhirlReaction(&work->anchor, &work->timers[0], 2.0f, DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
 }

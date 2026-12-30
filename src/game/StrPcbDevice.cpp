@@ -22,9 +22,9 @@ extern int g_strPcbRespLen;
 
 extern "C" StrPcb *g_strPcbInstance;
 
-/* The two tick stamps (.sbss 0x806D1008/0x806D100C) are stopwatches: global
- * objects of a class with a destructor, which the file's static initializer
- * registers for destruction at exit. */
+/* The two tick stamps are stopwatches: global objects of a class with a
+ * destructor, which the file's static initializer registers for destruction at
+ * exit. */
 extern "C" {
 extern Stopwatch g_strPcbLastOutputTick;
 extern Stopwatch g_strPcbLastResponseTick;
@@ -36,17 +36,17 @@ extern u8 g_strPcbRxLog[0x24];
 extern long AmJvs_GetNodeCount();
 extern void AmJvs_GetErrorStats(long node, JvsStats *status); /* see AmJvs_GetNodeCount */
 extern int AmJvs_SetGpOut(long node, unsigned char n, u8 *data);
-/* The output bits (status 0x70) that give the cabinet number (options.cabinet
+/* The output bits (STRPCB_OUT_CABINET) that give the cabinet number (options.cabinet
  * 1 to 4, index 0 to 3), set by StateTick 20 seconds after
  * BeginCabinetIdOutput. */
-const int g_strPcbCabinetIdBits[4] = { 16, 80, 48, 112 };
+const int g_strPcbCabinetIdBits[4] = { 0x10, 0x50, 0x30, 0x70 };
 /* Output scale of the three intensity settings (weak, normal, strong). */
 const float g_strPcbIntensityScales[3] = { 0.0f, 0.5f, 1.0f };
 /* The class part: constructor, destructor and accessors. */
 } /* extern "C" */
-/* The rx/tx/control buffers are owned here (.bss 0x80598100..0x80598530): the
- * StrPcb constructor addresses them all from one base register, which MWCC
- * only does for data defined in the same TU. */
+/* The rx/tx/control buffers are owned here: the StrPcb constructor addresses
+ * them all from one base register, which MWCC only does for data defined in
+ * the same TU. */
 extern "C" {
 u8 g_strPcbUartTxBuf[0x200]; /* AmUart_Open0: the send buffer */
 u8 g_strPcbUartRxBuf[0x200]; /* AmUart_Open0: the receive ring (jvsio ring 0) */
@@ -165,8 +165,8 @@ void StrPcb::DrainInputBuffer() {
 
 /* Throws away what the UART has received. */
 static void DrainUart() {
-    long count;
     for (int i = 0; i < 20; i++) {
+        long count;
         if (AmUart_GetRxCount(0, &count) == 0 && count > 0) {
             while (count-- > 0) {
                 AmUart_GetByte(0);
@@ -236,7 +236,7 @@ void StrPcb::StartShake(int frames, int period, float level) {
     shakePeriod = period;
 }
 
-/* StrPcb command / status setters, 0x80037E08..0x80038288. */
+/* StrPcb command / status setters. */
 /* One pulse on the wheel: the level times 127, lasting `frames` frames. */
 void StrPcb::StartPulse(float level, int frames) {
     pulseLevel = 127.0f * level;
@@ -269,7 +269,7 @@ inline void StrPcb::ForceRun() {
     if (linkState != STRPCB_READY) {
         linkState = STRPCB_STARTING;
     }
-    status |= 0x80;
+    status |= STRPCB_OUT_RUN;
     gainStep = 1.0f / 60.0f;
     g_strPcbLastResponseTick.m_start = OSGetTick();
     SetNeutralCommands();
@@ -309,7 +309,7 @@ int StrPcb::WaitForState1() {
     if (linkState == STRPCB_ERROR) {
         return 0;
     }
-    if (linkState == STRPCB_RUNNING) {
+    if (IsRunning()) {
         return 1;
     }
     ResetNeutralDefault();
@@ -374,10 +374,8 @@ u8 StrPcb::GetCommErrorFlag() {
 }
 
 u8 StrPcb::HasError() {
-    if (errorCode[0] == 'E') {
-        if (errorCode[1] != '0' || errorCode[2] != '0') {
-            return 1;
-        }
+    if (errorCode[0] == 'E' && (errorCode[1] != '0' || errorCode[2] != '0')) {
+        return 1;
     }
     return stickyError;
 }
@@ -400,16 +398,15 @@ inline u8 StrPcb::IsRunning() {
 
 /* Each frame after BeginTimedNeutral: retries ForceRun once a second until
  * the board is ready, then keeps it at the neutral defaults; after 3600
- * frames without an answer it sets the error. Returns 2 on that error, 1
- * without a board or once running, else 0. */
+ * frames without an answer it sets the error (STRPCB_TICK_ERROR). */
 int StrPcb::TimerTick() {
     if (intensityMode == 0) {
-        return 1;
+        return STRPCB_TICK_READY;
     }
     if (neutralTimeout-- <= 0) {
         linkState = STRPCB_ERROR;
         stickyError = 1;
-        return 2;
+        return STRPCB_TICK_ERROR;
     }
     if (neutralDone == 0) {
         if (neutralTimeout % 60 == 1) {
@@ -424,10 +421,10 @@ int StrPcb::TimerTick() {
             ResetNeutralDefault();
         }
         if (IsRunning() == 1) {
-            return 1;
+            return STRPCB_TICK_READY;
         }
     }
-    return 0;
+    return STRPCB_TICK_WAIT;
 }
 
 inline void StrPcb::SetCommError() {
@@ -460,7 +457,7 @@ void StrPcb::OutputTick() {
     g_strPcbLastOutputTick.m_start = OSGetTick();
     int delta = Saturate<int>(positionTarget + positionOffset, 0, STRPCB_POS_MAX);
     delta = Saturate<int>(delta - position, -96.0f * gain, 96.0f * gain);
-    if (linkState == STRPCB_RUNNING) {
+    if (IsRunning()) {
         delta = 0;
     }
     position += delta;
@@ -483,15 +480,15 @@ void StrPcb::OutputTick() {
             SetVibrationLevel(0);
         }
     }
-    if (linkState == STRPCB_READY) {
+    if (IsIdle()) {
         gain += gainStep;
         if (gainStep < 0.0f && gain <= 0.0f) {
-            status &= 0x7F;
+            status &= ~STRPCB_OUT_RUN;
             linkState = STRPCB_STARTING;
         }
     }
-    if (linkState == STRPCB_RUNNING) {
-        status &= 0x7F;
+    if (IsRunning()) {
+        status &= ~STRPCB_OUT_RUN;
     }
     gain = Saturate<float>(gain, 0.0f, 1.0f);
     g_strPcbOutputPacket[4] = forceLevel * gain * intensityScale;
@@ -665,15 +662,14 @@ u8 StrPcb::ParseResponse(const u8 *resp) {
 }
 
 /*
- * StrPcb serial protocol ticks, 0x80036E7C..0x80037AB0:
- * StrPcb::StateTick, StrPcb::ParseResponse, StrPcb::InputTick,
- * StrPcb::OutputTick, StrPcb::TimerTick.
+ * StrPcb serial protocol ticks: StrPcb::StateTick, StrPcb::ParseResponse,
+ * StrPcb::InputTick, StrPcb::OutputTick, StrPcb::TimerTick.
  */
 void StrPcb::StateTick() {
     JvsStats chanStatus;
 
     if (linkState == STRPCB_ERROR) {
-        status &= 0x7F;
+        status &= ~STRPCB_OUT_RUN;
     }
     if (cabinetIdState == CABINETID_START) {
         cabinetIdTimer = 20.0f;
@@ -692,7 +688,7 @@ void StrPcb::StateTick() {
         }
     }
     if (intensityMode == 0) {
-        status &= 0x7F;
+        status &= ~STRPCB_OUT_RUN;
     }
     statusSent = status;
     long node = AmJvs_GetNodeCount();

@@ -3,7 +3,6 @@
 #include "game/InputButtons.h"
 #include "game/types/CardTextLine.h"
 #include "game/types/nsWakeup.h"
-extern "C" {
 CardTextLine g_buttonCheckerLines[3][2] = {
     { { 212.0f, 256.0f, "係員を呼んでください", 1, 255, 255, 255, 255 },
       { 119.0f, 240.0f, "Please call an attendant", 1, 255, 255, 255, 255 } },
@@ -12,7 +11,6 @@ CardTextLine g_buttonCheckerLines[3][2] = {
     { { 130.0f, 300.0f, "対戦キャンセルボタンに異常があります", 1, 255, 255, 255, 255 },
       { 140.0f, 300.0f, "Versus Cancel button Error", 1, 255, 255, 255, 255 } }
 };
-}
 namespace nsWakeup {
 struct clButtonChecker : clInterface {
     clButtonChecker() {}
@@ -53,5 +51,5 @@ inline void nsWakeup::clButtonChecker::Draw() {
         DrawButtonLine(2);
     }
 }
-extern "C" inline clInterface *clButtonChecker_New() { return new clButtonChecker; }
+inline clInterface *clButtonChecker_New() { return new clButtonChecker; }
 #endif

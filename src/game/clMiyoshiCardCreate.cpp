@@ -2,11 +2,11 @@
 #include "game/types/operator_new.h"
 #include "game/clJobRunner.h"
 #include "game/types/clInputInterface.h"
-/* clMiyoshi (0x80061054..0x8006178C): a debug job that writes a made-up card.
- * A menu picks the character, the clears of each class, used / gold /
- * location-test flags, the wins, the mileage and the items; its last row
- * builds g_playerData from them (Construct) and saves it to the card. Also
- * the card command and test-word name tables. */
+/* clMiyoshi: a debug job that writes a made-up card. A menu picks the
+ * character, the clears of each class, used / gold / location-test flags, the
+ * wins, the mileage and the items; its last row builds g_playerData from them
+ * (Construct) and saves it to the card. Also the card command and test-word
+ * name tables. */
 #include "game/PlayerData.h"
 #include "game/DisplayContext.h"
 #include "game/Sci2CardRW.h"
@@ -16,10 +16,9 @@
 #include "game/WrapInRange.h"
 extern "C" {
 
-/* .rodata 0x802EE028..0x802EE320 belongs to this file (pool_audit): Draw
- * addresses its menu strings from the section start (lbl_802EE028 + 0x220..).
- * The tables below are in the order their strings take in .rodata and
- * .sdata2 (parse order). */
+/* This file's .rodata (pool_audit): Draw addresses its menu strings from the
+ * section start (+ 0x220..). The tables below are in the order their strings
+ * take in .rodata and .sdata2 (parse order). */
 extern const char *const g_miyCardCommandNames[18] = {
     "CMD RESET", "INIT", "EJECT", "ERASE", "GET CARD", "PRINT", "READ CARD ONLY", "READ CARD AND DATA", "WRITE DATA", "STATUS", "CANCEL", "SETTING", "CLEANING", "cp::Eject", "cp::Insert", "cp::Read", "cp::Write", "cp::Print"
 };
@@ -27,8 +26,8 @@ extern const char *const g_miyCardTestWords[20] = {
     "MARIO KART", "YAMANA", "YAMASITA", "YAMATO", "KIMURA", "YAMAZAKI", "MARIO", "PACMAN", "X68", "PANIC", "STOP", "1234567890", "ABCDEFGHIJ", "BLUE BACK", "ALPHA BLEND", "tron", "flying disc", "punch", "kick", "jump"
 };
 
-/* .data 0x803F9E18..0x803F9F2C is this file's too: Draw indexes the name
- * tables from one data base (addi rX, base, 0x24 / 0x0 / 0xC / 0x18 / 0x58). */
+/* The file's .data too: Draw indexes the name tables from one data base (addi
+ * rX, base, 0x24 / 0x0 / 0xC / 0x18 / 0x58). */
 struct MiyoshiCardCmd { unsigned char (*init)(); unsigned char (*poll)(); const char *name; };
 struct MiyoshiCardCmd sMiyCardCmds[4] = {
     { card_eject_init, card_eject_state_machine, "eject" },
@@ -100,6 +99,14 @@ inline bool MiyoshiState::IsDone() const {
     return true;
 }
 
+static inline void ShownMileage(MiyoshiState *&state, int &mileage) {
+    if (state->mileage <= 0) {
+        mileage = 0;
+    } else {
+        mileage = state->mileage * 100 - 1;
+    }
+}
+
 /* INPUT_DOWN moves to the next row and INPUT_DECIDE steps the row's value,
  * wrapping. EXIT builds g_playerData from the rows (a mileage step n is
  * n * 100 - 1 coins) and writes it to the card. Returns FLOWJUMP_STAY while
@@ -148,11 +155,7 @@ int clMiyoshi::Update() {
                 break;
             case MiyoshiState::ROW_EXIT: {
                 int mileage;
-                if (state->mileage <= 0) {
-                    mileage = 0;
-                } else {
-                    mileage = state->mileage * 100 - 1;
-                }
+                ShownMileage(state, mileage);
                 g_playerData.Construct(state->character, state->clears50, state->clears100, state->clears150,
                                        state->used, state->gold, state->locTest, sDebugCardWins[state->winsIndex],
                                        mileage, state->allItems);
@@ -196,11 +199,7 @@ inline void DisplayContext::Miyoshi_DrawMenu() {
     DrawText(this, 28, 192, 7, 1.0f, "GOLD          %s", sDebugCardGoldNames[state->gold != 0]);
     DrawText(this, 28, 216, 7, 1.0f, "LOCATION TEST %s", sDebugCardLocTestNames[state->locTest != 0]);
     DrawText(this, 28, 240, 7, 1.0f, "WINS          %d", sDebugCardWins[state->winsIndex]);
-    if (state->mileage <= 0) {
-        mileage = 0;
-    } else {
-        mileage = state->mileage * 100 - 1;
-    }
+    ShownMileage(state, mileage);
     DrawText(this, 28, 264, 7, 1.0f, "MILAGE        %d", mileage);
     DrawText(this, 28, 288, 7, 1.0f, "NORMAL ITEM   %s", sDebugCardItemNames[state->allItems != 0]);
     DrawText(this, 28, 312, 7, 1.0f, "EXIT");

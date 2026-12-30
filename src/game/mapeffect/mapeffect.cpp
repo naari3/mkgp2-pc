@@ -22,35 +22,83 @@
 #include "game/miyazakishare/DListUtil.h"
 #include "game/clsound/ClSound.h"
 #include "game/types/HSD_JObj.h"
-struct clNormal3D;
-
 #include "game/types/MoveTexDesc.h"
 #include "game/types/ZoneVolume.h"
-
-struct DrawEffect;
-
 #include "game/Debug.h"
 #include "game/clNormal3D.h"
 #include "game/RaceSound.h"
 #include "game/clGame.h"
 #include "game/DrawEffectPool.h"
-
 #include "game/speed_curves.h"
 #include "game/unused_zero.h"
 #include "game/SoundOnceInline.h"
-/* x, z corners of the quads whose crossing plays or stops the Yoshi Island
+#include "game/types/Vec.h"
+#include "game/types/clMapEffectParts.h"
+#include "game/types/clRBShootingStar.h"
+#include "game/types/clRBBubble.h"
+#include "game/types/clRBSatellite.h"
+#include "game/types/clLavaSplash.h"
+#include "game/types/clKPSekizou.h"
+#include "game/types/clKPCandle.h"
+#include "game/types/clKPThunder.h"
+#include "game/types/clKPChara.h"
+#include "game/types/clKPTrap.h"
+#include "game/types/clPCGrass.h"
+#include "game/types/clPCFruit.h"
+#include "game/types/clWCYukinko.h"
+#include "game/types/clWCBlossom.h"
+#include "game/types/clWCSnow.h"
+#include "game/types/clPacnflower.h"
+#include "game/types/clDKOstrich.h"
+#include "game/types/clDKBirdB.h"
+#include "game/types/clDKFallSound.h"
+#include "game/types/clWater.h"
+#include "game/types/clDKRain.h"
+#include "game/types/clMRLightHouse.h"
+#include "game/types/clSea.h"
+#include "game/types/clRipple.h"
+#include "game/types/clMRAirShip.h"
+#include "game/types/clMRPukupuku.h"
+#include "game/types/clDNFlash.h"
+#include "game/types/clDNStartDino.h"
+#include "game/types/clDNLensflare.h"
+#include "game/types/clDNStartCamera.h"
+#include "game/types/clDNBress.h"
+#include "game/types/clKPBubble.h"
+#include "game/types/clLensFlare.h"
+#include "game/types/PartsNode.h"
+#include "game/types/PartsList.h"
+#include "game/types/ZoneVisibility.h"
+#include "game/types/clMapEffect.h"
+#include "game/types/clMapEffectDN.h"
+#include "game/types/clMapEffectRB.h"
+#include "game/types/clMapEffectKP.h"
+#include "game/types/clMapEffectPC.h"
+#include "game/types/clMapEffectWC.h"
+#include "game/types/clMapEffectDK.h"
+#include "game/types/clMapEffectMR.h"
+#include "game/types/clMapEffectWCC.h"
+#include "game/types/clMapEffectKPC.h"
+#include "game/types/clMapEffectPCC.h"
+#include "game/types/clMapEffectDKC.h"
+#include "game/JObjInline.h"
+struct clNormal3D;
+
+struct DrawEffect;
+
+/* x, z corners of the quads whose crossing plays or stops the Yoshi Park
  * ambient sounds (YIState.h). */
-extern const float kYIShortRoundSoundQuad[8] = {
-    -3192.7f, -4877.9f, 1499.1f, -7294.8f,
-    -1086.4f, -14322.7f, -5699.2f, -11342.9f,
+extern const float kYIShortRoundSoundQuad[4][2] = {
+    { -3192.7f, -4877.9f }, { 1499.1f, -7294.8f },
+    { -1086.4f, -14322.7f }, { -5699.2f, -11342.9f },
 };
-extern const float kYILongTimerQuad[8] = {
-    -598.0f, -6588.7f, 919.8f, -5959.7f,
-    562.5f, -13816.3f, -1513.1f, -13018.7f,
+extern const float kYILongTimerQuad[4][2] = {
+    { -598.0f, -6588.7f }, { 919.8f, -5959.7f },
+    { 562.5f, -13816.3f }, { -1513.1f, -13018.7f },
 };
-extern const float kYILongLoopQuad[8] = {
-    -1147.2f, -6112.4f, -2561.5f, -7052.4f,
-    -6001.2f, -2236.0f, -4558.4f, -1272.3f,
+extern const float kYILongLoopQuad[4][2] = {
+    { -1147.2f, -6112.4f }, { -2561.5f, -7052.4f },
+    { -6001.2f, -2236.0f }, { -4558.4f, -1272.3f },
 };
 static const MoveTexDesc sMoveTexMR[4] = {
     {"MR_highway_mr_neon_a_joint", 0.0f, 0.01f},
@@ -170,10 +218,6 @@ static const ZoneSrc sReverbDNLong[1] = {
     {{{3100.0f, 0.0f, -3600.0f}, {4300.0f, 0.0f, -3600.0f}, {4300.0f, 0.0f, -2000.0f}, {3100.0f, 0.0f, -2000.0f}}, 0, 0.0f, 0.0f},
 };
 
-#include "game/types/Vec.h"
-
-#include "game/types/clMapEffectParts.h"
-
 namespace {
 
 struct clReverbCtrl : clMapEffectParts {
@@ -224,74 +268,10 @@ struct clMoveTex : clMapEffectParts {
 }
 
 /* The effect classes the factory creates. */
-#include "game/types/clRBShootingStar.h"
-#include "game/types/clRBBubble.h"
-#include "game/types/clRBSatellite.h"
-#include "game/types/clLavaSplash.h"
-#include "game/types/clKPSekizou.h"
-#include "game/types/clKPCandle.h"
-#include "game/types/clKPThunder.h"
-#include "game/types/clKPChara.h"
-#include "game/types/clKPTrap.h"
-#include "game/types/clPCGrass.h"
-#include "game/types/clPCFruit.h"
-#include "game/types/clWCYukinko.h"
-#include "game/types/clWCBlossom.h"
-#include "game/types/clWCSnow.h"
-#include "game/types/clPacnflower.h"
-#include "game/types/clDKOstrich.h"
-#include "game/types/clDKBirdB.h"
-#include "game/types/clDKFallSound.h"
-#include "game/types/clWater.h"
-#include "game/types/clDKRain.h"
-#include "game/types/clMRLightHouse.h"
-#include "game/types/clSea.h"
-#include "game/types/clRipple.h"
-#include "game/types/clMRAirShip.h"
-#include "game/types/clMRPukupuku.h"
-#include "game/types/clDNFlash.h"
-#include "game/types/clDNStartDino.h"
-#include "game/types/clDNLensflare.h"
-#include "game/types/clDNStartCamera.h"
-#include "game/types/clDNBress.h"
-
-#include "game/types/clKPBubble.h"
-#include "game/types/clLensFlare.h"
-
-#include "game/types/PartsNode.h"
-
-#include "game/types/PartsList.h"
-
-#include "game/types/ZoneVisibility.h"
-
-#include "game/types/clMapEffect.h"
-
-#include "game/types/clMapEffectDN.h"
 
 #include "game/types/YIState.h"
 
 #include "game/types/clMapEffectYI.h"
-
-#include "game/types/clMapEffectRB.h"
-
-#include "game/types/clMapEffectKP.h"
-
-#include "game/types/clMapEffectPC.h"
-
-#include "game/types/clMapEffectWC.h"
-
-#include "game/types/clMapEffectDK.h"
-
-#include "game/types/clMapEffectMR.h"
-
-#include "game/types/clMapEffectWCC.h"
-
-#include "game/types/clMapEffectKPC.h"
-
-#include "game/types/clMapEffectPCC.h"
-
-#include "game/types/clMapEffectDKC.h"
-#include "game/JObjInline.h"
 
 /* The three ground rectangles of Bowser's castle where the fog closes in
  * (clMapEffectKP::Update). */
@@ -366,7 +346,7 @@ inline int PartsList::Add(int kind, int prio, clMapEffectParts *parts) {
     return 1;
 }
 
-/* Dino stadium: scrolling textures, the flashes, the starting dinosaur,
+/* Waluigi Stadium: scrolling textures, the flashes, the starting dinosaur,
  * outside versus the lens flare and start camera, on the long round the
  * dinosaur's breath and water, the reverb, and a light blue fog. */
 inline clMapEffectDN::clMapEffectDN(clNormal3D *root, int zones) {
@@ -760,30 +740,39 @@ inline clMapEffectDK::~clMapEffectDK() {
     SoundMgr_StopIfPlaying(SE_AMBIENCE_DK);
 }
 
-/* DK jungle: sound 0x27 plays at a random volume (64-127) and pan after a
- * random 60-1059 frame pause; the pause and the volume read the same
- * random entry, so a long pause always comes with a loud call. Sound 0x2C
- * plays before the race starts and fades out after. */
+/* A random jungle call (SE_DK_RANDOM_AMBIENCE) at a random volume and pan once delay
+ * has run out and the last one has ended. pan is declared first: the other
+ * order swaps the two registers. */
+static inline void DK_TickRandomCall(int &delay, int &volIdx, int &panIdx) {
+    if (delay > 0) {
+        delay--;
+    } else if (!SoundMgr_IsActive(SE_DK_RANDOM_AMBIENCE)) {
+        delay = (int)(1000.0f * g_randTable64[volIdx]) + 60;
+        unsigned char pan;
+        unsigned char vol = (int)(64.0f * g_randTable64[volIdx]) + 64;
+        pan = 127.0f * g_randTable48[panIdx];
+        SoundMgr_PlaySE(SE_DK_RANDOM_AMBIENCE);
+        SoundMgr_SetVolume(SE_DK_RANDOM_AMBIENCE, vol);
+        SoundMgr_SetPan(SE_DK_RANDOM_AMBIENCE, pan);
+        if (++volIdx >= 0x40) {
+            volIdx = 0;
+        }
+        if (++panIdx >= 0x30) {
+            panIdx = 0;
+        }
+    }
+}
+
+/* DK jungle: DK_TickRandomCall plays SE_DK_RANDOM_AMBIENCE at a random
+ * volume (64-127) and pan after a random 60-1059 frame pause; the pause and
+ * the volume read the same random entry, so a long pause always comes with a
+ * loud call. SE_AMBIENCE_DK plays before the race starts and fades out
+ * after. */
 inline void clMapEffectDK::Update() {
     if (parts) {
         parts->Update();
     }
-    if (seDelay > 0) {
-        seDelay--;
-    } else if (!SoundMgr_IsActive(SE_DK_RANDOM_AMBIENCE)) {
-        seDelay = (int)(1000.0f * g_randTable64[volumeRand]) + 60;
-        unsigned char vol = (int)(64.0f * g_randTable64[volumeRand]) + 64;
-        unsigned char pan = 127.0f * g_randTable48[panRand];
-        SoundMgr_PlaySE(SE_DK_RANDOM_AMBIENCE);
-        SoundMgr_SetVolume(SE_DK_RANDOM_AMBIENCE, vol);
-        SoundMgr_SetPan(SE_DK_RANDOM_AMBIENCE, pan);
-        if (++volumeRand >= 0x40) {
-            volumeRand = 0;
-        }
-        if (++panRand >= 0x30) {
-            panRand = 0;
-        }
-    }
+    DK_TickRandomCall(seDelay, volumeRand, panRand);
     if (!IsRaceStarted()) {
         if (!done) {
             done = SoundMgr_PlaySE(SE_AMBIENCE_DK);
@@ -942,7 +931,7 @@ inline void clMapEffectKP::Update() {
         if (fragPhase >= 360.0f) {
             fragPhase = 0.0f;
         }
-        float s = LUT_Sin12Bit(fragPhase);
+        float s = LUT_SinDeg(fragPhase);
         float sx = 1.0f - 0.2f * (s < 0.0f ? -s : s);
         HSD_JObj *p = fragJoint;
         for (HSD_JObj *j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
@@ -1141,7 +1130,7 @@ inline clMoveTex::~clMoveTex() {
 inline void clMoveTex::Update() {
     for (int i = 0; i < count; i++) {
         if (joints[i]) {
-            JObjTranslateDObjs(joints[i], table[i].u, table[i].v);
+            JObj_TranslateTObjs(joints[i], table[i].u, table[i].v);
         }
     }
 }
@@ -1218,26 +1207,11 @@ inline clMapEffectDKC::~clMapEffectDKC() {
 }
 
 /* The DK challenge: before the start, the same random jungle calls as
- * clMapEffectDK::Update (sound 0x27) and sound 0x2C; 0x2C fades out once
- * the race starts. */
+ * clMapEffectDK::Update (SE_DK_RANDOM_AMBIENCE) and SE_AMBIENCE_DK, which
+ * fades out once the race starts. */
 inline void clMapEffectDKC::Update() {
     if (!IsRaceStarted()) {
-        if (wait > 0) {
-            wait--;
-        } else if (!SoundMgr_IsActive(SE_DK_RANDOM_AMBIENCE)) {
-            wait = (int)(1000.0f * g_randTable64[volIdx]) + 60;
-            unsigned char vol = (int)(64.0f * g_randTable64[volIdx]) + 64;
-            unsigned char pan = 127.0f * g_randTable48[panIdx];
-            SoundMgr_PlaySE(SE_DK_RANDOM_AMBIENCE);
-            SoundMgr_SetVolume(SE_DK_RANDOM_AMBIENCE, vol);
-            SoundMgr_SetPan(SE_DK_RANDOM_AMBIENCE, pan);
-            if (++volIdx >= 0x40) {
-                volIdx = 0;
-            }
-            if (++panIdx >= 0x30) {
-                panIdx = 0;
-            }
-        }
+        DK_TickRandomCall(wait, volIdx, panIdx);
         if (!done) {
             done = SoundMgr_PlaySE(SE_AMBIENCE_DK);
         }
@@ -1247,7 +1221,8 @@ inline void clMapEffectDKC::Update() {
     }
 }
 
-/* zones: the course's ZoneVisibility (clMap), passed as an int; the RB and PC effects keep it (zoneVis). */
+/* zones: the course's ZoneVisibility (clMap), passed as an int; the RB and PC
+ * effects keep it (zoneVis). */
 clMapEffect *clMapEffect_CreateForCup(clNormal3D *root, int zones) {
     if (!root) {
         return 0;

@@ -1,11 +1,12 @@
 /*
- * 0x8021A430..0x8021B568: clCSOrgKartModel, the kart + driver model shown
- * on the character select (clFlowChara) and coin mileage screens (vtable __vt__16clCSOrgKartModel, base
- * __vt__18clCSModelInterface). One TU, built with -inline deferred and -RTTI on, so the
- * functions are written in reverse address order (ctor, dtor, Update, Draw).
- * The class action (RTTI + vtable) runs before the deferred ctor is
- * generated, so the ctor reaches the vtable through the .data section anchor
- * (g_orgKartCharaNames + 0x74), like TaMode (docs/matching_rules.md section 6).
+ * clCSOrgKartModel, the kart + driver model shown on the character select
+ * (clFlowChara) and coin mileage screens (vtable __vt__16clCSOrgKartModel,
+ * base __vt__18clCSModelInterface). One TU, built with -inline deferred and
+ * -RTTI on, so the functions are written in reverse address order (ctor, dtor,
+ * Update, Draw). The class action (RTTI + vtable) runs before the deferred
+ * ctor is generated, so the ctor reaches the vtable through the .data section
+ * anchor (g_orgKartCharaNames + 0x74), like TaMode (docs/matching_rules.md
+ * section 6).
  */
 
 #include "game/GameIds.h"
@@ -57,7 +58,7 @@ inline void clCSOrgKartModel::DrawPony() {
  * special tyre shape in the file (big, square, oil, punk, snow) is hidden.
  * The driver starts in the pose at frame 30 of anims[0], with only the
  * "pa" and "fin" hands hidden. */
-clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char withDriver, unsigned char flag) {
+clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char withDriver, unsigned char useSkinModel) {
     OrthoCam_Acquire();
     PreviewLight_Acquire();
     SetViewOffset(0.0f, 0.0f);
@@ -80,16 +81,16 @@ clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char wi
     }
     KartModelFiles *ent = GetKartModelNameEntry(character, variant);
     CharacterData *cd = GetCharacterDataEntry(character);
-    kart = new clNormal3D(ent->full, flag);
+    kart = new clNormal3D(ent->full, useSkinModel);
     char buf[0x20];
     if (withDriver == 1) {
-        driver = new clNormal3D(cd->driver_model, flag);
+        driver = new clNormal3D(cd->driver_model, useSkinModel);
         driverAnim = new clNormal3D(cd->bone_model, 0);
         driver->SetAnimLoop();
         switch (character) {
         case CHARA_PEACH:
             ponyJoint = driver->ResolveJointByName("chara_peach_pony_null_joint");
-            pony = new clNormal3D("pony.dat", flag);
+            pony = new clNormal3D("pony.dat", useSkinModel);
             pony->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 30.0f);
             break;
         }
@@ -103,9 +104,9 @@ clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char wi
         HSD_JObjSetFlags(handFinJoint, JOBJ_HIDDEN);
     }
     if (variant >= 2) {
-        tires = new clNormal3D(tireFiles[character_], flag);
+        tires = new clNormal3D(tireFiles[character_], useSkinModel);
     } else {
-        tires = new clNormal3D("cart_tire.dat", flag);
+        tires = new clNormal3D("cart_tire.dat", useSkinModel);
     }
     tireJointFL = tires->ResolveJointByName("cart_tireset_fl_joint");
     tireJointFR = tires->ResolveJointByName("cart_tireset_fr_joint");
@@ -153,7 +154,7 @@ clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char wi
         }
         driverAnim->SetAnimLoop(30.0f, anims[0], 0.0f);
         driver->BlendOrCopyTimed(driverAnim->GetRootJObj(), driver->GetRootJObj(), 0.0f, 0);
-        if (flag) {
+        if (useSkinModel) {
             kart->SetFlags(RENDER_XLU, 0);
             driver->SetFlags(RENDER_XLU, 0);
         }
@@ -281,23 +282,22 @@ void clCSOrgKartModel::SetScale(float x, float y, float z) {
     }
 }
 
+static inline void RotateWithTires(clNormal3D *&body, float &x, float &y, float &z, clNormal3D *&tires) {
+    body->SetJObjRotationX(x);
+    body->SetJObjRotationY(y);
+    body->SetJObjRotationZ(z);
+    tires->SetJObjRotationX(x);
+    tires->SetJObjRotationY(y);
+    tires->SetJObjRotationZ(z);
+}
+
 /* Turns the kart, its tires and, if loaded, the driver and the driver's
  * animation to the same angles. */
 void clCSOrgKartModel::SetRotation(float x, float y, float z) {
     if (kart != 0) {
-        kart->SetJObjRotationX(x);
-        kart->SetJObjRotationY(y);
-        kart->SetJObjRotationZ(z);
-        tires->SetJObjRotationX(x);
-        tires->SetJObjRotationY(y);
-        tires->SetJObjRotationZ(z);
+        RotateWithTires(kart, x, y, z, tires);
         if (driver != 0) {
-            driver->SetJObjRotationX(x);
-            driver->SetJObjRotationY(y);
-            driver->SetJObjRotationZ(z);
-            driverAnim->SetJObjRotationX(x);
-            driverAnim->SetJObjRotationY(y);
-            driverAnim->SetJObjRotationZ(z);
+            RotateWithTires(driver, x, y, z, driverAnim);
         }
     }
 }

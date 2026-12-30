@@ -96,13 +96,13 @@ static inline void DemoScene_Detach(const int &lights)
 
 /* Starts a demo scene: the managers, then the camera run and the model from
  * `file`, both at frame 0. */
-static inline void DemoScene_Load(clACamera *&scene, clNormal3D *&normal, const char *const & file)
+static inline void DemoScene_Load(clACamera *&scene, clNormal3D *&map, const char *const & file)
 {
     DemoScene_InitManagers();
     scene = new clACamera(file, -1.0f, 0.0f);
     scene->Start(0.0f, 1.0f);
-    normal = new clNormal3D(file, 0);
-    normal->SetAnimLoop();
+    map = new clNormal3D(file, 0);
+    map->SetAnimLoop();
     ProcessSystemTick(0);
 }
 
@@ -130,23 +130,13 @@ static inline void DemoScene_BeginDraw(clACamera **scene)
  * lights in the scene light slots (their owner id in *lightsOwner) and
  * resource loading on.
  * The members go by address: the constructors read them after the calls. */
-static inline void DemoScene_FinishSetup(clACamera **scene, clNormal3D **normal, int *lightsOwner)
+static inline void DemoScene_FinishSetup(clACamera **scene, clNormal3D **map, int *lightsOwner)
 {
-    g_raceCamera = 0;
+    g_raceShadow = 0;
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(*scene);
-    *lightsOwner = SceneLights_RegisterArchive((*normal)->archive, SCENELIGHT_LOCAL);
+    *lightsOwner = SceneLights_RegisterArchive((*map)->archive, SCENELIGHT_LOCAL);
     SetResourceLoadingFlag(1);
-}
-
-/* Jump the camera animation to frame `t`, unless the camera or `t` is
- * before the start; the next Tick then shows that frame as is. */
-static inline void DemoScene_SeekCamera(clACamera *s, float t)
-{
-    if (!(s->frame < 0.0f) && !(t < 0.0f)) {
-        s->restart = 1;
-        s->frame = t;
-    }
 }
 
 /* The fade of a demo scene: from black over its first 30 frames, back to

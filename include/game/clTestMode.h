@@ -1,15 +1,12 @@
 #ifndef GAME_CLTESTMODE_H
 #define GAME_CLTESTMODE_H
+#include "game/clJobRunner.h"
+#include "game/types/TestPage.h"
 
 /* Functions of clTestMode.cpp that other units call: the service menu's
  * card-face prints, with the full flow and as a test. */
 void Sci2Card_StartFullCardFace(void);
 void Sci2Card_StartTestCardFace(void);
-extern "C" {
-}
-
-#include "game/clJobRunner.h"
-#include "game/types/TestPage.h"
 
 struct BackupData;
 struct DisplayContext;
@@ -75,26 +72,50 @@ public:
      * always -1. */
     int GameTestTopMenu_Page(int phase, int startCursor);
     int GameSetting_Page(int phase, int startCursor);
+    void ChangeSetting();
     int GameSetting_Page_EngA(int phase, int startCursor);
+    void ChangeSettingEngA();
     int GameSetting_Page_Eng(int phase, int startCursor);
+    void ChangeSettingEng();
     int IoTest_Page(int phase, int startCursor);
     int HandleInitialize_Page(int phase, int startCursor);
     int SwitchTest_Page(int phase, int startCursor);
     int LampTestIndiv_Page(int phase, int startCursor);
     int CameraTest_Page(int phase, int startCursor);
+    void StepCameraOffset();
     int MonitorTest_Page(int phase, int startCursor);
     int SpeakerTest_Page(int phase, int startCursor);
+    void ApplySoundSettings();
     int CardRW_TestTopMenu_Page(int phase, int startCursor);
     int CardRW_CleaningTest_Page(int phase, int startCursor);
+    void NextCleaningStep();
+    void DrawCleaningTest();
     int CardRW_ReadWriteTest_Page(int phase, int startCursor);
+    void NextReadWriteStep();
+    void DrawReadWriteTest();
     int CardRW_DispenseTest_Page(int phase, int startCursor);
+    void NextDispenseStep();
+    void DrawDispenseTest();
     int CardRW_PrintTest_Page(int phase, int startCursor);
+    void NextPrintStep();
+    void DrawPrintTest();
     int CardDataCheck_UI(int phase, int startCursor);
+    void StepCheckJob();
+    void DrawCheckStep();
     int CardDataTransfer_UI(int phase, int startCursor);
+    void StepTransferJob();
+    void DrawTransferStep();
     int CardRW_DataRepair_Page(int phase, int startCursor);
+    void StepRepairJob();
+    void DrawDataRepair();
     int CardRW_Reprint_Page(int phase, int startCursor);
+    void StepReprintJob();
+    void DrawReprint();
     int CardRW_HardwareInit_Page(int phase, int startCursor);
+    void DrawHardwareInit();
     int CardRW_Renew_Page(int phase, int startCursor);
+    void StepRenewJob();
+    void DrawRenew();
     int CardCreate_Page(int phase, int startCursor);
     int CardCostSetting_Page(int phase, int startCursor);
     int CloseSetting_Page(int phase, int startCursor);
@@ -104,8 +125,11 @@ public:
     int Bookkeeping_VersusPage(int phase, int startCursor);
     int Bookkeeping_TimeAttackPage(int phase, int startCursor);
     int Bookkeeping_StaffGhostPage(int phase, int startCursor);
+    void DrawStaffGhostCounts();
     int Bookkeeping_CharacterPage(int phase, int startCursor);
     int BackupMemoryInitialize_Page(int phase, int startCursor);
+    void DrawClearLine(int line, int y, const char *name, const char *no, const char *ask, const char *yes,
+                       const char *done);
     int SystemInfo_UI(int phase, int startCursor);
     int UI_PageDispatcher(int phase);
     /* The card R/W status line that ten card pages print. */

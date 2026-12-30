@@ -26,7 +26,7 @@ ChallengeGoalCamera::~ChallengeGoalCamera() {
 
 /* One frame of the goal camera: its animation (frame t, held at 298) is
  * played in the space of `mtx` (axes normalised), and `cam` takes its eye
- * and interest; the race shadow (g_raceCamera) is aimed from mtx too. */
+ * and interest; the race shadow (g_raceShadow) is aimed from mtx too. */
 void ChallengeGoalCamera::Update(clCamera *cam, float (*mtx)[4]) {
     Vec interest;
     Vec eye;
@@ -39,22 +39,16 @@ void ChallengeGoalCamera::Update(clCamera *cam, float (*mtx)[4]) {
     PSVECNormalize((Vec *)m[0], (Vec *)m[0]);
     PSVECNormalize((Vec *)m[1], (Vec *)m[1]);
     PSVECNormalize((Vec *)m[2], (Vec *)m[2]);
-    clACamera *a = scene;
-    float t = this->t;
-    if (!(a->frame < 0.0f) && !(t < 0.0f)) {
-        a->restart = 1;
-        a->frame = t;
-    }
-    a = scene;
-    a->Tick(-1.0f);
+    scene->SetFrame(t);
+    scene->Tick(-1.0f);
     scene->GetEyePosition(&eye);
     scene->GetInterest(&interest);
     PSMTXMultVec(m, &eye, &eye);
     PSMTXMultVec(m, &interest, &interest);
     cam->SetEyePosition(&eye);
     cam->SetInterest(&interest);
-    if (g_raceCamera != 0) {
-        g_raceCamera->SetViewport(m[0][3], m[1][3], m[2][3], m[0][1], m[1][1], m[2][1]);
+    if (g_raceShadow != 0) {
+        g_raceShadow->SetViewport(m[0][3], m[1][3], m[2][3], m[0][1], m[1][1], m[2][1]);
     }
     if ((this->t += 1.0f) > 298.0f) {
         this->t = 298.0f;

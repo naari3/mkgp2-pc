@@ -5,6 +5,7 @@
 #include "game/types/clMenuInput.h"
 #include "game/MenuInputReset.h"
 #include "game/sprite/Sprite.h"
+#include "game/sprite/OptionalSprite.h"
 #include "game/Rumble.h"
 #include "game/types/CupSide.h"
 #include "game/PlayerData.h"
@@ -21,23 +22,25 @@
 #include "game/SpriteHandle.h"
 #include "game/BootDispatcher.h"
 
-/* clFlowCup (0x801C64DC..0x801C9288): the cup select page of the flow. Built
- * with -inline deferred: the functions are in reverse address order. */
+/* The eight cup icons of a page, left to right; the last one stays closed
+ * (lastCupOpen / lastCupOpenSecond) until earned. */
+enum { CUPSLOT_LAST = 7 };
+
+/* clFlowCup: the cup select page of the flow. Built with -inline deferred: the
+ * functions are in reverse address order. */
 
 /* The first trophy of each cup; the next trophy sheets are 8 and 16 on. */
-extern "C" const short g_figureCupLabelIds[8] = {
+extern const short g_figureCupLabelIds[8] = {
     RES_TROPHY_1, RES_TROPHY_1 + 1, RES_TROPHY_1 + 2, RES_TROPHY_1 + 3,
     RES_TROPHY_1 + 4, RES_TROPHY_1 + 5, RES_TROPHY_1 + 6, RES_TROPHY_1 + 7
 };
 
 struct CupName {
-    short id0;
-    short id1;
+    short level;
+    short name;
     float xJp;
     float xEn;
 };
-
-extern "C" {
 
 inline void clFlowCup::DrawSide() {
     if (arrowLeft != 0 && showArrowLeft != 0) {
@@ -62,9 +65,9 @@ CupIcon g_cupIconIds[10] = {
 };
 
 /* The cup banner under the tiles (RES_CUPSEL_BANNER_*), by cursor. */
-short g_cupBannerIds[10] = {
+short g_cupBannerIds[9] = {
     RES_CUPSEL_BANNER_YI, RES_CUPSEL_BANNER_MR, RES_CUPSEL_BANNER_DN, RES_CUPSEL_BANNER_DK, RES_CUPSEL_BANNER_WC,
-    RES_CUPSEL_BANNER_PC, RES_CUPSEL_BANNER_KP, RES_CUPSEL_BANNER_RB, 0, 0,
+    RES_CUPSEL_BANNER_PC, RES_CUPSEL_BANNER_KP, RES_CUPSEL_BANNER_RB, 0,
 };
 
 CupName g_cupNames[9] = {
@@ -91,17 +94,17 @@ const CupSide g_cupArrowPositions[8] = {
 };
 
 /* Fades the round marks and the message. */
-inline void clFlowCup::SetMarkAlpha(float a) {
-    marks[0].sprites[ROUND_MARK_NEXT]->alpha = a;
-    marks[0].sprites[ROUND_MARK_OPEN]->alpha = a;
-    marks[1].sprites[ROUND_MARK_NEXT]->alpha = a;
-    marks[1].sprites[ROUND_MARK_OPEN]->alpha = a;
-    marks[2].sprites[ROUND_MARK_NEXT]->alpha = a;
-    marks[2].sprites[ROUND_MARK_OPEN]->alpha = a;
-    marks[3].sprites[ROUND_MARK_NEXT]->alpha = a;
-    marks[3].sprites[ROUND_MARK_OPEN]->alpha = a;
-    message->alpha = a;
-    markAlpha = a;
+inline void clFlowCup::SetMarkAlpha(float alpha) {
+    marks[0].sprites[ROUND_MARK_NEXT]->alpha = alpha;
+    marks[0].sprites[ROUND_MARK_OPEN]->alpha = alpha;
+    marks[1].sprites[ROUND_MARK_NEXT]->alpha = alpha;
+    marks[1].sprites[ROUND_MARK_OPEN]->alpha = alpha;
+    marks[2].sprites[ROUND_MARK_NEXT]->alpha = alpha;
+    marks[2].sprites[ROUND_MARK_OPEN]->alpha = alpha;
+    marks[3].sprites[ROUND_MARK_NEXT]->alpha = alpha;
+    marks[3].sprites[ROUND_MARK_OPEN]->alpha = alpha;
+    message->alpha = alpha;
+    markAlpha = alpha;
 }
 
 inline void clFlowCup::ShowCupBanner(int sel) {
@@ -121,34 +124,31 @@ static void TurnArrow(Sprite *&arrow, float deg);
  * the last cup unless the ura page is open, and on cup 6 while the last
  * cup is still locked. */
 inline void clFlowCup::UpdateSides() {
-    Sprite *spr;
-
     RefreshUnlocks(cursor);
     showArrowLeft = 0;
-    spr = arrowLeft;
-    if (spr != 0) {
-        spr->SetPos(g_cupArrowPositions[cursor].x0, g_cupArrowPositions[cursor].y0);
+    Sprite *arrow = arrowLeft;
+    if (arrow != 0) {
+        arrow->SetPos(g_cupArrowPositions[cursor].x0, g_cupArrowPositions[cursor].y0);
         TurnArrow(arrowLeft, g_cupArrowPositions[cursor].rot0);
         if (cursor != 0 || mode == PAGE_SECOND) {
             showArrowLeft = 1;
         }
     }
     showArrowRight = 0;
-    spr = arrowRight;
-    if (spr != 0) {
-        float x = g_cupArrowPositions[cursor].x1;
-        spr->SetPos(x, g_cupArrowPositions[cursor].y1);
+    arrow = arrowRight;
+    if (arrow != 0) {
+        arrow->SetPos(g_cupArrowPositions[cursor].x1, g_cupArrowPositions[cursor].y1);
         TurnArrow(arrowRight, g_cupArrowPositions[cursor].rot1);
-        if (cursor != 7) {
+        if (cursor != CUPSLOT_LAST) {
             showArrowRight = 1;
         }
         if (mode == PAGE_FIRST && PlayerData_IsUraUnlocked(&g_playerData, g_ccClass) == 1) {
             showArrowRight = 1;
         }
-        if (mode == PAGE_FIRST && cursor == 6 && lastCupOpen == 0) {
+        if (mode == PAGE_FIRST && cursor == CUPSLOT_LAST - 1 && lastCupOpen == 0) {
             showArrowRight = 0;
         }
-        if (mode == PAGE_SECOND && cursor == 6 && lastCupOpenSecond == 0) {
+        if (mode == PAGE_SECOND && cursor == CUPSLOT_LAST - 1 && lastCupOpenSecond == 0) {
             showArrowRight = 0;
         }
     }
@@ -162,16 +162,10 @@ inline int clFlowCup::GetRound() {
     return round;
 }
 
-}
-
-clFlowCup::clFlowCup() {
-    int i;
-    int count;
-    SpriteSystem_EnsureInit();
-    PCBComm_PackAndTriggerCardSnapshot();
-    SetSyncTarget(FLOW_CUP);
-    PreloadResource(g_cupNames[0].id0);
-    PreloadResource(g_cupNames[0].id1);
+/* Loads the pictures the cup select shows. */
+static inline void PreloadTextures() {
+    PreloadResource(g_cupNames[0].level);
+    PreloadResource(g_cupNames[0].name);
     PreloadResource(RES_CUPNAME_GLOW);
     PreloadResource(RES_TITLE_CUP_SELECT);
     PreloadResource(RES_CUPSEL_ICON_YI);
@@ -190,12 +184,11 @@ clFlowCup::clFlowCup() {
     PreloadResource(RES_TROPHY_GLOW);
     PreloadResource(RES_JOU_PEDALS_0);
     PreloadResource(RES_JOU_PEDALS_GLOW);
-    for (i = 0; i < 9; i++) {
-        slots[i].state = TILE_NONE;
-        slots[i].phase = 0;
-        slots[i].ticks = 0;
-        slots[i].sprite = 0;
-    }
+}
+
+/* The state before the screen opens; the ura page is first once it is
+ * unlocked. */
+inline void clFlowCup::ResetState() {
     cursor = 0;
     nextScene = -1;
     state = STATE_OPEN;
@@ -220,24 +213,10 @@ clFlowCup::clFlowCup() {
     valueParam = 0;
     lastCupOpen = 0;
     lastCupOpenSecond = 0;
-    lastCupOpen = g_allCupsComplete[g_ccClass];
-    if (mode == PAGE_SECOND) {
-        lastCupOpen = 1;
-    }
-    {
-        PlayerData *pd = &g_playerData;
-        int n = 0;
-        for (int k = 1; k < 9; k++) {
-            if (PlayerData_HasReachedRound(pd, g_ccClass, k, 7) == 1) {
-                n++;
-            }
-        }
-        count = n;
-    }
-    lastCupOpenSecond = count >= 7;
-    if (!IsCardPlayAvailable()) {
-        lastCupOpen = lastCupOpenSecond = 1;
-    }
+}
+
+/* The marks of the four rounds under the cups. */
+inline void clFlowCup::CreateRoundMarks() {
     marks[0].sprites[ROUND_MARK_NEXT] = new Sprite(SPR_TAB_CUPSEL_R_1, 1, 116.0f, 392.0f, 1.0f, 1.0f, 0.0f, 0.0f);
     marks[1].sprites[ROUND_MARK_NEXT] = new Sprite(SPR_TAB_CUPSEL_R_2, 1, 225.0f, 392.0f, 1.0f, 1.0f, 0.0f, 0.0f);
     marks[2].sprites[ROUND_MARK_NEXT] = new Sprite(SPR_TAB_CUPSEL_R_3, 1, 335.0f, 392.0f, 1.0f, 1.0f, 0.0f, 0.0f);
@@ -246,19 +225,14 @@ clFlowCup::clFlowCup() {
     marks[1].sprites[ROUND_MARK_OPEN] = new Sprite(SPR_TAB_CUPSEL_R_C2, 1, 225.0f, 392.0f, 1.0f, 1.0f, 0.0f, 0.0f);
     marks[2].sprites[ROUND_MARK_OPEN] = new Sprite(SPR_TAB_CUPSEL_R_C3, 1, 335.0f, 392.0f, 1.0f, 1.0f, 0.0f, 0.0f);
     marks[3].sprites[ROUND_MARK_OPEN] = new Sprite(SPR_TAB_CUPSEL_R_C4, 1, 440.0f, 392.0f, 1.0f, 1.0f, 0.0f, 0.0f);
-    for (i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) {
         roundState[i] = ROUND_MARK_HIDDEN;
     }
-    message = new Sprite(SPR_TAB_TROPHY, 1, 553.0f, 370.0f, 1.0f, 1.0f, 0.0f, 0.0f);
-    labelParam = message->FindParam(RES_CUPSEL_LAUREL_BLUE);
-    valueParam = message->FindParam(RES_TROPHY_1_MR);
-    RefreshUnlocks(cursor);
-    for (int k = 0; k < 9; k++) {
-        icons[k] = new Sprite(SPR_TAB_CUPFIG_NONSEL_STD, 1, 0);
-        icons[k]->SetAnimParam(RES_CUPSEL_ICON_YI, g_cupIconIds[k].label);
-        icons[k]->SetPos(640.0f + g_cupIconIds[k].x, g_cupIconIds[k].y);
-        icons[k]->SetScale(0.7f);
-    }
+}
+
+/* The page's title and caption, and the ones that slide in when it is
+ * turned. */
+inline void clFlowCup::CreatePage() {
     switchBack = new Sprite(SPR_TAB_CUPSEL_U_LINE, 1, 962.0f, 225.0f, 1.0f, 1.0f, 0.0f, 1.0f);
     switchTitle = new Sprite(SPR_TAB_CUPSEL_UBG, 1, 960.0f, 191.0f, 1.0f, 1.0f, 0.0f, 1.0f);
     switchCaption = new Sprite(SPR_TAB_TITLE_FONT016_2, 0, -666.0f, 45.0f, 1.0f, 1.0f, 0.0f, 1.0f);
@@ -270,6 +244,59 @@ clFlowCup::clFlowCup() {
         pageCaption = new Sprite(SPR_ANI_TITLE_FONT_START, 0, -26.0f, 45.0f, 1.0f, 1.0f, 0.0f, 1.0f);
         pageCaption->SetAnimParam(RES_TITLE_CARD_QUESTION, RES_TITLE_CUP_SELECT);
     }
+}
+
+/* Nothing in the nine cups' places yet. */
+inline void clFlowCup::ResetSlots() {
+    for (int i = 0; i < 9; i++) {
+        slots[i].state = TILE_NONE;
+        slots[i].phase = 0;
+        slots[i].ticks = 0;
+        slots[i].sprite = 0;
+    }
+}
+
+/* Opens the cup select screen. The first page's last cup is open once
+ * all cups are complete, the second page's once the last round (index 7) of
+ * seven cups is cleared; without a card both are. */
+clFlowCup::clFlowCup() {
+    int count;
+    SpriteSystem_EnsureInit();
+    PCBComm_PackAndTriggerCardSnapshot();
+    SetSyncTarget(FLOW_CUP);
+    PreloadTextures();
+    ResetSlots();
+    ResetState();
+    lastCupOpen = g_allCupsComplete[g_ccClass];
+    if (mode == PAGE_SECOND) {
+        lastCupOpen = 1;
+    }
+    {
+        PlayerData *player = &g_playerData;
+        int n = 0;
+        for (int k = 1; k < 9; k++) {
+            if (player->HasClearedRound(g_ccClass, k, 7) == 1) {
+                n++;
+            }
+        }
+        count = n;
+    }
+    lastCupOpenSecond = count >= 7;
+    if (!IsCardPlayAvailable()) {
+        lastCupOpen = lastCupOpenSecond = 1;
+    }
+    CreateRoundMarks();
+    message = new Sprite(SPR_TAB_TROPHY, 1, 553.0f, 370.0f, 1.0f, 1.0f, 0.0f, 0.0f);
+    labelParam = message->FindParam(RES_CUPSEL_LAUREL_BLUE);
+    valueParam = message->FindParam(RES_TROPHY_1_MR);
+    RefreshUnlocks(cursor);
+    for (int k = 0; k < 9; k++) {
+        icons[k] = new Sprite(SPR_TAB_CUPFIG_NONSEL_STD, 1, 0);
+        icons[k]->SetAnimParam(RES_CUPSEL_ICON_YI, g_cupIconIds[k].label);
+        icons[k]->SetPos(640.0f + g_cupIconIds[k].x, g_cupIconIds[k].y);
+        icons[k]->SetScale(0.7f);
+    }
+    CreatePage();
     MenuInput_Enable();
     InitBGM();
     FlowTimer_Set(-1.0f);
@@ -279,15 +306,12 @@ clFlowCup::clFlowCup() {
 }
 
 clFlowCup::~clFlowCup() {
-    int i;
-    int j;
-
     DestroyRumbleController();
     g_roundIndex = GetRound();
     MenuInput_Disable();
     FlowTimer_Set(-1.0f);
-    ReleaseResource(g_cupNames[0].id1);
-    ReleaseResource(g_cupNames[0].id0);
+    ReleaseResource(g_cupNames[0].name);
+    ReleaseResource(g_cupNames[0].level);
     delete arrowLeft;
     delete arrowRight;
     delete pageBack;
@@ -298,15 +322,250 @@ clFlowCup::~clFlowCup() {
     delete switchBack;
     delete switchTitle;
     delete switchCaption;
-    for (i = 0; i < 9; i++) {
+    for (int i = 0; i < 9; i++) {
         delete slots[i].sprite;
         delete icons[i];
     }
-    for (j = 0; j < 4; j++) {
+    for (int j = 0; j < 4; j++) {
         delete marks[j].sprites[ROUND_MARK_NEXT];
         delete marks[j].sprites[ROUND_MARK_OPEN];
     }
     SpriteSystem_ReleaseResources();
+}
+
+/* How the first and the second page of cups look: line, title and caption. */
+static inline void SetFirstPage(Sprite *&back, Sprite *&title, Sprite *&caption) {
+    back->SetupAnim(SPR_TAB_CUPSEL_O_LINE, 1, 0);
+    title->SetupAnim(SPR_TAB_CUPSEL_OBG, 1, 0);
+    caption->SetupAnim(SPR_TAB_TITLE_FONT_LOOP, 1, 0);
+    caption->SetAnimParam(RES_TITLE_CARD_QUESTION, RES_TITLE_CUP_SELECT);
+}
+
+static inline void SetSecondPage(Sprite *&back, Sprite *&title, Sprite *&caption) {
+    back->SetupAnim(SPR_TAB_CUPSEL_U_LINE, 1, 0);
+    title->SetupAnim(SPR_TAB_CUPSEL_UBG, 1, 0);
+    caption->SetupAnim(SPR_TAB_TITLE_FONT016_2, 1, 0);
+}
+
+/* The same without the line. */
+static inline void SetFirstTitle(Sprite *&title, Sprite *&caption) {
+    title->SetupAnim(SPR_TAB_CUPSEL_OBG, 1, 0);
+    caption->SetupAnim(SPR_TAB_TITLE_FONT_LOOP, 1, 0);
+    caption->SetAnimParam(RES_TITLE_CARD_QUESTION, RES_TITLE_CUP_SELECT);
+}
+
+static inline void SetSecondTitle(Sprite *&title, Sprite *&caption) {
+    title->SetupAnim(SPR_TAB_CUPSEL_UBG, 1, 0);
+    caption->SetupAnim(SPR_TAB_TITLE_FONT016_2, 1, 0);
+}
+
+/* Slides the other page in, with the cursor on `cursor`. */
+inline void clFlowCup::TurnPage(int mode, int cursor) {
+    this->mode = mode;
+    this->cursor = cursor;
+    state = STATE_PAGE_TURN;
+    timer = 0;
+}
+
+/* A sprite that moves with the page. */
+static inline void TickSliding(Sprite *&sprite, float x, const float &slide) {
+    if (sprite != 0) {
+        sprite->SetX(x + slide);
+        sprite->AdvanceAnim(0.0165f);
+    }
+}
+
+/* The cup banner opens, stays and closes. */
+inline void clFlowCup::TickBanner() {
+    if (banner != 0 && banner->AdvanceAnim(0.0165f) == 0) {
+        if (bannerState == FLOWBANNER_OPENING) {
+            bannerState++;
+            ShowCupBanner(bannerSel);
+        }
+        if (bannerState == FLOWBANNER_CLOSING) {
+            delete banner;
+            banner = 0;
+            bannerState++;
+        }
+    }
+}
+
+/* A second after the choice, closes the tile, the guide and the banner. */
+inline void clFlowCup::TickDecided() {
+    if (timer == 60) {
+        SetTileState(cursor, TILE_LEAVE);
+        FlowGuide_Close();
+        if (banner != 0 && bannerState == FLOWBANNER_SHOWN) {
+            bannerState = FLOWBANNER_CLOSING;
+            banner->SetupAnim(SPR_ANI_CUPSEL_INFOBASE_END, 0, 0);
+            banner->SetAnimParam(RES_CUPSEL_BANNER_YI, g_cupBannerIds[bannerSel]);
+            banner->Preload();
+        }
+        showPageBack = 0;
+        timer = 0;
+        advance = 1;
+        SetRumbleOutput(0, 0);
+    }
+}
+
+/* A cup is chosen by the button or when the time is over. */
+inline void clFlowCup::CheckDecide() {
+    if (teSingleton<clMenuInput>::GetInstance()->held == 1 || timeLeft < 0.0f) {
+        SetRumbleMode(0, RUMBLE_FLASH, 1);
+        MenuInput_Disable();
+        if (cursor == 0) {
+            SetCourseParams(CUP_YI, 0, 0, 0);
+        }
+        if (cursor == 1) {
+            SetCourseParams(CUP_MR, 0, 0, 0);
+        }
+        if (cursor == 2) {
+            SetCourseParams(CUP_DN, 0, 0, 0);
+        }
+        if (cursor == 3) {
+            SetCourseParams(CUP_DK, 0, 0, 0);
+        }
+        if (cursor == 4) {
+            SetCourseParams(CUP_WC, 0, 0, 0);
+        }
+        if (cursor == 5) {
+            SetCourseParams(CUP_PC, 0, 0, 0);
+        }
+        if (cursor == 6) {
+            SetCourseParams(CUP_KP, 0, 0, 0);
+        }
+        if (cursor == 7) {
+            SetCourseParams(CUP_RB, 0, 0, 0);
+        }
+        StopTimer();
+    }
+}
+
+/* The wheel moves the cursor; past either end the page turns. */
+inline void clFlowCup::MoveCursor() {
+    if (teSingleton<clMenuInput>::GetInstance() != 0) {
+        clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
+        cursor += input->dir;
+        if (cursor > CUPSLOT_LAST - 1) {
+            if (mode == PAGE_FIRST && lastCupOpen == 0) {
+                cursor = CUPSLOT_LAST - 1;
+            }
+            if (mode == PAGE_SECOND && lastCupOpenSecond == 0) {
+                cursor = CUPSLOT_LAST - 1;
+            }
+        }
+        if (cursor > CUPSLOT_LAST) {
+            cursor = CUPSLOT_LAST;
+            if (mode == PAGE_FIRST &&
+                PlayerData_IsUraUnlocked(&g_playerData, g_ccClass) == 1) {
+                SetSecondPage(switchBack, switchTitle, switchCaption);
+                TurnPage(PAGE_SECOND, 0);
+            }
+        }
+        if (cursor < 0) {
+            cursor = 0;
+            if (mode == PAGE_SECOND) {
+                SetFirstPage(switchBack, switchTitle, switchCaption);
+                TurnPage(PAGE_FIRST, 7);
+            }
+        }
+    }
+}
+
+/* Everything is in place: the arrows show and the clock starts. */
+inline void clFlowCup::StartSelection() {
+    arrowLeft = new Sprite(SPR_ANI_SP_CURSOL_LOOP, 1, 0);
+    arrowRight = new Sprite(SPR_ANI_SP_CURSOL_LOOP, 1, 0);
+    arrowLeft->SetLoop(1);
+    arrowRight->SetLoop(1);
+    SetTileState(cursor, TILE_SELECTED);
+    UpdateSides();
+    FlowTimer_Set(timeLeft);
+    g_flowHintFade = 1;
+    g_flowHintVariant = 0;
+    advance = 1;
+    SetRumbleOutput(0, 1);
+}
+
+/* The line behind the cups of this page. */
+inline void clFlowCup::CreatePageBack() {
+    if (mode == PAGE_SECOND) {
+        pageBack = new Sprite(SPR_TAB_CUPSEL_U_LINE, 1, 322.0f, 225.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    } else {
+        pageBack = new Sprite(SPR_TAB_CUPSEL_O_LINE, 1, 322.0f, 225.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    }
+}
+
+/* The new page is in place: back to the choice, on the cup next to the turn. */
+inline void clFlowCup::FinishPageTurn() {
+    cupSlideX = 0.0f;
+    frameSlideX = 0.0f;
+    state = STATE_SELECT;
+    timer = 0;
+    if (mode == PAGE_FIRST) {
+        cursor = CUPSLOT_LAST;
+        pageBack->SetupAnim(SPR_TAB_CUPSEL_O_LINE, 1, 0);
+        pageTitle->SetupAnim(SPR_TAB_CUPSEL_OBG, 1, 0);
+        pageCaption->SetupAnim(SPR_TAB_TITLE_FONT_LOOP, 0, 0);
+        pageCaption->SetAnimParam(RES_TITLE_CARD_QUESTION, RES_TITLE_CUP_SELECT);
+        pageCaption->Preload();
+    } else {
+        cursor = 0;
+        SetSecondPage(pageBack, pageTitle, pageCaption);
+    }
+}
+
+/* Places the cups of the old page and, one screen beside them, the new page. */
+inline void clFlowCup::PlaceIcons() {
+    float base = 640.0f + cupSlideX;
+    if (mode == PAGE_FIRST) {
+        base = -640.0f + cupSlideX;
+    }
+    for (int i = 0; i < 8; i++) {
+        slots[i].sprite->SetX(cupSlideX + g_cupIconIds[i].x);
+        icons[i]->SetX(base + g_cupIconIds[i].x);
+    }
+    {
+        float x = 322.0f + base;
+
+        switchBack->SetX(x);
+        switchTitle->SetX(x);
+    }
+}
+
+/* The new caption comes in during the second half. */
+inline void clFlowCup::SlideCaption() {
+    if (timer >= 10) {
+        switchCaption->SetX(640.0f * ((float)(timer - 10) / 10.0f) + (-666.0f));
+    } else {
+        switchCaption->SetX(-666.0f);
+    }
+}
+
+/* The page turns in 20 frames. */
+inline void clFlowCup::TickPageTurn() {
+    if (mode == PAGE_SECOND) {
+        cupSlideX = -640.0f * ((float)timer / 20.0f);
+    } else {
+        cupSlideX = 640.0f * ((float)timer / 20.0f);
+    }
+    if (timer <= 10) {
+        frameSlideX = -640.0f * ((float)timer / 10.0f);
+    }
+    if (timer >= 20) {
+        FinishPageTurn();
+    }
+    PlaceIcons();
+    SlideCaption();
+}
+
+/* Goes from the opening animation to the page's title. */
+inline void clFlowCup::ShowPageTitle() {
+    if (mode == PAGE_SECOND) {
+        SetSecondTitle(pageTitle, pageCaption);
+    } else {
+        SetFirstTitle(pageTitle, pageCaption);
+    }
 }
 
 /* One frame of the cup select: STATE_OPEN brings the eight cup tiles in one
@@ -319,9 +578,6 @@ clFlowCup::~clFlowCup() {
  * frame out and returns the next scene once the banner has played out;
  * STATE_PAGE_TURN slides the pages over 20 frames. Returns -1 until then. */
 int clFlowCup::Update() {
-    int i;
-    int j;
-
     RumbleUpdate();
     if (advance != 0) {
         state++;
@@ -355,35 +611,14 @@ int clFlowCup::Update() {
             SetTileState(7, TILE_APPEAR);
         }
         if (timer == 30) {
-            if (mode == PAGE_SECOND) {
-                pageTitle->SetupAnim(SPR_TAB_CUPSEL_UBG, 1, 0);
-                pageCaption->SetupAnim(SPR_TAB_TITLE_FONT016_2, 1, 0);
-            } else {
-                pageTitle->SetupAnim(SPR_TAB_CUPSEL_OBG, 1, 0);
-                pageCaption->SetupAnim(SPR_TAB_TITLE_FONT_LOOP, 1, 0);
-                pageCaption->SetAnimParam(RES_TITLE_CARD_QUESTION, RES_TITLE_CUP_SELECT);
-            }
+            ShowPageTitle();
         }
         if (timer == 40) {
-            if (mode == PAGE_SECOND) {
-                pageBack = new Sprite(SPR_TAB_CUPSEL_U_LINE, 1, 322.0f, 225.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-            } else {
-                pageBack = new Sprite(SPR_TAB_CUPSEL_O_LINE, 1, 322.0f, 225.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-            }
+            CreatePageBack();
             showPageBack = 1;
         }
         if (timer == 60) {
-            arrowLeft = new Sprite(SPR_ANI_SP_CURSOL_LOOP, 1, 0);
-            arrowRight = new Sprite(SPR_ANI_SP_CURSOL_LOOP, 1, 0);
-            arrowLeft->SetLoop(1);
-            arrowRight->SetLoop(1);
-            SetTileState(cursor, TILE_SELECTED);
-            UpdateSides();
-            FlowTimer_Set(timeLeft);
-            g_flowHintFade = 1;
-            g_flowHintVariant = 0;
-            advance = 1;
-            SetRumbleOutput(0, 1);
+            StartSelection();
         }
         if (timer >= 18 && timer <= 30) {
             SetMarkAlpha(((float)timer - 18.0f) / 12.0f);
@@ -391,46 +626,8 @@ int clFlowCup::Update() {
         break;
     case STATE_SELECT: {
         int prev = cursor;
-        int chosen;
 
-        if (teSingleton<clMenuInput>::GetInstance() != 0) {
-            clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
-            cursor += input->dir;
-            if (cursor > 6) {
-                if (mode == PAGE_FIRST && lastCupOpen == 0) {
-                    cursor = 6;
-                }
-                if (mode == PAGE_SECOND && lastCupOpenSecond == 0) {
-                    cursor = 6;
-                }
-            }
-            if (cursor > 7) {
-                cursor = 7;
-                if (mode == PAGE_FIRST &&
-                    PlayerData_IsUraUnlocked(&g_playerData, g_ccClass) == 1) {
-                    switchBack->SetupAnim(SPR_TAB_CUPSEL_U_LINE, 1, 0);
-                    switchTitle->SetupAnim(SPR_TAB_CUPSEL_UBG, 1, 0);
-                    switchCaption->SetupAnim(SPR_TAB_TITLE_FONT016_2, 1, 0);
-                    mode = PAGE_SECOND;
-                    cursor = 0;
-                    state = STATE_PAGE_TURN;
-                    timer = 0;
-                }
-            }
-            if (cursor < 0) {
-                cursor = 0;
-                if (mode == PAGE_SECOND) {
-                    switchBack->SetupAnim(SPR_TAB_CUPSEL_O_LINE, 1, 0);
-                    switchTitle->SetupAnim(SPR_TAB_CUPSEL_OBG, 1, 0);
-                    switchCaption->SetupAnim(SPR_TAB_TITLE_FONT_LOOP, 1, 0);
-                    switchCaption->SetAnimParam(RES_TITLE_CARD_QUESTION, RES_TITLE_CUP_SELECT);
-                    mode = PAGE_FIRST;
-                    cursor = 7;
-                    state = STATE_PAGE_TURN;
-                    timer = 0;
-                }
-            }
-        }
+        MoveCursor();
         if (prev != cursor) {
             SetTileState(prev, TILE_UNSELECTED);
             SetTileState(cursor, TILE_SELECTED);
@@ -438,46 +635,18 @@ int clFlowCup::Update() {
             UpdateSides();
             PlaySelectChangeSE();
         }
-        chosen = nextScene;
+        int chosen = nextScene;
         switch (chosen) {
         case -1:
             CountDown();
             GetInputManager()->GetPlayer(0);
-            if (teSingleton<clMenuInput>::GetInstance()->held == 1 || timeLeft < 0.0f) {
-                SetRumbleMode(0, RUMBLE_FLASH, 1);
-                MenuInput_Disable();
-                if (cursor == 0) {
-                    SetCourseParams(CUP_YI, 0, 0, 0);
-                }
-                if (cursor == 1) {
-                    SetCourseParams(CUP_MR, 0, 0, 0);
-                }
-                if (cursor == 2) {
-                    SetCourseParams(CUP_DN, 0, 0, 0);
-                }
-                if (cursor == 3) {
-                    SetCourseParams(CUP_DK, 0, 0, 0);
-                }
-                if (cursor == 4) {
-                    SetCourseParams(CUP_WC, 0, 0, 0);
-                }
-                if (cursor == 5) {
-                    SetCourseParams(CUP_PC, 0, 0, 0);
-                }
-                if (cursor == 6) {
-                    SetCourseParams(CUP_KP, 0, 0, 0);
-                }
-                if (cursor == 7) {
-                    SetCourseParams(CUP_RB, 0, 0, 0);
-                }
-                StopTimer();
-            }
+            CheckDecide();
             FlowTimer_Set(timeLeft);
             chosen = nextScene;
             break;
         }
         if (chosen != -1) {
-            for (i = 0; i < 9; i++) {
+            for (int i = 0; i < 9; i++) {
                 if (i == cursor) {
                     SetTileState(i, TILE_CHOSEN);
                 } else {
@@ -498,20 +667,7 @@ int clFlowCup::Update() {
         break;
     }
     case STATE_DECIDED:
-        if (timer == 60) {
-            SetTileState(cursor, TILE_LEAVE);
-            FlowGuide_Close();
-            if (banner != 0 && bannerState == FLOWBANNER_SHOWN) {
-                bannerState = FLOWBANNER_CLOSING;
-                banner->SetupAnim(SPR_ANI_CUPSEL_INFOBASE_END, 0, 0);
-                banner->SetAnimParam(RES_CUPSEL_BANNER_YI, g_cupBannerIds[bannerSel]);
-                banner->Preload();
-            }
-            showPageBack = 0;
-            timer = 0;
-            advance = 1;
-            SetRumbleOutput(0, 0);
-        }
+        TickDecided();
         break;
     case STATE_CLOSE:
         if (timer <= 10) {
@@ -523,129 +679,33 @@ int clFlowCup::Update() {
         }
         break;
     case STATE_PAGE_TURN: {
-        float base;
-        const CupIcon *mark;
-
-        if (mode == PAGE_SECOND) {
-            cupSlideX = -640.0f * ((float)timer / 20.0f);
-        } else {
-            cupSlideX = 640.0f * ((float)timer / 20.0f);
-        }
-        if (timer <= 10) {
-            frameSlideX = -640.0f * ((float)timer / 10.0f);
-        }
-        if (timer >= 20) {
-            cupSlideX = 0.0f;
-            frameSlideX = 0.0f;
-            state = STATE_SELECT;
-            timer = 0;
-            if (mode == PAGE_FIRST) {
-                cursor = 7;
-                pageBack->SetupAnim(SPR_TAB_CUPSEL_O_LINE, 1, 0);
-                pageTitle->SetupAnim(SPR_TAB_CUPSEL_OBG, 1, 0);
-                pageCaption->SetupAnim(SPR_TAB_TITLE_FONT_LOOP, 0, 0);
-                pageCaption->SetAnimParam(RES_TITLE_CARD_QUESTION, RES_TITLE_CUP_SELECT);
-                pageCaption->Preload();
-            } else {
-                cursor = 0;
-                pageBack->SetupAnim(SPR_TAB_CUPSEL_U_LINE, 1, 0);
-                pageTitle->SetupAnim(SPR_TAB_CUPSEL_UBG, 1, 0);
-                pageCaption->SetupAnim(SPR_TAB_TITLE_FONT016_2, 1, 0);
-            }
-        }
-        base = 640.0f + cupSlideX;
-        if (mode == PAGE_FIRST) {
-            base = -640.0f + cupSlideX;
-        }
-        for (i = 0; i < 8; i++) {
-            slots[i].sprite->SetX(cupSlideX + g_cupIconIds[i].x);
-            icons[i]->SetX(base + g_cupIconIds[i].x);
-        }
-        {
-            float x = 322.0f + base;
-
-            switchBack->SetX(x);
-            switchTitle->SetX(x);
-        }
-        if (timer >= 10) {
-            switchCaption->SetX(640.0f * ((float)(timer - 10) / 10.0f) + (-666.0f));
-        } else {
-            switchCaption->SetX(-666.0f);
-        }
+        TickPageTurn();
         break;
     }
     }
-    if (pageCaption != 0) {
-        pageCaption->SetX(-26.0f + frameSlideX);
-        pageCaption->AdvanceAnim(0.0165f);
-    }
-    if (pageTitle != 0) {
-        pageTitle->SetX(320.0f + cupSlideX);
-        pageTitle->AdvanceAnim(0.0165f);
-    }
+    TickSliding(pageCaption, -26.0f, frameSlideX);
+    TickSliding(pageTitle, 320.0f, cupSlideX);
     if (pageBack != 0) {
         pageBack->SetPos(322.0f + cupSlideX, 225.0f);
         pageBack->AdvanceAnim(0.0165f);
     }
-    for (i = 0; i < 9; i++) {
+    for (int i = 0; i < 9; i++) {
         TickSlot(i);
     }
-    if (banner != 0 && banner->AdvanceAnim(0.0165f) == 0) {
-        if (bannerState == FLOWBANNER_OPENING) {
-            bannerState++;
-            ShowCupBanner(bannerSel);
-        }
-        if (bannerState == FLOWBANNER_CLOSING) {
-            delete banner;
-            banner = 0;
-            bannerState++;
-        }
-    }
-    for (j = 0; j < 4; j++) {
+    TickBanner();
+    for (int j = 0; j < 4; j++) {
         if (roundState[j] != ROUND_MARK_HIDDEN) {
             marks[j].sprites[roundState[j]]->AdvanceAnim(0.0165f);
         }
     }
-    if (message != 0) {
-        message->AdvanceAnim(0.0165f);
-    }
-    if (arrowLeft != 0) {
-        arrowLeft->AdvanceAnim(0.0165f);
-    }
-    if (arrowRight != 0) {
-        arrowRight->AdvanceAnim(0.0165f);
-    }
+    AdvanceSprite(message);
+    AdvanceSprite(arrowLeft);
+    AdvanceSprite(arrowRight);
     return -1;
 }
 
-/* Draws the page, the cup tiles with the cursor's on top (and on the ura
- * page its star), the cup name, the round marks and the message; during a
- * page turn also the other page and its icons. */
-void clFlowCup::Draw() {
-    int i;
-    int j;
-    int k;
-
-    if (pageTitle != 0) {
-        pageTitle->Draw();
-    }
-    if (pageBack != 0) {
-        pageBack->Draw();
-    }
-    if (banner != 0) {
-        banner->Draw();
-    }
-    if (pageCaption != 0) {
-        pageCaption->Draw();
-    }
-    for (i = 0; i < 9; i++) {
-        if (i != cursor && slots[i].sprite != 0) {
-            DrawTile(slots[i].sprite);
-        }
-    }
-    if (state != STATE_PAGE_TURN && cursor % 2 == 1) {
-        DrawSide();
-    }
+/* The chosen cup over the others, with a star on the second page. */
+inline void clFlowCup::DrawChosenCup() {
     if (slots[cursor].sprite != 0) {
         slots[cursor].sprite->Draw();
         if (mode == PAGE_SECOND) {
@@ -659,14 +719,33 @@ void clFlowCup::Draw() {
             SprSlot_Commit();
         }
     }
+}
+
+/* Draws the page, the cup tiles with the cursor's on top (and on the ura
+ * page its star), the cup name, the round marks and the message; during a
+ * page turn also the other page and its icons. */
+void clFlowCup::Draw() {
+    DrawSprite(pageTitle);
+    DrawSprite(pageBack);
+    DrawSprite(banner);
+    DrawSprite(pageCaption);
+    for (int i = 0; i < 9; i++) {
+        if (i != cursor && slots[i].sprite != 0) {
+            DrawSprite(slots[i].sprite);
+        }
+    }
+    if (state != STATE_PAGE_TURN && cursor % 2 == 1) {
+        DrawSide();
+    }
+    DrawChosenCup();
     if (state != STATE_PAGE_TURN && cursor % 2 == 0) {
         DrawSide();
     }
-    SprSlot_Create(g_cupNames[cursor].id0, 4, 0, 0, 0);
+    SprSlot_Create(g_cupNames[cursor].level, 4, 0, 0, 0);
     SprSlot_SetPos(425.0f, 338.0f);
     SprSlot_SetColor(1.0f, 1.0f, 1.0f, markAlpha);
     SprSlot_Commit();
-    SprSlot_Create(g_cupNames[cursor].id1, 4, 0, 0, 0);
+    SprSlot_Create(g_cupNames[cursor].name, 4, 0, 0, 0);
     if (isEnglishVersion() == 0) {
         SprSlot_SetPos(g_cupNames[cursor].xJp, 338.0f);
     } else {
@@ -678,25 +757,24 @@ void clFlowCup::Draw() {
     SprSlot_SetPos(274.0f, 386.0f);
     SprSlot_SetColor(1.0f, 1.0f, 1.0f, markAlpha);
     SprSlot_Commit();
-    for (j = 0; j < 4; j++) {
+    for (int j = 0; j < 4; j++) {
         if (roundState[j] != ROUND_MARK_HIDDEN) {
             marks[j].sprites[roundState[j]]->Draw();
         }
     }
-    if (message != 0) {
-        message->Draw();
-    }
+    DrawSprite(message);
     if (state == STATE_PAGE_TURN) {
         switchTitle->Draw();
         switchBack->Draw();
         switchCaption->Draw();
-        for (k = 0; k < 9; k++) {
+        for (int k = 0; k < 9; k++) {
             icons[k]->Draw();
         }
     }
 }
 
-/* -inline deferred emits functions in reverse order of definition: these two come first in .text. */
+/* -inline deferred emits functions in reverse order of definition: these two
+ * come first in .text. */
 
 /* Plain helpers (not inline): each is generated on its own (in reverse source
  * order under -inline deferred), which is what puts their constants in the
@@ -719,9 +797,9 @@ inline void clFlowCup::ShowTile(CupSlot *slot, int index, int anim, float dy) {
     } else {
         slot->sprite->SetupAnim(anim, 0, 0);
     }
-    if (mode == PAGE_FIRST && index == 7 && lastCupOpen == 0) {
+    if (mode == PAGE_FIRST && index == CUPSLOT_LAST && lastCupOpen == 0) {
         slot->sprite->SetAnimParam(RES_CUPSEL_ICON_YI, g_cupIconIds[index + 1].label);
-    } else if (mode == PAGE_SECOND && index == 7 && lastCupOpenSecond == 0) {
+    } else if (mode == PAGE_SECOND && index == CUPSLOT_LAST && lastCupOpenSecond == 0) {
         slot->sprite->SetAnimParam(RES_CUPSEL_ICON_YI, g_cupIconIds[index + 1].label);
     } else {
         slot->sprite->SetAnimParam(RES_CUPSEL_ICON_YI, g_cupIconIds[index].label);
@@ -732,7 +810,7 @@ inline void clFlowCup::ShowTile(CupSlot *slot, int index, int anim, float dy) {
 }
 
 /* Sets a cup tile's state (see TILE_*) and starts its animation; the
- * selected and chosen tiles stand 15 higher at full size. Returns 0 when
+ * selected and chosen tiles stand 15 lower at full size. Returns 0 when
  * the tile is in the wrong state for it. */
 int clFlowCup::SetTileState(int index, int state) {
     CupSlot *slot = &slots[index];
@@ -740,10 +818,8 @@ int clFlowCup::SetTileState(int index, int state) {
         if (slot->state != TILE_NONE) {
             return 0;
         }
-    } else {
-        if (slot->state == TILE_NONE) {
-            return 0;
-        }
+    } else if (slot->state == TILE_NONE) {
+        return 0;
     }
     slot->state = state;
     slot->phase = 0;
@@ -782,8 +858,15 @@ static inline float InterpolateFigurePosition(float start, float delta, int tick
     return start + delta * (float)ticks / 12.0f;
 }
 
+/* Takes the tile off the screen. */
+inline void CupSlot::Free() {
+    delete sprite;
+    state = TILE_NONE;
+    sprite = 0;
+}
+
 /* Steps a cup tile: APPEAR goes on to the idle loop, DISMISS frees it,
- * CHOSEN raises it and then moves it to the middle (320, 260) over 12
+ * CHOSEN stops its animation and then moves it to the middle (320, 260) over 12
  * frames, LEAVE slides it off to the left over 12. */
 unsigned char clFlowCup::TickSlot(int index) {
     CupSlot *slot = &slots[index];
@@ -800,16 +883,14 @@ unsigned char clFlowCup::TickSlot(int index) {
         slot->sprite->SetLoop(1);
         break;
     case TILE_DISMISS:
-        delete slot->sprite;
-        slot->state = TILE_NONE;
-        slot->sprite = 0;
+        slot->Free();
         return 0;
     case TILE_CHOSEN:
-        if (slot->phase == 0) {
+        if (slot->phase == CupSlot::CHOSEN_RAISE) {
             ShowTile(slot, index, SPR_TAB_CUPFIG_SEL_STD, 15.0f);
             slot->sprite->SetScale(1.0f);
             slot->phase++;
-        } else if (slot->phase == 1) {
+        } else if (slot->phase == CupSlot::CHOSEN_MOVE) {
             float dx = 320.0f - g_cupIconIds[index].x;
             float dy = 260.0f - g_cupIconIds[index].y;
             slot->ticks++;
@@ -825,9 +906,7 @@ unsigned char clFlowCup::TickSlot(int index) {
         slot->ticks++;
         slot->sprite->SetPos(320.0f - 640.0f * (float)slot->ticks / 12.0f, 260.0f);
         if (slot->ticks >= 12) {
-            delete slot->sprite;
-            slot->state = TILE_NONE;
-            slot->sprite = 0;
+            slot->Free();
         }
         return 0;
     case TILE_UNSELECTED:
@@ -838,14 +917,25 @@ unsigned char clFlowCup::TickSlot(int index) {
     return 1;
 }
 
+/* The laurel: gold with the gold trophy from the page's last round on. */
+inline void clFlowCup::RefreshLaurel() {
+    if (message) {
+        /* Gold from the page's last round on, with the gold trophy. */
+        if (g_playerData.IsRoundCleared(mode == PAGE_FIRST ? ROUND_INDEX_LAST_NORMAL : ROUND_INDEX_LAST) == 1) {
+            *labelParam = RES_CUPSEL_LAUREL_GOLD;
+            *valueParam = g_figureCupLabelIds[cursor] + 8 + (mode == PAGE_SECOND ? 8 : 0);
+        } else {
+            *labelParam = RES_CUPSEL_LAUREL_BLUE;
+            *valueParam = g_figureCupLabelIds[cursor];
+        }
+    }
+}
+
 /* Sets the course to the cursor's cup and works out its rounds: open (1),
  * the first locked one (0, shown as the next) and hidden (-1); then the
  * message shows the fourth round's label or the cup's. The argument is
  * not used. */
 void clFlowCup::RefreshUnlocks(int) {
-    unsigned char first;
-    int i;
-    int offset;
     if (cursor == 0) {
         SetCourseParams(CUP_YI, 0, 0, 0);
     }
@@ -871,10 +961,10 @@ void clFlowCup::RefreshUnlocks(int) {
         SetCourseParams(CUP_RB, 0, 0, 0);
     }
     unlockedRounds = 0;
-    first = 1;
-    offset = mode == PAGE_SECOND ? 4 : 0;
-    for (i = 0; i < 4; i++) {
-        if (g_playerData.RoundIsUnlocked(i + offset)) {
+    unsigned char first = 1;
+    int offset = mode == PAGE_SECOND ? 4 : 0;
+    for (int i = 0; i < 4; i++) {
+        if (g_playerData.IsRoundCleared(i + offset)) {
             roundState[i] = ROUND_MARK_OPEN;
             unlockedRounds++;
         } else if (first) {
@@ -884,16 +974,7 @@ void clFlowCup::RefreshUnlocks(int) {
             roundState[i] = ROUND_MARK_HIDDEN;
         }
     }
-    if (message) {
-        /* Gold from the page's last round on, with the gold trophy. */
-        if (g_playerData.RoundIsUnlocked(mode == PAGE_FIRST ? 3 : 7) == 1) {
-            *labelParam = RES_CUPSEL_LAUREL_GOLD;
-            *valueParam = g_figureCupLabelIds[cursor] + 8 + (mode == PAGE_SECOND ? 8 : 0);
-        } else {
-            *labelParam = RES_CUPSEL_LAUREL_BLUE;
-            *valueParam = g_figureCupLabelIds[cursor];
-        }
-    }
+    RefreshLaurel();
 }
 
 /* Generated first (see StopTimer): their constants open the pool. */

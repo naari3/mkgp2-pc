@@ -1,15 +1,14 @@
 /*
  * clItemBox: item box objects, the manager's assets and the debris burst with
- * its responder, 0x8005D954..0x8005F5CC (GC/2.6). The .data at 0x803F9C60
- * holds the compiler's member-function-pointer constants
- * (&clItemBox::PopOut, ...): two from the constructors, four from the step
- * table initializer, which the unit's __sinit copies into g_itemBoxStepTable.
- * Built with -inline deferred, which emits functions in reverse source order,
- * so the source runs from the asset functions down to TransitionToDebris, the
- * step functions and last the debris responder. The float pool
- * (0x806D29A8..0x806D2A10) comes from the literals in that emission order.
+ * its responder (GC/2.6). The unit's .data holds the compiler's
+ * member-function-pointer constants (&clItemBox::PopOut, ...): two from the
+ * constructors, four from the step table initializer, which the unit's __sinit
+ * copies into g_itemBoxStepTable. Built with -inline deferred, which emits
+ * functions in reverse source order, so the source runs from the asset
+ * functions down to TransitionToDebris, the step functions and last the debris
+ * responder. The float pool comes from the literals in that emission order.
  * The PMF temporaries are created at parse time, which puts the GroundSnap
- * constant (0x803F9C60) before the XYZ one (0x803F9C6C), as in the target.
+ * constant before the XYZ one, as in the target.
  */
 #include "game/Clamp.h"
 #include "game/DegToRad.h"
@@ -34,7 +33,7 @@
 extern "C" clItemBoxStep g_itemBoxStepTable[4];
 
 /*
- * clItemBoxManager channel binding and asset lifetime, 0x8005F194..0x8005F53C.
+ * clItemBoxManager channel binding and asset lifetime.
  */
 
 extern "C" {
@@ -206,12 +205,27 @@ void clItemBox::Draw() {
     DrawModel();
 }
 
+/* A piece of random size and turn. */
+static inline void Randomize(BoxParticle &piece) {
+    piece.acceleration = 0.75f;
+    piece.scale = Saturate<float>(3.0f * HSD_Randf(), 0.2f, 3.0f);
+    piece.rotation = 360.0f * HSD_Randf();
+    piece.spin = 360.0f * HSD_Randf();
+    piece.age = 0.3f;
+}
+
+/* Turns (x, y, z) round if it points against (dx, dy, dz). */
+static inline void TurnAlong(float &x, float &y, float &z, float dx, float dy, float dz) {
+    if (dx * x + dy * y + dz * z < 0.0f) {
+        x = -x;
+        y = -y;
+        z = -z;
+    }
+}
+
 /* Starts the burst: every piece at pos, flying as described at
  * TransitionToDebris. */
 inline void DebrisBurst::Burst(const Vec *pos, float dx, float dy, float dz) {
-    float rx;
-    float ry;
-    float rz;
 
     active = 1;
     for (unsigned int i = 0; i < DEBRIS_PIECES; i++) {
@@ -219,22 +233,14 @@ inline void DebrisBurst::Burst(const Vec *pos, float dx, float dy, float dz) {
         particle.x = pos->x;
         particle.y = pos->y;
         particle.z = pos->z;
-        rx = 6.0f * (2.0f * (HSD_Randf() - 0.5f));
-        ry = 6.0f * (2.0f * (HSD_Randf() - 0.5f));
-        rz = 6.0f * (2.0f * (HSD_Randf() - 0.5f));
-        if (dx * rx + dy * ry + dz * rz < 0.0f) {
-            rx = -rx;
-            ry = -ry;
-            rz = -rz;
-        }
+        float rx = 6.0f * (2.0f * (HSD_Randf() - 0.5f));
+        float ry = 6.0f * (2.0f * (HSD_Randf() - 0.5f));
+        float rz = 6.0f * (2.0f * (HSD_Randf() - 0.5f));
+        TurnAlong(rx, ry, rz, dx, dy, dz);
         particle.vx = rx + 1.5f * dx;
         particle.vy = ry + 1.5f * dy;
         particle.vz = rz + 1.5f * dz;
-        particle.acceleration = 0.75f;
-        particle.scale = Saturate<float>(3.0f * HSD_Randf(), 0.2f, 3.0f);
-        particle.rotation = 360.0f * HSD_Randf();
-        particle.spin = 360.0f * HSD_Randf();
-        particle.age = 0.3f;
+        Randomize(particle);
     }
 }
 
@@ -256,7 +262,7 @@ clItemBoxStep g_itemBoxStepTable[4] = {
     PMF_OF(&clItemBox::Idle),
 };
 
-/* Step functions, debris burst and its responder (0x8005D954..0x8005EA94). */
+/* Step functions, debris burst and its responder. */
 
 bool clItemBox::IsPickedUp() {
     return state == ITEMBOX_GONE;
@@ -337,19 +343,11 @@ inline void DebrisBurst::Start(const Vec3c &pos, const Vec &direction) {
         x = 6.0f * (2.0f * (HSD_Randf() - 0.5f));
         y = 6.0f * (2.0f * (HSD_Randf() - 0.5f));
         float z = 6.0f * (2.0f * (HSD_Randf() - 0.5f));
-        if (dx * x + dy * y + dz * z < 0.0f) {
-            x = -x;
-            y = -y;
-            z = -z;
-        }
+        TurnAlong(x, y, z, dx, dy, dz);
         p.vx = x + bx;
         p.vy = y + by;
         p.vz = z + bz;
-        p.acceleration = 0.75f;
-        p.scale = Saturate<float>(3.0f * HSD_Randf(), 0.2f, 3.0f);
-        p.rotation = 360.0f * HSD_Randf();
-        p.spin = 360.0f * HSD_Randf();
-        p.age = 0.3f;
+        Randomize(p);
     }
 }
 DebrisResponder::DebrisResponder(Vec position, Vec direction) {
@@ -362,7 +360,7 @@ unsigned char DebrisResponder::TickDebris() {
     return DebrisBurst_Tick(debris) == 0;
 }
 
-void ItemBoxDebris_DrawParticle(DebrisParticle *particle)
+void ItemBoxDebris_DrawParticle(BoxParticle *particle)
 {
     float transform[3][4];
     Matrix44 m;

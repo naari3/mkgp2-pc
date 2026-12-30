@@ -2,6 +2,7 @@
 #define GAME_TYPES_CLCGAMEDEMOWC_H
 
 #include "game/types/clCGameDemo.h"
+#include <dolphin/mtx.h>
 
 struct clACamera;
 struct clNormal3D;
@@ -9,15 +10,14 @@ struct KartDriver;
 struct KartVisual;
 struct HSD_JObj;
 struct clWCBlossom;
-#include <dolphin/mtx.h>
 
 /* The WC challenge cup's opening demo (clCGameDemoWC.cpp). */
 struct clCGameDemoWC : clCGameDemo {
-    unsigned char first, pad5[3];
-    float frame;
+    unsigned char first;
+    float time;
     clACamera *scene;
     int lightsOwner;
-    clNormal3D *normal;
+    clNormal3D *map;
     KartDriver *driver;
     KartVisual *visual;
     Mtx matrix;
@@ -26,6 +26,7 @@ struct clCGameDemoWC : clCGameDemo {
     clWCBlossom *blossom; /* the falling blossoms */
     clCGameDemoWC();
     virtual int Update();
+    void PlayEvent();
     virtual void Draw();
     virtual ~clCGameDemoWC();
 };

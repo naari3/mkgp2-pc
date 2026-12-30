@@ -14,7 +14,7 @@ struct KartMovement;
 struct PlayCamSpin {
     unsigned char on;
     float step;
-    float angle; /* 0..1 and back */
+    float angle; /* 0..1 and back, times 70 degrees */
     PlayCamSpin() : on(0), step(0.0f), angle(0.0f) {}
     ~PlayCamSpin();
     void Start();
@@ -34,6 +34,14 @@ struct PlayCamShake {
     void SetFromView(float dir);
     void Step();
     Vec GetOffset() const;
+};
+
+/* clPlayCamera::fadeMode: which way FadedDistance moves the camera between
+ * its two distances. A boost pulls it back, its end lets it return. */
+enum PlayCamFade {
+    CAMFADE_NONE = 0,   /* at the near distance */
+    CAMFADE_TO_NEAR = 1,
+    CAMFADE_TO_FAR = 2  /* and stays there */
 };
 
 /* clPlayCamera::holdMode (clPlayCamera::SetHoldMode): what the race camera
@@ -59,21 +67,21 @@ struct clPlayCamera {
     PlayCamMtxBuf view;
     float fade;
     float fadeStep;
-    int fadeMode;
+    int fadeMode;          /* PlayCamFade */
     int holdMode;          /* PlayCamHold */
     Vec3c fixedPosition;
     Vec3c camPos;
     Vec3c axis;
     float unused94;
-    float targetSaturation;
-    float saturation;
-    float introFade;
+    float targetSpeedPull; /* 0..2.5: how far speed and coins pull the camera back (15 units each) */
+    float speedPull;
+    float introLeft;       /* 1 to 0 over the 360 frames of the three intro shots */
     float heightOffset;
     float groundBump;
     PlayCamSpin spin;
     PlayCamShake shake;
     int courseCam;
-    float courseCamWeight;
+    float blackAlpha;      /* the black fade between the intro shots */
 
     clPlayCamera(int character, int kartType, int startSlot, struct KartMovement *src, unsigned char active,
                  unsigned char isPlayer, unsigned char firstPersonView, float yaw);
@@ -81,15 +89,19 @@ struct clPlayCamera {
     void SetFirstPersonView(int enabled);
     void LerpView(const float *target, float t);
     void SetHeightOffset(float value);
-    unsigned char IsRenderReady();
+    unsigned char IsIntroPlaying();
     void SetFixedPosition(const Vec *v);
     void SetHoldMode(int value); /* PlayCamHold */
     void Tick(struct clCamera *lineCam, struct clCamera *worldObj);
+    void FadeAtCut(int shotFrame);
+    void EaseView(Matrix44 &m2);
+    void StepSpin();
+    void EaseSpeedPull();
     void StepSimple(struct clCamera *lineCam, struct clCamera *worldObj);
-    void SetTargetSaturation(float value);
+    void SetTargetSpeedPull(float value);
     int TriggerSpinFlash();
-    void BeginFadeCleanup();
-    void BeginBoostScale();
+    void BeginReturn();
+    void BeginPullBack();
     void RotateByYaw(float yaw);
     float FadedDistance(float lo, float hi);
     void LerpRow(const float *target, float t, float scale, int row);

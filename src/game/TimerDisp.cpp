@@ -1,7 +1,6 @@
 /*
- * 0x802321D4..0x80232884: clTimerDisp, the countdown clock (pulsing ring
- * sprites 0xA3..0xA6 plus a two-digit number) shown in the corner of the
- * card / continue screens.
+ * clTimerDisp, the countdown clock (pulsing ring sprites 0xA3..0xA6 plus a
+ * two-digit number) shown in the corner of the card / continue screens.
  */
 
 #include "game/SpriteAnimIds.h"
@@ -20,6 +19,8 @@ enum TimerDigit {
     TIMER_LAST_DIGIT_0 = 0x184C
 };
 
+/* The timer, at (584, 56) at the top right: the four ring animations and the
+ * three digit sprites, with the parameters of their digit frames. */
 clTimerDisp::clTimerDisp() {
     prio = 4;
     digitSet = DIGITS_LAST;

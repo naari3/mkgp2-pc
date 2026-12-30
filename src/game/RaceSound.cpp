@@ -10,10 +10,11 @@
  *
  * Names from the callers: StartRace when Lakitu's countdown releases the
  * karts, OnLap / OnFinalLap at a lap change, OnFinish(first place) at the
- * goal, SetReverseWarning from Lakitu's reverse-driving flag (SE 0x47).
- * Commands 6 to 8 start and stop the looping SEs 0xA8 (the speaker item),
- * 0xCA (the power-up items) and 0xBF, which SoundMgr_PlaySE_Positional and
- * SoundMgr_StopSE_OrSpecial route here as a count. */
+ * goal, SetReverseWarning from Lakitu's reverse-driving flag (SE_REVERSE_WARNING).
+ * Commands 6 to 8 start and stop the looping SEs SE_SPEAKER_LOOP (the
+ * speaker item), SE_POWERUP_LOOP (the power-up items) and SE_CONGA_LOOP,
+ * which SoundMgr_PlaySE_Positional and SoundMgr_StopSE_OrSpecial route here
+ * as a count. */
 #include "game/SoundIds.h"
 #include "game/Clamp.h"
 #include "game/RaceSound.h"
@@ -28,7 +29,7 @@
 #include "game/MtxTranslationInline.h"
 #include "game/SoundOnceInline.h"
 #include "game/KartPosition.h"
-extern "C" {
+#include "game/KeepWithin.h"
 unsigned char g_raceSoundFirstUpdate = 1;
 RaceSound *g_raceSound;
 /* the two BGM streams of each cup */
@@ -62,12 +63,13 @@ enum RaceSoundBgmRequest {
     RSBGM_NONE = 0,
     RSBGM_STOP = 1,        /* stop both streams */
     RSBGM_START = 2,       /* start the course stream */
-    RSBGM_LAP = 3,         /* lap jingle (SE 0x49) */
+    RSBGM_LAP = 3,         /* lap jingle (SE_LAP) */
     RSBGM_FINAL_LAP = 4,   /* start the final-lap stream, fade the course one */
-    RSBGM_FINISH = 5,      /* SE 0x1E, fade everything */
-    RSBGM_FINISH_ON = 6    /* the same with SE 0x1C (RaceSound_OnFinish(1)) */
+    RSBGM_FINISH = 5,      /* SE_GOAL_LOSE, fade everything */
+    RSBGM_FINISH_ON = 6    /* the same with SE_GOAL_WIN (RaceSound_OnFinish(1)) */
 };
 
+/* The race music of kind: the BGM list of the cup and the card's volume. */
 RaceSound::RaceSound(unsigned char kind) {
     this->kind = kind;
     volume = clSound::cardVolumeLevel(-1);
@@ -169,10 +171,10 @@ void RaceSound_SetReverseWarning(unsigned char on) {
     }
 }
 
-/* The next three start/stop the looping SEs 0xA8 (the tone-deaf speaker
- * item), 0xCA (the star and the other power-up items) and 0xBF (counted:
- * 0xBF plays while any request is open); Update fades them in and out and
- * ducks the BGM under them. */
+/* The next three start/stop the looping SEs SE_SPEAKER_LOOP (the tone-deaf
+ * speaker item), SE_POWERUP_LOOP (the star and the other power-up items) and
+ * SE_CONGA_LOOP (counted: it plays while any request is open); Update fades
+ * them in and out and ducks the BGM under them. */
 void RaceSound_SetSpeakerLoop(unsigned char on) {
     if (g_raceSound) {
         g_raceSound->Command(RSCMD_SPEAKER_LOOP, on != 0);
@@ -326,7 +328,7 @@ unsigned char SoundMgr_Calc3DParams(unsigned int id, const Vec *position, unsign
 /* Takes a race event (RSCMD_*): the start, stop, lap, final lap and finish
  * events set the BGM step that Update runs next (on: the finish with its own
  * sound); the reverse warning plays or stops at once; the loops are turned on
- * or off for Update (the 0xBF loop counts its requests). */
+ * or off for Update (the SE_CONGA_LOOP loop counts its requests). */
 void RaceSound::Command(unsigned int cmd, int on) {
     if (bgm == 0) {
         return;
@@ -383,9 +385,7 @@ void RaceSound::Command(unsigned int cmd, int on) {
             level++;
         } else {
             level--;
-            if (level < 0) {
-                level = 0;
-            }
+            KeepAtLeast(level, 0);
         }
         break;
     }
@@ -419,7 +419,7 @@ void RaceSound::EndMode() {
 /* Once a frame. The first frame finds the local player's kart. After that,
  * unless muted for the goal: the engine sound of the nearest other kart
  * (0x40000050, pitched by its speed) and its skid sound (0x40000051, while it
- * slides off its heading), and the speaker, power-up and 0xBF loops fading in
+ * slides off its heading), and the speaker, power-up and SE_CONGA_LOOP loops fading in
  * or out over 50 frames, the BGM ducked while they play. Then one step of the
  * BGM mode (RSBGM_*). */
 void RaceSound::Update() {
@@ -441,13 +441,13 @@ void RaceSound::Update() {
                 Vec p, q, delta;
                 int i;
                 int nearest = -1;
-                float dist;
                 KartDriver *k = RaceSlot_GetDriverPtr(player);
                 KartDriver_ReadPosition(k, &p);
                 for (i = 0; i < 8; ++i) {
                     if (i != player) {
                         k = RaceSlot_GetDriverPtr(i);
                         if (k) {
+                            float dist;
                             KartDriver_ReadPosition(k, &q);
                             PSVECSubtract(&q, &p, &delta);
                             float d = PSVECSquareMag(&delta);
@@ -505,9 +505,7 @@ void RaceSound::Update() {
                 SoundMgr_SetVolume(SE_SPEAKER_LOOP, 127.0f * speakerLoopFade);
             } else {
                 speakerLoopFade -= 0.02f;
-                if (speakerLoopFade < 0.0f) {
-                    speakerLoopFade = 0.0f;
-                }
+                KeepAtLeast(speakerLoopFade, 0.0f);
                 if (SoundMgr_IsActive(SE_SPEAKER_LOOP)) {
                     SoundMgr_SetVolume(SE_SPEAKER_LOOP, 127.0f * speakerLoopFade);
                     if (speakerLoopFade == 0.0f) {
@@ -523,9 +521,7 @@ void RaceSound::Update() {
                 SoundMgr_PlayIfStopped(SE_POWERUP_LOOP);
             } else {
                 powerUpLoopFade -= 0.02f;
-                if (powerUpLoopFade < 0.0f) {
-                    powerUpLoopFade = 0.0f;
-                }
+                KeepAtLeast(powerUpLoopFade, 0.0f);
                 SoundMgr_StopIfPlaying(SE_POWERUP_LOOP);
             }
             if (level > 0) {
@@ -571,7 +567,7 @@ void RaceSound::Update() {
             }
             break;
         case RSBGM_LAP:
-            if ((unsigned char)SoundMgr_Play(SE_LAP)) {
+            if (SoundMgr_Play(SE_LAP)) {
                 EndMode();
             }
             break;
@@ -598,10 +594,10 @@ void RaceSound::Update() {
             switch (phase) {
             case 0:
                 if (mode == RSBGM_FINISH_ON) {
-                    if ((unsigned char)SoundMgr_Play(SE_GOAL_WIN)) {
+                    if (SoundMgr_Play(SE_GOAL_WIN)) {
                         phase++;
                     }
-                } else if ((unsigned char)SoundMgr_Play(SE_GOAL_LOSE)) {
+                } else if (SoundMgr_Play(SE_GOAL_LOSE)) {
                     phase++;
                 }
                 muted = 1;
@@ -620,4 +616,3 @@ void RaceSound::Update() {
         }
     }
 }
-} /* extern "C" */

@@ -201,7 +201,7 @@ int HomingMarker::Start() {
 }
 
 /* Hides the reticle and, for the local player, stops the lock-on sound
- * (0x6B). */
+ * (SE_HOMING_LOCKED). */
 void HomingMarker::Stop() {
     if (reticle->id != HomingReticle::PHASE_OFF) {
         reticle->id = HomingReticle::PHASE_OFF;
@@ -230,13 +230,13 @@ void HomingMarker::SetTarget(KartDriver *kart) {
  * it eases onto the target over 30 frames (then activates the reticle) or,
  * without a target, eases back to the centre over 60 frames and wobbles
  * there in one of three patterns, a new one each second; locking and
- * locked follow the target. For a local player sound 0x6B loops while
- * locked. */
+ * locked follow the target. For a local player SE_HOMING_LOCKED loops
+ * while locked. */
 void HomingMarker::Update() {
-    float depth;
 
     clCamera *scene = GetCourseScene3D();
     if (scene && kart) {
+        float depth;
         float(*m)[4] = kart->GetKartRootMtx();
 
         Mtx_GetTranslation(&target, m);
@@ -279,8 +279,8 @@ void HomingMarker::Update() {
                     wobble = 0;
                 }
             }
-            cur.x += kWobbleAmplitude[wobble].x * LUT_Sin12Bit(6.0f * phase);
-            cur.y += kWobbleAmplitude[wobble].y * LUT_Sin12Bit(6.0f * phase);
+            cur.x += kWobbleAmplitude[wobble].x * LUT_SinDeg(6.0f * phase);
+            cur.y += kWobbleAmplitude[wobble].y * LUT_SinDeg(6.0f * phase);
         }
         break;
     case HomingReticle::PHASE_LOCKING:
@@ -422,14 +422,18 @@ static float Clamp(float v) {
     return ClampRange<float>(v, 0.0f, 1.0f);
 }
 
-/* A triangle wave of period 10: 0 up to 1 at 5 and back down. */
-static float Pulse(float v) {
-    v = WrapRange<float>(v, 0.0f, 10.0f);
+static inline void FoldPulse(float &v) {
     if (v >= 5.0f) {
         v = 1.0f - (v - 5.0f) / 5.0f;
     } else {
         v /= 5.0f;
     }
+}
+
+/* A triangle wave of period 10: 0 up to 1 at 5 and back down. */
+static float Pulse(float v) {
+    v = WrapRange<float>(v, 0.0f, 10.0f);
+    FoldPulse(v);
     return v;
 }
 
@@ -479,11 +483,7 @@ void HomingReticle::Update() {
     case PHASE_LOCKING: {
         if (t < 15.0f) {
             float t = WrapRange<float>(this->t, 0.0f, 10.0f);
-            if (t >= 5.0f) {
-                t = 1.0f - (t - 5.0f) / 5.0f;
-            } else {
-                t /= 5.0f;
-            }
+            FoldPulse(t);
             subs[0].Set(32.0f, 0.0f, kColorCyan, t);
             subs[1].Set(42.0f, 0.0f, kColorCyan, t);
             subs[2].on = 0;
@@ -573,10 +573,10 @@ void HomingReticle::Update() {
 /* Projects the world anchor to the screen and eases the marker toward it. */
 void EffectHandle::Update() {
     Vec screen = { 0.0f, 0.0f, 0.0f };
-    float depth;
 
     clCamera *scene = GetCourseScene3D();
     if (scene) {
+        float depth;
         scene->ProjectPoint(&screen.x, &screen.y, &screen.z, &depth, anchor.x, anchor.y, anchor.z);
     }
     blend += 1.0f / 30.0f;
@@ -623,7 +623,6 @@ inline void SharedEffect::DrawLayer(HomingReticleLayer *sub, int marker, int slo
  * from slot 1, 3 from slot 2 and 4 from slot 3. */
 void HomingReticle::Draw() {
     float x;
-    float y;
 
     if (id == PHASE_OFF) {
         return;
@@ -636,7 +635,7 @@ void HomingReticle::Draw() {
         return;
     }
     G2D_Begin(0);
-    y = pos.y;
+    float y = pos.y;
     x = pos.x;
     fx->DrawLayerAt(&subs[0], 0, &fx->slots[0], x, y, 2, 5);
     fx->DrawLayer(&subs[1], 1, 1, x, y, 2, 5);

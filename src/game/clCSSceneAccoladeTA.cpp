@@ -12,15 +12,15 @@
  * the name entry of game/flowcard/name_entry.hpp, which clFlowCard.cpp
  * shares: its weak copies made here are dropped by the linker.
  *
- * CoinContinue's members are inline functions of game/CoinContinueInline.h
- * and RecordBanner::Update is inline in this file; with `-sym on` each is
- * generated right behind its first user, as in the target's exception
- * table, and none is expanded because the yes/no panel's inline functions
+ * CoinContinue's members are inline functions of game/CoinContinueInline.h and
+ * RecordBanner::Update is inline in this file; with `-sym on` each is
+ * generated right behind its first user, as in the target's exception table,
+ * and none is expanded because the yes/no panel's inline functions
  * (game/ChoicePanelInline.h) put their estimates above the inline limit
- * (docs/thread_tips.md, "Why a header function is generated behind its
- * user and not expanded"). The copies of the panel's functions made here
- * are dropped by the linker. FadeTrack's inline constructor (0x8021ED0C)
- * is emitted after them as in the target.
+ * (docs/thread_tips.md, "Why a header function is generated behind its user
+ * and not expanded"). The copies of the panel's functions made here are
+ * dropped by the linker. FadeTrack's inline constructor is emitted after them
+ * as in the target.
  */
 /* The head of .rodata: tables of shared headers, in this order. Nothing here
  * reads them; the name entry's come with clCSSceneAccoladeTA_types.h. */
@@ -31,20 +31,21 @@
 #include "game/types/ResCtrl.h"
 #include "game/shared_param_table.h"
 #include "game/unused_zero.h"
-#include "game/ItemDisplay.h"
+#include "game/TitleDisplay.h"
 #include "game/GameIds.h"
 #include <vector>
-/* The panel as the class it is: std::vector lists, owning sprite slots and
- * the inline functions of game/ChoicePanelInline.h. */
-struct Sprite;
 #include <memory>
 #include "game/clCSSceneAccoladeTA_types.h"
 #include "game/ChoicePanelInline.h"
-
 #include "game/misc3d/Draw2D.h"
-/* Shared tables nothing here reads. */
 #include "game/popup_tables.h"
 #include "game/SafeDelete.h"
+#include "game/RaceSelection.h"
+/* The panel as the class it is: std::vector lists, owning sprite slots and
+ * the inline functions of game/ChoicePanelInline.h. */
+struct Sprite;
+
+/* Shared tables nothing here reads. */
 /* The cup and course title sprites, the values of CSPartsResultStage.cpp's
  * kStageCupSprites and kStageCourseSprites (normal cups, challenge cups). */
 static const int sCupTitleRes[8] = {
@@ -70,7 +71,6 @@ static const float kValueX[2] = { 384.0f, 432.0f };
 
 TaRun g_taRaceRecord; /* the time attack run just finished */
 
-#include "game/RaceSelection.h"
 /* The digit loop is an inline in the original: only then is the strength-
  * reduced offset counter initialised with `mr` from `i` (regalloc_patterns 94).
  * `res` is the caller's local (reference parameter), so it is coloured after
@@ -113,7 +113,7 @@ void clCSSceneAccoladeTA::Destroy() { delete this; }
  * whatever the register holds (the matched code compares it too). */
 void clCSSceneAccoladeTA::DrawResult(float alpha) {
     float k;
-    float pulse = 1.0f - LUT_Sin12Bit(3.0f * x14);
+    float pulse = 1.0f - LUT_SinDeg(3.0f * x14);
     Draw2D_SpriteScaledAlpha(1, 320.0f, 154.0f, 1.25f, 1.0f, alpha, RES_TA_BAND);
     Draw2D_SpriteAlpha(1, 254.0f, 32.0f, alpha, kCourseNameAnims[g_cupId - 1][g_longRoundFlag]);
     Draw2D_SpriteAlpha(1, 173.0f, 132.0f, alpha, RES_TA_TIME);
@@ -223,11 +223,11 @@ inline void RecordBanner::Update() {
     clMenuInput *in = GetInput();
     switch (state) {
     case RECORDBANNER_OPENING: {
-        int a = 128.0f * (timer / 6.0f);
-        if (a >= 128) {
-            a = 128;
+        int alpha = 128.0f * (timer / 6.0f);
+        if (alpha >= 128) {
+            alpha = 128;
         }
-        back->SetAlpha(a);
+        back->SetAlpha(alpha);
         if (!flash.get()->IsPlaying()) {
             state++;
             glow->SetActive(1);
@@ -239,9 +239,9 @@ inline void RecordBanner::Update() {
     }
     case RECORDBANNER_SHOWN:
         if (timer <= 10) {
-            unsigned char a = 255.0f * (timer / 10.0f);
-            rows[0].SetAlpha(a);
-            rows[1].SetAlpha(a);
+            unsigned char alpha = 255.0f * (timer / 10.0f);
+            rows[0].SetAlpha(alpha);
+            rows[1].SetAlpha(alpha);
         }
         if (in->held == MENUCMD_DECIDE || timer >= 240) {
             state++;
@@ -253,15 +253,15 @@ inline void RecordBanner::Update() {
         break;
     case RECORDBANNER_CLOSING: {
         if (timer <= 10) {
-            unsigned char a = 255.0f * (1.0f - timer / 10.0f);
-            rows[0].SetAlpha(a);
-            rows[1].SetAlpha(a);
+            unsigned char alpha = 255.0f * (1.0f - timer / 10.0f);
+            rows[0].SetAlpha(alpha);
+            rows[1].SetAlpha(alpha);
         }
-        int a = 128.0f * (1.0f - timer / 6.0f);
-        if (a < 0) {
-            a = 0;
+        int alpha = 128.0f * (1.0f - timer / 6.0f);
+        if (alpha < 0) {
+            alpha = 0;
         }
-        back->SetAlpha(a);
+        back->SetAlpha(alpha);
         if (!flash.get()->IsPlaying()) {
             state++;
             timer = 0;
@@ -335,7 +335,7 @@ void clCSSceneAccoladeTA::Update() {
         if (timer >= 40.0f) {
             timer = 0.0f;
             if (rank >= 0 && rank < 10) {
-                if (noRecord == 1) {
+                if (cardInReader == 1) {
                     state = STATE_RECORD_IN;
                 } else {
                     state = STATE_NAME_ENTRY_START;
@@ -368,7 +368,7 @@ void clCSSceneAccoladeTA::Update() {
             timer = 0.0f;
             SAFE_DELETE(banner);
             if (rank >= 0 && rank < 10) {
-                if (noRecord == 0) {
+                if (cardInReader == 0) {
                     state = STATE_NAME_ENTRY_START;
                 } else {
                     state = STATE_RECORD_IN;
@@ -380,7 +380,7 @@ void clCSSceneAccoladeTA::Update() {
         break;
     case STATE_NAME_ENTRY_START:
         entry = new NameEntry(HasKanaKeyboard());
-        ItemDisplay_GetOrCreate()->Start(RES_TITLE_ENTER_NAME_GUIDE);
+        TitleDisplay_GetOrCreate()->Start(RES_TITLE_ENTER_NAME_GUIDE);
         state = STATE_NAME_ENTRY;
         break;
     case STATE_NAME_ENTRY:
@@ -394,7 +394,7 @@ void clCSSceneAccoladeTA::Update() {
             for (int k = 1; k < 5; k++) name.c[k] = buf[k];
             delete entry;
             entry = 0;
-            ItemDisplay_GetOrCreate()->Hide();
+            TitleDisplay_GetOrCreate()->Hide();
             TaEntry *rec = TaRecord_GetEntry_Current(rank);
             for (int k = 0; k < 6; k++) rec->name[k] = name.c[k];
             teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
@@ -438,7 +438,7 @@ void clCSSceneAccoladeTA::Update() {
         course->alpha = 0.0f;
         timer = 0.0f;
         state = STATE_REVEAL;
-        if (has_title_changed() == 1 || noRecord != 0) {
+        if (has_title_changed() == 1 || cardInReader != 0) {
             state = STATE_REVEAL;
         } else {
             state = STATE_FINISH;
@@ -452,7 +452,7 @@ void clCSSceneAccoladeTA::Update() {
             fade = 0.0f;
             if (has_title_changed() == 1) {
                 state = STATE_TITLE_IN;
-            } else if (noRecord != 0) {
+            } else if (cardInReader != 0) {
                 state = STATE_COIN_IN;
             } else {
                 state = STATE_FINISH;
@@ -480,7 +480,7 @@ void clCSSceneAccoladeTA::Update() {
     case STATE_TITLE_OUT:
         title->Update();
         if (timer >= 30.0f) {
-            if (noRecord != 0) {
+            if (cardInReader != 0) {
                 state = STATE_COIN_IN;
             } else {
                 state = STATE_FINISH;
@@ -516,7 +516,7 @@ void clCSSceneAccoladeTA::Update() {
         break;
     case STATE_COIN:
         coin->Update();
-        if (coin->state == 3) {
+        if (coin->state == CoinContinue::STATE_DONE) {
             state = STATE_COIN_OUT;
             timer = 0.0f;
         }
@@ -585,11 +585,11 @@ void clCSSceneAccoladeTA::Draw() {
     }
 }
 clCSSceneAccoladeTA::clCSSceneAccoladeTA()
-    : state(STATE_FADE_IN), timer(0.0f), x18(0), noRecord(0), rank(-1), showBanner(0), time(0.0f), best(-1.0f),
+    : state(STATE_FADE_IN), timer(0.0f), unused18(0), cardInReader(0), rank(-1), showBanner(0), time(0.0f), best(-1.0f),
       fade(1.0f), credit(0), record(0), banner(0), title(0), coin(0), entry(0),
       prompt(new SpritePairOwner(SPR_ANI_PEDAL_A, -1, RES_JOU_CAPTION_SKIP, -1, 4)), course(new Sprite(SPR_TAB_BGIMG, 0)), reverseMark(new ReverseMark) {
     rank = TaRecord_GetLastInsertedRank();
-    noRecord = Card_IsCardInReader();
+    cardInReader = Card_IsCardInReader();
     showBanner = RoundResult_GetInstance()->firstClear;
     time = g_totalRaceTime;
     for (int k = 0; k < 6; k++) {
@@ -612,7 +612,7 @@ clCSSceneAccoladeTA::clCSSceneAccoladeTA()
         DebugPrintf("dir   :%d \n", TaPassword_GetDir());
         DebugPrintf("record:%f \n", TaPassword_GetRecord());
     }
-    if (noRecord == 0) {
+    if (cardInReader == 0) {
         StoreTaRun(g_playerData, g_taRaceRecord);
     }
     int res;

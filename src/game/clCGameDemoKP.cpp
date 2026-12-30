@@ -1,8 +1,7 @@
 /*
- * 0x80125948..0x80126CC4: clCGameDemoKP, the Koopa challenge demo. A real
- * class like clCGameDemoRB (clCGameDemoRB.cpp): the unit emits its base
- * lists, vtable, RTTI and names. -inline deferred, so the members are in
- * reverse address order.
+ * clCGameDemoKP, the Koopa challenge demo. A real class like clCGameDemoRB
+ * (clCGameDemoRB.cpp): the unit emits its base lists, vtable, RTTI and names.
+ * -inline deferred, so the members are in reverse address order.
  */
 /* The scene classes under their real names; the inline clACamera dtor makes
  * the unit emit (and the linker fold) clACamera's table, leaving its names at
@@ -10,6 +9,7 @@
 #include "game/types/SceneLightSlot.h"
 #include "game/Clamp.h"
 #include "game/DegToRad.h"
+#include "game/CastleScenery.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/SoundIds.h"
 #include "game/clJobRunner.h"
@@ -27,8 +27,8 @@
 #include "game/types/clCGameDemoKP.h"
 #include "game/JObjInline.h"
 #include "game/types/math_fns.h"
-/* .rodata 0x80355A58..0x80356070: this TU's pool. The constructor reaches
- * its string literals through the hoisted section base like the target. */
+/* This TU's pool. The constructor reaches its string literals through the
+ * hoisted section base like the target. */
 #include "game/speed_curves.h"
 #include "game/DemoSceneInline.h"
 #include "sysdolphin/baselib/jobj.h"
@@ -36,11 +36,20 @@
 /* The model file and the camera path joint. */
 const char *g_demoKPDatName = "challenge_demo_KP.dat";
 const char *g_demoKPPlayerJointName = "KP_callenge_player_set_joint";
-extern "C" {
 float g_demoKPEffectTexU = 1.0f;
 
 extern float g_demoKPEffectTexU;
 float g_demoKPEffectTexV;
+
+/* The boss of the scene: the robot when the player is Bowser. */
+inline void clCGameDemoKP::CreateBoss() {
+    if (g_characterId == CHARA_BOWSER) {
+        boss = new clNormal3D("boss_meka_koopa.dat", 0);
+        bossJoint = boss->ResolveJointByName("challenge_meka_koopa_effect_set_joint");
+    } else {
+        boss = new clNormal3D("boss_koopa.dat", 0);
+        bossJoint = boss->ResolveJointByName("challenge_koopa_effect_set_joint");
+    }
 }
 
 /* Loads the demo scene and camera (challenge_demo_KP.dat), the player's
@@ -51,16 +60,16 @@ clCGameDemoKP::clCGameDemoKP() {
     time = 0.0f;
     scene = 0;
     lightsOwner = -1;
-    normal = 0;
-    extra = 0;
-    joint = 0;
+    map = 0;
+    boss = 0;
+    bossJoint = 0;
     effect = 0;
     for (int i = 0; i < 5; i++) {
         effectJoints[i] = 0;
     }
     driver = 0;
     visual = 0;
-    anchor = 0;
+    playerJoint = 0;
     PSMTXIdentity(matrix);
     vfx = 0;
     for (int i = 0; i < 5; i++) {
@@ -68,17 +77,11 @@ clCGameDemoKP::clCGameDemoKP() {
     }
     skyDomeYaw = 0.0f;
     skyCloudYaw = 0.0f;
-    DemoScene_Load(scene, normal, g_demoKPDatName);
+    DemoScene_Load(scene, map, g_demoKPDatName);
     DemoScene_CreateKart(driver, visual, matrix, 0);
-    anchor = normal->ResolveJointByName(g_demoKPPlayerJointName);
-    if (g_characterId == CHARA_BOWSER) {
-        extra = new clNormal3D("boss_meka_koopa.dat", 0);
-        joint = extra->ResolveJointByName("challenge_meka_koopa_effect_set_joint");
-    } else {
-        extra = new clNormal3D("boss_koopa.dat", 0);
-        joint = extra->ResolveJointByName("challenge_koopa_effect_set_joint");
-    }
-    extra->SetAnimLoop();
+    playerJoint = map->ResolveJointByName(g_demoKPPlayerJointName);
+    CreateBoss();
+    boss->SetAnimLoop();
     ProcessSystemTick(0);
     MObjDefaultClass_Override();
     effect = new clNormal3D("ef_cm5_02_opening.dat", 0);
@@ -89,15 +92,15 @@ clCGameDemoKP::clCGameDemoKP() {
     effectJoints[2] = effect->ResolveJointByName("_wind_sphere_joint");
     effectJoints[3] = effect->ResolveJointByName("_b_wind_joint");
     effectJoints[4] = effect->ResolveJointByName("_g_wind_joint");
-    sceneJoints[0] = normal->ResolveJointByName("KP_callenge_zyougan01_joint");
-    sceneJoints[1] = normal->ResolveJointByName("KP_callenge_zyougan02_joint");
-    sceneJoints[2] = normal->ResolveJointByName("KP_callenge_zyougan03_joint");
-    sceneJoints[3] = normal->ResolveJointByName("KP_callenge_kp01_skydome_joint");
-    sceneJoints[4] = normal->ResolveJointByName("KP_callenge_kp03_skycloud_joint");
-    g_raceCamera = 0;
+    sceneJoints[0] = map->ResolveJointByName("KP_callenge_zyougan01_joint");
+    sceneJoints[1] = map->ResolveJointByName("KP_callenge_zyougan02_joint");
+    sceneJoints[2] = map->ResolveJointByName("KP_callenge_zyougan03_joint");
+    sceneJoints[3] = map->ResolveJointByName("KP_callenge_kp01_skydome_joint");
+    sceneJoints[4] = map->ResolveJointByName("KP_callenge_kp03_skycloud_joint");
+    g_raceShadow = 0;
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
-    lightsOwner = SceneLights_RegisterArchive(normal->archive, SCENELIGHT_LOCAL);
+    lightsOwner = SceneLights_RegisterArchive(map->archive, SCENELIGHT_LOCAL);
     vfx = new DemoVfx;
     SetResourceLoadingFlag(1);
 }
@@ -106,13 +109,30 @@ clCGameDemoKP::clCGameDemoKP() {
 clCGameDemoKP::~clCGameDemoKP() {
     DemoScene_Detach(lightsOwner);
     delete scene;
-    delete normal;
-    delete extra;
+    delete map;
+    delete boss;
     delete effect;
     delete visual;
     delete driver;
     delete vfx;
     DemoScene_ReleaseManagers();
+}
+
+/* A ring of the landing grows and fades; open goes from 0 to 1. */
+static inline void SpreadRing(HSD_JObj *&ring, float open) {
+    HSD_JObjSetScaleX(ring, 1.2f * open + 1.0f);
+    HSD_JObjSetScaleY(ring, 0.5f * open + 1.0f);
+    HSD_JObjSetScaleZ(ring, 1.2f * open + 1.0f);
+    JObjTree_SetAdjustColorAlpha(ring, 255 - (int)(255.0f * open));
+}
+
+/* The two effect parts fade out from frame 120 to 125. */
+static inline void FadeParts(HSD_JObj *&a, HSD_JObj *&b, float &time) {
+    if (a && b && (time >= 90.0f || time <= 125.0f)) {
+        unsigned char level = 255.0f * Saturate<float>((time - 120.0f) / 5.0f, 0.0f, 1.0f);
+        JObjTree_SetAdjustColorAlpha(a, 255 - level);
+        JObjTree_SetAdjustColorAlpha(b, 255 - level);
+    }
 }
 
 /* One frame (380 in all): plays scene, camera, Bowser and the effects at
@@ -133,9 +153,9 @@ int clCGameDemoKP::Update() {
     if (time == 75.0f) {
         SoundMgr_Play(SE_HEAVY_LAND);
     }
-    DemoScene_Seek(normal, scene, time);
-    extra->SetAnimFrame(time);
-    extra->Exec();
+    DemoScene_Seek(map, scene, time);
+    boss->SetAnimFrame(time);
+    boss->Exec();
     effect->SetAnimFrame(time);
     effect->Exec();
     if (effectJoints[0]) {
@@ -143,11 +163,8 @@ int clCGameDemoKP::Update() {
             HSD_JObjSetFlagsAll(effectJoints[0], JOBJ_HIDDEN);
         } else {
             HSD_JObjClearFlagsAll(effectJoints[0], JOBJ_HIDDEN);
-            float k = Saturate<float>((time - 85.0f) / 15.0f, 0.0f, 1.0f);
-            HSD_JObjSetScaleX(effectJoints[0], 1.2f * k + 1.0f);
-            HSD_JObjSetScaleY(effectJoints[0], 0.5f * k + 1.0f);
-            HSD_JObjSetScaleZ(effectJoints[0], 1.2f * k + 1.0f);
-            JObjTree_SetAdjustColorAlpha(effectJoints[0], 255 - (int)(255.0f * k));
+            float open = Saturate<float>((time - 85.0f) / 15.0f, 0.0f, 1.0f);
+            SpreadRing(effectJoints[0], open);
         }
     }
     if (effectJoints[1]) {
@@ -155,69 +172,48 @@ int clCGameDemoKP::Update() {
             HSD_JObjSetFlagsAll(effectJoints[1], JOBJ_HIDDEN);
         } else {
             HSD_JObjClearFlagsAll(effectJoints[1], JOBJ_HIDDEN);
-            float k = Saturate<float>((time - 90.0f) / 15.0f, 0.0f, 1.0f);
-            HSD_JObjSetScaleX(effectJoints[1], 1.2f * k + 1.0f);
-            HSD_JObjSetScaleY(effectJoints[1], 0.5f * k + 1.0f);
-            HSD_JObjSetScaleZ(effectJoints[1], 1.2f * k + 1.0f);
-            JObjTree_SetAdjustColorAlpha(effectJoints[1], 255 - (int)(255.0f * k));
+            float open = Saturate<float>((time - 90.0f) / 15.0f, 0.0f, 1.0f);
+            SpreadRing(effectJoints[1], open);
         }
     }
-    if (effectJoints[2] && joint) {
+    if (effectJoints[2] && bossJoint) {
         if (time > 80.0f) {
             HSD_JObjSetFlagsAll(effectJoints[2], JOBJ_HIDDEN);
         } else {
-            float(*m)[4] = HSD_JObjGetMtxPtr(joint);
+            float(*m)[4] = HSD_JObjGetMtxPtr(bossJoint);
             Vec pos;
             Mtx_GetTranslation(&pos, m);
             pos.y += -265.0f;
             pos.z += -28.0f;
             HSD_JObjSetTranslate(effectJoints[2], &pos);
             if (time >= 70.0f) {
-                float k = Saturate<float>((time - 70.0f) / 10.0f, 0.0f, 1.0f);
-                HSD_JObjSetScaleX(effectJoints[2], 0.8f * k + 1.0f);
-                HSD_JObjSetScaleY(effectJoints[2], 1.0f - 0.9f * k);
+                float open = Saturate<float>((time - 70.0f) / 10.0f, 0.0f, 1.0f);
+                HSD_JObjSetScaleX(effectJoints[2], 0.8f * open + 1.0f);
+                HSD_JObjSetScaleY(effectJoints[2], 1.0f - 0.9f * open);
             }
             JObjTree_TranslateTObjs(effectJoints[2], g_demoKPEffectTexU, g_demoKPEffectTexV);
         }
     }
-    if (effectJoints[3] && effectJoints[4]) {
-        if (time >= 90.0f || time <= 125.0f) {
-            unsigned char level = 255.0f * Saturate<float>((time - 120.0f) / 5.0f, 0.0f, 1.0f);
-            JObjTree_SetAdjustColorAlpha(effectJoints[3], 255 - level);
-            JObjTree_SetAdjustColorAlpha(effectJoints[4], 255 - level);
-        }
-    }
-    JObjTree_TranslateTObjs(sceneJoints[0], 0.0f, 0.002f);
-    JObjTree_TranslateTObjs(sceneJoints[1], 0.0f, -0.002f);
-    JObjTree_TranslateTObjs(sceneJoints[2], 0.0f, -0.002f);
-    skyDomeYaw += DEG_TO_RAD(1.0f) / 20.0f;
-    if (skyDomeYaw >= DEG_TO_RAD(360.0f)) {
-        skyDomeYaw -= DEG_TO_RAD(360.0f);
-    }
-    skyCloudYaw += DEG_TO_RAD(1.0f) / 30.0f;
-    if (skyCloudYaw >= DEG_TO_RAD(360.0f)) {
-        skyCloudYaw -= DEG_TO_RAD(360.0f);
-    }
-    HSD_JObjSetRotationY(sceneJoints[3], skyDomeYaw);
-    HSD_JObjSetRotationY(sceneJoints[4], skyCloudYaw);
+    FadeParts(effectJoints[3], effectJoints[4], time);
+    AnimateScenery(sceneJoints[0], sceneJoints[1], sceneJoints[2], sceneJoints[3], skyDomeYaw,
+                   sceneJoints[4], skyCloudYaw);
     Vec prev;
     Mtx_GetTranslation(&prev, matrix);
     float angle = 0.0f;
-    PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
-    PSMTXConcat(HSD_JObjGetMtxPtr(anchor), matrix, matrix);
+    DemoScene_PlaceOnJoint(playerJoint, matrix, 1.45f);
     Vec cur;
     Mtx_GetTranslation(&cur, matrix);
-    Vec d;
-    PSVECSubtract(&cur, &prev, &d);
-    float dist = PSVECMag(&d);
+    Vec heading;
+    PSVECSubtract(&cur, &prev, &heading);
+    float dist = PSVECMag(&heading);
     if (dist != 0.0f && time > 0.0f) {
         Vec fwd;
         Mtx_GetAxisZ(&fwd, matrix);
-        PSVECNormalize(&d, &d);
+        PSVECNormalize(&heading, &heading);
         PSVECNormalize(&fwd, &fwd);
-        Vec c;
-        PSVECCrossProduct(&d, &fwd, &c);
-        angle = 4.0f * asinf(c.x + c.y + c.z);
+        Vec turn;
+        PSVECCrossProduct(&heading, &fwd, &turn);
+        angle = 4.0f * asinf(turn.x + turn.y + turn.z);
     }
     DemoScene_DriveKart(driver, visual, angle, dist);
     Vec eye;
@@ -238,8 +234,8 @@ int clCGameDemoKP::Update() {
 void clCGameDemoKP::Draw() {
     if (scene->Ready() == 1) {
         DemoScene_BeginDraw(&scene);
-        normal->RenderJObjTree(7);
-        extra->RenderJObjTree(7);
+        map->RenderJObjTree(7);
+        boss->RenderJObjTree(7);
         driver->RenderTimed(KART_RENDER_ALL, 1);
         ItemObjectManager_Render();
         DrawEffect_TickAndCull();

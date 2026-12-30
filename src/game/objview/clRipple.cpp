@@ -73,7 +73,7 @@ struct MorphNode {
                 VtxDesc *d = &original[i][j];
                 if (attr == 9) {
                     if (d->count != 1) goto fail;
-                    if (d->format != 4) goto fail;
+                    if (d->format != GX_TF_RGB565) goto fail;
                     sizes[i] = j;
                     input[i] = (Vec *)original[i][j].array;
                 }
@@ -181,7 +181,7 @@ inline void MorphNode::Blend(int side, float blend) {
 inline void MorphNode::Sides(float angles[2]) {
     for (int side = 0; side < 2; side++) {
         float alpha;
-        float blend = 0.5f * (1.0f + LUT_Sin12Bit(angles[side]));
+        float blend = 0.5f * (1.0f + LUT_SinDeg(angles[side]));
         if (angles[side] < 90.0f || angles[side] >= 270.0f) {
             alpha = 2.0f * blend;
         } else {

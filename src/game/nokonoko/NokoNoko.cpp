@@ -19,6 +19,7 @@
 #include "game/DrawEffectPool.h"
 #include "game/ServiceButton.h"
 #include "game/types/operator_new.h"
+#include "game/KeepWithin.h"
 extern "C" {
 /* NokoNoko's .rodata: the path the walkers follow, the three behaviour
  * tables (one row per step, state -1 ends a table) and the model files. */
@@ -326,8 +327,6 @@ unsigned char NokoNoko_CheckHitAndKill(Vec *pos, Vec *out, float radius) {
 
 /* Nearest live NokoNoko (state < 4) to a point. */
 unsigned char NokoNoko_FindNearest(const Vec *pos, Vec *out) {
-    float bestDist;
-    Vec diff;
 
     if (pos == 0 || out == 0) {
         return 0;
@@ -335,6 +334,8 @@ unsigned char NokoNoko_FindNearest(const Vec *pos, Vec *out) {
     NokoNoko *best = 0;
     for (NokoNoko *n = g_nokonokoHead; n != 0; n = n->next) {
         if (n->state < NOKO_KNOCKED) {
+            Vec diff;
+            float bestDist;
             PSVECSubtract(pos, &n->pos, &diff);
             if (best == 0) {
                 best = n;
@@ -469,7 +470,6 @@ inline void NokoNoko::TurnBackFrom(Vec &d, Vec &fwd) {
 void NokoNoko::Update() {
     Vec d;
     Vec fwd;
-    Vec normal;
     float h;
     int i;
 
@@ -495,9 +495,7 @@ void NokoNoko::Update() {
         }
         if (timer == 0 && kindTable >= 0) {
             kindIndex++;
-            if (kindIndex < 0) {
-                kindIndex = 0;
-            }
+            KeepAtLeast(kindIndex, 0);
             if (g_nokoNokoKindTables[kindTable][kindIndex].state == NOKO_STATE_END) {
                 kindIndex = 0;
             }
@@ -557,6 +555,7 @@ void NokoNoko::Update() {
     to[3].z = pos.z - 8.5f;
     unsigned char hitWall = 0;
     for (i = 0; i < 4; i++) {
+        Vec normal;
         if (Terrain_RaycastWall(&from[i], &to[i], &fwd, &normal)) {
             PSVECSubtract(&fwd, &to[i], &d);
             d.y = 0.0f;

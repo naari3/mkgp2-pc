@@ -1,11 +1,12 @@
 #ifndef GAME_ITEMSELECTSTATE_H
 #define GAME_ITEMSELECTSTATE_H
 
-#include "game/types/RefillChoice.h"
+#include "game/types/ItemPicker.h"
 
 struct PlayerData;
+struct ResCtrl;
 struct ItemSelectState {
-    RefillChoice *refill;  /* the item chooser (cursor and the items picked) */
+    ItemPicker *picker;  /* the cursor and the items picked */
     /* groups[]; SELECT_PICK is the first of the three picked items. */
     enum Group {
         SELECT_OPENING, SELECT_MESSAGE, SELECT_FRAME, SELECT_PICK,
@@ -17,7 +18,7 @@ struct ItemSelectState {
     unsigned int sprites[SPRITE_COUNT];
     unsigned int itemSprites[66];
     TextManager *prompt;   /* "pick three items" */
-    /* phase: SLIDE_IN brings the item table in (ItemSel_Begin), DIM_IN and
+    /* phase: SLIDE_IN brings the item table in (Begin), DIM_IN and
      * DIM_OUT fade the overlay sprite, PICK takes three items, and PICKED
      * sets doneFlag 90 frames later; WAIT does nothing. phaseFrames counts
      * the frames of the phase. */
@@ -29,14 +30,19 @@ struct ItemSelectState {
     unsigned char doneFlag,shownFlag,pad15a[2];
     struct Slot { int col, row, item; } slots[3];
     ItemSelectState();
+    void CreatePanel(ResCtrl &plate);
+    void CreatePrompt();
+    void CreateBar(ResCtrl &plate);
     ~ItemSelectState();
     void Update();
+    void MoveArrows();
     void InitSprites();
     void FillRemainingSlots();
-    RefillChoice *GetRefillChoice() const { return refill; }
-    int RecordRefill(PlayerData *playerData, const RefillChoice *choice, int &row, int &item);
+    ItemPicker *GetPicker() const { return picker; }
+    int RecordPick(PlayerData *playerData, const ItemPicker *choice, int &row, int &item);
     void ApplyFade(float fade);
     void DrawItems();
-    void ItemSel_Ready();
+    void Begin();
+    void Ready();
 };
 #endif

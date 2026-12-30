@@ -1,7 +1,7 @@
-/* 0x80124F2C..0x80125948: clCGameDemoDK, the DK STAGE challenge demo (260
- * frames): the kart, holding the 10-ton hammer, uses it at frame 100, and a
- * green hit flash goes off at each Noko Noko shell on the frames in
- * sShellHitFrames. INPUT_CANCEL skips it. */
+/* clCGameDemoDK, the DK STAGE challenge demo (260 frames): the kart, holding
+ * the 10-ton hammer, uses it at frame 100, and a green hit flash goes off at
+ * each Noko Noko shell on the frames in sShellHitFrames. INPUT_CANCEL skips
+ * it. */
 #include "game/GameIds.h"
 #include "game/DemoKartScene.h"
 #include "game/clJobRunner.h"
@@ -19,10 +19,8 @@
 #include "game/KartItem.h"
 #include "game/DrawEffectPool.h"
 #include "game/DemoSceneInline.h"
-extern "C" {
 const char *g_challengeDemoDKFile = "challenge_demo_DK.dat";
 const char *g_challengeDemoDKPlayerJoint = "DK_challenge_demo_player_set_joint";
-}
 
 static const float sShellHitFrames[10] = {102.0f,120.0f,129.0f,151.0f,167.0f,170.0f,188.0f,210.0f,222.0f,228.0f};
 
@@ -33,26 +31,26 @@ clCGameDemoDK::clCGameDemoDK() {
     time = 0.0f;
     scene = 0;
     lightsOwner = -1;
-    normal = 0;
+    map = 0;
     driver = 0;
     visual = 0;
     joint = 0;
     PSMTXIdentity(matrix);
-    DemoScene_Load(scene, normal, g_challengeDemoDKFile);
+    DemoScene_Load(scene, map, g_challengeDemoDKFile);
     DemoScene_CreateKart(driver, visual, matrix, 0);
-    joint = normal->ResolveJointByName(g_challengeDemoDKPlayerJoint);
+    joint = map->ResolveJointByName(g_challengeDemoDKPlayerJoint);
     driver->EquipItem(ITEM_10T_HAMMER);
     ProcessSystemTick(0);
     shells = new clNormal3D("challenge_demo_nokonoko.dat", 0);
     shells->SetAnimLoop();
-    DemoScene_FinishSetup(&scene, &normal, &lightsOwner);
+    DemoScene_FinishSetup(&scene, &map, &lightsOwner);
 }
 
 /* Frees the scene, kart and shells. */
 clCGameDemoDK::~clCGameDemoDK() {
     DemoScene_Detach(lightsOwner);
     delete scene;
-    delete normal;
+    delete map;
     delete shells;
     delete visual;
     delete driver;
@@ -69,7 +67,7 @@ int clCGameDemoDK::Update() {
     } else if ((time += 1.0f) >= 260.0f) {
         return SCENE_CHALLENGE;
     }
-    DemoScene_Seek(normal, scene, time);
+    DemoScene_Seek(map, scene, time);
     shells->SetAnimFrame(time);
     shells->Exec();
     Vec prev;
@@ -78,17 +76,17 @@ int clCGameDemoDK::Update() {
     DemoScene_PlaceOnJoint(joint, matrix, 1.45f);
     Vec cur;
     Mtx_GetTranslation(&cur, matrix);
-    Vec d;
-    PSVECSubtract(&cur, &prev, &d);
-    float dist = PSVECMag(&d);
+    Vec heading;
+    PSVECSubtract(&cur, &prev, &heading);
+    float dist = PSVECMag(&heading);
     if (dist != 0.0f && time > 0.0f) {
         Vec fwd;
         Mtx_GetAxisZ(&fwd, matrix);
-        PSVECNormalize(&d, &d);
+        PSVECNormalize(&heading, &heading);
         PSVECNormalize(&fwd, &fwd);
-        Vec c;
-        PSVECCrossProduct(&d, &fwd, &c);
-        angle = 4.0f * asinf(c.x + c.y + c.z);
+        Vec turn;
+        PSVECCrossProduct(&heading, &fwd, &turn);
+        angle = 4.0f * asinf(turn.x + turn.y + turn.z);
     }
     DemoScene_DriveKart(driver, visual, angle, dist);
     Vec t;
@@ -98,10 +96,10 @@ int clCGameDemoDK::Update() {
         if (time == sShellHitFrames[i]) {
             char name[0x100];
             sprintf(name, "challenge_demo_hit_%d_joint", i + 1);
-            HSD_JObj *hj = shells->ResolveJointByName(name);
-            if (hj != 0) {
-                HSD_JObjSetupMatrix(hj);
-                Mtx_GetTranslation(&t, hj->mtx);
+            HSD_JObj *joint = shells->ResolveJointByName(name);
+            if (joint != 0) {
+                HSD_JObjSetupMatrix(joint);
+                Mtx_GetTranslation(&t, joint->mtx);
                 t.y += 5.0f;
                 DrawEffect_SpawnWithDescriptor(DRAWFX_HIT_FLASH_GREEN, t);
             }
@@ -126,7 +124,7 @@ int clCGameDemoDK::Update() {
 void clCGameDemoDK::Draw() {
     if (scene->Ready() == 1) {
         DemoScene_BeginDraw(&scene);
-        normal->RenderJObjTree(7);
+        map->RenderJObjTree(7);
         shells->RenderJObjTree(7);
         if (time >= 100.0f) {
             driver->RenderTimed(KART_RENDER_ALL, 1);

@@ -1,4 +1,4 @@
-/* clCSPartsChallenge : clCSPartsInerface (0x8013EC58..0x8014017C), the
+/* clCSPartsChallenge : clCSPartsInerface, the
  * challenge invitation of the result screen after a cup is cleared: the
  * award banner ("cleared" and the cup's name), the invitation letter that
  * has arrived, then the cup's challenge card with its rules
@@ -32,16 +32,16 @@
 #include "game/InputButtons.h"
 #include "game/SafeDelete.h"
 extern "C" {
-/* This unit's .rodata, 0x80360498..0x803604F8. */
+/* This unit's .rodata. */
 extern const int g_resultCupModelRes[8][2] = {
-    { 2720, 2721 }, /* CUP_MR */
-    { 2692, 2693 }, /* CUP_DK */
-    { 2678, 2679 }, /* CUP_WC */
-    { 2734, 2735 }, /* CUP_PC */
-    { 2706, 2707 }, /* CUP_KP */
-    { 2752, 2753 }, /* CUP_RB */
-    { 2772, 2773 }, /* CUP_YI */
-    { 2762, 2763 } /* CUP_DN */
+    { RES_BG_MR_CHALLENGE_A, RES_BG_MR_CHALLENGE_B }, /* CUP_MR */
+    { RES_BG_DK_CHALLENGE_A, RES_BG_DK_CHALLENGE_B }, /* CUP_DK */
+    { RES_BG_WC_CHALLENGE_A, RES_BG_WC_CHALLENGE_B }, /* CUP_WC */
+    { RES_BG_PC_CHALLENGE_A, RES_BG_PC_CHALLENGE_B }, /* CUP_PC */
+    { RES_BG_KP_CHALLENGE_A, RES_BG_KP_CHALLENGE_B }, /* CUP_KP */
+    { RES_BG_RB_CHALLENGE_A, RES_BG_RB_CHALLENGE_B }, /* CUP_RB */
+    { RES_BG_YI_CHALLENGE_A, RES_BG_YI_CHALLENGE_B }, /* CUP_YI */
+    { RES_BG_DN_CHALLENGE_A, RES_BG_DN_CHALLENGE_B } /* CUP_DN */
 };
 extern const int g_resultCupSpriteRes[8] = {
     RES_CHALLENGE_RULES_MR, /* CUP_MR */
@@ -137,6 +137,18 @@ inline void clCSPartsChallenge::NextState() {
     stateTimer = 0.0f;
 }
 
+/* After half a second of black: the card's effect group, the burst sound
+ * and the cup's background. */
+inline void clCSPartsChallenge::StartCardBurst() {
+    done = 0;
+    NextState();
+    SpriteGroup_CreateOrInit(&anims[1], &sResultFxGroup1Id, 0, 320.0f, 240.0f);
+    SoundMgr_Play(SE_CHALLENGE_RESULT_BURST);
+    int idx = cup - 1;
+    anims[1]->SetAnimParamCached(RES_BG_MR_5A, g_resultCupModelRes[idx][0]);
+    anims[1]->SetAnimParamCached(RES_BG_MR_5B, g_resultCupModelRes[idx][1]);
+}
+
 /* The steps: the banner and letter fade in (15 frames) and wait for the pedal
  * (up to 300), the screen goes black (15), stays black (30) while the
  * challenge card is set up (SE_CHALLENGE_RESULT_BURST), clears (15), the card
@@ -189,13 +201,7 @@ void clCSPartsChallenge::Update() {
         break;
     case CHALLENGE_BLACK:
         if ((stateTimer += 1.0f) > 30.0f) {
-            done = 0;
-            NextState();
-            SpriteGroup_CreateOrInit(&anims[1], &sResultFxGroup1Id, 0, 320.0f, 240.0f);
-            SoundMgr_Play(SE_CHALLENGE_RESULT_BURST);
-            int idx = cup - 1;
-            anims[1]->SetAnimParamCached(RES_BG_MR_5A, g_resultCupModelRes[idx][0]);
-            anims[1]->SetAnimParamCached(RES_BG_MR_5B, g_resultCupModelRes[idx][1]);
+            StartCardBurst();
         }
         break;
     case CHALLENGE_FROM_BLACK:
@@ -203,7 +209,7 @@ void clCSPartsChallenge::Update() {
             NextState();
             SpriteHandle_SetScale(sprite, 1.1f, 1.1f);
             SpriteHandle_SetCornerAlpha(sprite, 0);
-            SpriteHandle_SetActiveFlag(sprite, 1);
+            SpriteHandle_SetVisible(sprite, 1);
         }
         break;
     case CHALLENGE_CARD_IN:
@@ -241,9 +247,7 @@ void clCSPartsChallenge::Update() {
  * letter with the line saying it has arrived. */
 void clCSPartsChallenge::DrawTitle(float fade) {
     unsigned int color;
-    float x;
     char buf[0x80];
-    int len;
 
     Draw2D_SpriteScaledRGBA(obj, 320.0f, 373.0f, 1.25f, 1.0f, 1.0f, 1.0f, 1.0f, fade, RES_AWARD_BANNER, 0);
     Draw2D_SpriteAlpha(obj, 320.0f, 266.0f, fade, RES_INVITE_LETTER);
@@ -275,8 +279,8 @@ void clCSPartsChallenge::DrawTitle(float fade) {
     if (isEnglishVersion() == 0) {
         sprintf(buf, "%s%s%s", GetLangText(LANG_INVITE_FROM), GetLangText(LANG_INVITE_LETTER),
                 GetLangText(LANG_INVITE_ARRIVED));
-        len = strlen(buf);
-        x = 320.0f - 10.5f * (0.5f * (len - 1));
+        int len = strlen(buf);
+        float x = 320.0f - 10.5f * (0.5f * (len - 1));
         tm.SetPos(x, 377.0f);
         tm.SetTexture(GetLangText(LANG_INVITE_FROM));
         tm.color = color;
@@ -302,8 +306,8 @@ void clCSPartsChallenge::DrawTitle(float fade) {
         ctx->Draw(&tm, obj);
         tm.SetAlign(0);
         sprintf(buf, "%s%s", GetLangText(LANG_INVITE2_LETTER), GetLangText(LANG_INVITE2_ARRIVED));
-        len = strlen(buf);
-        x = 320.0f - 15.5f * (0.5f * (len - 1));
+        int len = strlen(buf);
+        float x = 320.0f - 15.5f * (0.5f * (len - 1));
         tm.SetPos(x, 400.0f);
         tm.SetTexture(GetLangText(LANG_INVITE2_LETTER));
         tm.color = color;
@@ -334,8 +338,6 @@ static inline void PlaceThreeLines(TextManager &line0, TextManager &line1, TextM
 /* The cup's challenge card and its rule lines (the time limit or the count
  * filled in where the challenge has one). */
 void clCSPartsChallenge::DrawCaption(float fade) {
-    int count;
-    float limit;
 
     int alpha = (int)(255.0f * fade);
     ResCtrl rc;
@@ -361,6 +363,8 @@ void clCSPartsChallenge::DrawCaption(float fade) {
         SetTexts(line0, line1, line2, cup);
         PlaceThreeLines(line0, line1, line2, scale);
     } else {
+        float limit;
+        int count;
         switch (g_cupId) {
         case CUP_MR:
         case CUP_WC:

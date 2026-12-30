@@ -10,9 +10,11 @@
 /* One cup icon: its animation state machine (TickSlot). */
 struct CupSlot {
     int state;
-    int phase;
+    int phase; /* of TILE_CHOSEN */
+    enum ChosenPhase { CHOSEN_RAISE, CHOSEN_MOVE, CHOSEN_DONE };
     int ticks;
     Sprite *sprite;
+    void Free();
 };
 
 /* roundState: what a round's marker shows; picks one of its sprites. */
@@ -85,12 +87,30 @@ public:
     unsigned char lastCupOpenSecond;
 
     clFlowCup();
+    void ResetSlots();
     virtual ~clFlowCup();
     virtual int Update();
+    void ShowPageTitle();
+    void ResetState();
+    void CreateRoundMarks();
+    void CreatePage();
+    void TickPageTurn();
+    void CreatePageBack();
+    void FinishPageTurn();
+    void PlaceIcons();
+    void SlideCaption();
+    void StartSelection();
+    void MoveCursor();
+    void CheckDecide();
+    void TickDecided();
+    void TickBanner();
     virtual void Draw();
+    void DrawChosenCup();
+    void TurnPage(int mode, int cursor);
     int SetTileState(int index, int state);
     unsigned char TickSlot(int index);
     void RefreshUnlocks(int round);
+    void RefreshLaurel();
     void DrawSide();
     void SetMarkAlpha(float a);
     void ShowCupBanner(int sel);

@@ -36,6 +36,8 @@
 #include "game/clGame.h"
 #include "game/TransitionEffect.h"
 #include "game/types/RaceContextArray.h"
+#include "game/HudPartMask.h"
+#include "game/types/ItemSelect.h"
 
 /* The marker over the kart that each kart's homing item aims at. The versus
  * race and the demo race have this loop written out. */
@@ -87,7 +89,7 @@ static inline void Race_FreePlayerAndCoins()
     SetPlayerCarObject(0);
     teSingleton<clItemBoxManager>::DeleteInstance();
     CoinSystem_Shutdown();
-    g_raceCamera = 0;
+    g_raceShadow = 0;
 }
 
 /* Lakitu's flag and wrong-way sign, the lap banner and the course's objects. */
@@ -191,6 +193,24 @@ static inline void Race_ShowStatus(HudManager *&hud, clCarObject *&car) {
     hud->SetRacePosition(g_finalRacePosition);
 }
 
+/* The race HUD over the scene: the start parts once the race runs, the
+ * timer and lap parts, player's item frame until the goal, the rest. The
+ * single race has it written out with player 0: through this inline its
+ * object differs. */
+static inline void Race_DrawHud(HudManager *&hud, const int &player) {
+    if (IsRaceStarted() == 1) {
+        hud->DrawMasked(g_hudPartMask0);
+    }
+    hud->DrawMasked(g_hudPartMask6 | g_hudPartMask4 | g_hudPartMask5 | g_hudPartMask3 | g_hudPartMask8 |
+                    g_hudPartMask9);
+    if (g_currentLap < g_totalLaps + 1) {
+        g_itemSelects[player]->DrawHud();
+    }
+    hud->DrawMasked(g_hudPartMask2 | g_hudPartMask1 | g_hudPartMask10 | g_hudPartMask11 | g_hudPartMask13 |
+                    g_hudPartMask7 | g_hudPartMask14 | g_hudPartMask15);
+    hud->DrawMasked(g_hudPartMask12);
+}
+
 /* The HUD parts that every race shows. */
 static inline void Race_RegisterHud(HudManager *&hud) {
     hud->RegisterOverlay(HUD_TIMER);
@@ -244,7 +264,7 @@ static inline void Race_FinishKart(int player, const int &slot) {
     RaceResult_StoreLatest(GetKartSlotCharId(slot), g_finalRacePosition, g_bestLapTime, g_totalRaceTime);
     g_raceResultCode =
         RaceResult_InsertSortedRank(GetKartSlotCharId(slot), g_finalRacePosition, g_bestLapTime, g_totalRaceTime);
-    SetRaceResultLatestPtr((void *)g_raceResultCode);
+    SetRaceResultLatest(g_raceResultCode);
 }
 
 #endif /* GAME_RACEFRAME_H */

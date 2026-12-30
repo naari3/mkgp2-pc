@@ -2,7 +2,7 @@
 #include "game/singleton/TimerDisp.h"
 #include "game/clJobRunner.h"
 #include "game/types/clTimerDisp.h"
-#include "game/ItemDisplay.h"
+#include "game/TitleDisplay.h"
 #include "game/clFlow.h"
 #include "game/GameIds.h"
 #include "game/PlayerData.h"
@@ -26,14 +26,11 @@
 #include "game/bitread/TaPassword.h"
 #include "game/PlayStats.h"
 
-extern "C++" {
-}
-
 struct clResult : clJobRunner {
     virtual int Update();
     virtual void Draw();
     virtual ~clResult();
-    int mode;
+    int mode; /* the game mode the result is for */
     clSceneInterface *scene;
     CreditHud *display;
     clResult() {
@@ -48,16 +45,16 @@ struct clResult : clJobRunner {
         g_continueAfterGpClear = 0;
         g_continueAsBattleGuest = 0;
         if (g_gameMode == GAMEMODE_GP)
-            mode = 0;
+            mode = GAMEMODE_GP;
         else if (g_gameMode == GAMEMODE_TA)
-            mode = 1;
+            mode = GAMEMODE_TA;
         else
-            mode = 2;
+            mode = GAMEMODE_VS;
         int selected = mode;
         if (!scene) switch (selected) {
-            case 0: scene = new clResultType00; break;
-            case 1: scene = new clResultType01; break;
-            case 2: scene = new clResultType02; break;
+            case GAMEMODE_GP: scene = new clResultType00; break;
+            case GAMEMODE_TA: scene = new clResultType01; break;
+            case GAMEMODE_VS: scene = new clResultType02; break;
             }
     }
 };
@@ -71,7 +68,7 @@ clResult::~clResult() {
     clMnLabelManager_Free();
     clMnPopupManager::free();
     clMnYesNoManager::free();
-    ItemDisplay_Destroy();
+    TitleDisplay_Destroy();
     TimerDisp_Destroy();
     FlashFx_Destroy();
     RoundResult_Destroy();
@@ -85,17 +82,22 @@ clResult::~clResult() {
     }
 }
 
+/* Destroys the scene, if there is one, and clears the pointer. */
+static inline void ReleaseScene(clSceneInterface *&s) {
+    if (s) {
+        s->Destroy();
+        s = 0;
+    }
+}
+
 /* Runs the result scene; when it is done, frees the race's sprites and
- * resources and returns 4 if the cup's challenge game follows (g_cupId is
- * moved to it), else 3. -2 while running. */
+ * resources and goes to the race again if the cup's challenge game follows
+ * (g_cupId is moved to it), else to SCENE_KART2. */
 int clResult::Update() {
     SprSlot_ClearAll();
     if (scene->done) {
         if (scene) {
-            if (scene) {
-                scene->Destroy();
-                scene = 0;
-            }
+            ReleaseScene(scene);
         }
         SpriteHandle_ResetAll();
         ResEntry_ReleaseAll();

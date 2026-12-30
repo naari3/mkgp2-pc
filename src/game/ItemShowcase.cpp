@@ -1,6 +1,6 @@
 /*
- * 0x8020AF08..0x8020B4F8: item showcase (spinning item model / shell
- * effect with a sparkle animation set) shown on the item get screen.
+ * Item showcase (spinning item model / shell effect with a sparkle animation
+ * set) shown on the item get screen.
  */
 
 #include "game/DegToRad.h"
@@ -11,6 +11,7 @@
 #include "game/types/clCSModel.h"
 #include "game/types/ItemHolders.h"
 #include "game/types/clCSAnim.h"
+#include "game/types/CSAnimKey.h"
 #include "game/types/stCSItemData.h"
 #include "game/types/ItemShowcase.h"
 #include "game/SpriteHandle.h"
@@ -20,59 +21,73 @@
 #include "game/ItemPoseInline.h"
 #include "game/FloatStep.h"
 
-struct ShowAnimCommand {
-    int op, frames;
-    float x, y, sx, sy, angle, r, g, b, alpha;
+/* The three sparkles, each with its own keys. */
+static const CSAnimKey sparkleA[9] = {
+    { CSANIM_WAIT, 45, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f },
+    { CSANIM_TWEEN, 10, 241.0f, 156.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f },
+    { CSANIM_TWEEN, 5, 241.0f, 156.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f },
+    { CSANIM_TWEEN, 15, 241.0f, 156.0f, 1.125f, 1.125f, 0.0f, 1.0f, 1.0f, 1.0f, 0.75f },
+    { CSANIM_WAIT, 10, 241.0f, 156.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f },
+    { CSANIM_TWEEN, 10, 368.0f, 166.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f },
+    { CSANIM_TWEEN, 5, 368.0f, 166.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f },
+    { CSANIM_TWEEN, 15, 368.0f, 166.0f, 1.125f, 1.125f, 0.0f, 1.0f, 1.0f, 1.0f, 0.75f },
+    { CSANIM_END, 0, 368.0f, 166.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f },
 };
 
-/* Separate programs share the compiler-generated section base. */
-static const ShowAnimCommand sparkleA[9] = {
-    {1, 45, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 241.0f, 156.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 5, 241.0f, 156.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
-    {2, 15, 241.0f, 156.0f, 1.125f, 1.125f, 0.0f, 1.0f, 1.0f, 1.0f, 0.75f},
-    {1, 10, 241.0f, 156.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 368.0f, 166.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 5, 368.0f, 166.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
-    {2, 15, 368.0f, 166.0f, 1.125f, 1.125f, 0.0f, 1.0f, 1.0f, 1.0f, 0.75f},
-    {5, 0, 368.0f, 166.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
+static const CSAnimKey sparkleB[19] = {
+    { CSANIM_WAIT, 55, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f },
+    { CSANIM_TWEEN, 10, 438.0f, 60.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f },
+    { CSANIM_TWEEN, 5, 438.0f, 60.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f },
+    { CSANIM_TWEEN, 15, 438.0f, 60.0f, 1.125f, 1.125f, 0.0f, 1.0f, 1.0f, 1.0f, 0.75f },
+    { CSANIM_WAIT, 30, 438.0f, 60.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f },
+    { CSANIM_LABEL, 0, 0.0f, 0.0f, 0.0f, 0.0f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f },
+    { CSANIM_TWEEN, 10, 350.0f, 100.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f },
+    { CSANIM_TWEEN, 30, 350.0f, 100.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f },
+    { CSANIM_WAIT, 20, 350.0f, 100.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f },
+    { CSANIM_TWEEN, 10, 360.0f, 166.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f },
+    { CSANIM_TWEEN, 10, 360.0f, 166.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f },
+    { CSANIM_WAIT, 13, 360.0f, 166.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f },
+    { CSANIM_TWEEN, 10, 278.0f, 60.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f },
+    { CSANIM_TWEEN, 10, 278.0f, 60.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f },
+    { CSANIM_WAIT, 3, 278.0f, 60.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f },
+    { CSANIM_TWEEN, 10, 368.0f, 166.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f },
+    { CSANIM_TWEEN, 10, 368.0f, 166.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f },
+    { CSANIM_WAIT, 4, 368.0f, 166.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f },
+    { CSANIM_GOTO, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
 };
 
-static const ShowAnimCommand sparkleB[19] = {
-    {1, 55, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 438.0f, 60.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 5, 438.0f, 60.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
-    {2, 15, 438.0f, 60.0f, 1.125f, 1.125f, 0.0f, 1.0f, 1.0f, 1.0f, 0.75f},
-    {1, 30, 438.0f, 60.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
-    {0, 0, 0.0f, 0.0f, 0.0f, 0.0f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 10, 350.0f, 100.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 30, 350.0f, 100.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
-    {1, 20, 350.0f, 100.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 360.0f, 166.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 10, 360.0f, 166.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
-    {1, 13, 360.0f, 166.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 278.0f, 60.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 10, 278.0f, 60.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
-    {1, 3, 278.0f, 60.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 368.0f, 166.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 10, 368.0f, 166.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
-    {1, 4, 368.0f, 166.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
-    {3, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+static const CSAnimKey sparkleC[11] = {
+    { CSANIM_WAIT, 65, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f },
+    { CSANIM_TWEEN, 10, 241.0f, 130.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f },
+    { CSANIM_TWEEN, 5, 241.0f, 130.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f },
+    { CSANIM_TWEEN, 15, 241.0f, 130.0f, 1.125f, 1.125f, 0.0f, 1.0f, 1.0f, 1.0f, 0.75f },
+    { CSANIM_WAIT, 20, 241.0f, 130.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f },
+    { CSANIM_LABEL, 0, 0.0f, 0.0f, 0.0f, 0.0f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f },
+    { CSANIM_WAIT, 15, 241.0f, 130.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f },
+    { CSANIM_TWEEN, 10, 270.0f, 176.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f },
+    { CSANIM_TWEEN, 30, 270.0f, 176.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f },
+    { CSANIM_WAIT, 20, 270.0f, 176.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f },
+    { CSANIM_GOTO, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
 };
 
-static const ShowAnimCommand sparkleC[11] = {
-    {1, 65, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 241.0f, 130.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 5, 241.0f, 130.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
-    {2, 15, 241.0f, 130.0f, 1.125f, 1.125f, 0.0f, 1.0f, 1.0f, 1.0f, 0.75f},
-    {1, 20, 241.0f, 130.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
-    {0, 0, 0.0f, 0.0f, 0.0f, 0.0f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
-    {1, 15, 241.0f, 130.0f, 1.5f, 1.5f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
-    {2, 10, 270.0f, 176.0f, 0.3f, 0.3f, MTXDegToRad(-90.0f), 1.0f, 1.0f, 1.0f, 0.5f},
-    {2, 30, 270.0f, 176.0f, 1.0f, 1.0f, MTXDegToRad(-30.0f), 1.0f, 1.0f, 1.0f, 1.0f},
-    {1, 20, 270.0f, 176.0f, 2.0f, 2.0f, MTXDegToRad(90.0f), 1.0f, 1.0f, 1.0f, 0.0f},
-    {3, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-};
+/* The item's model; the banana train and the pump are several. */
+inline void ItemShowcase::CreateModel() {
+    if (itemId == ITEM_BANANA_TRAIN) {
+        triple = new TripleHolder(7, 320.0f, 150.0f, 0.028f);
+        triple->SetAlpha(alpha);
+    } else if (itemId == ITEM_PUMP) {
+        pair = new PairHolder(7, 320.0f, 150.0f, 0.028f);
+        pair->SetAlpha(alpha);
+    } else {
+        stCSItemData *xform = Item_GetDisplayXform(itemId);
+        Item_ShowModel(model, itemId, xform, 320.0f, 150.0f, 0.028f);
+        if (itemId == ITEM_TRIPLE_TERESA) {
+            model->SetColor(1.3f, 1.3f, 1.3f, alpha);
+        } else {
+            model->SetAlpha(alpha);
+        }
+    }
+}
 
 /* Shows the item won this race (g_raceRewardItem) as a turning 3D model
  * with sparkles for t frames; nothing if no item was won. Banana train and
@@ -94,21 +109,7 @@ ItemShowcase::ItemShowcase(int t) {
     timer = t;
     glow = 0.0f;
     PreviewModel_InitLists();
-    if (itemId == ITEM_BANANA_TRAIN) {
-        triple = new TripleHolder(7, 320.0f, 150.0f, 0.028f);
-        triple->SetAlpha(alpha);
-    } else if (itemId == ITEM_PUMP) {
-        pair = new PairHolder(7, 320.0f, 150.0f, 0.028f);
-        pair->SetAlpha(alpha);
-    } else {
-        stCSItemData *xf = Item_GetDisplayXform(itemId);
-        Item_ShowModel(model, itemId, xf, 320.0f, 150.0f, 0.028f);
-        if (itemId == ITEM_TRIPLE_TERESA) {
-            model->SetColor(1.3f, 1.3f, 1.3f, alpha);
-        } else {
-            model->SetAlpha(alpha);
-        }
-    }
+    CreateModel();
     PreloadResource(RES_CP_DEMO_PRIZE);
     loaded = true;
     PreloadResource(RES_RESULT_SPARKLE);

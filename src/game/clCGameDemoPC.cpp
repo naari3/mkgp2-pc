@@ -1,6 +1,6 @@
 /*
- * 0x80127584..0x80127ECC: challenge demo where the kart hops at
- * frame 150 (SetAnimJump, tyre effects off) and lands at frame 190.
+ * Challenge demo where the kart hops at frame 150 (SetAnimJump, tyre effects
+ * off) and lands at frame 190.
  */
 #include "game/TerrainFlags.h"
 #include "game/ItemEffectBusPrivate.h"
@@ -20,10 +20,8 @@
 #include "game/types/KartVisual.h"
 #include "game/KartItem.h"
 #include "game/DemoSceneInline.h"
-extern "C" {
 const char *g_challengeMapPLFile = "PL_challenge_map.dat";
 const char *g_challengeDemoPLPlayerJoint = "PL_challenge_player_set_joint";
-}
 
 /* Loads the challenge map with its camera, the challenge object and the
  * player's kart on the map's player joint. */
@@ -32,27 +30,27 @@ clCGameDemoPC::clCGameDemoPC() {
     time = 0.0f;
     scene = 0;
     lightsOwner = -1;
-    normal = 0;
+    map = 0;
     driver = 0;
     visual = 0;
     joint = 0;
     PSMTXIdentity(matrix);
-    DemoScene_Load(scene, normal, g_challengeMapPLFile);
+    DemoScene_Load(scene, map, g_challengeMapPLFile);
     DemoScene_CreateKart(driver, visual, matrix, 1);
     visual->ResetTireStrength(0.0f, 1.0f);
     visual->SetTerrainTypes(TERRAINF_ROAD, TERRAINF_ROAD);
-    joint = normal->ResolveJointByName(g_challengeDemoPLPlayerJoint);
+    joint = map->ResolveJointByName(g_challengeDemoPLPlayerJoint);
     ProcessSystemTick(0);
     obj = new clNormal3D("PL_challenge_obj.dat", 0);
     obj->SetAnimLoop();
     obj->SetFlags(RENDER_XLU, 0);
-    DemoScene_FinishSetup(&scene, &normal, &lightsOwner);
+    DemoScene_FinishSetup(&scene, &map, &lightsOwner);
 }
 
 clCGameDemoPC::~clCGameDemoPC() {
     DemoScene_Detach(lightsOwner);
     delete scene;
-    delete normal;
+    delete map;
     delete obj;
     delete visual;
     delete driver;
@@ -69,7 +67,7 @@ int clCGameDemoPC::Update() {
     } else if ((time += 1.0f) >= 300.0f) {
         return SCENE_CHALLENGE;
     }
-    DemoScene_Seek(normal, scene, time);
+    DemoScene_Seek(map, scene, time);
     obj->SetAnimFrame(time);
     obj->Exec();
     Vec prev;
@@ -78,17 +76,17 @@ int clCGameDemoPC::Update() {
     DemoScene_PlaceOnJoint(joint, matrix, 1.45f);
     Vec cur;
     Mtx_GetTranslation(&cur, matrix);
-    Vec d;
-    PSVECSubtract(&cur, &prev, &d);
-    float dist = PSVECMag(&d);
+    Vec heading;
+    PSVECSubtract(&cur, &prev, &heading);
+    float dist = PSVECMag(&heading);
     if (dist != 0.0f && time > 0.0f) {
         Vec fwd;
         Mtx_GetAxisZ(&fwd, matrix);
-        PSVECNormalize(&d, &d);
+        PSVECNormalize(&heading, &heading);
         PSVECNormalize(&fwd, &fwd);
-        Vec c;
-        PSVECCrossProduct(&d, &fwd, &c);
-        angle = 4.0f * asinf(c.x + c.y + c.z);
+        Vec turn;
+        PSVECCrossProduct(&heading, &fwd, &turn);
+        angle = 4.0f * asinf(turn.x + turn.y + turn.z);
     }
     driver->itemBus->SnapshotAndFullReset();
     DemoScene_DriveKart(driver, visual, angle, dist);
@@ -115,7 +113,7 @@ int clCGameDemoPC::Update() {
 void clCGameDemoPC::Draw() {
     if (scene->Ready() == 1) {
         DemoScene_BeginDraw(&scene);
-        normal->RenderJObjTree(7);
+        map->RenderJObjTree(7);
         driver->RenderTimed(KART_RENDER_ALL, 1);
         Scene_DrawItemsAndFlush();
         obj->RenderJObjTree(7);

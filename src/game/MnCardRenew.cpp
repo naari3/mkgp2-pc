@@ -1,8 +1,8 @@
-/* clMnCardRenew (0x80241C1C..0x80242DEC, with its __sinit): the prompt to renew a card that
- * has no plays left, paid with coins or free play, then the write or the
- * eject. The binary names this file "MnCardRenew.cpp". */
+/* clMnCardRenew: the prompt to renew a card that has no plays left, paid with
+ * coins or free play, then the write or the eject. The binary names this file
+ * "MnCardRenew.cpp". */
 #include "game/SpriteAnimIds.h"
-#include "game/ItemDisplay.h"
+#include "game/TitleDisplay.h"
 #include "game/GameIds.h"
 #include "game/types/FlowPanel.h"
 #include "game/FlowPanelMsg.h"
@@ -149,7 +149,7 @@ void clMnCardRenew::Select() {
     if (timer > 0) {
         --timer;
     }
-    clTimerDisp *message = g_timerDisp ? g_timerDisp : (g_timerDisp = new clTimerDisp);
+    clTimerDisp *message = TimerDisp_GetOrCreate();
     message->SetTime((float)timer / 60.0f);
     UiSE_CountdownTick(timer);
     if (oldCursor != this->cursor) {
@@ -172,7 +172,7 @@ void clMnCardRenew::Select() {
             }
         }
         g_cardRenewSaving = 0;
-        clTimerDisp *message = g_timerDisp ? g_timerDisp : (g_timerDisp = new clTimerDisp);
+        clTimerDisp *message = TimerDisp_GetOrCreate();
         message->SetTime(-1.0f);
         mark->FadeOut();
     }
@@ -385,7 +385,7 @@ void clMnCardRenew::run() {
             text->Close();
             text->SetLayout(FLOWMSG_TEST_NOT_SAVED);
         }
-        ItemDisplay_GetOrCreate()->Start(RES_TITLE_RENEW_CARD);
+        TitleDisplay_GetOrCreate()->Start(RES_TITLE_RENEW_CARD);
         CreditMgr_SetActiveSlot(slot);
         fader->Set(0, g_cardRenewFadeLength, g_cardRenewFadeLength);
         state = STATE_INTRO_WAIT;

@@ -1,5 +1,4 @@
-/* 0x8010BEE0..0x8010BF20: the held second shot of the banana, poison banana
- * and mushroom cannons (ITEM_*_HOU_2) and of ITEM_KILLER_2. */
+
 #include "game/types/ItemObject.h"
 #include "game/types/ItemWorkCommon.h"
 #include "game/Item.h"
@@ -13,8 +12,8 @@
  * and does nothing until it is used or dropped (launch), then goes; the
  * shot is its hit form (g_itemAliasTable; Item_Tick_Killer2Shot.cpp). */
 void Item_Tick_Hou2(ItemObject *self) {
-    ItemWorkCommon *w = &self->common;
-    if (w->launch) {
+    ItemWorkCommon *work = &self->common;
+    if (work->launch) {
         self->Dispose();
     }
 }

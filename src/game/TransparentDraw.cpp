@@ -1,19 +1,11 @@
 /*
- * The scene light pool, 0x80065990..0x8006609C (the file name is an old
- * guess; SceneDrawList.cpp holds the rest). A slot table
- * (g_sceneLightSlots, 32 slots of 0x14 bytes in .bss) holds the lights
- * that SceneLights_RegisterArchive copied out of scene archives, each as an
- * HSD light (SceneLightEntry). Each frame SceneLights_SelectNearest makes
- * the current HSD lights: the state 0 light (the ambient one), the first
- * state 1 light, then up to 7 of the state 2-4 lights nearest the camera
- * in XZ.
- *
- * Functions:
- *   0x80065990 SceneLightEntry::Init        (0x1E4)
- *   0x80065B74 SceneLightEntry::~SceneLightEntry      (0xE8)
- *   0x80065C5C SceneLightEntry::SceneLightEntry       (0x40)
- *   0x80065C9C SceneLights_SelectNearest  (0x33C)
- *   0x80065FD8 SceneLights_RemoveByOwner    (0xC4)
+ * The scene light pool (the file name is an old guess; SceneDrawList.cpp holds
+ * the rest). A slot table (g_sceneLightSlots, 32 slots of 0x14 bytes in .bss)
+ * holds the lights that SceneLights_RegisterArchive copied out of scene
+ * archives, each as an HSD light (SceneLightEntry). Each frame
+ * SceneLights_SelectNearest makes the current HSD lights: the state 0 light
+ * (the ambient one), the first state 1 light, then up to 7 of the state 2-4
+ * lights nearest the camera in XZ.
  */
 
 #include "game/TransparentDraw.h"
@@ -56,11 +48,10 @@ int SceneLights_RemoveByOwner(int owner) {
  * state-0 slot heads it, then the first state-1 slot, then the slots in
  * states 2..4 nearest the camera on the ground plane (camera space x/z),
  * nearest first, at most 7. 0 when lights are off or no slot heads it. */
-int SceneLights_SelectNearest() {
+bool SceneLights_SelectNearest() {
     HSD_LObj *chain;
     float mtx[3][4];
     Vec cam;
-    Vec v;
 
     if (g_sceneLightsActive == 0) {
         return 0;
@@ -92,6 +83,7 @@ int SceneLights_SelectNearest() {
         HSD_WObj *pos;
         if (g_sceneLightSlots[i].owner != -1 &&
             (pos = g_sceneLightSlots[i].entry->handle->position) != 0) {
+            Vec v;
             v.x = pos->pos_x - cam.x;
             v.y = 0.0f;
             v.z = pos->pos_z - cam.z;

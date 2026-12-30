@@ -1,4 +1,4 @@
-/* clScreenEffect (screen transition effects), 0x8007E390..0x800806D4.
+/* clScreenEffect (screen transition effects).
  *
  * The class and its base teSingleton<clScreenEffect> are real C++ here: the
  * compiler emits both vtables, the RTTI records and the class-name strings
@@ -25,6 +25,7 @@
 #include "game/types/math_fns.h"
 #include "game/clGame.h"
 #include "sysdolphin/baselib/state.h"
+#include "game/KeepWithin.h"
 #include <dolphin/gx.h>
 #include <dolphin/mtx.h>
 
@@ -215,7 +216,7 @@ int clScreenEffect::Start(float duration, int mode) {
     }
     case SCREENFX_IRIS: {
         TransitionIris *p = iris.get();
-        p->closing = 0;
+        p->opening = 0;
         p->remaining = 1.0f;
         p->step = 1.0f / (60.0f * duration);
         break;
@@ -434,7 +435,7 @@ void clScreenEffect::RenderPass(int pass) {
     }
     case SCREENFX_IRIS: {
         TransitionIris *payload = iris.get();
-        if (payload->remaining <= 0.0f && payload->closing == 1) {
+        if (payload->remaining <= 0.0f && payload->opening == 1) {
             break;
         }
         ScreenDrawState();
@@ -547,14 +548,14 @@ inline unsigned char TransitionIris::Tick() {
         return 0;
     } else {
         remaining -= step;
-        if (closing == 1) {
+        if (opening == 1) {
             radius = 480.0f * (1.0f - remaining);
             alpha = (unsigned int)(255.0f * remaining);
         } else {
             radius = 480.0f * remaining;
             alpha = (unsigned int)(255.0f * (1.0f - remaining));
             if (remaining <= 0.0f) {
-                closing = 1;
+                opening = 1;
                 remaining = 1.0f;
             }
         }
@@ -607,9 +608,7 @@ inline unsigned char TransitionRoulette::Tick() {
             }
         } else {
             fade -= 0.04f;
-            if (fade < 0.0f) {
-                fade = 0.0f;
-            }
+            KeepAtLeast(fade, 0.0f);
         }
         if (fade >= 1.0f) {
             speed += 0.0005f;

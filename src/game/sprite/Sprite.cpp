@@ -10,8 +10,8 @@
 #include "game/types/Remap.h"
 #include "game/SpriteHandle.h"
 #include "game/types/BackupData.h"
-extern "C" {
 #include "game/SpriteAnimTraversal.h"
+extern "C" {
 /* the int views of SpriteHandle.h that this file's calls show */
 
 /* Sprite animation file names (.rodata 0x8037DDE0..0x803810A4) and the
@@ -216,12 +216,16 @@ Sprite::Sprite(int anim, int loop, float x, float y, float scaleX, float scaleY,
     g_liveSpriteCount++;
 }
 
-Sprite::~Sprite() {
+static inline void FreeAnimData(struct SpriteAnimData *&data, const char *&name) {
     if (data != 0) {
         SpriteAnimData_Free(data);
         data = 0;
         name = 0;
     }
+}
+
+Sprite::~Sprite() {
+    FreeAnimData(data, name);
     g_liveSpriteCount--;
 }
 
@@ -284,11 +288,7 @@ int Sprite::Release() {
 
 /* Load in place of the animation already loaded. */
 void Sprite::SetupAnim(int id, unsigned char preload, short *params) {
-    if (data != 0) {
-        SpriteAnimData_Free(data);
-        data = 0;
-        name = 0;
-    }
+    FreeAnimData(data, name);
     if (data == 0 && id < SPR_COUNT) {
         name = g_spriteAnimNames[Remap_(id)];
         if (name != 0) {
@@ -383,13 +383,12 @@ static void SpriteAnim_Scale(float *matrix, float sx, float sy) {
 int Sprite::Draw() {
     float matrix[6];
     float transform[6];
-    float x;
     if (data == 0) {
         return 0;
     }
     matrix[0] = 1.0f; matrix[1] = 0.0f; matrix[2] = 0.0f;
     matrix[3] = 0.0f; matrix[4] = 1.0f; matrix[5] = 0.0f;
-    x = this->x;
+    float x = this->x;
     transform[0] = 1.0f; transform[1] = 0.0f; transform[2] = x;
     transform[3] = 0.0f; transform[4] = 1.0f; transform[5] = y;
     SpriteAnim_Concat(matrix, matrix, transform);

@@ -3,6 +3,7 @@
 
 #include "game/types/clCGameDemo.h"
 #include "game/types/SpawnRow.h"
+#include <dolphin/mtx.h>
 
 struct clACamera;
 struct clNormal3D;
@@ -10,7 +11,6 @@ struct CollisionFile;
 struct KartDriver;
 struct KartVisual;
 struct HSD_JObj;
-#include <dolphin/mtx.h>
 
 /* The YI challenge cup's opening demo (clCGameDemoYI.cpp). */
 struct clCGameDemoYI : clCGameDemo {
@@ -18,7 +18,7 @@ struct clCGameDemoYI : clCGameDemo {
     float time;
     clACamera *scene;
     int lightsOwner;
-    clNormal3D *normal;
+    clNormal3D *map;
     CollisionFile *collision;
     KartDriver *driver;
     KartVisual *visual;

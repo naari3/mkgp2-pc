@@ -1,7 +1,7 @@
-/* clFlowRound (0x801C9288..0x801CB620): the round (race 1-4) select flow of
- * a cup. A polymorphic class with RTTI: the ctor stores the vtable between
- * the clFlowProcess base ctor and the ResCtrl member ctors, and -inline
- * deferred makes CW pool the compiler-generated vtable with the TU's .data.
+/* clFlowRound: the round (race 1-4) select flow of a cup. A polymorphic class
+ * with RTTI: the ctor stores the vtable between the clFlowProcess base ctor
+ * and the ResCtrl member ctors, and -inline deferred makes CW pool the
+ * compiler-generated vtable with the TU's .data.
  */
 #include "game/SpriteAnimIds.h"
 #include "game/clFlow.h"
@@ -10,6 +10,7 @@
 #include "game/types/clMenuInput.h"
 #include "game/MenuInputReset.h"
 #include "game/sprite/Sprite.h"
+#include "game/sprite/OptionalSprite.h"
 #include "game/Rumble.h"
 #include "game/PlayerData.h"
 
@@ -25,24 +26,12 @@
 #include "game/clGame.h"
 #include "game/CourseUiTables.h"
 #include "game/InputMgr.h"
+#include "game/KeepWithin.h"
+#include "game/types/ReverseMark.h"
 
-struct SprFlag {
-    Sprite *spr;
-    unsigned char visible;
-    unsigned char fadingOut; /* 0 fading in, 1 fading out (over 8 frames) */
-    int fadeFrame;
-    inline SprFlag();
-    inline ~SprFlag() { delete spr; }
-    void ShowFlag();
-    void Hide();
-    void Update();
-};
-
-extern "C" {
-/* === .data 0x8049AE70..0x8049AFD0 === */
 struct RoundPos {
-    short id0;
-    short id1;
+    short selected;
+    short normal;
     float x;
     float y;
 };
@@ -53,9 +42,10 @@ RoundPos g_roundTilePos[4] = {
     { RES_ROUND_3_SELECTED, RES_ROUND_3, 323.0f, 200.0f },
     { RES_ROUND_4_SELECTED, RES_ROUND_4, 456.0f, 260.0f }
 };
+
 struct RoundResPair {
-    short a;
-    short b;
+    short thumb;
+    short map;
 };
 
 static RoundResPair s_roundRes[8][4] = {
@@ -92,6 +82,7 @@ static RoundResPair s_roundRes[8][4] = {
       { RES_ROUND_THUMB_RB_1, RES_COURSE_MAPSEL_RB_1 },
       { RES_ROUND_THUMB_RB_2, RES_COURSE_MAPSEL_RB_2 } }
 };
+
 static int s_roundB0[4] = { 0, 0, 0, 0 };
 /* A tile's variant. */
 enum {
@@ -99,6 +90,7 @@ enum {
     ROUNDLOOK_NEXT, /* the first round not yet reached */
     ROUNDLOOK_LOCKED
 };
+
 /* The first animation of each look of a tile; a look has one per variant. */
 enum {
     ROUND_ANIM_IDLE = 0,
@@ -108,6 +100,7 @@ enum {
     ROUND_ANIM_DISMISS = 12,
     ROUND_ANIM_UNSELECTED = 15
 };
+
 static int s_roundAnim[18] = {
     SPR_TAB_C_ROUNDIMG_STD, SPR_TAB_ROUNDIMG_STD, SPR_TAB_N_ROUNDIMG_STD,
     SPR_ANI_C_ROUNDIMG_SEL_END, SPR_ANI_ROUNDIMG_SEL_END, SPR_ANI_C_ROUNDIMG_SEL_END,
@@ -116,23 +109,21 @@ static int s_roundAnim[18] = {
     SPR_ANI_C_ROUNDIMG_NONSEL_END, SPR_ANI_ROUNDIMG_NONSEL_END, SPR_ANI_N_ROUNDIMG_NONSEL_END,
     SPR_TAB_C_ROUNDIMG_NONSEL_LOOP, SPR_TAB_ROUNDIMG_NONSEL_LOOP, SPR_TAB_N_ROUNDIMG_NONSEL_LOOP
 };
-static short s_roundTitle[10] = {
+
+static short s_roundTitle[9] = {
     RES_ROUND_BANNER_YI, RES_ROUND_BANNER_MR, RES_ROUND_BANNER_DN, RES_ROUND_BANNER_DK, RES_ROUND_BANNER_WC,
-    RES_ROUND_BANNER_PC, RES_ROUND_BANNER_KP, RES_ROUND_BANNER_RB, 0, 0
+    RES_ROUND_BANNER_PC, RES_ROUND_BANNER_KP, RES_ROUND_BANNER_RB, 0
 };
-short g_cupRoundResRow[10] = {
-    -1, 1, 3, 4, 5, 6, 7, 0,
-    2, 0
-};
+/* By CupId: the cup's row of s_roundRes, s_roundTitle and g_cupBannerRes, which
+ * stand in the order of the cup select screen (YI, MR, DN, DK, ...). */
+short g_cupRoundResRow[9] = { -1, 1, 3, 4, 5, 6, 7, 0, 2 };
 short g_cupBannerRes[8] = {
     RES_CUP_LOGO_YI, RES_CUP_LOGO_MR, RES_CUP_LOGO_DN, RES_CUP_LOGO_DK, RES_CUP_LOGO_WC, RES_CUP_LOGO_PC,
     RES_CUP_LOGO_KP, RES_CUP_LOGO_RB
 };
 
-/* === .sdata 0x806CFDF0 (RTTI objects follow) === */
 short g_roundMirrorLabels[4] = { RES_ROUND_MIRROR_1, RES_ROUND_MIRROR_2, RES_ROUND_MIRROR_3, RES_ROUND_MIRROR_4 };
 
-/* === .rodata 0x8039B308..0x8039B3C8 (class names and the debug string follow) === */
 /* The arrows beside a round tile: left and right. */
 struct RoundArrow {
     float lx;
@@ -142,7 +133,9 @@ struct RoundArrow {
     float ry;
     float rrot;
 };
-/* Cup panel resource per cup, by how far the cup is cleared (locked, unlocked, completed). */
+
+/* The panel of each cup's challenge game: locked, open, cleared
+ * (ShowCupPanel). */
 extern const short kCupPanelResIds[8][3] = {
     { RES_ROUND_CHALLENGE_MR_LOCKED, RES_ROUND_CHALLENGE_MR_OPEN, RES_ROUND_CHALLENGE_MR_CLEARED }, /* CUP_MR */
     { RES_ROUND_CHALLENGE_DK_LOCKED, RES_ROUND_CHALLENGE_DK_OPEN, RES_ROUND_CHALLENGE_DK_CLEARED }, /* CUP_DK */
@@ -153,13 +146,13 @@ extern const short kCupPanelResIds[8][3] = {
     { RES_ROUND_CHALLENGE_YI_LOCKED, RES_ROUND_CHALLENGE_YI_OPEN, RES_ROUND_CHALLENGE_YI_CLEARED }, /* CUP_YI */
     { RES_ROUND_CHALLENGE_DN_LOCKED, RES_ROUND_CHALLENGE_DN_OPEN, RES_ROUND_CHALLENGE_DN_CLEARED } /* CUP_DN */
 };
+
 /* Left and right arrow position and angle around each round tile. */
 extern const RoundArrow kRoundArrows[4] = {
     { 0.0f, 0.0f, 0.0f, 144.0f, 204.0f, -40.0f }, { 124.0f, 195.0f, 150.0f, 260.0f, 195.0f, 40.0f },
     { 254.0f, 204.0f, -150.0f, 388.0f, 204.0f, -40.0f }, { 384.0f, 195.0f, 150.0f, 0.0f, 0.0f, 0.0f },
 };
 
-}
 /* ASSUMED function boundaries. The file is written from the constructor down
  * and -inline deferred compiles it from the bottom up, which gives the .text
  * order (SetTileState, Draw, Update, destructor, constructor). The
@@ -181,76 +174,18 @@ inline void clFlowRound::SetTitle(int idx) {
     }
 }
 
-/* White at alpha t (0..1). */
-static inline void SetPanelAlpha(ResCtrl &panel, float t) {
-    unsigned char alpha = 255.0f * t;
-    panel.SetColor(0xFFFFFF00 | alpha);
-}
-
-inline void SprFlag::ShowFlag() {
-    if (visible != 1 || fadingOut != 0) {
-        visible = 1;
-        fadingOut = 0;
-        fadeFrame = 0;
-    }
-}
-
-inline void SprFlag::Hide() {
-    if (visible != 0 && fadingOut != 1) {
-        fadingOut = 1;
-        fadeFrame = 0;
-    }
-}
-
-/* Runs the fade, then the sprite. */
-inline void SprFlag::Update() {
-    float t;
-
-    if (visible == 0) {
-        return;
-    }
-    if (fadeFrame <= 8) {
-        if (fadingOut == 0) {
-            t = (float)fadeFrame / 8.0f;
-        } else {
-            t = 1.0f - (float)fadeFrame / 8.0f;
-        }
-        spr->alpha = t;
-        if (fadeFrame++ == 8 && fadingOut != 0) {
-            visible = 0;
-            fadingOut = 0;
-        }
-    }
-    spr->AdvanceAnim(0.0165f);
-}
-
-inline SprFlag::SprFlag() {
-    visible = 0;
-    fadingOut = 0;
-    fadeFrame = 0;
-    spr = new Sprite(SPR_ANI_SP_REVERSE_ICON, 1, 394.0f, 394.0f, 1.0f, 1.0f, 0.0f, 0.0f);
-}
-
-clFlowRound::clFlowRound() {
-    bool first;
-    short cup;
-    int i;
-    int base;
-    int level;
-
-    SpriteSystem_EnsureInit();
-    cup = g_cupRoundResRow[g_cupId];
-    SetSyncTarget(FLOW_ROUND);
+/* Loads the pictures the round select shows for a course-select row. */
+static inline void PreloadTextures(int cup) {
     PreloadResource(g_cupBannerRes[cup]);
     PreloadResource(g_cupBannerRes[cup] + 12);
-    PreloadResource(s_roundRes[cup][0].b);
-    PreloadResource(s_roundRes[cup][0].b + 6);
-    PreloadResource(s_roundRes[cup][0].a);
-    PreloadResource(s_roundRes[cup][0].a + 9);
-    PreloadResource(s_roundRes[cup][1].b);
-    PreloadResource(s_roundRes[cup][1].b + 6);
-    PreloadResource(s_roundRes[cup][1].a);
-    PreloadResource(s_roundRes[cup][1].a + 9);
+    PreloadResource(s_roundRes[cup][0].map);
+    PreloadResource(s_roundRes[cup][0].map + 6);
+    PreloadResource(s_roundRes[cup][0].thumb);
+    PreloadResource(s_roundRes[cup][0].thumb + 9);
+    PreloadResource(s_roundRes[cup][1].map);
+    PreloadResource(s_roundRes[cup][1].map + 6);
+    PreloadResource(s_roundRes[cup][1].thumb);
+    PreloadResource(s_roundRes[cup][1].thumb + 9);
     /* Original slip: cup is the course-select row, but kCupPanelResIds
      * goes by g_cupId - 1 (see cupPanel below), so this preloads another
      * cup's locked panel (original_bugs.md). */
@@ -269,27 +204,10 @@ clFlowRound::clFlowRound() {
     PreloadResource(RES_JOU_DIGIT_1_GLOW);
     PreloadResource(RES_ROUND_PANEL);
     PreloadResource(RES_ROUND_PANEL_GLOW);
-    first = true;
-    mode = g_roundIndex >= 4;
-    unlocked = 0;
-    base = mode == ROUNDS_URA ? 4 : 0;
-    for (i = 0; i < 4; i++) {
-        slots[i].state = TILE_NONE;
-        slots[i].step = 0;
-        slots[i].frame = 0;
-        slots[i].spr = 0;
-        if (g_playerData.RoundIsUnlocked(i + base)) {
-            slots[i].variant = ROUNDLOOK_OPEN;
-            unlocked++;
-        } else if (first) {
-            slots[i].variant = ROUNDLOOK_NEXT;
-            first = false;
-            unlocked++;
-        } else {
-            slots[i].variant = ROUNDLOOK_LOCKED;
-        }
-        SetTileState(i, TILE_APPEAR);
-    }
+}
+
+/* The state before the screen opens. */
+inline void clFlowRound::ResetState() {
     round = 0;
     nextScene = -1;
     phase = PHASE_OPEN;
@@ -297,7 +215,7 @@ clFlowRound::clFlowRound() {
     phaseTimer = 0;
     roundLine = 0;
     challengeMsg = 0;
-    modeFlag = 0;
+    reverseMark = 0;
     title = 0;
     titleState = FLOWBANNER_OPENING;
     timerOn = 0;
@@ -305,15 +223,23 @@ clFlowRound::clFlowRound() {
     cupBannerAlpha = 0.0f;
     courseAlpha = 0.0f;
     mirrorLabelAlpha = 0.0f;
-    roundLine = new Sprite(SPR_TAB_ROUNDSEL_LINE, 1, 275.0f, 211.0f, 1.0f, 1.0f, 0.0f, 0.0f);
-    for (i = 3; i >= 0; i--) {
-        if (g_playerData.RoundIsUnlocked(base + i) == 1) {
+}
+
+/* Puts the cursor on the round after the last one already won. */
+inline void clFlowRound::PickFirstRound(int base) {
+    for (int i = 3; i >= 0; i--) {
+        if (g_playerData.IsRoundCleared(base + i) == 1) {
             round = i == 3 ? 3 : i + 1;
             break;
         }
     }
-    level = 0;
-    if (g_playerData.RoundIsUnlocked(mode == ROUNDS_URA ? 7 : 3) == 1) {
+}
+
+/* The panel of the cup's challenge game: locked, open once the four rounds of
+ * this side are cleared, or cleared itself. */
+inline void clFlowRound::ShowCupPanel() {
+    int level = 0;
+    if (g_playerData.IsRoundCleared(mode == ROUNDS_URA ? ROUND_INDEX_LAST : ROUND_INDEX_LAST_NORMAL) == 1) {
         level = 1;
     }
     if (g_playerData.RoundCupIsCompleted(g_ccClass, g_cupId, mode == ROUNDS_URA ? 1 : 0)) {
@@ -322,9 +248,10 @@ clFlowRound::clFlowRound() {
     cupPanel.resId = kCupPanelResIds[g_cupId - 1][level];
     cupPanel.Show(1212.0f, 187.0f, 1.0f);
     cupPanel.SetColor(-1);
-    if (g_playerData.RoundIsUnlocked(mode == ROUNDS_URA ? 7 : 3) == 1) {
-        challengeMsg = new Sprite(SPR_ANI_ROUNDSEL_MSG_CHOK, 1, 575.0f, 266.0f, 1.0f, 1.0f, 0.0f, 0.0f);
-    }
+}
+
+/* The title line, with a star in front of it for the ura rounds. */
+inline void clFlowRound::CreateGuide() {
     guide = new Sprite(SPR_TAB_TITLE_FONT_LOOP, 0, -666.0f, 45.0f, 1.0f, 1.0f, 0.0f, 1.0f);
     guide->SetAnimParam(RES_TITLE_CARD_QUESTION, RES_TITLE_ROUND_SELECT);
     if (mode == ROUNDS_URA) {
@@ -336,16 +263,58 @@ clFlowRound::clFlowRound() {
     } else {
         modePanel.resId = RES_BLANK;
     }
+}
+
+/* The arrows beside the chosen round, hidden at first. */
+inline void clFlowRound::CreateArrows() {
     arrowLeft = new Sprite(SPR_ANI_SP_CURSOL_LOOP, 1, 0.0f, 0.0f, 0.7f, 0.7f, 0.0f, 1.0f);
     arrowRight = new Sprite(SPR_ANI_SP_CURSOL_LOOP, 1, 0.0f, 0.0f, 0.7f, 0.7f, 0.0f, 1.0f);
     showArrowLeft = 0;
     showArrowRight = 0;
+}
+
+/* Opens the round select screen of the chosen cup. A page has four tiles:
+ * the open rounds, the next one to clear, and locked ones; the next one can
+ * be picked too, so it counts as unlocked. */
+clFlowRound::clFlowRound() {
+    SpriteSystem_EnsureInit();
+    short cup = g_cupRoundResRow[g_cupId];
+    SetSyncTarget(FLOW_ROUND);
+    PreloadTextures(cup);
+    bool first = true;
+    mode = g_roundIndex >= ROUND_INDEX_URA_FIRST;
+    unlocked = 0;
+    int base = mode == ROUNDS_URA ? 4 : 0;
+    for (int i = 0; i < 4; i++) {
+        slots[i].state = TILE_NONE;
+        slots[i].step = 0;
+        slots[i].frame = 0;
+        slots[i].spr = 0;
+        if (g_playerData.IsRoundCleared(i + base)) {
+            slots[i].variant = ROUNDLOOK_OPEN;
+            unlocked++;
+        } else if (first) {
+            slots[i].variant = ROUNDLOOK_NEXT;
+            first = false;
+            unlocked++;
+        } else {
+            slots[i].variant = ROUNDLOOK_LOCKED;
+        }
+        SetTileState(i, TILE_APPEAR);
+    }
+    ResetState();
+    roundLine = new Sprite(SPR_TAB_ROUNDSEL_LINE, 1, 275.0f, 211.0f, 1.0f, 1.0f, 0.0f, 0.0f);
+    PickFirstRound(base);
+    ShowCupPanel();
+    if (g_playerData.IsRoundCleared(mode == ROUNDS_URA ? ROUND_INDEX_LAST : ROUND_INDEX_LAST_NORMAL) == 1) {
+        challengeMsg = new Sprite(SPR_ANI_ROUNDSEL_MSG_CHOK, 1, 575.0f, 266.0f, 1.0f, 1.0f, 0.0f, 0.0f);
+    }
+    CreateGuide();
+    CreateArrows();
     if (mode == ROUNDS_URA) {
-        modeFlag = new SprFlag;
+        reverseMark = new ReverseMark;
     }
-    if (teSingleton<clMenuInput>::GetInstance() != 0) {
-        teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
-    }
+    MenuInput_Enable();
     FlowTimer_Set(-1.0f);
     FlowCaption_Open(FLOW_ROUND, mode, 0);
     FlowCaption_Decide(0);
@@ -357,8 +326,6 @@ clFlowRound::clFlowRound() {
 }
 
 clFlowRound::~clFlowRound() {
-    int i;
-
     DestroyRumbleController();
     MenuInput_Disable();
     FlowTimer_Set(-1.0f);
@@ -370,11 +337,80 @@ clFlowRound::~clFlowRound() {
     delete title;
     delete roundLine;
     delete guide;
-    delete modeFlag;
-    for (i = 0; i < 4; i++) {
+    delete reverseMark;
+    for (int i = 0; i < 4; i++) {
         delete slots[i].spr;
     }
     SpriteSystem_ReleaseResources();
+}
+
+static inline void SetSpriteAlpha(Sprite *sprite, float alpha) {
+    if (sprite != 0) {
+        sprite->alpha = alpha;
+    }
+}
+
+/* The round title opens, stays and closes. */
+inline void clFlowRound::TickTitle() {
+    if (title != 0 && title->AdvanceAnim(0.0165f) == 0) {
+        if (titleState == FLOWBANNER_OPENING) {
+            titleState++;
+            SetTitle(titleIndex);
+        }
+        if (titleState == FLOWBANNER_CLOSING) {
+            delete title;
+            title = 0;
+            titleState++;
+        }
+    }
+}
+
+/* The flag of the reversed rounds, on the first two of them. */
+inline void clFlowRound::UpdateReverseMark() {
+    if (reverseMark != 0) {
+        if (mode == ROUNDS_URA && this->round <= 1) {
+            if (reverseMark->on == 0) {
+                reverseMark->FadeIn();
+            }
+        } else {
+            reverseMark->FadeOut();
+        }
+    }
+}
+
+/* The wheel moves the selection. */
+inline void clFlowRound::MoveSelection() {
+    if (teSingleton<clMenuInput>::GetInstance() != 0) {
+        clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
+        this->round += input->dir;
+        if (this->round > unlocked - 1) {
+            this->round = unlocked - 1;
+        }
+        KeepAtLeast(this->round, 0);
+    }
+}
+
+/* The course picture, the cup banner and the label go one after the other. */
+inline void clFlowRound::FadeOut() {
+    if (phaseTimer <= 5) {
+        courseAlpha = 1.0f - (float)phaseTimer / 5.0f;
+    }
+    if (phaseTimer <= 6) {
+        cupBannerAlpha = 1.0f - (float)phaseTimer / 6.0f;
+    }
+    if (phaseTimer <= 7) {
+        mirrorLabelAlpha = 1.0f - (float)phaseTimer / 7.0f;
+    }
+}
+
+/* Starts the title's closing animation. */
+inline void clFlowRound::CloseTitle() {
+    if (title != 0 && titleState == FLOWBANNER_SHOWN) {
+        titleState = FLOWBANNER_CLOSING;
+        title->SetupAnim(SPR_ANI_ROUNDINFO_BASE_END, 0, 0);
+        title->SetAnimParam(RES_ROUND_BANNER_MR, s_roundTitle[g_cupRoundResRow[g_cupId]]);
+        title->Preload();
+    }
 }
 
 /* One frame of the round select: PHASE_OPEN slides the cup and mode panels in
@@ -389,7 +425,6 @@ int clFlowRound::Update() {
     int next;
     int round;
     float t;
-    SprFlag *flag;
 
     RumbleUpdate();
     if (nextPhase != 0) {
@@ -412,15 +447,11 @@ int clFlowRound::Update() {
         }
         if (phaseTimer >= 20 && phaseTimer <= 25) {
             t = ((float)phaseTimer - 20.0f) / 5.0f;
-            if (roundLine != 0) {
-                roundLine->alpha = t;
-            }
+            SetSpriteAlpha(roundLine, t);
         }
         if (phaseTimer >= 25) {
             t = (float)(phaseTimer - 25) / 5.0f;
-            if (challengeMsg != 0) {
-                challengeMsg->alpha = t;
-            }
+            SetSpriteAlpha(challengeMsg, t);
             courseAlpha = t;
             mirrorLabelAlpha = t;
         }
@@ -433,42 +464,21 @@ int clFlowRound::Update() {
             timerOn = 1;
             nextPhase = 1;
             SetRumbleOutput(0, 1);
-            if (mode == ROUNDS_URA && this->round <= 1) {
-                flag = modeFlag;
-                if (flag != 0) {
-                    flag->ShowFlag();
-                }
+            if (mode == ROUNDS_URA && this->round <= 1 && reverseMark != 0) {
+                reverseMark->FadeIn();
             }
         }
         break;
     case PHASE_SELECT:
         prev = this->round;
-        if (teSingleton<clMenuInput>::GetInstance() != 0) {
-            clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
-            this->round += input->dir;
-            if (this->round > unlocked - 1) {
-                this->round = unlocked - 1;
-            }
-            if (this->round < 0) {
-                this->round = 0;
-            }
-        }
+        MoveSelection();
         if (prev != this->round) {
             SetTileState(prev, TILE_UNSELECTED);
             SetTileState(this->round, TILE_SELECTED);
             PlaceArrows();
             SetTitle(this->round);
             PlaySelectChangeSE();
-            flag = modeFlag;
-            if (flag != 0) {
-                if (mode == ROUNDS_URA && this->round <= 1) {
-                    if (flag->visible == 0) {
-                        flag->ShowFlag();
-                    }
-                } else {
-                    flag->Hide();
-                }
-            }
+            UpdateReverseMark();
         }
         next = CheckDecide();
         if (next != -1) {
@@ -491,48 +501,30 @@ int clFlowRound::Update() {
     case PHASE_DECIDED:
         if (phaseTimer <= 5) {
             t = 1.0f - (float)phaseTimer / 5.0f;
-            if (challengeMsg != 0) {
-                challengeMsg->alpha = t;
-            }
-            if (roundLine != 0) {
-                roundLine->alpha = t;
-            }
-            SetPanelAlpha(cupPanel, t);
+            SetSpriteAlpha(challengeMsg, t);
+            SetSpriteAlpha(roundLine, t);
+            cupPanel.SetWhiteAlpha(t);
         }
         if (phaseTimer >= 40) {
             t = 1.0f - (float)(phaseTimer - 40) / 5.0f;
-            SetPanelAlpha(modePanel, t);
+            modePanel.SetWhiteAlpha(t);
         }
         if (phaseTimer == 45) {
             guide->SetupAnim(SPR_ANI_TITLE_FONT_END, 1, 0);
             guide->SetAnimParam(RES_TITLE_CARD_QUESTION, RES_TITLE_ROUND_SELECT);
             SetTileState(this->round, TILE_LEAVE);
             FlowCaption_Exit();
-            if (title != 0 && titleState == FLOWBANNER_SHOWN) {
-                titleState = FLOWBANNER_CLOSING;
-                title->SetupAnim(SPR_ANI_ROUNDINFO_BASE_END, 0, 0);
-                title->SetAnimParam(RES_ROUND_BANNER_MR, s_roundTitle[g_cupRoundResRow[g_cupId]]);
-                title->Preload();
-            }
+            CloseTitle();
             phaseTimer = 0;
             nextPhase = 1;
-            flag = modeFlag;
-            if (flag != 0) {
-                flag->Hide();
+            if (reverseMark != 0) {
+                reverseMark->FadeOut();
             }
             SetRumbleOutput(0, 0);
         }
         break;
     case PHASE_CLOSE:
-        if (phaseTimer <= 5) {
-            courseAlpha = 1.0f - (float)phaseTimer / 5.0f;
-        }
-        if (phaseTimer <= 6) {
-            cupBannerAlpha = 1.0f - (float)phaseTimer / 6.0f;
-        }
-        if (phaseTimer <= 7) {
-            mirrorLabelAlpha = 1.0f - (float)phaseTimer / 7.0f;
-        }
+        FadeOut();
         if (phaseTimer == 15) {
             guide->x = -24.0f;
         }
@@ -541,39 +533,18 @@ int clFlowRound::Update() {
         }
         break;
     }
-    flag = modeFlag;
-    if (flag != 0) {
-        flag->Update();
+    if (reverseMark != 0) {
+        reverseMark->Update();
     }
-    if (arrowLeft != 0) {
-        arrowLeft->AdvanceAnim(0.0165f);
-    }
-    if (arrowRight != 0) {
-        arrowRight->AdvanceAnim(0.0165f);
-    }
-    if (guide != 0) {
-        guide->AdvanceAnim(0.0165f);
-    }
-    if (challengeMsg != 0) {
-        challengeMsg->AdvanceAnim(0.0165f);
-    }
-    if (roundLine != 0) {
-        roundLine->AdvanceAnim(0.0165f);
-    }
+    AdvanceSprite(arrowLeft);
+    AdvanceSprite(arrowRight);
+    AdvanceSprite(guide);
+    AdvanceSprite(challengeMsg);
+    AdvanceSprite(roundLine);
     for (int j = 0; j < 4; j++) {
         UpdateTile(j);
     }
-    if (title != 0 && title->AdvanceAnim(0.0165f) == 0) {
-        if (titleState == FLOWBANNER_OPENING) {
-            titleState++;
-            SetTitle(titleIndex);
-        }
-        if (titleState == FLOWBANNER_CLOSING) {
-            delete title;
-            title = 0;
-            titleState++;
-        }
-    }
+    TickTitle();
     return -1;
 }
 
@@ -581,25 +552,14 @@ int clFlowRound::Update() {
  * the course name, then the four tiles with the selected one over the
  * others: on top for the lower tiles (1, 3), first for the upper ones. */
 void clFlowRound::Draw() {
-    short cup;
-    int i;
-
-    if (guide != 0) {
-        guide->Draw();
-    }
-    if (roundLine != 0) {
-        roundLine->Draw();
-    }
-    if (title != 0) {
-        title->Draw();
-    }
-    if (challengeMsg != 0) {
-        challengeMsg->Draw();
-    }
+    DrawSprite(guide);
+    DrawSprite(roundLine);
+    DrawSprite(title);
+    DrawSprite(challengeMsg);
     cupPanel.DrawOnce(5);
     modePanel.DrawOnce(5);
 
-    cup = g_cupRoundResRow[g_cupId];
+    short cup = g_cupRoundResRow[g_cupId];
     SprSlot_Create(g_roundMirrorLabels[round], 5, 0, 0, 0);
     SprSlot_SetPos(137.0f, 368.0f);
     SprSlot_SetColor(1.0f, 1.0f, 1.0f, mirrorLabelAlpha);
@@ -617,18 +577,18 @@ void clFlowRound::Draw() {
     SprSlot_Commit();
 
     if (round % 2 == 0 && slots[round].spr != 0) {
-        DrawTile(slots[round].spr);
+        DrawSprite(slots[round].spr);
     }
-    for (i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) {
         if (i != round && slots[i].spr != 0) {
-            DrawTile(slots[i].spr);
+            DrawSprite(slots[i].spr);
         }
     }
     if (round % 2 == 1 && slots[round].spr != 0) {
-        DrawTile(slots[round].spr);
+        DrawSprite(slots[round].spr);
     }
-    if (modeFlag != 0 && modeFlag->visible != 0) {
-        modeFlag->spr->Draw();
+    if (reverseMark != 0) {
+        reverseMark->Draw();
     }
     if (arrowLeft != 0 && showArrowLeft == 1) {
         arrowLeft->Draw();
@@ -653,15 +613,14 @@ int clFlowRound::CheckDecide() {
             MenuInput_Disable();
             SetRumbleMode(0, RUMBLE_FLASH, 1);
             {
-                int r = this->round;
+                int picked = this->round;
                 int base = 0;
-                CupCourseEntry *p;
 
                 if (mode == ROUNDS_URA) {
                     base = 4;
                 }
-                round = r + base;
-                p = CupCourse_GetRoundEntry(round);
+                round = picked + base;
+                CupCourseEntry *p = CupCourse_GetRoundEntry(round);
                 g_roundIndex = round;
                 SetCourseParams(g_cupId, p->longRound, p->variant, p->reverse);
             }
@@ -690,10 +649,8 @@ int clFlowRound::SetTileState(int index, int state) {
         if (slot->state != TILE_NONE) {
             return 0;
         }
-    } else {
-        if (slot->state == TILE_NONE) {
-            return 0;
-        }
+    } else if (slot->state == TILE_NONE) {
+        return 0;
     }
     slot->state = state;
     slot->step = 0;
@@ -724,7 +681,7 @@ int clFlowRound::SetTileState(int index, int state) {
 }
 
 /* (Re)creates tile j's sprite with animation base (+ the tile's variant)
- * and puts the round number and course map in it, dy above its place. */
+ * and puts the round number and course map in it, dy below its place. */
 void clFlowRound::CreateTile(int j, int base, float dy, float scale) {
     RoundSlot *slot = &slots[j];
     RoundPos *pos = &g_roundTilePos[j];
@@ -743,26 +700,33 @@ void clFlowRound::CreateTile(int j, int base, float dy, float scale) {
     }
     switch (slot->variant) {
     case ROUNDLOOK_OPEN:
-        slot->spr->SetAnimParam(RES_ROUND_1_SELECTED, pos->id0);
-        slot->spr->SetAnimParam(RES_COURSE_MAPSEL_MR_1, res->b);
+        slot->spr->SetAnimParam(RES_ROUND_1_SELECTED, pos->selected);
+        slot->spr->SetAnimParam(RES_COURSE_MAPSEL_MR_1, res->map);
         break;
     case ROUNDLOOK_NEXT:
-        slot->spr->SetAnimParam(RES_ROUND_1, pos->id1);
-        slot->spr->SetAnimParam(RES_COURSE_MAPSEL_MR_1, res->b);
+        slot->spr->SetAnimParam(RES_ROUND_1, pos->normal);
+        slot->spr->SetAnimParam(RES_COURSE_MAPSEL_MR_1, res->map);
         break;
     case ROUNDLOOK_LOCKED:
-        slot->spr->SetAnimParam(RES_ROUND_1, pos->id1);
-        slot->spr->SetAnimParam(RES_COURSE_MAPSEL_MR_1, res->b);
+        slot->spr->SetAnimParam(RES_ROUND_1, pos->normal);
+        slot->spr->SetAnimParam(RES_COURSE_MAPSEL_MR_1, res->map);
         break;
     }
-    slot->spr->SetAnimParam(RES_ROUND_THUMB_MR_1, res->a);
+    slot->spr->SetAnimParam(RES_ROUND_THUMB_MR_1, res->thumb);
     slot->spr->Preload();
     slot->spr->SetPos(pos->x, pos->y + dy);
     slot->spr->SetScale(scale, scale);
 }
 
-/* Steps a tile: APPEAR slides it in from the right over 12 frames, CHOSEN
- * goes on to the raised loop, DISMISS and LEAVE free it at the end. */
+/* Takes the tile off the screen. */
+inline void RoundSlot::Free() {
+    delete spr;
+    state = TILE_NONE;
+    spr = 0;
+}
+
+/* Steps a tile: APPEAR slides it in from the right over 12 frames, CHOSEN goes
+ * on to its loop, DISMISS and LEAVE free it at the end. */
 void clFlowRound::UpdateTile(int j) {
     RoundSlot *slot = &slots[j];
 
@@ -784,9 +748,7 @@ void clFlowRound::UpdateTile(int j) {
             break;
         case TILE_DISMISS:
         case TILE_LEAVE:
-            delete slot->spr;
-            slot->state = TILE_NONE;
-            slot->spr = 0;
+            slot->Free();
             break;
         }
     }

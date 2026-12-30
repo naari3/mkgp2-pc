@@ -1,6 +1,6 @@
 /*
- * Credit manager: coin/credit banner, queries and acceptor polling,
- * 0x80081184..0x8008299C. -inline deferred: the functions are written in
+ * Credit manager: coin/credit banner, queries and acceptor polling.
+ * -inline deferred: the functions are written in
  * reverse address order.
  */
 #include "game/GameIds.h"
@@ -17,6 +17,7 @@
 #include "game/SpriteHandle.h"
 #include "game/PlayStats.h"
 #include "game/types/math_fns.h"
+#include "game/KeepWithin.h"
 /* Defined at the end of the file: they follow the banner's statics. */
 extern int g_creditActiveSlot;
 extern int g_creditQueriedSlot;
@@ -24,7 +25,6 @@ extern int g_creditQueriedSlot;
 /* Sprite draw request (ResCtrl). */
 static void DrawBannerSprite(int id, float x, float y, unsigned int color);
 
-extern "C" {
 int CreditMgr_ResetState(int initialized) {
     g_creditReadyAtTitle = 0;
     g_testModeActive = 0;
@@ -54,7 +54,7 @@ void CreditMgr_PollInsertAndPlay(unsigned char silent) {
     if (g_testModeActive == 1) {
         return;
     }
-    if (AmCoin_GetCreditString(0) == 0) {
+    if (CreditMgr_AcceptorIsAbsent()) {
         sound = 0;
     }
     BackupData *cfg = &g_backupData;
@@ -74,7 +74,7 @@ void CreditMgr_PollInsertAndPlay(unsigned char silent) {
     }
     if (event == INSERT_COIN) {
         int coins = CreditMgr_GetCoinCount(1);
-        int per = CreditMgr_GetCoinsPerCredit(g_creditQueriedSlot);
+        int per = CreditMgr_GetCoinsPerStart(g_creditQueriedSlot);
         if (per == -1) {
             event = INSERT_CREDIT;
         } else if (coins % per == 0) {
@@ -105,13 +105,13 @@ int CreditMgr_GetPlayState(int slot) {
             game = 1;
         }
         unsigned int canStart = AmCoin_CanStart(0, game);
-        if (canStart == 0) {
+        if (canStart == AMCOIN_START_EMPTY) {
             state = PLAYSTATE_NO_COIN;
         }
-        if (canStart == 1) {
+        if (canStart == AMCOIN_START_PARTIAL) {
             state = PLAYSTATE_PARTIAL;
         }
-        if (canStart == 2) {
+        if (canStart == AMCOIN_START_OK) {
             state = PLAYSTATE_CAN_START;
         }
     } else {
@@ -188,15 +188,13 @@ int CreditMgr_GetCoinsNeeded(int slot) {
     } else {
         r = st[0].perCredit * count - st[0].coin;
     }
-    if (r > 99) {
-        r = 99;
-    }
+    KeepAtMost(r, 99);
     return r;
 }
 
 /* The coins a start of slot costs (0 when the card service is free, -1 in
  * free play, at most 99). */
-int CreditMgr_GetCoinsPerCredit(int slot) {
+int CreditMgr_GetCoinsPerStart(int slot) {
     CoinConfig cfg;
     CoinSlot st[4];
     int n;
@@ -222,9 +220,7 @@ int CreditMgr_GetCoinsPerCredit(int slot) {
     } else {
         n = st[0].perCredit * cfg.startCost[slot];
     }
-    if (n > 99) {
-        n = 99;
-    }
+    KeepAtMost(n, 99);
     return n;
 }
 
@@ -435,7 +431,6 @@ void CreditMgr_DrawCoinCreditBanner(int slot, unsigned int color, int joined) {
         }
     }
 }
-} /* extern "C" */
 
 static void DrawBannerSprite(int id, float x, float y, unsigned int color) {
     ResCtrl ctrl;

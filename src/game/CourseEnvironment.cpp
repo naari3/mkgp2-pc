@@ -1,7 +1,6 @@
-/* 0x80046960..0x8004893C: clMap, a course's scenery: the course
- * model, its collision archive and scene lights, and the zone objects (map
- * objects by zone), which it loads per course, culls and updates by zone
- * each frame and draws. */
+/* clMap, a course's scenery: the course model, its collision archive and scene
+ * lights, and the zone objects (map objects by zone), which it loads per
+ * course, culls and updates by zone each frame and draws. */
 #include "game/types/SceneLightSlot.h"
 #include "game/CourseEnvironment.h"
 #include "game/clNormal3D.h"
@@ -38,11 +37,12 @@
 #include "game/ShadowAreaMgr.h"
 #include "game/types/ScopedTimer.h"
 #include "game/types/teSingleton.h"
-struct clNormal3D;
 extern "C" {
-
 #include "game/JObjEvalInline.h"
+#include "sysdolphin/baselib/jobj.h"
+#include "libc/string.h"
 }
+struct clNormal3D;
 
 struct clMapAnimManager;
 
@@ -466,8 +466,6 @@ static CourseObject g_courseObjects_vs[] = {
 void WarpDashMgr_Cleanup(void); /* game/WarpDashMgr.h does not declare it, and this unit does not compile with that header ("illegal struct/union/enum/class definition": it brings <vector> and WarpZone) */
 clMapEffect *clMapEffect_CreateForCup(clNormal3D *root, int zones); /* mapeffect.cpp has no header of its own */
 extern "C" {
-#include "sysdolphin/baselib/jobj.h"
-#include "libc/string.h"
 struct FaceSourceGroup;
 struct WarpDashMgr;
 extern FaceSourceGroup *const g_specialFaceGroupsByCup[][2]; /* SpecialFaceTables.cpp */
@@ -623,6 +621,68 @@ inline void clMap::HideJoint(HSD_JObj *joint) {
     }
 }
 
+/* The short round's joints shown (its road casting shadows, and the normal
+ * or the reverse one), the long round's hidden. */
+inline void clMap::ShowShortRoundJoints() {
+    if (shortRoadJoint) {
+        models[0]->SetFlags(RENDER_SHADOW, shortRoadJoint);
+    }
+    ShowJoint(shortBranchJoint);
+    ShowJoint(shortRoadJoint);
+    ShowJoint(shortAlphaJoint);
+    if (secondShortBranchJoint) {
+        secondaryModel->ShowJObj(secondShortBranchJoint, JOBJ_HIDDEN);
+    }
+    HideJoint(longBranchJoint);
+    HideJoint(longRoadJoint);
+    HideJoint(longAlphaJoint);
+    if (secondLongBranchJoint) {
+        secondaryModel->HideJObj(secondLongBranchJoint, JOBJ_HIDDEN);
+    }
+    if (!g_reverseRoundFlag) {
+        ShowJoint(shortNormalJoint);
+        HideJoint(longNormalJoint);
+        HideJoint(shortReverseJoint);
+        HideJoint(longReverseJoint);
+    } else {
+        HideJoint(shortNormalJoint);
+        HideJoint(longNormalJoint);
+        ShowJoint(shortReverseJoint);
+        HideJoint(longReverseJoint);
+    }
+}
+
+/* The long round's joints shown (its road casting shadows, and the normal
+ * or the reverse one), the short round's hidden. */
+inline void clMap::ShowLongRoundJoints() {
+    if (longRoadJoint) {
+        models[0]->SetFlags(RENDER_SHADOW, longRoadJoint);
+    }
+    ShowJoint(longBranchJoint);
+    ShowJoint(longRoadJoint);
+    ShowJoint(longAlphaJoint);
+    if (secondLongBranchJoint) {
+        secondaryModel->ShowJObj(secondLongBranchJoint, JOBJ_HIDDEN);
+    }
+    HideJoint(shortBranchJoint);
+    HideJoint(shortRoadJoint);
+    HideJoint(shortAlphaJoint);
+    if (secondShortBranchJoint) {
+        secondaryModel->ShowJObj(secondShortBranchJoint, JOBJ_HIDDEN);
+    }
+    if (!g_reverseRoundFlag) {
+        HideJoint(shortNormalJoint);
+        ShowJoint(longNormalJoint);
+        HideJoint(shortReverseJoint);
+        HideJoint(longReverseJoint);
+    } else {
+        HideJoint(shortNormalJoint);
+        HideJoint(longNormalJoint);
+        HideJoint(shortReverseJoint);
+        ShowJoint(longReverseJoint);
+    }
+}
+
 /* Loads the current course (g_cupId; 0 for a bad course): its model and
  * collision archive with the scene lights, the course objects (in versus,
  * except on the PAC-MAN and Rainbow courses, the shared versus set) and
@@ -736,9 +796,7 @@ int clMap::Load(int course) {
                             added->model = 0;
                             added->joint = models[0]->ResolveJointByName(added->jointName);
                             added->references = 0;
-                            if (added->joint) {
-                                models[0]->HideJObj(added->joint, JOBJ_HIDDEN);
-                            }
+                            HideJoint(added->joint);
                         }
                         zoneManager->LoadCupGroup(added->filename, slotCount, added->model);
                         object->slot = slotCount;
@@ -782,59 +840,9 @@ int clMap::Load(int course) {
             models[0]->SetFlags(RENDER_SHADOW, shareRoadJoint);
         }
         if (!g_longRoundFlag) {
-            if (shortRoadJoint) {
-                models[0]->SetFlags(RENDER_SHADOW, shortRoadJoint);
-            }
-            ShowJoint(shortBranchJoint);
-            ShowJoint(shortRoadJoint);
-            ShowJoint(shortAlphaJoint);
-            if (secondShortBranchJoint) {
-                secondaryModel->ShowJObj(secondShortBranchJoint, JOBJ_HIDDEN);
-            }
-            HideJoint(longBranchJoint);
-            HideJoint(longRoadJoint);
-            HideJoint(longAlphaJoint);
-            if (secondLongBranchJoint) {
-                secondaryModel->HideJObj(secondLongBranchJoint, JOBJ_HIDDEN);
-            }
-            if (!g_reverseRoundFlag) {
-                ShowJoint(shortNormalJoint);
-                HideJoint(longNormalJoint);
-                HideJoint(shortReverseJoint);
-                HideJoint(longReverseJoint);
-            } else {
-                HideJoint(shortNormalJoint);
-                HideJoint(longNormalJoint);
-                ShowJoint(shortReverseJoint);
-                HideJoint(longReverseJoint);
-            }
+            ShowShortRoundJoints();
         } else {
-            if (longRoadJoint) {
-                models[0]->SetFlags(RENDER_SHADOW, longRoadJoint);
-            }
-            ShowJoint(longBranchJoint);
-            ShowJoint(longRoadJoint);
-            ShowJoint(longAlphaJoint);
-            if (secondLongBranchJoint) {
-                secondaryModel->ShowJObj(secondLongBranchJoint, JOBJ_HIDDEN);
-            }
-            HideJoint(shortBranchJoint);
-            HideJoint(shortRoadJoint);
-            HideJoint(shortAlphaJoint);
-            if (secondShortBranchJoint) {
-                secondaryModel->ShowJObj(secondShortBranchJoint, JOBJ_HIDDEN);
-            }
-            if (!g_reverseRoundFlag) {
-                HideJoint(shortNormalJoint);
-                ShowJoint(longNormalJoint);
-                HideJoint(shortReverseJoint);
-                HideJoint(longReverseJoint);
-            } else {
-                HideJoint(shortNormalJoint);
-                HideJoint(longNormalJoint);
-                HideJoint(shortReverseJoint);
-                ShowJoint(longReverseJoint);
-            }
+            ShowLongRoundJoints();
         }
     }
     ProcessSystemTick(0);
@@ -877,10 +885,10 @@ int clMap::Load(int course) {
     DebugPrintf("ExtendInstance\n");
     PrintRendererStatistics("  HSD_JObj    :%d(%dbyte)\n", this, ShadowTree_GetJObjCount, 0x88);
     PrintRendererStatistics("  HSD_DObj    :%d(%dbyte)\n", this, ShadowTree_GetDObjCount, 0x18);
-    WarpDashMgr_GetOrCreate(g_cupId, (unsigned char)!g_longRoundFlag, GetRoundDirection() != ROUND_FORWARD,
+    WarpDashMgr_GetOrCreate(g_cupId, !g_longRoundFlag, GetRoundDirection() != ROUND_FORWARD,
                             0);
     if (g_gameMode == GAMEMODE_TA) {
-        WarpDashMgr_GetOrCreate(g_cupId, (unsigned char)!g_longRoundFlag,
+        WarpDashMgr_GetOrCreate(g_cupId, !g_longRoundFlag,
                                 GetRoundDirection() != ROUND_FORWARD, 1);
     }
     ProcessSystemTick(0);
@@ -911,7 +919,7 @@ static unsigned char InsideEdge(float ax, float az, float bx, float bz, float x,
 }
 
 /* The same test for the quad's closing edge. */
-static int InsideLastEdge(float ax, float az, float bx, float bz, float x, float z) {
+static bool InsideLastEdge(float ax, float az, float bx, float bz, float x, float z) {
     return (bx - ax) * (z - az) - (bz - az) * (x - ax) <= 0.0f;
 }
 
@@ -965,7 +973,7 @@ void clMap::UpdateAndCullZones() {
                 if (!InsideEdge(z->x2, z->z2, z->x3, z->z3, camera.x, camera.z)) {
                     continue;
                 }
-                if (!((unsigned char)InsideLastEdge(z->x3, z->z3, z->x0, z->z0, camera.x, camera.z) > 0)) {
+                if (!(InsideLastEdge(z->x3, z->z3, z->x0, z->z0, camera.x, camera.z) > 0)) {
                     continue;
                 }
                 if (kind == ZONE_AREA_STOP) {

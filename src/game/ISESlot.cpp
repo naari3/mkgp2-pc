@@ -1,5 +1,4 @@
-/* ISESlot, 0x80049940..0x80049EDC: one of KartItem's ten item spawn slots
- * (types/ISESlot.h). */
+/* ISESlot: one of KartItem's ten item spawn slots (types/ISESlot.h). */
 #include "game/ItemObjectAccess.h"
 #include "game/GameIds.h"
 #include "game/types/ISESlot.h"
@@ -19,15 +18,19 @@ ISESlot::ISESlot() {
     active = 0;
 }
 
+static inline void DropItem(int &typeId, struct ItemObject *&item, unsigned char &active) {
+    if (typeId != ITEM_ONARA && item != 0) {
+        ItemObject_SetLaunch(item, ITEM_LAUNCH_DISCARD);
+    }
+    item = 0;
+    active = 0;
+}
+
 /* The destructor (__dt__7ISESlotFv): the slot lets go of its item as
  * ISESlot::Deactivate does; the deleting form frees it. */
 ISESlot::~ISESlot() {
     if (active != 0) {
-        if (typeId != ITEM_ONARA && item != 0) {
-            ItemObject_SetLaunch(item, ITEM_LAUNCH_DISCARD);
-        }
-        item = 0;
-        active = 0;
+        DropItem(typeId, item, active);
     }
 }
 
@@ -67,27 +70,22 @@ int ISESlot::Deactivate() {
     if (active == 0) {
         return 0;
     }
-    if (typeId != ITEM_ONARA && item != 0) {
-        ItemObject_SetLaunch(item, ITEM_LAUNCH_DISCARD);
-    }
-    item = 0;
-    active = 0;
+    DropItem(typeId, item, active);
     return 1;
 }
 
 int ISESlot::SetItemLaunch(char val) {
-    ItemObject *item;
     if (active == 0) {
         return 0;
     }
-    item = this->item;
+    ItemObject *item = this->item;
     if (item != 0) {
         ItemObject_SetLaunch(item, val);
     }
     return 1;
 }
 
-/* ASSUMED: the file's constants (.sdata2 0x806D26C8..0x806D26DC) are 0.0,
+/* ASSUMED: the file's constants are 0.0,
  * 8.0, -1.0, 1.0, 10.0. The first three are the ones of the launch step of
  * ISESlot::FrameUpdate, in its order, and they come in front of the two of
  * ISESlot::TimedRemapAndSpawn, the first function of the text and of the
@@ -161,11 +159,10 @@ int ISESlot::RequestRelease(int mode) {
 
 /* Forward an equipment-slot command to the bound item's work bytes. */
 int ISESlot::StopEffect(int idx, unsigned char value) {
-    ItemObject *item;
     if (active == 0) {
         return 0;
     }
-    item = this->item;
+    ItemObject *item = this->item;
     if (item != 0) {
         ItemObject_SetWorkByte(item, idx, value);
     }

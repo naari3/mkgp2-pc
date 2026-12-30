@@ -1,6 +1,6 @@
-/* 0x8010EA84..0x8010F40C: Wario's nose bomb (ITEM_HANAKUSO_BAKUDAN,
- * it_o_01_hanakuso_bom.dat). */
+/* Wario's nose bomb (ITEM_HANAKUSO_BAKUDAN, it_o_01_hanakuso_bom.dat). */
 #include "game/voice/RaceVoice.h"
+#include "game/ItemLaunchInline.h"
 #include "game/GameIds.h"
 #include "game/ItemMotionInline.h"
 #include "game/ItemReactInline.h"
@@ -20,56 +20,59 @@
 #include "game/ItemDispose.h"
 #include "game/ItemTicks.h"
 #include "game/ItemHitVoice.h"
-#include "game/KartJointPosition.h"
-#include "game/KartPosition.h"
 
-/* The hanakuso bakudan (ITEM_HANAKUSO_BAKUDAN, it_o_01_hanakuso_bom.dat).
- * Held at the kart's hand joint (KARTJOINT_HAND) until used, then thrown
- * ahead (speed 10) and falling (Item_HanakusoBakudan_HeldAndThrown). On a
- * kart it hits or on an item, a wall or the ground it sticks and fades out
- * after 10 frames (Item_HanakusoBakudan_StickAndFade), and pushed it circles
- * the pusher. */
-static void Hanakuso_OrbitBack(ItemObject *self, ItemWorkCommon *sub);
-static void Hanakuso_TetherToKart(ItemObject *self, ItemWorkCommon *sub);
-void Item_HanakusoBakudan_StickAndFade(ItemObject *self, ItemWorkCommon *sub);
-void Item_HanakusoBakudan_HeldAndThrown(ItemObject *self, ItemWorkCommon *sub);
+/* The hanakuso bakudan (ITEM_HANAKUSO_BAKUDAN, it_o_01_hanakuso_bom.dat). Held
+ * at the kart's hand joint (KARTJOINT_HAND) until used, then thrown ahead
+ * (speed 10) and falling (Item_HanakusoBakudan_HeldAndThrown). On a kart it
+ * hits or on an item, a wall or the ground it sticks and fades out after 10
+ * frames (Item_HanakusoBakudan_StickAndFade), and caught by a tornado it whirls
+ * round it. */
+static void Hanakuso_Whirl(ItemObject *self, ItemWorkCommon *work);
+static void Hanakuso_TetherToKart(ItemObject *self, ItemWorkCommon *work);
+void Item_HanakusoBakudan_StickAndFade(ItemObject *self, ItemWorkCommon *work);
+void Item_HanakusoBakudan_HeldAndThrown(ItemObject *self, ItemWorkCommon *work);
 
-/* The nose bomb's tick: held and thrown, then its reaction (circle back
- * when pushed, else stick and fade); moves and places the sprite. */
+/* What the end of the flight looks like, by its cause (self->mode). */
+static inline void TickReact(ItemObject *self, ItemWorkCommon *work) {
+    switch (self->mode) {
+    case ITEM_REACT_HIT_KART:
+        Item_HanakusoBakudan_StickAndFade(self, work);
+        break;
+    case ITEM_REACT_TETHER:
+        Hanakuso_TetherToKart(self, work);
+        break;
+    case ITEM_REACT_ITEM_HIT:
+        Item_HanakusoBakudan_StickAndFade(self, work);
+        break;
+    case ITEM_REACT_TORNADO:
+        Hanakuso_Whirl(self, work);
+        break;
+    case ITEM_REACT_WALL:
+        Item_HanakusoBakudan_StickAndFade(self, work);
+        break;
+    case ITEM_REACT_LANDED:
+        Item_HanakusoBakudan_StickAndFade(self, work);
+        break;
+    case ITEM_REACT_FELL:
+        Item_HanakusoBakudan_StickAndFade(self, work);
+        break;
+    }
+}
+
+/* The nose bomb's tick: held and thrown, then its reaction (whirl round a
+ * tornado, else stick and fade); moves and places the sprite. */
 void Item_Tick_HanakusoBakudan(ItemObject *self) {
-    ItemWorkCommon *sub = &self->common;
+    ItemWorkCommon *work = &self->common;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         self->sprite.Init(ITEMMODEL_IT_O_01_HANAKUSO_BOM);
-        self->StartActiveWithPriority(2);
+        self->StartActiveWithPriority(ITEMPRI_LIGHT);
     case ITEM_STATE_ACTIVE:
-        Item_HanakusoBakudan_HeldAndThrown(self, sub);
+        Item_HanakusoBakudan_HeldAndThrown(self, work);
         break;
     case ITEM_STATE_REACT:
-        switch (self->mode) {
-        case ITEM_REACT_HIT_KART:
-            Item_HanakusoBakudan_StickAndFade(self, sub);
-            break;
-        case ITEM_REACT_TETHER:
-            Hanakuso_TetherToKart(self, sub);
-            break;
-        case ITEM_REACT_ITEM_HIT:
-            Item_HanakusoBakudan_StickAndFade(self, sub);
-            break;
-        case ITEM_REACT_PUSHED:
-            Hanakuso_OrbitBack(self, sub);
-            break;
-        case ITEM_REACT_WALL:
-            Item_HanakusoBakudan_StickAndFade(self, sub);
-            break;
-        case ITEM_REACT_LANDED:
-            Item_HanakusoBakudan_StickAndFade(self, sub);
-            break;
-        case ITEM_REACT_FELL:
-            Item_HanakusoBakudan_StickAndFade(self, sub);
-            break;
-        }
+        TickReact(self, work);
         break;
     case ITEM_STATE_DONE:
         self->Dispose();
@@ -77,13 +80,37 @@ void Item_Tick_HanakusoBakudan(ItemObject *self) {
     }
     self->Move();
     self->sprite.SetTransform(self->position, self->rotation, self->scale);
-    ItemObject_TickTimers(sub->timers);
+    Timers_Tick(work->timers);
 }
 
-/* Hidden in the hand until thrown (from hand joint (KARTJOINT_HAND), speed
- * 10) or discarded; then it falls in an arc and reacts to a kart, a block, an
- * item, a push, a wall, landing or a fall. */
-void Item_HanakusoBakudan_HeldAndThrown(ItemObject *self, ItemWorkCommon *sub) {
+/* In the hand, until it is thrown or taken away. */
+static inline void TickHeld(ItemObject *self, ItemWorkCommon *work) {
+    switch (self->subStep) {
+    case ITEM_STEP_SETUP:
+        self->sprite.animated = 0;
+        self->subStep++;
+    case ITEM_STEP_RUN:
+        switch (work->launch) {
+        case ITEM_LAUNCH_RELEASE:
+            work->launch = 0;
+            work->driver->GetJointTranslation(KARTJOINT_HAND, &self->position);
+            self->Launch(10.0f, 0.0f, work->anchor);
+            break;
+        case ITEM_LAUNCH_DISCARD:
+            self->Discard(&work->launch);
+            break;
+        default:
+            work->driver->GetJointTranslation(KARTJOINT_HAND, &work->anchor);
+            break;
+        }
+        break;
+    }
+}
+
+/* Hidden in the hand until thrown (from hand joint (KARTJOINT_HAND), speed 10)
+ * or discarded; then it falls in an arc and reacts to a kart, a block, an item,
+ * a tornado, a wall, landing or a fall. */
+void Item_HanakusoBakudan_HeldAndThrown(ItemObject *self, ItemWorkCommon *work) {
     int landed;
     int collision;
 
@@ -91,27 +118,7 @@ void Item_HanakusoBakudan_HeldAndThrown(ItemObject *self, ItemWorkCommon *sub) {
     case ITEM_STEP_SETUP:
         self->NextStep();
     case ITEM_STEP_HELD:
-        switch (self->subStep) {
-        case ITEM_STEP_SETUP:
-            self->sprite.animated = 0;
-            self->subStep++;
-        case ITEM_STEP_RUN:
-            switch (sub->launch) {
-            case ITEM_LAUNCH_RELEASE:
-                sub->launch = 0;
-                KartDriver_GetJointPosition(&self->position, sub->driver, KARTJOINT_HAND);
-                Item_InitLaunchFromKart(10.0f, 0.0f, self, &sub->anchor);
-                self->NextStep();
-                break;
-            case ITEM_LAUNCH_DISCARD:
-                self->Discard(&sub->launch);
-                break;
-            default:
-                KartDriver_GetJointPosition(&sub->anchor, sub->driver, KARTJOINT_HAND);
-                break;
-            }
-            break;
-        }
+        TickHeld(self, work);
         break;
     case ITEM_STEP_THROWN:
         switch (self->subStep) {
@@ -120,7 +127,7 @@ void Item_HanakusoBakudan_HeldAndThrown(ItemObject *self, ItemWorkCommon *sub) {
             self->sprite.animated = 1;
             self->sprite.alpha = 1.0f;
             self->scale = 1.0f;
-            sub->timers[0] = 0;
+            work->timers[0] = 0;
             self->subStep++;
         case ITEM_STEP_RUN:
             break;
@@ -129,16 +136,14 @@ void Item_HanakusoBakudan_HeldAndThrown(ItemObject *self, ItemWorkCommon *sub) {
         collision = self->CheckCollision();
         switch (collision) {
         case ITEMCOLL_HIT:
-            Item_SayHit(self, sub->driver);
+            self->SayHit(work->driver);
         case ITEMCOLL_BLOCKED:
-            if (collision == ITEMCOLL_BLOCKED) {
-                Item_SayBlocked(self, sub->driver);
-            }
+            self->SayIfBlocked(work, collision);
         case ITEMCOLL_HELD:
             if (collision == ITEMCOLL_HELD) {
-                Item_SayHeld(self, sub->driver);
+                self->SayHeld(work->driver);
             }
-            self->StrikeAndEnd(collision, &sub->target);
+            self->StrikeAndEnd(collision, &work->target);
             if (collision != ITEMCOLL_HELD) {
                 self->React(ITEM_REACT_HIT_KART);
                 return;
@@ -146,17 +151,17 @@ void Item_HanakusoBakudan_HeldAndThrown(ItemObject *self, ItemWorkCommon *sub) {
             self->React(ITEM_REACT_TETHER);
             return;
         case ITEMCOLL_DEFLECTED:
-            Item_SayDeflected(self, sub->driver);
+            self->SayDeflected(work->driver);
             Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
                                             self->velocity);
             ItemTracker_SetTrackPhase(self, 0);
-            sub->timers[0] = 5;
+            work->timers[0] = 5;
             break;
         case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
-        self->BackOnTrackAfter(sub->timers[0]);
+        self->TrackAgainAfter(work->timers[0]);
         if (self->hitState == ITEMHIT_HIT) {
             self->HitOff();
             self->ReactToHitStopping();
@@ -181,27 +186,26 @@ void Item_HanakusoBakudan_HeldAndThrown(ItemObject *self, ItemWorkCommon *sub) {
 
 /* Sticks to the kart it hit, 6 out from its centre on the ground plane (or
  * falls on its own), and fades out after 10 frames. */
-void Item_HanakusoBakudan_StickAndFade(ItemObject *self, ItemWorkCommon *sub) {
+void Item_HanakusoBakudan_StickAndFade(ItemObject *self, ItemWorkCommon *work) {
     float kartMtx[4][4];
     float inv[4][4];
-    float m[4][4];
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        sub->timers[0] = 10;
-        if (sub->target) {
+        work->timers[0] = 10;
+        if (work->target) {
             Vec3_Subtract_DestFirst(&self->position, &self->position, &self->velocity);
-            KartDriver_ReadMatrix(kartMtx, sub->target);
+            work->target->GetRootMatrix44(kartMtx);
             Mtx44_Inverse_GaussJordan(inv, kartMtx);
-            Mtx44_TransformVec3(&sub->anchor, inv, self->position);
-            Vec3_ScaleXZ(&sub->anchor, &sub->anchor, 6.0f * (1.0f / Vec3_HorizontalMagnitude(&sub->anchor)));
+            Mtx44_TransformVec3(&work->anchor, inv, self->position);
+            Vec3_ScaleXZ(&work->anchor, &work->anchor, 6.0f * (1.0f / Vec3_HorizontalMagnitude(&work->anchor)));
             self->Stop();
         }
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
-    if (sub->timers[0] == 0) {
+    if (work->timers[0] == 0) {
         self->sprite.alpha -= 0.05f;
         if (self->sprite.alpha < 0.0f) {
             self->sprite.animated = 0;
@@ -210,27 +214,28 @@ void Item_HanakusoBakudan_StickAndFade(ItemObject *self, ItemWorkCommon *sub) {
             return;
         }
     }
-    if (sub->target == 0) {
+    if (work->target == 0) {
         if (self->mode == ITEM_REACT_ITEM_HIT || self->mode == ITEM_REACT_FELL) {
             self->velocity.y += -0.1f;
         }
     } else {
-        if (sub->target->IsFirstPersonViewer()) {
+        float m[4][4];
+        if (work->target->IsFirstPersonViewer()) {
             self->sprite.animated = 0;
         } else {
             self->sprite.animated = 1;
         }
-        KartDriver_ReadMatrix(m, sub->target);
-        Mtx44_TransformVec3(&self->position, m, sub->anchor);
+        work->target->GetRootMatrix44(m);
+        Mtx44_TransformVec3(&self->position, m, work->anchor);
     }
     self->EaseScale(1.0f);
 }
 
-static void Hanakuso_TetherToKart(ItemObject *self, ItemWorkCommon *sub) {
-    self->ReturnToOwner(&sub->tether, &sub->tetherScale, 0.0f, 0.0f);
+static void Hanakuso_TetherToKart(ItemObject *self, ItemWorkCommon *work) {
+    self->ReturnToOwner(&work->tether, &work->tetherScale, 0.0f, 0.0f);
 }
 
-/* Pushed by a kart (ITEM_REACT_PUSHED): circles it for 30 frames. */
-static void Hanakuso_OrbitBack(ItemObject *self, ItemWorkCommon *sub) {
-    self->OrbitHitter(&sub->anchor, &sub->timers[0], 1.0f, 0.0f, 0.0f);
+/* Caught by a tornado (ITEM_REACT_TORNADO): whirls round it for 30 frames. */
+static void Hanakuso_Whirl(ItemObject *self, ItemWorkCommon *work) {
+    self->WhirlReaction(&work->anchor, &work->timers[0], 1.0f, 0.0f, 0.0f);
 }

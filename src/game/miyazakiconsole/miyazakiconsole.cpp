@@ -10,7 +10,6 @@
 #include "game/miyazakiconsole/miyazakiconsole.h"
 #include "libc/stdio.h"
 
-extern "C" {
 unsigned int g_dbgConsoleCols = 50;
 unsigned int g_dbgConsoleRows = 30;
 char g_dbgConsolePrintBuf[0x100];
@@ -45,11 +44,11 @@ void DbgConsole_Clear(void) {
 /* Draws the grid, one overlay text row a line. */
 void DbgConsole_Flush(void) {
     unsigned int x;
-    char line[256];
     if (g_dbgConsoleBuf == 0) {
         return;
     }
     for (unsigned int y = 0; y < g_dbgConsoleRows; y++) {
+        char line[256];
         line[0] = 0;
         for (x = 0; x < g_dbgConsoleCols; x++) {
             strncat(line, &g_dbgConsoleBuf[y * g_dbgConsoleCols + x], 1);
@@ -86,5 +85,4 @@ void DbgConsole_Printf(int x, int y, const char *fmt, ...) {
         OSPanic(__FILE__, 76, "buffer over!!\n");
     }
     Console_PutRow(g_dbgConsoleBuf + y * g_dbgConsoleCols, x, g_dbgConsolePrintBuf, n);
-}
 }

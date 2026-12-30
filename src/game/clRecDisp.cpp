@@ -1,8 +1,7 @@
 /* clRecDisp: the race HUD's lap-time panel (total time and one line per lap)
- * and its digit panels. One TU from clRecDisp::Start (0x80246460) to
- * the static initializer of the digit tables (0x80248028), with the
- * std::list<float> functions between. Deferred inlining: functions are
- * defined in reverse address order. */
+ * and its digit panels. One TU from clRecDisp::Start to the static initializer
+ * of the digit tables, with the std::list<float> functions between. Deferred
+ * inlining: functions are defined in reverse address order. */
 #include "game/types/Vec2.h"
 #include "game/clRecDisp.h"
 #include "game/types/ResCtrl.h"
@@ -12,6 +11,7 @@
 #include "game/types/clCDispInterface.h"
 #include "game/SpriteShowInline.h"
 #include "game/CounterPop.h"
+#include "game/KeepWithin.h"
 
 /* Each digit starts where the one before it ends, so the x offsets after the
  * first are computed at startup (the static initializer). */
@@ -86,13 +86,15 @@ const RecPanelPositions g_recDigitPanelPositions[2] = {
         }
     }
 };
-const DigitPosition g_raceDigitPositions[2][4] = {
+/* Where clRecDisp's four sprites stand, in the other modes and in time
+ * attack. */
+const DigitPosition g_recSpritePositions[2][4] = {
     { { 62.0f, 146.0f }, { 62.0f, 99.0f }, { 80.0f, 155.0f }, { 80.0f, 107.0f } },
     { { 62.0f, 106.0f }, { 75.0f, 30.0f }, { 80.0f, 115.0f }, { 105.0f, 50.0f } }
 };
 
 DigitPanel::DigitPanel(int layer_)
-    : layer(layer_), state(STATE_WAIT), variant(0), slide(new clFloatCounter), reveal(new clIntCounter) {
+    : layer(layer_), state(STATE_WAIT), isTotal(0), slide(new clFloatCounter), reveal(new clIntCounter) {
     offset = 220.0f;
     scale = 1.0f;
     number = 0.0f;
@@ -117,21 +119,22 @@ DigitPanel::DigitPanel(int layer_)
     }
     ResCtrl ctrl;
     ctrl.Clear();
-    ctrl.flag = 0;
+    ctrl.centered = 0;
     ctrl.SetPos(0.0f, 0.0f, 1.0f);
     ctrl.resId = RES_CP_REC_DIGIT_0;
     for (int i = 0; i < 10; i++) {
         sprites[i] = ctrl.CreateHandle(layer);
         SpriteHandle_Hide(sprites[i]);
     }
-    SpriteHandle_SetActiveFlag(sprites[0], 0);
+    SpriteHandle_SetVisible(sprites[0], 0);
 }
 
-/* A time readout (m'ss"mmm): the digits slide in one after another during the
- * countdown, pop at "GO" and slide out the same way. Sprite 0 (the tens of
- * minutes) is never shown; in time attack's variant 1 the thousandths side
- * is drawn at 0.7. Bug: the slide-out hides only sprites 0-3 and leaves the
- * other six active where the slide left them. */
+/* A time readout (m'ss"mmm): the digits slide in one after another at 3 of the
+ * start countdown, pop at 2 and slide out the same way. Sprite 0 (the tens of
+ * minutes) is never shown; in time attack the total's digits from the second
+ * separator on are drawn at 0.7. The slide-in ends 1 to the left of the digits'
+ * places (original_bugs.md). Bug: the slide-out hides only sprites 0-3 and
+ * leaves the other six active where the slide left them. */
 void DigitPanel::Update() {
     switch (state) {
     case STATE_WAIT:
@@ -199,7 +202,7 @@ void DigitPanel::Update() {
     int style = 0;
     if (g_gameMode == GAMEMODE_TA) {
         style = 1;
-        if (variant == 1) {
+        if (isTotal == 1) {
             style = 2;
         }
     }
@@ -281,7 +284,7 @@ clRecDisp::clRecDisp(int mode_, int layer_)
     }
     totalPanel.reset(new DigitPanel(layer));
     totalPanel->CopyPosition(g_recDigitPanelPositions[variant].total);
-    totalPanel->variant = 1;
+    totalPanel->isTotal = 1;
     lapPanels[0].reset(new DigitPanel(layer));
     lapPanels[0]->CopyPosition(g_recDigitPanelPositions[variant].laps[0]);
     slide->Set(220.0f, 0.0f, 7);
@@ -303,9 +306,7 @@ void clRecDisp::SetLapTime(int lap, float input) {
     if (lap >= g_totalLaps) {
         return;
     }
-    if (value < 0.0f) {
-        value = 0.0f;
-    }
+    KeepAtLeast(value, 0.0f);
     if (value > 599.999f) {
         value = 599.999f;
     }
@@ -325,7 +326,7 @@ void clRecDisp::SetLapTime(int lap, float input) {
     }
 }
 
-/* Slides the panel and its ten digits out to the right. */
+/* Slides the ten digits out to the left, the last one first. */
 inline void DigitPanel::BeginHide() {
     if (state < DigitPanel::STATE_SLIDE_OUT) {
         state = DigitPanel::STATE_SLIDE_OUT;
@@ -341,10 +342,10 @@ inline void DigitPanel::BeginHide() {
 inline void clRecDisp::ShowHudSprites(int variant) {
     for (int renderIndex = 0; renderIndex < 4; renderIndex++) {
         float x;
-        float y = g_raceDigitPositions[variant][renderIndex].y;
-        x = g_raceDigitPositions[variant][renderIndex].x - offset;
+        float y = g_recSpritePositions[variant][renderIndex].y;
+        x = g_recSpritePositions[variant][renderIndex].x - offset;
         SpriteHandle_SetScale(sprites[renderIndex], scale, scale);
-        SpriteHandle_SetActiveFlag(sprites[renderIndex], 1);
+        SpriteHandle_SetVisible(sprites[renderIndex], 1);
         SpriteHandle_SetPos(sprites[renderIndex], x, y);
     }
 }
@@ -443,9 +444,7 @@ void clRecDisp::Update() {
         for (; node != end; ++node) {
             total += *node;
         }
-        if (total < 0.0f) {
-            total = 0.0f;
-        }
+        KeepAtLeast(total, 0.0f);
         if (total > 599.999f) {
             total = 599.999f;
         }
@@ -456,9 +455,7 @@ void clRecDisp::Update() {
     for (int i = 0; i < 5; i++, ++node) {
         if (lapPanels[i].get()) {
             float value = *node;
-            if (value < 0.0f) {
-                value = 0.0f;
-            }
+            KeepAtLeast(value, 0.0f);
             if (value > 599.999f) {
                 value = 599.999f;
             }

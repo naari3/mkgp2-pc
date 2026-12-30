@@ -1,5 +1,5 @@
 /*
- * Round result record @ 0x8024F40C..0x8024F618.
+ * Round result record.
  *
  * A single clRsInfomation lives in the static buffer g_roundResultBuffer (the
  * class's operator new returns it, operator delete clears it); g_roundResult
@@ -15,13 +15,13 @@
 #include "game/types/mem_fns.h"
 #include "game/PlayerData_IsUraUnlocked.h"
 #include "game/SafeDelete.h"
+#include "game/clGame.h"
 extern "C" {
 unsigned char g_roundResultBuffer[0x24] __attribute__((aligned(32))); /* the one clRsInfomation */
 }
 
 #define ROUNDRESULT_IMPL
 #include "game/types/RoundResult.h"
-#include "game/clGame.h"
 
 extern "C" { clRsInfomation *g_roundResult; int g_cc150RaceCount; }
 /* The ending the next result screen plays, -1 for none (.sdata

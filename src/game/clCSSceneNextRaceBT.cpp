@@ -1,10 +1,9 @@
 /*
- * 0x802253EC..0x8022664C: clCSSceneNextRaceBT, the scene before the next
- * versus race on linked cabinets: a scrolling "waiting for host" text, the
- * player icons of clCSPartsContPlayerBT, a countdown and the coin popup
- * (NetJoinPopup) the player can open while waiting.
- * Built with -inline deferred: the functions stand in the reverse of their
- * .text order. */
+ * clCSSceneNextRaceBT, the scene before the next versus race on linked
+ * cabinets: a scrolling "waiting for host" text, the player icons of
+ * clCSPartsContPlayerBT, a countdown and the coin popup (NetJoinPopup) the
+ * player can open while waiting. Built with -inline deferred: the functions
+ * stand in the reverse of their .text order. */
 #include "game/SpriteAnimIds.h"
 #include "game/clCSSceneNextRaceBT.h"
 #include "game/FlowPanelMsg.h"
@@ -19,6 +18,7 @@
 #include "game/FlowScene.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/sprite/Sprite.h"
+#include "game/sprite/OptionalSprite.h"
 #include "game/types/TextManager.h"
 #include "game/types/SpritePairOwner.h"
 #include "game/types/clCSPartsContPlayerBT.h"
@@ -39,17 +39,19 @@
 #include "game/SafeDelete.h"
 
 /*
- * 0x802253EC..0x8022664C: clCSSceneNextRaceBT, the next versus race scene (vtable
- * __vt__19clCSSceneNextRaceBT, base clSceneInterface __vt__16clSceneInterface). Scrolls a "waiting
- * for host" text, waits for the host PCB through a clCSPartsContPlayerBT and lets the
- * player open a coin popup (NetJoinPopup) while waiting.
+ * clCSSceneNextRaceBT, the next versus race scene (vtable
+ * __vt__19clCSSceneNextRaceBT, base clSceneInterface
+ * __vt__16clSceneInterface). Scrolls a "waiting for host" text, waits for the
+ * host PCB through a clCSPartsContPlayerBT and lets the player open a coin
+ * popup (NetJoinPopup) while waiting.
  */
 
 struct SpriteBox;
 
 extern "C" {
-/* The unit's static initializer (__sinit_clCSSceneNextRaceBT_cpp) sets this timeout to 1200 at startup. MWCC sees the
- * original const object here; the host declaration follows the C initializer. */
+/* The unit's static initializer (__sinit_clCSSceneNextRaceBT_cpp) sets this
+ * timeout to 1200 at startup. MWCC sees the original const object here; the
+ * host declaration follows the C initializer. */
 extern const int g_nextRaceCountdownFrames;
 }
 
@@ -87,15 +89,14 @@ struct clCSSceneNextRaceBT : clSceneInterface {
     };
     int state;
     float time;
-    /* unused10..18: written by the constructor, never read */
+    /* unused10..1C: written by the constructor, never read */
     int unused10;
     int unused14;
     int unused18;
-    unsigned char x1c;
+    unsigned char unused1C;
     float scroll;
     unsigned char joined;
     float scrollMin;
-    char pad2C[4];
     OSTime t0;
     unsigned char timing;
     int count;
@@ -206,9 +207,7 @@ void NetJoinPopup::Update() {
     if (popup) {
         popup->Update(in->dir, pressed);
     }
-    if (spr) {
-        spr->AdvanceAnim(0.0165f);
-    }
+    AdvanceSprite(spr);
     for (int i = 0; i < 3; i++) {
         if (boxes[i]) {
             boxes[i]->Cull();
@@ -248,13 +247,16 @@ clSceneInterface *clCSSceneNextRaceBT_Create(void) { return new clCSSceneNextRac
 
 void clCSSceneNextRaceBT::Destroy() { delete this; }
 
+/* The wait before the next battle race: the waiting players, a picture
+ * panel, the scrolling "waiting for others" line and the skip/cancel
+ * prompt; syncs as the battle entry and counts a play. */
 clCSSceneNextRaceBT::clCSSceneNextRaceBT() {
     state = STATE_INTRO;
     time = 0.0f;
     unused10 = 0;
     unused14 = 1;
     unused18 = g_nextRaceCountdownFrames + 1;
-    x1c = 0;
+    unused1C = 0;
     scroll = 640.0f;
     joined = 0;
     scrollMin = 0.0f;
@@ -366,7 +368,7 @@ void clCSSceneNextRaceBT::Update() {
             }
             break;
         }
-        if (waiter->CountFlagged() == 0 && timing == 0) {
+        if (waiter->CountPreparing() == 0 && timing == 0) {
             timing = 1;
             t0 = OSGetTime();
             waiter->BeginClose();
@@ -385,7 +387,7 @@ void clCSSceneNextRaceBT::Update() {
         }
         break;
     case STATE_JOIN_POPUP:
-        if (waiter->CountFlagged() == 0 && timing == 0) {
+        if (waiter->CountPreparing() == 0 && timing == 0) {
             timing = 1;
             t0 = OSGetTime();
             time = 0.0f;

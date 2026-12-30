@@ -53,9 +53,10 @@ struct Ostrich {
 };
 
 static const char *sModel = "DKA_ostrich.dat";
-/* The zone that starts the run: four corners. */
-static const float sZone[15] = {
-    399.75174f, 0.0f, -1432.4653f, 1296.6237f, 0.0f, -1432.4653f, 1296.6237f, 0.0f, 635.9445f, 399.75174f, 0.0f, 635.9445f, 0.0f, 0.0f, 0.0f
+/* The zone that starts the run. */
+static const ZoneSrc sZone = {
+    { { 399.75174f, 0.0f, -1432.4653f }, { 1296.6237f, 0.0f, -1432.4653f }, { 1296.6237f, 0.0f, 635.9445f },
+      { 399.75174f, 0.0f, 635.9445f } }, 0, 0.0f, 0.0f
 };
 static const OstrichDesc sDescs[2] = {
     { "DKA_chara_DKA_ostrich_A_joint", { 817.0809f, 0.0f, -390.742f }, -0.7200006f, { 498.0452f, 0.0f, -307.23f }, -0.7200006f },
@@ -68,7 +69,7 @@ clDKOstrich::clDKOstrich() {
     DebugPrintf(" CreateMapEffect : clDKOstrich\n");
     model = new clNormal3D(sModel, 0);
     model->SetAnimLoop();
-    zone = new ZoneVolume((const ZoneSrc *)sZone, 1);
+    zone = new ZoneVolume(&sZone, 1);
     birds = new Ostrich[2];
     for (int i = 0; i < 2; ++i) {
         birds[i].joint = model->ResolveJointByName(sDescs[i].joint);
@@ -119,7 +120,7 @@ void clDKOstrich::Update() {
         case Ostrich::STATE_RUN:
             m->frame += 1.0f;
             if (m->frame > 25.0f) {
-                float t = 1.0f - LUT_CosineDeg(90.0f * ((m->frame - 25.0f) / 155.0f));
+                float t = 1.0f - LUT_CosDeg(90.0f * ((m->frame - 25.0f) / 155.0f));
                 m->pos.x = Lerp(d->start.x, d->end.x, t);
                 m->pos.y = Lerp(d->start.y, d->end.y, t);
                 m->pos.z = Lerp(d->start.z, d->end.z, t);
@@ -155,8 +156,8 @@ void clDKOstrich::Update() {
 /* Draws each ostrich still on the course and in view at its frame,
  * place and heading. */
 void clDKOstrich::Draw() {
-    Vec view;
     for (int i = 0; i < 2; ++i) {
+        Vec view;
         if (birds[i].state != Ostrich::STATE_GONE && Cull_SphereVisibleEx(&birds[i].pos, &view, 30.0f)) {
             HSD_JObjReqAnimAll(birds[i].joint, birds[i].frame);
             HSD_JObjAnimAll(birds[i].joint);
