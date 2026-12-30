@@ -22,7 +22,6 @@
 #include "game/types/Vec.h"
 #include <dolphin/mtx.h>
 #include "game/types/SpriteSlot.h"
-#include "game/JointByName.h"
 #include "game/KartItem.h"
 #include "game/ItemTracker.h"
 #include "game/clGame.h"
@@ -196,8 +195,8 @@ void Item_OjamaFrame_Homing(ItemObject *self, ItemWorkCommon *work) {
     case ITEMCOLL_DEFLECTED:
         self->SayDeflected(work->driver);
         work->homing = 0;
-        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
-                                        self->velocity);
+        Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
+                             self->velocity);
         self->FaceVelocity();
         SoundMgr_PlaySE_Positional(SE_ITEM_HIT, self->position);
         ItemTracker_SetTrackPhase(self, 0);
@@ -227,7 +226,7 @@ void Item_OjamaFrame_Homing(ItemObject *self, ItemWorkCommon *work) {
         self->React(ITEM_REACT_WALL);
         return;
     }
-    if (Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &work->groundY) == 0) {
+    if (Item_FollowGround(7.0f, 1.0f, self, &work->groundY) == 0) {
         self->HitOff();
         self->Finish();
         return;

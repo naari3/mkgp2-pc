@@ -7,7 +7,7 @@ struct clMrrCaution {
     int kart, layer;
     float x, y, scale;
     std::auto_ptr<clIntCounter> fade;
-    clMrrCaution(int a, int b) : kart(a), layer(b), x(0.0f), y(0.0f), scale(1.0f), fade(new clIntCounter) {
+    clMrrCaution(int kartSlot, int drawLayer) : kart(kartSlot), layer(drawLayer), x(0.0f), y(0.0f), scale(1.0f), fade(new clIntCounter) {
         fade->Set(0, 255, 5);
     }
     void SetPosition(float px,float py) { x=px; y=py; }
@@ -19,7 +19,7 @@ struct clMrrCaution {
         int l = layer;
 
         float s = scale;
-        r.resId = RES_NAM_TARGET_ALERT;
+        r.resId = RES_NAM_TARGET_FRAME_RED;
         ShowYX(r,y,x,1.0f);
         r.SetScale(s);
         if (visible) r.DrawOnce(l);

@@ -122,7 +122,7 @@ short g_cupBannerRes[8] = {
     RES_CUP_LOGO_KP, RES_CUP_LOGO_RB
 };
 
-short g_roundMirrorLabels[4] = { RES_ROUND_MIRROR_1, RES_ROUND_MIRROR_2, RES_ROUND_MIRROR_3, RES_ROUND_MIRROR_4 };
+short g_roundLabels[4] = { RES_ROUND_LABEL_1, RES_ROUND_LABEL_2, RES_ROUND_LABEL_3, RES_ROUND_LABEL_4 };
 
 /* The arrows beside a round tile: left and right. */
 struct RoundArrow {
@@ -222,7 +222,7 @@ inline void clFlowRound::ResetState() {
     timeLeft = 20.0f;
     cupBannerAlpha = 0.0f;
     courseAlpha = 0.0f;
-    mirrorLabelAlpha = 0.0f;
+    roundLabelAlpha = 0.0f;
 }
 
 /* Puts the cursor on the round after the last one already won. */
@@ -330,7 +330,7 @@ clFlowRound::~clFlowRound() {
     MenuInput_Disable();
     FlowTimer_Set(-1.0f);
     ReleaseResource(g_cupBannerRes[g_cupRoundResRow[g_cupId]]);
-    ReleaseResource(g_roundMirrorLabels[0]);
+    ReleaseResource(g_roundLabels[0]);
     delete arrowRight;
     delete arrowLeft;
     delete challengeMsg;
@@ -399,7 +399,7 @@ inline void clFlowRound::FadeOut() {
         cupBannerAlpha = 1.0f - (float)phaseTimer / 6.0f;
     }
     if (phaseTimer <= 7) {
-        mirrorLabelAlpha = 1.0f - (float)phaseTimer / 7.0f;
+        roundLabelAlpha = 1.0f - (float)phaseTimer / 7.0f;
     }
 }
 
@@ -453,7 +453,7 @@ int clFlowRound::Update() {
             t = (float)(phaseTimer - 25) / 5.0f;
             SetSpriteAlpha(challengeMsg, t);
             courseAlpha = t;
-            mirrorLabelAlpha = t;
+            roundLabelAlpha = t;
         }
         if (phaseTimer == 30) {
             SetTileState(this->round, TILE_SELECTED);
@@ -548,7 +548,7 @@ int clFlowRound::Update() {
     return -1;
 }
 
-/* Draws the panels, the round label ("mirror" in ura), the cup banner and
+/* Draws the panels, the round label ("ラウンド n"), the cup banner and
  * the course name, then the four tiles with the selected one over the
  * others: on top for the lower tiles (1, 3), first for the upper ones. */
 void clFlowRound::Draw() {
@@ -560,9 +560,9 @@ void clFlowRound::Draw() {
     modePanel.DrawOnce(5);
 
     short cup = g_cupRoundResRow[g_cupId];
-    SprSlot_Create(g_roundMirrorLabels[round], 5, 0, 0, 0);
+    SprSlot_Create(g_roundLabels[round], 5, 0, 0, 0);
     SprSlot_SetPos(137.0f, 368.0f);
-    SprSlot_SetColor(1.0f, 1.0f, 1.0f, mirrorLabelAlpha);
+    SprSlot_SetColor(1.0f, 1.0f, 1.0f, roundLabelAlpha);
     SprSlot_Commit();
 
     SprSlot_Create(g_cupBannerRes[cup], 5, 0, 0, 0);
@@ -680,17 +680,17 @@ int clFlowRound::SetTileState(int index, int state) {
     return 1;
 }
 
-/* (Re)creates tile j's sprite with animation base (+ the tile's variant)
+/* (Re)creates tile index's sprite with animation base (+ the tile's variant)
  * and puts the round number and course map in it, dy below its place. */
-void clFlowRound::CreateTile(int j, int base, float dy, float scale) {
-    RoundSlot *slot = &slots[j];
-    RoundPos *pos = &g_roundTilePos[j];
-    RoundResPair *res = &s_roundRes[g_cupRoundResRow[g_cupId]][j];
+void clFlowRound::CreateTile(int index, int base, float dy, float scale) {
+    RoundSlot *slot = &slots[index];
+    RoundPos *pos = &g_roundTilePos[index];
+    RoundResPair *res = &s_roundRes[g_cupRoundResRow[g_cupId]][index];
     int anim = s_roundAnim[base + slot->variant];
 
     /* Original bug: there is no tile 4, so of the upper tiles (0 and 2)
      * only tile 2 is flipped (original_bugs.md). */
-    if (j == 2 || j == 4) {
+    if (index == 2 || index == 4) {
         dy = -dy;
     }
     if (slot->spr == 0) {
@@ -727,15 +727,15 @@ inline void RoundSlot::Free() {
 
 /* Steps a tile: APPEAR slides it in from the right over 12 frames, CHOSEN goes
  * on to its loop, DISMISS and LEAVE free it at the end. */
-void clFlowRound::UpdateTile(int j) {
-    RoundSlot *slot = &slots[j];
+void clFlowRound::UpdateTile(int index) {
+    RoundSlot *slot = &slots[index];
 
     if (slot->spr != 0 && slot->spr->AdvanceAnim(0.0165f) != 1) {
         switch (slot->state) {
         case TILE_APPEAR:
             if (slot->step == 0) {
                 slot->frame++;
-                slot->spr->x = (640.0f + g_roundTilePos[j].x) - (640.0f * (float)slot->frame) / 12.0f;
+                slot->spr->x = (640.0f + g_roundTilePos[index].x) - (640.0f * (float)slot->frame) / 12.0f;
                 if (slot->frame >= 12) {
                     slot->step++;
                     slot->spr->SetLoop(1);
@@ -743,7 +743,7 @@ void clFlowRound::UpdateTile(int j) {
             }
             break;
         case TILE_CHOSEN:
-            CreateTile(j, ROUND_ANIM_IDLE, 15.0f, 1.0f);
+            CreateTile(index, ROUND_ANIM_IDLE, 15.0f, 1.0f);
             slot->spr->SetLoop(1);
             break;
         case TILE_DISMISS:

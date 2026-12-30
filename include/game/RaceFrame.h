@@ -78,7 +78,7 @@ static inline void Race_FinishScene(clCamera *&scene)
 static inline void Race_FreeObjects()
 {
     ItemObjectManager_Reset();
-    VfxSlotMgr_Shutdown();
+    DrawEffectPool_Shutdown();
     GetRaceContextPtr()->ClearSlots();
     ClRomTable_PurgeAll();
 }
@@ -233,7 +233,7 @@ static inline void Race_FreeEffects() {
 static inline void Race_StartLapCounters() {
     clRankLog *stats = teSingleton<clRankLog>::GetInstance();
     if (stats != 0) {
-        stats->ResetPerRound(GetDisplayBufferIndex(), g_currentLap - 1);
+        stats->StartLap(GetMyCabinetIndex(), g_currentLap - 1);
     }
 }
 
@@ -241,7 +241,7 @@ static inline void Race_StartLapCounters() {
 static inline void Race_NoteResult() {
     clRankLog *stats = teSingleton<clRankLog>::GetInstance();
     if (stats != 0) {
-        stats->SetRaceResult(GetDisplayBufferIndex(), g_finalRacePosition, (int)g_raceTimeRemaining);
+        stats->SetRaceResult(GetMyCabinetIndex(), g_finalRacePosition, (int)g_raceTimeRemaining);
     }
 }
 

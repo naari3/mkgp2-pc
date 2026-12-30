@@ -23,7 +23,6 @@
 #include "game/DrawEffectHitFx.h"
 #include "game/DrawEffectSpawn.h"
 #include "game/types/SpriteSlot.h"
-#include "game/JointByName.h"
 #include "game/ItemObjectManager.h"
 #include "game/ItemAlias.h"
 #include "game/SoundMgr_SE.h"
@@ -101,7 +100,7 @@ static void Item_FireBall_Rebound(ItemObject *self, ThrownItemWork *work) {
         Item_FireBall_SpawnHitSplash(self, work, SPLASH_BLOCKED, 0.0f);
         self->Finish();
     }
-    Vec3_AddNormalizedXZ(self, &work->offset, work->anchor);
+    Item_NudgeAlongXZ(self, &work->offset, work->anchor);
     Item_StayBesideKart(self, work->target, work->offset, tip);
     self->EaseScale(1.2f);
 }
@@ -305,8 +304,8 @@ void Item_FireBall_HeldThrown(ItemObject *self, ThrownItemWork *work) {
             return;
         case ITEMCOLL_DEFLECTED:
             self->SayDeflected(work->driver);
-            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
-                                            self->velocity);
+            Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
+                                 self->velocity);
             ItemTracker_SetTrackPhase(self, 0);
             work->timers[3] = 5;
             break;
@@ -408,7 +407,7 @@ static void Item_FireBall_GroundFade(ItemObject *self, ThrownItemWork *work) {
 /* ITEMCOLL_HELD (ItemObject::CheckCollision never returns it): shrinks into
  * the target's teresa joint (KARTJOINT_TERESA); the target gets the item. */
 static void Item_FireBall_TetherToKart(ItemObject *self, ThrownItemWork *work) {
-    self->ReturnToOwner(&work->groundY, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
+    self->PullIntoKart(&work->groundY, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }
 
 /* Caught by a tornado: sparks and whirls round it for 30 frames. */

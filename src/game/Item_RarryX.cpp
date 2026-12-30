@@ -17,7 +17,6 @@
 #include "game/ItemTracker.h"
 
 #include "game/types/SpriteSlot.h"
-#include "game/JointByName.h"
 #include "game/SoundMgr_SE.h"
 #include "game/ItemAlias.h"
 #include "game/ItemObjectManager.h"
@@ -139,7 +138,7 @@ static void Item_RarryX_Smoke(ItemObject *self) {
 
 /* ITEM_RARRY_X_HIT (no row tick): the smoke Item_Tick_RarryX drops three times,
  * 30 frames apart, between the kart's mufflers; it stays as a hit area until
- * the hit registry drops it (compare Effect_RallyXSmoke_Update, the driver's
+ * the laid item registry drops it (compare Effect_RallyXSmoke_Update, the driver's
  * Rally-X smoke). */
 void Item_Tick_RarryXSmoke(ItemObject *self) {
     ItemWorkCommon *work = &self->common;
@@ -151,7 +150,7 @@ void Item_Tick_RarryXSmoke(ItemObject *self) {
         self->sprite.InitBillboard(ITEMMODEL_SMOKE_POLY);
         work->active = 1;
         self->StartActiveWithPriority(ITEMPRI_FRAGILE);
-        self->AddHitEntry();
+        self->RegisterLaid();
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
         case ITEM_STEP_SETUP:
@@ -191,7 +190,7 @@ void Item_Tick_RarryXSmoke(ItemObject *self) {
         if (self->hitState == ITEMHIT_HIT) {
             self->HitOff();
             self->ReactToHit();
-        } else if (self->RemoveHitEntry(work->timers[0])) {
+        } else if (self->MustLeaveCourse(work->timers[0])) {
             self->HitOff();
             SoundMgr_PlaySE_Positional(SE_ITEM_BURST, self->position);
             self->FreeToPool();
@@ -203,7 +202,7 @@ void Item_Tick_RarryXSmoke(ItemObject *self) {
             Item_RarryX_Smoke(self);
             break;
         case ITEM_REACT_TETHER:
-            self->ReturnToOwner(&work->tether, &work->tetherScale, 0.0f, 0.0f);
+            self->PullIntoKart(&work->tether, &work->tetherScale, 0.0f, 0.0f);
             break;
         case ITEM_REACT_ITEM_HIT:
             Item_RarryX_Smoke(self);

@@ -755,12 +755,12 @@ float LUT_CosDeg(float x) {
 }
 
 /* The same for an angle in radians. */
-float LookupSin(float a) {
-    return LUT_SinDeg(MTXRadToDeg(a));
+float LookupSin(float angle) {
+    return LUT_SinDeg(MTXRadToDeg(angle));
 }
 
-float LookupCos(float a) {
-    return LUT_SinDeg(MTXRadToDeg(a) + 90.0f);
+float LookupCos(float angle) {
+    return LUT_SinDeg(MTXRadToDeg(angle) + 90.0f);
 }
 
 static inline void CountIndex(VtxDesc *&verts) {
@@ -1589,7 +1589,6 @@ void TObjTranslate(HSD_TObj *tobj, float x, float y) {
 }
 
 /* ---- Pixel engine settings (0x80182684..0x80182A5C) ---- */
-#pragma push
 /* Pixel engine settings of materials: JObjTree_SetPEDesc walks a JObj tree recursively,
  * JObj_SetPEDesc sets every DObj's material with MObj_SetPEDesc. The calls are
  * auto-inlined into each other; -inline deferred lets a function inline callees
@@ -1657,7 +1656,6 @@ void MObj_SetPEDesc(HSD_MObj *mobj, HSD_PEDesc *src) {
     }
     memcpy(mobj->pe, src, sizeof(HSD_PEDesc));
 }
-#pragma pop
 
 /* ---- The adjust-colour material (0x80181790..0x80182684) ---- */
 
@@ -1712,14 +1710,14 @@ void JObj_SetAdjustColorAlpha(HSD_JObj *jobj, unsigned char alpha) {
 }
 
 /* Sets the adjust colour's alpha on every material of a joint tree. */
-void JObjTree_SetAdjustColorAlpha(HSD_JObj *jobj, unsigned char v) {
+void JObjTree_SetAdjustColorAlpha(HSD_JObj *jobj, unsigned char alpha) {
     if (jobj == 0) {
         return;
     }
-    JObj_SetAdjustColorAlpha(jobj, v);
+    JObj_SetAdjustColorAlpha(jobj, alpha);
     if (!(jobj->flags & JOBJ_INSTANCE)) {
         for (jobj = jobj->child; jobj != 0; jobj = jobj->next) {
-            JObjTree_SetAdjustColorAlpha(jobj, v);
+            JObjTree_SetAdjustColorAlpha(jobj, alpha);
         }
     }
 }

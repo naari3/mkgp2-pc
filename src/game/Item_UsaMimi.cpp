@@ -15,7 +15,6 @@
 #include "game/types/ItemWorkCommon.h"
 #include "game/types/Vec.h"
 #include "game/types/SpriteSlot.h"
-#include "game/JointByName.h"
 #include "game/KartItem.h"
 #include "game/ItemTracker.h"
 #include "game/MathLib.h"
@@ -163,8 +162,8 @@ void Item_UsaMimi_Homing(ItemObject *self, ItemWorkCommon *work) {
     case ITEMCOLL_DEFLECTED:
         self->SayDeflected(work->driver);
         work->homing = 0;
-        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
-                                        self->velocity);
+        Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
+                             self->velocity);
         self->FlyFreeFor(&work->timers[1], 5);
         break;
     case ITEMCOLL_NO_HIT:
@@ -190,7 +189,7 @@ void Item_UsaMimi_Homing(ItemObject *self, ItemWorkCommon *work) {
         self->React(ITEM_REACT_WALL);
         return;
     }
-    if (Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &work->groundY) == 0) {
+    if (Item_FollowGround(7.0f, 1.0f, self, &work->groundY) == 0) {
         self->HitOff();
         self->Finish();
         return;
@@ -203,8 +202,8 @@ void Item_UsaMimi_Homing(ItemObject *self, ItemWorkCommon *work) {
     self->React(ITEM_REACT_TIMEOUT);
 }
 
-static void SetForward(Vec *p, float z) {
-    Vec3_Set(p, 0.0f, 0.0f, z);
+static void SetForward(Vec *out, float z) {
+    Vec3_Set(out, 0.0f, 0.0f, z);
 }
 
 /* After a kart hit: rides along with that kart for the rebound, then hits
@@ -251,7 +250,7 @@ void Item_UsaMimi_HitRebound(ItemObject *self, ItemWorkCommon *work) {
         }
         break;
     }
-    Vec3_AddNormalizedXZ(self, &work->vel, work->anchor);
+    Item_NudgeAlongXZ(self, &work->vel, work->anchor);
     Vec3_Add_DestFirst(&self->position, &root, &work->vel);
     self->EaseScale(2.0f);
 }

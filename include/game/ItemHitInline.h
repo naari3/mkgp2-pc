@@ -35,7 +35,7 @@ inline void ItemObject::HitOnWithShadow()
 }
 
 /* A dropped item starts to slide, for 10 frames, and hits from now on until
- * the hit registry drops it (the 900 it sets is never tested). */
+ * the laid item registry drops it (the 900 it sets is never tested). */
 template <class Work>
 inline void ItemObject::BeginSlide(Work *&work)
 {
@@ -45,7 +45,7 @@ inline void ItemObject::BeginSlide(Work *&work)
     work->timers[2] = 10;
     work->phase = 0.0f;
     subStep++;
-    AddHitEntry();
+    RegisterLaid();
 }
 
 /* Stop hitting and stop moving. */
@@ -146,10 +146,10 @@ inline void ItemObject::EndHit(struct KartDriver **target, unsigned char *direct
 
 /* The item reached a kart: hits it (unless what the kart held stopped it),
  * keeps the kart in `target` and stops hitting. */
-inline void ItemObject::StrikeAndEnd(int hit, struct KartDriver **target, signed char kind, Vec *pos)
+inline void ItemObject::StrikeAndEnd(int hit, struct KartDriver **target, signed char noEffect, Vec *pos)
 {
     if (hit == ITEMCOLL_HIT) {
-        DispatchHit(kind, pos, 0);
+        DispatchHit(noEffect, pos, 0);
     }
     HitOffKeepTarget(target);
 }

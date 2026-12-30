@@ -25,7 +25,6 @@
 #include "game/ItemAlias.h"
 #include "game/clGame.h"
 #include "game/types/SpriteSlot.h"
-#include "game/JointByName.h"
 #include "game/SoundMgr_SE.h"
 #include "game/DrawEffectCallbacks.h"
 #include "game/types/math_fns.h"
@@ -143,7 +142,7 @@ void Item_Tick_TornadoHold(ItemObject *self) {
     }
 
     sub->common.driver->GetJointTranslation(KARTJOINT_HAND, &sub->common.anchor);
-    Item_BuildLocalTransformFromHandJoint(0.0f, 0.0f, 1.2f, self, ITEMHOLD_FADE_IN);
+    Item_PlaceAtHand(0.0f, 0.0f, 1.2f, self, ITEMHOLD_FADE_IN);
     Mtx_TransposeToMtx44(handMtx, self->sprite.matrix);
     i = 0;
     for (; i < TORNADO_CHILDREN; i++) {
@@ -357,8 +356,8 @@ void Item_Tornado_Fly(ItemObject *self, ItemWorkCommon *work) {
             break;
         case ITEMCOLL_DEFLECTED:
             self->SayDeflected(work->driver);
-            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
-                                            self->velocity);
+            Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
+                                 self->velocity);
             ItemTracker_SetTrackPhase(self, 0);
             work->timers[2] = 5;
             break;
@@ -448,7 +447,7 @@ static void TornadoFlight_TetherToKart(ItemObject *self, TornadoFlightWork *sub)
         self->step++;
         /* fall through */
     case TORNADO_SHRINK:
-        if (Item_AdvanceTetherToJoint13(sub->tornado.scaleStep, 0.0f, 0.0f, self, &sub->common.tether) !=
+        if (Item_PullIntoTeresaJoint(sub->tornado.scaleStep, 0.0f, 0.0f, self, &sub->common.tether) !=
             0) {
             self->sprite.alpha = 0.0f;
             sub->common.timers[0] = 120;
@@ -463,12 +462,10 @@ static void TornadoFlight_TetherToKart(ItemObject *self, TornadoFlightWork *sub)
     }
 }
 
-/* HoldTick addresses the five joint names relative to the start of this
- * pool. */
-static void Tornado_SetBusPosition(float *v, float x, float y, float z) {
-    v[0] = x;
-    v[1] = y;
-    v[2] = z;
+static void Tornado_SetBusPosition(float *pos, float x, float y, float z) {
+    pos[0] = x;
+    pos[1] = y;
+    pos[2] = z;
 }
 
 /* Carries the caught kart with the tornado (through the kart's item bus

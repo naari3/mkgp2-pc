@@ -64,7 +64,7 @@ Init__9AnimStateFP9AnimEntry: offset 1c 20 24 2e 31 32 33 36 39 3a 3b 3e 41 42 4
 Init__Q215nsCarBodyDamage11clFlyDamageFv: offset 4c 60 70 80 84 88 8c a0 a4 b0 b8 c0 c4 c8 cc only in main.dol  # a loop MWCC unrolled, or an array the port indexes
 Init__Q215nsCarBodyDamage15clTornadoDamageFv: offset 70 74 80 90 98 9c only in main.dol  # a loop MWCC unrolled, or an array the port indexes
 Init__Q215nsCarBodyDamage8clDamageFv: offset 4c 60 70 80 84 88 8c a0 a4 b0 b8 c0 c4 c8 cc only in main.dol  # a loop MWCC unrolled, or an array the port indexes
-Item_BuildOrUpdateAttachTransform__FPA4_fP10ItemObjectP10KartDriver: uses g_itemHitKinds only in main.dol  # reached from the address of its neighbour, or a constant put into the code
+Item_PoseItemSetHand__FPA4_fP10ItemObjectP10KartDriver: uses g_laidItemKinds only in main.dol  # reached from the address of its neighbour, or a constant put into the code
 JObjTree_SetAdjustColorAlpha__FP8HSD_JObjUc: calls HSD_DObjGetMObj only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
 JObjTree_SetAdjustColorAlpha__FP8HSD_JObjUc: calls HSD_DObjGetNext only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
 JObjTree_SetPEDesc__FP8HSD_JObjP10HSD_PEDesc: calls HSD_DObjGetMObj only in main.dol  # a recursive or inline function expanded to another depth, or a class record reached from its neighbour
@@ -193,3 +193,4 @@ sin: calls __kernel_cos only in main.dol  # the console's mathematics, port/math
 sin: calls __kernel_sin only in main.dol  # the console's mathematics, port/mathlib
 tan: calls __ieee754_rem_pio2 only in main.dol  # the console's mathematics, port/mathlib
 tan: calls __kernel_tan only in main.dol  # the console's mathematics, port/mathlib
+__dt__8clResultFv: slot c only here  # port patch (PR 194): the destructor ends the scene itself when the port menu leaves the results midway

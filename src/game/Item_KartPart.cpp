@@ -221,9 +221,9 @@ static inline void TickHeld(ItemObject *self, ThrownItemWork *work) {
         self->subStep++;
     case ITEM_STEP_RUN:
         if (self->kind != ITEM_ONBORO_HANDLE) {
-            Item_BuildLocalTransformFromHandJoint(3.0f, DEG_TO_RAD(-45.0f), 1.2f, self, ITEMHOLD_FADE_IN);
+            Item_PlaceAtHand(3.0f, DEG_TO_RAD(-45.0f), 1.2f, self, ITEMHOLD_FADE_IN);
         } else {
-            Item_BuildLocalTransformFromHandJoint(3.0f, DEG_TO_RAD(-15.0f), 1.2f, self, ITEMHOLD_FADE_IN);
+            Item_PlaceAtHand(3.0f, DEG_TO_RAD(-15.0f), 1.2f, self, ITEMHOLD_FADE_IN);
         }
         self->HideInFirstPerson(work->driver);
         switch (work->launch) {
@@ -292,8 +292,8 @@ void Item_KartPart_HeldThrown(ItemObject *self, ThrownItemWork *work) {
         case ITEMCOLL_DEFLECTED:
             self->SayDeflected(work->driver);
             work->homing = 0;
-            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
-                                            self->velocity);
+            Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
+                                 self->velocity);
             self->FlyFreeFor(&work->timers[1], 5);
             break;
         case ITEMCOLL_HELD:
@@ -313,7 +313,7 @@ void Item_KartPart_HeldThrown(ItemObject *self, ThrownItemWork *work) {
             self->StopAndReact(ITEM_REACT_WALL);
             return;
         }
-        if (!Item_AdvanceProjectileSimple(7.0f, 7.0f, self, &work->groundY) && self->subStep == ITEM_CHASE_RUN) {
+        if (!Item_FollowGround(7.0f, 7.0f, self, &work->groundY) && self->subStep == ITEM_CHASE_RUN) {
             self->HitOffAndReact(ITEM_REACT_FELL);
             return;
         }
@@ -346,12 +346,12 @@ static void Item_KartPart_GroundFade(ItemObject *self, ThrownItemWork *work) {
     self->EaseScale(2.0f);
 }
 
-/* The part breaks into six puffs of smoke. pieceShapes says which row of
- * shapeScales each puff takes, by the kind of the part (steering wheel,
- * uneven tyres, angular tyre); row 0 is also the purple one. */
+/* The part breaks into six puffs of smoke. pieceColors says which row of
+ * smokeColors each puff takes, by the kind of the part (steering wheel,
+ * uneven tyres, angular tyre); row 0 goes with the purple smoke model. */
 static inline void Item_KartPart_SpawnPieces(ItemObject *self, ThrownItemWork *work) {
-    unsigned char pieceShapes[3][6] = { { 0, 0, 1, 1, 2, 2 }, { 0, 0, 1, 1, 1, 1 }, { 0, 0, 5, 5, 5, 5 } };
-    Vec shapeScales[6] = { { 1.5f, 1.5f, 1.5f },
+    unsigned char pieceColors[3][6] = { { 0, 0, 1, 1, 2, 2 }, { 0, 0, 1, 1, 1, 1 }, { 0, 0, 5, 5, 5, 5 } };
+    Vec smokeColors[6] = { { 1.5f, 1.5f, 1.5f },
                        { 0.3f, 0.2f, 0.3f },
                        { 0.5f, 0.0f, 1.0f },
                        { 1.0f, 1.0f, 1.0f },
@@ -361,28 +361,28 @@ static inline void Item_KartPart_SpawnPieces(ItemObject *self, ThrownItemWork *w
     for (int i = 0; i < 6; i++) {
         DrawEffect *smoke = DrawEffect_SpawnDirect(Effect_SmokePiece_Update);
         if (smoke != 0) {
-            unsigned char shape;
+            unsigned char color;
             smoke->ThrowFrom(&self->position, 0.6f, -180.0f, 180.0f);
             smoke->work.smoke.grows = 1;
             smoke->work.smoke.size = SMOKE_NORMAL;
             smoke->work.driver = work->target;
             switch (self->kind) {
             case ITEM_ONBORO_HANDLE:
-                shape = pieceShapes[0][i];
+                color = pieceColors[0][i];
                 break;
             case ITEM_DEKATIBI_TIYA:
-                shape = pieceShapes[1][i];
+                color = pieceColors[1][i];
                 break;
             case ITEM_KAKUKAKU_TIYA:
-                shape = pieceShapes[2][i];
+                color = pieceColors[2][i];
                 break;
             }
-            if (shape == 0) {
+            if (color == 0) {
                 smoke->work.smoke.kind = SMOKE_CURSE;
             } else {
                 smoke->work.smoke.kind = SMOKE_WHITE;
             }
-            Vec3_Copy(&smoke->work.offset, &shapeScales[shape]);
+            Vec3_Copy(&smoke->work.offset, &smokeColors[color]);
             smoke->work.smoke.shade = SMOKE_FULL;
         }
     }
@@ -405,7 +405,7 @@ static void Item_KartPart_Rebound(ItemObject *self, ThrownItemWork *work) {
         self->PrepareHitRebound(&work->offset, &work->anchor, &work->timers[0]);
         self->step++;
     case ITEM_REBOUND_SLIDE:
-        Vec3_AddNormalizedXZ(self, &work->offset, work->anchor);
+        Item_NudgeAlongXZ(self, &work->offset, work->anchor);
         if (work->timers[0] == 0) {
             if (work->directHit) {
                 self->DispatchHit(0, &self->position, work->target);
@@ -433,7 +433,7 @@ static void Item_KartPart_Rebound(ItemObject *self, ThrownItemWork *work) {
 /* ITEMCOLL_HELD (ItemObject::CheckCollision never returns it): shrinks into
  * the target's teresa joint (KARTJOINT_TERESA); the target gets the item. */
 static void Item_KartPart_TetherToKart(ItemObject *self, ThrownItemWork *work) {
-    self->ReturnToOwner(&work->groundY, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
+    self->PullIntoKart(&work->groundY, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }
 
 /* Caught by a tornado (ITEM_REACT_TORNADO): whirls round it for 30 frames. */

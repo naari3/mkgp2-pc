@@ -87,11 +87,11 @@ int clCGameDemoWC::Update() {
     float distance = -1.0f * PSVECMag(&delta);
     PlayEvent();
     driver->ItemStateMachine_Timed(0, 0.0f, 4.0f * 3.1415f / 180.0f * distance);
-    visual->Tick(GetDisplayBufferIndex());
+    visual->Tick(GetMyCabinetIndex());
     scene->GetEyePosition(&eye);
     scene->GetInterest(&target);
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(eye, target);
+    DrawEffectPool_Update(eye, target);
     return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL) ? SCENE_CHALLENGE : FLOWJUMP_STAY;
 }
 

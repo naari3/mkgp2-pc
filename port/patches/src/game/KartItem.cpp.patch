@@ -1,6 +1,6 @@
 --- a/src/game/KartItem.cpp
 +++ b/src/game/KartItem.cpp
-@@ -2489,7 +2489,11 @@ int KartDriver::TickBeroAttack() {
+@@ -2493,7 +2493,11 @@ int KartDriver::TickBeroAttack() {
   * function just over it. */
  int KartDriver::TickKlaxon(int buttons) {
      if (starLocked == 1) {
