@@ -2928,4 +2928,8 @@ Checked on Linux, without graphics unless `float_math.md` says otherwise.
 - `clFlowEntry`'s patch asked for the button with `IsPressed(0x2000)` where
   the game has `GetPressed(INPUT_ITEM)`: the same answer, now the same call.
 
+- `ghost_check.py` took the old sanitizer executable unless told otherwise; it
+  takes the lockstep one now (32 ghosts in about four minutes). 32 of 32 pass
+  with the change to `mwcc_fmadd.py`.
+
 Linux only.

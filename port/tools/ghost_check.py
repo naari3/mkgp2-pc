@@ -2,7 +2,7 @@
 """Races every time attack course against the game's staff ghost and checks
 that the ghost drives its recording to the end on the course's line.
 
-    python3 port/tools/ghost_check.py --iso /path/to/the.iso [--exe EXE] [--jobs 2] [--only NAME]
+    python3 port/tools/ghost_check.py --iso /path/to/the.iso [--exe EXE] [--jobs 4] [--only NAME]
 
 The ghost (clGameTimeAttack, taNormalRecords / taReverseRecords, the
 ta_*.bin files of the disc) races only at 150cc and only once the player's
@@ -224,9 +224,10 @@ def play1(args, port, spec, frames_of):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--iso", default=os.environ.get("MKGP2_ISO"))
-    ap.add_argument("--exe", default=os.path.join(ROOT, "build", "pc-census-san", "mkgp2-nogfx"))
+    ap.add_argument("--exe", default=os.path.join(ROOT, "build", "pc-census-lockstep", "mkgp2-nogfx"),
+                    help="default: the lockstep build, which is up to date after dol_check.py")
     ap.add_argument("--work", default=os.path.join(ROOT, "build", "ghost_check"))
-    ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 2))
     ap.add_argument("--control", type=int, default=29850)
     ap.add_argument("--limit", type=float, default=900, help="seconds of race at most")
     ap.add_argument("--only", help="plays whose name contains this")
