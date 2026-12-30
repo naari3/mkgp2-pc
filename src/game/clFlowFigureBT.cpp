@@ -1,9 +1,8 @@
 /*
- * 0x8020D1C0..0x8020DAA0: the join screen of a linked battle, the battle
- * twin of clFlowFigure: the "versus entry open" banner (RES_VS_ENTRY_OPEN),
- * the number of joined cabinets (kPeerDigitAnims) and the countdown
- * of the sync table; a coin inserted meanwhile sets g_pcbCreditChanged.
- * Step picks the next sync target.
+ * the join screen of a linked battle, the battle twin of clFlowFigure: the
+ * "versus entry open" banner (RES_VS_ENTRY_OPEN), the number of joined
+ * cabinets (kPeerDigitAnims) and the countdown of the sync table; a coin
+ * inserted meanwhile sets g_pcbCreditChanged. Step picks the next sync target.
  */
 
 #include "game/SpriteAnimIds.h"
@@ -26,6 +25,7 @@
 #include "game/InputMgr.h"
 #include "game/PlayStats.h"
 #include "game/PeerDigitAnims.h"
+#include "game/sprite/OptionalSprite.h"
 typedef clInputInterface InputPlayer;
 
 /* Flow base (clFlowProcess constructor and destructor). */
@@ -77,18 +77,12 @@ int clFlowFigureBT::Update() {
         startTime = now;
         PlaySoundDSP(0x271);
     }
-    if (background != 0) {
-        background->AdvanceAnim(0.0165f);
+    AdvanceSprite(background);
+    if (openingAnim != 0 && !openingAnim->AdvanceAnim(0.0165f)) {
+        delete openingAnim;
+        openingAnim = 0;
     }
-    if (openingAnim != 0) {
-        if (!openingAnim->AdvanceAnim(0.0165f)) {
-            delete openingAnim;
-            openingAnim = 0;
-        }
-    }
-    if (skipButton != 0) {
-        skipButton->AdvanceAnim(0.0165f);
-    }
+    AdvanceSprite(skipButton);
     int n = CountPeersInBattleWithRole(role);
     if (peerCount != n) {
         if (peerDigit != 0) {
@@ -104,13 +98,11 @@ int clFlowFigureBT::Update() {
     return Step();
 }
 
-/* Sprite 0, the entry plate (animation 0x10, or the still plate
- * with "entry open" and, when the hint is up, the skip hint),
- * the sprite at (180, 56), and the full-screen fade once sync is under 6. */
+/* The background, the entry plate (its opening animation, then the still plate
+ * with "entry open" and the skip hint), the number of players, and the fade
+ * over the last six seconds. */
 void clFlowFigureBT::Draw() {
-    if (background != 0) {
-        background->Draw();
-    }
+    DrawSprite(background);
     if (openingAnim != 0) {
         openingAnim->Draw();
     } else {
@@ -127,9 +119,7 @@ void clFlowFigureBT::Draw() {
             skipButton->Draw();
         }
     }
-    if (peerDigit != 0) {
-        peerDigit->Draw();
-    }
+    DrawSprite(peerDigit);
     if (sync < 6.0f && fade != 0) {
         fade->Draw();
     }
@@ -142,7 +132,8 @@ inline void clFlowFigureBT::CheckCoins() {
 }
 
 /* As clFlowFigure::PollJoin, but joining goes to the battle entry with the
- * group's role, and the screen leaves the group when it ends unjoined. */
+ * group's role, or with cancel held (or half a second left) to a game of
+ * one's own; the screen leaves the group when it ends unjoined. */
 int clFlowFigureBT::Step() {
     if (state != -1) {
         return state;
@@ -154,13 +145,11 @@ int clFlowFigureBT::Step() {
     unsigned char go = 0;
     if (wait != 0) {
         wait--;
-    } else if (teSingleton<clMenuInput>::GetInstance()->held == MENUCMD_DECIDE) {
+    } else if (teSingleton<clMenuInput>::GetInstance()->command == MENUCMD_DECIDE) {
         go = 1;
     }
-    if (!g_creditReadyAtTitle) {
-        if (coins != CreditMgr_GetCoinCount(0)) {
-            go = 1;
-        }
+    if (!g_creditReadyAtTitle && coins != CreditMgr_GetCoinCount(0)) {
+        go = 1;
     }
     if (sync <= 0.0f || PcbSync_CountConfirmedAtEntryOrBattle() == 0) {
         state = FLOW_TITLE;

@@ -2,22 +2,10 @@
 #define GAME_CLFLOWCOURSE_H
 
 #include "game/FlowScene.h"
+#include "game/types/ReverseMark.h"
 #include "game/sprite/Sprite.h"
 #include "game/types/clFlowProcess.h"
 #include "game/types/CourseBanner.h"
-
-/* The reverse mark that fades in while CANCEL is held (8 frames). */
-struct CoursePulse {
-    Sprite *sprite;
-    unsigned char active, fadingOut;
-    int timer;
-    CoursePulse();
-    ~CoursePulse() { delete sprite; }
-    /* flow_course.cpp */
-    inline void FadeIn();
-    inline void FadeOut();
-    inline float GetAlpha();
-};
 
 struct CourseIcon {
     ResCtrl ctrl;
@@ -70,7 +58,7 @@ struct clFlowCourse : clFlowProcess {
     short *mapIdA, *mapIdB;
     ResCtrl preview;
     Sprite *leftFrame, *rightFrame;
-    CoursePulse *pulse;
+    ReverseMark *reverseMark;
     Sprite *prevArrow, *nextArrow;
     unsigned char prevArrowShown, nextArrowShown, pad142[2];
     CourseIcon *icons[4];
@@ -78,8 +66,12 @@ struct clFlowCourse : clFlowProcess {
     int selected;
     unsigned char centerSelected, firstHalfOnly;  /* centerSelected: pin the chosen slot to the centre */  /* 50cc in game mode 2: only selections 0..7 */
     clFlowCourse();
+    void CreateMap();
     virtual ~clFlowCourse();
     virtual int Update();
+    void MoveSelection();
+    void ShowCupName();
+    void TickVsSync();
     virtual void Draw();
     int SetRowState(int index, int state);  /* a course slot's sprite and state */
     int AdvanceRow(int index);
@@ -90,6 +82,13 @@ private:
     inline void UpdatePreview(int track);
     inline void UpdateArrows(const struct ArrowLayout *arrows);
     inline void SetupExitSprites();
+    void FadeFrames(float alpha);
+    void BeginScroll(State scroll);
+    void MovePickToCenter();
+    void CheckReverse();
+    void TickDecided();
+    void FadeOut();
+    void ScrollFrames();
 };
 
 int FlowCourse_GetCup(int);

@@ -1,10 +1,10 @@
 --- a/src/game/clGameTimeAttack.cpp
 +++ b/src/game/clGameTimeAttack.cpp
-@@ -313,6 +313,7 @@ clGameTimeAttack::clGameTimeAttack() {
+@@ -341,6 +341,7 @@ clGameTimeAttack::clGameTimeAttack() {
                                                               g_taGhostCar->GetDriver(), 1);
          g_taGhostItemUses = 3;
          g_taGhostFileData = DVDFile_LoadSync(ghost.file);
-+        PORT_DATA_LOADED(PORT_DATA_GHOST, g_taGhostFileData, ghost.size);
++        PORT_DATA_LOADED(PORT_DATA_GHOST, g_taGhostFileData, ghost.frames * sizeof(TaGhostFrame));
          g_taGhostCursor = (TaGhostFrame *)g_taGhostFileData;
-         g_taGhostFrameCount = ghost.size;
+         g_taGhostFrameCount = ghost.frames;
          if (g_taGhostCar) {

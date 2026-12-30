@@ -1,15 +1,15 @@
 --- a/src/game/PieItem.cpp
 +++ b/src/game/PieItem.cpp
-@@ -443,7 +443,12 @@ void Item_Pie_SplatOnFace(ItemObject *item, ItemWorkCommon *context)
+@@ -432,7 +432,12 @@ void Item_Pie_SplatOnFace(ItemObject *self, ItemWorkCommon *work)
      }
-     case ITEM_STEP_RUN: break;
-     }
+     /* How far from the head joint, per character; the last two have no entry
+      * (docs/notes/original_bugs.md). */
 +#ifdef __MWERKS__
      float radius[11] = { 3.5f, 4.0f, 2.5f, 3.0f, 3.5f, 3.0f, 3.0f, 3.0f, 4.0f, 4.0f, 2.0f };
 +#else
 +    /* PC port: 11 entries, index 0..12 (KartDriver::GetCharaIndex); the arcade program reads stale stack words for the last two characters. Here they are zero. */
 +    float radius[13] = { 3.5f, 4.0f, 2.5f, 3.0f, 3.5f, 3.0f, 3.0f, 3.0f, 4.0f, 4.0f, 2.0f };
 +#endif
-     Vec3_Scale((1.0f / Vec3_Magnitude(&context->anchor)) *
-         radius[context->target->GetCharaIndex()], &context->anchor, &context->anchor);
-     if (context->timers[0] == 0) {
+     Vec3_Scale((1.0f / Vec3_Magnitude(&work->anchor)) *
+         radius[work->target->GetCharaIndex()], &work->anchor, &work->anchor);
+     if (work->timers[0] == 0 && self->FadeStep(0.05f)) {

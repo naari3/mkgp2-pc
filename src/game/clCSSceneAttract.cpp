@@ -1,10 +1,9 @@
-/*
- * 0x8014D4B8..0x80157F1C (from 0x80157940 the <list> code the compiler
- * generates for the scene cache): clCSSceneAttract, the attract (demo loop) scene,
- * and the pages it steps through: clCSPartsTitle, Ranking, Namco, Nintendo,
- * Sales, Explain (with clCSPartsKart), Namcam, and the keyed Namcam2, Rogo2,
- * Sales2. Real classes: the unit emits their base lists, vtables, RTTI and
- * names. -inline deferred -rostr, so the functions are in reverse address
+/* 0x8014D4B8..0x80157F1C (from 0x80157940 the <list> code the compiler
+ * generates for the scene cache): clCSSceneAttract, the attract (demo loop)
+ * scene, and the pages it steps through: clCSPartsTitle, Ranking, Namco,
+ * Nintendo, Sales, Explain (with clCSPartsKart), Namcam, and the keyed Namcam2,
+ * Rogo2, Sales2. Real classes: the unit emits their base lists, vtables, RTTI
+ * and names. -inline deferred -rostr, so the functions are in reverse address
  * order and the class actions run at the end of the file. clCSPartsExplain,
  * clCSPartsSales and their Create functions are inline: they are generated
  * behind clCSSceneAttract(int, void *), last statement first, and that puts
@@ -12,17 +11,16 @@
  *
  * The pages are keyless (their virtuals are defined `inline`, except
  * clCSPartsTitle::Update), so their members are generated in their class
- * actions, last referenced first, as in the target, and inside a class in
- * the order the class body declares them: Release, destructor, Update,
- * IsDone, Draw (the table keeps the base's slot order). -sym on gives every
- * header its own part of .text, which places clTaskInterface's members and
- * the list helpers behind the unit's own functions (docs/thread_tips.md,
- * "clCSSceneAttract: the text order comes out by itself").
- * The member bodies still read the object through their old view structs
- * where that is what matches (a view variable, not a macro); clCSPartsSales,
- * clCSPartsExplain and clCSPartsSales2 had to use their real members.
- * Notes: docs/notes/rtti_classes.md, "clCSSceneAttract".
- */
+ * actions, last referenced first, as in the target, and inside a class in the
+ * order the class body declares them: Release, destructor, Update, IsDone, Draw
+ * (the table keeps the base's slot order). -sym on gives every header its own
+ * part of .text, which places clTaskInterface's members and the list helpers
+ * behind the unit's own functions (docs/thread_tips.md, "clCSSceneAttract: the
+ * text order comes out by itself"). The member bodies still read the object
+ * through their old view structs where that is what matches (a view variable,
+ * not a macro); clCSPartsSales, clCSPartsExplain and clCSPartsSales2 had to use
+ * their real members. Notes: docs/notes/rtti_classes.md, "clCSSceneAttract". */
+#include "game/KeepWithin.h"
 #include "game/SpriteAnimIds.h"
 #include "game/VoiceIds.h"
 #include "game/Clamp.h"
@@ -38,6 +36,7 @@
 #include "game/clFlow.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/sprite/Sprite.h"
+#include "game/sprite/OptionalSprite.h"
 #include "game/clsound/ClSound.h"
 #include "game/misc3d/Draw2D.h"
 #include <list>
@@ -132,6 +131,21 @@
 #include "game/types/clShadow.h"
 #include "game/types/TaEntry.h"
 #include "game/types/clMenuInput.h"
+extern "C" {
+#include "sound/SoundChannels.h"
+#include "triforce/amsys.h"
+#include "sysdolphin/baselib/state.h"
+#include <dolphin/gx/GXEnum.h>
+#include <dolphin/gx/GXStruct.h>
+#include <dolphin/gx/GXCull.h>
+#include <dolphin/gx/GXGeometry.h>
+#include <dolphin/gx/GXLighting.h>
+#include <dolphin/gx/GXManage.h>
+#include <dolphin/gx/GXPixel.h>
+#include <dolphin/gx/GXTev.h>
+#include <dolphin/gx/GXTexture.h>
+#include <dolphin/gx/GXTransform.h>
+}
 
 /* The animated-camera 3D scenes (SprScene::AcquireACamera, the sales
  * reels); defined below with clCamera. */
@@ -178,19 +192,6 @@ class clDrawManager;
 
 void DrawColoredQuad(int r, int g, int b, int a, float x, float y, float w, float h);
 extern "C" {
-#include "sound/SoundChannels.h"
-#include "triforce/amsys.h"
-#include "sysdolphin/baselib/state.h"
-#include <dolphin/gx/GXEnum.h>
-#include <dolphin/gx/GXStruct.h>
-#include <dolphin/gx/GXCull.h>
-#include <dolphin/gx/GXGeometry.h>
-#include <dolphin/gx/GXLighting.h>
-#include <dolphin/gx/GXManage.h>
-#include <dolphin/gx/GXPixel.h>
-#include <dolphin/gx/GXTev.h>
-#include <dolphin/gx/GXTexture.h>
-#include <dolphin/gx/GXTransform.h>
 class clRankLog;
 extern const float g_attractFadeFrames;
 
@@ -541,8 +542,10 @@ const char *g_dkDemoJointNames[2] = {
     "DK_demo_donkey_null_joint", "DK_demo_mario_null_joint",
 };
 static const CourseItemEvent kDemoItemEvents[7] = {
-    {695.0f, 2, 50, 1}, {719.0f, 2, 50, 0}, {750.0f, 3, 57, 1}, {779.0f, 3, 57, 0},
-    {800.0f, 4, 8, 1}, {839.0f, 4, 8, 0}, {-1.0f, -1, -1, 0},
+    {695.0f, 2, ITEM_BANANA, 1}, {719.0f, 2, ITEM_BANANA, 0},
+    {750.0f, 3, ITEM_TARAI, 1}, {779.0f, 3, ITEM_TARAI, 0},
+    {800.0f, 4, ITEM_DENGEKI_STICK, 1}, {839.0f, 4, ITEM_DENGEKI_STICK, 0},
+    {-1.0f, -1, -1, 0},
 };
 
 /* The key frames of the sprite tracks below, one list per sprite. */
@@ -1301,8 +1304,6 @@ public:
     clCSPartsExplain();
 };
 
-/* clACamera: the 3D scene that plays its camera animation. */
-
 /* The course demo page: six karts on the course under keyed camera
  * animations, with sprite tracks (CourseSprTrack), a lens flare and
  * confetti. */
@@ -1442,7 +1443,7 @@ public:
         timer = 0;
         duration = arg;
         on = 0;
-        coinsNeeded = CreditMgr_GetCoinsNeeded(0);
+        coinsNeeded = CreditMgr_GetCoinsNeeded(CREDIT_SLOT_GAME);
         if (lang == REGION_JPN) {
             sprite = new Sprite(SPR_JP_AT_ANIM_C27_TITLE);
         } else {
@@ -1558,8 +1559,9 @@ public:
     float alpha;
 };
 
-/* the characters of the two demo karts */
-static const int kDemoKartCharas[2] = {6, 0};
+/* The characters of the explain page's two karts: Donkey Kong, whose
+ * marker locks on, and Mario. */
+static const int kDemoKartCharas[2] = {CHARA_DK, CHARA_MARIO};
 /* the logo quad's width and height */
 static const float kLogoSize[2] = {269.0f, 16.0f};
 
@@ -1575,7 +1577,7 @@ static void RaceDrawLogo(float alpha) {
     h = kLogoSize[1];
     c.mode = RESCTRL_TEV_COLOR;
     c.SetSize(w, h);
-    c.SetColor(0xFFFFFF00 | (unsigned char)(255.0f * alpha));
+    c.SetWhiteAlpha(alpha);
     c.Show(0.5f * w + 99.0f, 0.5f * h + 309.0f);
     c.DrawOnce(6);
 }
@@ -1609,19 +1611,10 @@ static inline void Demo_FadeInOut(float &fade, float &t, float in, float out) {
 
 /* The pulse of a caption's glow, 0 to 1. */
 static inline void Demo_Glow(float &glow, float t) {
-    glow = LUT_Sin12Bit(4.5f * t);
+    glow = LUT_SinDeg(4.5f * t);
     if (glow < 0.0f) {
         glow = -glow;
     }
-}
-
-/* clACamera has no setter for its frame; Tick(-1.0f) then shows it as is. */
-inline void clACamera::SetFrame(float f) {
-    if (frame < 0.0f || f < 0.0f) {
-        return;
-    }
-    restart = 1;
-    frame = f;
 }
 
 /* The keyed demo: up to 21 scenes (camera, lights and model each) played
@@ -1773,14 +1766,23 @@ inline unsigned char clCSPartsNamcam::IsDone() {
     return state == STATE_DONE;
 }
 
+/* Takes the camera's next picture, if there is one, into its texture. */
+static inline void TakePicture(NamCamCapture *cam) {
+    unsigned int info[3]; /* THPDecGetInfo writes a 12-byte descriptor. */
+    if (cam != 0 && CameraAvailable_Get() && cam->active) {
+        char *handle;
+        if (NamCam_PollImage(&handle, 0) == 1) {
+            NamCam_LoadImage(handle, cam->tex, info);
+            cam->ready = 1;
+        }
+    }
+}
+
 /* The NamCam attract page: scrolling banners, the guide and the live camera
  * picture; fades in, shows 600 frames, waits for the other cabinets and
  * fades out. */
 inline void clCSPartsNamcam::Update() {
     float x;
-    NamCamCapture *cam;
-    unsigned int info[3]; /* THPDecGetInfo writes a 12-byte descriptor. */
-    char *handle;
 
     if (state == STATE_DONE) {
         return;
@@ -1808,13 +1810,7 @@ inline void clCSPartsNamcam::Update() {
     if (noCam) {
         Draw2D_Sprite(1, 320.0f, 160.0f, RES_NAMCAM_CAMERA_UNAVAILABLE);
     }
-    cam = this->cam;
-    if (cam != 0 && CameraAvailable_Get() && cam->active) {
-        if (NamCam_PollImage(&handle, 0) == 1) {
-            NamCam_LoadImage(handle, cam->tex, info);
-            cam->ready = 1;
-        }
-    }
+    TakePicture(cam);
     scroll += 1.0f;
     if (scroll >= 300.0f) {
         scroll = 0.0f;
@@ -1840,38 +1836,38 @@ inline void clCSPartsNamcam::Release() {
  * teSingleton<clItemBoxManager>::GetInstance(), so it would stay a call. */
 inline void clCSPartsExplain::Draw() {
     if (active && cam != 0) {
-    if (cam->Ready()) {
-        lobjs->ApplyForCObj();
-        cam->DebugFlush();
-        teSingleton<clDrawManager>::GetInstance()->ResetBuckets();
-        stage->RenderJObjTree(7);
-        for (int j = 0; j < 2; j++) {
-            if (jobjs[j] != 0) {
-                HSD_JObjClearFlagsAll(jobjs[j], JOBJ_HIDDEN);
-                objs[j]->effect->DispatchEffectRenderByState();
-                HSD_JObjDispAll(jobjs[j], 0, 7, 0);
-                objs[j]->effect->EndRenderOverride();
-                objs[j]->effect->SubmitRender();
-                HSD_JObjSetFlagsAll(jobjs[j], JOBJ_HIDDEN);
+        if (cam->Ready()) {
+            lobjs->ApplyForCObj();
+            cam->DebugFlush();
+            teSingleton<clDrawManager>::GetInstance()->ResetBuckets();
+            stage->RenderJObjTree(7);
+            for (int j = 0; j < 2; j++) {
+                if (jobjs[j] != 0) {
+                    HSD_JObjClearFlagsAll(jobjs[j], JOBJ_HIDDEN);
+                    objs[j]->effect->DispatchEffectRenderByState();
+                    HSD_JObjDispAll(jobjs[j], 0, 7, 0);
+                    objs[j]->effect->EndRenderOverride();
+                    objs[j]->effect->SubmitRender();
+                    HSD_JObjSetFlagsAll(jobjs[j], JOBJ_HIDDEN);
+                }
             }
+            scene->RenderJObjTree(7);
+            Scene_DrawItemsAndFlush();
+            if (t < 300.0f) {
+                SINGLETON_INSTANCE(teSingleton<clItemBoxManager>::ms_instance)->Draw();
+            }
+            if (t >= 600.0f) {
+                CoinRows_DrawTimed();
+            }
+            if (t >= 300.0f && t < 600.0f) {
+                marker->Draw();
+            }
+            cam->Render();
         }
-        scene->RenderJObjTree(7);
-        Scene_DrawItemsAndFlush();
-        if (t < 300.0f) {
-            SINGLETON_INSTANCE(teSingleton<clItemBoxManager>::ms_instance)->Draw();
+        cache->FlushAll();
+        if (alpha > 0.0f) {
+            DrawColoredQuad(0, 0, 0, (int)(255.0f * alpha), 0.0f, 0.0f, 640.0f, 480.0f);
         }
-        if (t >= 600.0f) {
-            CoinRows_DrawTimed();
-        }
-        if (t >= 300.0f && t < 600.0f) {
-            marker->Draw();
-        }
-        cam->Render();
-    }
-    cache->FlushAll();
-    if (alpha > 0.0f) {
-        DrawColoredQuad(0, 0, 0, (int)(255.0f * alpha), 0.0f, 0.0f, 640.0f, 480.0f);
-    }
     }
 }
 
@@ -1883,9 +1879,6 @@ inline unsigned char clCSPartsExplain::IsDone() {
  * marker, coins) with their captions fading in and out over each, the
  * blinking corner prompt, and a fade at both ends of the 900 frames. */
 inline void clCSPartsExplain::Update() {
-    unsigned int n;
-    HSD_JObj *jobj;
-    float t;
     float fade;
     float s;
 
@@ -1925,7 +1918,7 @@ inline void clCSPartsExplain::Update() {
     for (int i = 0; i < 2; i++) {
         objs[i]->robj->itemBus->SnapshotAndFullReset();
         jobjs[i] = scene->ResolveJointByName(g_dkDemoJointNames[i]);
-        jobj = jobjs[i];
+        HSD_JObj *jobj = jobjs[i];
         if (jobj != 0) {
             HSD_JObjSetupMatrix(jobj);
             objs[i]->SetMatrix(jobj->mtx);
@@ -1946,7 +1939,7 @@ inline void clCSPartsExplain::Update() {
         objs[i]->robj->itemBus->TickStruckFrames();
     }
 
-    t = this->t;
+    float t = this->t;
     if (t >= 300.0f && t < 600.0f) {
         if (t == 300.0f) {
             marker->SetTarget(objs[1]->robj);
@@ -1992,7 +1985,7 @@ inline void clCSPartsExplain::Update() {
     t = this->t;
     if (t >= 370.0f && t < 530.0f) {
         Demo_FadeInOut(fade, t, 370.0f, 500.0f);
-        n = (unsigned int)(t - 370.0f) % 9;
+        unsigned int n = (unsigned int)(t - 370.0f) % 9;
         if (n >= 5) {
             n = 9 - n;
         }
@@ -2134,8 +2127,8 @@ void DrawColoredQuad(int r, int g, int b, int a, float x, float y, float w, floa
     float proj[4][4];
     float view[3][4];
 
-    GXSetZMode(0, GX_ALWAYS, 1);
-    GXSetZCompLoc(0);
+    GXSetZMode(GX_FALSE, GX_ALWAYS, GX_TRUE);
+    GXSetZCompLoc(GX_FALSE);
     GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
     GXSetViewport(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1.0f);
     GXSetScissor(0, 0, 640, 480);
@@ -2152,7 +2145,7 @@ void DrawColoredQuad(int r, int g, int b, int a, float x, float y, float w, floa
     GXSetNumChans(1);
     GXSetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
     GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-    GXSetChanCtrl(GX_COLOR0A0, 0, GX_SRC_REG, GX_SRC_REG, 0, GX_DF_NONE, GX_AF_NONE);
+    GXSetChanCtrl(GX_COLOR0A0, GX_FALSE, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
     GXColor color = {0, 0, 0, 0};
     color.r = r;
     color.g = g;
@@ -2169,10 +2162,6 @@ void DrawColoredQuad(int r, int g, int b, int a, float x, float y, float w, floa
     GXPosition2f32(x, y + h);
 }
 
-/* The menu input singleton (clTestMode.cpp keeps it). The unit sees it with its
- * inline destructors and emits weak tables for it, which the linker drops
- * (zero-filled in place, as in the target); the delete in the constructors
- * asks for them. */
 /* Draws the logo, from 117, 154 to 493, 258. */
 static inline void Logo_DrawQuad(GXTexObj *texObj) {
     GXLoadTexObj(texObj, GX_TEXMAP0);
@@ -2206,13 +2195,13 @@ static inline void Logo_SetTev() {
     GXSetNumChans(1);
     GXSetTevOp(GX_TEVSTAGE0, GX_DECAL);
     GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
-    GXSetChanCtrl(GX_COLOR0A0, 0, GX_SRC_REG, GX_SRC_REG, 0, GX_DF_NONE, GX_AF_NONE);
+    GXSetChanCtrl(GX_COLOR0A0, GX_FALSE, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
 }
 
 /* No depth test, alpha blending, the whole screen. */
 static inline void Logo_SetViewport() {
-    GXSetZMode(0, GX_ALWAYS, 1);
-    GXSetZCompLoc(0);
+    GXSetZMode(GX_FALSE, GX_ALWAYS, GX_TRUE);
+    GXSetZCompLoc(GX_FALSE);
     GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
     GXSetViewport(0.0f, 0.0f, 640.0f, 480.0f, -1.0f, 1.0f);
     GXSetScissor(0, 0, 640, 480);
@@ -2417,7 +2406,6 @@ inline unsigned char clCSPartsRanking::IsDone() {
  * normal row (original_bugs.md). */
 inline void clCSPartsRanking::Update() {
     int i;
-    const char *name;
     float slideL;
     float sx;
     if (state == STATE_DONE) {
@@ -2493,7 +2481,7 @@ inline void clCSPartsRanking::Update() {
         Draw2D_Sprite(0, 18.0f * (7 - i) + (255.0f + slideR), 180.0f, Time_GetClockDigit(i, time) + RES_SEL4_CLOCK_DIGIT_0);
     }
     if (db != 0) {
-        name = db->GetTitleName(e->title, e->titleCount, e->chara, 0);
+        const char *name = db->GetTitleName(e->title, e->titleCount, e->chara, 0);
         if (name != 0) {
             if (isEnglishVersion() == 1) {
                 Draw2D_TextF1Scaled(0, 422.0f + slideR, 184.0f, 0.9f, 1.0f, name);
@@ -2550,9 +2538,7 @@ inline void clCSPartsRanking::Release() {
 /* The title logo animation, the white bar under it, the year and the fade. */
 inline void clCSPartsTitle::Draw() {
     if (on) {
-        if (sprite != 0) {
-            sprite->Draw();
-        }
+        DrawSprite(sprite);
         if (lang != 0) {
             ResCtrl c;
             float w = kLogoSize[0];
@@ -2713,10 +2699,8 @@ inline void clCSPartsSales::Update() {
     if (state == STATE_DONE) {
         return;
     }
-    if (!bgmOn) {
-        if (clSound::playStream(BGM_DEMO)) {
-            bgmOn = 1;
-        }
+    if (!bgmOn && clSound::playStream(BGM_DEMO)) {
+        bgmOn = 1;
     }
     if (!active) {
         active = 1;
@@ -2753,21 +2737,21 @@ inline void clCSPartsSales::Update() {
         if (kDemoItemEvents[i].time < 0.0f) {
             break;
         }
-            if (t == kDemoItemEvents[i].time) {
-                if (kDemoItemEvents[i].set) {
-                    drivers[kDemoItemEvents[i].kart]->itemBus->ApplyItemEventSet(kDemoItemEvents[i].item, 1);
-                    effects[kDemoItemEvents[i].kart]->SetSecondaryItemVisual(kDemoItemEvents[i].item, 1);
-                    if (kDemoItemEvents[i].item == ITEM_BANANA) {
-                        drivers[kDemoItemEvents[i].kart]->itemBus->slipYawRate = 2.0f * GAME_PI / 30.0f;
-                    }
-                } else {
-                    drivers[kDemoItemEvents[i].kart]->itemBus->ApplyItemEventClear(kDemoItemEvents[i].item);
-                    effects[kDemoItemEvents[i].kart]->ClearItemVisual(kDemoItemEvents[i].item);
-                    if (kDemoItemEvents[i].item == ITEM_BANANA) {
-                        drivers[kDemoItemEvents[i].kart]->itemBus->slipYawRate = 0.0f;
-                    }
+        if (t == kDemoItemEvents[i].time) {
+            if (kDemoItemEvents[i].set) {
+                drivers[kDemoItemEvents[i].kart]->itemBus->ApplyItemEventSet(kDemoItemEvents[i].item, 1);
+                effects[kDemoItemEvents[i].kart]->SetSecondaryItemVisual(kDemoItemEvents[i].item, 1);
+                if (kDemoItemEvents[i].item == ITEM_BANANA) {
+                    drivers[kDemoItemEvents[i].kart]->itemBus->slipYawRate = 2.0f * GAME_PI / 30.0f;
+                }
+            } else {
+                drivers[kDemoItemEvents[i].kart]->itemBus->ApplyItemEventClear(kDemoItemEvents[i].item);
+                effects[kDemoItemEvents[i].kart]->ClearItemVisual(kDemoItemEvents[i].item);
+                if (kDemoItemEvents[i].item == ITEM_BANANA) {
+                    drivers[kDemoItemEvents[i].kart]->itemBus->slipYawRate = 0.0f;
                 }
             }
+        }
     }
     if (t == 1080.0f) {
         effects[2]->SuppressTireEffect();
@@ -2956,8 +2940,8 @@ inline void clCSPartsSales::Release() {
     delete this;
 }
 
-/* two frame clear colours, RGB */
-static const unsigned char kClearColors[8] = {0, 0, 0, 255, 255, 255, 0, 0};
+/* The two frame clear colours, RGB: black and white. */
+static const unsigned char kClearColors[2][3] = {{0, 0, 0}, {255, 255, 255}};
 static const CourseModeInfo g_salesPages[SALES_CUTS] = {
     {1, -1, 0, 0, 0, 0, "cut0"},
     {120, ATTRACT_CUT1, 1, 0, 0, 0, "cut1"},
@@ -3059,6 +3043,9 @@ static const int g_salesSpriteIds[48] = {
     SPR_JP_AT_ANIM_C27_TITLE,
 };
 
+/* The attract sales script: the script of the region (and card play),
+ * starting at page mode (-1 keeps the first); card tells whether a card
+ * reader is on. */
 clCSPartsSales2::clCSPartsSales2(unsigned char card, int mode) {
     int i;
 
@@ -3087,12 +3074,8 @@ clCSPartsSales2::clCSPartsSales2(unsigned char card, int mode) {
         scriptCount = sizeof(g_attractScriptJp) / sizeof(g_attractScriptJp[0]);
         break;
     }
-    if (mode < -1) {
-        mode = -1;
-    }
-    if (mode > SALES_CUT20) {
-        mode = SALES_CUT20;
-    }
+    KeepAtLeast(mode, -1);
+    KeepAtMost(mode, SALES_CUT20);
     timer = -1;
     done = 0;
     if (mode < 0) {
@@ -3172,6 +3155,27 @@ clCSPartsSales2::clCSPartsSales2(unsigned char card, int mode) {
     PreviewModel_InitLists();
 }
 
+/* Frees one cut. */
+static inline void DeleteCut(clACamera *&camera, LObjList *&lights, clNormal3D *&model) {
+    if (camera != 0) {
+        delete camera;
+    }
+    if (lights != 0) {
+        delete lights;
+    }
+    if (model != 0) {
+        delete model;
+    }
+}
+
+/* Makes the sprite for a cut's text, where it has one. */
+static inline void LoadSprite(Sprite **sprites, int *spriteOn, int idx) {
+    if (sprites[idx] == 0 && g_salesSpriteIds[idx] != -1) {
+        sprites[idx] = new Sprite(g_salesSpriteIds[idx]);
+        spriteOn[idx] = 1;
+    }
+}
+
 /* The promotion movie: steps through its cuts when each one's time is up
  * (loading the next cut 15 frames early and freeing the last one), waits
  * at the first cut for the other cabinets, then runs the cut's camera and
@@ -3180,7 +3184,6 @@ clCSPartsSales2::clCSPartsSales2(unsigned char card, int mode) {
  * flying in on cuts 16 and 17. */
 void clCSPartsSales2::Update() {
     int i;
-    Vec scissor;
 
     if (!done) {
         timer++;
@@ -3199,15 +3202,7 @@ void clCSPartsSales2::Update() {
                 }
                 coin = 0;
                 int k = mode - 1;
-                if (objs[k] != 0) {
-                    delete objs[k];
-                }
-                if (lists[k] != 0) {
-                    delete lists[k];
-                }
-                if (models[k] != 0) {
-                    delete models[k];
-                }
+                DeleteCut(objs[k], lists[k], models[k]);
                 objs[k] = 0;
                 lists[k] = 0;
                 models[k] = 0;
@@ -3228,8 +3223,9 @@ void clCSPartsSales2::Update() {
             return;
         }
     }
-    int k = g_salesPages[mode].clearColor * 3;
-    Frame_SetClearColor(kClearColors[k], kClearColors[k + 1], kClearColors[k + 2], 0);
+    Frame_SetClearColor(kClearColors[g_salesPages[mode].clearColor][0],
+                        kClearColors[g_salesPages[mode].clearColor][1],
+                        kClearColors[g_salesPages[mode].clearColor][2], 0);
     int next = mode + 1;
     if (next < SALES_CUTS && g_salesPages[mode].time - 15 <= timer) {
         LoadModeModel(next);
@@ -3245,6 +3241,7 @@ void clCSPartsSales2::Update() {
         }
         SetCourseScene3D(objs[mode]);
         if (objs[mode] != 0 && camera != 0) {
+            Vec scissor;
             objs[mode]->GetInterest(&scissor);
             camera->SetViewport(scissor.x, scissor.y, scissor.z, 0.0f, 1.0f, 0.0f);
         }
@@ -3275,12 +3272,7 @@ void clCSPartsSales2::Update() {
                     spriteOn[j] = 3;
                 }
             }
-            if (sprites[idx] == 0) {
-                if (g_salesSpriteIds[idx] != -1) {
-                    sprites[idx] = new Sprite(g_salesSpriteIds[idx]);
-                    spriteOn[idx] = 1;
-                }
-            }
+            LoadSprite(sprites, spriteOn, idx);
             if (spriteOn[idx] == 1) {
                 spriteOn[idx] = 2;
             }
@@ -3347,8 +3339,6 @@ void clCSPartsSales2::Update() {
             drivers[i]->itemBus->SnapshotAndFullReset();
         }
     }
-    Vec from;
-    Vec to;
     for (i = 0; i < 11; i++) {
         if (drivers[i] != 0) {
             HSD_JObj *jobj = 0;
@@ -3356,6 +3346,8 @@ void clCSPartsSales2::Update() {
                 jobj = models[mode]->ResolveJointByName((char *)g_salesKarts[i].joint);
             }
             if (jobj != 0) {
+                Vec from;
+                Vec to;
                 Mtx44_GetTranslation_RowMajor(&from, mtx[i]);
                 float yaw0 = Mtx_GetYawOfPosZ(mtx[i]);
                 HSD_JObjSetupMatrix(jobj);
@@ -3484,16 +3476,16 @@ void clCSPartsSales2::Draw() {
                 }
                 if (drivers[i] != 0 && active[i]) {
                     effects[i]->FlushRenderIfReady();
-                    drivers[i]->RenderTimed(2, 1);
+                    drivers[i]->RenderTimed(KART_RENDER_TIRES, 1);
                     effects[i]->FlushPendingRender();
                     effects[i]->DispatchEffectRenderByState();
-                    drivers[i]->RenderTimed(3, 1);
+                    drivers[i]->RenderTimed(KART_RENDER_DRIVER, 1);
                     effects[i]->EndRenderOverride();
                     if (wave == 1) {
                         HSD_TObjSetReflectionOffset(uv[i].u, uv[i].v);
                     }
                     effects[i]->DispatchEffectRenderByState();
-                    drivers[i]->RenderTimed(4, 1);
+                    drivers[i]->RenderTimed(KART_RENDER_KART, 1);
                     effects[i]->EndRenderOverride();
                     if (wave == 1) {
                         HSD_TObjClearReflectionOffset();
@@ -3547,6 +3539,16 @@ void clCSPartsSales2::Draw() {
 void clCSPartsSales2::Release() {
     delete this;
 }
+
+/* Frees one kart. */
+static inline void DeleteKart(KartDriver *&driver, KartVisual *&visual) {
+    if (driver != 0) {
+        delete driver;
+    }
+    if (visual != 0) {
+        delete visual;
+    }
+}
 clCSPartsSales2::~clCSPartsSales2() {
     if (coin != 0) {
         delete coin;
@@ -3558,7 +3560,7 @@ clCSPartsSales2::~clCSPartsSales2() {
     if (env != 0) {
         delete env;
     }
-    g_raceCamera = 0;
+    g_raceShadow = 0;
     Frame_SetHook(0, 0);
     if (camera != 0) {
         delete camera;
@@ -3567,23 +3569,10 @@ clCSPartsSales2::~clCSPartsSales2() {
         HsdRef_Unref(lights);
     }
     for (int i = 0; i < 21; i++) {
-        if (objs[i] != 0) {
-            delete objs[i];
-        }
-        if (lists[i] != 0) {
-            delete lists[i];
-        }
-        if (models[i] != 0) {
-            delete models[i];
-        }
+        DeleteCut(objs[i], lists[i], models[i]);
     }
     for (int i = 0; i < 11; i++) {
-        if (drivers[i] != 0) {
-            delete drivers[i];
-        }
-        if (effects[i] != 0) {
-            delete effects[i];
-        }
+        DeleteKart(drivers[i], effects[i]);
     }
     for (int i = 0; i < 48; i++) {
         if (sprites[i] != 0) {
@@ -3605,17 +3594,13 @@ unsigned char clCSPartsSales2::IsDone() {
     return done;
 }
 
-/* Loads or frees what a script entry of type SCRIPT_FREE_KARTS or above names. */
+/* Loads or frees what a script entry of type SCRIPT_FREE_KARTS or above
+ * names. */
 void clCSPartsSales2::ApplyScriptPart(int part, int arg) {
     switch (part) {
     case SCRIPT_FREE_KARTS:
         for (int i = 0; i < 11; i++) {
-            if (drivers[i] != 0) {
-                delete drivers[i];
-            }
-            if (effects[i] != 0) {
-                delete effects[i];
-            }
+            DeleteKart(drivers[i], effects[i]);
             drivers[i] = 0;
             effects[i] = 0;
             active[i] = 0;
@@ -3636,7 +3621,7 @@ void clCSPartsSales2::ApplyScriptPart(int part, int arg) {
             delete env;
         }
         env = 0;
-        g_raceCamera = 0;
+        g_raceShadow = 0;
         Frame_SetHook(0, 0);
         if (camera != 0) {
             delete camera;
@@ -3653,12 +3638,7 @@ void clCSPartsSales2::ApplyScriptPart(int part, int arg) {
         coin->SetAlpha(0.0f);
         break;
     case SCRIPT_LOAD_SPRITE:
-        if (sprites[arg] == 0) {
-            if (g_salesSpriteIds[arg] != -1) {
-                sprites[arg] = new Sprite(g_salesSpriteIds[arg]);
-                spriteOn[arg] = 1;
-            }
-        }
+        LoadSprite(sprites, spriteOn, arg);
         break;
     }
 }
@@ -3699,7 +3679,12 @@ void clCSPartsSales2::LoadModeModel(int mode) {
     }
 }
 clCSPartsRogo2::clCSPartsRogo2(int which, int st) {
-    int ids[4] = { 316, 314, 218, 217 };
+    int ids[4] = {
+    SPR_JP_AT_ANIM_CO_LOGO_NIN,
+    SPR_JP_AT_ANIM_CO_LOGO_BNGNAME,
+    SPR_AT_ANIM_CO_LOGO_NAM,
+    SPR_AT_ANIM_CO_LOGO_BNGMARK
+};
 
     SpriteHandle_ResetAll();
     done = 0;
@@ -3716,8 +3701,8 @@ clCSPartsRogo2::clCSPartsRogo2(int which, int st) {
     text[0].font = 0;
     text[1].font = 0;
     AmInfo *info = AmSys_GetInfo();
-    text[0].SetTexture("MAIN  BD ID %s", info->serial);
-    text[1].SetTexture("MEDIA BD ID %s", info->mbSerial);
+    text[0].SetText("MAIN  BD ID %s", info->serial);
+    text[1].SetText("MEDIA BD ID %s", info->mbSerial);
     state = st;
     timer = 0;
     switch (st) {
@@ -3737,12 +3722,10 @@ clCSPartsRogo2::clCSPartsRogo2(int which, int st) {
  * state) fades out over 60 frames after frame 180. */
 void clCSPartsRogo2::Update() {
     SprSlot_ClearAll();
-    if (sprite != 0) {
-        if (!sprite->AdvanceAnim(0.0165f)) {
-            delete sprite;
-            sprite = 0;
-            done = 1;
-        }
+    if (sprite != 0 && !sprite->AdvanceAnim(0.0165f)) {
+        delete sprite;
+        sprite = 0;
+        done = 1;
     }
     timer++;
     switch (state) {
@@ -3762,9 +3745,7 @@ void clCSPartsRogo2::Update() {
 /* The logo animation and the two caption lines at alpha. */
 void clCSPartsRogo2::Draw() {
     float a;
-    if (sprite != 0) {
-        sprite->Draw();
-    }
+    DrawSprite(sprite);
     SpriteHandle_DrawAllLayersThunk2();
     SprSlot_ClearAll();
     if (0.0f < (a = alpha)) {
@@ -3847,9 +3828,6 @@ clCSPartsNamcam2::clCSPartsNamcam2() {
 /* The second NamCam page: the frame, the mascots, the banner, the scrolling
  * ticker and the live picture; same timing as clCSPartsNamcam. */
 void clCSPartsNamcam2::Update() {
-    NamCamCapture *cam;
-    char info[0xC];
-    char *handle;
 
     if (state == STATE_DONE) {
         return;
@@ -3861,12 +3839,8 @@ void clCSPartsNamcam2::Update() {
         Draw2D_Sprite(6, 320.0f, 160.0f, RES_NAMCAM_CAMERA_UNAVAILABLE);
     }
     SprSlot_ClearAll();
-    if (banner != 0) {
-        banner->AdvanceAnim(0.0165f);
-    }
-    if (banner != 0) {
-        banner->Draw();
-    }
+    AdvanceSprite(banner);
+    DrawSprite(banner);
     if (ticker != 0) {
         scroll += 4.0f;
         if (640.0f + width < scroll) {
@@ -3879,13 +3853,7 @@ void clCSPartsNamcam2::Update() {
         ticker->AdvanceAnim(0.0165f);
         ticker->Draw();
     }
-    cam = this->cam;
-    if (cam != 0 && CameraAvailable_Get() && cam->active) {
-        if (NamCam_PollImage(&handle, 0) == 1) {
-            NamCam_LoadImage(handle, cam->tex, info);
-            cam->ready = 1;
-        }
-    }
+    TakePicture(cam);
     float fade = g_attractFadeFrames;
     Namcam_Step(state, t, alpha, fade);
     if (0.0f < alpha) {
@@ -3930,6 +3898,8 @@ clCSPartsNamcam2::~clCSPartsNamcam2() {
 unsigned char clCSPartsNamcam2::IsDone() {
     return state == STATE_DONE;
 }
+/* Original bug: no comma after "PLAYDEMO", so each name from SALES2 on is
+ * one off and NAMCAM2 (kind 14) reads the closing 0 (original_bugs.md). */
 extern const char *g_attractKindNames[15] = {
     "NINTENDO", "NAMCO", "SALES", "EXPLAIN", "RANKING", "TITLE", "TITLE_C", "NAMCAM", "PLAYDEMOSALES2", "NINTENDO_LOGO", "BNG_NAME", "NAMCO_LOGO", "BNG_LOGO", "NAMCAM2", 0,
 };
@@ -3964,6 +3934,8 @@ void clCSSceneAttract_DebugPrint(void) {
 void clCSSceneAttract::Destroy() {
     delete this;
 }
+/* The attract loop from its start: credits, rumble (off in REGION_ENG),
+ * the PCB commands reset and the attract sync target set. */
 clCSSceneAttract::clCSSceneAttract() {
     loopCount = 0;
     scene = 0;
@@ -3972,7 +3944,7 @@ clCSSceneAttract::clCSSceneAttract() {
     firstLoop = 1;
     bannerT = 0.0f;
     bannerPhase = 0;
-    coinsNeeded = CreditMgr_GetCoinsNeeded(0);
+    coinsNeeded = CreditMgr_GetCoinsNeeded(CREDIT_SLOT_GAME);
     creditChanged = 0;
     unused38 = 0;
     if (g_backupData.options.region == REGION_ENG) {
@@ -3995,6 +3967,10 @@ clCSSceneAttract::clCSSceneAttract() {
         StrPcb_GetInstance()->ResetCommandsZero(1);
         StrPcb_GetInstance()->ResetCommandsNeutralDefault();
     }
+    /* The menu input singleton (clTestMode.cpp keeps it). Its delete here
+     * and in the other constructor makes the unit emit its inline
+     * destructors and weak tables, which the linker drops (zero-filled in
+     * place, as in the target). */
     if (teSingleton<clMenuInput>::GetInstance() != 0) {
         teSingleton<clMenuInput>::DeleteInstance();
     }
@@ -4006,24 +3982,29 @@ clCSSceneAttract::clCSSceneAttract() {
     SetLocalPcbRole(PCBROLE_NONE);
     g_playConfirmed = 0;
     SetResourceLoadingFlag(0);
-    g_creditReadyAtTitle = CreditMgr_GetCoinsNeeded(0) <= 0;
-    CreditMgr_SetActiveSlot(0);
+    g_creditReadyAtTitle = CreditMgr_GetCoinsNeeded(CREDIT_SLOT_GAME) <= 0;
+    CreditMgr_SetActiveSlot(CREDIT_SLOT_GAME);
     g_attractScene = this;
     clSound::setAttractMode(1);
     FlowCoinDisplay_Show(0);
     PreloadResource(RES_CARD_ERROR_NO_PLAY);
     PreloadResource(RES_CARD_ERROR_NO_NEW_CARD);
 }
-clCSSceneAttract::~clCSSceneAttract() {
-    ReleaseResource(RES_CARD_ERROR_NO_PLAY);
-    ReleaseResource(RES_CARD_ERROR_NO_NEW_CARD);
+
+/* Ends the running part, once the graphics chip is done with it. */
+static inline void ReleasePart(clCSSceneAttract::clTaskInterface *&scene) {
     if (scene != 0) {
         GXDrawDone();
         scene->Release();
         scene = 0;
     }
+}
+clCSSceneAttract::~clCSSceneAttract() {
+    ReleaseResource(RES_CARD_ERROR_NO_PLAY);
+    ReleaseResource(RES_CARD_ERROR_NO_NEW_CARD);
+    ReleasePart(scene);
     FlowCoinDisplay_Show(0);
-    CreditMgr_SetActiveSlot(0);
+    CreditMgr_SetActiveSlot(CREDIT_SLOT_GAME);
     g_attractScene = 0;
     clSound::setAttractMode(0);
     Frame_SetClearColor(0, 0, 0, 0xFF);
@@ -4044,11 +4025,9 @@ void clCSPartsTitle::Update() {
     if (!on) {
         on = 1;
     }
-    if (sprite != 0) {
-        sprite->AdvanceAnim(0.0165f);
-    }
+    AdvanceSprite(sprite);
     int prev = coinsNeeded;
-    coinsNeeded = CreditMgr_GetCoinsNeeded(0);
+    coinsNeeded = CreditMgr_GetCoinsNeeded(CREDIT_SLOT_GAME);
     if (coinsNeeded != prev) {
         timer = 0;
     }
@@ -4068,6 +4047,14 @@ void clCSPartsTitle::Update() {
     }
 }
 
+/* The start of another round of the attract loop. */
+static inline void StartRound(int &loopCount) {
+    loopCount++;
+    ServiceMode_UpdateScheduleGate();
+    OperationClock_Commit();
+    RaceFlow_ResetState_FullColdInit();
+}
+
 /* The attract loop: a coin jumps to the title page; when a page ends the
  * next step of g_attractStatusEntries starts (the BNG logo only once, the
  * coin title page skipped, back to step 1 at the end), with the logos, the
@@ -4075,7 +4062,7 @@ void clCSPartsTitle::Update() {
  * NamCam pages, the play demos in turn and the promotion movie. */
 void clCSSceneAttract::Update() {
     int prev = coinsNeeded;
-    coinsNeeded = CreditMgr_GetCoinsNeeded(0);
+    coinsNeeded = CreditMgr_GetCoinsNeeded(CREDIT_SLOT_GAME);
     if (coinsNeeded != prev) {
         creditChanged = 1;
         const AttractStep *e = g_attractStatusEntries;
@@ -4086,11 +4073,7 @@ void clCSSceneAttract::Update() {
                     break;
                 }
                 if (e->kind == ATTRACT_TITLE_C) {
-                    if (scene != 0) {
-                        GXDrawDone();
-                        scene->Release();
-                        scene = 0;
-                    }
+                    ReleasePart(scene);
                     index = i;
                     break;
                 }
@@ -4110,10 +4093,10 @@ void clCSSceneAttract::Update() {
         do {
             index++;
             if (g_attractStatusEntries[index].kind == ATTRACT_BNG_LOGO) {
-                if (g_attractKind13Seen == 1) {
+                if (g_attractBngLogoShown == 1) {
                     index++;
                 }
-                g_attractKind13Seen = 1;
+                g_attractBngLogoShown = 1;
             }
             if (g_attractStatusEntries[index].kind >= ATTRACT_KINDS) {
                 index = 1;
@@ -4129,10 +4112,7 @@ void clCSSceneAttract::Update() {
         kind = g_attractStatusEntries[index].kind;
         switch (kind) {
         case ATTRACT_NINTENDO:
-            loopCount++;
-            ServiceMode_UpdateScheduleGate();
-            OperationClock_Commit();
-            RaceFlow_ResetState_FullColdInit();
+            StartRound(loopCount);
             Frame_PostDrawOverlay();
             Frame_UpdatePerFrameState();
             scene = new clCSPartsNintendo;
@@ -4204,10 +4184,7 @@ void clCSSceneAttract::Update() {
             }
             break;
         case ATTRACT_NINTENDO_LOGO:
-            loopCount++;
-            ServiceMode_UpdateScheduleGate();
-            OperationClock_Commit();
-            RaceFlow_ResetState_FullColdInit();
+            StartRound(loopCount);
             if (rogoShown) {
                 scene = new clCSPartsRogo2(LOGO_NINTENDO, ROGO_FADE_IN);
             } else {
@@ -4258,7 +4235,7 @@ void clCSSceneAttract::Draw() {
         }
         SpriteHandle_DrawSingleLayer(0);
         if (g_attractStatusEntries[index].showCredits) {
-            float s = LUT_Sin12Bit(Saturate<float>(1.5f * bannerT, 0.0f, 180.0f));
+            float s = LUT_SinDeg(Saturate<float>(1.5f * bannerT, 0.0f, 180.0f));
             int n = PcbSync_CountJoinedPcbsAdvancedKarts();
             CreditMgr_DrawCoinCreditBanner(0, 0xFFFFFF00 | ((unsigned int)(255.0f * s) & 0xFF), n);
             if ((bannerT += 1.0f) >= 120.0f) {
@@ -4343,8 +4320,8 @@ inline clCSPartsSales::clCSPartsSales(int playBgm)
     arr[0].font = 0;
     arr[1].font = 0;
     AmInfo *info = AmSys_GetInfo();
-    arr[0].SetTexture("MAIN  BD ID %s", info->serial);
-    arr[1].SetTexture("MEDIA BD ID %s", info->mbSerial);
+    arr[0].SetText("MAIN  BD ID %s", info->serial);
+    arr[1].SetText("MEDIA BD ID %s", info->mbSerial);
     list = new SprScene;
     SetResourceLoadingFlag(1);
     for (j = 0; j < 10; j++) {
@@ -4512,7 +4489,7 @@ inline clCSSceneAttract::clTaskInterface *clCSPartsExplain_Create(void)
 /* mode picks the first page; variant is an int passed as a pointer: the
  * Sales2 start page, -1 = wait (mode 1), the Rogo2 logo (mode 2) or the demo
  * (mode 5). */
-clCSSceneAttract::clCSSceneAttract(int mode, void *variant)
+clCSSceneAttract::clCSSceneAttract(int mode, int variant)
 {
     g_attractScene = this;
     loopCount = 0;
@@ -4522,7 +4499,7 @@ clCSSceneAttract::clCSSceneAttract(int mode, void *variant)
     firstLoop = 1;
     bannerT = 0.0f;
     bannerPhase = 0;
-    coinsNeeded = CreditMgr_GetCoinsNeeded(0);
+    coinsNeeded = CreditMgr_GetCoinsNeeded(CREDIT_SLOT_GAME);
     creditChanged = 0;
     unused38 = 0;
     course = 0;
@@ -4536,8 +4513,8 @@ clCSSceneAttract::clCSSceneAttract(int mode, void *variant)
     SetLocalPcbRole(PCBROLE_NONE);
     g_playConfirmed = 0;
     SetResourceLoadingFlag(0);
-    g_creditReadyAtTitle = CreditMgr_GetCoinsNeeded(0) <= 0;
-    CreditMgr_SetActiveSlot(0);
+    g_creditReadyAtTitle = CreditMgr_GetCoinsNeeded(CREDIT_SLOT_GAME) <= 0;
+    CreditMgr_SetActiveSlot(CREDIT_SLOT_GAME);
     clSound::setAttractMode(1);
     switch (mode) {
     case ATTRACTPAGE_SALES:
@@ -4546,10 +4523,10 @@ clCSSceneAttract::clCSSceneAttract(int mode, void *variant)
     case ATTRACTPAGE_SALES2:
         Frame_PostDrawOverlay();
         Frame_UpdatePerFrameState();
-        scene = new clCSPartsSales2(1, (int)variant);
+        scene = new clCSPartsSales2(1, variant);
         break;
     case ATTRACTPAGE_LOGO:
-        scene = new clCSPartsRogo2((int)variant, ROGO_FADE_OUT);
+        scene = new clCSPartsRogo2(variant, ROGO_FADE_OUT);
         break;
     case ATTRACTPAGE_NAMCAM:
         Frame_PostDrawOverlay();

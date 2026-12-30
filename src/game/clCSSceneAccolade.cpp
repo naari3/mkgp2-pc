@@ -2,8 +2,9 @@
  * 0x8014ADB4..0x8014D4B8: clCSSceneAccolade, the cup / race result screen
  * after a grand prix or versus race (result stage and platform, the prize
  * or reward item, a new title through clCSSceneGetTitle, the cup-clear
- * coins), with the pump models it stands on (ObjTrio / ObjPair and their
- * holders). The unit owns the pooled .rodata 0x80362D90..0x80363D30.
+ * coins), with the item models made of several parts (ObjTrio, the three
+ * bananas of ITEM_BANANA_TRAIN, and ObjPair, ITEM_PUMP and its stand, and
+ * their holders). The unit owns the pooled .rodata 0x80362D90..0x80363D30.
  */
 #include "game/SpriteAnimIds.h"
 #include "game/DegToRad.h"
@@ -63,8 +64,10 @@
 #include "game/SpriteHandle.h"
 #include "game/BootDispatcher.h"
 #include "game/types/ItemHolders.h"
+#include "game/sprite/OptionalSprite.h"
 extern "C" {
-/* the C++ runtime's array destructor helper (no header on the game units' path) */
+/* the C++ runtime's array destructor helper (no header on the game units'
+ * path) */
 extern const char *g_accoladeWinnerText[4];
 
 }
@@ -181,20 +184,21 @@ extern "C" const RankVec2 sRankNameOnlyPos[13][6] = {
     {{296.0f, 124.0f}, {184.0f, 148.0f}, {399.0f, 164.0f}, {40.0f, 213.0f}, {484.0f, 212.0f}, {566.0f, 236.0f}},
 };
 
-/* the three pump models' placement (ObjTrio) */
-static const Vec sPumpTrioPos[3] = {
+/* the three banana models' placement (ObjTrio, ITEM_BANANA_TRAIN) */
+static const Vec sBananaTrioPos[3] = {
     {2.28f, -2.6f, -8.0f},
     {0.71f, -3.3f, 0.0f},
     {-1.39f, -3.8f, 6.0f},
 };
-static const Vec sPumpTrioRot[3] = {
+static const Vec sBananaTrioRot[3] = {
     {9.5f, 340.5f, 358.0f},
     {9.5f, 340.5f, 358.0f},
     {9.5f, 340.5f, 358.0f},
 };
-static const float sPumpTrioScale[3] = {0.65f, 0.83f, 1.13f};
-/* No code reads this or sUnusedPumpPairVec; the names are ours. */
-static const Vec sUnusedPumpTrioVec = {0.0f, 1.0f, 1.0f};
+static const float sBananaTrioScale[3] = {0.65f, 0.83f, 1.13f};
+/* No code reads this or sUnusedPumpPairVec; the names are ours (after the
+ * tables next to them). */
+static const Vec sUnusedBananaTrioVec = {0.0f, 1.0f, 1.0f};
 static const Vec sPumpPairPos[2] = {
     {0.0f, -3.0f, 0.0f},
     {0.0f, -3.0f, 0.0f},
@@ -226,14 +230,14 @@ inline void GtSetScale(clCSModel *o, float s, float k) {
     o->SetScale(v, v, v);
 }
 
-/* Three banana models for the item panel, placed by the trio tables and
- * starting invisible. */
+/* The three bananas of ITEM_BANANA_TRAIN for the item panel, placed by the
+ * trio tables and starting invisible. */
 inline ObjTrio::ObjTrio() {
     layer = 1;
     for (int i = 0; i < 3; i++) {
-        const float &scale = sPumpTrioScale[i];
-        const Vec &pos = sPumpTrioPos[i];
-        const Vec &rot = sPumpTrioRot[i];
+        const float &scale = sBananaTrioScale[i];
+        const Vec &pos = sBananaTrioPos[i];
+        const Vec &rot = sBananaTrioRot[i];
         objs[i] = new clCSModel(ItemRes_GetModelPathByKey(ITEM_BANANA), 1);
         objs[i]->SetScreenScale(0.0f, 1.0f);
         objs[i]->SetScreenPos(114.0f, 358.0f);
@@ -244,7 +248,7 @@ inline ObjTrio::ObjTrio() {
     }
 }
 
-/* pump + stand (item 0x9D) */
+/* ITEM_PUMP and its stand, for the item panel. */
 inline ObjPair::ObjPair() {
     layer = 1;
     objs[0] = new clCSModel("it_w_09_pump.dat", 1);
@@ -337,9 +341,9 @@ public:
 TripleHolder::TripleHolder(int layer, float x, float y, float s) {
     this->layer = layer;
     for (int i = 0; i < 3; i++) {
-        const float &scale = sPumpTrioScale[i];
-        const Vec &pos = sPumpTrioPos[i];
-        const Vec &rot = sPumpTrioRot[i];
+        const float &scale = sBananaTrioScale[i];
+        const Vec &pos = sBananaTrioPos[i];
+        const Vec &rot = sBananaTrioRot[i];
         parts[i] = new clCSModel(ItemRes_GetModelPathByKey(ITEM_BANANA), 1);
         parts[i]->SetScreenScale(0.0f, 1.0f);
         parts[i]->SetScreenPos(x, y);
@@ -407,6 +411,9 @@ clSceneInterface *clCSSceneAccolade_Create(void) {
 void clCSSceneAccolade::Destroy() {
     delete this;
 }
+/* The podium after a race: the platform with the karts of the six ranked
+ * slots, the result stage, arrows and confetti; for a local winner the item
+ * won from the card reward is unlocked and the cup rank checked. */
 clCSSceneAccolade::clCSSceneAccolade() {
     PreviewModel_InitLists();
     InitRumbleController(1);
@@ -648,7 +655,6 @@ void clCSSceneAccolade::DrawPrize(float alpha) {
     int item = this->item;
     ItemClassColor *col = ItemClass_GetColor(Item_GetTier(item));
     TextManager tm;
-    unsigned short *name;
 
     TextRenderer *ctx = TextRenderer::GetInstance();
     Draw2D_SpriteScaledAlpha(0, 320.0f, 373.0f, 1.25f, 1.0f, alpha, RES_AWARD_BANNER);
@@ -662,7 +668,7 @@ void clCSSceneAccolade::DrawPrize(float alpha) {
             Draw2D_TextF1Alpha(0, 287.0f, 395.0f, alpha, Item_GetLocalizedName(item));
         }
     } else {
-        tm.SetTexture(Item_GetLocalizedName(item));
+        tm.SetText(Item_GetLocalizedName(item));
         if (col != 0) {
             unsigned char r = (int)(255.0f * col->r);
             unsigned char g = (int)(255.0f * col->g);
@@ -682,13 +688,13 @@ void clCSSceneAccolade::DrawPrize(float alpha) {
     }
     Draw2D_SpriteScaledAlpha(0, 320.0f, 334.0f, 1.25f, 1.0f, alpha, RES_AWARD_LINE);
     RankSlot *slot = RankSlot_GetByIndex(0);
-    name = slot->name;
+    unsigned short *name = slot->name;
     if (name[0] != 0) {
         tm.Init();
         if (!isEnglishVersion()) {
-            tm.SetTexture("%s%s%s", g_accoladeWinnerText[2], name, g_accoladeWinnerText[3]);
+            tm.SetText("%s%s%s", g_accoladeWinnerText[2], name, g_accoladeWinnerText[3]);
         } else {
-            tm.SetTexture("%s%s%s", g_accoladeWinnerText[0], name, g_accoladeWinnerText[1]);
+            tm.SetText("%s%s%s", g_accoladeWinnerText[0], name, g_accoladeWinnerText[1]);
         }
         tm.font = 1;
         tm.SetPos(44.0f, 325.0f);
@@ -939,9 +945,7 @@ void clCSSceneAccolade::Update() {
     }
     platform->Update();
     confetti->Update();
-    if (itemFader != 0) {
-        itemFader->AdvanceAnim(0.0165f);
-    }
+    AdvanceSprite(itemFader);
     if (state <= STATE_TITLE_SCENE_HOLD && state >= STATE_PRIZE_IN && titleChanged == 1 && titleEarned == 0 && cupCleared == 0 &&
         !clSound::isActive(SE_FANFARE) && !clSound::isStreamPlaying(BGM_SYS_SLT)) {
         clSound::playBgm(BGM_SYS_SLT);
@@ -992,7 +996,7 @@ void clCSSceneAccolade::Draw()
             if (ok == 1) {
                 Draw2D_SpriteScaledAlpha(0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y, g_faceIconScaleX, g_faceIconScaleY, portraitAlpha, photo);
                 float dy = 0.0f;
-                if (!FaceEffect_IsEmblemId(nameplate)) {
+                if (!FaceEffect_IsWigRes(nameplate)) {
                     dy = -10.0f * (5.0f / 7.0f);
                 }
                 float yy = sRankPortraitPos[kart][i].y;
@@ -1026,9 +1030,7 @@ void clCSSceneAccolade::Draw()
             coinPanel->Draw();
             coinPanel->Render();
         }
-        if (itemFader != 0) {
-            itemFader->Draw();
-        }
+        DrawSprite(itemFader);
         for (int i = 0; i < 8; i++) {
             PreviewModel_RenderLayer(i);
         }

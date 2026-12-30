@@ -6,6 +6,7 @@
 #include "game/clFlow.h"
 #include "game/GameIds.h"
 #include "game/sprite/Sprite.h"
+#include "game/sprite/OptionalSprite.h"
 #include "game/Rumble.h"
 #include "game/types/clFlowClass.h"
 #include "game/types/clInputInterface.h"
@@ -21,12 +22,15 @@
 #include "game/SpriteHandle.h"
 #include "game/types/teSingleton.h"
 #include "game/FlowScene.h"
+#include "game/KeepWithin.h"
 
 static float interpolate(float start, float end, int frame, float duration) {
     float step = (end - start) / duration;
     return step * frame + start;
 }
 
+/* The class select screen: the class sprites (positions differ in versus),
+ * 100cc selected, and the hint sprite outside versus. */
 clFlowClass::clFlowClass() {
     SetSyncTarget(FLOW_CLASS);
     SpriteSystem_EnsureInit();
@@ -113,6 +117,80 @@ clFlowClass::~clFlowClass() {
     }
 }
 
+/* The left and right arrows around the selected class: both in GP, one in
+ * TA (no 50cc there). */
+inline void clFlowClass::PlaceArrows() {
+    if (!mode) {
+        left->SetPos(233.0f, 240.0f);
+        if (selection == CCCLASS_50) {
+            if (left) {
+                left->SetScale(1.0f, 1.0f);
+            }
+            if (right) {
+                right->SetScale(0.0f, 1.0f);
+            }
+        } else if (selection == CCCLASS_100) {
+            if (left) {
+                left->SetScale(-1.0f, 1.0f);
+            }
+            if (right) {
+                right->SetScale(1.0f, 1.0f);
+            }
+        } else if (selection == CCCLASS_150) {
+            if (left) {
+                left->SetScale(0.0f, 1.0f);
+            }
+            if (right) {
+                right->SetScale(-1.0f, 1.0f);
+            }
+        }
+    } else {
+        left->SetPos(320.0f, 240.0f);
+        right->SetScale(0.0f, 0.0f);
+        if (selection == CCCLASS_100) {
+            if (left) {
+                left->SetScale(1.0f, 1.0f);
+            }
+        } else if (selection == CCCLASS_150) {
+            if (left) {
+                left->SetScale(-1.0f, 1.0f);
+            }
+        }
+    }
+}
+
+/* Outside versus: holding Cancel switches to time attack (100cc if 50cc was
+ * selected), letting go switches back to the Grand Prix. */
+inline void clFlowClass::SwitchModeOnCancel(clInputInterface *player) {
+    if (player->GetHeld(INPUT_CANCEL)) {
+        SetRumbleMode(1, RUMBLE_FLASH, 1);
+        if (!mode) {
+            sprites[1]->SetPos(208.0f, 204.0f);
+            sprites[2]->SetPos(431.0f, 204.0f);
+            g_gameMode = GAMEMODE_TA;
+            FlowGuide_SetText(RES_TITLE_CLASS_TA);
+            FlowModeBanner_SetAnim(0);
+            mode = GAMEMODE_TA;
+            if (selection == CCCLASS_50) {
+                sprites[0]->SetupAnim(0x14D);
+                sprites[0]->SetLoop(1);
+                sprites[1]->SetupAnim(2);
+                sprites[1]->SetLoop(1);
+                PlaySelectChangeSE();
+                selection = CCCLASS_100;
+            }
+        }
+    } else if (mode == GAMEMODE_TA) {
+        sprites[0]->SetPos(148.0f, 204.0f);
+        sprites[1]->SetPos(320.0f, 204.0f);
+        sprites[2]->SetPos(491.0f, 204.0f);
+        g_gameMode = GAMEMODE_GP;
+        FlowGuide_SetText(RES_TITLE_CLASS_GP);
+        FlowModeBanner_SetAnim(0);
+        mode = GAMEMODE_GP;
+    }
+}
+
 /* Runs the class select: the three class sprites and the title come in,
  * the cursor moves until TickConfirm picks a class, the other entries go,
  * and the pick plays out. In versus the class the host sends (sync slot)
@@ -177,52 +255,18 @@ int clFlowClass::Update() {
     case STATE_SELECT: {
         clInputInterface *player = GetInputManager()->GetPlayer(0);
         if (g_gameMode != GAMEMODE_VS) {
-            if (player->GetHeld(INPUT_CANCEL)) {
-                SetRumbleMode(1, RUMBLE_FLASH, 1);
-                if (!mode) {
-                    sprites[1]->SetPos(208.0f, 204.0f);
-                    sprites[2]->SetPos(431.0f, 204.0f);
-                    g_gameMode = GAMEMODE_TA;
-                    FlowGuide_SetText(RES_TITLE_CLASS_TA);
-                    FlowModeBanner_SetAnim(0);
-                    mode = GAMEMODE_TA;
-                    if (selection == CCCLASS_50) {
-                        sprites[0]->SetupAnim(0x14D);
-                        sprites[0]->SetLoop(1);
-                        sprites[1]->SetupAnim(2);
-                        sprites[1]->SetLoop(1);
-                        PlaySelectChangeSE();
-                        selection = CCCLASS_100;
-                    }
-                }
-            } else if (mode == GAMEMODE_TA) {
-                sprites[0]->SetPos(148.0f, 204.0f);
-                sprites[1]->SetPos(320.0f, 204.0f);
-                sprites[2]->SetPos(491.0f, 204.0f);
-                g_gameMode = GAMEMODE_GP;
-                FlowGuide_SetText(RES_TITLE_CLASS_GP);
-                FlowModeBanner_SetAnim(0);
-                mode = GAMEMODE_GP;
-            }
+            SwitchModeOnCancel(player);
         }
         if (teSingleton<clMenuInput>::GetInstance()) {
             int old = selection;
             clMenuInput *in = teSingleton<clMenuInput>::GetInstance();
             selection += in->dir;
             if (mode) {
-                if (selection > CCCLASS_150) {
-                    selection = CCCLASS_150;
-                }
-                if (selection < CCCLASS_100) {
-                    selection = CCCLASS_100;
-                }
+                KeepAtMost(selection, CCCLASS_150);
+                KeepAtLeast(selection, CCCLASS_100);
             } else {
-                if (selection > CCCLASS_150) {
-                    selection = CCCLASS_150;
-                }
-                if (selection < CCCLASS_50) {
-                    selection = CCCLASS_50;
-                }
+                KeepAtMost(selection, CCCLASS_150);
+                KeepAtLeast(selection, CCCLASS_50);
             }
             if (selection == CCCLASS_150) {
                 selectedSpecial = 1;
@@ -239,60 +283,16 @@ int clFlowClass::Update() {
                 PlaySelectChangeSE();
             }
         }
-        if (!mode) {
-            left->SetPos(233.0f, 240.0f);
-            if (selection == CCCLASS_50) {
-                if (left) {
-                    left->SetScale(1.0f, 1.0f);
-                }
-                if (right) {
-                    right->SetScale(0.0f, 1.0f);
-                }
-            } else if (selection == CCCLASS_100) {
-                if (left) {
-                    left->SetScale(-1.0f, 1.0f);
-                }
-                if (right) {
-                    right->SetScale(1.0f, 1.0f);
-                }
-            } else if (selection == CCCLASS_150) {
-                if (left) {
-                    left->SetScale(0.0f, 1.0f);
-                }
-                if (right) {
-                    right->SetScale(-1.0f, 1.0f);
-                }
-            }
-        } else {
-            left->SetPos(320.0f, 240.0f);
-            right->SetScale(0.0f, 0.0f);
-            if (selection == CCCLASS_100) {
-                if (left) {
-                    left->SetScale(1.0f, 1.0f);
-                }
-            } else if (selection == CCCLASS_150) {
-                if (left) {
-                    left->SetScale(-1.0f, 1.0f);
-                }
-            }
-        }
-        if (left) {
-            left->AdvanceAnim(0.0165f);
-        }
-        if (right) {
-            right->AdvanceAnim(0.0165f);
-        }
+        PlaceArrows();
+        AdvanceSprite(left);
+        AdvanceSprite(right);
         for (int i = 0; i < 3; ++i) {
             if (sprites[i]) {
                 sprites[i]->AdvanceAnim(0.0165f);
             }
         }
-        if (indicator) {
-            indicator->AdvanceAnim(0.0165f);
-        }
-        if (extra) {
-            extra->AdvanceAnim(0.0165f);
-        }
+        AdvanceSprite(indicator);
+        AdvanceSprite(extra);
         if (TickConfirm() != -1) {
             delete left;
             delete right;
@@ -344,9 +344,7 @@ int clFlowClass::Update() {
                 StartScreenFade(0.0f);
             }
         }
-        if (extra) {
-            extra->AdvanceAnim(0.0165f);
-        }
+        AdvanceSprite(extra);
         if (g_currentSceneState == FLOW_CLASS + 1) {
             SetSyncTarget(FLOW_CLASS + 1);
             if (IsSyncReached()) {
@@ -422,16 +420,12 @@ int clFlowClass::Update() {
  * indicator. Moving extra to (320, 374) again after drawing changes
  * nothing: the constructor put it there. */
 void clFlowClass::Draw() {
-    if (extra != 0) {
-        extra->Draw();
-    }
+    DrawSprite(extra);
     if (indicatorStarted != 0) {
         SprSlot_Create(RES_CCSEL_TA_HINT, 5);
         SprSlot_SetPos(320.0f, 378.0f);
         SprSlot_Commit();
-        if (indicator != 0) {
-            indicator->Draw();
-        }
+        DrawSprite(indicator);
     }
     if (mode) {
         if (selection != CCCLASS_100 && sprites[1] != 0) {
@@ -451,15 +445,9 @@ void clFlowClass::Draw() {
             sprites[2]->Draw();
         }
     }
-    if (sprites[selection] != 0) {
-        sprites[selection]->Draw();
-    }
-    if (left != 0) {
-        left->Draw();
-    }
-    if (right != 0) {
-        right->Draw();
-    }
+    DrawSprite(sprites[selection]);
+    DrawSprite(left);
+    DrawSprite(right);
     if (extra != 0) {
         extra->SetPos(320.0f, 374.0f);
     }
@@ -478,7 +466,7 @@ int clFlowClass::TickConfirm() {
     if (result != -1) return result;
     timeLeft -= 1.0f / 60.0f;
     GetInputManager()->GetPlayer(0);
-    if (teSingleton<clMenuInput>::GetInstance()->held == MENUCMD_DECIDE || timeLeft < 0.0f) {
+    if (teSingleton<clMenuInput>::GetInstance()->command == MENUCMD_DECIDE || timeLeft < 0.0f) {
         SetRumbleMode(0, RUMBLE_FLASH, 1);
         MenuInput_Disable();
         if (selection == CCCLASS_50) {

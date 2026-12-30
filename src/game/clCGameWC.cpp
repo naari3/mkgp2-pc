@@ -3,6 +3,7 @@
  * round, through a field of bananas to the goal line before time runs out.
  * The class's RTTI is emitted here. */
 #include "game/DegToRad.h"
+#include "game/ChallengeDrive.h"
 #include "game/types/ItemObject.h"
 #include "game/MtxTranslationInline.h"
 #include "game/DrawManagerFrame.h"
@@ -65,17 +66,11 @@
 #include "game/SafeDelete.h"
 #include "game/RaceBeginInline.h"
 
-struct RaceSound;
-extern RaceSound *g_raceSound;
-
-extern "C" {
-
 extern const Vec2 g_reverseStartQuad[4] = {
     {1045.0f,-340.0f}, {913.4f,250.0f}, {650.0f,330.9f}, {650.0f,-150.0f}
 };
 Vec g_reverseChallengeCamEye;
 Vec g_reverseChallengeCamInterest;
-}
 
 /* The edges of g_reverseStartQuad, each from its corner to the next. */
 struct RCQuadEdges {
@@ -90,18 +85,18 @@ struct RCQuadEdges {
     }
 };
 
-/* Whether p is inside g_reverseStartQuad seen from above. */
-static unsigned char RC_InsideStartQuad(Vec *p, const RCQuadEdges &edges) {
-    float dx = p->x - g_reverseStartQuad[1].x;
-    float dz = -(p->z - g_reverseStartQuad[1].y);
+/* Whether pos is inside g_reverseStartQuad seen from above. */
+static unsigned char RC_InsideStartQuad(Vec *pos, const RCQuadEdges &edges) {
+    float dx = pos->x - g_reverseStartQuad[1].x;
+    float dz = -(pos->z - g_reverseStartQuad[1].y);
     if (dz * edges.e[0].x + dx * edges.e[0].y > 0.0f) {
         return 0;
     }
     if (dz * edges.e[1].x + dx * edges.e[1].y > 0.0f) {
         return 0;
     }
-    dx = p->x - g_reverseStartQuad[3].x;
-    dz = -(p->z - g_reverseStartQuad[3].y);
+    dx = pos->x - g_reverseStartQuad[3].x;
+    dz = -(pos->z - g_reverseStartQuad[3].y);
     if (dz * edges.e[2].x + dx * edges.e[2].y > 0.0f) {
         return 0;
     }
@@ -127,16 +122,13 @@ clCGameWC::clCGameWC() {
     SetPlayerCarObject(car);
     ChallengeGame_CreateCameras(lakitu, scene, goalCam, 0.0f);
     ChallengeGame_FinishView(&scene, &hud);
-    RaceGame_BeginWithCamera(scene);
-    g_raceTimeRemaining = MiniGame_GetTimerValue();
-    PreloadEffectResources(FXSET_CUP_MR);
-    PreloadRaceEffects();
+    ChallengeGame_BeginWithEffects(scene, FXSET_CUP_MR);
     started = 0;
     finished = 0;
-    cleared = 0;
+    cleared = false;
     resultFrame = 0;
-    x48 = 0;
-    banana = new BananaField(IsUraCourseFromSubMode());
+    unused48 = 0;
+    banana = new BananaField(IsUraRound());
     prevPos.x = 0.0f;
     prevPos.y = 0.0f;
     prevPos.z = 0.0f;
@@ -147,15 +139,47 @@ clCGameWC::clCGameWC() {
     SetResourceLoadingFlag(1);
 }
 
+/* `m`, `cur`: where the kart is, `delta`: how far it moved in this frame. */
+inline void clCGameWC::CheckBanana(float (*m)[4], Vec &cur, Vec &delta) {
+    banana->CheckCollision(m, &delta);
+    if (banana->hit) {
+        ItemObject info;
+        memset(&info, 0, sizeof(info));
+        info.position = cur;
+        info.kind = ITEM_BANANA;
+        car->HandleObstacleHit(
+            &info);
+    }
+}
+
+/* Around the start line the kart steers itself along the course, at full
+ * speed. */
+inline void clCGameWC::SteerFromStart(float &steer, float &accel, Vec &pos) {
+    if (RC_InsideStartQuad(&pos, *edges) == 1) {
+        int yaw = car->movement->yaw;
+        if (yaw < 0) {
+            yaw = -yaw % 360 - 360;
+        } else {
+            yaw = yaw % 360;
+        }
+        if (yaw >= 0 && yaw < 170) {
+            steer = 1.0f;
+        }
+        if (yaw > 190 && yaw < 360) {
+            steer = -1.0f;
+        }
+        accel = 1.0f;
+    }
+}
+
 /* One frame. Inside the start quad the game steers the kart round to face yaw
  * 170..190 at full throttle; the camera is turned 180 degrees about the kart;
  * a banana of the field hits it as an ITEM_BANANA would; the goal line or the
  * end of time ends it and pays coins for the time taken. Same frame as
  * clCGameYI::Update. */
-/* The idle test is an inline helper: written in Update's body, its 0.1f is
+/* The idle test is Input_IsIdle: written in Update's body, its 0.1f is
  * CSE'd early and lands before 1.0f in .sdata2. */
 int clCGameWC::Update() {
-    ItemObject info;
     Vec pos;
     Vec eye;
     Vec at;
@@ -164,12 +188,6 @@ int clCGameWC::Update() {
     Vec off;
     Vec delta;
     Vec cur;
-    Vec p;
-    float accel;
-    float brake;
-    float steer;
-    float a;
-    bool holding;
 
     if (started == 0) {
         started = 1;
@@ -177,44 +195,22 @@ int clCGameWC::Update() {
     GetRaceContextPtr()->PerFrameUpdate();
     clInputInterface *input = GetInputManager()->GetPlayer(0);
     if (g_raceEnded != 1) {
-        if (g_autoAccelerate == 0) {
-            a = input->GetAccelerator();
-        } else {
-            a = 0.8f;
-        }
-        accel = a;
-        brake = input->GetBrake();
-        steer = input->GetSteering();
-        holding = false;
-        if (Input_IsIdle(a, brake) && IsRaceStarted()) {
-            holding = true;
-        }
-        if (HandleBrakeInput(holding) == 1) {
+        float pedal = Challenge_Accelerator(input);
+        float accel = pedal;
+        float brake = input->GetBrake();
+        float steer = input->GetSteering();
+        if (HandleBrakeInput(Challenge_HoldsBrake(pedal, brake)) == 1) {
             accel = 1.0f;
         }
-        Mtx44_GetTranslation_RowMajor(&pos, car->GetDriver()->GetKartRootMtx());
-        if (RC_InsideStartQuad(&pos, *edges) == 1) {
-            int yaw = car->movement->yaw;
-            if (yaw < 0) {
-                yaw = -yaw % 360 - 360;
-            } else {
-                yaw = yaw % 360;
-            }
-            if (yaw >= 0 && yaw < 170) {
-                steer = 1.0f;
-            }
-            if (yaw > 190 && yaw < 360) {
-                steer = -1.0f;
-            }
-            accel = 1.0f;
-        }
+        car->GetDriver()->GetRootPosition(&pos);
+        SteerFromStart(steer, accel, pos);
         car->ApplyInput(steer, accel, brake, IsRaceStarted());
         car->FrameUpdate(0);
         car->UpdateCamera(scene, 0);
         scene->GetEyePosition(&eye);
         scene->GetInterest(&at);
         Vec3_Subtract_DestFirst(&dir, &at, &eye);
-        Mtx44_GetTranslation_RowMajor(&kartPos, car->GetDriver()->GetKartRootMtx());
+        car->GetDriver()->GetRootPosition(&kartPos);
         Vec3_Subtract_DestFirst(&off, &eye, &kartPos);
         Vec2_RotateY(&off, &off, DEG_TO_RAD(180.0f));
         Vec3_Add_DestFirst(&eye, &kartPos, &off);
@@ -226,22 +222,16 @@ int clCGameWC::Update() {
         Challenge_RollPastGoal(car, 0.5f, goalCam, scene);
     }
     Challenge_UpdateSurroundings(lakitu, environment);
-    float(*m)[4] = (float(*)[4])car->GetDriver()->GetKartRootMtx();
+    float(*m)[4] = car->GetDriver()->GetKartRootMtx();
     Mtx_GetTranslation(&cur, m);
     PSVECSubtract(&cur, &prevPos, &delta);
     prevPos = cur;
-    banana->CheckCollision(m, &delta);
-    if (banana->hit) {
-        memset(&info, 0, sizeof(info));
-        info.position = cur;
-        info.kind = ITEM_BANANA;
-        car->HandleObstacleHit(
-            &info);
-    }
+    CheckBanana(m, cur, delta);
     if (finished == 0) {
-        Mtx44_GetTranslation_RowMajor(&p, car->GetDriver()->GetKartRootMtx());
+        Vec p;
+        car->GetDriver()->GetRootPosition(&p);
         if (dirLine->IsPassed(&p)) {
-            cleared = 1;
+            cleared = true;
             finished = 1;
             car->GetDriver()->ResetOnGoal();
         }
@@ -250,10 +240,8 @@ int clCGameWC::Update() {
     scene->GetInterest(&g_reverseChallengeCamInterest);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(g_reverseChallengeCamEye, g_reverseChallengeCamInterest);
-    if (IsRaceStarted() && finished == 0) {
-        if (0.0f <= g_raceTimeRemaining) {
-            Challenge_CountDown(finished, car);
-        }
+    if (IsRaceStarted() && finished == 0 && 0.0f <= g_raceTimeRemaining) {
+        Challenge_CountDown(finished, car);
     }
     Challenge_UpdateHud(hud, car);
     teSingleton<clScreenEffect>::GetInstance()->Tick();
@@ -262,7 +250,7 @@ int clCGameWC::Update() {
             int t = (float)MiniGame_GetTimerValue() - g_raceTimeRemaining;
             int coins = 0;
             CoinTable *tbl = MiniGame_GetCoinTable();
-            if (tbl != 0 && cleared == 1) {
+            if (tbl != 0 && cleared == true) {
                 for (int i = 0; tbl->steps[i].coins > 0; i++) {
                     if (t <= tbl->steps[i].threshold) {
                         coins = tbl->steps[i].coins;
@@ -304,11 +292,10 @@ void clCGameWC::Draw() {
 
 /* Frees all of it again and purges the ROM cache. */
 clCGameWC::~clCGameWC() {
-    SAFE_DELETE(g_raceSound);
+    RaceSound_Destroy();
     Frame_SetHook(0, 0);
     ChallengeGame_DeleteCameras(lakitu, scene, goalCam);
-    SetPlayerCarObject(0);
-    delete car;
+    ChallengeGame_DeleteKart(car);
     ChallengeGame_DeleteCourse(environment, lights, shadow);
     delete hud;
     if (dirLine) {

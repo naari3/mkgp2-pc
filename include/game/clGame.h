@@ -6,6 +6,7 @@
 #include "game/types/SpawnRow.h"
 #include "game/types/RankEntry.h"
 #include "game/types/CourseObject.h"
+#include "game/types/Vec.h"
 
 struct KartModelFiles;
 struct CharacterData;
@@ -14,15 +15,13 @@ struct RankSlot;
 
 struct clCamera;
 
-extern "C" {
-
 struct CharacterData *GetCharacterDataEntry(int i);
 const char *GetCollisionFilename(void);
 struct SpawnRow *GetCourseItemBoxes(void);
 struct clCamera *GetCourseScene3D(void);
 float GetCourseStartYaw(void);
 int GetDisplayBufferIndex(void);
-float *GetFinishLineSegment(void);
+Vec *GetFinishLineSegment(void);
 void *GetDisplayContext(int);
 struct KartModelFiles *GetKartModelNameEntry(int chara, int kart = -1);
 int GetKartSlotCharId(int i);
@@ -59,7 +58,7 @@ void SetKartVariant(int);
 int PcbRole_PromoteToClientConfirmed(void);
 void SetLocalPcbRole(int role);
 void SetPlayerCarObject(struct clCarObject *p);
-void SetRaceResultLatestPtr(void *p);
+void SetRaceResultLatest(int result); /* a RACERESULT_* code or the rank in the result table */
 void SetRaceStartFlag(unsigned char v);
 void SetReverseRoundFlag(int v);
 void SetSyncTarget(int);
@@ -72,6 +71,8 @@ extern unsigned char g_cardHasUra;
 extern enum CcClass g_ccClass;
 extern enum CharacterId g_characterId;
 extern int g_namCamFrameChoice;
+/* The start countdown: 4 before it begins, then 3, 2, 1 as each light shows
+ * (LakituStart), 0 from GO on. */
 extern int g_countdownPhase;
 extern int g_courseVariantIdx;
 extern int g_cupId;
@@ -85,6 +86,10 @@ extern unsigned char g_isCommHost;
  * gives three item choices, anything else five. */
 enum { ITEMCHOICE_THREE = 1 };
 extern int g_itemChoiceMode;
+/* The choices of one item roulette. */
+static inline int ItemSelect_SlotCount(void) {
+    return g_itemChoiceMode == ITEMCHOICE_THREE ? 3 : 5;
+}
 extern int g_kartStartSlot;
 extern int g_kartVariant; /* enum KartType of the player's kart */
 extern unsigned char g_lakituStartAnimDone;
@@ -102,12 +107,18 @@ enum PcbRole {
 extern int g_localPcbRole; /* enum PcbRole */
 extern int g_longRoundFlag;
 extern unsigned char g_namCamPhotoTaken; /* set when the name camera has taken this player's photo */
+/* 1 when the player's last race was not won (second or lower, or time up),
+ * 0 after a win and at the start of a play; the computer karts of the next
+ * race take their second set of course values then (clEnemyParam4Player). */
 extern unsigned char g_nonFirstFinishFlag;
 extern int g_pcbSlotMode;
-extern signed char g_isPcbHost; /* 1 on the cabinet that hosts the PCB link */
+/* 1 while this cabinet's role is PCBROLE_ENTRY (SetLocalPcbRole): it waits in
+ * the entry of a linked race. Sent as the slot's status bit; the title screen
+ * of another cabinet joins in when one it sees has it set. */
+extern signed char g_pcbWaitingInEntry;
 extern unsigned char g_playConfirmed;
 extern struct KartDriver *g_playerRenderObj;
-extern struct clShadow *g_raceCamera;
+extern struct clShadow *g_raceShadow;
 extern int g_raceCounter;
 extern unsigned char g_raceEnded;
 extern unsigned char g_raceTimerOn;
@@ -115,28 +126,34 @@ extern int g_reverseRoundFlag;
 extern int g_roundIndex;
 extern unsigned char g_roundItemChoices[3];
 extern int g_spawnedKartCount;
-extern int g_syncCupId;
-}
+/* The entry picked on the course select screen (GetCourseSelectEntry: two
+ * to a cup, short and long), or the host's in versus; sent to the other
+ * cabinets as the slot's round. Not a cup id. -1 until a course is picked. */
+extern int g_courseSelection;
 
 /* teSingleton<clGame>::ms_instance; the class is defined further down. */
 extern "C++" { class clGame; }
 class clGame;
 clGame *clGame_GetOrCreate(void);
 
-extern "C" {
 extern float g_pcbSendInfoValue;
 extern unsigned char g_pcbSendHeadFlag2;
 extern unsigned char g_pcbSendStatusFlag2;
 extern unsigned char g_pcbSendStateFlag0;
-extern unsigned char g_attractKind13Seen;
+/* Set once the attract loop has shown the BNG logo; later loops skip it. */
+extern unsigned char g_attractBngLogoShown;
 extern int g_battleLoadDone;
 extern unsigned char g_cardUse;
 extern int g_courseObjectLap;
 extern struct clCamera *g_courseScene3D;
 extern unsigned char g_lakituDropStarted;
-extern int g_battleRouletteCounter;
+/* The number the item roulette takes its slot from (ItemSelect::RollSlot,
+ * % 3). Each mode's frame sets it: Grand Prix to rand() % 100, the attract
+ * demo to the next value of its own sequence; in versus it only counts up
+ * here, so the linked cabinets draw the same slots. */
+extern int g_itemRouletteCounter;
 
-int BattleRoulette_TickAndGetCounter(void);
+int ItemRoulette_TickAndGetCounter(void);
 const char *DebugOverlay_GetCupLabel(int i);
 const char *DebugOverlay_GetDaytimeLabel(int i);
 const char *DebugOverlay_GetLongRoundLabel(int i);
@@ -152,8 +169,6 @@ const char *GetCollisionBinFilename(void);
 const char *GetCourseModelFilename(void);
 CourseObject *GetCourseObjectTable(void);
 const char **GetJointNameTable(void);
-
-}
 
 /* clGame: the race context singleton (teSingleton<clGame>, clGame.cpp). Its
  * instance is teSingleton<clGame>::ms_instance. */

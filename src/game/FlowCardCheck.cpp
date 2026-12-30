@@ -1,7 +1,8 @@
-/* The card check pages (0x80232884..0x802379F8), which show what the card
- * holds: clFlowCCDate, clFlowCCGP (GP results), clFlowCCBattle,
- * clFlowCCItem and clFlowCCCharaItem (items). */
+/* The card check pages, which show what the card holds: clFlowCCDate,
+ * clFlowCCGP (GP results), clFlowCCBattle, clFlowCCItem and clFlowCCCharaItem
+ * (items). */
 #include "game/InputButtons.h"
+#include "game/SpriteAnimIds.h"
 #include "game/sprite/Sprite.h"
 #include "game/types/clRankLog.h"
 #include "game/types/InputManager.h"
@@ -14,6 +15,7 @@
 #include "game/SpriteAnimTraversal.h"
 #include "game/MenuInputReset.h"
 #include "game/SafeDelete.h"
+#include <dolphin/gx/GXEnum.h>
 
 static int kDateGrp0[] = {0x151};
 static int kDateGrp1[] = {0x152};
@@ -56,9 +58,10 @@ enum CCBattleResource { RES_WINS_DIGIT_0 = 0x159B };
 static int kBattleGrp1[] = {0x154};
 static int kBattleGrp2[] = {0x18};
 
-/* Where each page draws its title text. */
+/* Where each page draws its page number ("1/8" ...) in the English version. */
 extern "C" const Vec2 g_cardCheckTitlePos = { 430.0f, 100.0f };
-/* Text resource of each card check page kind (the first .data of the file). */
+/* The class names the GP page shows for its cc (the first .data of the
+ * file). */
 extern "C" const char *g_cardCheckCcNames[3] = {
     "50cc", "100cc", "150cc"
 };
@@ -87,16 +90,15 @@ static const int kGPRankParams[4][2] = {{RES_CARDINFO_ROUND_STAR_1, 0x2467}, {RE
 static const int kGPCupAnim[8] = {RES_CARDINFO_CUP_CHALLENGE, RES_CARDINFO_CUP_CHALLENGE + 2, RES_CARDINFO_CUP_CHALLENGE + 4, RES_CARDINFO_CUP_CHALLENGE + 6,
                                 RES_CARDINFO_CUP_CHALLENGE + 8, RES_CARDINFO_CUP_CHALLENGE + 10, RES_CARDINFO_CUP_CHALLENGE + 12, RES_CARDINFO_CUP_CHALLENGE + 14};
 #include "game/CupOrder.h"
+#include "game/KeepWithin.h"
 static const Vec2 kBattleGrpPos[3] = {{320.0f, 250.0f}, {320.0f, 250.0f}, {-640.0f, -240.0f}};
 static const Vec2 kBattleTextPos[7] = {{398.0f, 100.0f}, {33.0f, 99.0f}, {54.0f, 380.0f}, {213.0f, 380.0f}, {366.0f, 380.0f}, {512.0f, 380.0f}, {455.0f, 104.0f}};
 
 /* The icon of cell i of the item page's 5 x 12 grid (row i / 12, column i %
  * 12). */
 inline int PlayerData::CardRes(int i) {
-    return Item_GetIconSprite(PlayerData_ResolveUnlockedIdByIndex(this, kCards[i / 12][i % 12]));
+    return Item_GetIconSprite(ResolveUnlockedIdByIndex(kCards[i / 12][i % 12]));
 }
-
-#include <dolphin/gx/GXEnum.h>
 
 /* Puts the cursor frames (grp 4 to 6) on the selected cell and the row
  * highlight on its row. */
@@ -140,7 +142,7 @@ static void ResolveCharaCardResource(int &res, PlayerData *pd, int id, int j) {
     res = RES_ITEM_TILE_UNKNOWN;
     int unlocked = ItemUnlock_Get(id, j + 1);
     if (pd->unlockFlags[unlocked] == 1) {
-        res = (short)Item_GetIconSprite(PlayerData_ResolveUnlockedIdByIndex(pd, unlocked));
+        res = (short)Item_GetIconSprite(pd->ResolveUnlockedIdByIndex(unlocked));
     }
 }
 
@@ -214,16 +216,16 @@ inline void TextManager::PositionOffsetText(const Vec2 &position, float offset, 
 /* The empty lines below the item name.
  * fakematch (unrolled): a loop over texts 4..7 changes the code of all three
  * users (four places until the calls were gathered here).
- * natural: `for (i = 4; i < 8; i++) text[i]->SetTexture(string);`
+ * natural: `for (i = 4; i < 8; i++) text[i]->SetText(string);`
  * Lane 1, 12-29: that loop is 21 / 22 / 44 off in the three users; a
  * pointer walk, `p < &text[8]`, `i + 4` from 0, a do loop or an unsigned i
  * are 21 to 44 too. No loop with a call in it is unrolled (thread_tips,
  * "The compiler never unrolls a loop with a call in it"). */
 static inline void SetItemTexts(TextManager *(&text)[8], const char *string) {
-    text[4]->SetTexture(string);
-    text[5]->SetTexture(string);
-    text[6]->SetTexture(string);
-    text[7]->SetTexture(string);
+    text[4]->SetText(string);
+    text[5]->SetText(string);
+    text[6]->SetText(string);
+    text[7]->SetText(string);
 }
 
 /* Letter spacing of the first five texts. */
@@ -252,9 +254,12 @@ static inline void PlaceItemTexts(TextManager *(&text)[8], const Vec2 (&pos)[8])
     text[7]->SetPos(pos[7].x, pos[7].y);
 }
 
+/* Page 1/8 of the card check (basic data): the camera and live settings
+ * from the card, the name, plays left, coins and title, and the
+ * pedal/handle prompt. */
 clFlowCCDate::clFlowCCDate() : camera(1), live(1), brakeLatched(0), flashTimer(0), indicator(0) {
     int i;
-    indicator = new SpritePairOwner(0x75, 0x4A, RES_JOU_CAPTION_SELECT, RES_JOU_CAPTION_SELECT, 6);
+    indicator = new SpritePairOwner(SPR_ANI_PEDAL_B, SPR_ANI_HANDLE_ROT, RES_JOU_CAPTION_SELECT, RES_JOU_CAPTION_SELECT, 6);
     indicator->SetFrontPos(525.0f, 290.0f);
     indicator->SetBackPos(525.0f, 378.0f);
     indicator->SetFrontHandlePos(576.0f, 286.0f);
@@ -294,18 +299,18 @@ clFlowCCDate::clFlowCCDate() : camera(1), live(1), brakeLatched(0), flashTimer(0
     for (int k = 6; k < 12; k++) {
         text[k]->font = 0;
     }
-    text[0]->SetTexture("1/8");
-    text[1]->SetTexture(GetLangText(LANG_CHECK_BASIC_DATA));
-    text[2]->SetTextureW(pd->name);
-    text[3]->SetTexture(GetLangText(LANG_CHECK_PLAYS), pd->playsLeft);
-    text[4]->SetTexture(GetLangText(LANG_CHECK_COIN_COUNT), GetCoinMilage(pd));
-    text[5]->SetTexture(teSingleton<clRankLog>::GetInstance()->GetTitleNameGlobal());
-    text[6]->SetTexture(GetLangText(LANG_CHECK_PAGE));
-    text[7]->SetTexture(GetLangText(LANG_CHECK_NAME));
-    text[8]->SetTexture(GetLangText(LANG_CHECK_CARD_LIFE));
-    text[9]->SetTexture(GetLangText(LANG_CHECK_COINS));
-    text[10]->SetTexture(GetLangText(LANG_CHECK_TITLE));
-    text[11]->SetTexture(GetLangText(LANG_SETTING_CHANGED));
+    text[0]->SetText("1/8");
+    text[1]->SetText(GetLangText(LANG_CHECK_BASIC_DATA));
+    text[2]->SetTextW(pd->name);
+    text[3]->SetText(GetLangText(LANG_CHECK_PLAYS), pd->playsLeft);
+    text[4]->SetText(GetLangText(LANG_CHECK_COIN_COUNT), GetCoinMilage(pd));
+    text[5]->SetText(teSingleton<clRankLog>::GetInstance()->GetTitleNameGlobal());
+    text[6]->SetText(GetLangText(LANG_CHECK_PAGE));
+    text[7]->SetText(GetLangText(LANG_CHECK_NAME));
+    text[8]->SetText(GetLangText(LANG_CHECK_CARD_LIFE));
+    text[9]->SetText(GetLangText(LANG_CHECK_COINS));
+    text[10]->SetText(GetLangText(LANG_CHECK_TITLE));
+    text[11]->SetText(GetLangText(LANG_SETTING_CHANGED));
     text[0]->advance = -6.0f;
     text[6]->advance = -1.0f;
     text[11]->advance = !isEnglishVersion() ? -1.0f : -3.0f;
@@ -345,12 +350,12 @@ clFlowCCDate::~clFlowCCDate() {
     ReleaseResource(RES_BLANK);
 }
 
-/* Page 1, the basic data (name, plays left, coins, title) and two
- * settings: the brake (pressed past half, let go below 0.1) turns the
- * NamCam photo on or off, steering left / right the voice stream (live);
- * a live change shows "setting changed" (text 11) for 120 frames, fading
- * in and out over 15. The destructor writes both back to g_playerData. While the
- * page slides, its parts follow the slide. */
+/* Page 1, the basic data (name, plays left, coins, title) and two settings: the
+ * brake (pressed past half, let go below 0.1) turns the NamCam photo on or off,
+ * steering left / right the voice stream (live); a live change shows "setting
+ * changed" (text 11) for 120 frames, fading in and out over 15. The destructor
+ * writes both back to g_playerData. While the page slides, its parts follow the
+ * slide. */
 int clFlowCCDate::Update() {
     InputPlayer *pl = GetInputManager()->GetPlayer(0);
     UpdateSlide();
@@ -361,13 +366,13 @@ int clFlowCCDate::Update() {
             if (camera == 0) {
                 camera = 1;
                 changed = 1;
-                grp[2]->Reload(358);
-                grp[3]->Reload(355);
+                grp[2]->Reload(SPR_TAB_CARDINFO_MSG_YESB);
+                grp[3]->Reload(SPR_TAB_CARDINFO_MSG_NOA);
             } else {
                 camera = 0;
                 changed = 1;
-                grp[2]->Reload(357);
-                grp[3]->Reload(356);
+                grp[2]->Reload(SPR_TAB_CARDINFO_MSG_YESA);
+                grp[3]->Reload(SPR_TAB_CARDINFO_MSG_NOB);
             }
         }
         if (changed) {
@@ -476,6 +481,15 @@ void clFlowCCDate::OnHidden() {
 
 void clFlowCCDate::Unused14() {}
 
+static inline void DrawItemSelectBar(ResCtrl &rc) {
+    rc.blendMode = GX_BM_BLEND;
+    rc.blendSrc = GX_BL_ONE;
+    rc.blendDst = GX_BL_ONE;
+    rc.resId = RES_ITEMSEL_BAR;
+    rc.Show(320.0f, 154.0f);
+    rc.SetScaleXY(1.2f, 1.0f);
+}
+
 clFlowCCItem::clFlowCCItem() :
     cursorColumn(0), cursorRow(0), resId(RES_ITEM_TILE_MIDORI_KOURA), paramId(RES_ITEM_OVERLAY_0), first(0),
     indicator(0) {
@@ -483,7 +497,7 @@ clFlowCCItem::clFlowCCItem() :
     for (int i = 0; i < 7; i++) {
         grp[i] = 0;
     }
-    indicator = new SpritePairOwner(-1, 0x4A, -1, RES_JOU_CAPTION_SELECT, 4);
+    indicator = new SpritePairOwner(-1, SPR_ANI_HANDLE_ROT, -1, RES_JOU_CAPTION_SELECT, 4);
     indicator->SetBackPos(597.0f + slide, 344.0f);
     indicator->SetBackHandlePos(597.0f + slide, 380.0f);
     SpriteGroup_CreateOrInit(&grp[0], kItemGrp0, 0, kItemGrpPos[0].x, kItemGrpPos[0].y);
@@ -497,7 +511,7 @@ clFlowCCItem::clFlowCCItem() :
             int i = row * 12 + col;
             int res = RES_ITEM_TILE_UNKNOWN;
             if (pd->unlockFlags[kCards[row][col]] == 1) {
-                res = Item_GetIconSprite(PlayerData_ResolveUnlockedIdByIndex(pd, kCards[row][col]));
+                res = Item_GetIconSprite(pd->ResolveUnlockedIdByIndex(kCards[row][col]));
             }
             cards[i].Clear();
             cards[i].resId = res;
@@ -513,12 +527,7 @@ clFlowCCItem::clFlowCCItem() :
         }
     }
     ResCtrl rc;
-    rc.blendMode = GX_BM_BLEND;
-    rc.blendSrc = GX_BL_ONE;
-    rc.blendDst = GX_BL_ONE;
-    rc.resId = RES_ITEMSEL_BAR;
-    rc.Show(320.0f, 154.0f);
-    rc.SetScaleXY(1.2f, 1.0f);
+    DrawItemSelectBar(rc);
     handle = rc.CreateHandle(4);
     for (i = 0; i < 8; i++) {
         text[i] = new TextManager();
@@ -528,9 +537,9 @@ clFlowCCItem::clFlowCCItem() :
     for (int k = 2; k < 8; k++) {
         text[k]->font = 0;
     }
-    text[0]->SetTexture("2/8");
-    text[1]->SetTexture(GetLangText(LANG_CHECK_ITEMS));
-    text[2]->SetTexture(GetLangText(LANG_CHECK_PAGE));
+    text[0]->SetText("2/8");
+    text[1]->SetText(GetLangText(LANG_CHECK_ITEMS));
+    text[2]->SetText(GetLangText(LANG_CHECK_PAGE));
     int count = 0;
     for (int row = 0; row < 5; row++) {
         for (int col = 0; col < 12; col++) {
@@ -539,7 +548,7 @@ clFlowCCItem::clFlowCCItem() :
             }
         }
     }
-    text[3]->SetTexture(GetLangText(LANG_CHECK_ITEMS_OF), count, 60);
+    text[3]->SetText(GetLangText(LANG_CHECK_ITEMS_OF), count, 60);
     SetItemTexts(text, " ");
     SpaceItemTexts(text);
     PlaceItemTexts(text, kItemTextPos);
@@ -598,12 +607,7 @@ int clFlowCCItem::Update() {
                 }
             }
             rc.Clear();
-            rc.blendMode = GX_BM_BLEND;
-            rc.blendSrc = GX_BL_ONE;
-            rc.blendDst = GX_BL_ONE;
-            rc.resId = RES_ITEMSEL_BAR;
-            rc.Show(320.0f, 154.0f);
-            rc.SetScaleXY(1.2f, 1.0f);
+            DrawItemSelectBar(rc);
             SpriteHandle_Destroy(handle);
             handle = rc.CreateHandle(6);
         }
@@ -684,16 +688,16 @@ void clFlowCCItem::Select(int delta) {
                 cursorRow = 0;
             }
         } while (pd->unlockFlags[kCards[cursorRow][cursorColumn]] != 1);
-        int item = PlayerData_ResolveUnlockedIdByIndex(pd, kCards[cursorRow][cursorColumn]);
+        int item = pd->ResolveUnlockedIdByIndex(kCards[cursorRow][cursorColumn]);
         int res = (short)Item_GetIconSprite(item);
         grp[4]->SetAnimParamCached(resId, res);
         grp[4]->sprite->SetLoop(1);
         PositionSelection();
         grp[1]->SetAnimParamCached(resId, res);
-        text[4]->SetTexture(Item_GetLocalizedName(item));
-        text[5]->SetTexture(Item_GetDescription(item, 0));
-        text[6]->SetTexture(Item_GetDescription(item, 1));
-        text[7]->SetTexture(Item_GetDescription(item, 2));
+        text[4]->SetText(Item_GetLocalizedName(item));
+        text[5]->SetText(Item_GetDescription(item, 0));
+        text[6]->SetText(Item_GetDescription(item, 1));
+        text[7]->SetText(Item_GetDescription(item, 2));
         int param = Item_GetOverlayIcon(item);
         int anim = -1;
         if (param >= 0) {
@@ -708,9 +712,9 @@ void clFlowCCItem::Select(int delta) {
 /* Shows the 60 item icons and the cursor glow. */
 void clFlowCCItem::SlideIn() {
     for (int i = 0; i < 60; i++) {
-        SpriteHandle_SetActiveFlag(handles[i], 1);
+        SpriteHandle_SetVisible(handles[i], 1);
     }
-    SpriteHandle_SetActiveFlag(handle, 1);
+    SpriteHandle_SetVisible(handle, 1);
 }
 
 void clFlowCCItem::OnHidden() {}
@@ -776,9 +780,9 @@ clFlowCCCharaItem::clFlowCCCharaItem(int which) :
     for (int k = 2; k < 8; k++) {
         text[k]->font = 0;
     }
-    text[0]->SetTexture("%d/8", this->which == 0 ? 3 : 4);
-    text[1]->SetTexture(GetLangText(LANG_CHECK_SPECIAL_ITEMS));
-    text[2]->SetTexture(GetLangText(LANG_CHECK_PAGE));
+    text[0]->SetText("%d/8", this->which == 0 ? 3 : 4);
+    text[1]->SetText(GetLangText(LANG_CHECK_SPECIAL_ITEMS));
+    text[2]->SetText(GetLangText(LANG_CHECK_PAGE));
     for (int group = 0; group < 13; group++) {
         if (group != 1 && group != 9) {
             for (int j = 0; j < 5; j++) {
@@ -791,7 +795,7 @@ clFlowCCCharaItem::clFlowCCCharaItem(int which) :
     if (pd->unlockFlags[ItemUnlock_Get(0, 0)] == 1) {
         ++unlockedCount;
     }
-    text[3]->SetTexture(GetLangText(LANG_CHECK_ITEMS_OF), unlockedCount, 56);
+    text[3]->SetText(GetLangText(LANG_CHECK_ITEMS_OF), unlockedCount, 56);
     SetItemTexts(text, " ");
     SpaceItemTexts(text);
     PlaceItemTexts(text, kCharaTextPos);
@@ -822,11 +826,11 @@ clFlowCCCharaItem::~clFlowCCCharaItem() {
     for (int i = 0; i < 6; i++) {
         if (kCharaGroups[which][i] == -1) {
             ReleaseResource(
-                (short)Item_GetIconSprite(PlayerData_ResolveUnlockedIdByIndex(pd, ItemUnlock_Get(0, 0))));
+                (short)Item_GetIconSprite(pd->ResolveUnlockedIdByIndex(ItemUnlock_Get(0, 0))));
         } else {
             for (int j = 0; j < 5; j++) {
                 int index = ItemUnlock_Get(kCharaGroups[which][i], j + 1);
-                ReleaseResource((short)Item_GetIconSprite(PlayerData_ResolveUnlockedIdByIndex(pd, index)));
+                ReleaseResource((short)Item_GetIconSprite(pd->ResolveUnlockedIdByIndex(index)));
             }
         }
     }
@@ -952,16 +956,15 @@ void clFlowCCCharaItem::Select(int delta) {
             }
             return;
         }
-        int item = !special ? PlayerData_ResolveUnlockedIdByIndex(
-                                  pd, ItemUnlock_Get(kCharaGroups[which][cursorGroup], cursorSlot + 1))
-                            : PlayerData_ResolveUnlockedIdByIndex(pd, 60);
+        int item = !special ? pd->ResolveUnlockedIdByIndex(ItemUnlock_Get(kCharaGroups[which][cursorGroup], cursorSlot + 1))
+                            : pd->ResolveUnlockedIdByIndex(60);
         short res = Item_GetIconSprite(item);
         grp[8]->SetAnimParamCached(resId, res);
         grp[1]->SetAnimParamCached(resId, res);
-        text[4]->SetTexture(Item_GetLocalizedName(item));
-        text[5]->SetTexture(Item_GetDescription(item, 0));
-        text[6]->SetTexture(Item_GetDescription(item, 1));
-        text[7]->SetTexture(Item_GetDescription(item, 2));
+        text[4]->SetText(Item_GetLocalizedName(item));
+        text[5]->SetText(Item_GetDescription(item, 0));
+        text[6]->SetText(Item_GetDescription(item, 1));
+        text[7]->SetText(Item_GetDescription(item, 2));
         int anim = Item_GetOverlayIcon(item);
         int newParam = -1;
         if (anim >= 0) {
@@ -976,8 +979,8 @@ void clFlowCCCharaItem::Select(int delta) {
             grp[i]->sprite->SetPos(x, y);
         }
         if (oldGroup != cursorGroup) {
-            grp[oldGroup + 2]->Reload(350);
-            grp[cursorGroup + 2]->Reload(351);
+            grp[oldGroup + 2]->Reload(SPR_TAB_CARDINFO_ITEMBASE_NONSEL);
+            grp[cursorGroup + 2]->Reload(SPR_TAB_CARDINFO_ITEMBASE_SEL);
             SetPageCharaGroup(oldGroup);
             SetPageCharaGroup(cursorGroup);
         }
@@ -1021,9 +1024,7 @@ clFlowCCGP::clFlowCCGP(int cc) : cc(cc), first(1) {
     for (i = 0; i < 8; i++) {
         if (kCupOrder[i] != CUP_RB || g_allCupsComplete[this->cc] != 0) {
             int rank = pd->GetCupRank(this->cc, kCupOrder[i]) - sub;
-            if (rank < -1) {
-                rank = -1;
-            }
+            KeepAtLeast(rank, -1);
             int idx = i + 1;
             int j;
             for (j = 3; j > rank; j--) {
@@ -1057,10 +1058,10 @@ clFlowCCGP::clFlowCCGP(int cc) : cc(cc), first(1) {
         text[n]->font = 1;
     }
     text[3]->font = 0;
-    text[0]->SetTexture("%d/8", this->cc + 5);
-    text[1]->SetTexture(GetLangText(LANG_CHECK_GP_MODE));
-    text[2]->SetTexture(g_cardCheckCcNames[this->cc]);
-    text[3]->SetTexture(GetLangText(LANG_CHECK_PAGE));
+    text[0]->SetText("%d/8", this->cc + 5);
+    text[1]->SetText(GetLangText(LANG_CHECK_GP_MODE));
+    text[2]->SetText(g_cardCheckCcNames[this->cc]);
+    text[3]->SetText(GetLangText(LANG_CHECK_PAGE));
     text[0]->advance = -6.0f;
     text[3]->advance = -1.0f;
     text[1]->advance = -2.0f;
@@ -1112,8 +1113,8 @@ clFlowCCGP::~clFlowCCGP() {
 }
 
 /* Nothing to choose on this page: while it slides, every sprite and text
- * follows `slide`, the ura cup labels included when the card has opened them.
- * */
+ * follows `slide`, the ura cup labels included when the card has opened
+ * them. */
 int clFlowCCGP::Update() {
     PlayerData *pd = &g_playerData;
     InputPlayer *pl = GetInputManager()->GetPlayer(0);
@@ -1215,13 +1216,13 @@ clFlowCCBattle::clFlowCCBattle() : blink(0) {
         text[i]->font = 1;
     }
     text[6]->font = 0;
-    text[0]->SetTexture("8/8");
-    text[1]->SetTexture(GetLangText(LANG_CHECK_VS_RESULTS));
-    text[2]->SetTexture(GetLangText(LANG_CHECK_VS_RACES));
-    text[3]->SetTexture(GetLangText(LANG_CHECK_RACE_COUNT), pd->wins + pd->losses);
-    text[4]->SetTexture(GetLangText(LANG_CHECK_WINS));
-    text[5]->SetTexture(GetLangText(LANG_CHECK_WIN_COUNT), pd->wins);
-    text[6]->SetTexture(GetLangText(LANG_CHECK_PAGE));
+    text[0]->SetText("8/8");
+    text[1]->SetText(GetLangText(LANG_CHECK_VS_RESULTS));
+    text[2]->SetText(GetLangText(LANG_CHECK_VS_RACES));
+    text[3]->SetText(GetLangText(LANG_CHECK_RACE_COUNT), pd->wins + pd->losses);
+    text[4]->SetText(GetLangText(LANG_CHECK_WINS));
+    text[5]->SetText(GetLangText(LANG_CHECK_WIN_COUNT), pd->wins);
+    text[6]->SetText(GetLangText(LANG_CHECK_PAGE));
     text[0]->advance = -6.0f;
     text[6]->advance = -1.0f;
     text[1]->advance = -2.0f;
@@ -1369,7 +1370,7 @@ clFlowCardCheck::clFlowCardCheck() :
     for (int i = 0; i < 60; i++) {
         PreloadResource(pd->CardRes(i));
     }
-    indicator = new SpritePairOwner(0x74, 0x14, RES_JOU_CAPTION_CANCEL_WIDE, RES_JOU_CAPTION_PAGE, 5);
+    indicator = new SpritePairOwner(SPR_ANI_PEDAL_A, SPR_ANI_CANSEL_BUTTON, RES_JOU_CAPTION_CANCEL_WIDE, RES_JOU_CAPTION_PAGE, 5);
     indicator->SetFrontPos(383.0f, 450.0f);
     indicator->SetBackPos(193.0f, 454.0f);
     indicator->SetFrontHandlePos(451.0f, 450.0f);
@@ -1414,7 +1415,7 @@ int clFlowCardCheck::Update() {
         }
         break;
     case STATE_BROWSE:
-        if (in->held == MENUCMD_CANCEL) {
+        if (in->command == MENUCMD_CANCEL) {
             SetRumbleMode(1, RUMBLE_FLASH, 1);
             UiSE_SelectChange();
             if (prevPage < 0) {

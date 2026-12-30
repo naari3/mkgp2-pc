@@ -1,6 +1,6 @@
 --- a/src/game/dnBress.cpp
 +++ b/src/game/dnBress.cpp
-@@ -157,10 +157,32 @@ float g_dnBressBreathDirX = 0.0f;
+@@ -156,10 +156,32 @@ float g_dnBressBreathDirX = 0.0f;
  float g_dnBressBreathDirY = 0.0f;
  float g_dnBressBreathDirZ = -1.0f;
  
@@ -32,4 +32,4 @@
 +#endif
  }
  
- /* The fire-breathing dinosaur of the long Dino course (none on the short
+ /* The fire-breathing dinosaur of Waluigi Stadium's long course (none on the

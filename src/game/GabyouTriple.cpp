@@ -1,7 +1,7 @@
 /*
- * GabyouTriple (0x800F3B20..0x800F4C28): ITEM_TRIPLE_GABYOU, three tacks
- * (it_c_06_gabyou.dat) held over the kart and thrown in a spread, each an
- * ITEM_GABYOU (Item_Tick_GabyouTriple at the end of the text).
+ * GabyouTriple: ITEM_TRIPLE_GABYOU, three tacks (it_c_06_gabyou.dat) held over
+ * the kart and thrown in a spread, each an ITEM_GABYOU (Item_Tick_GabyouTriple
+ * at the end of the text).
  *
  * The thrown tack (Item_GabyouTripleChild_Update): per-frame state machines
  * for the homing phase (TickActive), the post-hit / anchored-follow resolve
@@ -48,7 +48,7 @@
 /* Built with -inline deferred, which emits functions in reverse: written
  * Parent, Update, Active, HitResolve to come out in target order. */
 void Item_GabyouTripleChild_Active(ItemObject *self, ItemWorkCommon *sub);
-static void GabyouTriple_OrbitBack(ItemObject *self, ItemWorkCommon *sub);
+static void GabyouTriple_Whirl(ItemObject *self, ItemWorkCommon *sub);
 static void GabyouTriple_TetherToKart(ItemObject *self, ItemWorkCommon *sub);
 
 void Item_GabyouTripleChild_Update(ItemObject *self);
@@ -93,7 +93,7 @@ void Item_Tick_GabyouTriple(ItemObject *self) {
         self->HideInFirstPerson(sub->driver);
         for (i = 0; i < TRIPLE_ITEMS; i++) {
             if (sub->items[i] != 0) {
-                sub->items[i]->sprite.animated = self->sprite.animated;
+                sub->items[i]->sprite.shown = self->sprite.shown;
                 sub->items[i]->sprite.alpha = self->sprite.alpha;
                 Mtx_Copy(sub->items[i]->sprite.matrix, self->sprite.matrix);
                 Vec3_Copy(&sub->items[i]->position, &self->position);
@@ -112,14 +112,16 @@ void Item_Tick_GabyouTriple(ItemObject *self) {
                         Mtx44_GetTranslation_RowMajor(&c->position,
                                                       sub->driver->GetJointByIdx(KARTJOINT_HAND));
                         Vec3_Copy(&Work(c)->dir, &sub->launchDir);
-                        Work(c)->owner = sub->owner;
+                        Work(c)->ownerSlot = sub->ownerSlot;
                         Work(c)->driver = sub->driver;
-                        /* launch yaw and speed of each shell */
-                        float angles[3] = { DEG_TO_RAD(5.0f), DEG_TO_RAD(30.0f), DEG_TO_RAD(-30.0f) };
-                        float speeds[3] = { 0.0f, DEG_TO_RAD(-5.0f), DEG_TO_RAD(-15.0f) };
+                        /* The yaw and the pitch each tack is thrown at. Original
+                         * bug: the pitch is picked by the variant of the held item,
+                         * always 0, so all three go out level (original_bugs.md). */
+                        float yaws[3] = { DEG_TO_RAD(5.0f), DEG_TO_RAD(30.0f), DEG_TO_RAD(-30.0f) };
+                        float pitches[3] = { 0.0f, DEG_TO_RAD(-5.0f), DEG_TO_RAD(-15.0f) };
 
-                        Item_InitLaunchFromKart(1.0f, speeds[self->variant], c, 0);
-                        Vec2_RotateY(&c->velocity, &c->velocity, angles[c->variant]);
+                        Item_InitLaunchFromKart(1.0f, pitches[self->variant], c, 0);
+                        Vec2_RotateY(&c->velocity, &c->velocity, yaws[c->variant]);
                     }
                 }
             }
@@ -134,15 +136,13 @@ void Item_Tick_GabyouTriple(ItemObject *self) {
     }
 }
 
-/* One tack of the triple tacks after the throw: it flies (Active), circles
- * back when a kart pushes it, and otherwise ends through HitResolve (a kart
- * or item hit, a fall, its time running out; the tether case never comes).
- * The first tack (variant 0) gives its category budget back when done.
- * Each frame its matrix follows its scale, rotation and position, with the
- * trail effect 4 above it. */
+/* One tack of the triple tacks after the throw: it flies (Active), whirls round
+ * a tornado that catches it, and otherwise ends through HitResolve (a kart or
+ * item hit, a fall, its time running out; the tether case never comes). The
+ * first tack (variant 0) gives its category budget back when done. Each frame
+ * its matrix follows its scale, rotation and position, with the trail effect 4
+ * above it. */
 void Item_GabyouTripleChild_Update(ItemObject *self) {
-    Mtx44 m44;
-    Mtx44 m44b;
 
     ItemWorkCommon *sub = &self->common;
     switch (self->state) {
@@ -152,7 +152,7 @@ void Item_GabyouTripleChild_Update(ItemObject *self) {
         self->sprite.Init(ITEMMODEL_IT_C_06_GABYOU);
         self->sprite.SetMatrixSourceEnabled(1);
         sub->matrixEnabled = 1;
-        self->StartActiveWithPriority(2);
+        self->StartActiveWithPriority(ITEMPRI_LIGHT);
         /* fall through */
     case ITEM_STATE_ACTIVE:
         Item_GabyouTripleChild_Active(self, sub);
@@ -168,8 +168,8 @@ void Item_GabyouTripleChild_Update(ItemObject *self) {
         case ITEM_REACT_ITEM_HIT:
             Item_GabyouTripleChild_HitResolve(self, sub);
             break;
-        case ITEM_REACT_PUSHED:
-            GabyouTriple_OrbitBack(self, sub);
+        case ITEM_REACT_TORNADO:
+            GabyouTriple_Whirl(self, sub);
             break;
         case ITEM_REACT_FELL:
             Item_GabyouTripleChild_HitResolve(self, sub);
@@ -189,6 +189,7 @@ void Item_GabyouTripleChild_Update(ItemObject *self) {
     }
     self->Move();
     if (sub->matrixEnabled != 0) {
+        Mtx44 m44;
         Matrix4_Identity(m44);
         Mtx44_Scale_Uniform(self->scale, m44, m44);
         Matrix4_RotateZXY(m44, self->rotation);
@@ -196,6 +197,7 @@ void Item_GabyouTripleChild_Update(ItemObject *self) {
         self->sprite.SetMatrix(m44);
     }
     if (sub->fx != 0) {
+        Mtx44 m44b;
         /* The trail effect, 4 above the tack in its own space (the
          * initialiser comes after the parent's launch tables in .rodata:
          * deferred inlining emits those first). */
@@ -204,7 +206,7 @@ void Item_GabyouTripleChild_Update(ItemObject *self) {
         Mtx44_TransformVec3(&sub->fx->pos, m44b, trail);
         sub->fx->scale = self->scale;
     }
-    ItemObject_TickTimers(sub->timers);
+    Timers_Tick(sub->timers);
 }
 
 /* The sub steps of a thrown tack (0 is ITEM_STEP_SETUP). */
@@ -215,7 +217,7 @@ enum GabyouSubStep {
 };
 
 /*
- * The empty `case 2: break;` in the state_ca switch gives the target's
+ * The empty `case 2: break;` in the step switch gives the target's
  * second (dead) `b` after the compare tree. The hit callback is one call
  * with the args evaluated right to left (flag, remap, kart), which gives
  * hit/remap their target registers; `!!` makes the bool flag.
@@ -235,7 +237,7 @@ void Item_GabyouTripleChild_Active(ItemObject *self, ItemWorkCommon *sub) {
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        self->sprite.animated = 1;
+        self->sprite.shown = 1;
         self->sprite.alpha = 1.0f;
         self->NextStep();
         /* fall through */
@@ -244,15 +246,13 @@ void Item_GabyouTripleChild_Active(ItemObject *self, ItemWorkCommon *sub) {
         case ITEM_STEP_SETUP:
             self->HitOnWithShadow();
             self->StartSpriteAnim(0);
-            sub->timers[0] = 900;
-            sub->timers[1] = 0;
+            Timers_Start(sub->timers, 900);
             sub->timers[2] = 0;
             self->subStep++;
             self->AddHitEntry();
             /* fall through */
         case GABYOU_FALL:
-            self->velocity.y += -0.1f;
-            self->HomingScanAndSteer(&self->rotation.y, 1);
+            self->FallAndSteer();
             break;
         case GABYOU_SETTLE:
             break;
@@ -287,7 +287,7 @@ void Item_GabyouTripleChild_Active(ItemObject *self, ItemWorkCommon *sub) {
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
-        self->BackOnTrackAfter(sub->timers[2]);
+        self->TrackAgainAfter(sub->timers[2]);
         if (self->hitState == ITEMHIT_HIT) {
             self->HitOff();
             DrawEffect_FreeAndClear(&sub->fx);
@@ -296,14 +296,12 @@ void Item_GabyouTripleChild_Active(ItemObject *self, ItemWorkCommon *sub) {
                 self->React(ITEM_REACT_ITEM_HIT);
                 return;
             }
-            self->React(ITEM_REACT_PUSHED);
+            self->React(ITEM_REACT_TORNADO);
             return;
         }
-        if (self->subStep != GABYOU_STUCK) {
-            if (self->CheckWallCollision(&wallNormal) != 0) {
-                Item_BounceOffWall(0.2f, 0.0f, self, wallNormal, 0, HITFX_SMALL);
-                self->rotation.y = Vec3_ToYaw(&self->velocity);
-            }
+        if (self->subStep != GABYOU_STUCK && self->CheckWallCollision(&wallNormal) != 0) {
+            Item_BounceOffWall(0.2f, 0.0f, self, wallNormal, 0, HITFX_SMALL);
+            self->rotation.y = Vec3_ToYaw(&self->velocity);
         }
         Vec3_Add_DestFirst(&sum, &self->position, &self->velocity);
         if (ItemObject_GetGroundTypeAt(sum, &groundY) != 0) {
@@ -376,8 +374,6 @@ void Item_GabyouTripleChild_Active(ItemObject *self, ItemWorkCommon *sub) {
  * first-person view. */
 void Item_GabyouTripleChild_HitResolve(ItemObject *self, ItemWorkCommon *sub) {
     Vec kartPos;
-    Vec kartPos2;
-    float groundY;
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
@@ -391,11 +387,9 @@ void Item_GabyouTripleChild_HitResolve(ItemObject *self, ItemWorkCommon *sub) {
     case ITEM_STEP_RUN:
         break;
     }
-    if (sub->timers[0] == 0) {
-        if (self->FadeStep(0.05f)) {
-            self->Finish();
-            return;
-        }
+    if (sub->timers[0] == 0 && self->FadeStep(0.05f)) {
+        self->Finish();
+        return;
     }
     self->EaseScale(1.5f);
     switch (self->mode) {
@@ -411,18 +405,16 @@ void Item_GabyouTripleChild_HitResolve(ItemObject *self, ItemWorkCommon *sub) {
         Angle_TurnBy(self->rotation.x, 5.0f);
         break;
     }
-    if ((unsigned char)sub->target->IsFirstPersonViewer() != 0) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    self->HideInFirstPerson(sub->target);
     if (sub->target == 0) {
+        float groundY;
         self->FallUnlessTimeout(-0.1f);
         if (ItemObject_GetGroundTypeAt(self->position, &groundY) != 0) {
             self->position.y += groundY - sub->groundY;
             sub->groundY = groundY;
         }
     } else {
+        Vec kartPos2;
         sub->vel.y += -0.1f;
         self->MoveWithKart(sub, &kartPos2);
     }
@@ -434,11 +426,11 @@ static void GabyouTriple_TetherToKart(ItemObject *self, ItemWorkCommon *sub) {
     self->ReturnToOwner(&sub->tether, &sub->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }
 
-/* Pushed away: circles the kart that pushed it for 30 frames, then ends. */
-static void GabyouTriple_OrbitBack(ItemObject *self, ItemWorkCommon *sub) {
+/* Caught by a tornado: whirls round it for 30 frames, then ends. */
+static void GabyouTriple_Whirl(ItemObject *self, ItemWorkCommon *sub) {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        self->BeginOrbitHitter(&sub->anchor);
+        self->BeginWhirl(&sub->anchor);
         sub->timers[0] = 30;
         self->step++;
         break;
@@ -446,5 +438,5 @@ static void GabyouTriple_OrbitBack(ItemObject *self, ItemWorkCommon *sub) {
         break;
     }
     self->EaseScale(1.5f);
-    self->OrbitThenFinish(&sub->anchor, sub->timers[0], DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
+    self->WhirlThenFinish(&sub->anchor, sub->timers[0], DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
 }

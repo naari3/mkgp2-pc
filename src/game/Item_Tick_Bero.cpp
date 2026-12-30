@@ -1,5 +1,6 @@
-/* 0x80112738..0x8011297C: Yoshi's tongue (ITEM_BERO). */
+/* Yoshi's tongue (ITEM_BERO). */
 #include "game/SoundIds.h"
+#include "game/ItemPlaceInline.h"
 #include "game/types/ItemObject.h"
 #include "game/GameIds.h"
 #include "game/ItemSpriteAnim.h"
@@ -18,55 +19,55 @@
 /* Yoshi's tongue (ITEM_BERO, yoshi_bero.dat). It waits on the kart; each use
  * (used) plays the tongue animation from the head joint
  * (KARTJOINT_HEAD); a kart it catches meanwhile loses its item
- * (KartDriver::CancelItem) as a hit, which sets the user's itemResult. The
+ * (KartDriver::CancelItem) as a hit, and the user's usesLeft becomes 1. The
  * launch flag frees it. */
 void Item_Tick_Bero(ItemObject *self) {
-    ItemWorkCommon *w = &self->common;
+    ItemWorkCommon *work = &self->common;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         self->sprite.Init(ITEMMODEL_YOSHI_BERO);
-        self->sprite.animated = 0;
+        self->sprite.shown = 0;
         self->sprite.SetMatrixSourceEnabled(1);
-        w->used = 0;
+        work->used = 0;
         ItemTracker_AcquireLock(self);
         ItemTracker_SetTrackPhase(self, 0);
         self->state = ITEM_STATE_ACTIVE;
     case ITEM_STATE_ACTIVE:
-        if (w->used) {
+        if (work->used) {
             self->StartSpriteAnim(2);
-            self->sprite.animated = 1;
-            w->used = 0;
+            self->sprite.shown = 1;
+            work->used = 0;
         }
-        if (self->sprite.animated) {
+        if (self->sprite.shown) {
             if (self->sprite.frame == 10.0f) {
                 SoundMgr_PlaySE_Positional(SE_BERO, self->position);
             }
             if (self->sprite.state == SPRITE_ANIM_WRAP) {
-                self->sprite.animated = 0;
+                self->sprite.shown = 0;
             }
         }
-        if (self->CheckCollision() == ITEMCOLL_HIT && w->driver != ItemTracker_GetTargetKart(self)) {
+        if (self->CheckCollision() == ITEMCOLL_HIT && work->driver != ItemTracker_GetTargetKart(self)) {
             self->DispatchHit(0, 0, 0);
             ItemTracker_GetTargetKart(self)->CancelItem();
-            w->driver->usesLeft = 1;
+            work->driver->usesLeft = 1;
         }
-        if (self->sprite.animated) {
+        if (self->sprite.shown) {
             ItemTracker_SetTrackPhase(self, 1);
         } else {
             ItemTracker_SetTrackPhase(self, 0);
         }
-        if (self->sprite.animated) {
-            Mtx_Copy(self->sprite.matrix, w->driver->GetJointByIdx(KARTJOINT_HEAD));
-            Mtx44_GetTranslation_RowMajor(&self->position, self->sprite.matrix);
+        if (self->sprite.shown) {
+            Mtx_Copy(self->sprite.matrix, work->driver->GetJointByIdx(KARTJOINT_HEAD));
+            self->PositionFromMatrix();
             self->scale = 1.0f;
         }
-        if (w->launch) {
+        if (work->launch) {
             ItemTracker_ReleaseLock(self);
             self->Dispose();
             return;
         }
         break;
     }
-    ItemObject_TickTimers(w->timers);
+    Timers_Tick(work->timers);
 }

@@ -59,13 +59,9 @@ work: naari3/mkgp2-pc, `docs/port/open_work.md`.
   there breaks the next upstream sync of the port unless it is needed. Look
   for the file in the port's patches first.
 - **Marks we recommend keeping; naari3 has not decided**: LavaSplash's
-  stand-in classes. If a natural form matches, the mark may go. naari3
-  answered only for `bitpack_init` (src/util/bitpack.c, 12-23
-  「bitpack_init外して良さそう」): it is unmarked, the byte offset is a variable
-  of the original. Six natural `self->schema[i]` loops differ only by
-  register numbers; the compiler's own induction variable takes r4, the
-  target has the offset in r8 beside `bits` and `i`, a register above the
-  parameters.
+  stand-in classes. If a natural form matches, the mark may go.
+  (`bitpack_init` is settled: since 12-30 the plain `self->schema[i]` loop
+  matches, with the field's size in an inline of its own.)
 
 ## A. Matching
 
@@ -111,7 +107,7 @@ their own line or above their block); every mark is its own reason.
 | Accesses by byte offset (game) | 0 |
 | Source units named by address | 0 of 463 |
 | Data-only units | 0 (12-29: DrawEffectKartFx owns its pool) |
-| Marked fakematches | 24 comments in 21 files |
+| Marked fakematches | 23 comments in 20 files |
 | Units reordered after compiling / with a declared extab order | 0 / 0 |
 | Code-generation pragmas (restoration.py's count) | 1 |
 | Units still NonMatching | 0 |
@@ -159,15 +155,13 @@ their own line or above their block); every mark is its own reason.
    unnamed symbols that sources reach by name (171 until DrawEffectKartFx's
    pool came home, 12-29). Recount 12-29 11:10Z
    (lane 1): src/game and include/game spell 9 objects with an address
-   name, each with its reason beside it: no reader
-   (clEnemyThink_bss_806D1910/1914, FaceEffect_rodata_803DB4B8,
-   ItemViewer_rodata_803F1208, clMapAnimManager_LoadGroup_rodata_803E5D38,
-   Sci2Card_bss_805AC5F0, SetCourseParams_data_806CF10C, written only),
-   the zero Vec and two strings ClSound_SetPosXYZ reads as one object
-   (ClSound_SetPosXYZ_rodata_8037CEC4), and a name in a comment
+   name. By 12-30 all of them have names (clEnemyThink's two floats
+   `g_enemyThinkFarDistance`/`g_enemyThinkTurnAngle`, FaceEffect's
+   `kFaceEffectUnusedPoints`, Sci2CardRW's `g_cardRwUnused`, clGame's
+   `g_courseParamsState`, and the rest); only a name in a comment is left
    (clCSSceneGetRace_data_804EDF08). No `fn_` is left outside comments that
-   name a former file. `docs/notes/data_to_name.tsv` lists the six that
-   are not compiler-made data (regenerated 12-29). No name is guessed: an object gets one only when its
+   name a former file. `docs/notes/data_to_name.tsv` (regenerated 12-29) has
+   no rows left. No name is guessed: an object gets one only when its
    readers show what it is.
 6. **unk members, 14**: KartTuningEntry.h unk08/unk0C/unk34/unk54,
    KartDriver.h unk230, KPPlayerKart.h unkD8, clCarObject.h unkEC/unk100,
@@ -189,6 +183,126 @@ their own line or above their block); every mark is its own reason.
 9. **Case-only file name**: RankLog.cpp would be ranklog.cpp (the name in
     its strings); left alone for Windows checkouts.
 
+## Source restoration: what is under 100 % (lane 3, 12-30 01:20Z)
+
+`python3 -I tools/restoration.py` and `left [--area ...]`. Three counts did
+not follow the source and were fixed in the tool: a name only a comment
+mentions was counted as a use (lbl_802EE028, clCSSceneGetRace_data_804EDF08),
+an asm label `@1` as a use of the compiler's `@1`, and nsEffectSpeed::clAction
+and nsEffectSteering::clAction as one type defined twice. A prototype run
+after an `extern "C" {` line now finds the comment above the run (acLib.cpp).
+
+Can still go down:
+- data names, 1 a source uses (lane 2 named Sci2CardRW.cpp's unused 16
+  bytes `g_cardRwUnused` on 12-30, clGame.cpp's is `g_courseParamsState`):
+  triforce/amnet_priv.h `lbl_806DC934` (lane 1, outside src/game). Lane 3
+  named its three on 12-30 (`kFaceEffectUnusedPoints`, `g_enemyThinkFarDistance`,
+  `g_enemyThinkTurnAngle`).
+- initialised data with no C definition, 20 bytes: lane 1 (12-30 01:30Z),
+  zero padding taken into the unit before each.
+- prototypes / extern data without a reason comment, none in lane 3's range:
+  ClSound.cpp 13 + 2 types (lane 1), clCSResultGP.cpp 2, clFlowTitle.cpp 1
+  (lane 2), clNormal3D.cpp 1, sysdolphin cobj.c 3, tobj.c 1, lobj.c 1 (lane 1).
+  ClSound.cpp 13 + 2 types (lane 1), clNormal3D.cpp 1, clCGameDK/KP/MR/WC.cpp one extern each (asm
+  thread), sysdolphin cobj.c 3, tobj.c 1, lobj.c 1 (lane 1).
+
+Stay, with a reason:
+- the one vtable whose class has no original name: clCounterInterface's
+  base list at 0x804EE898 is a local of clNameDisp.cpp (see its comment).
+- unk/field_ members (11 by the table, 14 by `left`): each has its comment.
+  With the `unusedNN` ones (12-30, all of src/ and include/ outside
+  sysdolphin): 76 such members are written by code and none is read. The
+  writes are a constructor's or reset's 0 / 1 / -1 / 0.0f, and
+  RaceSlot_InitSlot's two arguments stored as they come (clGame.cpp);
+  no use says what they hold, so none is renamed.
+- 23 fakematch marks: a mark goes only when a natural form matches (USER
+  12-29); all have their reason (docs/notes/fakematch_marks.md, 12-30).
+- byte-offset accesses (54), pragmas (16), types defined again in the SDK
+  (28): all in sdk/library code, each with its comment.
+
+## Long functions split into named steps (lane 3 range, 12-30)
+
+`tools/helpers/extract_blocks.py find` over the 40 longest functions from
+0x801D0000 on (minus the asm thread's files and card2.cpp). Taken where the
+block is one step a name says: clFaceEffect::AnimatePen and DrawGlow
+(UpdateSpecial), clTimDisp::PickDigitMode (Update). Not taken: state cases of
+a switch that only shorten the function (clCSSceneNextRaceBT, clEzTop,
+csSceneCoinMilage), blocks that need a counter or scratch variable by
+reference (clDNStartDino's puff loop). No block of GroundedMovement,
+clEnemyThink::Update/UpdateItemEffects, DrawPoly, clMapAnim::Update,
+clCSSceneAccoladeTA::Update, AlignToGround, TestPair or clRsCard::Renew keeps
+the object. Constructors (12-30, extract_blocks.py since adf36005f): no block of the
+clFlowBtPlease, clFlowCCCharaItem, clFlowCCItem constructors keeps the
+object; clCSOrgKartModel's driver loading and csSceneCoinMilage's bonus
+choice do not compile as helpers in any form; clFlowCourse's one candidate is
+a 5-line TA test. Their locals are loop counters, except csSceneCoinMilage's
+(`spin`, `glyphs` now). Locals moved to their use in 22 units
+(narrow_locals.py); simplify.py --rules paren,yoda found 19 sites in
+clEnemyRunInterface/clEnemyThinkBox, all of which change the object; the three
+`return; } else {` pairs (VsBonus_IsEnabled, clEnemyThinkBox's speed bonus,
+clFlowBtPlease::Update) are two-way returns, kept.
+
+## Copies left written out (lane 3 range, 12-30)
+
+`tools/helpers/repeated_runs.py`, `repeated_code.py copies` and `dup_bodies.py`
+over the files from 0x801D0000 on. Shared now: clEzTopForText's settings that
+wrap on decide (StepSetting), clMrrItem's pulse (Pulse). These change the
+object as a helper, each tried as a static inline (the target allocates other
+registers, same size):
+- FlowCardCheck.cpp: the loops over `grp` (AdvanceAnim, Draw, SAFE_DELETE),
+  five pages each; also as a template on the count.
+- CardReward.cpp: MakeShuffledItems's shuffle as a call of Shuffle.
+- clEnemyRunInterface.cpp: Update's speed approach as AccelInterpolate or as
+  an ApproachSpeed step.
+Not tried, because the copies are whole small functions of different classes
+(clMnHandleTask/clMnPedalSprTask::Close, clNoDisp/clNameDisp::Start, the
+Yes/No pairs of the card menus) or big state machines of two classes
+(DigitPanel::Update and clRecDisp::Update). AreaIndexV/SpawnArea,
+FindFirst/FindLast and LookupWide/wchar_to_card_char are separate functions in
+the target.
+
+## Long functions split into named steps (lane 1 range, 12-30)
+
+Taken (the object stays the same): clTestMode::StepCameraOffset
+(CameraTest_Page), ApplySoundSettings (SpeakerTest_Page), DrawClearLine
+(BackupMemoryInitialize_Page, three copies); clCarObject::PlaceDriver
+(PerFrameStep), StepAirTime and PlayTireSound (Tick), StepHitCooldowns and
+HoldForDamage (MainUpdate); Coin::CountForOwner and AgeSparks
+(CoinSystem_UpdateAll); Race_DrawHud (RaceFrame.h, clGameBattle::Draw).
+Not taken, because main.dol changes:
+
+- clTestMode: the V/H POSITION lines of CameraTest_Page as one inline build
+  96 bytes longer; the closing window line of CloseSetting_Page as an inline,
+  given (y, hour, minute) or (y, day), changes the function.
+- car.cpp: the wall bump of PerFrameStep builds 96 bytes longer as an inline
+  member; the post-effect scroll of Tick, the turn upright of MainUpdate
+  (CAR_EFFECT_NONE) and the left/right flinch of Collide change the function.
+- CoinSystem_UpdateAll: the spark spawn of COIN_COLLECT, with or without the
+  ageing loop, changes the function; the homing and drop cases share the
+  function's float locals and stay written out, with a note each.
+- clGameSingle::Draw keeps its HUD block: through Race_DrawHud with player 0
+  it changes. WarpDashMgr's two zone loaders as one inline build 160 bytes
+  shorter.
+
+clGame.cpp stays one file (one original unit); headings now mark its parts.
+
+## Names to change after the 12-30 mkgp2-pc sync (lane 1, 12-30)
+
+Globals and functions that more than one file uses were read against every
+writer, reader and caller. Names the port uses wait for the sync of 12-30 20:17Z, so that it
+has no extra changes to make:
+
+- `g_currentSceneState` -> `g_syncTarget`: `SetSyncTarget` writes it, and it
+  holds the SYNC_* / FLOW_* point the cabinet reports to the others
+  (PCB_HDR_SET_SCENE), not a scene's state. The port's netlink.c reads it.
+- `PcbSyncTable_GetMyValue` -> `PcbSyncTable_GetMyTimeLeft`: it returns this
+  cabinet's entry of the sync table's timers, the seconds left that
+  clFlowEntry and clFlowFigureBT count down. clFlowEntry's port patch calls it.
+- `GetDisplayBufferIndex` -> `GetMyCabinetIndex`: it returns the operator
+  setting's cabinet number minus 1 (0..3), this cabinet's place in the link,
+  and has nothing to do with display buffers. FlowDispatcher's port patch
+  calls it.
+
 ## Kinds of odd code left (lane 1, 12-29)
 
 From reading 60 functions picked at random across src/game (spread over
@@ -200,9 +314,10 @@ agreed yet.
 
 | kind | count | owner |
 |---|---|---|
-| `#include` after code (merged units) | 786 in 120 files | lane 3 |
-| functions defined `extern "C"` in C++ files | 482 in 155 | open: the PC port calls some by C name |
-| padding written as members (`pad09[3]`) | 378 in 139; 131 removed 12-29, the 17 small ones left sit before a byte or short, the rest are unknown bytes (none is read or written by name) | lane 1 |
+| `#include` after code (merged units) | 786 in 120 files; 62 in 26 left (lane 3, 12-29 23:00Z; Sci2Port.h, clMapAnim.h and NameEntry.h now include what they need): each of these moves breaks the build (a header that needs declarations or data of the unit before it: Sci2Card.h, clMapAnim.h, YIState.h ...) or changes the object (inline functions, extab entries, string pools move) | lane 3 |
+| functions defined `extern "C"` in C++ files | 482 in 155 | done 12-29 (lane 3): 5 left, docs/notes/extern_c_functions.md |
+| functions declared in `extern "C" { }` blocks (0x801D0000 and up, lane 3) | done 12-30 00:15Z: 90 functions in 19 headers. The blocks left in this range hold SDK, libc and AM library functions (stay C), and the card headers (PlayerData*.h, CardReward.h: lane 2) |
+| padding written as members (`pad09[3]`) | 378 in 139; 131 removed 12-29, 243 left: see "Unknown bytes" below (`tools/pad_evidence.py`) | lane 1 |
 | `typedef struct X {} X;` in C++ | 251 in 184 | lane 3 (headers), lane 1 (.cpp) |
 | free function called with `this` (TestPage_DrawItems(this, ..)) | 244 in 46 | lane 1; asm thread in its files |
 | sprite/resource ids as hex in `new Sprite(0x24, ..)` | 178 in 41 | asm thread (image numbers) |
@@ -215,6 +330,32 @@ agreed yet.
 | float literals like `1.8000001f` in code | 6 in 6 | asm thread |
 | non-void function returning nothing (clang -Wreturn-type) | 11 | lane 1 |
 | the same test nested twice (an inline written out) | 3 in 2 | lane 1 |
+
+Recount (lane 3, 12-30 00:40Z, `python3 -I tools/oddity_census.py` over
+src/game and include/game; the tables above keep their first counts). "Lane 3
+range" is what is in the units from 0x801D0000 on (minus the asm thread's
+files), the range lane 3 reads.
+
+| kind | now | lane 3 range | state |
+|---|---|---|---|
+| names carrying an offset | 262 in 38 | 15 | settled in lane 3's range: none are offsets (CoinMilage `fwd100/rev100` and CreditHud `coin10/per10` are 100-coin and 10-coin steps, FlowCardCheck `kCharaGrp10` group 10, clEnemyRunInterface `vector12C` never used) |
+| padding written as members | 236 in 106 (204 in headers) | 6, 4 removed 12-30 (clEzNamCam2 x3, clCSSceneNextRaceBT) | acLib `pad10[0x1C]` is the slot's real size; clFlashViewer `pad_C` an unread int |
+| enum name plus a number | 135 in 30 | 31 | settled: a series base plus an index (`RES_CARDINFO_CUP_CHALLENGE + 2 * cup`, `RES_CHARASEL_STAR + n`, `RES_VS_INFO_PANEL + 1..3`, `TACOL_TITLE + 10`) or a flow's second sync wait (`FLOW_X + 1`, see below); naming each member would only repeat the arithmetic |
+| members named unk/unused/field + offset | 109 in 50 | 10 | settled in lane 3's range: all `unusedNN` members no code reads (RsContinueTaskBT, clCSSceneChangeSingle, clCSSceneNextRaceBT, clMnBackTask, csSceneCoinMilage); they keep the layout |
+| `#include` after code | 59 in 25 | 9 (+9 in headers) | settled: see the first table, each move breaks the build or changes the object |
+| free function called with `this` | 44 in 17 | 8 | card2/FlowCardCheck PlayerData_* told to lane 2; the other 4 settled 12-30: EnemyFace_Request(kart, ..), DebugHook_EzMenuDone(menu) and EnemyParam_RollRandRange(think) are other modules' functions taking the object, clObjCollChecker's Col_GetType is an out-of-line static accessor the target has (with `type` read directly it goes) |
+| `typedef struct X {} X;` | 31 in 16 | 2 (+1 header), all 3 are plain `struct` since 12-30 (BoxParticle, AILapRule, OverlayView) | lane 1 for the rest |
+| `this` compared with 0 | 24 in 7 | 0 | settled: removing the test changes code (lane 1, below) |
+| enum variable vs bare number | 20 in 4 | 2 | settled: clEnemyParam `ccClass != -1` is "not set", unnamed |
+| bare number with the enum in a comment | 19 in 3 | 0 | settled: Draw2D.cpp/clMenuNode.h cannot include GXEnum.h |
+| sprite/resource ids as hex | 15 in 7 | 5, all named 12-30 (`SPR_ANI_PEDAL_A/B`, `SPR_ANI_HANDLE_ROT`, `SPR_ANI_CANSEL_BUTTON` in FlowCardCheck, RsContinue00, RsContinueTaskBT, clMnCardT01) | asm thread for the rest |
+| module state as prefixed globals | 13 in 6 | 0 | lane 1 |
+| float literals with 7+ digits | 6 in 5 | 1 | clEnemyFace `1.2240002f` (two float steps above 1.224f) left: not traced to a source value |
+| functions defined `extern "C"` | 9 in 2 | 0 | settled: see docs/notes/extern_c_functions.md |
+| same test nested twice | 6 in 3 | 3, 2 done 12-30 (clResult, clYokome: `ReleaseScene`) | clYokome JobRunner_Destroy left (the inner test guards a memset of the storage) |
+| handle cast to unsigned int | 3 in 1 | 0 | Tachometer (lane 1's range): `g_tachSprites` could be `int[]` |
+| non-void function without a return | 2 in 2 | 0 | settled: the original's (lane 1, below) |
+| one-statement scope blocks | 0 | 0 | done |
 
 Lane 1 results so far (12-29 18:15Z): the inline helpers taking `this` in
 clTestMode, the result parts, PathCursor, clCSPartsGetTitle, clEnemyThink and
@@ -249,6 +390,96 @@ the enum has the name (clTestMode `pageCursor = 7` beside `TOPLINE_*`),
 sibling helpers with two prefixes in one file (`Item_RakugakiPen_*` and
 `RakugakiPenItem_*`), fixed loop bounds that are an array's size
 (`for (i = 0; i < 18; ..)` over `slots[18]`).
+
+
+### Unknown bytes (padding members), lane 1, 12-29
+
+`python3 -I tools/pad_evidence.py [--casts]` lists every pad member left in
+src/game and include/game with its struct, offset and size, the lines that use
+its offset next to a pointer cast or `+ 0x`, and (with `--casts`, clang AST)
+every pointer cast to or from a struct that has pads. The game matches byte
+for byte, so code that reaches a pad in the original is in our source: by
+name (none), by a raw offset, through a cast to another view, or by a
+whole-struct copy or clear (memset, memcpy, struct assignment), which says
+nothing about the bytes.
+
+Reached, and now real members (12-29): KartAudioChannel's `SoundSource` was
+the kart's 3x4 matrix (`float *source`, the type is gone); PcbSyncSnapshot
+0x11 is `signed char unwritten[4]` (read per cabinet by clGameBattle and
+clEzNamCam2, written by no code) and its `position` and `randomCharacter`
+are signed; DemoRace 0x00 is `randSeed` (HSD_RandSeedPtr points there);
+MObjView's pads were its HSD_MObj base.
+
+The 243 left, none reached by any code (as of main 12-29 20:30):
+- 11 alignment bytes before a char or short: needed.
+- 141 in the fable thread's types: the item work views over ItemObject's
+  work area (`*Work.h`, ItemWorkCommon, ItemObject, ItemModelTables),
+  DrawEffect / KartFxState / TireSprite and the other item effect rows. A
+  gap in one item's view is bytes that item does not use; another view of
+  the same area may name them. One raw-offset view: DrawEffectKartFx.cpp
+  casts `(unsigned char *)self + 0xD0` to a ShieldChildCursor inside
+  DrawEffectWork's pad_C8.
+- 35 in data laid out by a file, the card, the link or a table (Archive,
+  CLUTHeader, StreamInfo, TerrainGrid, LegacyCardData, PcbBroadcast,
+  PcbLinkInfo, StrPcb, TCPConn, VoiceClip, ResourceTableEntry, PlayStats,
+  ...): bytes of the record that the game never reads.
+- 56 in game objects (KartDriver 0x1FC-0x338, PathManager, clTestMode,
+  clMnSetting, Sprite, ...): never touched after the constructor's clear,
+  if any.
+- Views worth knowing: VfxSlot shares SpriteSlot's layout (its pad_009 and
+  pad_028 are SpriteSlot's `anim` and `castShadow`, which VfxSlot does not
+  use); MenuEntry is FlowEntry seen byte-wise (`pad8` is the first byte of
+  FlowEntry::flags).
+
+
+### extern "C" in lane 1's range (functions defined below 0x80140000), 12-30
+
+470 functions of 77 headers and units have C++ linkage
+(`/mnt/project-files/tools-draft/unwrap_c_linkage.py`; the C name -> mangled
+list is in /mnt/project-files/pcsync/lane1-cxx-linkage-2026-12-29.txt), the
+15 game functions mkgp2-pc's own code calls by C name included (its
+port/tools/upstream_names.py rewrites those calls at the next pull). Kept
+extern "C": the SDK's (OSPanic, OSReport, the OS heap functions,
+TEXLoadPalette) and DebugPrintf, which the port defines itself in C, and
+those C units call (the tool keeps them).
+
+RankLog: the converter hoists an `#include` inside an extern "C" block to the
+block's start; RankLog_titlecheck.inc must stay after DateTitle_GetHourSlot
+or the extab order changes. Check where the tool moved .inc includes before
+trusting a DIFFERS.
+
+### Repeats, member copies, casts and int flags in lane 1's files (12-29)
+
+- `repeated_shapes.py 5` (within a file): 213 runs in 94 files tried as
+  inline helpers with typed reference parameters (the types from clang's
+  AST). 40 matched; 34 are in (`ResetMotion`, `DropItem`, `SpinWheels`,
+  `ClaimSlot`, `UpdateTachometer`, `PedalLevel`, `ShownCoins`, ...). Put
+  back although they matched: helpers with 8 to 33 parameters (clEzTop,
+  clMnBackTask, clTestMode's ratio clear), two halves of one quad
+  (clScreenEffect), resets of unrelated globals in RaceVoice, a loop counter
+  passed in (FlowCardCheck), a flag set from a test (RaceSound). Did not
+  match: 47 give other code, 58 do not compile as free functions (they call
+  members of `this`: those would be member functions), 68 not tried (the
+  copies differ in type, or the run returns or breaks).
+- Pairs of "if (sprite) sprite->AdvanceAnim(0.0165f)" or "->Draw()" are
+  OptionalSprite.h's AdvanceSprite / DrawSprite, now in 11 more files; the
+  same lines on other types stay.
+- `--across`: 214 runs shared by files, nearly all a few member or global
+  resets in a row; none changed. RsContinue00 / RsContinueTaskBT and
+  clCSModel / clCSOrgKartModel share longer runs: candidates for a common
+  base, not tried.
+- `member_copies.py`: 146 locals, about 90 of them an element of an array
+  in a loop. Done: clFRnkDisp's face rank and face effect copies are
+  `SetPos` calls. Tried and missed: clTestMode's free card toggles as
+  `ToggleSetting` (13 instructions).
+- Casted calls: `(unsigned char)wchar_to_card_char`, `(signed char)
+  ItemClass_IsSelectable`, `(short)CoinTicket_GetAnimId` tried with bool,
+  unsigned char and the cast's type: none matches.
+- int functions that only return 0 or 1: 209 in lane 1's files, nearly all
+  success flags of loaders and setters. Tried with bool (`return_type.py`):
+  SceneLights_SelectNearest matches (now bool); HasDObjList, the two
+  InputCmd scans and in_window differ; RearTargetPicker::FindMeleeTarget
+  does not build.
 
 ## Object rewrites after the compiler (lane 2, 12-28)
 
@@ -327,3 +558,85 @@ in Item.cpp (Item_OrbitAnchorKart) and KartItem.cpp (ItemHandler_Star): any
 `return` with a value adds a branch or a `li` (tried 12-24: `return 0;`,
 `return (int)self;`).
 
+
+## Marks tried again after bitpack_init (12-30)
+
+bitpack_init matched once an inline took `&self->schema[i]`. The same idea,
+an inline whose parameter becomes the user variable, does not help these:
+
+- TextRenderer::Draw (`draw.text` / `draw.layer`): accessors by value, by
+  reference and by pointer for the glyph, block inlines for drawing and
+  advancing, 900 random mixes of declaration order, types and loop form: 25
+  lines, only registers (24 with a `short` layer, which adds an extsh). The
+  whole body as an inline taking text and layer: 90 and more.
+- clEzNamCam2::TickCountdown (`voiceTime`): 50 helpers around the decrement
+  and the digit placement. When `--timer` itself is the argument, also in a
+  helper that takes the timer or the scene, every register is right and only
+  the reload is missing (5 lines); with the reload it is 45.
+- DrawEffectKartFx shield loop: see the comment there (2 lines, order only).
+- KartMovement::CollisionUpdate (`fabsf(vx / vz)`): formclimb.py over the
+  velocity turned by TransformCorner or Matrix44::TransformPoint, 12 unused
+  values from the old velocity, their place and type, a copy of the old
+  velocity and the angle's form, 1054 forms: 16 (formclimb's count, two for a
+  changed line) at best, registers only, and still with the fabsf quotient.
+- The four goto marks: the paid block written in place ends up in the middle
+  of the function, the original has it behind the return. No choice of
+  wording moves it, so there is nothing for formclimb to search. The same
+  goes for the unrolled calls (a loop with a call is never unrolled) and the
+  stand-in classes.
+- clFlowBtPlease `rankingMirrorX`: the [8][2] form is still 8 lines off at
+  best (row and entry getters: 10 and 26), so the mark stays. The flat index
+  is now `CourseIndex` (CourseUiTables.h), shared with
+  Course_GetRecordCursorX.
+
+## Shared steps in the item, effect, menu and challenge files (12-30)
+
+`extract_blocks.py find` over every function of 45 lines or more in these
+files, and helpers for the runs `repeated_shapes.py --across` shows. What was
+tried and does not keep the object, so try it again only in a new form:
+
+- clFlowCup.cpp the number of cups, CreateIcons, Decide; clFlowRound.cpp the
+  tiles, StartSelection, Decide; flow_course.cpp PlaceRows, StartRow while the
+  rows appear, TickIntro.
+- clCSScenePlayDemo.cpp LoadInputs, PlaceKart, CreateCamera; the demo scenes'
+  steering angle and effect tick.
+- clCGameMR.cpp loading, copying and drawing the joints of a FigureSet;
+  clCGameDK.cpp through clCGame::DriveKart (it has its own NkShouldHoldBrake
+  in the target).
+- KartItem.cpp the three held turns of ItemStateMachine; the item bus's
+  "raise this effect" (`itemBus->OrMask`) as a helper.
+- DrawEffectKartFx.cpp the pair Mtx44_TransformVec3 + subtract the origin: a
+  helper matches in 2 of its 10 places.
+- SpriteHandle.cpp the TEV stages of DrawDefault (the texture generators, the
+  channels and the vertex format do match as steps).
+- mapobject.cpp clModelPR's placed drawing.
+- The deflected item (`SayDeflected`, Item_ComputeYawRelativeApproach on its
+  own position and velocity, `FlyFreeFor`) in 30 item files: as a helper the
+  two Vec copies for the call change places on the stack (20 or more lines
+  everywhere, ten forms tried).
+
+### Lane 2's range (0x80140000-0x801D0000 and the card files), 12-30
+
+`inline_calls.py` (also `--own`) and `repeated_shapes.py [--across] 5` over
+the range: DrawSprite, Timers_Start, DK_TickRandomCall (mapeffect.cpp) and
+FindCloseChasers (RaceVoice.cpp) are calls now. Repeats kept as they are,
+because a helper changes the object:
+
+- clCSSceneAttract.cpp the logo draw of clCSPartsNintendo and clCSPartsNamco
+  (`Logo_Draw`): the three Vec initialisers and the two matrices take other
+  stack slots (13 to 26 lines, also with the matrices passed in).
+- RaceVoice.cpp: in RaceVoice_Update the call-state block after
+  VoiceEvent_PushRace, in RaceVoice_OnItemHitKart the calls once the named
+  target is hit, in RaceVoice_CheckGoalTrigger the Z166 call with three
+  endings. Each helper stays an out-of-line function (the caller is past the
+  inliner's size limit), 96 to 387 lines.
+- FlowCardCheck.cpp clFlowCCCharaItem::SetPageCharaGroup as a call of
+  SetCharaGroupForPlayer or SetCharaGroup: 75 and 87 lines in Select.
+- Not tried, each needs a different return or member set: Sprite.cpp the
+  layer collection of two draws (`return;` against `return 0;`), the two
+  clCSSceneAttract constructors' field resets, Sci2CardRW.cpp the start of
+  the two card face line builders, the paired arrow and timer runs in
+  clFlowChara.cpp and clCSSceneAccolade.cpp.
+
+Comments: the 19 functions of 40 lines or more without one (all
+constructors) have one now.

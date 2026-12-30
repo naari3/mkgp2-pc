@@ -1,6 +1,6 @@
 --- a/src/game/clFlow.cpp
 +++ b/src/game/clFlow.cpp
-@@ -319,22 +319,30 @@ clFlow::clFlow() {
+@@ -337,22 +337,30 @@ clFlow::clFlow() {
                  SetTimerModeEnabled(0);
              }
              child = new clFlowClass;
@@ -34,12 +34,12 @@
      g_continueChosen = 0;
      g_continueAsBattleGuest = 0;
      g_continueAfterGpClear = 0;
-@@ -411,6 +419,8 @@ int clFlow::Update() {
+@@ -636,6 +644,8 @@ int clFlow::Update() {
      clButtonLamp::GetInstance()->Update();
      int next = -1;
      if (child) next = child->Update();
 +    /* PC port: one screen back on request (port/platform/nav/nav.c) */
 +    next = mkgp2pc_nav_scene_hook(next);
-     if (next != -1) {
-         GXDrawDone();
-         delete child;
+     OpenChild(next);
+     TickBanner();
+     TickGuide();

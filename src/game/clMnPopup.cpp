@@ -106,7 +106,7 @@ struct PopupTextCursor {
  * `mr` (regalloc_patterns 67). */
 inline void clMnPopup::LayoutTexts(float s, int &line) {
     float ts = s;
-    if (msgId == 4) {
+    if (msgId == POPUP_BOUGHT_BASIC) {
         ts *= 1.2f;
     }
     PopupTextCursor cursor;
@@ -196,7 +196,8 @@ int MsgPopup_Close(void) {
     return 0;
 }
 
-/* Asks the open popup (task 0) to close; 0 when there is none. */
+/* Ends the open popup (task 0) at once, without its closing animation; 0 when
+ * there is none. */
 int MsgPopup_Finish(void) {
     if (g_popupTasks == 0) {
         return 0;
@@ -264,7 +265,7 @@ clMnPopup::clMnPopup(int msg, int layer_, int id)
     texts = new TextManager[4];
     for (int i = 0; i < 4; i++) {
         texts[i].font = 1;
-        texts[i].SetTexture(MsgPopup_GetText(msg, i));
+        texts[i].SetText(MsgPopup_GetText(msg, i));
     }
 }
 
@@ -272,7 +273,8 @@ void clMnPopup::Finish() {
     delete this;
 }
 
-/* The picture beside the text; while saving it is a 4-frame writing animation. */
+/* The picture beside the text; while saving it is a 4-frame writing
+ * animation. */
 void clMnPopup::UpdatePicture() {
     ResCtrl unused;
     float s = scale->Value();
@@ -307,7 +309,8 @@ void clMnPopup::UpdatePicture() {
     }
 }
 
-/* The popup pops open (overshoot and back), stays, and pops shut, then fades. */
+/* The backdrop darkens, the popup pops open (overshoot and back), stays, pops
+ * shut, and the backdrop fades. */
 void clMnPopup::run() {
     int line;
     switch (state) {
@@ -378,8 +381,9 @@ void clMnPopup::run() {
     scale->Step();
 }
 
-/* The dark backdrop (not for the card messages), then until the fade-out the
- * frame, the window, the picture if any and the four text lines. */
+/* The dark backdrop (not for the two "take the card" messages), then until
+ * the fade-out the shadow, the window, the picture if any and the four
+ * text lines. */
 void clMnPopup::Draw() {
     if (state < STATE_FINISH) {
         if (msgId != POPUP_CARD_OUT && msgId != POPUP_TAKE_CARD) {
@@ -399,7 +403,7 @@ void clMnPopup::Draw() {
 }
 
 void clMnPopupCoin::run() {
-    texts[1].SetTexture(MsgPopup_GetText(msgId + (g_backupData.options.coin != 0), 1), g_popupCoinValue);
+    texts[1].SetText(MsgPopup_GetText(msgId + (g_backupData.options.coin != 0), 1), g_popupCoinValue);
     clMnPopup::run();
 }
 

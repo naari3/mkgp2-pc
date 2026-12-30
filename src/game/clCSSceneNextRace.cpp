@@ -49,17 +49,20 @@ class clRankLog;
 
 struct clCSPartsYNWindowNR : clCSPartsYNWindow {
     int coinsNeeded;
-    unsigned char creditReady, expired, multiple, changed, confirmed;
+    unsigned char creditReady;
+    unsigned char movedToYes;  /* the first credit has moved the cursor to yes */
+    unsigned char showYen;     /* options.coin: the price in yen (100 per coin), not in coins */
+    unsigned char changed, confirmed;
     unsigned char IsCreditReady() const;
     clCSPartsYNWindowNR() : clCSPartsYNWindow(0) {
         this->SetTimer(1200);
-        coinsNeeded = CreditMgr_GetCoinsNeeded(1);
+        coinsNeeded = CreditMgr_GetCoinsNeeded(CREDIT_SLOT_NEXT_RACE);
         changed = 0;
-        int coins = CreditMgr_GetCoinsPerCredit(1);
+        int coins = CreditMgr_GetCoinsPerStart(1);
         if (coins > 1 && coins != coinsNeeded) changed = 1;
         creditReady = 0;
-        expired = 0;
-        multiple = g_backupData.options.coin;
+        movedToYes = 0;
+        showYen = g_backupData.options.coin;
         confirmed = 0;
         CreditMgr_SetActiveSlot(CREDIT_SLOT_NEXT_RACE);
     }
@@ -72,14 +75,15 @@ struct clCSPartsYNWindowNR : clCSPartsYNWindow {
      * `do { ... break; } while (0)` gives the same code as the goto.
      * clRsContinueTaskBT::Select has the same goto. */
     /* Returns 1 once the choice is made. A press on yes with coins still
-     * missing only restarts the 1200-frame timer; with the coins in, it
-     * confirms the play (g_continueChosen) and tells the rank log
-     * (ResetRaceStagingState, OnRoundComplete). A press on no, or the timer running out, chooses no. A change
-     * in the coins needed restarts the timer, and the first credit to come
-     * in moves the cursor to yes once. */
+     * missing only rumbles, and the first such press restarts the
+     * 1200-frame timer; with the coins in, it confirms the play
+     * (g_continueChosen) and tells the rank log (ResetRaceStagingState,
+     * OnRoundComplete). A press on no, or the timer running out, chooses
+     * no. A change in the coins needed restarts the timer, and the first
+     * credit to come in moves the cursor to yes once. */
     virtual bool IsReady() {
     int oldNeeded = coinsNeeded;
-    coinsNeeded = CreditMgr_GetCoinsNeeded(1);
+    coinsNeeded = CreditMgr_GetCoinsNeeded(CREDIT_SLOT_NEXT_RACE);
     if (oldNeeded != coinsNeeded) {
         changed = 1;
         SetTimer(1200);
@@ -115,8 +119,8 @@ struct clCSPartsYNWindowNR : clCSPartsYNWindow {
             }
             if (state == INPUT_STEP_PREV) {
                 SetCursor(0);
-            } else if (creditReady && creditReady != this->creditReady && !expired) {
-                expired = 1;
+            } else if (creditReady && creditReady != this->creditReady && !movedToYes) {
+                movedToYes = 1;
                 SetCursor(0);
             }
         }
@@ -125,7 +129,7 @@ struct clCSPartsYNWindowNR : clCSPartsYNWindow {
     }
 finish:
     if (GetCursor() == 0) {
-        if (coinsNeeded <= 0 && CreditMgr_TryConfirmPlay(1)) {
+        if (coinsNeeded <= 0 && CreditMgr_TryConfirmPlay(CREDIT_SLOT_NEXT_RACE)) {
             g_continueChosen = 1;
             clRankLog *t = teSingleton<clRankLog>::GetInstance();
             if (t) {
@@ -149,7 +153,7 @@ finish:
                 DrawText(0, "Please insert", -105.0f, 46.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f);
                 DrawText(0, "　　　　　　 %d coin(s)", -105.0f, 76.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, coinsNeeded);
             }
-        } else if (multiple) {
+        } else if (showYen) {
             if (changed) {
                 DrawText(0, "あと%d00円", -105.0f, 46.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, coinsNeeded);
                 DrawText(0, "　　入れてください", -105.0f, 76.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -199,7 +203,8 @@ struct clCSSceneNextRace : clSceneInterface {
     float timer;
     unsigned char cardRw;  /* card reader usable: without it no reward item is picked or shown */
     int cup, round;  /* the next race (clRsInfomation) */
-    int course, variant;  /* from CupRoundTable; -1 without the table */
+    int longRound, variant;  /* from CupRoundTable: which of the cup's two courses (as
+                              * g_longRoundFlag) and its variant; -1 without the table */
     int item;
     clCSSceneNextRace();
 };
@@ -219,12 +224,12 @@ inline clCSSceneNextRace::clCSSceneNextRace() {
     }
     cup = RoundResult_GetInstance()->nextCup;
     round = RoundResult_GetInstance()->nextRound;
-    course = -1;
+    longRound = -1;
     variant = -1;
     item = 0;
     CupRoundTable *p = CupRoundTable::GetInstance();
     if (p != 0) {
-        course = p->GetCourse(cup, round);
+        longRound = p->GetLongRound(cup, round);
         variant = p->GetVariant(cup, round);
         item = CardReward_Pick(cup, round);
         if (item <= 0 || item >= ITEM_COUNT) {
@@ -254,9 +259,9 @@ clCSSceneNextRace::~clCSSceneNextRace() {
  * the item the winner gets (its icon, a plus for the special items from 159,
  * and its name in its class colour). */
 inline void clCSSceneNextRace::DrawInfo(float alpha) {
-    Draw2D_SpriteAlpha(0, 104.0f, 113.0f, alpha, Cup_GetSpriteResource(cup, course, variant));
+    Draw2D_SpriteAlpha(0, 104.0f, 113.0f, alpha, Cup_GetSpriteResource(cup, longRound, variant));
     Draw2D_TextF1Alpha(0, 185.0f, 93.0f, alpha, "%s　%s", Round_GetName(round, -1),
-                       Course_GetName(cup, course, -1));
+                       Course_GetName(cup, longRound, -1));
     if (cardRw && item != 0) {
         int special = (item >= ITEM_NO_EQUIP) ? 1 : 0;
         int descriptor = Item_GetTier(item);

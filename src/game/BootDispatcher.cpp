@@ -1,8 +1,7 @@
-/* The boot file, 0x8002CFB8..0x8002F9B4. It starts with the setting flag
- * accessors for the card reader, the camera and the service menu (their
- * bytes stand between the boot variables in .sbss, so they are this
- * file's), then ServiceButton_Handler, the camera and
- * BackupBuffer_InitAsTexture. */
+/* The boot file. It starts with the setting flag accessors for the card
+ * reader, the camera and the service menu (their bytes stand between the boot
+ * variables in .sbss, so they are this file's), then ServiceButton_Handler,
+ * the camera and BackupBuffer_InitAsTexture. */
 #include "game/InputButtons.h"
 #include "game/BootDispatcher.h"
 #include <dolphin/os.h>
@@ -16,12 +15,10 @@
 
 #include "game/types/clCallback.h"
 #include "game/types/BootColor.h"
-struct BootVI { unsigned char pad00[0x48]; BootColor color; };
 #include "game/TestMenuPage.h"
 #include "game/SpriteHandle.h"
 #include "game/clTestMode.h"
 #include <dolphin/gx.h>
-
 #include "game/types/operator_new.h"
 #include "game/Debug.h"
 #include "game/Profiler.h"
@@ -42,25 +39,29 @@ struct BootVI { unsigned char pad00[0x48]; BootColor color; };
 #include "game/clGame.h"
 #include "game/TCPConn.h"
 #include "game/PCBCheck.h"
-void BootStateStruct_RefreshIfDue(); /* defined below */
+#include "game/BootText.h"
+#include "game/OSAlloc_Game.h"
 extern "C" {
 #include "dolphin/base/PPCArch.h"
 #include "triforce/amboot.h"
-unsigned int AmJvs_GetBaseStatus(); /* triforce/amjvs.h returns unsigned char, and with it the code changes */
 #include "triforce/amcoin.h"
 #include "dolphin/os/OSAlloc.h"
-void HSD_InitComponent(GXRenderModeObj *); /* initialize.c */
 #include <dolphin/vi.h>
 #include "sysdolphin/baselib/video.h"
-
 #include "sysdolphin/baselib/initialize.h"
 #include "dolphin/dvd.h"
 #include "triforce/acsocket.h"
 #include "triforce/amsrv.h"
-unsigned char BootPCBCheck_Poll(void); /* defined int; read as int (PCBCheck.h form) the caller changes */
-extern void (*g_dvdLoadCallback)(); /* .sbss 0x806D2238, a stretch no unit owns yet: no owner header */
-
 }
+struct BootVI { unsigned char pad00[0x48]; BootColor color; };
+
+void BootStateStruct_RefreshIfDue(); /* defined below */
+extern "C" unsigned int AmJvs_GetBaseStatus(); /* triforce/amjvs.h returns unsigned char, and with it the code changes */
+extern "C" void HSD_InitComponent(GXRenderModeObj *); /* initialize.c */
+
+unsigned char BootPCBCheck_Poll(void); /* defined int; read as int (PCBCheck.h form) the caller changes */
+extern void (*g_dvdLoadCallback)(); /* .sbss, a stretch no unit owns yet: no owner header */
+
 static const char *g_bootNoticeLines[10] = {
     "             NOTICE", "", " THIS GAME IS FOR USE EXCLUSIVELY", "IN JAPAN.",
     " THE SALE,EXPORT,USE OR OPERATION", "OF THIS GAME OUTSIDE OF JAPAN MAY", "BE  A VIOLATION OF INTERNATIONAL", "COPYRIGHT, TRADEMARK AND/OR OTHER",
@@ -68,9 +69,7 @@ static const char *g_bootNoticeLines[10] = {
 };
 #include "game/types/NamCamCapture.h"
 #include "game/speed_curves.h"
-extern "C" {
-/* The file's zero data, in address order (.bss 0x804FE060, .sbss
- * 0x806D0F88). */
+/* The file's zero data, in address order (.bss, then .sbss). */
 GXTexObj g_backupBufferTexObj;
 /* One 640x480 RGB565 frame. */
 char g_backupBufferTexture[640 * 480 * 2];
@@ -100,8 +99,6 @@ unsigned char g_backupBufferCopyEnabled = 1;
 extern BootVI HSD_VIData;
 BootColor g_frameClearColor = { 0, 0, 0, 0xFF };
 
-}
-
 #include "game/DebugCardNames.h"
 /* Nothing in the game reads this. */
 static const unsigned char sUnreadBootBytes[0x10] = {1,42,0,10,1,1,1,1,2,1,1,1,1,1,1,1};
@@ -114,11 +111,9 @@ static const char sBackupBufferSizeError[0x30] = "clLibrary::backupBuffer error 
 
 #include "game/types/ScopedTimer.h"
 #include "game/BootDispatcher_classes.h"
-#include "game/BootText.h"
 /* This block stands here because a declaration behind BootDispatcher makes
  * the compiler emit the queued destructors of BootNotice and Stopwatch now,
  * which is where their exception tables are (docs/thread_tips.md). */
-#include "game/OSAlloc_Game.h"
 
 /* ASSUMED: a memory report nothing calls (the linker drops it); only its
  * three format strings are left in the target. */
@@ -286,9 +281,9 @@ void BootDispatcher(unsigned char *serviceMode)
     StrPcb_GetInstance()->SetPositionTarget(calibration->posCalib);
     StrPcb_GetInstance()->SetIntensityMode(config->options.steeringPower);
     clSound::initSoundSystem();
-    clSound::setSystemVolume((unsigned char)((g_backupData.sound.volume << 7) / 15));
-    clSound::setGameVolume((unsigned char)((g_backupData.sound.volume << 7) / 15));
-    clSound::setAttractVolume((unsigned char)((g_backupData.sound.attractVolume << 7) / 15));
+    clSound::setSystemVolume((g_backupData.sound.volume << 7) / 15);
+    clSound::setGameVolume((g_backupData.sound.volume << 7) / 15);
+    clSound::setAttractVolume((g_backupData.sound.attractVolume << 7) / 15);
     clStream::setBus0Volume(g_backupData.sound.soundMode);
     clStream::setBus1Volume(g_backupData.sound.soundOption);
     Sci2Card_Singleton_GetOrCreate(0);
@@ -327,7 +322,7 @@ void BootDispatcher(unsigned char *serviceMode)
         if (!g_cameraAvailable || g_cameraOff == 1) other = 0;
         g_bootCheckManager = new BootCheckManager(g_backupData.options.steeringPower != 0, card, other);
         int state = g_bootCheckManager->Tick();
-        while (state == 2) {
+        while (state == BOOTRUN_RUNNING) {
             Frame_Begin();
             g_bootCheckManager->RenderOverlay();
             Frame_PostDraw_BackupBuffer();
@@ -336,10 +331,10 @@ void BootDispatcher(unsigned char *serviceMode)
             state = g_bootCheckManager->Tick();
             if (ServiceButton_Handler() == 1) {
                 DebugPrintf("wakeup:: jump to test mode\n");
-                state = 3;
+                state = BOOTRUN_TEST_MODE;
             }
         }
-        if (state == 3) Game_Shutdown();
+        if (state == BOOTRUN_TEST_MODE) Game_Shutdown();
     }
     delete g_bootCheckManager;
     g_bootCheckManager = 0;
@@ -425,7 +420,7 @@ void Frame_PostDraw_BackupBuffer(void)
             DebugPrintf(sBackupBufferAlignError);
             return;
         }
-        if (GXGetTexBufferSize(640,480,4,0,0)>0x96000) {
+        if (GXGetTexBufferSize(640, 480, GX_TF_RGB565, GX_FALSE, 0)>0x96000) {
             DebugPrintf(sBackupBufferSizeError);
             return;
         }
@@ -480,8 +475,9 @@ void Frame_UpdatePerFrameState(void)
 
 /* Its 0.0f is the pool entry 0x806D22A0, inside this file's pool. */
 GXTexObj *BackupBuffer_InitAsTexture(void) {
-    GXInitTexObj(&g_backupBufferTexObj, g_backupBufferTexture, 0x280, 0x1E0, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, 0);
-    GXInitTexObjLOD(&g_backupBufferTexObj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, 0, 0, GX_ANISO_1);
+    GXInitTexObj(&g_backupBufferTexObj, g_backupBufferTexture, 0x280, 0x1E0, GX_TF_RGB565, GX_CLAMP,
+                 GX_CLAMP, GX_FALSE);
+    GXInitTexObjLOD(&g_backupBufferTexObj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
     return &g_backupBufferTexObj;
 }
 

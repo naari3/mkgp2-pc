@@ -1,8 +1,8 @@
 /*
- * 0x80230644..0x80231D4C: clFaceEffect, the reaction icon (tears, sweat,
- * pencil scribble, ...) drawn on a rival's face icon, plus the helper
- * functions that pick a player's emblem / name plate resources.
- * Owns .rodata 0x803DAF98..0x803DB6D0 and .data 0x804EE248..0x804EE398.
+ * clFaceEffect, the reaction icon (tears, sweat, pencil scribble, ...) drawn
+ * on a rival's face icon, plus the helper functions that pick a player's
+ * emblem / name plate resources. Owns .rodata 0x803DAF98..0x803DB6D0 and .data
+ * 0x804EE248..0x804EE398.
  */
 #include "game/SpriteAnimIds.h"
 #include "game/SoundIds.h"
@@ -54,6 +54,9 @@ static const int kCpuNameRes[30] = {
     RES_CP_FACE_MSPACMAN, RES_CP_FACE_BLINKY, RES_CP_FACE_WALUIGI_HIT, RES_CP_FACE_MAMETCH_HIT,
     RES_CP_FACE_ROBO_BLACK, RES_CP_FACE_ROBO_WHITE
 };
+/* kCpuNameRes behind the characters. */
+enum { CPUFACE_ROBO_BLACK = CHARA_COUNT, CPUFACE_ROBO_WHITE };
+
 static const int kNameRes[13] = {
     RES_CP_MARIO_CAP, /* CHARA_MARIO */
     RES_CP_CAP_LUIGI, /* CHARA_LUIGI */
@@ -72,7 +75,7 @@ static const int kNameRes[13] = {
 static const int kPhotoRes[4] = {
     RES_NAMCAM_PHOTO_0, RES_NAMCAM_PHOTO_0 + 1, RES_NAMCAM_PHOTO_0 + 2, RES_NAMCAM_PHOTO_0 + 3
 };
-static const int kEmblemRes[4] = {
+static const int kSlotFrameRes[4] = {
     RES_CP_FACE_FRAME_RED, RES_CP_FACE_FRAME_YELLOW, RES_CP_FACE_FRAME_GREEN, RES_CP_FACE_FRAME_BLUE
 };
 static const int kModeRes[10] = {
@@ -82,7 +85,7 @@ static const int kModeRes[10] = {
 
 /* Nothing reads this table. Element type read off the values: entries
  * 19-27 are entries 10-18 with x negated. */
-const Vec2 FaceEffect_rodata_803DB4B8[28] = {
+const Vec2 kFaceEffectUnusedPoints[28] = {
     { 1.0f, 4.0f }, { 0.5f, 6.5f }, { 0.0f, 0.0f }, { 0.0f, 0.0f },
     { 12.5f, 8.5f }, { 0.0f, 0.0f }, { 0.0f, 0.0f }, { 0.0f, 0.0f },
     { 0.0f, 0.0f }, { 0.0f, 0.0f }, { 10.0f, 4.0f }, { 24.0f, 2.0f },
@@ -228,10 +231,11 @@ static int ClampSlot(int slot) {
     return slot;
 }
 
-/* The name plate of a kart: for a player slot the character's name, or the
- * wig of the NamCam frame it picked, if not the character's own (frame 0), as
- * the slot sent it or as this cabinet picked it; for a computer kart its CPU name, with the special names 13 and
- * 14 in the Rainbow challenge. */
+/* The name plate of a kart. For a player slot the character's name, or the
+ * wig of the NamCam frame the slot sent (useSlotFrame) or this cabinet picked,
+ * if it is not the character's own (frame 0). For a computer kart its CPU
+ * face, in the Rainbow challenge that of the black robot (ura rounds: the
+ * white one). */
 int FaceEffect_GetNameRes(int slot, int chara, unsigned char useSlotFrame) {
     int who = chara;
     if ((slot < 0 || slot > 3) && slot != RACESLOT_CPU_KART) {
@@ -255,24 +259,25 @@ int FaceEffect_GetNameRes(int slot, int chara, unsigned char useSlotFrame) {
     }
     if (g_cupId == CUP_RB_CHALLENGE) {
         if (g_roundIndex < ROUND_INDEX_URA_FIRST) {
-            who = 13;
+            who = CPUFACE_ROBO_BLACK;
         } else {
-            who = 14;
+            who = CPUFACE_ROBO_WHITE;
         }
     }
     return kCpuNameRes[who];
 }
 
-int FaceEffect_GetEmblemRes(int slot) {
+/* The coloured face frame of a player slot; a computer kart has none (-1). */
+int FaceEffect_GetSlotFrameRes(int slot) {
     slot = ClampSlot(slot);
     if (slot == RACESLOT_CPU_KART) {
         return -1;
     }
-    return kEmblemRes[slot];
+    return kSlotFrameRes[slot];
 }
 
-/* Whether id is one of the wig emblems (RES_CP_WIG_COLOURFUL..HATTER). */
-unsigned char FaceEffect_IsEmblemId(int id) {
+/* Whether id is one of the wig name plates (RES_CP_WIG_COLOURFUL..HATTER). */
+unsigned char FaceEffect_IsWigRes(int id) {
     unsigned char r;
     if (id >= RES_CP_WIG_COLOURFUL && id <= RES_CP_WIG_HATTER) {
         r = 1;
@@ -283,8 +288,8 @@ unsigned char FaceEffect_IsEmblemId(int id) {
 }
 
 /* The wig (0-9) of a wig name plate, -1 if the picture is not one. */
-int FaceEffect_EmblemIndex(int id) {
-    if (FaceEffect_IsEmblemId(id) == 0) {
+int FaceEffect_WigIndex(int id) {
+    if (FaceEffect_IsWigRes(id) == 0) {
         return -1;
     }
     for (int i = 0; i < 10; i++) {
@@ -295,7 +300,8 @@ int FaceEffect_EmblemIndex(int id) {
     return 0;
 }
 
-short FaceEffect_GetEmblemId(int idx) {
+/* The name plate of wig idx (0-9), -1 for another number. */
+short FaceEffect_GetWigRes(int idx) {
     if (idx < 0 || (unsigned int)idx >= 10) {
         return -1;
     }
@@ -331,7 +337,7 @@ unsigned char FaceEffect_GetRes(int *photo, int *name, int *emblem, int slot, in
     if (ok == 1 && slot != RACESLOT_CPU_KART) {
         *photo = kPhotoRes[slot];
         *name = FaceEffect_GetNameRes(slot, chara, useSlotFrame);
-        *emblem = FaceEffect_GetEmblemRes(slot);
+        *emblem = FaceEffect_GetSlotFrameRes(slot);
         return 1;
     }
     *emblem = -1;
@@ -345,7 +351,7 @@ unsigned char FaceEffect_GetSlotRes(int *photo, int *name, int *emblem, int slot
     if (IsSlotActive(slot) == 1) {
         *photo = kPhotoRes[slot];
         *name = FaceEffect_GetNameRes(slot, chara, 1);
-        *emblem = FaceEffect_GetEmblemRes(slot);
+        *emblem = FaceEffect_GetSlotFrameRes(slot);
         return 1;
     }
     *emblem = -1;
@@ -361,6 +367,8 @@ unsigned char FaceEffect_IsSlotActive(int slot) {
     return PcbSlot_GetByIndex(slot)->hdr.bytes.status.confirmed != 0;
 }
 
+/* Idle, with the pencil model and the two crying sprites (the right one
+ * mirrored) ready, and the cut-in resources preloaded. */
 clFaceEffect::clFaceEffect(KartDriver *k, int p) {
     kart = k;
     prio = p;
@@ -402,7 +410,8 @@ clFaceEffect::~clFaceEffect() {
 }
 
 /* The mark of an item effect on another kart's face (scribble, nose, beard,
- * pencil, pie, pump, mask), shown 600 frames from when it starts or is hit again. */
+ * pencil, pie, pump, mask), shown 600 frames from when it starts or is hit
+ * again. */
 void clFaceEffect::UpdateIcon(unsigned char draw, float px, float py) {
     ItemEffectBus *st = kart->itemBus;
     int prev = mode;
@@ -475,6 +484,70 @@ void clFaceEffect::Update(unsigned char draw) {
 
 void clFaceEffect::Dummy(unsigned char) {}
 
+/* The pencil mark: the pen swings in, scribbles for 120 frames, the mark
+ * fades in under it, then the pen fades out moving away. */
+inline void clFaceEffect::AnimatePen() {
+    switch (penStep) {
+    case PEN_SETUP:
+        penX = 0.0f;
+        penY = 17.0f / 15.0f;
+        penRot = -20.0f;
+        penStep = PEN_SWING_IN;
+        counter = 0;
+        penAlpha = 1.0f;
+        break;
+    case PEN_SWING_IN:
+        penRot += 7.0f;
+        penY += 0.012000021f;
+        if (penRot >= 200.0f) {
+            penRot = 200.0f;
+            penStep = PEN_SCRIBBLE;
+            counter = 0;
+            SoundMgr_Restart(SE_FACE_PEN);
+        }
+        break;
+    case PEN_SCRIBBLE:
+        penX = ((1.4f * (30.0f * LUTTrig_SinDeg(7.0f * counter)) + 320.0f) - 320.0f) / 160.0f;
+        penY -= 0.0046666465f;
+        if (++counter >= 120) {
+            penStep = PEN_FILL;
+            counter = 0;
+        }
+        break;
+    case PEN_FILL:
+        alpha += 0.1f;
+        if (alpha >= 1.0f) {
+            penAlpha = 1.0f;
+            alpha = 1.0f;
+            penStep = PEN_LEAVE;
+        }
+        break;
+    case PEN_LEAVE:
+        penAlpha -= 0.05f;
+        penRot += -2.0f;
+        penX += 3.0f / 160.0f;
+        if (penAlpha <= 0.0f) {
+            penAlpha = 0.0f;
+            state = STATE_SHOW;
+            counter = 0;
+        }
+        break;
+    }
+}
+
+/* The burst behind the mark while it glows in, scaled and faded with the
+ * glow. */
+inline void clFaceEffect::DrawGlow(ResCtrl &r) {
+    if (state == STATE_GLOW_IN) {
+        r.Clear();
+        r.resId = RES_CUTIN_POP_BURST;
+        r.Show(x + kGlowOffset[0], y + kGlowOffset[1]);
+        r.SetScale(0.4f * glow + 0.8f);
+        r.SetColor((unsigned int)(255.0f * glow) | 0xFFFFFF00);
+        r.DrawOnce(4);
+    }
+}
+
 /* The animated item effects on this cabinet's own face panel: the pencil
  * draws, the pie and pump show at once, the others glow in; then they stay
  * and fade out. */
@@ -530,52 +603,7 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
         }
         break;
     case STATE_PEN:
-        switch (penStep) {
-        case PEN_SETUP:
-            penX = 0.0f;
-            penY = 17.0f / 15.0f;
-            penRot = -20.0f;
-            penStep = PEN_SWING_IN;
-            counter = 0;
-            penAlpha = 1.0f;
-            break;
-        case PEN_SWING_IN:
-            penRot += 7.0f;
-            penY += 0.012000021f;
-            if (penRot >= 200.0f) {
-                penRot = 200.0f;
-                penStep = PEN_SCRIBBLE;
-                counter = 0;
-                SoundMgr_Restart(SE_FACE_PEN);
-            }
-            break;
-        case PEN_SCRIBBLE:
-            penX = ((1.4f * (30.0f * LUTTrig_SinDeg(7.0f * counter)) + 320.0f) - 320.0f) / 160.0f;
-            penY -= 0.0046666465f;
-            if (++counter >= 120) {
-                penStep = PEN_FILL;
-                counter = 0;
-            }
-            break;
-        case PEN_FILL:
-            alpha += 0.1f;
-            if (alpha >= 1.0f) {
-                penAlpha = 1.0f;
-                alpha = 1.0f;
-                penStep = PEN_LEAVE;
-            }
-            break;
-        case PEN_LEAVE:
-            penAlpha -= 0.05f;
-            penRot += -2.0f;
-            penX += 3.0f / 160.0f;
-            if (penAlpha <= 0.0f) {
-                penAlpha = 0.0f;
-                state = STATE_SHOW;
-                counter = 0;
-            }
-            break;
-        }
+        AnimatePen();
         break;
     case STATE_SHOW:
         if (++counter == 600) {
@@ -602,14 +630,7 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
     }
     if (draw) {
         ResCtrl r;
-        if (state == STATE_GLOW_IN) {
-            r.Clear();
-            r.resId = RES_CUTIN_POP_BURST;
-            r.Show(x + kGlowOffset[0], y + kGlowOffset[1]);
-            r.SetScale(0.4f * glow + 0.8f);
-            r.SetColor((unsigned int)(255.0f * glow) | 0xFFFFFF00);
-            r.DrawOnce(4);
-        }
+        DrawGlow(r);
         if (state == STATE_PEN) {
             Mtx m, s;
             PSMTXIdentity(m);

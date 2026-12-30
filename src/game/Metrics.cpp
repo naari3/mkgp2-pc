@@ -1,6 +1,6 @@
-/* The debug profiler's table, 0x80039B1C..0x80039E10: one time per slot
- * (SYSTEM, RENDER, ... METRIC_SLOT_COUNT), recorded each frame and printed
- * with the slot names as a share of a frame. */
+/* The debug profiler's table: one time per slot (SYSTEM, RENDER, ...
+ * METRIC_SLOT_COUNT), recorded each frame and printed with the slot names as a
+ * share of a frame. */
 #include "game/Metrics.h"
 #include "game/ProfilerMetrics.h"
 #include "game/types/MetricSlot.h"
@@ -36,13 +36,12 @@ void Profiler_RecordFrame(int slot, float value) {
 /* Prints one metric's last time as a share of a 60 Hz frame ("name ->
  * ratio", text only, no bar) and returns the share; 0 for a bad index. */
 float Profiler_DrawBar(int x, int y, int index) {
-    float value;
 
     if (MetricSlot_IsOutOfRange(index) == 1) {
         return 0.0f;
     }
     float ratio = 0.0f;
-    value = g_metricsTable[index].value;
+    float value = g_metricsTable[index].value;
     if (value > ratio) {
         ratio = value / (1.0f / 60.0f);
     }

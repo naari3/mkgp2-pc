@@ -10,7 +10,7 @@
  * outHeight viewport (a quad at z = -1 that just fills the 90-degree view)
  * and the frame is copied to dst in outFormat. clFlowNamcam and clEzNamCam2
  * call it for the photo. */
-extern "C" void DrawNamCamImage(void *dst, void *src, unsigned short width, unsigned short height,
+void DrawNamCamImage(void *dst, void *src, unsigned short width, unsigned short height,
                                 GXTexFmt format, unsigned short left, unsigned short top,
                                 unsigned short right, unsigned short bottom, unsigned short outWidth,
                                 unsigned short outHeight, GXTexFmt outFormat) {
@@ -19,7 +19,7 @@ extern "C" void DrawNamCamImage(void *dst, void *src, unsigned short width, unsi
     GXTexObj texture;
     static const GXColor white = { 255, 255, 255, 255 };
     float t0, s1, t1;
-    unsigned int bytes = GXGetTexBufferSize(outWidth, outHeight, outFormat, 0, 0);
+    unsigned int bytes = GXGetTexBufferSize(outWidth, outHeight, outFormat, GX_FALSE, 0);
     if (!bytes) return;
     DCFlushRange(dst, bytes);
     float aspect = (float)outWidth / (float)outHeight;
@@ -36,7 +36,7 @@ extern "C" void DrawNamCamImage(void *dst, void *src, unsigned short width, unsi
     s1 = (float)right / (float)(width - 1);
     t0 = (float)top / (float)(height - 1);
     t1 = (float)bottom / (float)(height - 1);
-    GXInitTexObj(&texture, src, width, height, format, GX_CLAMP, GX_CLAMP, 0);
+    GXInitTexObj(&texture, src, width, height, format, GX_CLAMP, GX_CLAMP, GX_FALSE);
     GXClearVtxDesc();
     GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
     GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);

@@ -4,6 +4,7 @@
 struct PlayerData;
 
 int card_pack(struct PlayerData *self, unsigned char *out, int mode);
+unsigned char PlayerData_LoadFromCard(struct PlayerData *self, const void *raw, unsigned char publish);
 extern "C" {
 
 /* The round tests below read PlayerData::cupRank (game/PlayerData.h):
@@ -16,14 +17,11 @@ unsigned char PlayerData_IsCurrentCupStageCleared(struct PlayerData *p);
 /* RankLog's title checks read the streak as a signed byte; with the
  * definition's int its code changes */
 int PlayerData_GetStreak(struct PlayerData *p);
-/* round of cup in class cc is cleared. */
-unsigned char PlayerData_HasReachedRound(struct PlayerData *p, int cc, int cup, int round);
 /* mode is never read; every caller passes 1 */
 /* Unpacks a card's track data (raw, CARD_TRACK_BYTES) into self: the current
  * format directly, a version 0/1 card through LegacyCardData. With publish 1
  * a good card also turns card use on. Returns 1 on success, 0 when the data
  * is missing, of an unknown version or does not unpack. */
-unsigned char PlayerData_LoadFromCard(struct PlayerData *self, const void *raw, unsigned char publish);
 
 }
 

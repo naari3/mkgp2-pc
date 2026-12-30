@@ -1,6 +1,5 @@
 /*
  * clCSAnim (csAnim.cpp): keyframed sprite animation node list.
- * .text 0x8013AB74..0x8013BA90
  *
  * Built with -inline deferred,auto: the functions are generated from the last
  * to the first, so the source runs against the addresses.
@@ -17,8 +16,7 @@
 #include "game/ColorPack.h"
 #include "game/Lerp.h"
 
-/* .sdata2 0x806D7480..0x806D74A0: each flag word enters the pool at the first
- * function that uses it. */
+/* Each flag word enters the pool at the first function that uses it. */
 static const int kCSAnimFlagPlaying = 1;
 static const int kCSAnimFlagDone = 4;
 
@@ -110,13 +108,13 @@ CSAnimKey *clCSAnim::NextKey() {
  * draws it as the key says and marks the animation done, the end key
  * resets it. alpha scales the keys' alpha. */
 void clCSAnim::update(float x, float y, float alpha) {
-    unsigned int color;
     float px;
 
     if (next) {
         next->update(x, y, alpha);
     }
     if (keys && (flags & 1)) {
+        unsigned int color;
         CSAnimKey *key = &keys[index];
         for (;;) {
             if (key->type == CSANIM_LABEL) {
@@ -156,7 +154,8 @@ void clCSAnim::update(float x, float y, float alpha) {
                 float holdScaleX = key->scaleX;
                 float holdScaleY = key->scaleY;
                 res.SetScaleXY(holdScaleX, holdScaleY);
-                color = Color_PackRGBA((int)(255.0f * key->r), (int)(255.0f * key->g), (int)(255.0f * key->b), (int)(255.0f * key->a * alpha));
+                color = Color_PackRGBA((int)(255.0f * key->r), (int)(255.0f * key->g),
+                                       (int)(255.0f * key->b), (int)(255.0f * key->a * alpha));
                 res.SetColor(color);
                 return;
             } else {

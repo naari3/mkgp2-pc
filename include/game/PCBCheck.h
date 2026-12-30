@@ -8,8 +8,6 @@ struct CommCpuSlot;
 struct PcbLinkSlot;
 struct PcbSyncTable;
 
-extern "C" {
-
 int BootPCBCheck_Display(void);
 int BootPCBCheck_Init(void);
 void CommBroadcast_ClearTable(void);
@@ -51,18 +49,19 @@ int PcbSync_CountConfirmedAtEntryOrFigure(void);
 int PcbSync_CountConfirmedAtEntryOrBattle(void);
 struct CommRingEntry *RingBuffer_GetEntryHead(void);
 struct CommKartSlot *RingBuffer_GetKartSlot(int kartIdx);
-struct CommCpuSlot *RingBuffer_GetRankSlot(int kartIdx);
+struct CommCpuSlot *RingBuffer_GetCpuSlot(int cpu);
 
 extern unsigned char g_pcbSyncReady;
+/* the title step of the flow is running (clFlowTitle); PCBCheck.cpp defines it */
+extern unsigned char g_flowTitleActive;
 
 int BootPCBCheck_Exit(void);
 void DebugOverlay_DumpPcbState(void);
 int CommBroadcast_GetKartRankNibble(int);
 void CommBroadcast_SetKartLap(int kart, signed char lap);
-unsigned char CommBroadcast_GetKartLap(int kart);
+signed char CommBroadcast_GetKartLap(int kart);
 
 unsigned char PcbSync_AllKartsInValidSelectState(void);
-unsigned char PcbSync_AnyJoinedIsHost(void);
-}
+unsigned char PcbSync_AnyJoinedInEntry(void);
 
 #endif /* GAME_PCBCHECK_H */

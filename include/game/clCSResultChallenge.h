@@ -1,21 +1,14 @@
 #ifndef GAME_CLCSRESULTCHALLENGE_H
 #define GAME_CLCSRESULTCHALLENGE_H
-
-void clCSResultChallenge_Load(void);
-extern "C" {
-
-
-}
-
 #include "game/types/clYTaskInterface.h"
 #include "game/types/clCSModel.h"
 #include "game/types/Spark.h"
+#include <memory>
+
+void clCSResultChallenge_Load(void);
 
 /* The challenge result board (game/clCSResultChallenge.cpp): the coin and
  * spark models, confetti, the card prompt (clCpop) and the record panel. */
-extern "C++" {
-#include <memory>
-}
 
 struct ConfettiField;
 struct HudResSet;
@@ -24,7 +17,7 @@ struct clCSModel;
 class clCSResultChallenge : public clCTaskInterface {
 public:
     /* Update's steps: the result counter, the record coin rising, the HUD
-     * set (step), the wait before the record (Bowser challenge win), the
+     * set (step), the wait before the record (Bowser challenge cleared), the
      * wait before the end, done. */
     enum State {
         STATE_COUNT = 0,
@@ -34,7 +27,7 @@ public:
         STATE_EXIT_WAIT = 4,
         STATE_DONE = 5
     };
-    unsigned char active;
+    unsigned char cleared;
     int layer;
     int state;  /* enum State */
     float t;
@@ -52,7 +45,7 @@ public:
     /* std::auto_ptr here colours Draw differently (docs/thread_tips.md). */
     std::auto_ptr<HudResSet> step;
     unsigned char glow;
-    clCSResultChallenge(int layer, unsigned char active, int score, int id);
+    clCSResultChallenge(int layer, unsigned char cleared, int score, int id);
     virtual ~clCSResultChallenge();
     virtual void Finish() { delete this; }
     virtual void run();

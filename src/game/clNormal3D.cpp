@@ -1,7 +1,6 @@
-/* clNormal3D: a model loaded from a .dat archive, 0x80030D24..0x80034A3C.
- * One file: its float and short-string pool (.sdata2 0x806D2340..0x806D2380)
- * and its strings (.rodata 0x802E9780..0x802E9800) come out in the target's
- * order only when every function below is compiled together. */
+/* clNormal3D: a model loaded from a .dat archive. One file: its float and
+ * short-string pool and its strings come out in the target's order only when
+ * every function below is compiled together. */
 #include "game/types/HSD_JObj.h"
 #include "game/types/AnimRow.h"
 #include "game/clNormal3D.h"
@@ -17,7 +16,6 @@
 #include <dolphin/mtx.h>
 #include "game/Debug.h"
 #include "game/Lerp.h"
-void MJObj_SetColorRGBA_Float(struct MJObj *self, float r, float g, float b, float a);
 extern "C" {
 #include "sysdolphin/baselib/jobj.h"
 #include "sysdolphin/baselib/dobj.h"
@@ -26,19 +24,16 @@ extern "C" {
 #include "sysdolphin/baselib/mtx.h"
 #include "sysdolphin/baselib/debug.h"
 #include "game/JObjInline.h"
-/* model.cpp has no header of its own. */
-/* quatlib.c (sysdolphin) has no header here; it takes Vec3 and Quaternion,
- * the same layouts as Vec and Quat. */
-void EulerToQuat(Vec *, Quat *);
-
 #include "sysdolphin/baselib/tobj.h"
-
 #include "game/JObjNav.h"
 #include "game/DObjNav.h"
-
-typedef void (*AnimCallback)(void);
 #include "game/types/operator_new.h"
 }
+/* quatlib.c (sysdolphin) has no header here; it takes Vec3 and Quaternion,
+ * the same layouts as Vec and Quat. */
+extern "C" void EulerToQuat(Vec *, Quat *);
+
+typedef void (*AnimCallback)(void);
 
 /* jobj.c's joint search; jobj.h does not declare it. Declared with the
  * untyped pointers this file passes (the archive symbol and descriptor). */
@@ -46,9 +41,8 @@ extern "C" HSD_JObj *HSD_JObjFindByJoint(void *symbol, void *root, HSD_JObj *job
 
 /* model.cpp, which has no header. */
 extern void clModelM_Construct(AnimRow*, HSD_JObj**, HSD_JObj**);
-extern "C" {
+void MJObj_SetColorRGBA_Float(struct MJObj *self, float r, float g, float b, float a);
 extern int lGetJObjList(HSD_JObj *, HSD_JObj**, int);
-}
 
 void clNormal3D::ReleaseAnimResource()
 {
@@ -234,8 +228,8 @@ int clNormal3D::SetAnimBinding(float (*mtx)[4], HSD_JObj *jobj)
     return 1;
 }
 
-/* Object JObj binding helpers, 0x80033F10..0x80034508: animation/matrix
- * source binding, JObj display, and the per-frame matrix drive (timed). */
+/* Object JObj binding helpers: animation/matrix source binding, JObj display,
+ * and the per-frame matrix drive (timed). */
 static void jobj_clear_flags(HSD_JObj *jobj, unsigned int flags)
 {
     HSD_JOBJ_ASSERT(1199, jobj);
@@ -272,18 +266,18 @@ HSD_JObj *clNormal3D::GetRootJObj()
  * with no model, and 0 when the search lands on the root. */
 HSD_JObj *clNormal3D::ResolveJointByName(const char *name)
 {
-    void *archive;
 
     if (root == 0) {
         return 0;
     }
-    archive = this->archive->GetCurrent();
+    void *archive = this->archive->GetCurrent();
     HSD_JObj *jobj = root;
     AnimRows *model = jobj == 0 ? 0 : sceneData;
     if (jobj == 0) {
         jobj = 0;
     }
-    HSD_JObj *result = HSD_JObjFindByJoint(HSD_ArchiveGetPublicAddress(archive, name), (*model->rows)->descriptor, jobj);
+    HSD_JObj *result = HSD_JObjFindByJoint(HSD_ArchiveGetPublicAddress(archive, name),
+                                           (*model->rows)->descriptor, jobj);
     if (result == root) {
         return 0;
     }
@@ -373,7 +367,8 @@ int clNormal3D::SetAnimLoop(float frame,
         }
     } else {
         if (frame >= 0.0f) source->frame = frame;
-        if (FirstAnimation(source->row->joint) || FirstAnimation(source->row->material) || FirstAnimation(source->row->shape)) {
+        if (FirstAnimation(source->row->joint) || FirstAnimation(source->row->material) ||
+            FirstAnimation(source->row->shape)) {
             {
                 ScopedTimer timer(METRIC_YAMANA);
                 Attach(source->row);
@@ -607,7 +602,6 @@ void clNormal3D::BlendOrCopy(HSD_JObj *src, HSD_JObj *dst, HSD_JObj *blend, floa
 {
     HSD_JObj *srcChild;
     HSD_JObj *dstChild;
-    HSD_JObj *blendChild;
 
     if (src == 0 || dst == 0) {
         return;
@@ -621,24 +615,25 @@ void clNormal3D::BlendOrCopy(HSD_JObj *src, HSD_JObj *dst, HSD_JObj *blend, floa
         return;
     }
     if (blend != 0) {
+        HSD_JObj *blendChild;
         for (srcChild = src->child, dstChild = dst->child, blendChild = blend->child; srcChild != 0;
              srcChild = srcChild->next, dstChild = dstChild->next, blendChild = blendChild->next) {
             BlendOrCopy(srcChild, dstChild, blendChild, weight);
         }
     } else {
-        for (srcChild = src->child, dstChild = dst->child; srcChild != 0; srcChild = srcChild->next, dstChild = dstChild->next) {
+        for (srcChild = src->child, dstChild = dst->child; srcChild != 0; srcChild = srcChild->next,
+             dstChild = dstChild->next) {
             BlendOrCopy(srcChild, dstChild, 0, 0.0f);
         }
     }
 }
 
 float clNormal3D::GetAnimFrame() {
-    float frame;
 
     if (root == 0) {
         return 0.0f;
     }
-    frame = this->frame;
+    float frame = this->frame;
     if (frame < 0.0f) {
         return 0.0f;
     }

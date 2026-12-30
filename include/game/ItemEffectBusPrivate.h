@@ -14,13 +14,13 @@ struct ItemEffectBus {
     ItemEffectMask mask;
     ItemEffectMask snapshot;
     unsigned char positionPending;
-    float timer24;
+    float unusedTimer;
     float slipYawRate;     /* yaw turned per frame by a slip or spin (horn, attract demo, hit posture, traps); above 4 degrees the skid effect shows */
     int actionMode;        /* PunctureSide; the other items pass one too, nothing reads it */
     float position[3];
     float bonkPosition[3];
     float lean;       /* how far the kart leans, in radians (KartVisual); nothing reads it */
-    int heldItemType;      /* the held item (GabyouItemHeld); passed to the rub star while ITEMFX_KIN_STUCK is set (KartVisual) */
+    int stuckItemKind;      /* the germ or time bomb stuck to the kart, for the banner (clRubDisp) */
     int struckFrames;
     ItemEffectBus(struct KartDriver *driver);
     /* Copied by value where the face effects test the hit bits
@@ -34,7 +34,7 @@ struct ItemEffectBus {
         mask = o.mask;
         snapshot = o.snapshot;
         positionPending = o.positionPending;
-        timer24 = o.timer24;
+        unusedTimer = o.unusedTimer;
         slipYawRate = o.slipYawRate;
         actionMode = o.actionMode;
         position[0] = o.position[0];
@@ -44,7 +44,7 @@ struct ItemEffectBus {
         bonkPosition[1] = o.bonkPosition[1];
         bonkPosition[2] = o.bonkPosition[2];
         lean = o.lean;
-        heldItemType = o.heldItemType;
+        stuckItemKind = o.stuckItemKind;
         struckFrames = o.struckFrames;
     }
     ~ItemEffectBus();
@@ -54,7 +54,7 @@ struct ItemEffectBus {
     void RegisterBonkPosition(float x, float y, float z);
     void ApplyItemEventClear(unsigned int event);
     void ApplyItemEventSet(unsigned int event, int mode);
-    int MarkItemStruck(int id);
+    bool MarkItemStruck(int id);
     void ApplyItemConfirm(int item);
     void ClearMask(unsigned long long mask);
     void OrMask(unsigned long long mask);

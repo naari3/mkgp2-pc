@@ -1,9 +1,4 @@
-/* Course select flow (0x801CE800..0x801D1800): one TU.
- * The TU owns .data 0x8049B1E0..0x8049B4A8 (row layouts, row animations,
- * cup map ids, then the compiler's RTTI/vtable and jump tables), .rodata
- * 0x8039B990..0x8039BF88 and the RTTI .sdata. The constructor addresses
- * the row table and the vtable off one pooled .data base.
- */
+/* Course select flow: one TU. */
 #include "game/SpriteAnimIds.h"
 #include "game/types/Vec2.h"
 #include "game/InputButtons.h"
@@ -13,6 +8,7 @@
 #include "game/GameIds.h"
 #include "game/types/CourseSelectEntry.h"
 #include "game/sprite/Sprite.h"
+#include "game/sprite/OptionalSprite.h"
 #include "game/Rumble.h"
 #include <stddef.h>
 #include "game/PlayerData.h"
@@ -29,6 +25,7 @@
 #include "game/types/clMenuInput.h"
 #include "game/MenuInputReset.h"
 #include "game/types/clInputInterface.h"
+#include "game/speed_curves.h"
 
 /* One course row of the course select: the course's thumbnail, map and
  * name resources, which stand in for Mario Highway's (RES_COURSE_THUMB_,
@@ -39,17 +36,12 @@ struct RowLayout {
     float x, y;
     float alternateY; /* selected, chosen or leaving */
 };
+
 /* A row state's animation, by RowState. */
 struct RowAnimation {
     int resource;
     float scale;
 };
-inline void SetRowScale(Sprite *p, float scale) {
-    p->scaleX = scale;
-    p->scaleY = scale;
-}
-/* === .data 0x8049B1E0 === */
-extern "C" {
 RowLayout g_courseRowLayouts[18] = {
     {RES_COURSE_THUMB_YI_1, RES_COURSE_MAPSEL_YI_1, RES_COURSE_NAMESEL_YI_1, 92.0f, 260.0f, 245.0f},
     {RES_COURSE_THUMB_YI_2, RES_COURSE_MAPSEL_YI_2, RES_COURSE_NAMESEL_YI_2, 158.0f, 168.0f, 188.0f},
@@ -86,7 +78,6 @@ short g_cupMapIds[8][2] = {
     {RES_CUPSEL_ICON_WC, RES_CUPSEL_NAME_WC}, {RES_CUPSEL_ICON_PC, RES_CUPSEL_NAME_PC},
     {RES_CUPSEL_ICON_KP, RES_CUPSEL_NAME_KP}, {RES_CUPSEL_ICON_RB, RES_CUPSEL_NAME_RB}
 };
-}
 
 /* Where the previous-course arrow (x, y, angle) and the next-course one
  * (x2, y2, angle2) stand beside a course. */
@@ -94,13 +85,14 @@ struct ArrowLayout {
     float x, y, angle;
     float x2, y2, angle2;
 };
+
 /* .rodata 8039B990..8039BF3C: the shared curves, then the tables below. */
-#include "game/speed_curves.h"
 static const Vec2 iconOffsets[4] = { { -28.0f, -28.0f }, { 28.0f, -28.0f }, { -28.0f, 28.0f }, { 28.0f, 28.0f } };
 static const short animIds[8] = {
     RES_ROUND_BANNER_YI, RES_ROUND_BANNER_MR, RES_ROUND_BANNER_DN, RES_ROUND_BANNER_DK, RES_ROUND_BANNER_WC,
     RES_ROUND_BANNER_PC, RES_ROUND_BANNER_KP, RES_ROUND_BANNER_RB
 };
+
 static const ArrowLayout courseArrows[16] = {
         { 0.0f, 0.0f, 0.0f, 145.0f, 185.0f, -50.0f },
         { 115.0f, 225.0f, 130.0f, 205.0f, 225.0f, 50.0f },
@@ -120,11 +112,6 @@ static const ArrowLayout courseArrows[16] = {
         { 492.0f, 185.0f, -130.0f, 0.0f, 0.0f, 0.0f },
     };
 
-static inline void SetWhiteAlpha(ResCtrl *ctrl, float a) {
-    unsigned char alpha = (unsigned char)(int)(255.0f*a);
-    ctrl->SetColor(0xFFFFFF00u|alpha);
-}
-
 inline void clFlowCourse::UpdatePreview(int track) {
     int cup = track / 2;
     *mapIdA = g_cupMapIds[cup][0];
@@ -133,6 +120,7 @@ inline void clFlowCourse::UpdatePreview(int track) {
     preview.resId = Course_GetNameSprite(FlowCourse_GetCup(cup), track % 2);
     preview.Show(265.0f, 388.0f, 1.0f);
 }
+
 /* Puts the two page arrows beside the selected course; the left one hides
  * on the first course, the right one on the last (or on course 7 when only
  * the first page can be picked). */
@@ -157,36 +145,19 @@ inline void clFlowCourse::UpdateArrows(const ArrowLayout *arrows) {
         if (firstHalfOnly == 1 && selection == 7) nextArrowShown = 0;
     }
 }
-/* Starts the fade in, unless it runs already. */
-inline void CoursePulse::FadeIn() {
-    if (active != 1 || fadingOut != 0) {
-        active = 1;
-        fadingOut = 0;
-        timer = 0;
+
+static inline void ShowMark(ReverseMark *reverseMark) {
+    if (reverseMark) {
+        reverseMark->FadeIn();
     }
 }
-inline void CoursePulse::FadeOut() {
-    if (active != 0 && fadingOut != 1) {
-        fadingOut = 1;
-        timer = 0;
+
+static inline void HideMark(ReverseMark *reverseMark) {
+    if (reverseMark) {
+        reverseMark->FadeOut();
     }
 }
-static inline void ShowPulse(CoursePulse *p) {
-    if (p) {
-        p->FadeIn();
-    }
-}
-static inline void HidePulse(CoursePulse *p) {
-    if (p) {
-        p->FadeOut();
-    }
-}
-inline float CoursePulse::GetAlpha() {
-    if (fadingOut == 0) {
-        return (float)timer / 8.0f;
-    }
-    return 1.0f - (float)timer / 8.0f;
-}
+
 inline void clFlowCourse::SetupExitSprites() {
     if (left) left->SetupAnim(SPR_ANI_COURSESEL_EBG_END, 1, 0);
     if (right) right->SetupAnim(SPR_ANI_COURSESEL_HBG_END, 1, 0);
@@ -196,19 +167,30 @@ inline void clFlowCourse::SetupExitSprites() {
     }
 }
 
-inline CoursePulse::CoursePulse() {
-    active = 0;
-    fadingOut = 0;
-    timer = 0;
-    sprite = new Sprite(SPR_ANI_SP_REVERSE_ICON, 1, 394.0f, 394.0f, 1.0f, 1.0f, 0.0f, 0.0f);
+/* Shows the banner if it is hidden. */
+inline void CourseBanner::FadeIn() {
+    if (state == STATE_HIDDEN) {
+        state = STATE_FADE_IN;
+        timer = 0;
+    }
 }
-inline CourseIcon::CourseIcon(int n) {
+
+/* Takes the banner away if it is shown or coming in. */
+inline void CourseBanner::FadeOut() {
+    if (state == STATE_FADE_IN || state == STATE_SHOWN) {
+        state = STATE_FADE_OUT;
+        timer = 0;
+    }
+}
+
+inline CourseIcon::CourseIcon(int icon) {
     layer = 5;
-    index = n;
+    index = icon;
     ctrl.resId = (short)(index + RES_VS_ID_ICON_1);
     ctrl.Show(-300.0f, -300.0f, 1.0f);
     ctrl.SetColor(0xFFFFFF00);
 }
+
 /* The "waiting for the other players" screen: a black backing, the bar and
  * its text, hidden. */
 inline CourseBanner::CourseBanner() : state(STATE_HIDDEN), timer(0) {
@@ -224,12 +206,13 @@ inline CourseBanner::CourseBanner() : state(STATE_HIDDEN), timer(0) {
     labels[1].SetColor(0xFFFFFF00);
 }
 
-static inline int FadeAlpha(int timer) {
-    return (int)(255.0f * ((float)timer / 5.0f));
+/* Puts a sprite, if there is one, at x on a page scrolled by scroll. */
+static inline void ScrollSprite(Sprite *&sprite, float x, const float &scroll) {
+    if (sprite) {
+        sprite->x = x + scroll;
+    }
 }
-static inline int FadeOutAlpha(int timer) {
-    return (int)(255.0f * (1.0f - (float)timer / 5.0f));
-}
+
 /* With -inline deferred CW generates the functions at the end of the TU in
  * reverse source order, so they are defined here from last to first. */
 int FlowCourse_GetCup(int i) {
@@ -255,21 +238,8 @@ int FlowCourse_GetCup(int i) {
     }
 }
 
-/* The repeated sprite arguments are float literals: a named constant read
- * twice is merged before the arguments are ordered, a literal is not. */
-clFlowCourse::clFlowCourse() {
-    int cup;
-    int sel;
-    int i;
-    short(*mapIds)[2];
-    SpriteSystem_EnsureInit();
-    if (!PCBComm_PackAndTriggerCardSnapshot()) {
-        DebugPrintf("Send card error!!  - %s %d\n", "flow_course.cpp", 161);
-    }
-    for (i = 0; i < 9; i++) {
-        PreloadResource(g_courseRowLayouts[i].thumb);
-        PreloadResource(g_courseRowLayouts[i].thumb + 6);
-    }
+/* Loads the pictures the course select shows besides the thumbnails. */
+static inline void PreloadTextures() {
     PreloadResource(RES_ROUND_BANNER_YI);
     PreloadResource(RES_ROUND_BANNER_GLOW);
     PreloadResource(RES_CUPSEL_ICON_YI);
@@ -287,6 +257,39 @@ clFlowCourse::clFlowCourse() {
     PreloadResource(RES_VS_ID_ICON_GLOW);
     PreloadResource(RES_VS_WAIT_BAR);
     PreloadResource(RES_VS_WAIT_BAR_GLOW);
+}
+
+/* The cup map and the first course's name, transparent until the intro is
+ * over. */
+inline void clFlowCourse::CreateMap() {
+    map = new Sprite(SPR_TAB_CUPFIG, 1, 92.0f, 383.0f, 0.6f, 0.6f, 0.0f, 0.0f);
+    mapIdA = map->FindParam(RES_CUPSEL_ICON_YI);
+    mapIdB = map->FindParam(RES_CUPSEL_NAME_YI);
+    int cup;
+    int sel = selection;
+    cup = sel / 2;
+    short(*mapIds)[2] = g_cupMapIds;
+    *mapIdA = mapIds[cup][0];
+    *mapIdB = mapIds[cup][1];
+    preview.Clear();
+    preview.resId = Course_GetNameSprite(FlowCourse_GetCup(cup), sel % 2);
+    preview.Show(265.0f, 388.0f, 1.0f);
+    preview.SetColor(0xFFFFFF00);
+}
+
+/* The repeated sprite arguments are float literals: a named constant read
+ * twice is merged before the arguments are ordered, a literal is not. */
+clFlowCourse::clFlowCourse() {
+    int i;
+    SpriteSystem_EnsureInit();
+    if (!PCBComm_PackAndTriggerCardSnapshot()) {
+        DebugPrintf("Send card error!!  - %s %d\n", "flow_course.cpp", 161);
+    }
+    for (i = 0; i < 9; i++) {
+        PreloadResource(g_courseRowLayouts[i].thumb);
+        PreloadResource(g_courseRowLayouts[i].thumb + 6);
+    }
+    PreloadTextures();
     if (g_gameMode == GAMEMODE_TA) {
         SetSyncTarget(FLOW_COURSE);
     } else {
@@ -316,23 +319,12 @@ clFlowCourse::clFlowCourse() {
     timeLeft = 20.0f;
     left->SetPos(320.0f, 213.0f);
     right->SetPos(960.0f, 213.0f);
-    map = new Sprite(SPR_TAB_CUPFIG, 1, 92.0f, 383.0f, 0.6f, 0.6f, 0.0f, 0.0f);
-    mapIdA = map->FindParam(RES_CUPSEL_ICON_YI);
-    mapIdB = map->FindParam(RES_CUPSEL_NAME_YI);
-    sel = selection;
-    cup = sel / 2;
-    mapIds = g_cupMapIds;
-    *mapIdA = mapIds[cup][0];
-    *mapIdB = mapIds[cup][1];
-    preview.Clear();
-    preview.resId = Course_GetNameSprite(FlowCourse_GetCup(cup), sel % 2);
-    preview.Show(265.0f, 388.0f, 1.0f);
-    preview.SetColor(0xFFFFFF00);
+    CreateMap();
     leftFrame = new Sprite(SPR_TAB_COURSESEL_EBG_LINE, 1, 310.0f, 215.0f, 1.0f, 1.0f, 0.0f, 0.0f);
     rightFrame = new Sprite(SPR_TAB_COURSESEL_HBG_LINE, 1, 960.0f, 215.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-    pulse = new CoursePulse;
-    pulse->sprite->x = 418.0f;
-    pulse->sprite->layer = 5;
+    reverseMark = new ReverseMark;
+    reverseMark->sprite->x = 418.0f;
+    reverseMark->sprite->layer = 5;
     prevArrow = new Sprite(SPR_ANI_SP_CURSOL_LOOP, 1, 0.0f, 0.0f, 0.7f, 0.7f, 0.0f, 1.0f);
     nextArrow = new Sprite(SPR_ANI_SP_CURSOL_LOOP, 1, 0.0f, 0.0f, 0.7f, 0.7f, 0.0f, 1.0f);
     prevArrowShown = 0;
@@ -344,14 +336,12 @@ clFlowCourse::clFlowCourse() {
     if (g_ccClass == CCCLASS_50 && g_gameMode == GAMEMODE_VS) {
         firstHalfOnly = 1;
     }
-    if (teSingleton<clMenuInput>::GetInstance()) {
-        teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
-    }
+    MenuInput_Enable();
     FlowTimer_Set(-1.0f);
     FlowGuide_Open(RES_TITLE_COURSE_SELECT);
     InitBGM();
     SetupBgSprites(1);
-    g_syncCupId = 0;
+    g_courseSelection = 0;
     InitRumbleController(1);
 }
 
@@ -361,12 +351,14 @@ clFlowCourse::clFlowCourse() {
  * (docs/thread_tips.md). */
 enum RoundBase { ROUND_BASE_NORMAL = 0, ROUND_BASE_REVERSE = 4 };
 
+/* In versus the selected slot (two to a cup, short and long course) becomes
+ * the cup, the round and the reverse and long flags on the way out. */
 clFlowCourse::~clFlowCourse() {
     DestroyRumbleController();
     MenuInput_Disable();
     FlowTimer_Set(-1.0f);
     if (g_gameMode == GAMEMODE_VS) {
-        g_syncCupId = selected;
+        g_courseSelection = selected;
         g_cupId = FlowCourse_GetCup(selected / 2);
         SetReverseRoundFlag(reverse);
         g_roundIndex = selected % 2 + (!reverse ? ROUND_BASE_NORMAL : ROUND_BASE_REVERSE);
@@ -378,7 +370,7 @@ clFlowCourse::~clFlowCourse() {
     delete banner;
     delete prevArrow;
     delete nextArrow;
-    delete pulse;
+    delete reverseMark;
     delete map;
     delete leftFrame;
     delete rightFrame;
@@ -396,7 +388,7 @@ clFlowCourse::~clFlowCourse() {
 
 static inline bool HasRole(const PcbLinkSlot *slot, int role) { return slot->hdr.bytes.head.role == role; }
 static inline RowLayout *PeerCourse(const PcbLinkSlot *slot, int *out) {
-    int selected = slot->info.round.round;
+    int selected = slot->info.course.track;
     *out = selected;
     return &g_courseRowLayouts[selected];
 }
@@ -406,7 +398,159 @@ static inline float ShowPeerIcon(CourseIcon &icon, const RowLayout &row, float x
     return 1.0f;
 }
 
+/* One of the two arrows between the pages. */
+static inline void TickPageHint(Sprite *&hint, float x, float &scroll) {
+    if (hint) {
+        hint->AdvanceAnim(0.0165f);
+        hint->x = x + scroll;
+    }
+}
+
+/* The background of a page: loops once its opening has played. */
+static inline void TickPageBack(Sprite *&back, int loopAnim, float x, float &scroll, unsigned char &exiting) {
+    if (back) {
+        if (!back->AdvanceAnim(0.0165f) && !exiting) {
+            back->SetupAnim(loopAnim, 1, 0);
+            back->SetLoop(1);
+        }
+        back->SetPos(x + scroll, 213.0f);
+    }
+}
+
+inline void clFlowCourse::FadeFrames(float alpha) {
+    leftFrame->alpha = alpha;
+    rightFrame->alpha = alpha;
+}
+
+inline void clFlowCourse::BeginScroll(State scroll) {
+    state = scroll;
+    timer = 0;
+    prevArrowShown = 0;
+    nextArrowShown = 0;
+}
+
+/* The frames follow the page; after 20 frames the choice goes on. */
+inline void clFlowCourse::ScrollFrames() {
+    ScrollSprite(leftFrame, 310.0f, scrollX);
+    ScrollSprite(rightFrame, 960.0f, scrollX);
+    if (timer >= 20) {
+        state = STATE_SELECT;
+        UpdateArrows(courseArrows);
+    }
+}
+
+/* Linked cabinets: waits for the others, then takes the course they agreed
+ * on. */
+inline void clFlowCourse::TickVsSync() {
+    SetSyncTarget(FLOW_COURSE_BT + 1);
+    if (IsSyncReached()) {
+        if (g_playerData.cardUse) {
+            nextFlow = FLOW_ITEM;
+        } else {
+            nextFlow = FLOW_ROULETTE;
+        }
+        banner->FadeOut();
+    }
+    if (nextFlow != -1) {
+        selected = PCB_CHOICE_TRACK(SyncSlot_GetRecv()->choice.value);
+        reverse = SyncSlot_GetRecv()->choice.bytes.reverse;
+        if (reverseMark) {
+            if (reverse == 0) {
+                reverseMark->FadeOut();
+            } else {
+                reverseMark->FadeIn();
+            }
+        }
+        UpdatePreview(selected);
+        timer = 0;
+        advance = 1;
+    }
+}
+
+/* The banner with the name of the course's cup. */
+inline void clFlowCourse::ShowCupName() {
+    if (cupName) {
+        delete cupName;
+        cupName = new Sprite(SPR_TAB_ROUNDINFO_BASE, 0, 0);
+        cupName->SetAnimParam(RES_ROUND_BANNER_MR, animIds[selection / 2]);
+        cupName->Preload();
+        cupName->SetPos(320.0f, 386.0f);
+        cupName->SetLoop(1);
+    }
+}
+
+/* The wheel moves the selection, on the first page alone while the second is
+ * locked. */
+inline void clFlowCourse::MoveSelection() {
+    if (teSingleton<clMenuInput>::GetInstance()) {
+        clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
+        selection += input->dir;
+        if (selection > 15) {
+            selection = 15;
+        }
+        if (selection < 0) {
+            selection = 0;
+        }
+        if (firstHalfOnly && selection > 7) {
+            selection = 7;
+        }
+    }
+}
+
 #include "game/clFlowCourseBanner.h"
+/* Holding cancel picks the reverse course and shows its mark. */
+inline void clFlowCourse::CheckReverse() {
+    if (GetInputManager()->GetPlayer(0)->GetHeld(INPUT_CANCEL)) {
+        reverse = 1;
+        ShowMark(this->reverseMark);
+    } else {
+        reverse = 0;
+        HideMark(this->reverseMark);
+    }
+}
+
+/* The picked row moves to the middle of the screen in 10 frames. */
+inline void clFlowCourse::MovePickToCenter() {
+    float t = (float)(timer - 20) / 10.0f;
+    float y =
+        g_courseRowLayouts[selected].y + t * (218.0f - g_courseRowLayouts[selected].y);
+    float x;
+    /* Original bug: the page test uses this cabinet's own selection,
+     * and `> 8` misses course 8, which is on the second page too
+     * (UpdateRemoteIcons tests `>= 8`; original_bugs.md). */
+    if (selection > 8) {
+        float from = g_courseRowLayouts[selected].x - 640.0f;
+        x = from + t * (320.0f - from);
+    } else {
+        x = g_courseRowLayouts[selected].x +
+            t * (320.0f - g_courseRowLayouts[selected].x);
+    }
+    slots[selected].sprite->SetPos(x, y);
+}
+
+/* Fades the frames, then lets the chosen row leave. */
+inline void clFlowCourse::TickDecided() {
+    if (timer <= 5 && leftFrame->alpha > 0.0f) {
+        float alpha = 1.0f - (float)timer / 5.0f;
+        FadeFrames(alpha);
+    }
+    if (timer > 42) {
+        SetRowState(selection, ROW_LEAVE);
+        SetupExitSprites();
+        exiting = 1;
+        advance = 1;
+        timer = 0;
+    }
+}
+
+/* Fades the map and the preview. */
+inline void clFlowCourse::FadeOut() {
+    float alpha = 1.0f - (float)timer / 5.0f;
+    map->alpha = alpha;
+    preview.SetWhiteAlpha(alpha);
+    HideMark(this->reverseMark);
+}
+
 /* One frame of the course select (16 courses on two pages of 8, only the
  * first page while firstHalfOnly): STATE_INTRO brings the rows in;
  * STATE_SELECT moves the choice with the wheel (the page scrolls between the
@@ -454,11 +598,10 @@ int clFlowCourse::Update() {
             cupName->SetAnimParam(RES_ROUND_BANNER_MR, RES_ROUND_BANNER_YI);
         }
         if (timer >= 54) {
-            float a = (float)(timer - 50) / 10.0f;
-            map->alpha = a;
-            leftFrame->alpha = a;
-            rightFrame->alpha = a;
-            SetWhiteAlpha(&preview, a);
+            float alpha = (float)(timer - 50) / 10.0f;
+            map->alpha = alpha;
+            FadeFrames(alpha);
+            preview.SetWhiteAlpha(alpha);
         }
         if (timer == 60) {
             FlowTimer_Set(timeLeft);
@@ -485,54 +628,23 @@ int clFlowCourse::Update() {
         break;
     case STATE_SELECT: {
         int previous = selection;
-        if (teSingleton<clMenuInput>::GetInstance()) {
-            clMenuInput *in = teSingleton<clMenuInput>::GetInstance();
-            selection += in->dir;
-            if (selection > 15) {
-                selection = 15;
-            }
-            if (selection < 0) {
-                selection = 0;
-            }
-            if (firstHalfOnly && selection > 7) {
-                selection = 7;
-            }
-        }
+        MoveSelection();
         if (previous != selection) {
             SetRowState(previous, ROW_UNSELECTED);
             SetRowState(selection, ROW_SELECTED);
             UpdatePreview(selection);
             UpdateArrows(courseArrows);
             if (previous == 7 && selection == 8) {
-                state = STATE_SCROLL_NEXT;
-                timer = 0;
-                prevArrowShown = 0;
-                nextArrowShown = 0;
+                BeginScroll(STATE_SCROLL_NEXT);
             }
             if (previous == 8 && selection == 7) {
-                state = STATE_SCROLL_PREV;
-                timer = 0;
-                prevArrowShown = 0;
-                nextArrowShown = 0;
+                BeginScroll(STATE_SCROLL_PREV);
             }
-            if (cupName) {
-                delete cupName;
-                cupName = new Sprite(SPR_TAB_ROUNDINFO_BASE, 0, 0);
-                cupName->SetAnimParam(RES_ROUND_BANNER_MR, animIds[selection / 2]);
-                cupName->Preload();
-                cupName->SetPos(320.0f, 386.0f);
-                cupName->SetLoop(1);
-            }
+            ShowCupName();
             PlaySelectChangeSE();
-            g_syncCupId = selection;
+            g_courseSelection = selection;
         }
-        if (GetInputManager()->GetPlayer(0)->GetHeld(INPUT_CANCEL)) {
-            reverse = 1;
-            ShowPulse(this->pulse);
-        } else {
-            reverse = 0;
-            HidePulse(this->pulse);
-        }
+        CheckReverse();
         int next = nextFlow;
         switch (next) {
         case -1: {
@@ -551,11 +663,7 @@ int clFlowCourse::Update() {
             pageHintB = 0;
             timer = 0;
             if (g_gameMode == GAMEMODE_VS) {
-                CourseBanner *banner = this->banner;
-                if (banner->state == CourseBanner::STATE_HIDDEN) {
-                    banner->state = CourseBanner::STATE_FADE_IN;
-                    banner->timer = 0;
-                }
+                banner->FadeIn();
                 advance = 1;
             } else {
                 state = STATE_DECIDED;
@@ -569,34 +677,7 @@ int clFlowCourse::Update() {
         break;
     }
     case STATE_VS_SYNC:
-        SetSyncTarget(FLOW_COURSE_BT + 1);
-        if (IsSyncReached()) {
-            if (g_playerData.cardUse) {
-                nextFlow = FLOW_ITEM;
-            } else {
-                nextFlow = FLOW_ROULETTE;
-            }
-            CourseBanner *banner = this->banner;
-            if (banner->state == CourseBanner::STATE_FADE_IN || banner->state == CourseBanner::STATE_SHOWN) {
-                banner->state = CourseBanner::STATE_FADE_OUT;
-                banner->timer = 0;
-            }
-        }
-        if (nextFlow != -1) {
-            selected = PCB_CHOICE_TRACK(SyncSlot_GetRecv()->choice.value);
-            reverse = SyncSlot_GetRecv()->choice.bytes.reverse;
-            CoursePulse *pulse = this->pulse;
-            if (pulse) {
-                if (reverse == 0) {
-                    pulse->FadeOut();
-                } else {
-                    pulse->FadeIn();
-                }
-            }
-            UpdatePreview(selected);
-            timer = 0;
-            advance = 1;
-        }
+        TickVsSync();
         break;
     case STATE_VS_SHOW_PICK:
         if (timer < 5) {
@@ -611,29 +692,14 @@ int clFlowCourse::Update() {
             SetRowState(selected, ROW_CHOSEN);
         }
         if (timer <= 10) {
-            float a = 1.0f - (float)(timer - 5) / 5.0f;
-            leftFrame->alpha = a;
-            rightFrame->alpha = a;
+            float alpha = 1.0f - (float)(timer - 5) / 5.0f;
+            FadeFrames(alpha);
         }
         if (timer < 20) {
             break;
         }
         if (timer <= 30) {
-            float t = (float)(timer - 20) / 10.0f;
-            float y =
-                g_courseRowLayouts[selected].y + t * (218.0f - g_courseRowLayouts[selected].y);
-            float x;
-            /* Original bug: the page test uses this cabinet's own selection,
-             * and `> 8` misses course 8, which is on the second page too
-             * (UpdateRemoteIcons tests `>= 8`; original_bugs.md). */
-            if (selection > 8) {
-                float from = g_courseRowLayouts[selected].x - 640.0f;
-                x = from + t * (320.0f - from);
-            } else {
-                x = g_courseRowLayouts[selected].x +
-                    t * (320.0f - g_courseRowLayouts[selected].x);
-            }
-            slots[selected].sprite->SetPos(x, y);
+            MovePickToCenter();
         }
         if (timer == 30) {
             centerSelected = 1;
@@ -647,25 +713,11 @@ int clFlowCourse::Update() {
         }
         break;
     case STATE_DECIDED:
-        if (timer <= 5 && leftFrame->alpha > 0.0f) {
-            float a = 1.0f - (float)timer / 5.0f;
-            leftFrame->alpha = a;
-            rightFrame->alpha = a;
-        }
-        if (timer > 42) {
-            SetRowState(selection, ROW_LEAVE);
-            SetupExitSprites();
-            exiting = 1;
-            advance = 1;
-            timer = 0;
-        }
+        TickDecided();
         break;
     case STATE_EXIT:
         if (timer <= 5) {
-            float a = 1.0f - (float)timer / 5.0f;
-            map->alpha = a;
-            SetWhiteAlpha(&preview, a);
-            HidePulse(this->pulse);
+            FadeOut();
         }
         if (timer >= 30) {
             StopRumble();
@@ -674,107 +726,41 @@ int clFlowCourse::Update() {
         break;
     case STATE_SCROLL_NEXT:
         scrollX = -(32.0f * (float)timer);
-        {
-            Sprite *sprite;
-            RowLayout *row;
-            for (int i = 0; i < 18; ++i) {
-                sprite = slots[i].sprite;
-                row = &g_courseRowLayouts[i];
-                if (sprite) {
-                    sprite->x = scrollX + row->x;
-                }
+        for (int i = 0; i < 18; ++i) {
+            if (slots[i].sprite) {
+                slots[i].sprite->x = scrollX + g_courseRowLayouts[i].x;
             }
         }
-        if (leftFrame) {
-            leftFrame->x = 310.0f + scrollX;
-        }
-        if (rightFrame) {
-            rightFrame->x = 960.0f + scrollX;
-        }
-        if (timer >= 20) {
-            state = STATE_SELECT;
-            UpdateArrows(courseArrows);
-        }
+        ScrollFrames();
         break;
     case STATE_SCROLL_PREV:
         scrollX = 32.0f * (float)timer + (-640.0f);
-        {
-            Sprite *sprite;
-            RowLayout *row;
-            for (int i = 0; i < 18; ++i) {
-                sprite = slots[i].sprite;
-                row = &g_courseRowLayouts[i];
-                if (sprite) {
-                    sprite->x = scrollX + row->x;
-                }
+        for (int i = 0; i < 18; ++i) {
+            if (slots[i].sprite) {
+                slots[i].sprite->x = scrollX + g_courseRowLayouts[i].x;
             }
         }
-        if (leftFrame) {
-            leftFrame->x = 310.0f + scrollX;
-        }
-        if (rightFrame) {
-            rightFrame->x = 960.0f + scrollX;
-        }
-        if (timer >= 20) {
-            state = STATE_SELECT;
-            UpdateArrows(courseArrows);
-        }
+        ScrollFrames();
         break;
     }
-    if (left) {
-        if (!left->AdvanceAnim(0.0165f) && !exiting) {
-            left->SetupAnim(SPR_TAB_COURSESEL_EBG, 1, 0);
-            left->SetLoop(1);
-        }
-        left->SetPos(320.0f + scrollX, 213.0f);
-    }
-    if (right) {
-        if (!right->AdvanceAnim(0.0165f) && !exiting) {
-            right->SetupAnim(SPR_TAB_COURSESEL_HBG, 1, 0);
-            right->SetLoop(1);
-        }
-        right->SetPos(960.0f + scrollX, 213.0f);
-    }
+    TickPageBack(left, SPR_TAB_COURSESEL_EBG, 320.0f, scrollX, exiting);
+    TickPageBack(right, SPR_TAB_COURSESEL_HBG, 960.0f, scrollX, exiting);
     if (cupName && !cupName->AdvanceAnim(0.0165f) && !exiting) {
         cupName->SetupAnim(SPR_TAB_ROUNDINFO_BASE, 0, 0);
         cupName->SetAnimParam(RES_ROUND_BANNER_MR, RES_ROUND_BANNER_YI);
         cupName->Preload();
         cupName->SetLoop(1);
     }
-    if (pageHintA) {
-        pageHintA->AdvanceAnim(0.0165f);
-        pageHintA->x = 585.0f + scrollX;
+    TickPageHint(pageHintA, 585.0f, scrollX);
+    TickPageHint(pageHintB, 704.0f, scrollX);
+    AdvanceSprite(leftFrame);
+    AdvanceSprite(rightFrame);
+    AdvanceSprite(map);
+    if (reverseMark) {
+        reverseMark->Update();
     }
-    if (pageHintB) {
-        pageHintB->AdvanceAnim(0.0165f);
-        pageHintB->x = 704.0f + scrollX;
-    }
-    if (leftFrame) {
-        leftFrame->AdvanceAnim(0.0165f);
-    }
-    if (rightFrame) {
-        rightFrame->AdvanceAnim(0.0165f);
-    }
-    if (map) {
-        map->AdvanceAnim(0.0165f);
-    }
-    CoursePulse *p = this->pulse;
-    if (p && p->active) {
-        if (p->timer <= 8) {
-            p->sprite->alpha = p->GetAlpha();
-            if (p->timer++ == 8 && p->fadingOut) {
-                p->active = 0;
-                p->fadingOut = 0;
-            }
-        }
-        p->sprite->AdvanceAnim(0.0165f);
-    }
-    if (prevArrow) {
-        prevArrow->AdvanceAnim(0.0165f);
-    }
-    if (nextArrow) {
-        nextArrow->AdvanceAnim(0.0165f);
-    }
+    AdvanceSprite(prevArrow);
+    AdvanceSprite(nextArrow);
     for (int i = 0; i < 18; i++) {
         AdvanceRow(i);
     }
@@ -798,14 +784,11 @@ int clFlowCourse::Update() {
 void clFlowCourse::TickDecision() {
     timeLeft -= 1.0f / 60.0f;
     GetInputManager()->GetPlayer(0);
-    if (teSingleton<clMenuInput>::GetInstance()->held == 1 || timeLeft < 0.0f) {
+    if (teSingleton<clMenuInput>::GetInstance()->command == 1 || timeLeft < 0.0f) {
         SetRumbleMode(0, RUMBLE_FLASH, 1);
-        if (teSingleton<clMenuInput>::GetInstance()) {
-            clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
-            input->SetEnabled(0);
-        }
+        MenuInput_Disable();
         CourseSelectEntry *params = GetCourseSelectEntry(selection);
-        g_syncCupId = selection;
+        g_courseSelection = selection;
         SetCourseParams(params->cup, params->longRound, params->variant, reverse);
         g_roundIndex = selection % 2 + (!reverse ? ROUND_BASE_NORMAL : ROUND_BASE_REVERSE);
         if (g_gameMode == GAMEMODE_TA) {
@@ -822,50 +805,36 @@ void clFlowCourse::TickDecision() {
     FlowTimer_Set(timeLeft);
 }
 
+inline void CourseBanner::Draw() {
+    if (state != STATE_HIDDEN) {
+        main.DrawOnce(6);
+        labels[0].DrawOnce(6);
+        labels[1].DrawOnce(6);
+    }
+}
+
 /* Draws the frame sprites, the course preview, the rows (the selected one
  * last, on top) and the arrows; in versus also the players' icons and the
  * banner of the course they picked. */
 void clFlowCourse::Draw() {
-    CourseBanner *b;
-    int i;
-    int j;
-
-    if (left != 0) {
-        left->Draw();
-    }
-    if (right != 0) {
-        right->Draw();
-    }
-    if (cupName != 0) {
-        cupName->Draw();
-    }
-    if (pageHintA != 0) {
-        pageHintA->Draw();
-    }
-    if (pageHintB != 0) {
-        pageHintB->Draw();
-    }
-    if (map != 0) {
-        map->Draw();
-    }
-    if (leftFrame != 0) {
-        leftFrame->Draw();
-    }
-    if (rightFrame != 0) {
-        rightFrame->Draw();
-    }
+    DrawSprite(left);
+    DrawSprite(right);
+    DrawSprite(cupName);
+    DrawSprite(pageHintA);
+    DrawSprite(pageHintB);
+    DrawSprite(map);
+    DrawSprite(leftFrame);
+    DrawSprite(rightFrame);
     preview.DrawOnce(5);
-    if (pulse != 0 && pulse->active) {
-        pulse->sprite->Draw();
+    if (reverseMark != 0) {
+        reverseMark->Draw();
     }
-    for (i = 0; i < 18; i++) {
+    for (int i = 0; i < 18; i++) {
         if (i != selection && slots[i].sprite != 0) {
             slots[i].sprite->Draw();
         }
     }
-    if (slots[selection].sprite != 0) {
-        slots[selection].sprite->Draw();
-    }
+    DrawSprite(slots[selection].sprite);
     if (prevArrow != 0 && prevArrowShown) {
         prevArrow->Draw();
     }
@@ -873,17 +842,15 @@ void clFlowCourse::Draw() {
         nextArrow->Draw();
     }
     if (g_gameMode == GAMEMODE_VS) {
-        for (j = 0; j < 4; j++) {
+        for (int j = 0; j < 4; j++) {
             icons[j]->ctrl.DrawOnce(icons[j]->layer);
         }
-        b = banner;
-        if (b != 0 && b->state != CourseBanner::STATE_HIDDEN) {
-            b->main.DrawOnce(6);
-            b->labels[0].DrawOnce(6);
-            b->labels[1].DrawOnce(6);
+        if (banner != 0) {
+            banner->Draw();
         }
     }
 }
+
 /* Sets the row's thumbnail, map and name. */
 static inline void SetRowPictures(CourseSlot *row, RowLayout *layout) {
     row->sprite->SetAnimParam(RES_COURSE_THUMB_MR_1, layout->thumb);
@@ -900,7 +867,7 @@ static inline void StartRow(CourseSlot *row, RowLayout *layout, const RowAnimati
         row->sprite->SetupAnim(anim.resource, 0, 0);
     }
     SetRowPictures(row, layout);
-    SetRowScale(row->sprite, anim.scale);
+    row->sprite->SetScale(anim.scale);
 }
 
 /* Starts a row's animation for state (see RowState) from g_courseRowAnims,
@@ -914,10 +881,8 @@ int clFlowCourse::SetRowState(int index, int state) {
             if (row->state != ROW_NONE) {
                 return 0;
             }
-        } else {
-            if (row->state == ROW_NONE) {
-                return 0;
-            }
+        } else if (row->state == ROW_NONE) {
+            return 0;
         }
     }
     row->state = state;
@@ -1000,7 +965,7 @@ int clFlowCourse::AdvanceRow(int index) {
             row->sprite->SetupAnim(animations[ROW_IDLE].resource, 0, 0);
         }
         SetRowPictures(row, layout);
-        SetRowScale(row->sprite, animations[ROW_IDLE].scale);
+        row->sprite->SetScale(animations[ROW_IDLE].scale);
         row->sprite->SetPos(layout->x + scrollX, layout->y);
         row->sprite->SetLoop(1);
         break;
@@ -1010,13 +975,7 @@ int clFlowCourse::AdvanceRow(int index) {
     case ROW_CHOSEN: {
         RowAnimation *animations = g_courseRowAnims;
         RowLayout *layout = &g_courseRowLayouts[index];
-        if (!row->sprite) {
-            row->sprite = new Sprite(animations[ROW_SELECTED].resource, 0, 0);
-        } else {
-            row->sprite->SetupAnim(animations[ROW_SELECTED].resource, 0, 0);
-        }
-        SetRowPictures(row, layout);
-        SetRowScale(row->sprite, animations[ROW_SELECTED].scale);
+        StartRow(row, layout, animations[ROW_SELECTED]);
         row->sprite->SetPos(layout->x + scrollX, layout->alternateY);
         row->sprite->SetLoop(1);
         break;
@@ -1031,46 +990,11 @@ int clFlowCourse::AdvanceRow(int index) {
     return 1;
 }
 
-/* UpdatePreview with FlowCourse_GetCup written out; nothing calls it. */
+/* Shows a course: UpdatePreview in place. Nothing calls it. */
 void clFlowCourse::SetCourse(int index) {
-    int cup = index / 2;
-    int cupId;
-
-    *mapIdA = g_cupMapIds[cup][0];
-    *mapIdB = g_cupMapIds[cup][1];
-    preview.Clear();
-    switch (cup) {
-    case 0:
-        cupId = CUP_YI;
-        break;
-    case 1:
-        cupId = CUP_MR;
-        break;
-    case 2:
-        cupId = CUP_DN;
-        break;
-    case 3:
-        cupId = CUP_DK;
-        break;
-    case 4:
-        cupId = CUP_WC;
-        break;
-    case 5:
-        cupId = CUP_PC;
-        break;
-    case 6:
-        cupId = CUP_KP;
-        break;
-    case 7:
-        cupId = CUP_RB;
-        break;
-    default:
-        cupId = CUP_MR;
-        break;
-    }
-    preview.resId = Course_GetNameSprite(cupId, index % 2);
-    preview.Show(265.0f, 388.0f, 1.0f);
+    UpdatePreview(index);
 }
+
 /* The other cabinets' cursors on the course rows. An ordinary function
  * defined last in the file: -inline deferred generates it first, so its
  * literals (640, 1, 0, 255) open the unit's float pool as in the target;
@@ -1083,15 +1007,14 @@ void clFlowCourse::UpdateRemoteIcons(float &pageX) {
                 int selected;
                 RowLayout *layout = PeerCourse(PcbSlot_GetByIndex(i), &selected);
                 pageX = layout->x;
-                float a;
                 if (selection >= 8) pageX -= 640.0f;
                 CourseIcon **slot = &icons[i];
                 CourseIcon *icon = *slot;
-                a = ShowPeerIcon(*icon, *layout, pageX);
+                float alpha = ShowPeerIcon(*icon, *layout, pageX);
                 /* hidden once the pick is shown, and while the page scrolls (98, 99) */
-                if (state >= STATE_VS_SHOW_PICK) a = 0.0f;
-                if (selection / 8 != selected / 8) a = 0.0f;
-                SetWhiteAlpha(&(*slot)->ctrl, a);
+                if (state >= STATE_VS_SHOW_PICK) alpha = 0.0f;
+                if (selection / 8 != selected / 8) alpha = 0.0f;
+                (*slot)->ctrl.SetWhiteAlpha(alpha);
             }
         }
     }

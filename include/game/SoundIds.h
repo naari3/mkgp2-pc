@@ -80,6 +80,7 @@ enum SoundId {
     SE_LAND = 0x57,               /* landing after a hop or jump */
     SE_KART_BUMP = 0x58,          /* kart against kart, with voice 0x11 */
     SE_WALL_HIT = 0x59,           /* with voice 0x11 and the wall-hit cooldown */
+    SE_HAMMER_KART_HIT = 0x5C,    /* the heavy hammers of g_hammerPoses, on a kart */
     SE_MR_WATERMELON_HIT = 0x5D,  /* clCGameMR: the watermelon hits the kart */
     SE_EXPLOSION = 0x60,          /* Item_Tick_Explosion */
     SE_KART_SPIN = 0x61,          /* KartFx_Spin while the kart yaws fast */
@@ -130,7 +131,7 @@ enum SoundId {
     SE_SPEAKER_LOOP = 0xA8,       /* RaceSound_SetSpeakerLoop */
     SE_FIREBALL_THROW = 0xA9,
     SE_ITEM_LAND = 0xAA,          /* a block or Pakkun Flower landing */
-    SE_COIN = 0xAB,               /* a coin taken or thrown, a golden item rolled, SpinDrop_Tick */
+    SE_COIN = 0xAB,               /* a coin taken or thrown, a golden item rolled, SpinUp_Tick */
     SE_WANWAN_BARK = 0xAC,        /* every 30 frames */
     SE_WANWAN_LAND = 0xAD,
     SE_PRINCESS_BIRD = 0xAE,

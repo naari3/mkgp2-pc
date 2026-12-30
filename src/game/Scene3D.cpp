@@ -1,11 +1,10 @@
-/* Scene3D and clCamera, 0x80030010..0x80030D24: the clCamera class, the
- * cached view getters, the line-path camera, and the members that reach the
- * HSD camera object (eye / interest / world matrix, projection, point
- * projection and unprojection). One file in the original, built with -inline
- * deferred: the functions are generated in the reverse of this order, the
- * class's type-info name is written ahead of them (0x802E96C4, right behind
- * the zero vector), and the string literals follow in the order the functions
- * are generated. */
+/* Scene3D and clCamera: the clCamera class, the cached view getters, the
+ * line-path camera, and the members that reach the HSD camera object (eye /
+ * interest / world matrix, projection, point projection and unprojection). One
+ * file in the original, built with -inline deferred: the functions are
+ * generated in the reverse of this order, the class's type-info name is
+ * written ahead of them (0x802E96C4, right behind the zero vector), and the
+ * string literals follow in the order the functions are generated. */
 #include "game/CObjInline.h"
 #include "game/DegToRad.h"
 #include "game/types/clCamera.h"
@@ -123,7 +122,7 @@ int clCamera::GetInterest(Vec *output) {
  * in kart space, or in CAMERA_ORBIT circles it 0.8 degrees a frame at
  * radius. While recording, keeps the kart's position every 100 units and,
  * once it is back within 100 of the start after more than 10 points, prints
- * them as a stLine2 table and stops. */
+ * them as a stLine2 table and stops. Nothing turns recording on. */
 int clCamera::LinePath_Step(float *matrix, float height, float y, float z) {
     Vec vector;
     float x = 0.0f;
@@ -200,6 +199,7 @@ int clCamera::LinePath_Step(float *matrix, float height, float y, float z) {
             ++pointCount;
         }
     } else {
+        /* The diagonal, x only (docs/notes/original_bugs.md). */
         for (int j = 0; j < 3; j++) {
             points[j][j] = matrix[3];
         }

@@ -1,6 +1,7 @@
-/* 0x801287F8..0x8012A5AC: clCGameDK, the challenge game of the DK STAGE
- * (CUP_DK_CHALLENGE): the Noko Noko challenge and time trial scene. */
+/* clCGameDK, the challenge game of the DK STAGE (CUP_DK_CHALLENGE): the Noko
+ * Noko challenge and time trial scene. */
 
+#include "game/ChallengeDrive.h"
 #include "game/Clamp.h"
 #include "game/GameIds.h"
 #include "game/DrawManagerFrame.h"
@@ -77,6 +78,7 @@
 #include "game/ChallengeFrame.h"
 #include "game/CGameCoin.hpp"
 #include "game/RaceBeginInline.h"
+#include "game/KeepWithin.h"
 struct LakituStart;
 struct clMap;
 struct clCamera;
@@ -87,15 +89,10 @@ struct IconSet;
 struct clWater;
 struct clCGameDKCoin;
 
-struct RaceSound;
-extern RaceSound *g_raceSound;
-
 #pragma section R ".extab_user"
 
 #pragma section R ".extabindex_user"
 
-/* .rodata 0x803561E8..0x80356708, owned by this TU (pool base of the mode
- * ctor). */
 struct IconPos { float x, y; };
 
 /* Ten consecutive ids (the coin digits RES_COIN_DIGIT_0..+9) after them; no
@@ -104,6 +101,7 @@ static const int sUnusedIds[10] = {
     RES_COIN_DIGIT_0, RES_COIN_DIGIT_0 + 1, RES_COIN_DIGIT_0 + 2, RES_COIN_DIGIT_0 + 3, RES_COIN_DIGIT_0 + 4,
     RES_COIN_DIGIT_0 + 5, RES_COIN_DIGIT_0 + 6, RES_COIN_DIGIT_0 + 7, RES_COIN_DIGIT_0 + 8, RES_COIN_DIGIT_0 + 9
 };
+
 /* The counter of shells kicked: the plate, a shell, "x", the count, "/" and
  * the number to reach. */
 enum CounterIcon {
@@ -117,6 +115,7 @@ enum CounterIcon {
     ICON_GOAL_ONES,
     ICON_COUNT
 };
+
 static const IconPos s_iconPos[ICON_COUNT] = {
     { 520.0f, 421.25f }, { 450.0f, 419.25f }, { 485.0f, 421.25f }, { 515.0f, 419.25f },
     { 545.0f, 419.25f }, { 565.0f, 426.25f }, { 580.0f, 433.25f }, { 598.0f, 433.25f },
@@ -152,9 +151,7 @@ struct IconSet {
     void SetCounter(int shown);
 };
 
-extern "C" {
 Vec g_nokoNokoCamEye, g_nokoNokoCamInterest;
-}
 
 inline KartDriver *clCGameDK::GetRender() {
     return car->GetDriver();
@@ -163,9 +160,7 @@ inline KartDriver *clCGameDK::GetRender() {
 /* Shows `shown` (at most 99) in the counter's two digit icons, the tens
  * blank below 10. */
 inline void IconSet::SetCounter(int shown) {
-    if (shown > 99) {
-        shown = 99;
-    }
+    KeepAtMost(shown, 99);
     int ones = shown % 10;
     int tens = (shown - ones) / 10;
     icons[ICON_TENS].Clear();
@@ -226,8 +221,7 @@ clCGameDK::clCGameDK() {
     ChallengeGame_CreateCourse(environment, lights, shadow);
     GetStartPosition(0, &x, 0, &z);
     car = new clCarObject(GetDisplayBufferIndex(), GetChara(), x, z, GetCourseStartYaw(), 0, 0, 1, 1, 0, 0);
-    car->GetDriver()->EnableEffects();
-    car->GetDriver()->SetLocalPlayer();
+    ChallengeGame_MakeLocalKart(car);
     SetPlayerCarObject(car);
     car->GetDriver()->EquipItem(ITEM_10T_HAMMER);
     ChallengeGame_CreateCameras(lakitu, scene, goalCam, 5.0f);
@@ -235,21 +229,21 @@ clCGameDK::clCGameDK() {
     ChallengeGame_FinishView(&scene, &hud);
     RaceGame_BeginWithCamera(scene);
     active = 0;
-    won = 0;
+    won = false;
     endDelay = 0;
     resultFrames = 0;
     g_raceTimeRemaining = MiniGame_GetTimerValue();
     PreloadEffectResources(FXSET_CUP_DK);
     PreloadRaceEffects();
     const DKCourseData *course = (const DKCourseData *)MiniGame_GetCourseData();
-    count = 15;
+    targetCount = 15;
     float speed = 1.0f;
     if (course != 0) {
         speed = course->nokoSpeed;
-        count = course->targetCount;
+        targetCount = course->targetCount;
     }
     NokoNoko_Init(speed);
-    icons = new IconSet(count, s_iconPos);
+    icons = new IconSet(targetCount, s_iconPos);
     shots = new clCGameDKCoin("mario_coin.dat", "k_kira13.dat");
     RaceSound_Create();
     SetResourceLoadingFlag(1);
@@ -262,8 +256,7 @@ clCGameDK::~clCGameDK() {
     delete shots;
     ChallengeGame_DeleteCameras(lakitu, scene, goalCam);
     delete water;
-    SetPlayerCarObject(0);
-    delete car;
+    ChallengeGame_DeleteKart(car);
     ChallengeGame_DeleteCourse(environment, lights, shadow);
     delete icons;
     delete hud;
@@ -271,12 +264,57 @@ clCGameDK::~clCGameDK() {
     ChallengeGame_ReleaseAll();
 }
 
+/* Out of time: the player lost. */
+inline void clCGameDK::CountTimeDown() {
+    if (g_raceTimeRemaining >= 0.0f) {
+        g_raceTimeRemaining -= 1.0f / 60.0f;
+        if (g_raceTimeRemaining < 0.0f) {
+            g_raceTimeRemaining = 0.0f;
+            NokoNoko_StopAllAlive();
+            GetRender()->usesLeft = 0;
+            g_raceEnded = 1;
+        }
+    }
+}
+
+/* The result with the number of NokoNoko beaten. */
+inline void clCGameDK::ShowResult() {
+    if (won) {
+        hud->ShowChallengeResult(1, RecordResult(1, 0),
+                                 Clamp<int>(NokoNoko_CountDefeated(), 0, targetCount));
+        icons->exiting = 1;
+        car->GetDriver()->ResetOnGoal();
+    } else {
+        hud->ShowChallengeResult(0, RecordResult(0, 0),
+                                 Clamp<int>(NokoNoko_CountDefeated(), 0, targetCount));
+        icons->exiting = 1;
+        car->GetDriver()->ResetOnTimeout();
+    }
+}
+
+/* A coin for every few of the Koopa Troopas hit. */
+inline void clCGameDK::EndGame() {
+    int coins = 0;
+    CoinTable *divisor = MiniGame_GetCoinTable();
+    if (divisor != 0) {
+        coins = NokoNoko_CountDefeated();
+        if (coins > targetCount) {
+            coins = targetCount;
+        }
+        coins /= divisor->divisor;
+        SetChallengeCoins(coins);
+    }
+    ShowResult();
+    PlayResultSounds(coins, won);
+    scene->SetMode(CAMERA_ORBIT);
+    g_lakituStartAnimDone = 0;
+}
+
 /* Per-frame update of the Noko Noko challenge. Same frame shape as
  * clCGameYI::Update; adds the DK-coin shots fired at hit shells
  * (CGameCoin.hpp inline), the defeated counter icons and the nearest-shell
  * arrow. */
 int clCGameDK::Update() {
-    float accel;
     float(*mtx)[4];
     Vec pos;
     Vec hit;
@@ -288,14 +326,9 @@ int clCGameDK::Update() {
     GetRaceContextPtr()->PerFrameUpdate();
     clInputInterface *input = GetInputManager()->GetPlayer(0);
     if (g_raceEnded != 1) {
-        if (g_autoAccelerate == 0) {
-            accel = input->GetAccelerator();
-        } else {
-            accel = 0.8f;
-        }
+        float accel = Challenge_Accelerator(input);
         float brake = input->GetBrake();
-        bool holding = NkShouldHoldBrake(accel, brake);
-        if (HandleBrakeInput(holding) == 1) {
+        if (HandleBrakeInput(NkShouldHoldBrake(accel, brake)) == 1) {
             accel = 1.0f;
         }
         car->ApplyInput(input->GetSteering(), accel, brake, IsRaceStarted());
@@ -319,7 +352,6 @@ int clCGameDK::Update() {
     mtx = car->GetDriver()->GetKartRootMtx();
     Mtx_GetTranslation(&pos, mtx);
     Vec3c vel;
-    Vec target;
     CheckHit(&pos, 12.0f, hit, dir, vel);
 
     ISESlot *slot = car->GetDriver()->GetCurrentISESlot();
@@ -336,14 +368,15 @@ int clCGameDK::Update() {
     NokoNoko_UpdateAll();
     if (g_raceEnded != 1) {
         int defeated = NokoNoko_CountDefeated();
-        icons->SetCounter(Clamp<int>(defeated, 0, count));
-        if (defeated >= count) {
+        icons->SetCounter(Clamp<int>(defeated, 0, targetCount));
+        if (defeated >= targetCount) {
             NokoNoko_StopAllAlive();
-            won = 1;
+            won = true;
             endDelay = 30;
             GetRender()->usesLeft = 0;
             g_raceEnded = 1;
         } else {
+            Vec target;
             mtx = car->GetDriver()->GetKartRootMtx();
             Mtx_GetTranslation(&pos, mtx);
             if (NokoNoko_FindNearest(&pos, &target)) {
@@ -353,17 +386,17 @@ int clCGameDK::Update() {
                 PSVECNormalize(&pos, &pos);
                 float dot = PSVECDotProduct(&target, &pos);
                 if (dot > 0.5f) {
-                    GetRender()->stageLength = 0.0f;
+                    GetRender()->attackSide = 0.0f;
                 } else if (dot > -0.4f) {
                     Mtx_GetAxisX(&pos, mtx);
                     PSVECNormalize(&pos, &pos);
                     if (PSVECDotProduct(&target, &pos) > 0.0f) {
-                        GetRender()->stageLength = 1.0f;
+                        GetRender()->attackSide = 1.0f;
                     } else {
-                        GetRender()->stageLength = 2.0f;
+                        GetRender()->attackSide = 2.0f;
                     }
                 } else {
-                    GetRender()->stageLength = 0.0f;
+                    GetRender()->attackSide = 0.0f;
                 }
             }
         }
@@ -374,15 +407,7 @@ int clCGameDK::Update() {
     ItemObjectManager_Update();
     VfxSlotMgr_Update(g_nokoNokoCamEye, g_nokoNokoCamInterest);
     if (IsRaceStarted() == 1 && g_raceEnded != 1) {
-        if (g_raceTimeRemaining >= 0.0f) {
-            g_raceTimeRemaining -= 1.0f / 60.0f;
-            if (g_raceTimeRemaining < 0.0f) {
-                g_raceTimeRemaining = 0.0f;
-                NokoNoko_StopAllAlive();
-                GetRender()->usesLeft = 0;
-                g_raceEnded = 1;
-            }
-        }
+        CountTimeDown();
     }
     Challenge_UpdateHud(hud, car);
     icons->UpdateIcons();
@@ -392,30 +417,7 @@ int clCGameDK::Update() {
             endDelay--;
         } else {
             if (resultFrames == 0) {
-                int coins = 0;
-                CoinTable *divisor = MiniGame_GetCoinTable();
-                if (divisor != 0) {
-                    coins = NokoNoko_CountDefeated();
-                    if (coins > count) {
-                        coins = count;
-                    }
-                    coins /= divisor->divisor;
-                    SetChallengeCoins(coins);
-                }
-                if (won != 0) {
-                    hud->ShowChallengeResult(1, CalcResultText(1, 0),
-                                             Clamp<int>(NokoNoko_CountDefeated(), 0, count));
-                    icons->exiting = 1;
-                    car->GetDriver()->ResetOnGoal();
-                } else {
-                    hud->ShowChallengeResult(0, CalcResultText(0, 0),
-                                             Clamp<int>(NokoNoko_CountDefeated(), 0, count));
-                    icons->exiting = 1;
-                    car->GetDriver()->ResetOnTimeout();
-                }
-                SaveResult(coins, won);
-                scene->SetMode(CAMERA_ORBIT);
-                g_lakituStartAnimDone = 0;
+                EndGame();
             } else if (hud->ResultOverlayDone()) {
                 return TransitionToResult();
             }

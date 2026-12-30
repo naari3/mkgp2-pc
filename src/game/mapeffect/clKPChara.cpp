@@ -68,9 +68,9 @@ static const CoursePropData *sLongReverseProps[3] = { &sNokoPata0LongRev, &sNoko
  * a list node with its course placement and animation frame. */
 class clKPCharaData {
 public:
-    /* state (clKPCharaData_NokoPata::Update): idle loop until a kart comes
-     * within 500, a turn towards it, a watching loop while it stays near,
-     * and a turn back once it has gone. */
+    /* state (clKPCharaData_NokoPata::Update): idle loop until Bowser's
+     * kart comes within 500, a turn towards him, a watching loop while he
+     * stays near, and a turn back once he has gone. */
     enum State {
         STATE_IDLE = 0,
         STATE_NOTICE = 1,
@@ -121,17 +121,17 @@ static const CoursePropData **SelectCourseProps() {
     }
 }
 
-/* The Koopa Paratroopa watches Bowser: when the first Bowser kart (only
- * the first is tested) comes within 500, it turns to look (frames 41..59),
- * watches while he stays (60..100), then turns back (101..120); otherwise
- * it idles on frames 0..40. */
+/* A Koopa Troopa or Paratroopa watches Bowser: when the first Bowser kart
+ * (only the first is tested) comes within 500, it turns to look (frames
+ * 41..59), watches while he stays (60..100), then turns back (101..120);
+ * otherwise it idles on frames 0..40. */
 inline void clKPCharaData_NokoPata::Update() {
     KartDriver *k;
     unsigned char near = 0;
-    Vec v;
     for (int i = 0; i < 8; i++) {
         k = RaceSlot_GetDriverPtr(i);
         if (k != 0 && k->chara == CHARA_BOWSER) {
+            Vec v;
             KartDriver_ReadPosition(k, &v);
             PSVECSubtract(&v, (const Vec *)data, &v);
             if (PSVECSquareMag(&v) < 250000.0f) {

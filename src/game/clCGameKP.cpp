@@ -1,6 +1,5 @@
-/* clCGameKP, 0x8012BF5C..0x801313D0: the Koopa coin challenge
- * (CUP_KP_CHALLENGE): the coin game, boss Koopa and his fireballs, the coin
- * shells and the coin particles. */
+/* clCGameKP: the Koopa coin challenge (CUP_KP_CHALLENGE): the coin game, boss
+ * Koopa and his fireballs, the coin shells and the coin particles. */
 #include "game/DegToRad.h"
 #include "game/InputButtons.h"
 #include "game/SoundIds.h"
@@ -20,6 +19,7 @@
 #include "game/HudManager.h"
 #include "game/RaceSound.h"
 #include "game/GameIds.h"
+#include "game/CastleScenery.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/Rumble.h"
 #include "game/types/CastleDebris.h"
@@ -89,30 +89,32 @@
 #include "game/types/clInputInterface.h"
 #include "game/RaceBeginInline.h"
 #include "game/unused_zero.h"
+
+static inline void StopFlameSe() {
+    if (SoundMgr_IsActive(SE_KOOPA_FLAME) == 1) {
+        SoundMgr_Stop(SE_KOOPA_FLAME);
+    }
+}
+
 struct CoinVObj {
     virtual ~CoinVObj();
     virtual unsigned char Begin();
     virtual void Draw();
 };
 
-extern "C" {
 extern float g_koopaFlameOuterScale;
 extern float g_koopaFlameOuterAlpha;
 extern float g_koopaFlameInnerScale;
 extern float g_koopaFlameInnerAlpha;
-struct RaceSound;
-extern RaceSound *g_raceSound;
 
 extern float g_koopaFlameScaleMin;
 extern float g_koopaFlameScaleRange;
 extern float g_koopaFlameVelScale;
 extern float g_koopaFlameGrowMin;
 extern float g_koopaFlameGrowRange;
-int g_koopaFireballCooldown;
+int g_koopaFireballCooldown; /* nothing sets it: with 0 the cooldown never runs */
 extern float g_koopaFireballAngleOther;
 extern float g_koopaFireballAngleKoopa;
-
-}
 
 /* The scene classes under their real names. clACamera's destructor is
  * inline, so this unit emits a weak copy of its table (the linker keeps
@@ -137,11 +139,13 @@ struct DefeatDemo {
 
     DefeatDemo();
     ~DefeatDemo();
+    void DrawModels();
     void Update();
+    void GrowFlash();
 };
 
 struct KoopaFlame {
-    float life;
+    float age;   /* frames since it left the mouth; -1: free */
     Vec vel;
     Vec pos;
     float scale;
@@ -174,7 +178,7 @@ struct KoopaFireball {
         dir.y = 0.0f;
         dir.z = 0.0f;
         for (int i = 0; i < 64; i++) {
-            flames[i].life = -1.0f;
+            flames[i].age = -1.0f;
         }
         model = new clNormal3D(modelPath, 1);
     }
@@ -183,6 +187,7 @@ struct KoopaFireball {
     unsigned char HitsPlayer(const Vec &pos);
     void SetActive(unsigned char on);
     void Update();
+    void MoveFlames();
 };
 
 /* How Bowser breathes fire (BossKoopa::attack). */
@@ -213,9 +218,15 @@ struct BossKoopa {
     int attackRndIdx;
 
     BossKoopa(int waitMin, int waitMax);
+    void LoadAnims();
     ~BossKoopa();
     void Draw();
     void UpdateAnim();
+    void WaitToAttack();
+    void ChangeState();
+    void TickIdle();
+    void TickFlame();
+    void BlowFire();
 };
 
 /* The black shell the player's kart throws at Koopa: its homing target
@@ -238,21 +249,24 @@ struct BlackShell {
     HSD_JObj *joint;
     ZoneVolume *ground;
     unsigned char landed;
-    unsigned char pad4D[3];
     Vec aim;
     Vec vel;
     float speed;
     BlackShell(HSD_JObj *hand, float spd); /* hand: the driver's right-hand null joint */
     ~BlackShell();
-    void Aim(const float *target);
-    void Arm(const float *target);
+    void Aim(const Vec &target);
+    void Arm(const Vec &target);
     void Draw();
+    void Appear();
+    void Land();
     void EndFlight();
+    void Drop();
+    unsigned char IsHeld();
     unsigned char IsFlying();
     unsigned char IsReady();
     void Launch();
     void LaunchFromJoint();
-    void UpdateAim(const float *target);
+    void UpdateAim(const Vec &target);
     void AttachToJoint();
     void UpdateRolling();
 
@@ -275,14 +289,10 @@ inline void BlackShell::Draw() {
 }
 
 /* Draws each live flame twice, an outer and an inner billboard, scaled
- * and faded by g_koopaFlameOuter* / Inner*; the inner one fades out over its
- * last 10 frames. */
+ * and faded by g_koopaFlameOuter* / Inner*; the inner one fades in over the
+ * first 10 frames. */
 inline void KoopaFireball::Draw() {
     float(*proj)[4];
-    float scale;
-    float alpha;
-    float m[3][4];
-    float rot[3][4];
 
     if (jobj == 0) {
         return;
@@ -290,11 +300,13 @@ inline void KoopaFireball::Draw() {
     proj = GetCourseScene3D()->GetInvViewMatrix();
     GXChannel channel(model->GetRootJObj(), HSD_JObjGetDObj(model->GetRootJObj()), RENDER_XLU, 1);
     for (int i = 0; i < 64; i++) {
-        if (flames[i].life < 0.0f) {
+        float m[3][4];
+        float rot[3][4];
+        if (flames[i].age < 0.0f) {
             continue;
         }
-        scale = flames[i].scale * g_koopaFlameOuterScale;
-        alpha = flames[i].alpha * g_koopaFlameOuterAlpha;
+        float scale = flames[i].scale * g_koopaFlameOuterScale;
+        float alpha = flames[i].alpha * g_koopaFlameOuterAlpha;
         PSMTXScale(m, scale, scale, 1.0f);
         PSMTXConcat(m, proj, m);
         PSMTXRotRad(rot, 'X', MTXDegToRad(-45.0f));
@@ -304,8 +316,8 @@ inline void KoopaFireball::Draw() {
         channel.PushTransform(m);
         scale = flames[i].scale * g_koopaFlameInnerScale;
         alpha = flames[i].alpha * g_koopaFlameInnerAlpha;
-        if (flames[i].life < 10.0f) {
-            alpha *= 0.1f * flames[i].life;
+        if (flames[i].age < 10.0f) {
+            alpha *= 0.1f * flames[i].age;
         }
         PSMTXScale(m, scale, scale, 1.0f);
         PSMTXConcat(m, proj, m);
@@ -345,8 +357,13 @@ static const ZoneSrc s_shellPathData = {
     { { -78.0f, 0.0f, -198.0f }, { 54.0f, 0.0f, -198.0f }, { 305.0f, 0.0f, 325.0f }, { -267.0f, 0.0f, 318.0f } },
     4, 0.0f, 0.0f,
 };
+
 static const Vec s_shellStart = { 0.0f, 0.0f, 365.0f };
-static const float s_laneTargets[15] = { -70.5f, -55.0f, 70.5f, -43.5f, -55.0f, -4.0f, 0.0f, -55.0f, -4.0f, 40.0f, -55.0f, -5.5f, 68.5f, -55.0f, 72.0f };
+/* Per lane: where the shell thrown from it goes. */
+static const Vec s_laneTargets[5] = {
+    { -70.5f, -55.0f, 70.5f }, { -43.5f, -55.0f, -4.0f }, { 0.0f, -55.0f, -4.0f },
+    { 40.0f, -55.0f, -5.5f }, { 68.5f, -55.0f, 72.0f }
+};
 static const float s_laneYaw[5] = { 12.0f, 6.0f, 0.0f, -8.0f, -16.0f };
 /* The course parameters used when the mini game has none (KPCourseData). */
 static const KPCourseData s_defaultCourse = { 120, 5.0f, 20, 120, 1 };
@@ -363,34 +380,13 @@ float g_koopaFlameOuterAlpha = 0.8f;
 float g_koopaFlameInnerScale = 0.7f;
 float g_koopaFlameInnerAlpha = 1.0f;
 
-inline void clACamera::CoinScene3D_SetAnimFrame(float frame) {
-    if (this->frame < 0.0f || frame < 0.0f) {
-        return;
-    }
-    restart = 1;
-    this->frame = frame;
-}
-
-inline void clACamera::CoinScene3D_UpdateAnim() {
-    if (speed == -1.0f) {
-        return;
-    }
-    if (restart) {
-        restart = 0;
-    } else {
-        frame += speed;
-    }
-    HSD_CObjReqAnim(cobj, frame);
-    HSD_CObjAnim(cobj);
-}
-
 /* Holds the shell in the driver's hand: the joint's matrix turned a
  * quarter round Z, 2.5 along its Y axis. */
 inline void BlackShell::AttachToJoint() {
     float(*jm)[4];
-    float m[3][4];
 
     if (joint != 0) {
+        float m[3][4];
         jm = HSD_JObjGetMtxPtr(joint);
         PSMTXCopy(jm, mtx);
         PSMTXRotRad(m, 'Z', MTXDegToRad(-90.0f));
@@ -412,6 +408,13 @@ inline unsigned char BlackShell::IsReady() {
     return 0;
 }
 
+inline unsigned char BlackShell::IsHeld() {
+    if (state == BlackShell::SHELL_HELD) {
+        return 1;
+    }
+    return 0;
+}
+
 inline unsigned char BlackShell::IsFlying() {
     if (state == BlackShell::SHELL_ROLLING) {
         return 1;
@@ -419,28 +422,30 @@ inline unsigned char BlackShell::IsFlying() {
     return 0;
 }
 
-static int CoinHitIsNear(int hit) {
-    unsigned char near = 1;
-    if (!(hit == 0 || hit == 1)) {
-        near = 0;
+/* How the coins fly out of the castle block hit: COINSHOT_FLAT from the first
+ * two, COINSHOT_SLOW from the others. */
+static int CoinShotKindFor(int block) {
+    unsigned char flat = 1;
+    if (!(block == 0 || block == 1)) {
+        flat = 0;
     }
-    return near != 0;
+    return flat != 0;
 }
 
-inline void BlackShell::Aim(const float *target) {
-    aim.x = target[0];
-    aim.y = target[1];
-    aim.z = target[2];
+inline void BlackShell::Aim(const Vec &target) {
+    aim.x = target.x;
+    aim.y = target.y;
+    aim.z = target.z;
     effect->SetPosition(&aim);
 }
 
-inline void BlackShell::UpdateAim(const float *target) {
+inline void BlackShell::UpdateAim(const Vec &target) {
     if (state == BlackShell::SHELL_HELD) {
         Aim(target);
     }
 }
 
-inline void BlackShell::Arm(const float *target) {
+inline void BlackShell::Arm(const Vec &target) {
     if (state == BlackShell::SHELL_LANDED) {
         Aim(target);
         effect->Arm();
@@ -452,19 +457,20 @@ inline void BlackShell::Arm(const float *target) {
 }
 
 /* Whether a live flame is within 20 of pos across the ground. The height
- * test reads d.y after it was zeroed, so it compares pos.y itself with 5. */
+ * test reads offset.y after it was zeroed, so it compares pos.y itself with 5
+ * and the height of the flame does not count (docs/notes/original_bugs.md). */
 inline unsigned char KoopaFireball::HitsPlayer(const Vec &pos) {
-    Vec d;
     for (int i = 0; i < 64; i++) {
-        if (flames[i].life < 0.0f) {
+        Vec offset;
+        if (flames[i].age < 0.0f) {
             continue;
         }
-        PSVECSubtract(&pos, &flames[i].pos, &d);
-        d.y = 0.0f;
-        if (!(PSVECSquareMag(&d) < 400.0f)) {
+        PSVECSubtract(&pos, &flames[i].pos, &offset);
+        offset.y = 0.0f;
+        if (!(PSVECSquareMag(&offset) < 400.0f)) {
             continue;
         }
-        float dy = pos.y - d.y;
+        float dy = pos.y - offset.y;
         if (dy < 0.0f) {
             dy = -dy;
         }
@@ -486,9 +492,9 @@ inline void BlackShell::EndFlight() {
 
 /* Starts the throw from the hand joint, heading for aim. */
 inline void BlackShell::LaunchFromJoint() {
-    float m[3][4];
     HSD_JObj *j = joint;
     if (j != 0) {
+        float m[3][4];
         HSD_JObjSetupMatrix(j);
         PSMTXRotRad(mtx, 'Y', MTXDegToRad(180.0f));
         PSMTXScale(m, 1.0f, 1.0f, 1.0f);
@@ -555,9 +561,7 @@ inline BossKoopa::~BossKoopa() {
     for (int i = 0; i < 4; i++) {
         delete anims[i];
     }
-    if (SoundMgr_IsActive(SE_KOOPA_FLAME) == 1) {
-        SoundMgr_Stop(SE_KOOPA_FLAME);
-    }
+    StopFlameSe();
 }
 
 inline DefeatDemo::~DefeatDemo() {
@@ -568,7 +572,7 @@ inline DefeatDemo::~DefeatDemo() {
 }
 
 struct PlayerDriver : KartDriver {
-    PlayerDriver(int chara, void *start) : KartDriver(GetDisplayBufferIndex(), chara, start, 0, 0, 0) {}
+    PlayerDriver(int chara, float (*matrix)[4]) : KartDriver(GetDisplayBufferIndex(), chara, matrix, 0, 0, 0) {}
 };
 
 /* The black shell (it_a_03_black_shell.dat) thrown from hand at speed
@@ -651,7 +655,7 @@ void clCGameKP::InitFields() {
     active = 0;
     startSePlaying = 0;
     demoMode = 0;
-    defeated = 0;
+    defeated = false;
     demoFrame = 0;
     lavaJointA = 0;
     lavaJointB = 0;
@@ -662,12 +666,30 @@ void clCGameKP::InitFields() {
     skycloudAngle = 0.0f;
 }
 
+/* Bowser's models, or the robot's when the player is Bowser. */
+inline void BossKoopa::LoadAnims() {
+    if (g_characterId == CHARA_BOWSER) {
+        anims[KOOPA_IDLE] = new clNormal3D("boss_meka_koopa_tamb.dat", 0);
+        anims[KOOPA_FLAME] = new clNormal3D("boss_meka_koopa_frame.dat", 0);
+        anims[KOOPA_DAMAGE_L] = new clNormal3D("boss_meka_koopa_damage_l.dat", 0);
+        anims[KOOPA_DAMAGE_R] = new clNormal3D("boss_meka_koopa_damage_r.dat", 0);
+        fireball->jobj = anims[KOOPA_FLAME]->ResolveJointByName("_2challenge_meka_koopa_flame_null_joint");
+        fireball->angle = g_koopaFireballAngleKoopa;
+    } else {
+        anims[KOOPA_IDLE] = new clNormal3D("boss_koopa_tamb.dat", 0);
+        anims[KOOPA_FLAME] = new clNormal3D("boss_koopa_frame.dat", 0);
+        anims[KOOPA_DAMAGE_L] = new clNormal3D("boss_koopa_damage_l.dat", 0);
+        anims[KOOPA_DAMAGE_R] = new clNormal3D("boss_koopa_damage_r.dat", 0);
+        fireball->jobj = anims[KOOPA_FLAME]->ResolveJointByName("_2challenge_koopa_flame_null_1_joint");
+        fireball->angle = g_koopaFireballAngleOther;
+    }
+}
+
 /* Bowser's four animations (idle, fire, recoil left and right; the
  * mechanical Bowser when the player is Bowser), the fire breath on the
  * fire animation's flame joint, and random table positions from the clock
  * for the wait and the attack choice. */
 inline BossKoopa::BossKoopa(int waitMin, int waitMax) {
-
     for (int i = 0; i < 4; i++) {
         anims[i] = 0;
     }
@@ -684,21 +706,7 @@ inline BossKoopa::BossKoopa(int waitMin, int waitMax) {
     this->waitMin = waitMin;
     this->waitMax = waitMax;
     fireball = new KoopaFireball("koopa_fire.dat");
-    if (g_characterId == CHARA_BOWSER) {
-        anims[KOOPA_IDLE] = new clNormal3D("boss_meka_koopa_tamb.dat", 0);
-        anims[KOOPA_FLAME] = new clNormal3D("boss_meka_koopa_frame.dat", 0);
-        anims[KOOPA_DAMAGE_L] = new clNormal3D("boss_meka_koopa_damage_l.dat", 0);
-        anims[KOOPA_DAMAGE_R] = new clNormal3D("boss_meka_koopa_damage_r.dat", 0);
-        fireball->jobj = anims[KOOPA_FLAME]->ResolveJointByName("_2challenge_meka_koopa_flame_null_joint");
-        fireball->angle = g_koopaFireballAngleKoopa;
-    } else {
-        anims[KOOPA_IDLE] = new clNormal3D("boss_koopa_tamb.dat", 0);
-        anims[KOOPA_FLAME] = new clNormal3D("boss_koopa_frame.dat", 0);
-        anims[KOOPA_DAMAGE_L] = new clNormal3D("boss_koopa_damage_l.dat", 0);
-        anims[KOOPA_DAMAGE_R] = new clNormal3D("boss_koopa_damage_r.dat", 0);
-        fireball->jobj = anims[KOOPA_FLAME]->ResolveJointByName("_2challenge_koopa_flame_null_1_joint");
-        fireball->angle = g_koopaFireballAngleOther;
-    }
+    LoadAnims();
     /* fakematch (unrolled): one call per model.
      * natural: `for (i = 0; i < 4; i++) StartAnim(anims[i]);`, which stays a
      * loop (12-29). */
@@ -712,7 +720,6 @@ inline BossKoopa::BossKoopa(int waitMin, int waitMax) {
  * Bowser), the koopadead effect and the camera, and finds the lava, sky dome,
  * cloud and lava-flow joints it animates. */
 inline DefeatDemo::DefeatDemo() {
-
     body = 0;
     hand = 0;
     effect = 0;
@@ -759,9 +766,9 @@ clCGameKP::clCGameKP() {
     env = new clMap;
     coinVObj = 0;
     lights = 0;
-    g_raceCamera = 0;
+    g_raceShadow = 0;
     ProcessSystemTick(0);
-    cmd = new InputCmd(0x3C);
+    cmd = new InputCmd(60);
     GetRaceContextPtr()->ClearSlots();
     g_pcbSlotMode = 0;
     clItemBoxManager_GetOrCreate(0);
@@ -777,10 +784,7 @@ clCGameKP::clCGameKP() {
     ChallengeGame_CreateCameras(lakitu, scene, goalCam, 0.0f);
     ProcessSystemTick(0);
     ChallengeGame_CreateHud(&hud);
-    RaceGame_BeginWithCamera(scene);
-    g_raceTimeRemaining = MiniGame_GetTimerValue();
-    PreloadEffectResources(FXSET_CUP_KP);
-    PreloadRaceEffects();
+    ChallengeGame_BeginWithEffects(scene, FXSET_CUP_KP);
     course = (KPCourseData *)MiniGame_GetCourseData();
     if (course == 0) {
         course = (KPCourseData *)&s_defaultCourse;
@@ -816,7 +820,7 @@ clCGameKP::~clCGameKP() {
     delete audio;
     delete playerKart;
     delete cmd;
-    g_raceCamera = 0;
+    g_raceShadow = 0;
     if (coinVObj != 0) {
         delete coinVObj;
     }
@@ -879,64 +883,10 @@ inline void BlackShell::Update() {
     effect->Update();
 }
 
-/* The fire breath: while live, one of the 64 flames starts each frame at
- * the mouth joint, aimed by `angle`, at a random size, growth and alpha
- * (half alpha during the cooldown, which starts once the breath's
- * direction holds still). Every flame drifts along its velocity, rising
- * a little more each frame, grows, and dies after 64 frames. */
-inline void KoopaFireball::Update() {
-    float(*mtx)[4];
-    float m[3][4];
-    Vec d;
-
-    if (jobj == 0) {
-        return;
-    }
-    if (cooldown != 0) {
-        cooldown--;
-    }
-    if (active) {
-        mtx = HSD_JObjGetMtxPtr(jobj);
-        for (int i = 0; i < 64; i++) {
-            if (flames[i].life < 0.0f) {
-                Mtx_GetTranslation(&flames[i].pos, mtx);
-                Mtx_GetAxisZ(&flames[i].vel, mtx);
-                PSMTXRotRad(m, 'X', MTXDegToRad(angle));
-                PSMTXMultVec(m, &flames[i].vel, &flames[i].vel);
-                flames[i].scale = g_koopaFlameScaleRange * NextRand64(rnd64) + g_koopaFlameScaleMin;
-                flames[i].grow = g_koopaFlameGrowRange * NextRand48(rnd48) + g_koopaFlameGrowMin;
-                flames[i].alpha = 1.0f - 0.2f * NextRand48(rnd48);
-                if (cooldown != 0) {
-                    flames[i].alpha *= 0.5f;
-                }
-                flames[i].life = 0.0f;
-                if (cooldown == 0) {
-                    if (first) {
-                        cooldown = g_koopaFireballCooldown;
-                        first = 0;
-                        Mtx_GetAxisZ(&dir, mtx);
-                        PSVECNormalize(&dir, &dir);
-                    } else {
-                        Mtx_GetAxisZ(&d, mtx);
-                        PSVECNormalize(&d, &d);
-                        float dot = PSVECDotProduct(&d, &dir);
-                        if (dot < 0.0f) {
-                            dot = -dot;
-                        }
-                        if (dot > 0.999f) {
-                            cooldown = g_koopaFireballCooldown;
-                        } else {
-                            cooldown = 0;
-                        }
-                        dir = d;
-                    }
-                }
-                break;
-            }
-        }
-    }
+/* Moves the flames up and makes them grow until their 64 frames are over. */
+inline void KoopaFireball::MoveFlames() {
     for (int i = 0; i < 64; i++) {
-        if (flames[i].life >= 0.0f) {
+        if (flames[i].age >= 0.0f) {
             flames[i].pos.x += flames[i].vel.x * g_koopaFlameVelScale;
             flames[i].pos.y += flames[i].vel.y * g_koopaFlameVelScale;
             flames[i].pos.z += flames[i].vel.z * g_koopaFlameVelScale;
@@ -947,8 +897,163 @@ inline void KoopaFireball::Update() {
                 }
             }
             flames[i].scale += flames[i].grow;
-            if ((flames[i].life += 1.0f) >= 64.0f) {
-                flames[i].life = -1.0f;
+            if ((flames[i].age += 1.0f) >= 64.0f) {
+                flames[i].age = -1.0f;
+            }
+        }
+    }
+}
+
+/* The fire breath: while live, one of the 64 flames starts each frame at
+ * the mouth joint, aimed by `angle`, at a random size, growth and alpha
+ * (half alpha during the cooldown, which would start once the breath's
+ * direction holds still, but g_koopaFireballCooldown is 0). Every flame
+ * drifts along its velocity, rising a little more each frame, grows, and
+ * dies after 64 frames. */
+inline void KoopaFireball::Update() {
+    float(*mtx)[4];
+
+    if (jobj == 0) {
+        return;
+    }
+    if (cooldown != 0) {
+        cooldown--;
+    }
+    if (active) {
+        mtx = HSD_JObjGetMtxPtr(jobj);
+        for (int i = 0; i < 64; i++) {
+            if (flames[i].age < 0.0f) {
+                float m[3][4];
+                Mtx_GetTranslation(&flames[i].pos, mtx);
+                Mtx_GetAxisZ(&flames[i].vel, mtx);
+                PSMTXRotRad(m, 'X', MTXDegToRad(angle));
+                PSMTXMultVec(m, &flames[i].vel, &flames[i].vel);
+                flames[i].scale = g_koopaFlameScaleRange * NextRand64(rnd64) + g_koopaFlameScaleMin;
+                flames[i].grow = g_koopaFlameGrowRange * NextRand48(rnd48) + g_koopaFlameGrowMin;
+                flames[i].alpha = 1.0f - 0.2f * NextRand48(rnd48);
+                if (cooldown != 0) {
+                    flames[i].alpha *= 0.5f;
+                }
+                flames[i].age = 0.0f;
+                if (cooldown == 0) {
+                    if (first) {
+                        cooldown = g_koopaFireballCooldown;
+                        first = 0;
+                        Mtx_GetAxisZ(&dir, mtx);
+                        PSVECNormalize(&dir, &dir);
+                    } else {
+                        Vec facing;
+                        Mtx_GetAxisZ(&facing, mtx);
+                        PSVECNormalize(&facing, &facing);
+                        float dot = PSVECDotProduct(&facing, &dir);
+                        if (dot < 0.0f) {
+                            dot = -dot;
+                        }
+                        if (dot > 0.999f) {
+                            cooldown = g_koopaFireballCooldown;
+                        } else {
+                            cooldown = 0;
+                        }
+                        dir = facing;
+                    }
+                }
+                break;
+            }
+        }
+    }
+    MoveFlames();
+}
+
+/* The fire is on from frame 60 to 150 of the flame animation. */
+inline void BossKoopa::BlowFire() {
+    if (state == BossKoopa::KOOPA_FLAME && frame >= 60.0f && frame <= 150.0f) {
+        fireball->SetActive(1);
+        SoundMgr_PlayIfStopped(SE_KOOPA_FLAME);
+    } else {
+        fireball->SetActive(0);
+        StopFlameSe();
+    }
+}
+
+/* The attack: the animation runs at the speed of its kind. */
+inline void BossKoopa::TickFlame() {
+    float t;
+    switch (attack) {
+    case KOOPA_ATTACK_NORMAL:
+        frame = timer;
+        if (timer > 198.0f) {
+            reqState = BossKoopa::KOOPA_IDLE;
+        }
+        break;
+    case KOOPA_ATTACK_QUICK:
+        frame = 1.2f * timer;
+        if (timer > 165.0f) {
+            reqState = BossKoopa::KOOPA_IDLE;
+        }
+        break;
+    case KOOPA_ATTACK_SLOW:
+        t = timer;
+        if (t < 60.0f) {
+            frame = t;
+        } else {
+            frame = 0.75f * (t - 60.0f) + 60.0f;
+        }
+        if (timer > 244.0f) {
+            reqState = BossKoopa::KOOPA_IDLE;
+        }
+        break;
+    case KOOPA_ATTACK_REVENGE:
+        t = timer;
+        if (t <= 150.0f) {
+            frame = t;
+        } else if (t <= 200.0f) {
+            frame = 150.0f - (t - 150.0f);
+        } else {
+            frame = t - 100.0f;
+        }
+        if (timer > 298.0f) {
+            reqState = BossKoopa::KOOPA_IDLE;
+        }
+        break;
+    }
+}
+
+/* Bowser's idle animation, 60 frames, over and over. */
+inline void BossKoopa::TickIdle() {
+    if (timer >= 60.0f) {
+        timer = 0.0f;
+    }
+}
+
+/* The requested state starts. */
+inline void BossKoopa::ChangeState() {
+    if (state != reqState) {
+        state = reqState;
+        frame = 0.0f;
+        justChanged = 1;
+        timer = 0.0f;
+        if (state == BossKoopa::KOOPA_IDLE) {
+            wait = (int)((waitMax - waitMin) * NextRand64(waitRndIdx) + waitMin);
+        }
+    }
+}
+
+/* Once the wait is over, Bowser breathes fire, in one of three ways at
+ * random. */
+inline void BossKoopa::WaitToAttack() {
+    float roll;
+    if (IsRaceStarted()) {
+        if (wait > 0) {
+            wait--;
+        } else {
+            reqState = BossKoopa::KOOPA_FLAME;
+            roll = NextRand48(attackRndIdx);
+            if (roll < 0.5f) {
+                attack = KOOPA_ATTACK_NORMAL;
+            } else if (roll < 0.75f) {
+                attack = KOOPA_ATTACK_QUICK;
+            } else {
+                attack = KOOPA_ATTACK_SLOW;
             }
         }
     }
@@ -961,18 +1066,8 @@ inline void KoopaFireball::Update() {
  * forward again. The fireball is live, with SE_KOOPA_FLAME, from frame 60
  * to 150 of an attack. KOOPA_STOPPED freezes him. */
 inline void BossKoopa::UpdateAnim() {
-    float r;
-    float t;
 
-    if (state != reqState) {
-        state = reqState;
-        frame = 0.0f;
-        justChanged = 1;
-        timer = 0.0f;
-        if (state == BossKoopa::KOOPA_IDLE) {
-            wait = (int)((waitMax - waitMin) * NextRand64(waitRndIdx) + waitMin);
-        }
-    }
+    ChangeState();
     if (state == BossKoopa::KOOPA_STOPPED) {
         return;
     }
@@ -983,65 +1078,12 @@ inline void BossKoopa::UpdateAnim() {
     }
     switch (state) {
     case BossKoopa::KOOPA_IDLE:
-        if (timer >= 60.0f) {
-            timer = 0.0f;
-        }
+        TickIdle();
         frame = timer;
-        if (IsRaceStarted()) {
-            if (wait > 0) {
-                wait--;
-            } else {
-                reqState = BossKoopa::KOOPA_FLAME;
-                r = NextRand48(attackRndIdx);
-                if (r < 0.5f) {
-                    attack = KOOPA_ATTACK_NORMAL;
-                } else if (r < 0.75f) {
-                    attack = KOOPA_ATTACK_QUICK;
-                } else {
-                    attack = KOOPA_ATTACK_SLOW;
-                }
-            }
-        }
+        WaitToAttack();
         break;
     case BossKoopa::KOOPA_FLAME:
-        switch (attack) {
-        case KOOPA_ATTACK_NORMAL:
-            frame = timer;
-            if (timer > 198.0f) {
-                reqState = BossKoopa::KOOPA_IDLE;
-            }
-            break;
-        case KOOPA_ATTACK_QUICK:
-            frame = 1.2f * timer;
-            if (timer > 165.0f) {
-                reqState = BossKoopa::KOOPA_IDLE;
-            }
-            break;
-        case KOOPA_ATTACK_SLOW:
-            t = timer;
-            if (t < 60.0f) {
-                frame = t;
-            } else {
-                frame = 0.75f * (t - 60.0f) + 60.0f;
-            }
-            if (timer > 244.0f) {
-                reqState = BossKoopa::KOOPA_IDLE;
-            }
-            break;
-        case KOOPA_ATTACK_REVENGE:
-            t = timer;
-            if (t <= 150.0f) {
-                frame = t;
-            } else if (t <= 200.0f) {
-                frame = 150.0f - (t - 150.0f);
-            } else {
-                frame = t - 100.0f;
-            }
-            if (timer > 298.0f) {
-                reqState = BossKoopa::KOOPA_IDLE;
-            }
-            break;
-        }
+        TickFlame();
         break;
     case BossKoopa::KOOPA_DAMAGE_L:
     case BossKoopa::KOOPA_DAMAGE_R:
@@ -1054,16 +1096,19 @@ inline void BossKoopa::UpdateAnim() {
     }
     anims[state]->SetAnimFrame(frame);
     anims[state]->Exec();
-    if (state == BossKoopa::KOOPA_FLAME && frame >= 60.0f && frame <= 150.0f) {
-        fireball->SetActive(1);
-        SoundMgr_PlayIfStopped(SE_KOOPA_FLAME);
-    } else {
-        fireball->SetActive(0);
-        if (SoundMgr_IsActive(SE_KOOPA_FLAME) == 1) {
-            SoundMgr_Stop(SE_KOOPA_FLAME);
-        }
-    }
+    BlowFire();
     fireball->Update();
+}
+
+/* The flash shoots up in 6 frames and shrinks in 32. */
+inline void DefeatDemo::GrowFlash() {
+    if (frame < 198.0f) {
+        HSD_JObjSetScaleY(flash,
+                          8.0f * Saturate<float>((frame - 192.0f) / 6.0f, 0.0f, 1.0f) + 1.0f);
+    } else {
+        HSD_JObjSetScaleY(flash,
+                          9.0f - 8.8f * Saturate<float>((frame - 198.0f) / 32.0f, 0.0f, 1.0f));
+    }
 }
 
 /* The defeat demo after a win, 270 frames: Bowser's defeat sound at 180
@@ -1071,8 +1116,6 @@ inline void BossKoopa::UpdateAnim() {
  * animations at the frame, the lava scrolling and the sky turning as in
  * the race, and the flash from frame 192 to 230. */
 inline void DefeatDemo::Update() {
-    float s;
-
     if (first == 1) {
         first = 0;
     } else {
@@ -1084,41 +1127,207 @@ inline void DefeatDemo::Update() {
     if (frame == 180.0f && g_characterId != CHARA_BOWSER) {
         SoundMgr_Play(SE_KP_DEFEAT);
     }
-    scene->CoinScene3D_SetAnimFrame(frame);
-    scene->CoinScene3D_UpdateAnim();
+    scene->SetFrame(frame);
+    scene->Tick(-1.0f);
     body->SetAnimFrame(frame);
     body->Exec();
     hand->SetAnimFrame(frame);
     hand->Exec();
     effect->SetAnimFrame(frame);
     effect->Exec();
-    JObjTree_TranslateTObjs(spinA, 0.0f, 0.002f);
-    JObjTree_TranslateTObjs(spinB, 0.0f, -0.002f);
-    JObjTree_TranslateTObjs(spinC, 0.0f, -0.002f);
-    wheelAngleA += DEG_TO_RAD(1.0f) / 20.0f;
-    if (wheelAngleA >= DEG_TO_RAD(360.0f)) {
-        wheelAngleA -= DEG_TO_RAD(360.0f);
-    }
-    wheelAngleB += DEG_TO_RAD(1.0f) / 30.0f;
-    if (wheelAngleB >= DEG_TO_RAD(360.0f)) {
-        wheelAngleB -= DEG_TO_RAD(360.0f);
-    }
-    HSD_JObjSetRotationY(wheelA, wheelAngleA);
-    HSD_JObjSetRotationY(wheelB, wheelAngleB);
+    AnimateScenery(spinA, spinB, spinC, wheelA, wheelAngleA, wheelB, wheelAngleB);
     if (frame < 192.0f || frame > 230.0f) {
         HSD_JObjSetFlagsAll(flash, JOBJ_HIDDEN);
     } else {
         HSD_JObjClearFlagsAll(flash, JOBJ_HIDDEN);
-        s = Saturate<float>((frame - 192.0f) / 3.0f, 0.0f, 1.0f);
-        HSD_JObjSetScaleX(flash, 0.5f * s + 0.5f);
-        HSD_JObjSetScaleZ(flash, 0.5f * s + 0.5f);
-        if (frame < 198.0f) {
-            HSD_JObjSetScaleY(flash,
-                              8.0f * Saturate<float>((frame - 192.0f) / 6.0f, 0.0f, 1.0f) + 1.0f);
-        } else {
-            HSD_JObjSetScaleY(flash,
-                              9.0f - 8.8f * Saturate<float>((frame - 198.0f) / 32.0f, 0.0f, 1.0f));
+        float size = Saturate<float>((frame - 192.0f) / 3.0f, 0.0f, 1.0f);
+        HSD_JObjSetScaleX(flash, 0.5f * size + 0.5f);
+        HSD_JObjSetScaleZ(flash, 0.5f * size + 0.5f);
+        GrowFlash();
+    }
+}
+
+/* Stops the boss and its flame sound. */
+static inline void StopKoopa(BossKoopa *koopa) {
+    koopa->reqState = BossKoopa::KOOPA_STOPPED;
+    StopFlameSe();
+}
+
+/* Knocked out of the kart's hands. */
+inline void BlackShell::Drop() {
+    if (state == SHELL_HELD) {
+        state = SHELL_DROPPED;
+        t = 0.0f;
+        effect->Reset();
+    }
+}
+
+/* Moves the kart's matrix, turned by step, to at. */
+inline void clCGameKP::MoveKart(Mtx step, const Vec &at) {
+    PSMTXConcat(step, kartMtx, kartMtx);
+    PSMTXTrans(step, at.x, at.y, at.z);
+    PSMTXConcat(step, kartMtx, kartMtx);
+}
+
+/* A new shell drops in from above the player's kart. */
+inline void BlackShell::Appear() {
+    if (state == SHELL_NONE) {
+        float spawnMtx[3][4];
+        state = SHELL_DROPPING;
+        t = 0.0f;
+        alpha = 1.0f;
+        PSMTXRotRad(mtx, 'Y', MTXDegToRad(-90.0f));
+        PSMTXScale(spawnMtx, 0.8f, 0.8f, 0.8f);
+        PSMTXConcat(mtx, spawnMtx, mtx);
+        mtx[0][3] = s_shellStart.x;
+        mtx[1][3] = 50.0f + s_shellStart.y;
+        mtx[2][3] = s_shellStart.z;
+    }
+}
+
+inline void BlackShell::Land() {
+    if (state == SHELL_DROPPING) {
+        state = SHELL_LANDED;
+        t = 0.0f;
+        alpha = 0.0f;
+    }
+}
+
+/* The kart leaves the ground for the jump or the change of lane. */
+inline void clCGameKP::Hop() {
+    visual->SuppressTireEffect();
+    audio->PlaySE(SE_JUMP);
+    playerKart->AnimJump();
+}
+
+inline void clCGameKP::LandKart(float tireStrength) {
+    visual->ResumeTireEffect(tireStrength);
+    audio->PlaySE(SE_LAND);
+}
+
+inline void clCGameKP::StartLaneChange(int target) {
+    laneTarget = target;
+    laneT = 0.0f;
+}
+
+/* The race stops, and the result comes up. */
+inline void clCGameKP::ShowResult() {
+    if (defeated) {
+        StopKoopa(koopa);
+        hud->ShowChallengeResult(1, RecordResult(1, 0), debris->CountBroken());
+        SetCourseScene3D(defeatDemo->scene);
+        g_raceEnded = 1;
+        g_lakituStartAnimDone = 0;
+    } else {
+        StopKoopa(koopa);
+        playerKart->StartPose();
+        hud->ShowChallengeResult(0, RecordResult(0, 0), debris->CountBroken());
+        scene->SetMode(CAMERA_ORBIT);
+        RaceSound_OnFinish(0);
+        g_lakituStartAnimDone = 0;
+    }
+}
+
+/* Ends the game when all blocks are down or the time is over. */
+inline void clCGameKP::CountTimeDown() {
+    if (IsRaceStarted() && demoMode == 0) {
+        if (debris->AllBroken()) {
+            demoMode = 1;
+            defeated = true;
+            StopRumble();
+        } else if (g_raceTimeRemaining >= 0.0f) {
+            g_raceTimeRemaining -= 1.0f / 60.0f;
+            if (g_raceTimeRemaining < 0.0f) {
+                g_raceTimeRemaining = 0.0f;
+                demoMode = 1;
+                StopRumble();
+            }
         }
+    }
+}
+
+/* The kart burns for 60 frames. */
+inline void clCGameKP::TickBurn() {
+    if (hitT >= 0.0f) {
+        if ((hitT += 1.0f) > 60.0f) {
+            driver->itemBus->ApplyItemEventClear(ITEM_FIRE_BALL_M);
+            visual->ClearItemVisual(ITEM_FIRE_BALL_M);
+            hitT = -1.0f;
+        }
+    }
+}
+
+/* The fireball reached the kart: the shell in its hands is lost, when the
+ * course says so. */
+inline void clCGameKP::HitByFlame() {
+    if (blackShell->IsHeld() && course->loseShellOnHit) {
+        StopRumble();
+        blackShell->Drop();
+        playerKart->AnimDropShell();
+    }
+}
+
+/* Over to the next lane in 15 frames. */
+inline void clCGameKP::TickLaneChange(Vec &pos) {
+    if (lane != laneTarget) {
+        laneT += 1.0f;
+        if (laneT < 15.0f) {
+            yaw = s_laneYaw[lane] + laneT * (s_laneYaw[laneTarget] - s_laneYaw[lane]) / 15.0f;
+            pos.y += 5.0f * LUT_SinDeg(12.0f * laneT);
+        } else {
+            yaw = s_laneYaw[laneTarget];
+        }
+        if (laneT == 15.0f) {
+            LandKart(0.2f);
+        } else if (laneT > 20.0f) {
+            lane = laneTarget;
+        }
+    }
+}
+
+/* The jump on the spot (cmd): 30 frames up and down, then the landing. The hop
+ * of a lane change is in TickLaneChange. */
+inline void clCGameKP::TickHop(Vec &pos) {
+    if (jumpT >= 0.0f && demoMode == 0) {
+        jumpT += 1.0f;
+        if (jumpT < 30.0f) {
+            pos.y += 10.0f * LUT_SinDeg(6.0f * jumpT);
+        }
+        if (jumpT == 30.0f) {
+            LandKart(0.5f);
+        } else if (jumpT > 35.0f) {
+            jumpT = -1.0f;
+        }
+    }
+}
+
+/* The fog sounds until the race starts. */
+inline void clCGameKP::TickFogSound() {
+    if (!IsRaceStarted()) {
+        if (startSePlaying == 0) {
+            SoundMgr_Play(SE_KP_FOG);
+            startSePlaying = 1;
+        }
+    } else if (startSePlaying == 1) {
+        clSound::fadeOut(SE_KP_FOG, 1);
+        startSePlaying = 0;
+    }
+}
+
+/* Bowser's flame hits the player: it burns like the fire ball and the shell is
+ * lost. */
+inline void clCGameKP::CheckFlame(const Vec &pos) {
+    unsigned char hitFlame = koopa->fireball->HitsPlayer(pos);
+    if (hitFlame) {
+        HitByFlame();
+        if (blackShell->IsFlying()) {
+            blackShell->EndFlight();
+        }
+        driver->itemBus->ApplyItemEventSet(ITEM_FIRE_BALL_M, 1);
+        visual->SetSecondaryItemVisual(ITEM_FIRE_BALL_M, 1);
+        audio->PlayVoice(CHARAVOICE_TROUBLE);
+        playerKart->AnimFireballHit();
+        hitT = 0.0f;
     }
 }
 
@@ -1136,45 +1345,17 @@ inline void DefeatDemo::Update() {
  * after a win. Returns TransitionToResult() once the overlay is done, else
  * FLOWJUMP_STAY. */
 int clCGameKP::Update() {
-    ItemEffectBus *bus;
-    BlackShell *ss;
     Vec pos;
     Vec side;
     Vec fwd;
     Vec eye;
     Vec at;
-    Vec shellPos;
-    Vec coinPos;
     float stepMtx[3][4];
-    float spawnMtx[3][4];
-    float steer;
-    float accel;
-    float brake;
-    float steer2;
-    unsigned char busy;
-    unsigned char hitFlame;
-    int hit;
-    int debrisCount;
-    int coins;
-    CoinTable *divisor;
-    int dir;
-    KoopaFireball *fb;
-    clCGameKP *me = this; /* the kart matrix is reached through a copy of
-                           * this, which keeps its address from being
-                           * computed once for the whole function */
 
     if (!active) {
         active = 1;
     }
-    if (!IsRaceStarted()) {
-        if (startSePlaying == 0) {
-            SoundMgr_Play(SE_KP_FOG);
-            startSePlaying = 1;
-        }
-    } else if (startSePlaying == 1) {
-        clSound::fadeOut(SE_KP_FOG, 1);
-        startSePlaying = 0;
-    }
+    TickFogSound();
     teSingleton<clMenuInput>::GetInstance()->ProcessInput();
     GetRaceContextPtr()->PerFrameUpdate();
     clInputInterface *pad = GetInputManager()->GetPlayer(0);
@@ -1183,54 +1364,39 @@ int clCGameKP::Update() {
     pos.z = 370.0f;
 
     if (demoMode == 0) {
-        steer = pad->GetSteering();
-        bus = driver->itemBus;
+        float steer = pad->GetSteering();
+        ItemEffectBus *bus = driver->itemBus;
         bus->SnapshotAndFullReset();
         if (IsRaceStarted()) {
-            busy = 0;
+            unsigned char busy = 0;
+            int hit;
+            Vec shellPos;
             if (jumpT >= 0.0f || hitT >= 0.0f || lane != laneTarget) {
                 busy = 1;
             }
-            brake = pad->GetBrake();
-            accel = pad->GetAccelerator();
-            steer2 = pad->GetSteering();
+            float brake = pad->GetBrake();
+            float accel = pad->GetAccelerator();
+            float steer2 = pad->GetSteering();
             cmd->PushSample(0, QuantizeInput(steer2), QuantizeInput(accel), QuantizeInput(brake));
             cmd->TickAndDetectAndClear();
             blackShell->Update();
 
-            struct ShellUpdate {
-                BlackShell *active;
-                int particleKind;
-            } shell;
-            shell.active = blackShell;
-            switch (shell.active->state) {
+            switch (blackShell->state) {
             case BlackShell::SHELL_NONE:
                 if (shellWait > 0) {
                     shellWait--;
-                } else if (shell.active->state == BlackShell::SHELL_NONE) {
-                    shell.active->state = BlackShell::SHELL_DROPPING;
-                    shell.active->t = 0.0f;
-                    shell.active->alpha = 1.0f;
-                    PSMTXRotRad(shell.active->mtx, 'Y', MTXDegToRad(-90.0f));
-                    PSMTXScale(spawnMtx, 0.8f, 0.8f, 0.8f);
-                    PSMTXConcat(shell.active->mtx, spawnMtx, shell.active->mtx);
-                    shell.active->mtx[0][3] = s_shellStart.x;
-                    shell.active->mtx[1][3] = 50.0f + s_shellStart.y;
-                    shell.active->mtx[2][3] = s_shellStart.z;
+                } else {
+                    blackShell->Appear();
                 }
                 break;
             case BlackShell::SHELL_DROPPING:
-                if (shell.active->mtx[1][3] < 12.0f + kartMtx[1][3]) {
-                    if (shell.active->state == BlackShell::SHELL_DROPPING) {
-                        shell.active->state = BlackShell::SHELL_LANDED;
-                        shell.active->t = 0.0f;
-                        shell.active->alpha = 0.0f;
-                    }
+                if (blackShell->mtx[1][3] < 12.0f + kartMtx[1][3]) {
+                    blackShell->Land();
                 }
                 break;
             case BlackShell::SHELL_LANDED:
                 if (playerKart->AnimHoldShell()) {
-                    blackShell->Arm(s_laneTargets + laneTarget * 3);
+                    blackShell->Arm(s_laneTargets[laneTarget]);
                     shellWait = course->shellWait;
                     SetRumbleOutput(0, 1);
                     SetRumbleOutput(1, 1);
@@ -1238,10 +1404,10 @@ int clCGameKP::Update() {
                 break;
             case BlackShell::SHELL_HELD:
                 if (!busy) {
-                    if (shell.active->IsReady() && Input_IsItemButtonPressed(pad->GetPressed(INPUT_ANY_BUT_CANCEL)) &&
+                    if (blackShell->IsReady() && Input_IsItemButtonPressed(pad->GetPressed(INPUT_ANY_BUT_CANCEL)) &&
                         playerKart->AnimThrowShell()) {
                         StopRumble();
-                        SetRumbleMode(0, RUMBLE_FLICKER, 0x1E);
+                        SetRumbleMode(0, RUMBLE_FLICKER, 30);
                         SoundMgr_PlaySE(SE_ITEM_ATTACK);
                         blackShell->Launch();
                         busy = 1;
@@ -1249,7 +1415,7 @@ int clCGameKP::Update() {
                 }
                 break;
             case BlackShell::SHELL_ROLLING:
-                Mtx_GetTranslation(&shellPos, shell.active->mtx);
+                Mtx_GetTranslation(&shellPos, blackShell->mtx);
                 hit = debris->TriggerNear(&shellPos, 5.0f);
                 if (hit >= 0) {
                     blackShell->EndFlight();
@@ -1261,12 +1427,12 @@ int clCGameKP::Update() {
                     }
                     audio->PlayVoice(CHARAVOICE_HIT_RIVAL);
                     playerKart->AnimShellHit();
-                    if (debris->CountActive() < 4) {
+                    if (debris->CountBroken() < 4) {
                         DebugPrintf("Hit No = %d\n", hit);
-                        shell.particleKind = CoinHitIsNear(hit);
-                        particles->Spawn(shell.particleKind, shellPos, 30.0f);
-                        particles->Spawn(shell.particleKind, shellPos, 0.0f);
-                        particles->Spawn(shell.particleKind, shellPos, -30.0f);
+                        int shotKind = CoinShotKindFor(hit);
+                        particles->Spawn(shotKind, shellPos, 30.0f);
+                        particles->Spawn(shotKind, shellPos, 0.0f);
+                        particles->Spawn(shotKind, shellPos, -30.0f);
                     }
                 }
                 break;
@@ -1274,105 +1440,40 @@ int clCGameKP::Update() {
 
             if (!busy && cmd->GetDetectedFlag()) {
                 jumpT = 0.0f;
-                visual->SuppressTireEffect();
-                audio->PlaySE(SE_JUMP);
-                playerKart->AnimJump();
+                Hop();
                 busy = 1;
             }
             if (!busy) {
                 clMenuInput *const laneInput = teSingleton<clMenuInput>::ms_instance;
                 if (SINGLETON_INSTANCE(laneInput) != 0) {
-                    dir = SINGLETON_INSTANCE(laneInput)->dir;
+                    int dir = SINGLETON_INSTANCE(laneInput)->dir;
                     if (dir == 1) {
                         if (lane < 4) {
-                            laneTarget = lane + 1;
-                            laneT = 0.0f;
+                            StartLaneChange(lane + 1);
                         }
                     } else if (dir == -1) {
                         if (lane > 0) {
-                            laneTarget = lane - 1;
-                            laneT = 0.0f;
+                            StartLaneChange(lane - 1);
                         }
                     }
                     if (lane != laneTarget) {
-                        blackShell->UpdateAim(s_laneTargets + laneTarget * 3);
-                        visual->SuppressTireEffect();
-                        audio->PlaySE(SE_JUMP);
-                        playerKart->AnimJump();
+                        blackShell->UpdateAim(s_laneTargets[laneTarget]);
+                        Hop();
                     }
                 }
             }
         }
 
-        if (jumpT >= 0.0f && demoMode == 0) {
-            jumpT += 1.0f;
-            if (jumpT < 30.0f) {
-                pos.y += 10.0f * LUT_Sin12Bit(6.0f * jumpT);
-            }
-            if (jumpT == 30.0f) {
-                visual->ResumeTireEffect(0.5f);
-                audio->PlaySE(SE_LAND);
-            } else if (jumpT > 35.0f) {
-                jumpT = -1.0f;
-            }
-        }
-        if (lane != laneTarget) {
-            laneT += 1.0f;
-            if (laneT < 15.0f) {
-                yaw = s_laneYaw[lane] + laneT * (s_laneYaw[laneTarget] - s_laneYaw[lane]) / 15.0f;
-                pos.y += 5.0f * LUT_Sin12Bit(12.0f * laneT);
-            } else {
-                yaw = s_laneYaw[laneTarget];
-            }
-            if (laneT == 15.0f) {
-                visual->ResumeTireEffect(0.2f);
-                audio->PlaySE(SE_LAND);
-            } else if (laneT > 20.0f) {
-                lane = laneTarget;
-            }
-        }
+        TickHop(pos);
+        TickLaneChange(pos);
 
-        PSMTXScale(me->kartMtx, 1.0f, 1.0f, 1.0f);
+        PSMTXScale(kartMtx, 1.0f, 1.0f, 1.0f);
         PSMTXRotRad(stepMtx, 'Y', MTXDegToRad((180.0f + yaw)));
-        PSMTXConcat(stepMtx, me->kartMtx, me->kartMtx);
-        PSMTXTrans(stepMtx, pos.x, pos.y, pos.z);
-        PSMTXConcat(stepMtx, me->kartMtx, me->kartMtx);
+        MoveKart(stepMtx, pos);
 
         koopa->UpdateAnim();
-        fb = koopa->fireball;
-        hitFlame = fb->HitsPlayer(pos);
-        if (hitFlame) {
-            ss = blackShell;
-            if (ss->state == BlackShell::SHELL_HELD && course->loseShellOnHit) {
-                StopRumble();
-                ss = blackShell;
-                if (ss->state == BlackShell::SHELL_HELD) {
-                    ss->state = BlackShell::SHELL_DROPPED;
-                    ss->t = 0.0f;
-                    ss->effect->Reset();
-                }
-                playerKart->AnimDropShell();
-            }
-            ss = blackShell;
-            if (ss->IsFlying()) {
-                ss->EndFlight();
-            }
-            driver->itemBus->ApplyItemEventSet(ITEM_FIRE_BALL_M, 1);
-            visual->SetSecondaryItemVisual(ITEM_FIRE_BALL_M, 1);
-            audio->PlayVoice(CHARAVOICE_TROUBLE);
-            playerKart->AnimFireballHit();
-            hitT = 0.0f;
-        }
-        if (hitT >= 0.0f) {
-            float hitT = this->hitT;
-            hitT += 1.0f;
-            this->hitT = hitT;
-            if (hitT > 60.0f) {
-                driver->itemBus->ApplyItemEventClear(ITEM_FIRE_BALL_M);
-                visual->ClearItemVisual(ITEM_FIRE_BALL_M);
-                this->hitT = -1.0f;
-            }
-        }
+        CheckFlame(pos);
+        TickBurn();
         driver->ItemStateMachine_Timed(0, 0.0f, 0.0f);
         visual->Tick(GetDisplayBufferIndex());
         audio->Update();
@@ -1393,12 +1494,10 @@ int clCGameKP::Update() {
         at.y += 17.3f;
         scene->SetEyePosition(&eye);
         scene->SetInterest(&at);
-    } else if (defeated == 0) {
-        PSMTXScale(me->kartMtx, 1.0f, 1.0f, 1.0f);
+    } else if (!defeated) {
+        PSMTXScale(kartMtx, 1.0f, 1.0f, 1.0f);
         PSMTXRotRad(stepMtx, 'Y', MTXDegToRad(180.0f));
-        PSMTXConcat(stepMtx, me->kartMtx, me->kartMtx);
-        PSMTXTrans(stepMtx, pos.x, pos.y, pos.z);
-        PSMTXConcat(stepMtx, me->kartMtx, me->kartMtx);
+        MoveKart(stepMtx, pos);
         driver->ItemStateMachine_Timed(0, 0.0f, 0.0f);
         visual->Tick(GetDisplayBufferIndex());
         playerKart->Update(0.0f);
@@ -1409,43 +1508,18 @@ int clCGameKP::Update() {
     particles->Update();
     debris->Update();
     demoVfx->Update();
-    JObjTree_TranslateTObjs(lavaJointA, 0.0f, 0.002f);
-    JObjTree_TranslateTObjs(lavaJointB, 0.0f, -0.002f);
-    JObjTree_TranslateTObjs(lavaJointC, 0.0f, -0.002f);
-    skydomeAngle += DEG_TO_RAD(1.0f) / 20.0f;
-    if (skydomeAngle >= DEG_TO_RAD(360.0f)) {
-        skydomeAngle -= DEG_TO_RAD(360.0f);
-    }
-    skycloudAngle += DEG_TO_RAD(1.0f) / 30.0f;
-    if (skycloudAngle >= DEG_TO_RAD(360.0f)) {
-        skycloudAngle -= DEG_TO_RAD(360.0f);
-    }
-    HSD_JObjSetRotationY(skydome, skydomeAngle);
-    HSD_JObjSetRotationY(skycloud, skycloudAngle);
+    AnimateScenery(lavaJointA, lavaJointB, lavaJointC, skydome, skydomeAngle, skycloud, skycloudAngle);
 
-    if (IsRaceStarted() && demoMode == 0) {
-        if (debris->AllActive()) {
-            demoMode = 1;
-            defeated = 1;
-            StopRumble();
-        } else if (g_raceTimeRemaining >= 0.0f) {
-            g_raceTimeRemaining -= 1.0f / 60.0f;
-            if (g_raceTimeRemaining < 0.0f) {
-                g_raceTimeRemaining = 0.0f;
-                demoMode = 1;
-                StopRumble();
-            }
-        }
-    }
+    CountTimeDown();
     hud->SetTimeLeft(g_raceTimeRemaining);
     hud->FrameUpdate();
     teSingleton<clScreenEffect>::GetInstance()->Tick();
 
     if (demoMode != 0) {
         if (demoFrame == 0) {
-            coins = 0;
-            debrisCount = debris->CountActive();
-            divisor = MiniGame_GetCoinTable();
+            int coins = 0;
+            int debrisCount = debris->CountBroken();
+            CoinTable *divisor = MiniGame_GetCoinTable();
             if (divisor != 0) {
                 if (debrisCount > 0 && debrisCount <= 4) {
                     coins = divisor->byCount[debrisCount - 1];
@@ -1454,32 +1528,14 @@ int clCGameKP::Update() {
                 }
                 SetChallengeCoins(coins);
             }
-            if (defeated) {
-                koopa->reqState = BossKoopa::KOOPA_STOPPED;
-                if (SoundMgr_IsActive(SE_KOOPA_FLAME) == 1) {
-                    SoundMgr_Stop(SE_KOOPA_FLAME);
-                }
-                hud->ShowChallengeResult(1, CalcResultText(1, 0), debris->CountActive());
-                SetCourseScene3D(defeatDemo->scene);
-                g_raceEnded = 1;
-                g_lakituStartAnimDone = 0;
-            } else {
-                koopa->reqState = BossKoopa::KOOPA_STOPPED;
-                if (SoundMgr_IsActive(SE_KOOPA_FLAME) == 1) {
-                    SoundMgr_Stop(SE_KOOPA_FLAME);
-                }
-                playerKart->StartPose();
-                hud->ShowChallengeResult(0, CalcResultText(0, 0), debris->CountActive());
-                scene->SetMode(CAMERA_ORBIT);
-                RaceSound_OnFinish(0);
-                g_lakituStartAnimDone = 0;
-            }
-            SaveResult(coins, defeated);
+            ShowResult();
+            PlayResultSounds(coins, defeated);
         } else if (defeated) {
             defeatDemo->Update();
         }
         demoFrame++;
-        if (demoFrame == 200 && defeated == 1) {
+        if (demoFrame == 200 && defeated == true) {
+            Vec coinPos;
             defeatDemo->scene->GetInterest(&coinPos);
             particles->Spawn(COINSHOT_HIGH, coinPos, 10.0f);
             particles->Spawn(COINSHOT_HIGH, coinPos, 25.0f);
@@ -1507,26 +1563,28 @@ static inline void FlushWithEffects() {
     Challenge_DrawScreenEffects();
 }
 
+/* The demo's body, hand and effect. */
+inline void DefeatDemo::DrawModels() {
+    body->RenderJObjTree(7);
+    hand->RenderJObjTree(7);
+    effect->RenderJObjTree(7);
+}
+
 /* The race, the defeat demo after a win, or the course with the kart
  * after a loss, then the HUD and the fade. */
 void clCGameKP::Draw() {
-    DefeatDemo *demo;
-
     if (active == 0) {
         return;
     }
     if (demoMode == 0) {
         DrawRace();
-    } else if (defeated != 0) {
+    } else if (defeated) {
         if (defeatDemo->scene->Ready() == 1) {
             teSingleton<clDrawManager>::GetInstance()->ResetBuckets();
             SceneLights_SelectNearest();
             defeatDemo->scene->DebugFlush();
             SceneFog_Apply();
-            demo = defeatDemo;
-            demo->body->RenderJObjTree(7);
-            demo->hand->RenderJObjTree(7);
-            demo->effect->RenderJObjTree(7);
+            defeatDemo->DrawModels();
             demoVfx->Draw();
             particles->Draw();
             FlushWithEffects();

@@ -1,7 +1,7 @@
 /*
- * 0x801375D8..0x80138CE4: frustum and occluder culling of spheres.
- * Scene3D builds the frustum and calls Cull_BeginFrame each frame;
- * clMap collects the course's occluders and frees them.
+ * Frustum and occluder culling of spheres. Scene3D builds the frustum and
+ * calls Cull_BeginFrame each frame; clMap collects the course's occluders and
+ * frees them.
  */
 #include "game/Cull_SphereInFrustum.h"
 
@@ -18,6 +18,7 @@
 #include "game/DObjNav.h"
 #include "game/PObjNav.h"
 #include "game/types/Vec3c.h"
+#include "game/KeepWithin.h"
 struct OccluderShape {
     Vec pts[4];
     float zmax;
@@ -36,7 +37,6 @@ struct Occluder {
     unsigned char SphereNotOccluded(Vec *viewCenter, float radius);
 };
 
-extern "C" {
 float (*g_cullViewMtx)[4];
 CameraFrustum *g_cullFrustum;
 Occluder *g_occluders;
@@ -44,9 +44,8 @@ Occluder *g_activeOccluders;
 Vec g_cullViewCenter;
 
 /* miyazakishare.cpp; no header declares it. */
-unsigned char DList_GetWorldQuad(HSD_JObj *jobj, HSD_PObj *pobj, Vec *corner0, Vec *corner1, Vec *corner2, Vec *corner3);
-
-}
+unsigned char DList_GetWorldQuad(HSD_JObj *jobj, HSD_PObj *pobj, Vec *corner0, Vec *corner1,
+                                 Vec *corner2, Vec *corner3);
 
 static inline void Vec_Max(Vec *v, const Vec *p) {
     if (p->x > v->x) {
@@ -61,15 +60,9 @@ static inline void Vec_Max(Vec *v, const Vec *p) {
 }
 
 static inline void Vec_Min(Vec *v, const Vec *p) {
-    if (p->x < v->x) {
-        v->x = p->x;
-    }
-    if (p->y < v->y) {
-        v->y = p->y;
-    }
-    if (p->z < v->z) {
-        v->z = p->z;
-    }
+    KeepAtMost(v->x, p->x);
+    KeepAtMost(v->y, p->y);
+    KeepAtMost(v->z, p->z);
 }
 
 /* Occluder from four corner points: stores the quad and a bounding sphere
@@ -125,10 +118,10 @@ static inline void MirrorX(Vec &mirrored, Vec &corner) {
 /* The view-space frustum of a camera with vertical field of view fovy
  * (radians): the clip distances and the four side planes through the eye. */
 void CameraFrustum::Build(float fovy, float aspect, float znear, float zfar) {
-    Vec origin;
-    Vec farCorner;
-    Vec mirroredCorner;
     if (this != 0) {
+        Vec mirroredCorner;
+        Vec farCorner;
+        Vec origin;
         nearZ = -znear;
         farZ = -zfar;
         float tanHalfFovY = tanf(0.5f * fovy);
@@ -155,7 +148,6 @@ void CameraFrustum::Build(float fovy, float aspect, float znear, float zfar) {
  * descending into instances) to g_occluders. */
 void Occluder_CollectFromJObj(HSD_JObj *root)
 {
-    Vec quad[4];
 
     if (root) {
         HSD_JObj *jobj;
@@ -165,6 +157,7 @@ void Occluder_CollectFromJObj(HSD_JObj *root)
         for (jobj = root; jobj; jobj = next) {
             for (HSD_DObj *dobj = HSD_JObjGetDObj(jobj); dobj; dobj = HSD_DObjGetNext(dobj)) {
                 for (HSD_PObj *pobj = HSD_DObjGetPObj(dobj); pobj; pobj = HSD_PObjGetNext(pobj)) {
+                    Vec quad[4];
                     if (DList_GetWorldQuad(jobj, pobj, &quad[0], &quad[1], &quad[2], &quad[3])) {
                         Occluder *o = new Occluder(&quad[0], &quad[1], &quad[2], &quad[3]);
                         Occluder *p;
@@ -264,7 +257,8 @@ unsigned char OccluderShape::ProjectToView() {
  * (z, then x, then y), testing near and far, then the side planes, then
  * bottom and top. */
 static unsigned char SphereInViewFrustum(Vec *center, Vec *viewCenter, float radius) {
-    viewCenter->z = g_cullViewMtx[2][0] * center->x + g_cullViewMtx[2][1] * center->y + g_cullViewMtx[2][2] * center->z +
+    viewCenter->z = g_cullViewMtx[2][0] * center->x + g_cullViewMtx[2][1] * center->y +
+        g_cullViewMtx[2][2] * center->z +
            g_cullViewMtx[2][3];
     if (viewCenter->z - radius > g_cullFrustum->nearZ) {
         return 0;
@@ -272,7 +266,8 @@ static unsigned char SphereInViewFrustum(Vec *center, Vec *viewCenter, float rad
     if (viewCenter->z + radius < g_cullFrustum->farZ) {
         return 0;
     }
-    viewCenter->x = g_cullViewMtx[0][0] * center->x + g_cullViewMtx[0][1] * center->y + g_cullViewMtx[0][2] * center->z +
+    viewCenter->x = g_cullViewMtx[0][0] * center->x + g_cullViewMtx[0][1] * center->y +
+        g_cullViewMtx[0][2] * center->z +
            g_cullViewMtx[0][3];
     if (viewCenter->x * g_cullFrustum->right.x + viewCenter->z * g_cullFrustum->right.z > radius) {
         return 0;
@@ -280,7 +275,8 @@ static unsigned char SphereInViewFrustum(Vec *center, Vec *viewCenter, float rad
     if (viewCenter->x * g_cullFrustum->left.x + viewCenter->z * g_cullFrustum->left.z > radius) {
         return 0;
     }
-    viewCenter->y = g_cullViewMtx[1][0] * center->x + g_cullViewMtx[1][1] * center->y + g_cullViewMtx[1][2] * center->z +
+    viewCenter->y = g_cullViewMtx[1][0] * center->x + g_cullViewMtx[1][1] * center->y +
+        g_cullViewMtx[1][2] * center->z +
            g_cullViewMtx[1][3];
     if (viewCenter->y * g_cullFrustum->bottom.y + viewCenter->z * g_cullFrustum->bottom.z > radius) {
         return 0;
@@ -387,7 +383,7 @@ static unsigned char SphereInViewFrustumGlobal(Vec *center, float radius) {
  * g_cullViewCenter. */
 unsigned char Cull_SphereVisible(Vec *center, float radius)
 {
-    if (!SphereInViewFrustumGlobal(center, radius)) {
+    if (!Cull_SphereInFrustum(center, radius)) {
         return 0;
     }
     for (Occluder *o = g_activeOccluders; o != 0; o = o->activeNext) {

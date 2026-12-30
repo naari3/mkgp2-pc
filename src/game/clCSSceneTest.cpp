@@ -2,7 +2,7 @@
  * 0x8016504C..0x80167310: clCSSceneTest, the debug test scene, and its five
  * pages clCSPartsTest (model viewer), clCSPartsRankTest (title names),
  * clCSPartsGetItemTest (item placement editor), clCSPartsTitleTest (title
- * preview) and clCSPartsSpriteTest (sprite/sound id viewer).
+ * preview) and clCSPartsSpriteTest (sprite id viewer).
  *
  * Compiled with -inline deferred: the scene's members are in reverse
  * address order. The page classes are written entirely inside their class
@@ -48,20 +48,18 @@
 #include "game/SafeDelete.h"
 #include "game/types/clCSPartsInerface.h"
 #include <dolphin/gx/GXManage.h>
+#include "game/Backup.h"
 extern "C" {
 class clRankLog;
-/* Backup.cpp takes the four entries as unsigned char; with that prototype
- * this call would truncate g_characterId, which the target does not. */
-int TaRecord_InsertResult(unsigned short *name, unsigned char title, unsigned char titleParam, unsigned char titleName, int kart, float time);
 }
 struct clCSModel;
 
 /* The menu parts the scene shows for scene numbers 0..2 and 11 (their own
  * units), and the model page's parts. */
 
-/* Sprite/sound id viewer (scene 3). */
 /* Auto-repeat count of the test pages: counts up while the accelerator is
- * held and down while the brake is, wrapping between 18 and 20. */
+ * held and down while the brake is, going back from 20 to 18 (-20 to -18),
+ * so a held pedal steps once, then every third frame from frame 20. */
 static void TickPedalRepeat(int *repeat) {
     if (GetInputManager()->GetPlayer(0)->GetAccelerator() > 0.7f) {
         if (*repeat < 0) {
@@ -80,13 +78,14 @@ static void TickPedalRepeat(int *repeat) {
     }
 }
 
+/* Sprite id viewer (scene 3): every sprite resource id in turn. */
 class clCSPartsSpriteTest : public clCTaskInterface {
 public:
     unsigned char quit;
     int layer; /* sprite layer the test screens draw to */
-    int soundId;
+    int spriteId;
     int repeat;
-    clCSPartsSpriteTest() : clCTaskInterface(0) { quit = 0; layer = 0; soundId = 0x32e; repeat = 0; SpriteHandle_ResetAll(); }
+    clCSPartsSpriteTest() : clCTaskInterface(0) { quit = 0; layer = 0; spriteId = 0x32e; repeat = 0; SpriteHandle_ResetAll(); }
     virtual void Finish() { delete this; }
     virtual ~clCSPartsSpriteTest() { SpriteHandle_ResetAll(); }
     virtual void run() {
@@ -101,13 +100,13 @@ public:
             if (GetInputManager()->GetPlayer(0)->IsHeld(INPUT_ITEM)) step = -10;
             else step = -1;
         }
-        int old = soundId;
-        soundId += step;
-        if (soundId <= -1) soundId = 0x2aff;
-        if (soundId >= 0x2b00) soundId = 0;
-        if (old != soundId) ReleaseResource(old);
-        Draw2D_Sprite(layer, 320.0f, 240.0f, soundId);
-        Draw2D_TextF0(layer, 20.0f, 20.0f, "スプライトID %04d", soundId);
+        int old = spriteId;
+        spriteId += step;
+        if (spriteId <= -1) spriteId = 0x2aff;
+        if (spriteId >= 0x2b00) spriteId = 0;
+        if (old != spriteId) ReleaseResource(old);
+        Draw2D_Sprite(layer, 320.0f, 240.0f, spriteId);
+        Draw2D_TextF0(layer, 20.0f, 20.0f, "スプライトID %04d", spriteId);
     }
     virtual void Draw() {}
 };
@@ -224,12 +223,6 @@ public:
         delete[] table;
     }
     virtual void run() {
-        int next;
-        int tier;
-        int overlay;
-        int tierSprite;
-        int overlaySprite;
-        ItemClassColor *params;
         if (quit == 1) { finishState = 1; return; }
         TickPedalRepeat(&repeat);
         if (GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL)) {
@@ -245,7 +238,7 @@ public:
                 else if (--editRepeat < -20) editRepeat = -18;
             } else editRepeat = 0;
         }
-        next = item;
+        int next = item;
         if (repeat == 1) next = item + 1;
         else if (repeat == -1) next = item - 1;
         if (next != item) {
@@ -292,6 +285,7 @@ public:
             model->SetScreenScale(0.0f, 1.0f);
         }
         if (model) {
+            int tierSprite;
             model->SetScreenPos(114.0f, 358.0f);
             Item_PoseModel(model, p, 0.02f);
             Draw2D_TextF1(layer, 70.0f, 24.0f * (cursor + 1) + 50.0f, ">");
@@ -303,12 +297,12 @@ public:
             Draw2D_TextF1(layer, 100.0f, 170.0f, "ＲＹ：%f", p->rot.y);
             Draw2D_TextF1(layer, 100.0f, 194.0f, "ＲＺ：%f", p->rot.z);
             Draw2D_TextF1(layer, 100.0f, 218.0f, "Ｓ　：%f", p->scale);
-            tier = Item_GetTier(item);
-            overlay = Item_GetOverlayIcon(item);
+            int tier = Item_GetTier(item);
+            int overlay = Item_GetOverlayIcon(item);
             if (tier < 0) tierSprite = -1;
             else tierSprite = tier + RES_CARD_ITEM_CLASS_0;
-            overlaySprite = overlay < 0 ? -1 : overlay + RES_CARD_ITEM_OVERLAY_0;
-            params = ItemClass_GetColor(tier);
+            int overlaySprite = overlay < 0 ? -1 : overlay + RES_CARD_ITEM_OVERLAY_0;
+            ItemClassColor *params = ItemClass_GetColor(tier);
             Draw2D_SpriteScaledRGBA(layer, 320.0f, 373.0f, 1.1f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, RES_CEREMONY_BAND, 0);
             Draw2D_SpriteRGBA(layer, 114.0f, 373.0f, 1.0f, 1.0f, 1.0f, 1.0f, RES_CEREMONY_WREATH);
             int icon = Cup_GetModelResource(g_cupId, 0);
@@ -451,6 +445,9 @@ void clCSSceneTest::Destroy() {
     delete this;
 }
 
+/* A test scene of kind id: a result screen (GP, TA once or over and over,
+ * challenge with value cups set as cleared) or one of the test pages above
+ * (sprite ids, title, item placement, title names, the model viewer 0..3). */
 clCSSceneTest::clCSSceneTest(unsigned int id, unsigned int value) {
     SpriteHandle_ResetAll();
     active = 0;

@@ -3,7 +3,6 @@
 
 #include "game/types/CardTextLine.h"
 #include "game/types/nsWakeup.h"
-extern "C" {
 CardTextLine g_steerCheckerLines[5][2] = {
     { { 232.0f, 300.0f, "予想しない例外", 1, 255, 255, 255, 255 },
       { 212.0f, 300.0f, "Program error", 1, 255, 255, 255, 255 } },
@@ -16,8 +15,7 @@ CardTextLine g_steerCheckerLines[5][2] = {
     { { 208.0f, 332.0f, "JVS I/O ERROR", 1, 255, 255, 255, 255 },
       { 208.0f, 332.0f, "JVS I/O ERROR", 1, 255, 255, 255, 255 } }
 };
-}
-extern "C" void StrPcb_DrawErrorScreen(void) {
+void StrPcb_DrawErrorScreen(void) {
     DrawSteerLine(2);
     StrPcb *pcb = StrPcb_GetInstance();
     if (!pcb->GetCommErrorFlag()) {
@@ -34,9 +32,9 @@ struct clSteerChecker : clInterface {
     clSteerChecker() : step(__ptmf_null), result(0) {}
     int StepStatus() {
         switch (int status = StrPcb_GetInstance()->TimerTick()) {
-        case 0: return CHECK_BUSY;
-        case 1: step = PMF_OF_AS(CardStep, &clSteerChecker::StepCommCheck); result = 0; return CHECK_OK;
-        case 2: step = PMF_OF_AS(CardStep, &clSteerChecker::StepInputCheck); result = 2; return CHECK_ERROR;
+        case STRPCB_TICK_WAIT: return CHECK_BUSY;
+        case STRPCB_TICK_READY: step = PMF_OF_AS(CardStep, &clSteerChecker::StepCommCheck); result = 0; return CHECK_OK;
+        case STRPCB_TICK_ERROR: step = PMF_OF_AS(CardStep, &clSteerChecker::StepInputCheck); result = 2; return CHECK_ERROR;
         default:
             DebugPrintf("error exec mode %d\n", status);
             step = PMF_OF_AS(CardStep, &clSteerChecker::StepInputCheck); result = 3; return CHECK_ERROR;
@@ -110,5 +108,5 @@ inline void nsWakeup::clSteerChecker::Draw() {
         rc.DrawOnce(7);
     }
 }
-extern "C" inline clInterface *clSteerChecker_New() { return new clSteerChecker; }
+inline clInterface *clSteerChecker_New() { return new clSteerChecker; }
 #endif

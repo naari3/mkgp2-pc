@@ -32,7 +32,7 @@
 extern "C" {
 /* Tuning values, set up by the static initializer at the end of the file. */
 extern const float g_enemyHitSmallAngle, g_enemyHitMediumAngle, g_enemyHitLargeAngle, g_enemyHitFuttobiAngle, g_enemyUnusedAngle360;
-extern const float g_enemyHitGaragaScale, g_enemyHitSlipAngle, g_enemyWeaveLimit, g_enemyWeaveStep, g_enemyUnusedAngle8;
+extern const float g_enemyHitGaragaAngle, g_enemyHitSlipAngle, g_enemyWeaveLimit, g_enemyWeaveStep, g_enemyUnusedAngle8;
 extern const float g_enemyUnusedAngle0_8, g_enemyVeer20Yaw, g_enemyVeer40Yaw, g_enemyDriveTurnStep, g_enemyUnusedAngle5;
 }
 
@@ -53,7 +53,7 @@ public:
     virtual ~clEnemyHitPostureInterface();
     virtual int Start(int item) = 0;
     virtual unsigned char IsBlocking() = 0;
-    virtual unsigned char IsDone() = 0;
+    virtual unsigned char LocksSteering() = 0;
     virtual void Update() = 0;
 
     Matrix44 rot;
@@ -102,7 +102,7 @@ protected:
         virtual ~name();                      \
         virtual int Start(int item);          \
         virtual unsigned char IsBlocking();             \
-        virtual unsigned char IsDone();                 \
+        virtual unsigned char LocksSteering();                 \
         virtual void Update();                \
     };
 
@@ -122,7 +122,7 @@ class clEnemyHitTornado : public clEnemyHitPostureInterface {
     virtual ~clEnemyHitTornado();
     virtual int Start(int item);
     virtual unsigned char IsBlocking();
-    virtual unsigned char IsDone();
+    virtual unsigned char LocksSteering();
     virtual void Update();
 
     int phase;
@@ -155,7 +155,7 @@ int clEnemyHitNormal::Start(int item) { return 0; }
 
 unsigned char clEnemyHitNormal::IsBlocking() { return 0; }
 
-unsigned char clEnemyHitNormal::IsDone() { return 0; }
+unsigned char clEnemyHitNormal::LocksSteering() { return 0; }
 
 void clEnemyHitNormal::Update() {}
 
@@ -168,7 +168,7 @@ int clEnemyHitSmall::Start(int item) {
 
 unsigned char clEnemyHitSmall::IsBlocking() { return 0; }
 
-unsigned char clEnemyHitSmall::IsDone() { return 0; }
+unsigned char clEnemyHitSmall::LocksSteering() { return 0; }
 
 /* Rolls to g_enemyHitSmallAngle and back over 30 frames. */
 void clEnemyHitSmall::Update() {
@@ -193,7 +193,7 @@ int clEnemyHitMedium::Start(int item) {
 
 unsigned char clEnemyHitMedium::IsBlocking() { return 0; }
 
-unsigned char clEnemyHitMedium::IsDone() { return 0; }
+unsigned char clEnemyHitMedium::LocksSteering() { return 0; }
 
 /* One roll of g_enemyHitMediumAngle over 60 frames (Large: 720 degrees over 90). */
 void clEnemyHitMedium::Update() {
@@ -211,7 +211,7 @@ int clEnemyHitLarge::Start(int item) {
 
 unsigned char clEnemyHitLarge::IsBlocking() { return 0; }
 
-unsigned char clEnemyHitLarge::IsDone() { return 0; }
+unsigned char clEnemyHitLarge::LocksSteering() { return 0; }
 
 void clEnemyHitLarge::Update() {
     float ang = g_enemyHitLargeAngle * ((float)(90 - timer) / 90.0f);
@@ -228,7 +228,7 @@ int clEnemyHitFuttobi::Start(int item) {
 
 unsigned char clEnemyHitFuttobi::IsBlocking() { return 1; }
 
-unsigned char clEnemyHitFuttobi::IsDone() { return 0; }
+unsigned char clEnemyHitFuttobi::LocksSteering() { return 0; }
 
 /* Thrown up in an arc 70 high while rolling a full turn, over 60 frames. */
 void clEnemyHitFuttobi::Update() {
@@ -248,12 +248,12 @@ int clEnemyHitGaraga::Start(int item) {
 
 unsigned char clEnemyHitGaraga::IsBlocking() { return 1; }
 
-unsigned char clEnemyHitGaraga::IsDone() { return 0; }
+unsigned char clEnemyHitGaraga::LocksSteering() { return 0; }
 
 /* Spins and shrinks (to 0.2) while lifted up to 16 for the item's duration;
  * the last 10 frames set it down again. */
 void clEnemyHitGaraga::Update() {
-    float k = g_enemyHitGaragaScale;
+    float k = g_enemyHitGaragaAngle; /* the whole turn over the item's duration */
     int d = EnemyItemTable::Get()->GetDuration(item);
     int e = d - timer;
     float scale = 1.0f;
@@ -287,7 +287,7 @@ int clEnemyHitPress::Start(int item) {
 
 unsigned char clEnemyHitPress::IsBlocking() { return 1; }
 
-unsigned char clEnemyHitPress::IsDone() { return 0; }
+unsigned char clEnemyHitPress::LocksSteering() { return 0; }
 
 /* Pressed flat (height 0.2 growing back to 1, a little wider) over 30 frames.
  * Only the first stage can run: the timer starts at 30, so e never reaches 30,
@@ -296,19 +296,19 @@ void clEnemyHitPress::Update() {
     int e = 30 - timer;
     if (e < 30) {
         rot.m[1][1] = Lerp(0.2f, 1.0f, (1.0f / 30.0f) * (float)(30 - e));
-        float v = Lerp(1.0f, 1.2f, Mul2((float)e, 1.0f / 30.0f));
-        rot.m[0][0] = v;
-        rot.m[2][2] = v;
+        float sideScale = Lerp(1.0f, 1.2f, Mul2((float)e, 1.0f / 30.0f));
+        rot.m[0][0] = sideScale;
+        rot.m[2][2] = sideScale;
     } else if (e < 50) {
         rot.m[1][1] = Lerp(0.2f, 1.2f, 0.05f * (float)(e - 30));
-        float v = Lerp(0.8f, 1.2f, 0.05f * (float)(50 - e));
-        rot.m[0][0] = v;
-        rot.m[2][2] = v;
+        float sideScale = Lerp(0.8f, 1.2f, 0.05f * (float)(50 - e));
+        rot.m[0][0] = sideScale;
+        rot.m[2][2] = sideScale;
     } else if (e < 30) {
         rot.m[1][1] = Lerp(1.0f, 1.2f, -0.05f * (float)(30 - e));
-        float v = Lerp(0.8f, 1.0f, -0.05f * (float)(e - 50));
-        rot.m[0][0] = v;
-        rot.m[2][2] = v;
+        float sideScale = Lerp(0.8f, 1.0f, -0.05f * (float)(e - 50));
+        rot.m[0][0] = sideScale;
+        rot.m[2][2] = sideScale;
     }
 }
 
@@ -321,7 +321,7 @@ int clEnemyHitAir::Start(int item) {
 
 unsigned char clEnemyHitAir::IsBlocking() { return 1; }
 
-unsigned char clEnemyHitAir::IsDone() { return 0; }
+unsigned char clEnemyHitAir::LocksSteering() { return 0; }
 
 void clEnemyHitAir::Update() {}
 
@@ -334,7 +334,7 @@ int clEnemyHitSlip::Start(int item) {
 
 unsigned char clEnemyHitSlip::IsBlocking() { return 0; }
 
-unsigned char clEnemyHitSlip::IsDone() { return 1; }
+unsigned char clEnemyHitSlip::LocksSteering() { return 1; }
 
 /* Spins round g_enemyHitSlipAngle over 60 frames. */
 void clEnemyHitSlip::Update() {
@@ -355,7 +355,7 @@ int clEnemyHitTornado::Start(int item) {
 
 unsigned char clEnemyHitTornado::IsBlocking() { return 1; }
 
-unsigned char clEnemyHitTornado::IsDone() { return 0; }
+unsigned char clEnemyHitTornado::LocksSteering() { return 0; }
 
 /* Carried up in a spiral to 50 over 90 frames, dropped in 15, then grows
  * from half height back to full in 15. */
@@ -363,11 +363,11 @@ void clEnemyHitTornado::Update() {
     int e = 120 - timer;
     if (phase == TORNADO_RISE) {
         float f = (float)e / 90.0f;
-        float a = MTXDegToRad(180.0f);
-        a *= f;
+        float angle = MTXDegToRad(180.0f);
+        angle *= f;
         float spin = MTXDegToRad(2160.0f);
         spin *= f;
-        float r = 20.0f * sinf(a);
+        float r = 20.0f * sinf(angle);
         float sn = sinf(spin);
         float cs = cosf(spin);
         MoveTo(r * sn, 50.0f * f, r * cs);
@@ -376,19 +376,19 @@ void clEnemyHitTornado::Update() {
             MoveTo(0.0f, 50.0f, 0.0f);
         }
     } else if (phase == TORNADO_DROP) {
-        float a = MTXDegToRad(90.0f);
-        a *= (float)(e - 90) / 15.0f;
-        MoveTo(0.0f, 50.0f * cosf(a), 0.0f);
+        float angle = MTXDegToRad(90.0f);
+        angle *= (float)(e - 90) / 15.0f;
+        MoveTo(0.0f, 50.0f * cosf(angle), 0.0f);
         if (e >= 105) {
             phase = TORNADO_GROW;
             MoveTo(0.0f, 0.0f, 0.0f);
         }
     } else if (phase == TORNADO_GROW) {
-        float v = 0.5f;
-        float base = v;
-        v *= (float)(e - 105) / 15.0f;
-        v += base;
-        rot.m[1][1] = v;
+        float yScale = 0.5f;
+        float base = yScale;
+        yScale *= (float)(e - 105) / 15.0f;
+        yScale += base;
+        rot.m[1][1] = yScale;
         if (e >= 120) {
             rot.m[1][1] = 1.0f;
             phase = TORNADO_OVER;
@@ -405,15 +405,14 @@ int clEnemyHitJump::Start(int item) {
 
 unsigned char clEnemyHitJump::IsBlocking() { return 0; }
 
-unsigned char clEnemyHitJump::IsDone() { return 0; }
-
-/* --- steering actions --- */
+unsigned char clEnemyHitJump::LocksSteering() { return 0; }
 
 /* A hop 5 high over 20 frames. */
 void clEnemyHitJump::Update() {
     trans.SetTranslation(0.0f, Scaled(sinf(DegToRad(180.0f) * ((float)(20 - timer) / 20.0f)), 5.0f), 0.0f);
 }
 
+/* Creates one action for every hit posture and indexes them by posture. */
 HitPostureMgr::HitPostureMgr(KartDriver *kart, KartVisual *effect) {
     EnemyItemTable::Get();
     this->kart = kart;
@@ -518,9 +517,9 @@ unsigned char HitPostureMgr::IsBlocking() const {
     return 0;
 }
 
-unsigned char HitPostureMgr::IsDone() const {
+unsigned char HitPostureMgr::LocksSteering() const {
     if (cur) {
-        return cur->IsDone();
+        return cur->LocksSteering();
     }
     return 0;
 }
@@ -529,20 +528,20 @@ float HitPostureMgr::GetScale() { return scale; }
 
 float *HitPostureMgr::GetPush() { return push; }
 
-/* Starts a posture with no item (only when no item effect is running). */
+/* Starts a posture with no item (only when no item effect is running). The
+ * posture's item is set to ITEM_HAMMER_M all the same, so when its timer ends
+ * ClearItem clears that item's event and visual, which were never set. */
 inline void HitPostureMgr::ForceAction(int state) {
-    ItemEffectBus *bus;
-    int t;
     if (item == 0) {
-        bus = kart->itemBus;
+        ItemEffectBus *bus = kart->itemBus;
         EnemyItemTable::Get();
         this->state = state;
         cur = actions[state];
-        t = cur->Start(item);
+        int t = cur->Start(item);
         if (state == POSTURE_SLIP) {
             bus->slipYawRate = g_enemyHitSlipAngle / 60.0f;
         }
-        item = 2;
+        item = ITEM_HAMMER_M;
         timer = t;
     }
 }
@@ -573,8 +572,7 @@ void HitPostureMgr::ApplyItemHit(int item, ItemObject *other) {
     ItemEffectBus *bus = kart->itemBus;
     bus->ApplyItemEventSet(this->item, 0);
     effect->SetSecondaryItemVisual(this->item, 1);
-    /* 0x102 is ITEM_BOSS_GARAGA's third value in g_itemAliasTable */
-    if (item == ITEM_BOSS_GARAGA || item == 0x102) {
+    if (item == ITEM_BOSS_GARAGA || item == ITEM_BOSS_GARAGA_ALIAS) {
         bus->OrMask(ITEMFX_SPIN);
     }
     if (hold) {
@@ -603,7 +601,7 @@ void HitPostureMgr::ApplyItemHit(int item, ItemObject *other) {
         bus->slipYawRate = g_enemyHitSlipAngle / 60.0f;
     }
     timer = tbl->GetDuration(this->item);
-    if (this->item != ITEM_BOSS_GARAGA && this->item != 0x102) {
+    if (this->item != ITEM_BOSS_GARAGA && this->item != ITEM_BOSS_GARAGA_ALIAS) {
         timer += t;
     }
 }
@@ -622,7 +620,7 @@ void HitPostureMgr::ClearItem() {
 }
 
 /* ------------------------------------------------------------------------ */
-/* Waypoint behaviour                                                       */
+/* The driving after an item hit (EnemyItemTable's drive types)            */
 /* ------------------------------------------------------------------------ */
 
 extern "C" {
@@ -636,7 +634,7 @@ DriveBehavior::DriveBehavior(KartDriver *owner, KartVisual *visual) : queue(1) {
     EnemyItemTable::Get();
     direction = 0;
     itemLocked = 0;
-    noSpin = 0;
+    noJump = 0;
     yawBias = 0.0f;
     speedFactor = 1.0f;
     turnStep = g_enemyDriveTurnStep;
@@ -690,7 +688,7 @@ Matrix44 *DriveBehavior::GetMatrix() { return &mtx; }
 
 unsigned char DriveBehavior::IsItemLocked() { return itemLocked; }
 
-unsigned char DriveBehavior::IsNoSpin() { return noSpin; }
+unsigned char DriveBehavior::IsNoJump() { return noJump; }
 
 float DriveBehavior::GetYawBias() { return yawBias; }
 
@@ -698,20 +696,19 @@ float DriveBehavior::GetTurnStep() { return turnStep; }
 
 float DriveBehavior::GetSpeedFactor() { return speedFactor; }
 
-unsigned char DriveBehavior::ShouldSpin() { return spin; }
+unsigned char DriveBehavior::ShouldJump() { return jump; }
 
 /* Replaces the queue with two steps: a plain one lasting the posture's time
  * (kEnemyPostureDurations), then the item's drive type for its duration. */
 void DriveBehavior::QueueItemReaction(int id) {
-    DriveStep q;
-    DriveStep p;
-
     if (item != 0) {
         remaining = 0;
         item = 0;
         queue.clear();
     }
     if (remaining <= 0 && item == 0) {
+        DriveStep q;
+        DriveStep p;
         switch (EnemyItemTable::Get()->GetDriveType(id)) {
         case DRIVE_WEAVE:
         case DRIVE_WEAVE_B:
@@ -754,7 +751,7 @@ inline float DriveBehavior::Weave(float limit, float step) {
     return step * direction + yawBias;
 }
 
-/* Sets this frame's yaw bias, scale matrix, item lock, no-spin and spin flags
+/* Sets this frame's yaw bias, scale matrix, item lock, no-jump and jump flags
  * and speed factor from the item's drive type. The yaw bias set when a step
  * starts is set again here every frame, to the same value for the veer steps
  * (the weave steps build on it). */
@@ -783,8 +780,8 @@ void DriveBehavior::ApplyDriveType(int item) {
     case DRIVE_ITEM_LOCK:
         itemLocked = 1;
         break;
-    case DRIVE_NO_SPIN:
-        noSpin = 1;
+    case DRIVE_NO_JUMP:
+        noJump = 1;
         break;
     case DRIVE_SHRINK:
         for (int i = 0; i < 3; i++) {
@@ -804,19 +801,19 @@ void DriveBehavior::ApplyDriveType(int item) {
         mtx.m[1][1] = wave;
         break;
     }
-    case DRIVE_SPIN:
-        if (!spin) {
-            spin = 1;
+    case DRIVE_JUMP:
+        if (!jump) {
+            jump = 1;
         }
         break;
     default:
         direction = 0;
         itemLocked = 0;
-        noSpin = 0;
+        noJump = 0;
         yawBias = 0.0f;
         this->turnStep = g_enemyDriveTurnStep;
-        if (spin) {
-            spin = 0;
+        if (jump) {
+            jump = 0;
         }
         break;
     }
@@ -839,7 +836,7 @@ extern const float g_enemyHitMediumAngle = DegToRad(360.0f);
 extern const float g_enemyHitLargeAngle = DegToRad(720.0f);
 extern const float g_enemyHitFuttobiAngle = DegToRad(360.0f);
 extern const float g_enemyUnusedAngle360 = DegToRad(360.0f);
-extern const float g_enemyHitGaragaScale = DegToRad(1440.0f);
+extern const float g_enemyHitGaragaAngle = DegToRad(1440.0f);
 extern const float g_enemyHitSlipAngle = DegToRad(720.0f);
 extern const float g_enemyWeaveLimit = DegToRad(15.0f);
 extern const float g_enemyWeaveStep = DegToRad(0.8f);

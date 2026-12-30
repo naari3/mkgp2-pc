@@ -1,13 +1,13 @@
-/* BootCheckManager (0x80089C58..0x8008C930): the start-up device checks that
- * BootDispatcher runs as nsWakeup tasks (the steering handle, the buttons,
- * the card reader and the camera), with the CHECKING / OK / NG overlay. */
+/* BootCheckManager: the start-up device checks that BootDispatcher runs as
+ * nsWakeup tasks (the steering handle, the buttons, the card reader and the
+ * camera), with the CHECKING / OK / NG overlay. */
 #include "game/types/nsWakeup.h"
-static const char *const g_bootCheckStateNames[6] = {
-    "NG", "CHECKING...", "OK", "Error", "NG", "NG"
-};
 #include "game/types/BootCheckEntry.h"
 #include "game/types/BootCheckManager.h"
 #include "game/types/BootCheckFactory.h"
+static const char *const g_bootCheckStateNames[6] = {
+    "NG", "CHECKING...", "OK", "Error", "NG", "NG"
+};
 /* One header per nsWakeup task class: states inline in the class body (the
  * compiler's pointer-to-member constants for them are this unit's .data from
  * 803FE5C0), virtuals inline after it. Built with -inline deferred and
@@ -77,14 +77,13 @@ inline void nsWakeup::clInterface::Init() {}
  * An abort goes to test mode; after the last check, done 60 frames later. */
 int BootCheckManager::Tick() {
     int state;
-    clInterface *task;
 
     frame++;
     if (current >= count) {
         linger--;
         return linger <= 0 ? (int)BOOTRUN_DONE : BOOTRUN_RUNNING;
     }
-    task = entries[current].task;
+    clInterface *task = entries[current].task;
     task->state = task->Tick();
     state = task->state;
     if (state == CHECK_OK || state == CHECK_NG || state == CHECK_ABORT) {

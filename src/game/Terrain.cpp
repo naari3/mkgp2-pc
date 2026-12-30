@@ -1,5 +1,5 @@
-/* The course collision grid (0x80035268..0x800369C4): ground height queries,
- * the wall raycast and the stepper it walks the grid with.
+/* The course collision grid: ground height queries, the wall raycast and the
+ * stepper it walks the grid with.
  *
  * Built with -inline deferred, which generates the functions from the last to
  * the first, so the source runs against the addresses and ~TerrainStepper, the
@@ -21,11 +21,9 @@
 
 struct clPlaneHitManager;
 
-extern "C" {
-/* The course's collision data. An aggregate initialised with zeros, which
- * is why it lies in .sdata (0x806CED58) and not in .sbss. */
+/* The course's collision data. An aggregate initialised with zeros, which is
+ * why it lies in .sdata and not in .sbss. */
 CollisionGlobals g_collisionData = { 0, 0 };
-}
 
 TerrainStepper::~TerrainStepper() {}
 
@@ -157,7 +155,7 @@ unsigned char TerrainStepper::StepAndResolve()
     return hit;
 }
 
-extern "C" void Collision_SetGlobalData(void *grid, int arg) { /* arg: every caller passes 0, nothing reads it */
+void Collision_SetGlobalData(void *grid, int arg) { /* arg: every caller passes 0, nothing reads it */
     g_collisionData.grid = (TerrainGrid *)grid;
     g_collisionData.arg = arg;
 }
@@ -377,7 +375,6 @@ unsigned char Terrain_GetGroundHeightWithPenetration(const Vec *pos, float *outH
                                                                 unsigned int *outAttr, float penetration)
 {
     ScopedTimer timer(METRIC_GRCHK);
-    TerrainGrid *grid;
     unsigned char found;
     float bestHeight;
     float bestNormal[3];
@@ -388,7 +385,7 @@ unsigned char Terrain_GetGroundHeightWithPenetration(const Vec *pos, float *outH
     }
     float x = GetX(*pos);
     *outHeight = -100000.0f; /* no ground */
-    grid = g_collisionData.grid;
+    TerrainGrid *grid = g_collisionData.grid;
     int col = (x + grid->offsetX) / grid->cellWidth;
     int row = (pos->z + grid->offsetZ) / grid->cellDepth;
     if (col < 0 || row < 0 || col >= grid->width || row >= grid->height) {
@@ -456,10 +453,10 @@ unsigned char Terrain_GetGroundHeightWithPenetration(const Vec *pos, float *outH
     return found;
 }
 
-/* ASSUMED: a function the linker dropped. The file's pool (0x806D2380) starts
- * with 2.0f, 0.0f, 1.0f and a ScopedTimer's constants (1e6f and 2^52), which
- * no function that survives uses in that order; the function in front of them
- * did. Its name and the rest of its body are not known. */
+/* ASSUMED: a function the linker dropped. The file's pool starts with 2.0f,
+ * 0.0f, 1.0f and a ScopedTimer's constants (1e6f and 2^52), which no function
+ * that survives uses in that order; the function in front of them did. Its
+ * name and the rest of its body are not known. */
 void Terrain_Unused(TerrainStepper *stepper)
 {
     ScopedTimer timer(METRIC_GRCHK);

@@ -1,4 +1,4 @@
-/* Item roulette child sprite (0x8023DCEC..0x8023EF38). */
+/* Item roulette child sprite. */
 #include "game/SoundIds.h"
 #include "game/types/Vec2.h"
 #include "game/RaceSound.h"
@@ -13,8 +13,11 @@
 #include "game/SpriteShowInline.h"
 #include "game/CounterPop.h"
 
+/* Where the item stands: by g_gameMode, then the DN challenge. */
+enum { CHILD_PLACE_DN_CHALLENGE = 3, CHILD_PLACES };
+
 /* The child layout tables, behind the shared curves in .rodata. */
-extern const Vec2 childOrigins[4] = {{162.0f, 40.0f}, {260.0f, 40.0f}, {162.0f, 40.0f}, {147.0f, 40.0f}};
+extern const Vec2 childOrigins[CHILD_PLACES] = {{162.0f, 40.0f}, {260.0f, 40.0f}, {162.0f, 40.0f}, {147.0f, 40.0f}};
 extern const Vec2 childEffectPositions[2] = {{0.0f, -8.5f}, {0.0f, 11.5f}};
 extern const Vec2 childOffsets[2] = {{0.0f, 0.0f}, {0.0f, 0.0f}};
 
@@ -29,14 +32,14 @@ inline ItemSelectChildOverlay::~ItemSelectChildOverlay() {
 inline ItemSelectChildEffect::ItemSelectChildEffect()
     : active(0), x(0.0f), y(0.0f), scale(1.0f), fade(new clFloatCounter) {
     fade->Set(1.0f, 1.0f, 1);
-    ResCtrl rc;
-    rc.Clear();
-    rc.resId = RES_CP_ITEM_SHINE_1;
-    handles[0] = rc.CreateHandle(3);
-    SpriteHandle_SetActiveFlag(handles[0], 0);
-    rc.resId = RES_CP_ITEM_SHINE_2;
-    handles[1] = rc.CreateHandle(3);
-    SpriteHandle_SetActiveFlag(handles[1], 0);
+    ResCtrl sheet;
+    sheet.Clear();
+    sheet.resId = RES_CP_ITEM_SHINE_1;
+    handles[0] = sheet.CreateHandle(3);
+    SpriteHandle_SetVisible(handles[0], 0);
+    sheet.resId = RES_CP_ITEM_SHINE_2;
+    handles[1] = sheet.CreateHandle(3);
+    SpriteHandle_SetVisible(handles[1], 0);
 }
 
 /* The lock mark over a child: a plain copy and a tinted copy for the
@@ -48,20 +51,20 @@ inline ItemSelectChildOverlay::ItemSelectChildOverlay()
     fade->Set(0.0f, 0.0f, 1);
     alpha->Set(0, 0, 1);
     pulse->Set(0, 255, 5);
-    ResCtrl rc;
-    rc.Clear();
-    rc.resId = RES_ITEM_LOCK_X;
-    handles[0] = rc.CreateHandle(3);
-    SpriteHandle_SetActiveFlag(handles[0], 0);
-    rc.mode = RESCTRL_TEV_TINT;
-    handles[1] = rc.CreateHandle(3);
-    SpriteHandle_SetActiveFlag(handles[1], 0);
+    ResCtrl sheet;
+    sheet.Clear();
+    sheet.resId = RES_ITEM_LOCK_X;
+    handles[0] = sheet.CreateHandle(3);
+    SpriteHandle_SetVisible(handles[0], 0);
+    sheet.mode = RESCTRL_TEV_TINT;
+    handles[1] = sheet.CreateHandle(3);
+    SpriteHandle_SetVisible(handles[1], 0);
 }
 
 ItemSelectChildSprite::ItemSelectChildSprite(int mode_)
     : item(0), effect(0), overlay(0), slide(new clFloatCounter), timer(new clIntCounter) {
     state = STATE_WAIT;
-    phase = 0;
+    blink = 0;
     y = 220.0f;
     scale = 1.0f;
     color = -1;
@@ -76,19 +79,19 @@ ItemSelectChildSprite::ItemSelectChildSprite(int mode_)
     }
     slide->Set(220.0f, 0.0f, 7);
     mode = mode_;
-    countdown = 0;
-    fade = new clFloatCounter;
+    growStep = 0;
+    grow = new clFloatCounter;
     item = new ItemAliasSprite(1, 3);
     effect = new ItemSelectChildEffect;
-    ResCtrl rc;
-    rc.Clear();
-    rc.resId = RES_CP_ITEM_FRAME;
-    handle = rc.CreateHandle(3);
+    ResCtrl sheet;
+    sheet.Clear();
+    sheet.resId = RES_CP_ITEM_FRAME;
+    handle = sheet.CreateHandle(3);
     SpriteHandle_Hide(handle);
     overlay = new ItemSelectChildOverlay;
-    variant = g_gameMode;
+    place = g_gameMode;
     if (g_cupId == CUP_DN_CHALLENGE) {
-        variant = 3;
+        place = CHILD_PLACE_DN_CHALLENGE;
     }
 }
 
@@ -100,72 +103,26 @@ ItemSelectChildSprite::~ItemSelectChildSprite() {
     delete overlay;
     delete effect;
     delete item;
-    delete fade;
+    delete grow;
 }
 
-/* The held-item frame: slides in during the countdown, pops at "GO", slides
- * out at the end of the race. A new item blinks three times (25-frame
- * phases, darker for the first 5 frames of each); the roulette dims the
- * frame; the seal overlay shows while the item seal (ITEMFX_ITEM_FUUIN) is on. */
-void ItemSelectChildSprite::Update(unsigned char active) {
-    switch (state) {
-    case STATE_WAIT:
-        if (g_countdownPhase < 4) {
-            state = STATE_SLIDE_IN;
-            SpriteHandle_Show(handle);
+/* After the roulette starts: the panel grows, from frame 4 on goes half the way
+ * back and stays there. */
+inline void ItemSelectChildSprite::TickGrow() {
+    if (growStep >= 10 && growStep <= 20) {
+        grow->Step();
+        if (growStep == 14) {
+            grow->Set(0.8f, 0.4f, 5);
         }
-        break;
-    case STATE_SLIDE_IN:
-        y = slide->Value();
-        slide->Step();
-        if (slide->Done()) {
-            state = STATE_READY;
-            y = 0.0f;
+        if (++growStep >= 20) {
+            growStep = 1;
         }
-        break;
-    case STATE_READY:
-        if (g_countdownPhase <= 2) {
-            state = STATE_POP_GROW;
-            ScaleCounter_StartPop(slide);
-        }
-        break;
-    case STATE_POP_GROW:
-        scale = slide->Value();
-        slide->Step();
-        if (slide->Done()) {
-            state = STATE_POP_SHRINK;
-            slide->Set(1.2f, 1.0f, 4);
-            scale = 1.2f;
-        }
-        break;
-    case STATE_POP_SHRINK:
-        scale = slide->Value();
-        slide->Step();
-        if (slide->Done()) {
-            state = STATE_SHOWN;
-            scale = 1.0f;
-        }
-        break;
-    case STATE_SHOWN:
-        if (g_raceEnded) {
-            state = STATE_SLIDE_OUT;
-            slide->Set(0.0f, 220.0f, 7);
-        }
-        break;
-    case STATE_SLIDE_OUT:
-        y = slide->Value();
-        slide->Step();
-        if (slide->Done()) {
-            state = STATE_HIDDEN;
-            y = 220.0f;
-        }
-        break;
-    case STATE_HIDDEN:
-        return;
-    default:
-        return;
     }
-    if (phase != 0) {
+}
+
+/* Blinks the icon: dark up to frame 5 of each round, then normal. */
+inline void ItemSelectChildSprite::TickGlow() {
+    if (blink != 0) {
         int value = timer->Value();
         if (value <= 5) {
             color = 0x7f7f7fff;
@@ -177,31 +134,86 @@ void ItemSelectChildSprite::Update(unsigned char active) {
         }
         timer->Step();
         if (timer->Done()) {
-            ++phase;
-            if (phase > 3) {
-                phase = 0;
+            ++blink;
+            if (blink > 3) {
+                blink = 0;
                 timer->Set(0, 0, 1);
             } else {
                 timer->frame = 0;
             }
         }
     }
-    if (countdown >= 10 && countdown <= 20) {
-        fade->Step();
-        if (countdown == 14) {
-            fade->Set(0.8f, 0.4f, 5);
+}
+
+/* One frame of a slide or a pop: the counter's value goes to `out`. */
+static inline unsigned char StepTo(std::auto_ptr<clFloatCounter> &slide, float &out) {
+    out = slide->Value();
+    slide->Step();
+    return slide->Done();
+}
+
+/* The held-item frame: slides in at 3 of the start countdown, pops at 2, slides
+ * out at the end of the race. A new item blinks three times (25-frame rounds,
+ * darker for the first 5 frames of each); it is larger while the roulette runs;
+ * the seal overlay shows while the item seal (ITEMFX_ITEM_FUUIN) is on. */
+void ItemSelectChildSprite::Update(unsigned char active) {
+    switch (state) {
+    case STATE_WAIT:
+        if (g_countdownPhase < 4) {
+            state = STATE_SLIDE_IN;
+            SpriteHandle_Show(handle);
         }
-        if (++countdown >= 20) {
-            countdown = 1;
+        break;
+    case STATE_SLIDE_IN:
+        if (StepTo(slide, y)) {
+            state = STATE_READY;
+            y = 0.0f;
+        }
+        break;
+    case STATE_READY:
+        if (g_countdownPhase <= 2) {
+            state = STATE_POP_GROW;
+            ScaleCounter_StartPop(slide);
+        }
+        break;
+    case STATE_POP_GROW:
+        if (StepTo(slide, scale)) {
+            state = STATE_POP_SHRINK;
+            slide->Set(1.2f, 1.0f, 4);
+            scale = 1.2f;
+        }
+        break;
+    case STATE_POP_SHRINK:
+        if (StepTo(slide, scale)) {
+            state = STATE_SHOWN;
+            scale = 1.0f;
+        }
+        break;
+    case STATE_SHOWN:
+        if (g_raceEnded) {
+            state = STATE_SLIDE_OUT;
+            slide->Set(0.0f, 220.0f, 7);
+        }
+        break;
+    case STATE_SLIDE_OUT:
+        if (StepTo(slide, y)) {
+            state = STATE_HIDDEN;
+            y = 220.0f;
+        }
+        break;
+    case STATE_HIDDEN:
+        return;
+    default:
+        return;
+    }
+    TickGlow();
+    TickGrow();
+    if (growStep >= 30 && growStep <= 40) {
+        grow->Step();
+        if (++growStep >= 40) {
+            growStep = 0;
         }
     }
-    if (countdown >= 30 && countdown <= 40) {
-        fade->Step();
-        if (++countdown >= 40) {
-            countdown = 0;
-        }
-    }
-    ItemSelectChildOverlay *overlay;
     unsigned char enabled = 0;
     clCarObject *car = GetPlayerCarObject();
     if (car) {
@@ -210,7 +222,6 @@ void ItemSelectChildSprite::Update(unsigned char active) {
             enabled = 1;
         }
     }
-    overlay = this->overlay;
     overlay->SetEnabled(enabled);
     ApplyLayout(active);
 }
@@ -220,45 +231,56 @@ void ItemSelectChildSprite::Draw() {
     SpriteHandle_DrawSingleLayer(3);
 }
 
+/* Lets the light bars fade in, unless they are there or on the move. */
+inline void ItemSelectChildEffect::Show() {
+    if (active) {
+        float value = fade->Value();
+        if (value == 1.0f || value == 0.0f) {
+            fade->Set(0.0f, 1.0f, 5);
+        }
+    }
+}
+
+/* Lets the light bars fade out, unless they are gone or on the move. */
+inline void ItemSelectChildEffect::Hide() {
+    if (active != 1) {
+        float value = fade->Value();
+        if (value == 1.0f || value == 0.0f) {
+            fade->Set(1.0f, 0.0f, 5);
+        }
+    }
+}
+
 /* Shows an item (also ITEM_*_X2 and _X3); others make the frame's
  * light bars fade back in. changed starts the blink. */
 void ItemSelectChildSprite::SetItem(int item, unsigned char changed) {
     if (!((item > 0 && item < ITEM_COUNT) || (item > ITEM_COUNT && item < ITEM_ID_END))) {
-        ItemSelectChildEffect *effect = this->effect;
-        if (effect->active) {
-            float value = effect->fade->Value();
-            if (value == 1.0f || value == 0.0f) {
-                effect->fade->Set(0.0f, 1.0f, 5);
-            }
-        }
+        effect->Show();
     } else {
         if (changed) {
-            phase = 1;
+            blink = 1;
             timer->Set(0, 25, 25);
         }
-        ItemSelectChildEffect *effect = this->effect;
-        if (effect->active != 1) {
-            float value = effect->fade->Value();
-            if (value == 1.0f || value == 0.0f) {
-                effect->fade->Set(1.0f, 0.0f, 5);
-            }
-        }
+        effect->Hide();
         this->item->SetItem(item);
     }
 }
 
+/* The panel grows by 0.8 (TickGrow). */
 void ItemSelectChildSprite::OnRouletteStart() {
-    countdown = 10;
-    fade->Set(fade->Value(), 0.8f, 5);
+    growStep = 10;
+    grow->Set(grow->Value(), 0.8f, 5);
 }
 
+/* The panel shrinks back to its size in 10 frames. */
 void ItemSelectChildSprite::OnItemDecided() {
-    countdown = 30;
-    fade->Set(fade->Value(), 0.0f, 10);
+    growStep = 30;
+    grow->Set(grow->Value(), 0.0f, 10);
 }
 
-/* Expanded inside ItemSelectChildSprite::Update; the stand-alone copy is emitted
- * here (its 2.0f sits second in the float pool) and dropped by the linker. */
+/* Expanded inside ItemSelectChildSprite::Update; the stand-alone copy is
+ * emitted here (its 2.0f sits second in the float pool) and dropped by the
+ * linker. */
 void ItemSelectChildOverlay::SetEnabled(unsigned char enabled) {
     if (!active && enabled) {
         active = 1;
@@ -272,55 +294,54 @@ void ItemSelectChildOverlay::SetEnabled(unsigned char enabled) {
 
 /* Places the two effect sprites, squashed from below by the fade, and
  * marks the effect finished once the fade reaches 1. */
-inline void ItemSelectChildSprite::DrawEffect(unsigned char active) {
-    ItemSelectChildEffect *effect = this->effect;
-    float sx = effect->scale;
-    float sy = effect->scale * effect->fade->Value();
-    float shift = effect->scale * (1.0f - effect->fade->Value());
+inline void ItemSelectChildEffect::Draw(unsigned char shown) {
+    float sx = scale;
+    float sy = scale * fade->Value();
+    float shift = scale * (1.0f - fade->Value());
     for (int i = 0; i < 2; ++i) {
-        SpriteHandle_SetPos(effect->handles[i], effect->scale * childEffectPositions[i].x + effect->x,
+        SpriteHandle_SetPos(handles[i], scale * childEffectPositions[i].x + x,
                             shift * childEffectPositions[i].y +
-                                (effect->scale * childEffectPositions[i].y + effect->y));
-        SpriteHandle_SetScale(effect->handles[i], sx, sy);
-        SpriteHandle_SetActiveFlag(effect->handles[i], active);
-        SpriteHandle_RecomputeCull(effect->handles[i]);
+                                (scale * childEffectPositions[i].y + y));
+        SpriteHandle_SetScale(handles[i], sx, sy);
+        SpriteHandle_SetVisible(handles[i], shown);
+        SpriteHandle_RecomputeCull(handles[i]);
     }
-    effect->fade->Step();
-    if (effect->fade->Value() == 1.0f) {
-        effect->active = 0;
+    fade->Step();
+    if (fade->Value() == 1.0f) {
+        active = 0;
     } else {
-        effect->active = 1;
+        active = 1;
     }
 }
 
 /* Places one of the overlay's sprites. */
-static inline void PlaceOverlay(ItemSelectChildOverlay *overlay, int &handle, float scale, std::auto_ptr<clIntCounter> &alpha, unsigned char active) {
-    SpriteHandle_SetPos(handle, overlay->x, overlay->y);
-    SpriteHandle_SetScale(handle, scale, scale);
-    SpriteHandle_SetCornerAlpha(handle, (unsigned char)alpha->Value());
-    SpriteHandle_SetActiveFlag(handle, active);
+inline void ItemSelectChildOverlay::Place(int &handle, float size,
+                                          std::auto_ptr<clIntCounter> &alpha, unsigned char shown) {
+    SpriteHandle_SetPos(handle, x, y);
+    SpriteHandle_SetScale(handle, size, size);
+    SpriteHandle_SetCornerAlpha(handle, alpha->Value());
+    SpriteHandle_SetVisible(handle, shown);
     SpriteHandle_RecomputeCull(handle);
 }
 
 /* Places the overlay's two sprites, grown by the fade; the second pulses
  * between 0 and 255 every 5 frames and shows only once the fade is full. */
-inline void ItemSelectChildSprite::DrawOverlay(unsigned char active) {
-    ItemSelectChildOverlay *overlay = this->overlay;
-    float scale = overlay->scale * overlay->fade->Value();
-    PlaceOverlay(overlay, overlay->handles[0], scale, overlay->alpha, active);
-    unsigned char pulse = 0;
-    if (overlay->fade->Value() == 1.0f) {
-        pulse = active;
+inline void ItemSelectChildOverlay::Draw(unsigned char shown) {
+    float size = scale * fade->Value();
+    Place(handles[0], size, alpha, shown);
+    unsigned char secondShown = 0;
+    if (fade->Value() == 1.0f) {
+        secondShown = shown;
     }
-    PlaceOverlay(overlay, overlay->handles[1], scale, overlay->pulse, pulse);
-    overlay->fade->Step();
-    overlay->alpha->Step();
-    overlay->pulse->Step();
-    if (overlay->pulse->Done()) {
-        if (overlay->pulse->Value() == 255) {
-            overlay->pulse->Set(255, 0, 5);
+    Place(handles[1], size, pulse, secondShown);
+    fade->Step();
+    alpha->Step();
+    pulse->Step();
+    if (pulse->Done()) {
+        if (pulse->Value() == 255) {
+            pulse->Set(255, 0, 5);
         } else {
-            overlay->pulse->Set(0, 255, 5);
+            pulse->Set(0, 255, 5);
         }
     }
 }
@@ -336,23 +357,23 @@ inline void ItemAliasSprite::SetItemScale(float scale) {
 }
 
 /* The screen position of one part of the child (childOffsets) for this
- * variant's origin, moved by (x, y). */
+ * place's origin, moved by (x, y). */
 inline void ItemSelectChildSprite::GetPosition(int part, float x, float y, float &outX, float &outY) const {
-    outX = childOffsets[part].x + childOrigins[variant].x + x;
-    outY = childOffsets[part].y + childOrigins[variant].y + y;
+    outX = childOffsets[part].x + childOrigins[place].x + x;
+    outY = childOffsets[part].y + childOrigins[place].y + y;
 }
 
 /* Places the item picture, the effect, the frame and the overlay at the
- * child's position (the variant's origin plus its offsets), all at the same
+ * child's position (the place's origin plus its offsets), all at the same
  * scale, and shows them when active. */
 void ItemSelectChildSprite::ApplyLayout(unsigned char active) {
-    ResCtrl rc;
+    ResCtrl sheet;
     float scale;
     float x;
     float y = baseY - this->y;
     scale = this->scale;
     x = this->x;
-    scale += fade->Value();
+    scale += grow->Value();
     float posX, posY;
     GetPosition(1, x, y, posX, posY);
     item->SetItemPos(posX, posY);
@@ -365,14 +386,14 @@ void ItemSelectChildSprite::ApplyLayout(unsigned char active) {
     GetPosition(0, x, y, posX, posY);
     effect->SetPos(posX, posY);
     effect->scale = scale;
-    DrawEffect(active);
+    effect->Draw(active);
     GetPosition(0, x, y, posX, posY);
     SpriteHandle_SetPos(handle, posX, posY);
     SpriteHandle_SetScale(handle, scale, scale);
-    SpriteHandle_SetActiveFlag(handle, active);
+    SpriteHandle_SetVisible(handle, active);
     SpriteHandle_RecomputeCull(handle);
     GetPosition(0, x, y, posX, posY);
     overlay->SetPos(posX, posY);
     overlay->scale = scale;
-    DrawOverlay(active);
+    overlay->Draw(active);
 }

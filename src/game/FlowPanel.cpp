@@ -1,8 +1,7 @@
 /* FlowPanel: the three-line message panel of the flow and card screens
- * (FlowPanel.h lists its users), 0x801D8DF8..0x801DA1C4 in address order: SetText, SetPos, SetLayer, Close,
- * Open, FlowPanel::SetLayout, Draw, Update, Destroy, ctor.
- * One unit: all of them share one float pool. SetLayer and Destroy are
- * extern "C" functions.
+ * (FlowPanel.h lists its users). In address order: FlowPanel_GetTextStyle,
+ * SetPos, SetLayer, Close, Open, SetLayout, Draw, Update, the destructor and
+ * the constructor. One unit: all of them share one float pool.
  *
  * Built with -inline deferred and -rostr, so the definitions below run from
  * the constructor up to SetText (code comes out in reverse). The panel text
@@ -19,6 +18,7 @@
 #include "game/types/FlowPanel.h"
 #include "game/types/TextManager.h"
 #include "game/sprite/Sprite.h"
+#include "game/sprite/OptionalSprite.h"
 #include "game/types/ResCtrl.h"
 #include "game/SpriteHandle.h"
 #include "game/UISeHelpers.h"
@@ -27,6 +27,7 @@
 #include "game/types/mem_fns.h"
 #include "game/types/FlowPanelOffset.h"
 #include "game/SafeDelete.h"
+#include "game/KeepWithin.h"
 
 struct TextManager;
 static inline FlowPanelOffset operator+(const FlowPanelOffset &a, const FlowPanelOffset &b) {
@@ -34,7 +35,7 @@ static inline FlowPanelOffset operator+(const FlowPanelOffset &a, const FlowPane
 }
 
 static inline void PanelSetSpritePos(Sprite *s, const FlowPanelOffset &p) { s->x=p.x; s->y=p.y; }
-static inline void PanelShowIconAt(ResCtrl *icon, const FlowPanelOffset &p) { icon->flag=1; icon->x=p.x; icon->y=p.y; icon->z=1.0f; }
+static inline void PanelShowIconAt(ResCtrl *icon, const FlowPanelOffset &p) { icon->centered=1; icon->x=p.x; icon->y=p.y; icon->z=1.0f; }
 extern "C" {
 extern const FlowPanelOffset g_flowPanelOffsets[];
 }
@@ -94,7 +95,7 @@ FlowPanel::FlowPanel() {
     FlowPanel_GetTextStyle(advance, scale);
     for (int i = 0; i < 3; i++) {
         texts[i] = new TextManager;
-        texts[i]->SetTexture("");
+        texts[i]->SetText("");
         texts[i]->advance = advance;
         texts[i]->font = 1;
         texts[i]->SetScale(scale, scale);
@@ -136,7 +137,7 @@ inline void FlowPanel::ClosePanel() {
         frame->SetAnimTime(0.0f);
         frame->layer = layer;
         for (int i = 0; i < 3; i++) {
-            texts[i]->SetTexture("");
+            texts[i]->SetText("");
             texts[i]->color = 0xFFFFFF00;
         }
         icons[1]->Clear();
@@ -189,9 +190,7 @@ void FlowPanel::Update(bool pressed) {
             alpha = (int)(128.0f * (1.0f - timer / 15.0f));
         }
         float t = 1.0f - timer / 15.0f;
-        if (t < 0.0f) {
-            t = 0.0f;
-        }
+        KeepAtLeast(t, 0.0f);
         unsigned int c = (int)(255.0f * t);
         c = 0xFFFFFF00 | (c & 0xFF);
         SetTextColor(c);
@@ -207,12 +206,8 @@ void FlowPanel::Update(bool pressed) {
         }
         break;
     }
-    if (frame) {
-        frame->AdvanceAnim(0.0165f);
-    }
-    if (busyIcon) {
-        busyIcon->AdvanceAnim(0.0165f);
-    }
+    AdvanceSprite(frame);
+    AdvanceSprite(busyIcon);
     timer++;
 }
 
@@ -230,12 +225,8 @@ void FlowPanel::Draw() {
         }
         rc.DrawOnce(layer);
     }
-    if (frame != 0) {
-        frame->Draw();
-    }
-    if (busyIcon != 0) {
-        busyIcon->Draw();
-    }
+    DrawSprite(frame);
+    DrawSprite(busyIcon);
     for (i = 0; i < 3; i++) {
         ResCtrl *icon = icons[i];
         if (icon != 0 && state == STATE_OPEN && icon->resId != -1) {
@@ -382,9 +373,9 @@ unsigned char FlowPanel::Open(const FlowPanelEntry *entry) {
     }
     frame->SetPos(g_flowPanelOffsets[PANEL_ORIGIN].x, g_flowPanelOffsets[PANEL_ORIGIN].y);
     frame->layer = layer;
-    texts[0]->SetTexture(entry->text[0]);
-    texts[1]->SetTexture(entry->text[1]);
-    texts[2]->SetTexture(entry->text[2]);
+    texts[0]->SetText(entry->text[0]);
+    texts[1]->SetText(entry->text[1]);
+    texts[2]->SetText(entry->text[2]);
     for (i = 0; i < 3; ++i) {
         texts[i]->SetAlign(entry->align);
     }
@@ -448,7 +439,7 @@ unsigned char FlowPanel::Open(const FlowPanelEntry *entry) {
     return 1;
 }
 
-/* Starts the closing animation (frame anim 0xF): clears the texts and
+/* Starts the closing animation (SPR_ANI_BLUE_PLATE01_END): clears the texts and
  * pictures, drops the busy icon and plays the close sound. Does nothing if
  * already closing or closed. */
 void FlowPanel::Close() {
@@ -467,7 +458,7 @@ void FlowPanel::Close() {
     frame->SetAnimTime(0.0f);
     frame->layer = layer;
     for (int i = 0; i < 3; i++) {
-        texts[i]->SetTexture("");
+        texts[i]->SetText("");
         texts[i]->color = -0x100;
     }
     icons[1]->Clear();
@@ -479,9 +470,7 @@ void FlowPanel::Close() {
     UiSE_PanelClose();
 }
 
-/* FlowPanel (types/FlowPanel.h): set the layer of the panel and of its
- * frame sprite. */
-
+/* Sets the layer of the panel and of its frame sprite. */
 void FlowPanel::SetLayer(int v) {
     layer = v;
     if (frame != 0) {
@@ -524,7 +513,7 @@ void FlowPanel::SetPos(float x, float y) {
     }
 }
 
-void FlowPanel::SetText(const char *text, int idx) { texts[idx]->SetTexture(text); }
+void FlowPanel::SetText(const char *text, int idx) { texts[idx]->SetText(text); }
 
 void FlowPanel_GetTextStyle(float &advance, float &scale) {
     scale = 0.9f;

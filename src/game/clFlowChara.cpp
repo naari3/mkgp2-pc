@@ -12,6 +12,7 @@
 #include "game/LObjList.h"
 #include "game/GameIds.h"
 #include "game/sprite/Sprite.h"
+#include "game/sprite/OptionalSprite.h"
 #include "game/Rumble.h"
 #include "game/PlayerData.h"
 
@@ -139,7 +140,6 @@ Vec2 g_charaArrowPos[13] = {
 
 /* -inline deferred: the definitions below come in reverse address order. */
 clFlowChara::clFlowChara() {
-    int j;
 
     SpriteSystem_EnsureInit();
     SetSyncTarget(FLOW_CHARA);
@@ -203,7 +203,7 @@ clFlowChara::clFlowChara() {
         normals[k] = 0;
         alternateNormals[k] = 0;
         models[k] = 0;
-        j = CharacterAtSlot(k);
+        int j = CharacterAtSlot(k);
         if (mileage >= sKartSecondLevelMileage[j]) {
             variants[j] = 2;
         } else if (mileage >= sKartFirstLevelMileage[j]) {
@@ -219,7 +219,7 @@ clFlowChara::clFlowChara() {
     lightList = new LObjList("select_mario.dat", 1);
     TextManager tm;
 
-    tm.SetTexture(GetLangText(sCharacterWeightClass[CharacterAtSlot(selection)] + LANG_KART_CLASS));
+    tm.SetText(GetLangText(sCharacterWeightClass[CharacterAtSlot(selection)] + LANG_KART_CLASS));
     TexMgr_Apply(&tm);
     resCtrl.resId = RES_COIN_PRIZE_TUNE;
     resCtrl.SetScale(0.5f);
@@ -548,28 +548,16 @@ int clFlowChara::Update() {
             sprites[i]->AdvanceAnim(0.0165f);
         }
     }
-    if (header) {
-        header->AdvanceAnim(0.0165f);
-    }
+    AdvanceSprite(header);
     if (display) {
-        if (leftArrow) {
-            leftArrow->AdvanceAnim(0.0165f);
-        }
-        if (rightArrow) {
-            rightArrow->AdvanceAnim(0.0165f);
-        }
-        if (accelBar) {
-            accelBar->AdvanceAnim(0.0165f);
-        }
-        if (weightBar) {
-            weightBar->AdvanceAnim(0.0165f);
-        }
-        if (topSpeedBar) {
-            topSpeedBar->AdvanceAnim(0.0165f);
-        }
+        AdvanceSprite(leftArrow);
+        AdvanceSprite(rightArrow);
+        AdvanceSprite(accelBar);
+        AdvanceSprite(weightBar);
+        AdvanceSprite(topSpeedBar);
         if (normals[selection]) {
             normals[selection]->Exec();
-            if (state >= 3 && normals[selection]->GetAnimFrame() >= modelAnimFrames[POSE_END]) {
+            if (state >= STATE_DECIDED && normals[selection]->GetAnimFrame() >= modelAnimFrames[POSE_END]) {
                 complete = 1;
                 float end = modelAnimFrames[POSE_END] - 1.0f;
                 normals[selection]->SetAnimLoop(end, 0, 1.0f, end, end);
@@ -651,7 +639,7 @@ void clFlowChara::Draw() {
         SprSlot_SetPos(260.0f, 388.0f);
         SprSlot_Commit();
         TextRenderer::GetInstance()->Draw(texMgr, 6);
-        if (variants[cursor] == 2) {
+        if (variants[shownChara] == 2) {
             resCtrl.DrawOnce(5);
         }
     }
@@ -659,8 +647,6 @@ void clFlowChara::Draw() {
 
 /* The confirm press: picks the next flow state. */
 int clFlowChara::HandleConfirm() {
-    PlayerData *pd;
-    unsigned char toNamcam;
 
     if (result != -1) {
         return result;
@@ -668,16 +654,16 @@ int clFlowChara::HandleConfirm() {
     timeLeft -= 1.0f / 60.0f;
     GetInputManager()->GetPlayer(0);
     clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
-    if (input->held == MENUCMD_DECIDE || timeLeft < 0.0f) {
+    if (input->command == MENUCMD_DECIDE || timeLeft < 0.0f) {
         SetRumbleMode(0, RUMBLE_FLASH, 1);
-        pd = &g_playerData;
+        PlayerData *pd = &g_playerData;
         g_characterId = (CharacterId)CharacterAtSlot(selection);
-        if (variants[cursor] >= 1) {
+        if (variants[shownChara] >= 1) {
             SetKartVariant(2);
             result = FLOW_KART;
         } else {
             SetKartVariant(0);
-            toNamcam = 0;
+            unsigned char toNamcam = 0;
             if (g_gameMode != GAMEMODE_VS) {
                 if (pd->cardUse == 0) {
                     toNamcam = 1;
@@ -778,17 +764,18 @@ void clFlowChara::SetupModelMatrix() {
  * (and its kart model's), finds the kart joint, and rebuilds the three stat
  * bars from g_charaStatTable for the character's kart variant, each bar
  * showing its value out of 5 marks (the other marks of statAnims are
- * hidden). A character out of range sets cursor 0. */
+ * hidden). A character out of range sets shownChara 0 (Mario's kart
+ * level is then used). */
 void clFlowChara::SetupCharacterDisplay(int character) {
     static const int statAnims[5] = {
         RES_CHARASEL_STAR + 4, RES_CHARASEL_STAR + 3, RES_CHARASEL_STAR + 2, RES_CHARASEL_STAR + 1, RES_CHARASEL_STAR
     };
-    const int *cursor;
+    const int *mark;
     signed char *stat3;
     if (character <= -1 || character >= CHARA_COUNT) {
-        this->cursor = 0;
+        this->shownChara = 0;
     } else {
-        this->cursor = character;
+        this->shownChara = character;
     }
     normals[selection]->SetAnimLoop(modelAnimFrames[IDLE_START], 0, 1.0f, modelAnimFrames[IDLE_START], modelAnimFrames[IDLE_END]);
     if (alternateNormals[selection]) {
@@ -803,20 +790,20 @@ void clFlowChara::SetupCharacterDisplay(int character) {
     weightBar = new Sprite(SPR_TAB_CHARASEL_STARS, 1, 240.0f, 337.0f);
     topSpeedBar = new Sprite(SPR_TAB_CHARASEL_STARS, 1, 240.0f, 360.0f);
     const int *anims = statAnims;
-    cursor = anims;
-    signed char *stat = g_charaStatTable[variants[this->cursor]][character];
+    mark = anims;
+    signed char *stat = g_charaStatTable[variants[this->shownChara]][character];
     int i = 0;
     while (i < 5 - stat[0]) {
-        accelBar->SetAnimParam((short)*cursor, -1);
-        ++cursor;
+        accelBar->SetAnimParam((short)*mark, -1);
+        ++mark;
         ++i;
     }
-    const int *cursor2 = anims;
+    const int *mark2 = anims;
     signed char *stat2 = stat + 1;
     int j = 0;
     while (j < 5 - *stat2) {
-        weightBar->SetAnimParam((short)*cursor2, -1);
-        ++cursor2;
+        weightBar->SetAnimParam((short)*mark2, -1);
+        ++mark2;
         ++j;
     }
     int k = 0;
@@ -826,7 +813,7 @@ void clFlowChara::SetupCharacterDisplay(int character) {
         ++anims;
         ++k;
     }
-    texMgr->SetTexture(GetLangText(sCharacterWeightClass[character] + LANG_KART_CLASS));
+    texMgr->SetText(GetLangText(sCharacterWeightClass[character] + LANG_KART_CLASS));
     texMgr->SetPos(100.0f, 389.0f);
     texMgr->advance = isEnglishVersion() == 0 ? -2.0f : -2.5f;
 }

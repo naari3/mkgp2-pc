@@ -1,11 +1,11 @@
 --- a/src/game/SpriteHandle.cpp
 +++ b/src/game/SpriteHandle.cpp
-@@ -1093,6 +1093,8 @@ void SpriteHandle::DrawDefault() {
-     GXTexCoordID coord;
-     GXTexMapID map;
+@@ -1080,6 +1080,8 @@ void SpriteHandle::DrawDefault() {
+     int tbl[4][4][2] = { { {0, 1}, {0, 0}, {1, 0}, {1, 1} }, { {1, 0}, {1, 1}, {0, 1}, {0, 0} },
+         { {0, 0}, {0, 1}, {1, 1}, {1, 0} }, { {1, 1}, {1, 0}, {0, 0}, {0, 1} } };
  
 +    mkgp2pc_wide_sprite = (int)(this - g_SpriteHandlePool);
 +    mkgp2pc_wide_sprite_res = *(const int *)((const char *)this + 0x10); /* the resource id (SpriteHandle.cpp) */
-     if (g_spriteCachedPosMode != posMode) {
+     if (g_spriteCachedDepthTest != depthTest) {
          modeChanged = 1;
      }

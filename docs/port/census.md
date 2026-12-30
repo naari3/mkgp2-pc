@@ -2724,3 +2724,45 @@ became members; one-array structs became local arrays. No merge conflict.
   registered in `.ctors` by hand (`clEnemyThinkBox.cpp`) is gone: upstream
   initialises `g_aiStartPhaseFrames` with a plain initialiser.
 
+
+## 59. Ninth sync with upstream (2026-12-30, prepared ahead of the daily run)
+
+Upstream `22136da47`, 503 commits after section 58's. Another 600 or
+so `extern "C"` functions are C++ functions again, the data tables of
+`src/game` have their real types and lengths, and many names changed. No
+merge conflict.
+
+- Names: 39 of the names that went are used by the port, 38 only by linkage.
+  Four are called from C (`IsRaceStarted__Fv`, `CameraAvailable_Set__FUc`,
+  `RingBuffer_GetKartSlot__Fi`, `TexMgr_Apply__FP11TextManager`) and
+  `shadow_watch.py` reads `g_raceShadow` (was `g_raceCamera`); the others
+  stand in comments and in the C++ text of patches, where the plain name is
+  right, so those rewrites of `upstream_names.py --apply` were undone.
+- Patches: 16 of 41 did not apply; `patch_retarget.py` merged ten, six were
+  settled by hand. The four 13-entry tables (`DrawEffectKartFx.cpp`,
+  `JigenBakudanItem.cpp`, `PieItem.cpp`, `TaraiItem.cpp`) carry the port's
+  copy next to upstream's text; `clFlow::Update` is split into helpers and
+  the port's hook sits between the child's `Update` and `OpenChild`;
+  `FlowDispatcher.cpp` and `clFlowTitle.cpp` take the declarations of what
+  are C++ functions now from the game's headers. `clFlowTitle.cpp` writes
+  `g_backupData.listenSocket` and `options.cabinet` instead of bytes 4 and
+  0x21.
+- `replaced.txt`: `DebugPrintf` changed only where it declares its locals.
+- A port fault found on the way: `clGameTimeAttack.cpp` passed the number of
+  frames as the size in bytes of the ghost's recording
+  (`PORT_DATA_GHOST`), so only the first sixteenth of it was put in host
+  byte order and the ghost steered by garbage after about 8 seconds. All
+  `ta_*.bin` files are frames times 16 bytes. Checked on the sanitizer build
+  (150cc, Mario Highway short): steering and pedals of all 7443 frames are
+  in range up to the last one.
+- Checks: `stub_diff.py` no difference, `anchor_census.py` 0 missing,
+  `arity_census.py` 0, `arg_order_census.py` as before. `sync_smoke.py` on
+  the no-graphics build: solo, time-out and versus all pass. The graphics
+  build only had its units compiled (519 of 519), not linked or played.
+- Upstream's `docs/notes/original_bugs.md` against the patches: the tables
+  that characters 11 and 12 overrun are padded in `PieItem`,
+  `JigenBakudanItem`, `TaraiItem`, `Item_MameBlock` and `DrawEffectKartFx`.
+  No port patch, as before: `g_hitCharaSE` (`HitMessageOverlay_Show` reads the
+  table that follows it on the console), `sRankKeys` (`FaceEffect.cpp`),
+  and the factor `DrawEffect::Kakukaku_FollowItem` never sets for the rear
+  wheels.

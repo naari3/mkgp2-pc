@@ -1,14 +1,13 @@
 #include "game/Sci2Card.h"
 #include "libc/string.h"
 /*
- * Sci2Card: Triforce SCI2 (RS232C port #2) card reader link,
- * 0x8007660C..0x80077E24: the constructor, the packet builder, the
- * singleton, Tick (the link state machine), then the command senders and
- * the reply tests. The method names are guesses; the senders are named after
- * how the game uses each command (the list in game/Sci2Card.h).
- * The file is built -use_lmw_stmw on (SendCmdPrintLine and
- * SendTrackData save five or more registers with stmw; the other functions
- * save four or fewer and get single stores either way).
+ * Sci2Card: Triforce SCI2 (RS232C port #2) card reader link, in this order:
+ * the constructor, the packet builder, the singleton, Tick (the link state
+ * machine), then the command senders and the reply tests. The method names are
+ * guesses; the senders are named after how the game uses each command (the
+ * list in game/Sci2Card.h). The file is built -use_lmw_stmw on
+ * (SendCmdPrintLine and SendTrackData save five or more registers with stmw;
+ * the other functions save four or fewer and get single stores either way).
  */
 
 #include "game/CardTrack.h"
@@ -48,6 +47,9 @@ void Sci2Card::ResetRetryCount()
     m_retry = 8;
 }
 
+/* The reply's three status bytes are ASCII digits and letters. The tests
+ * compare them with integer values (written as hex here): with character
+ * literals C++ compares signed (`cmpwi`) where the target has `cmplwi`. */
 /* status 2 '0' (no error) and status 3 neither '2' (no card) nor '5' (card
  * empty) */
 unsigned char Sci2Card::IsReplyOk()
@@ -127,9 +129,6 @@ unsigned char Sci2Card::IsNoCard()
     return m_status[0] == 0x30;
 }
 
-/* The reply's three status bytes are ASCII digits and letters. The tests
- * compare them with integer values (written as hex here): with character
- * literals C++ compares signed (`cmpwi`) where the target has `cmplwi`. */
 /* status 3 '0': the command finished ('3' is busy: Tick asks again) */
 unsigned char Sci2Card::IsCommandDone()
 {

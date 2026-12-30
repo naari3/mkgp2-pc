@@ -1,8 +1,8 @@
-/* The race-context unit, 0x80099994..0x8009DD64: the card-name check,
- * the per-course tables, the race/rank/kart-slot accessors, SetCourseParams,
- * the cold reset and clGame (teSingleton<clGame>, names from the game's
- * RTTI, tools/rtti_classes.py) with its singleton. One TU: the class names
- * sit in this unit's .rodata/.sdata2 and its tables follow the unit's .data.
+/* The race-context unit: the card-name check, the per-course tables, the
+ * race/rank/kart-slot accessors, SetCourseParams, the cold reset and clGame
+ * (teSingleton<clGame>, names from the game's RTTI, tools/rtti_classes.py)
+ * with its singleton. One TU: the class names sit in this unit's
+ * .rodata/.sdata2 and its tables follow the unit's .data.
  *
  * -inline deferred: the functions are defined in reverse address order;
  * the data definitions come first, in address order. The whole file is
@@ -42,9 +42,13 @@
 #include "libc/stdlib.h"
 #include "game/Debug.h"
 #include "game/types/namecode_str.h"
-extern "C" {
-/* .rodata 0x80318270: the speed table every includer of the shared header
- * carries; nothing in this file reads it. */
+
+/* --- Data, in address order: the per-course tables (item boxes, coins,
+ * start positions, finish lines, joint names, the test course objects),
+ * then the race context's data --- */
+
+/* The speed table every includer of the shared header carries; nothing in this
+ * file reads it. */
 
 extern const char *g_mrHighwayChallengeJointNames[];
 extern const char *mario_handle_dat[];
@@ -156,65 +160,65 @@ extern SpawnRow g_yiLandShortRevCoinsClass2[];
 extern SpawnRow g_yiLandLongRevCoinsClass2[];
 extern SpawnRow g_dnStadiumShortRevCoinsClass2[];
 extern SpawnRow g_dnStadiumLongRevCoinsClass2[];
-extern float g_mrHighwayFinishLine[];
-extern float g_mrHighwayRevFinishLine[];
+extern Vec g_mrHighwayFinishLine[];
+extern Vec g_mrHighwayRevFinishLine[];
 extern Vec g_mrHighwayStartPos[];
 extern Vec g_mrHighwayRevStartPos[];
-extern float g_dkJungleFinishLine[];
-extern float g_dkJungleRevFinishLine[];
+extern Vec g_dkJungleFinishLine[];
+extern Vec g_dkJungleRevFinishLine[];
 extern Vec g_dkJungleStartPos[];
 extern Vec g_dkJungleRevStartPos[];
-extern float g_wcDcityFinishLine[];
-extern float g_wcDcityRevFinishLine[];
+extern Vec g_wcDcityFinishLine[];
+extern Vec g_wcDcityRevFinishLine[];
 extern Vec g_wcDcityStartPos[];
 extern Vec g_wcDcityRevStartPos[];
-extern float g_pcLandShortFinishLine[];
-extern float g_pcLandLongFinishLine[];
-extern float g_pcLandShortRevFinishLine[];
-extern float g_pcLandLongRevFinishLine[];
+extern Vec g_pcLandShortFinishLine[];
+extern Vec g_pcLandLongFinishLine[];
+extern Vec g_pcLandShortRevFinishLine[];
+extern Vec g_pcLandLongRevFinishLine[];
 extern Vec g_pcLandShortStartPos[];
 extern Vec g_pcLandLongStartPos[];
 extern Vec g_pcLandShortRevStartPos[];
 extern Vec g_pcLandLongRevStartPos[];
-extern float g_kpCastleFinishLine[];
-extern float g_kpCastleRevFinishLine[];
+extern Vec g_kpCastleFinishLine[];
+extern Vec g_kpCastleRevFinishLine[];
 extern Vec g_kpCastleStartPos[];
 extern Vec g_kpCastleRevStartPos[];
-extern float g_rbRoadFinishLine[];
-extern float g_rbRoadRevFinishLine[];
+extern Vec g_rbRoadFinishLine[];
+extern Vec g_rbRoadRevFinishLine[];
 extern Vec g_rbRoadStartPos[];
 extern Vec g_rbRoadRevStartPos[];
-extern float g_yiLandFinishLine[];
-extern float g_yiLandRevFinishLine[];
+extern Vec g_yiLandFinishLine[];
+extern Vec g_yiLandRevFinishLine[];
 extern Vec g_yiLandStartPos[];
 extern Vec g_yiLandRevStartPos[];
 extern CourseObject g_yiLandShortObjects[];
 extern CourseObject g_yiLandLongObjects[];
-extern float g_dnStadiumFinishLine[];
-extern float g_dnStadiumRevFinishLine[];
+extern Vec g_dnStadiumFinishLine[];
+extern Vec g_dnStadiumRevFinishLine[];
 extern Vec g_dnStadiumStartPos[];
 extern Vec g_dnStadiumRevStartPos[];
 extern CourseObject g_dnStadiumShortObjects[];
 extern CourseObject g_dnStadiumLongObjects[];
 extern CourseObject g_dnStadiumShortRevObjects[];
 extern CourseObject g_dnStadiumLongRevObjects[];
-extern float g_mrHighwayChallengeFinishLine[];
+extern Vec g_mrHighwayChallengeFinishLine[];
 extern Vec g_mrHighwayChallengeStartPos[];
-extern float g_dkJungleChallengeFinishLine[];
+extern Vec g_dkJungleChallengeFinishLine[];
 extern Vec g_dkJungleChallengeStartPos[];
-extern float g_pcLandChallengeFinishLine[];
+extern Vec g_pcLandChallengeFinishLine[];
 extern Vec g_pcLandChallengeStartPos[];
 extern CourseObject g_pcLandChallengeObjects[];
-extern float g_kpCastleChallengeFinishLine[];
+extern Vec g_kpCastleChallengeFinishLine[];
 extern Vec g_kpCastleChallengeStartPos[];
-extern float g_dnStadiumChallengeFinishLine[];
-extern float g_dnStadiumChallengeRevFinishLine[];
+extern Vec g_dnStadiumChallengeFinishLine[];
+extern Vec g_dnStadiumChallengeRevFinishLine[];
 extern Vec g_dnStadiumChallengeStartPos[];
 extern Vec g_dnStadiumChallengeRevStartPos[];
 extern CourseObject g_dnStadiumChallengeObjects[];
-extern float g_testCourseFinishLine[];
+extern Vec g_testCourseFinishLine[];
 extern Vec g_testCourseStartPos[];
-extern float g_testCourseRevFinishLine[];
+extern Vec g_testCourseRevFinishLine[];
 extern Vec g_testCourseRevStartPos[];
 extern const char *g_testCourseJointNames[];
 extern const char *g_mrHighwayJointNames[];
@@ -2833,13 +2837,13 @@ SpawnRow g_dnStadiumLongRevCoinsClass2[11] = {
     { 4566.432f, 0.0f, -1783.66f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-float g_mrHighwayFinishLine[6] = {
-    -168.36354f, -168.36354f, 676.16223f,
-    90.98934f, -18.3598f, 676.15027f,
+Vec g_mrHighwayFinishLine[2] = {
+    { -168.36354f, -168.36354f, 676.16223f },
+    { 90.98934f, -18.3598f, 676.15027f },
 };
-float g_mrHighwayRevFinishLine[6] = {
-    -168.3632f, -19.2255f, 611.1592f,
-    90.99015f, -19.12683f, 611.15063f,
+Vec g_mrHighwayRevFinishLine[2] = {
+    { -168.3632f, -19.2255f, 611.1592f },
+    { 90.99015f, -19.12683f, 611.15063f },
 };
 Vec g_mrHighwayStartPos[8] = {
     { 30.0f, 0.0f, 1240.0f },
@@ -2861,13 +2865,13 @@ Vec g_mrHighwayRevStartPos[8] = {
     { 30.0f, 0.0f, -340.0f },
     { -30.0f, 0.0f, -390.0f },
 };
-float g_dkJungleFinishLine[6] = {
-    -250.0f, 0.0f, 300.0f,
-    250.0f, 0.0f, 300.0f,
+Vec g_dkJungleFinishLine[2] = {
+    { -250.0f, 0.0f, 300.0f },
+    { 250.0f, 0.0f, 300.0f },
 };
-float g_dkJungleRevFinishLine[6] = {
-    -250.0f, 0.0f, 230.0f,
-    250.0f, 0.0f, 230.0f,
+Vec g_dkJungleRevFinishLine[2] = {
+    { -250.0f, 0.0f, 230.0f },
+    { 250.0f, 0.0f, 230.0f },
 };
 Vec g_dkJungleStartPos[8] = {
     { 27.0f, 0.0f, 610.0f },
@@ -2889,13 +2893,13 @@ Vec g_dkJungleRevStartPos[8] = {
     { -33.0f, 0.0f, -330.0f },
     { 27.0f, 0.0f, -380.0f },
 };
-float g_wcDcityFinishLine[6] = {
-    -150.0f, 0.0f, -450.0f,
-    150.0f, 0.0f, -450.0f,
+Vec g_wcDcityFinishLine[2] = {
+    { -150.0f, 0.0f, -450.0f },
+    { 150.0f, 0.0f, -450.0f },
 };
-float g_wcDcityRevFinishLine[6] = {
-    -150.0f, 0.0f, -500.0f,
-    150.0f, 0.0f, -500.0f,
+Vec g_wcDcityRevFinishLine[2] = {
+    { -150.0f, 0.0f, -500.0f },
+    { 150.0f, 0.0f, -500.0f },
 };
 Vec g_wcDcityStartPos[8] = {
     { 30.0f, 0.0f, -280.0f },
@@ -2917,21 +2921,21 @@ Vec g_wcDcityRevStartPos[8] = {
     { 30.0f, 0.0f, 1070.0f },
     { -30.0f, 0.0f, 1120.0f },
 };
-float g_pcLandShortFinishLine[6] = {
-    -300.0f, 0.0f, -1410.0f,
-    300.0f, 0.0f, -1410.0f,
+Vec g_pcLandShortFinishLine[2] = {
+    { -300.0f, 0.0f, -1410.0f },
+    { 300.0f, 0.0f, -1410.0f },
 };
-float g_pcLandLongFinishLine[6] = {
-    -4136.0f, 0.0f, -3828.0f,
-    -3570.0f, 0.0f, -3897.5f,
+Vec g_pcLandLongFinishLine[2] = {
+    { -4136.0f, 0.0f, -3828.0f },
+    { -3570.0f, 0.0f, -3897.5f },
 };
-float g_pcLandShortRevFinishLine[6] = {
-    -300.0f, 0.0f, -1465.0f,
-    300.0f, 0.0f, -1465.0f,
+Vec g_pcLandShortRevFinishLine[2] = {
+    { -300.0f, 0.0f, -1465.0f },
+    { 300.0f, 0.0f, -1465.0f },
 };
-float g_pcLandLongRevFinishLine[6] = {
-    -4110.2f, 0.0f, -3706.1f,
-    -3554.5f, 0.0f, -3823.5f,
+Vec g_pcLandLongRevFinishLine[2] = {
+    { -4110.2f, 0.0f, -3706.1f },
+    { -3554.5f, 0.0f, -3823.5f },
 };
 Vec g_pcLandShortStartPos[8] = {
     { 30.0f, 0.0f, -1020.0f },
@@ -2973,13 +2977,13 @@ Vec g_pcLandLongRevStartPos[8] = {
     { -3591.6f, 0.0f, -3141.2f },
     { 10000.0f, 0.0f, 850.0f },
 };
-float g_kpCastleFinishLine[6] = {
-    -1315.0f, 0.0f, 923.5f,
-    -963.0f, 0.0f, 923.5f,
+Vec g_kpCastleFinishLine[2] = {
+    { -1315.0f, 0.0f, 923.5f },
+    { -963.0f, 0.0f, 923.5f },
 };
-float g_kpCastleRevFinishLine[6] = {
-    -1315.0f, 0.0f, 858.0f,
-    -963.0f, 0.0f, 858.0f,
+Vec g_kpCastleRevFinishLine[2] = {
+    { -1315.0f, 0.0f, 858.0f },
+    { -963.0f, 0.0f, 858.0f },
 };
 Vec g_kpCastleStartPos[8] = {
     { -1102.0f, 0.0f, 1062.0f },
@@ -3001,13 +3005,13 @@ Vec g_kpCastleRevStartPos[8] = {
     { -1178.0f, 0.0f, 820.0f },
     { -1102.0f, 0.0f, 770.0f },
 };
-float g_rbRoadFinishLine[6] = {
-    4830.0f, 0.0f, 1060.5f,
-    5247.5f, 0.0f, 1060.5f,
+Vec g_rbRoadFinishLine[2] = {
+    { 4830.0f, 0.0f, 1060.5f },
+    { 5247.5f, 0.0f, 1060.5f },
 };
-float g_rbRoadRevFinishLine[6] = {
-    4830.0f, 0.0f, 935.5f,
-    5247.5f, 0.0f, 935.5f,
+Vec g_rbRoadRevFinishLine[2] = {
+    { 4830.0f, 0.0f, 935.5f },
+    { 5247.5f, 0.0f, 935.5f },
 };
 Vec g_rbRoadStartPos[8] = {
     { 5028.5f, 0.0f, 1332.0f },
@@ -3029,13 +3033,13 @@ Vec g_rbRoadRevStartPos[8] = {
     { 4950.0f, 0.0f, 352.0f },
     { 5057.0f, 0.0f, 302.0f },
 };
-float g_yiLandFinishLine[6] = {
-    -708.5f, 0.0f, -2635.0f,
-    -278.5f, 0.0f, -2635.0f,
+Vec g_yiLandFinishLine[2] = {
+    { -708.5f, 0.0f, -2635.0f },
+    { -278.5f, 0.0f, -2635.0f },
 };
-float g_yiLandRevFinishLine[6] = {
-    -708.5f, 0.0f, -2933.0f,
-    -278.5f, 0.0f, -2933.0f,
+Vec g_yiLandRevFinishLine[2] = {
+    { -708.5f, 0.0f, -2933.0f },
+    { -278.5f, 0.0f, -2933.0f },
 };
 Vec g_yiLandStartPos[8] = {
     { -463.5f, 0.0f, -2391.0f },
@@ -3063,13 +3067,13 @@ CourseObject g_yiLandShortObjects[1] = {
 CourseObject g_yiLandLongObjects[1] = {
     { 0 },
 };
-float g_dnStadiumFinishLine[6] = {
-    460.0f, 0.0f, -4500.0f,
-    840.0f, 0.0f, -4500.0f,
+Vec g_dnStadiumFinishLine[2] = {
+    { 460.0f, 0.0f, -4500.0f },
+    { 840.0f, 0.0f, -4500.0f },
 };
-float g_dnStadiumRevFinishLine[6] = {
-    460.0f, 0.0f, -4600.0f,
-    840.0f, 0.0f, -4600.0f,
+Vec g_dnStadiumRevFinishLine[2] = {
+    { 460.0f, 0.0f, -4600.0f },
+    { 840.0f, 0.0f, -4600.0f },
 };
 Vec g_dnStadiumStartPos[8] = {
     { 630.0f, 0.0f, -4030.0f },
@@ -3103,23 +3107,23 @@ CourseObject g_dnStadiumShortRevObjects[1] = {
 CourseObject g_dnStadiumLongRevObjects[1] = {
     { 0 },
 };
-float g_mrHighwayChallengeFinishLine[6] = {
-    -193.71014f, 0.0f, 479.0942f,
-    139.86423f, 0.0f, 484.46054f,
+Vec g_mrHighwayChallengeFinishLine[2] = {
+    { -193.71014f, 0.0f, 479.0942f },
+    { 139.86423f, 0.0f, 484.46054f },
 };
 Vec g_mrHighwayChallengeStartPos[1] = {
     { 1998.2329f, -195.0f, 451.14886f },
 };
-float g_dkJungleChallengeFinishLine[6] = {
-    -250.0f, 0.0f, 170.0f,
-    250.0f, 0.0f, 170.0f,
+Vec g_dkJungleChallengeFinishLine[2] = {
+    { -250.0f, 0.0f, 170.0f },
+    { 250.0f, 0.0f, 170.0f },
 };
 Vec g_dkJungleChallengeStartPos[1] = {
     { 30.0f, 0.0f, 310.0f },
 };
-float g_pcLandChallengeFinishLine[6] = {
-    -250.0f, 0.0f, -170.0f,
-    250.0f, 0.0f, -170.0f,
+Vec g_pcLandChallengeFinishLine[2] = {
+    { -250.0f, 0.0f, -170.0f },
+    { 250.0f, 0.0f, -170.0f },
 };
 Vec g_pcLandChallengeStartPos[1] = {
     { 0.0f, 0.0f, 0.0f },
@@ -3128,20 +3132,20 @@ CourseObject g_pcLandChallengeObjects[2] = {
     { 0, { 0 }, -1.0f, -1.0f, 0, 0, "PCA_challenge.dat", "PC_land_PCA_challenge_joint" },
     { 0 },
 };
-float g_kpCastleChallengeFinishLine[6] = {
-    -193.71014f, 0.0f, 479.0942f,
-    139.86423f, 0.0f, 484.46054f,
+Vec g_kpCastleChallengeFinishLine[2] = {
+    { -193.71014f, 0.0f, 479.0942f },
+    { 139.86423f, 0.0f, 484.46054f },
 };
 Vec g_kpCastleChallengeStartPos[1] = {
     { 0.0f, 0.0f, 370.0f },
 };
-float g_dnStadiumChallengeFinishLine[6] = {
-    -400.0f, 0.0f, -6500.0f,
-    -800.0f, 0.0f, -1500.0f,
+Vec g_dnStadiumChallengeFinishLine[2] = {
+    { -400.0f, 0.0f, -6500.0f },
+    { -800.0f, 0.0f, -1500.0f },
 };
-float g_dnStadiumChallengeRevFinishLine[6] = {
-    -400.0f, 0.0f, -1500.0f,
-    -800.0f, 0.0f, -6500.0f,
+Vec g_dnStadiumChallengeRevFinishLine[2] = {
+    { -400.0f, 0.0f, -1500.0f },
+    { -800.0f, 0.0f, -6500.0f },
 };
 Vec g_dnStadiumChallengeStartPos[1] = {
     { 600.0f, 0.0f, -1200.0f },
@@ -3185,9 +3189,9 @@ const char *g_debugCupLabels[17] = {
     "PC land Challenge", "KP castle Challenge", "RB road Challenge", "YI land Challenge",
     "DN stadium Challenge",
 };
-float g_testCourseFinishLine[6] = {
-    -142.0f, 0.0f, 906.0f,
-    80.0f, 0.0f, 906.0f,
+Vec g_testCourseFinishLine[2] = {
+    { -142.0f, 0.0f, 906.0f },
+    { 80.0f, 0.0f, 906.0f },
 };
 Vec g_testCourseStartPos[8] = {
     { 30.0f, 0.0f, 1060.0f },
@@ -3199,9 +3203,9 @@ Vec g_testCourseStartPos[8] = {
     { 30.0f, 0.0f, 1360.0f },
     { -30.0f, 0.0f, 1410.0f },
 };
-float g_testCourseRevFinishLine[6] = {
-    -142.0f, 0.0f, 906.0f,
-    80.0f, 0.0f, 906.0f,
+Vec g_testCourseRevFinishLine[2] = {
+    { -142.0f, 0.0f, 906.0f },
+    { 80.0f, 0.0f, 906.0f },
 };
 Vec g_testCourseRevStartPos[8] = {
     { 30.0f, 0.0f, 1060.0f },
@@ -4328,14 +4332,12 @@ typedef struct RaceKartSlot {
     unsigned char pad17;
 } RaceKartSlot;
 
-}
-extern "C" {
 /* The karts of a race. */
 enum { RACE_KART_SLOTS = 8 };
 RaceKartSlot g_raceKartSlots[RACE_KART_SLOTS];
-/* The unit's small zero data, 0x806D1258..0x806D12E8, in address order; the
- * rest of the game reads most of it. The singleton pointer and the last
- * three follow the class below. */
+/* The unit's small zero data, in address order; the rest of the game reads
+ * most of it. The singleton pointer and the last three follow the class below.
+ */
 unsigned char g_courseRanksInitialized; /* 806D1258 */
 unsigned char g_displayContextBanksInit; /* 806D1259 */
 enum CharacterId g_characterId; /* 806D125C */
@@ -4347,11 +4349,11 @@ int g_reverseRoundFlag; /* 806D1270 */
 clCamera *g_courseScene3D; /* 806D1274 */
 clCarObject *g_playerCarObj; /* 806D1278 */
 int g_timerModeEnabled; /* 806D127C */
-void *g_raceResultLatest; /* 806D1280 */
+int g_raceResultLatest; /* 806D1280 */
 int g_countdownPhase; /* 806D1284 */
 unsigned char g_lakituStartAnimDone; /* 806D1288 */
 unsigned char g_raceEnded; /* 806D1289 */
-clShadow *g_raceCamera; /* 806D128C */
+clShadow *g_raceShadow; /* 806D128C */
 unsigned char g_autoAccelerate; /* 806D1290 */
 int g_gameMode; /* 806D1294 */
 int g_roundIndex; /* 806D1298 */
@@ -4365,31 +4367,32 @@ unsigned char g_pcbSendStateFlag0; /* 806D12AE: the same; only the cold init cle
 unsigned char g_cardHasUra; /* 806D12AF */
 unsigned char g_playConfirmed; /* 806D12B0 */
 KartDriver *g_playerRenderObj; /* 806D12B4 */
-int g_battleRouletteCounter; /* 806D12B8 */
+int g_itemRouletteCounter; /* 806D12B8 */
 int g_pcbSlotMode; /* 806D12BC */
 int g_raceCounter; /* 806D12C0 */
 unsigned char g_pcbSendStatusFlag2; /* 806D12C4: the same, nothing sets it */
-signed char g_isPcbHost; /* 806D12C5 */
+signed char g_pcbWaitingInEntry; /* 806D12C5 */
 int g_raceRewardItem; /* 806D12C8: the item of this race's card reward (ItemShowcase), -1 or 0 for none */
 enum CcClass g_ccClass; /* 806D12CC */
 int g_namCamFrameChoice; /* 806D12D0: the NamCam photo frame picked (0 the character's, 1-10 a wig) */
 unsigned char g_firstPersonView; /* 806D12D4 */
 unsigned char g_nonFirstFinishFlag; /* 806D12D5 */
 int g_rankSlotCount; /* 806D12D8 */
-}
 /* The 128 race context slots are one global object with a constructor and a
  * destructor (0x800A4D34 / 0x800A4CD4, another unit): the unit's static
  * initializer constructs it and registers it for destruction. */
-extern "C" {
 RaceContextArray g_raceContexts;
 RankEntry g_raceResultRankEntries[2][5];          /* best five per round length */
 LatestResult g_latestRaceResult;
 unsigned char g_displayContextBanks[0x20000]; /* four 0x8000 banks */
 PlayerData g_playerData;
 PlayerData g_playerDataBackup;
-unsigned char g_raceSlotCounters[0x10];    /* per-slot counters (written 8 wide) */
+unsigned char g_raceSlotCounters[0x10];    /* per-slot counters (written 8 wide; as int[4] the clear changes) */
 RankSlot g_rankSlots[8];
-}
+
+/* --- Functions, last address first: clGame and its singleton, the frame
+ * tick --- */
+
 /* clGame: the race context singleton. */
 /* -sym on: ~teSingleton is the header's .text, behind this file's, and
  * the static initializer follows it. */
@@ -4407,12 +4410,10 @@ static inline int ApplyCourse(int cup, int longRound, int variant, int reverse);
  * compiler alone would put it after the constructor); see
  * docs/notes/rtti_classes.md (clGame). */
 template <> clGame *teSingleton<clGame>::ms_instance; /* 806D12DC, strong: this unit owns it */
-extern "C" {
 unsigned char g_lakituDropStarted; /* 806D12E0 */
-unsigned char g_attractKind13Seen; /* 806D12E1 */
+unsigned char g_attractBngLogoShown; /* 806D12E1 */
 unsigned char g_gameOverReturned; /* 806D12E2 */
 unsigned char g_allCupsComplete[3]; /* 806D12E4 */
-}
 
 clGame *clGame_GetOrCreate(void)
 {
@@ -4423,9 +4424,7 @@ clGame *clGame_GetOrCreate(void)
     return teSingleton<clGame>::GetInstance();
 }
 
-extern "C" {
 extern unsigned char g_displayContextBanksInit, g_autoAccelerate;
-}
 
 /* The game's reset at boot: display context banks filled once, the default
  * course at 50cc with seven CPU karts and Mario in slot 7 holding a Boo, a
@@ -4443,7 +4442,7 @@ clGame::clGame() {
     }
 
     g_timerModeEnabled = 1;
-    ApplyCourse(CUP_MR, 0, 0, 0);
+    SetCourseParams(CUP_MR, 0, 0, 0);
 
     g_ccClass = CCCLASS_50;
     RaceSlot_InitSlot(0, RACESLOT_CPU_KART, CHARA_LUIGI, 1, 0);
@@ -4466,18 +4465,18 @@ clGame::clGame() {
     g_gameMode = GAMEMODE_GP;
     g_isCommHost = 0;
     g_currentSceneState = FLOW_TITLE;
-    g_isPcbHost = 0;
+    g_pcbWaitingInEntry = 0;
     g_localPcbRole = PCBROLE_NONE;
     g_playConfirmed = 0;
     g_kartVariant = -1;
     g_raceRewardItem = -1;
     g_namCamFrameChoice = 0;
-    g_syncCupId = -1;
+    g_courseSelection = -1;
     PlayerData_ResetForFlow();
     TaPassword_Clear();
     TitleTracker_GetOrCreateSingleton();
-    bool creditReady = CreditMgr_GetCoinsNeeded(0) <= 0;
-    g_attractKind13Seen = 0;
+    bool creditReady = CreditMgr_GetCoinsNeeded(CREDIT_SLOT_GAME) <= 0;
+    g_attractBngLogoShown = 0;
     g_creditReadyAtTitle = creditReady;
     g_gameOverReturned = 0;
     for (int i = 0; i < 3; i++) {
@@ -4491,13 +4490,10 @@ clGame::~clGame()
 {
     teSingleton<clRankLog>::DeleteInstance();
 }
-extern "C" {
 /*
- * ProcessSystemTick @ 0x8009D5F8 (size 0x40).
- *
- * Per-frame system tick: fan-out wrapper that drives the frame-begin/end
- * helpers, the sprite-handle GC pass, the global decrementing timer, and the
- * PCB communication subsystem in a fixed order.
+ * ProcessSystemTick: per-frame system tick: fan-out wrapper that drives the
+ * frame-begin/end helpers, the sprite-handle GC pass, the global decrementing
+ * timer, and the PCB communication subsystem in a fixed order.
  *
  * The TU sits in `game` lib (CW 1.3.2).
  */
@@ -4512,10 +4508,12 @@ void ProcessSystemTick(const char *msg) {
     Frame_UpdatePerFrameState();
 }
 
+/* --- The cold reset, the player data hooks and SetCourseParams --- */
+
 extern int g_rankSlotCount;
 extern unsigned char g_courseRanksInitialized;
-extern void *g_raceResultLatest;
-extern int SetCourseParams_data_806CF10C;
+extern int g_raceResultLatest;
+extern int g_courseParamsState;
 extern unsigned char g_raceStarted;
 
 static void ResetRankSlot(RankSlot *slot, float zero, int finished)
@@ -4540,10 +4538,10 @@ static void ResetCourseRanks(RankSlot *rank, float zero, int enabled)
     g_rankSlotCount = 0;
 }
 
-/* RaceFlow_ResetState_FullColdInit (0x8009D07C): cold reset of the race
- * flow state. Clears player data, the eight rank slots and the flow flags,
- * then applies the default course (SetDefaultCourseParameters), which on the
- * first call also resets the ranking table. */
+/* RaceFlow_ResetState_FullColdInit: cold reset of the race flow state. Clears
+ * player data, the eight rank slots and the flow flags, then applies the
+ * default course (SetDefaultCourseParameters), which on the first call also
+ * resets the ranking table. */
 void RaceFlow_ResetState_FullColdInit(void)
 {
     PlayerData_ResetForFlow();
@@ -4557,11 +4555,11 @@ void RaceFlow_ResetState_FullColdInit(void)
     g_raceCounter = 0;
     g_isCommHost = 0;
     g_currentSceneState = FLOW_TITLE;
-    g_isPcbHost = 0;
+    g_pcbWaitingInEntry = 0;
     g_localPcbRole = PCBROLE_NONE;
     g_namCamFrameChoice = 0;
     g_playConfirmed = 0;
-    ApplyCourse(CUP_MR, 0, 0, 0);
+    SetCourseParams(CUP_MR, 0, 0, 0);
 
     g_ccClass = CCCLASS_50;
     g_nonFirstFinishFlag = 0;
@@ -4579,7 +4577,7 @@ void PlayerData_ResetForFlow(void)
 
 unsigned char PlayerData_GetUnlockedItemIdByIndex_U8(int index)
 {
-    return PlayerData_ResolveUnlockedIdByIndex(&g_playerData, index);
+    return g_playerData.ResolveUnlockedIdByIndex(index);
 }
 
 void PlayerData_ApplyItemUnlockById(int id)
@@ -4587,16 +4585,14 @@ void PlayerData_ApplyItemUnlockById(int id)
     g_playerData.GrantItem(id, 1);
 }
 
-}
-/* SetCourseParams (0x8009CBFC): select cup/round/variant and reset the
- * per-race kart, lap and rank slots.
+/* SetCourseParams: select cup/round/variant and reset the per-race kart, lap
+ * and rank slots.
  *
  * The target addresses these .bss objects pooled off one base. Compiled as
  * C++ (-lang=c++, extern "C" names) MWCC lays uninitialized globals out in
  * definition order, which matches; as C it uses first-use order.
  */
 
-extern "C" {
 /* The one routine behind SetCourseParams and the default course: the target
  * holds it expanded in SetCourseParams, in the power-on reset and in
  * clGame's constructor.
@@ -4623,7 +4619,7 @@ static inline int ApplyCourse(int cup, int longRound, int variant, int reverse)
     if (g_cupId >= 0 && g_longRoundFlag >= 0) {
         g_raceStarted = 0;
     }
-    SetCourseParams_data_806CF10C = 0;
+    g_courseParamsState = 0;
     if (!g_courseRanksInitialized) {
         RankEntry *p = g_raceResultRankEntries[0];
         RankSlot *rank = g_rankSlots;
@@ -4636,7 +4632,7 @@ static inline int ApplyCourse(int cup, int longRound, int variant, int reverse)
             p->Clear(longRow);
         }
         g_latestRaceResult.entry.Clear(0);
-        g_raceResultLatest = (void *)4;
+        g_raceResultLatest = 4;
         g_courseRanksInitialized = 1;
         ResetCourseRanks(rank, 0.0f, 1);
     }
@@ -4651,7 +4647,6 @@ int SetCourseParams(int cup, int longRound, int variant, int reverse)
     return ApplyCourse(cup, longRound, variant, reverse);
 }
 
-
 typedef unsigned short NameCode;
 typedef unsigned char NameBool;
 typedef struct NameCharacterSets {
@@ -4661,9 +4656,8 @@ typedef struct NameCharacterSets {
     int second_count;
 } NameCharacterSets;
 
-/* .rodata 0x8031866C..0x8031B7C0: the file names of the course tables above,
- * as literals there. */
-/* --- .rodata 0x8031B7C0..0x8032061C (moved from RaceData_8009BEF4) --- */
+/* The file names of the course tables above, as literals there. */
+/* --- The card-name check's .rodata --- */
 /* banned-word table: anchor + 0x72E8, read by NameCheck_ScanBannedWords */
 static const char *const sBannedWords[1067] = {
     "あか",
@@ -5745,7 +5739,7 @@ const char *g_debugDaytimeLabels[4] = {
 /* Never read; the rest of its strings, if it had more, were of eight characters
  * or less, which the compiler drops with the table. */
 static const char *sDebugModeLabels[1] = { "FREE RUN" };
-/* --- .rodata 0x8032061C..0x80320960: card-name conversion tables and messages --- */
+/* --- .rodata: card-name conversion tables and messages --- */
 /* A card name is NAME_CHARS SJIS characters; the tables are the characters it
  * may use (the kana tables end in a 0). */
 enum { NAME_CHARS = 5, KANA_CODES = 81, LETTER_CODES = 26, DIGIT_CODES = 10 };
@@ -5803,7 +5797,7 @@ static const NameCharacterSets sCharacterSets[10] = {
 };
 
 int g_cupId = CUP_MR;
-int SetCourseParams_data_806CF10C = -1; /* only written (0 by SetCourseParams and the cold init) */
+int g_courseParamsState = -1; /* -1 until the first SetCourseParams, which sets 0 (the cold init too); nothing reads it */
 int g_itemChoiceMode = ITEMCHOICE_THREE;
 int g_currentSceneState = FLOW_TITLE;
 int g_kartVariant = -1;
@@ -5812,7 +5806,7 @@ int g_spawnedKartCount = 8;
 unsigned char g_raceTimerOn = 1;
 unsigned char g_namCamPhotoTaken = 1;
 int g_courseObjectLap = -1;
-int g_syncCupId = -1;
+int g_courseSelection = -1;
 /* Left behind by code the original link dropped. */
 char g_errNoStageNumber[24] = "ERROR! No stage number.";
 char g_errNoStageType[24] = "ERROR! No stage type.";
@@ -5870,10 +5864,13 @@ int g_itemTripleTable[49][3] = {
     { ITEM_MIDORI_KOURA, ITEM_BLACK_KOURA, ITEM_GOLD_KOURA },
 };
 
-/* Race/course data accessors (0x8009BDC0..0x8009CBFC): display buffers,
- * race result ranking, the per-course data table (g_courseParamTable, indexed
- * [cup][longRound], with per-reverse and per-variant sub-arrays), kart
- * slots, the random CPU fill and debug overlay labels. */
+/* --- The course tables' getters and the race, rank and kart-slot
+ * accessors --- */
+
+/* Race/course data accessors: display buffers, race result ranking, the
+ * per-course data table (g_courseParamTable, indexed [cup][longRound], with
+ * per-reverse and per-variant sub-arrays), kart slots, the random CPU fill and
+ * debug overlay labels. */
 
 extern int g_timerModeEnabled;
 extern clCarObject *g_playerCarObj;
@@ -6185,7 +6182,7 @@ const char *GetCourseModelFilename(void)
     return g_courseParamTable[g_cupId][g_longRoundFlag].dir[g_reverseRoundFlag].modelTimer[g_courseVariantIdx];
 }
 
-float *GetFinishLineSegment(void)
+Vec *GetFinishLineSegment(void)
 {
     if (g_cupId < 0) {
         return 0;
@@ -6361,9 +6358,9 @@ void RaceResult_StoreLatest(int charId, int pos, float score, float time)
     g_latestRaceResult.entry.time = time;
 }
 
-void SetRaceResultLatestPtr(void *p)
+void SetRaceResultLatest(int result)
 {
-    g_raceResultLatest = p;
+    g_raceResultLatest = result;
 }
 
 int GetDisplayBufferIndex(void)
@@ -6391,11 +6388,10 @@ static void KartSlot_Set(int i, int driver, int chr)
     g_raceKartSlots[i].driver = 0;
 }
 
-/* RaceSlot_FillRandomCpus (0x8009BDC0): fill `count` consecutive kart
- * slots starting at `slot` with CPU drivers (RACESLOT_CPU_KART) whose
- * characters are drawn at random without repetition from the 13 selectable
- * characters; `exclude` (the player's character) is never drawn. Returns the
- * next slot. */
+/* RaceSlot_FillRandomCpus: fill `count` consecutive kart slots starting at
+ * `slot` with CPU drivers (RACESLOT_CPU_KART) whose characters are drawn at
+ * random without repetition from the 13 selectable characters; `exclude` (the
+ * player's character) is never drawn. Returns the next slot. */
 int RaceSlot_FillRandomCpus(int slot, int exclude, int count)
 {
     unsigned char used[CHARA_COUNT];
@@ -6420,6 +6416,9 @@ typedef struct RankSlotName {
     unsigned short v[5];
 } RankSlotName;
 
+/* Fills a rank slot: the next free one, or slot `index` when that is 0 or
+ * more, and counts the slots up to it. The name is up to 5 characters.
+ * Returns the slot, or -1 past the 8 slots. */
 int RankSlot_AppendOrUpdate(unsigned char localPlayer, int slotIndex, int character, RankSlotName *name,
                             unsigned char flag18, unsigned char flag19, int icon, unsigned char finished,
                             float value20, float value24, int index)
@@ -6455,7 +6454,7 @@ int RankSlot_AppendOrUpdate(unsigned char localPlayer, int slotIndex, int charac
 }
 
 /* Rank slots, PCB role and session setters, the item button test and the
- * course far plane (0x8009B9D0..0x8009BDC0). */
+ * course far plane. */
 
 RankSlot *RankSlot_GetByIndex(int i)
 {
@@ -6478,7 +6477,7 @@ void SetSyncTarget(int v)
 void SetLocalPcbRole(int role)
 {
     g_localPcbRole = role;
-    g_isPcbHost = role == 1;
+    g_pcbWaitingInEntry = role == 1;
 }
 
 /* sic: no return value after the store (the only caller ignores it). */
@@ -6500,12 +6499,12 @@ void SetCardUse(unsigned char v)
     g_cardUse = v;
 }
 
-int BattleRoulette_TickAndGetCounter(void)
+int ItemRoulette_TickAndGetCounter(void)
 {
     if (g_gameMode == GAMEMODE_VS) {
-        g_battleRouletteCounter++;
+        g_itemRouletteCounter++;
     }
-    return g_battleRouletteCounter;
+    return g_itemRouletteCounter;
 }
 
 /* An item button in a button mask: either gated item button, or in scene
@@ -6522,9 +6521,9 @@ unsigned char Input_IsItemButtonPressed(int buttons)
     return 0;
 }
 
-/* GetCourseFarPlane (0x8009B9D0): per-cup far-plane table lookup; the
- * callers pass the value to clCamera::SetFarClip, which stores it as the
- * culling frustum's far plane (not a fovy). */
+/* GetCourseFarPlane: per-cup far-plane table lookup; the callers pass the
+ * value to clCamera::SetFarClip, which stores it as the culling frustum's far
+ * plane (not a fovy). */
 float GetCourseFarPlane(void)
 {
     if (g_cupId < 0) {
@@ -6551,7 +6550,6 @@ float GetCourseFarPlane(void)
     return 65535.0f;
 }
 
-/* The time attack demo camera's eye and target for the current course. */
 /* The time attack demo camera's bookend pair of the current course. */
 TaBookend *TaMode_GetDemoCameraBookend(void)
 {
@@ -6564,7 +6562,7 @@ TaBookend *TaMode_GetDemoCameraBookend(void)
     return &g_taDemoCameraBookends[g_cupId][g_longRoundFlag];
 }
 
-/* The card name filter (NameCheck_*). */
+/* --- The card-name check (NameCheck_*): its tables, then the functions --- */
 
 /* First and last letters of short banned words, as somebody hides them: with
  * signs written over the letters in between. */
@@ -6934,7 +6932,7 @@ unsigned char NameCheck_CardName(const unsigned short *name)
     buf[NAME_CHARS] = 0;
     unsigned short *cursor = buf;
     for (leading = 0; leading < NAME_CHARS; leading++) {
-        if (buf[leading] != 0x8140) break;
+        if (buf[leading] != 0x8140) break; /* the full-width space (Shift JIS) */
     }
     if (leading > 0) {
         for (int i = leading; i < 6; i++) buf[i - leading] = buf[i];
@@ -6965,5 +6963,4 @@ unsigned char NameCheck_CardName(const unsigned short *name)
         cursor++;
     }
     return NameCheck_ScanBannedWords(buf) == 1;
-}
 }

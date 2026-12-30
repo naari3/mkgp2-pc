@@ -1,6 +1,6 @@
 --- a/src/game/PathManager.cpp
 +++ b/src/game/PathManager.cpp
-@@ -73,6 +73,25 @@ int PathManager::RegisterCarObject(float *px, float *py, float *pz, clCarObject
+@@ -70,6 +70,25 @@ int PathManager::RegisterCarObject(float *px, float *py, float *pz, clCarObject
      PathEntry *e = &entries[slot];
      bonusLap = 0;
      e->node = cursor.FindBestAhead(0, 0, 3, *px, *py, *pz, &e->distance);

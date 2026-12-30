@@ -21,6 +21,7 @@
 #include "game/KartPosition.h"
 #include "game/SafeDelete.h"
 #include "game/speed_curves.h"
+#include "game/KeepWithin.h"
 
 extern "C" {
 /* a sysdolphin helper no header in include/ declares */
@@ -121,9 +122,7 @@ clKPTrap::clKPTrap() {
             if (e->faceCount) {
                 e->faces = new SpecialFaceSource[e->faceCount];
                 int n = DList_GetWorldFaces(a, pobj, e->faces, e->faceCount);
-                if (n < e->faceCount) {
-                    e->faceCount = n;
-                }
+                KeepAtMost(e->faceCount, n);
             }
             Vec pos;
             GetTranslation(e->jobj, &pos);
@@ -161,15 +160,13 @@ clKPTrap::~clKPTrap() {
  * face mesh and it grows in 20 frames: up to 1.5 times its height over the
  * first 15 on a sine, then back to its full height. */
 void clKPTrap::Update() {
-    int i;
-    GrowEntry *e;
 
-    for (i = 0; i < count; i++) {
-        e = &entries[i];
+    for (int i = 0; i < count; i++) {
+        GrowEntry *e = &entries[i];
         if (e->state == GROW_WAIT && e->trigger) {
             for (int k = 0; k < 8; k++) {
                 KartDriver *kart = RaceSlot_GetDriverPtr(k);
-                if (kart && kart->lap < g_totalLaps) {
+                if (kart && kart->lapsLeft < g_totalLaps) {
                     Vec p;
                     KartDriver_ReadPosition(kart, &p);
                     if (e->trigger->Contains(&p)) {
@@ -198,9 +195,9 @@ void clKPTrap::Update() {
             e->t += 0.05f;
             if (e->t < 1.0f) {
                 if (e->t <= 0.75f) {
-                    e->scale = 1.5f * LUT_Sin12Bit(120.0f * e->t);
+                    e->scale = 1.5f * LUT_SinDeg(120.0f * e->t);
                 } else {
-                    e->scale = 0.5f * LUT_Sin12Bit(360.0f * (e->t - 0.75f) + 90.0f) + 1.0f;
+                    e->scale = 0.5f * LUT_SinDeg(360.0f * (e->t - 0.75f) + 90.0f) + 1.0f;
                 }
             } else {
                 e->state = GROW_UP;
@@ -215,11 +212,9 @@ void clKPTrap::Update() {
 /* Draws each growing trap with its children stretched to its height, and
  * its sub-effect. */
 void clKPTrap::Draw() {
-    int i;
-    GrowEntry *e;
 
-    for (i = 0; i < count; i++) {
-        e = &entries[i];
+    for (int i = 0; i < count; i++) {
+        GrowEntry *e = &entries[i];
 
         if (e->state >= GROW_GROWING) {
             for (HSD_JObj *jobj = HSD_JObjGetChild(e->jobj); jobj != 0; jobj = HSD_JObjGetNext(jobj)) {

@@ -1,5 +1,5 @@
-/* Sprite slots (types/SpriteSlot.h), 0x800D6568..0x800D748C: an item or
- * effect model with its animation, scale and draw flags. */
+/* Sprite slots (types/SpriteSlot.h): an item or effect model with its
+ * animation, scale and draw flags. */
 #include "game/GameIds.h"
 #include "game/MathLib.h"
 #include "game/clNormal3D.h"
@@ -18,6 +18,7 @@
 #include "game/types/operator_new.h"
 #include "game/MtxTranslationInline.h"
 #include "game/SafeDelete.h"
+#include "game/KeepWithin.h"
 
 /* The animation row the slot plays. */
 inline SpriteAnimEntry *SpriteSlot::GetAnim() {
@@ -34,7 +35,7 @@ inline float SpriteSlot::GetFrame() {
 inline void SpriteSlot::StartFirstAnim() {
     ClearAnimSpeed();
     speed = 1.0f;
-    animated = 1;
+    shown = 1;
     alpha = 1.0f;
     Vec3_Set(&color, 1.0f, 1.0f, 1.0f);
     SetAnim(0);
@@ -94,7 +95,7 @@ void SpriteSlot::AdvanceFrame() {
         SetAnim(anim);
         break;
     }
-    if (animated) {
+    if (shown) {
         object->StartAnim(e->start + frame, 0.0f, e->start + frame);
         object->Exec();
     }
@@ -105,7 +106,7 @@ void SpriteSlot::TickAnim() {
         return;
     }
     AdvanceFrame();
-    if (animated) {
+    if (shown) {
         object->DriveAnimMatrix();
     }
 }
@@ -118,9 +119,8 @@ void SpriteSlot_Render(void *object) {
  * object for sorted drawing. Flag bits: 1 = no depth bias, 2 = hidden. */
 void SpriteSlot::RegisterDraw() {
     Vec pos;
-    clNormal3D *object;
 
-    if (this->object == 0 || !animated || (flags & SPRITE_HIDDEN)) {
+    if (this->object == 0 || !shown || (flags & SPRITE_HIDDEN)) {
         return;
     }
     if (alpha <= 0.0f) {
@@ -128,12 +128,14 @@ void SpriteSlot::RegisterDraw() {
     }
     this->object->SetColorRGBA(0, color.x, color.y, color.z, alpha);
     this->object->TranslateAndMul(translate_dx, translate_dy, 0);
-    object = this->object;
+    clNormal3D *object = this->object;
     object->GetJObjPositionVec(&pos);
     if (!(flags & SPRITE_ALWAYS_VISIBLE)) {
-        teSingleton<clDrawManager>::GetInstance()->AddSorted_DepthRange(SpriteSlot_Render, object, pos.x, pos.y, pos.z, 0.0f);
+        teSingleton<clDrawManager>::GetInstance()->AddSorted_DepthRange(SpriteSlot_Render, object,
+            pos.x, pos.y, pos.z, 0.0f);
     } else {
-        teSingleton<clDrawManager>::GetInstance()->AddSorted_NoDepthBias(SpriteSlot_Render, object, pos.x, pos.y, pos.z, 0.0f);
+        teSingleton<clDrawManager>::GetInstance()->AddSorted_NoDepthBias(SpriteSlot_Render, object,
+            pos.x, pos.y, pos.z, 0.0f);
     }
 }
 
@@ -314,9 +316,7 @@ void SpriteSlot::SetAnim(signed char anim, float frame) {
     }
     this->anim = anim;
     float t = frame + g_itemDescriptorTable[modelIndex].anims[this->anim].start;
-    if (g_itemDescriptorTable[modelIndex].anims[this->anim].end < t) {
-        t = g_itemDescriptorTable[modelIndex].anims[this->anim].end;
-    }
+    KeepAtMost(t, g_itemDescriptorTable[modelIndex].anims[this->anim].end);
     state = SPRITE_ANIM_PLAYING;
     this->frame = t - g_itemDescriptorTable[modelIndex].anims[this->anim].start;
     object->SetAnimLoop(GetFrame());

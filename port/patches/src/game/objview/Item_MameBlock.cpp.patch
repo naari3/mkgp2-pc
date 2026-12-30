@@ -1,8 +1,8 @@
 --- a/src/game/objview/Item_MameBlock.cpp
 +++ b/src/game/objview/Item_MameBlock.cpp
-@@ -247,7 +247,9 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
+@@ -245,7 +245,9 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
          }
-         KartDriver_GetJointPosition(&joint, state->target, KARTJOINT_HEAD);
+         state->target->GetJointTranslation(KARTJOINT_HEAD, &joint);
          joint.y +=
 -            self->scale + (state->lift + kMameBlockCharacterLift[state->target->GetCharaIndex()]);
 +            self->scale + (state->lift + 

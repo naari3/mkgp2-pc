@@ -1,7 +1,7 @@
-/* The JVS I/O board's samples (0x80039780..0x80039A78): the four players'
- * buttons, the operator buttons, the analog channels and the coin counters,
- * polled once a frame. clInputJAMMA turns them into axes and button masks;
- * the card, calibration and backup screens read them directly.
+/* The JVS I/O board's samples: the four players' buttons, the operator
+ * buttons, the analog channels and the coin counters, polled once a frame.
+ * clInputJAMMA turns them into axes and button masks; the card, calibration
+ * and backup screens read them directly.
  *
  * A file of its own: clInputJAMMA::Initialize calls JvsInput_ClearBuffers,
  * which automatic inlining would expand if it stood in the same file, and
@@ -24,9 +24,9 @@ int AmJvs_GetCoinSlotCount(int node, unsigned char *counters);
 int AmJvs_GetSwitchByte(int node, unsigned char player, unsigned char byte);
 int AmJvs_GetAnalog(int node, unsigned char channel);
 int AmJvs_GetCoin(int node, unsigned char counter);
+}
 JvsOperatorInput g_jvsOperatorInput;
 volatile JvsButtons g_jvsPlayerButtons[4];
-}
 
 void JvsInput_ClearBuffers() {
     memset((void *)g_jvsPlayerButtons, 0, sizeof(g_jvsPlayerButtons));
@@ -52,7 +52,6 @@ static int ReleasedButtons(volatile JvsButtons *p) {
  * released edges, and steps the UART. */
 int JvsInput_Poll() {
     int node;
-    unsigned char playerCount, buttonWidth, analogCount, counterCount;
 
     unsigned short operatorBits = AmJvs_GetBaseStatus();
     unsigned char playerIndex = 0;
@@ -67,6 +66,10 @@ int JvsInput_Poll() {
     operatorBits = (unsigned short)(invertedOperatorBits << 8);
     node = AmJvs_GetNodeCount();
     for (;;) {
+        unsigned char playerCount;
+        unsigned char buttonWidth;
+        unsigned char analogCount;
+        unsigned char counterCount;
         int i;
         AmJvs_GetSwitchInfo(node, &playerCount, &buttonWidth);
         if (playerCount > 4) {

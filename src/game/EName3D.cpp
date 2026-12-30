@@ -1,12 +1,12 @@
 /*
- * 0x802300C8..0x80230644: clEName3D, the driver name plate shown with a
- * rival's face icon, and clENo3D, the player-number badge next to it.
- * Owns .rodata 0x803DAE88..0x803DAF98, the name table plus both vtables in
- * .data 0x804EE1C8..0x804EE248 and .sdata2 0x806DB680..0x806DB6DC: the short
- * names (-rostr), the badge offsets, the float pool and the "clENo3D" RTTI
- * name. Built with -inline deferred, so clENo3D comes first in the source.
- * Each class has an empty Update: clENo3D's lies between the two classes,
- * clEName3D's (0x802300C8) is defined last.
+ * clEName3D, the driver name plate shown with a rival's face icon, and
+ * clENo3D, the player-number badge next to it. Owns .rodata
+ * 0x803DAE88..0x803DAF98, the name table plus both vtables in .data
+ * 0x804EE1C8..0x804EE248 and .sdata2 0x806DB680..0x806DB6DC: the short names
+ * (-rostr), the badge offsets, the float pool and the "clENo3D" RTTI name.
+ * Built with -inline deferred, so clENo3D comes first in the source. Each
+ * class has an empty Update: clENo3D's lies between the two classes,
+ * clEName3D's is defined last.
  */
 
 #include "game/types/Vec2.h"
@@ -36,12 +36,14 @@ static const char *kNamesE[13] = {
     "ＹＯＳＨＩ", "ＰＡＣ", "Ｍｓ．Ｐ", "ＲＥＤ", "ＷＡＬＵ", "ＭＡＭＥ",
 };
 
+/* The name's place from the face icon, alone and in a battle. */
 static const Vec2 kOffset[2] = {{7.0f, 0.0f}, {14.0f, 0.0f}};
 
+/* The badge's; only the first is used. */
 static const float kBadgeOffsetX[2] = {-35.0f, -51.0f};
 
-/* clENo3D (0x80230400..0x80230644): the player-number badge drawn next to a
- * rival's face icon in network battle mode. */
+/* clENo3D: the player-number badge drawn next to a rival's face icon in
+ * network battle mode. */
 clENo3D::clENo3D(KartDriver *k, int p) {
     kart = k;
     pos.Set(0.0f, 0.0f, 0.0f);
@@ -81,7 +83,7 @@ void clENo3D::Draw() {
                 float py = pos.y;
                 s *= 0.5f;
                 ResCtrl r;
-                r.textMode = 1;
+                r.depthTest = 1;
                 r.resId = resId;
                 r.Show(px, py, pos.z);
                 r.SetScale(s);
@@ -93,15 +95,15 @@ void clENo3D::Draw() {
 
 void clENo3D::Update() {}
 
-/* clEName3D (0x802300CC..0x80230400). */
+/* clEName3D. */
 clEName3D::clEName3D(KartDriver *k, int p) {
     kart = k;
     pos.Set(0.0f, 0.0f, 0.0f);
     scale = 1.0f;
     prio = p;
-    big = 0;
-    tex = new TextManager();
-    list = TextRenderer::GetInstance();
+    battle = 0;
+    text = new TextManager();
+    renderer = TextRenderer::GetInstance();
     int chara = k->chara;
     const char *name;
     if (isEnglishVersion() == 0) {
@@ -117,26 +119,26 @@ clEName3D::clEName3D(KartDriver *k, int p) {
         }
     }
     if (wname[0] == 0xFFFF) {
-        tex->SetTexture(name);
+        text->SetText(name);
     } else {
-        tex->SetTextureW(wname);
+        text->SetTextW(wname);
     }
     if (g_gameMode == GAMEMODE_VS) {
-        big = 1;
+        battle = 1;
     }
-    if (big == 1) {
-        tex->SetAlign(0);
+    if (battle == 1) {
+        text->SetAlign(0);
     } else {
-        tex->SetAlign(1);
+        text->SetAlign(1);
     }
-    tex->SetAlign(1); /* overrides the choice above; the binary makes all three calls */
-    tex->SetMode(1);
-    tex->ApplyAlign();
-    TexMgr_Apply(tex);
+    text->SetAlign(1); /* overrides the choice above; the binary makes all three calls */
+    text->SetMode(1);
+    text->ApplyAlign();
+    TexMgr_Apply(text);
 }
 
 clEName3D::~clEName3D() {
-    delete tex;
+    delete text;
     CardName_ReleaseTexture();
 }
 
@@ -147,13 +149,13 @@ void clEName3D::SetPos(const float *v) {
 void clEName3D::Draw() {
     float s = 1.5300002f * scale;
     if (kart->itemBus->HasFlag(ITEMFX_INVISIBLE) != 1 && !(scale < 0.5f)) {
-        float px = s * kOffset[big].x + pos.x;
+        float px = s * kOffset[battle].x + pos.x;
         s *= 0.875f;
-        tex->SetPosZ(px, pos.y, pos.z);
-        tex->SetScale(s, s);
-        list->Draw(tex, prio);
+        text->SetPosZ(px, pos.y, pos.z);
+        text->SetScale(s, s);
+        renderer->Draw(text, prio);
     }
 }
 
-/* clEName3D::Update (0x802300C8); the last definition comes first. */
+/* clEName3D::Update; the last definition comes first. */
 void clEName3D::Update() {}

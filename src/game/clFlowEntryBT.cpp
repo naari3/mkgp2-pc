@@ -1,8 +1,8 @@
 /*
- * 0x8020DAA0..0x8020E2D8: battle entry flow. Shows how many cabinets have
- * joined and waits for the linked cabinets to sync; INPUT_CANCEL opens a
- * dialog that leaves for a solo Grand Prix instead. While it waits it also
- * has the card reader take in a card when the service settings allow it.
+ * battle entry flow. Shows how many cabinets have joined and waits for the
+ * linked cabinets to sync; INPUT_CANCEL opens a dialog that leaves for a solo
+ * Grand Prix instead. While it waits it also has the card reader take in a
+ * card when the service settings allow it.
  */
 
 #include "game/SpriteAnimIds.h"
@@ -26,6 +26,7 @@
 #include "game/PCBCheck.h"
 #include "game/Sci2CardRW.h"
 #include "game/PeerDigitAnims.h"
+#include "game/sprite/OptionalSprite.h"
 typedef clInputInterface InputPlayer;
 
 /* Flow base (clFlowProcess constructor and destructor). */
@@ -37,8 +38,8 @@ clFlowEntryBT::clFlowEntryBT() {
     SetLocalPcbRole(PCBROLE_ENTRY_BT);
     waiting = 1;
     startTime = OSGetTime();
-    active = 0;
-    finished = 0;
+    asking = 0;
+    askDone = 0;
     dialog = 0;
     sync = PcbSyncTable_GetMyValue();
     peerCount = CountPeersInBattleWithRole(g_localPcbRole);
@@ -98,9 +99,7 @@ int clFlowEntryBT::Update() {
     if (sync < 6.0f && fade != 0) {
         fade->SetAnimTime(6.0f - sync);
     }
-    if (icon != 0) {
-        icon->AdvanceAnim(0.0165f);
-    }
+    AdvanceSprite(icon);
     if (state == -1) {
         Step();
         if (state != -1) {
@@ -110,21 +109,21 @@ int clFlowEntryBT::Update() {
     InputPlayer *in = GetInputManager()->GetPlayer(0);
     if (waiting) {
         if (state == -1) {
-            if (active) {
+            if (asking) {
                 int dir = 0;
                 bool edge = false;
-                if (finished) {
+                if (askDone) {
                     if (dialog != 0 && dialog->state == ChoicePanel::STATE_CLOSED) {
                         delete dialog;
                         dialog = 0;
-                        active = 0;
+                        asking = 0;
                     }
                 } else if (sync < 1.5f) {
                     if (dialog != 0) {
                         dialog->Choose(1, 0);
                         dialog->Close();
                     }
-                    finished = 1;
+                    askDone = 1;
                 } else {
                     clMenuInput *ip = teSingleton<clMenuInput>::GetInstance();
                     if (ip != 0) {
@@ -138,13 +137,13 @@ int clFlowEntryBT::Update() {
                 }
                 if (dialog != 0) {
                     dialog->Update(dir, edge);
-                    if (!finished) {
+                    if (!askDone) {
                         if (dialog->Choice() == 1) {
                             dialog->Close();
-                            finished = 1;
+                            askDone = 1;
                         } else if (dialog->Choice() == 0) {
                             dialog->Close();
-                            finished = 1;
+                            askDone = 1;
                             g_gameMode = GAMEMODE_GP;
                             SetTimerModeEnabled(0);
                             SetLocalPcbRole(PCBROLE_NONE);
@@ -154,8 +153,8 @@ int clFlowEntryBT::Update() {
                 }
             } else if (sync > 3.0f && in->GetPressed(INPUT_CANCEL)) {
                 SetRumbleMode(1, RUMBLE_FLASH, 1);
-                active = 1;
-                finished = 0;
+                asking = 1;
+                askDone = 0;
                 dialog = new ChoicePanel(1, 0, 9);
                 dialog->showFrame = 1;
             }
@@ -177,9 +176,7 @@ int clFlowEntryBT::Update() {
 
 /* The icon, the full-screen fade once sync is under 6, and the dialog. */
 void clFlowEntryBT::Draw() {
-    if (icon != 0) {
-        icon->Draw();
-    }
+    DrawSprite(icon);
     if (sync < 6.0f && fade != 0) {
         fade->Draw();
     }
@@ -197,8 +194,8 @@ int clFlowEntryBT::Step() {
             delete dialog;
             waiting = 0;
             startTime = OSGetTime();
-            active = 0;
-            finished = 0;
+            asking = 0;
+            askDone = 0;
             dialog = 0;
         }
     } else if (OSTicksToMilliseconds(OSGetTime() - startTime) / 1000.0f >= 0.5f && PCBComm_ConfirmHostBattle()) {

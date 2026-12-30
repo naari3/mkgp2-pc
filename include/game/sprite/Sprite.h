@@ -57,8 +57,6 @@ struct Sprite {
     unsigned char Load(int id, unsigned char preload, short *params);
 };
 
-extern "C" {
-
 struct SpriteAnimSample;
 
 /* The sprite system and the animation resources. */
@@ -78,10 +76,8 @@ void SprSlot_SetPos(float x, float y);
 void SprSlot_SetScale(float x, float y);
 void SprSlot_SetColor(float r, float g, float b, float a);
 void SprSlot_SetColorOffset(short r, short g, short b, short a);
-void SprSlot_SetUV(void *uv);
+void SprSlot_SetUV(float *uv);
 void SprSlot_Commit(void);
 void SprSlot_ClearAll(void);
-
-}
 
 #endif /* GAME_SPRITE_SPRITE_H */

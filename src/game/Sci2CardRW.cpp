@@ -1,11 +1,11 @@
 /*
- * The card reader flow, 0x80091FD4..0x80099958: the commands the card
- * pages start and poll (status, cancelling the wait for a card, taking in an
- * inserted card, reading, dispensing a new card, cleaning, eject, font
- * transfer), the write and print state machines, the save after a race, the
- * prints of the results and the name after it, and the text printed on the
- * card face (name, title, mileage, wins, ranks and records). All of it works
- * on one set of globals through the reader link Sci2Card.
+ * The card reader flow: the commands the card pages start and poll (status,
+ * cancelling the wait for a card, taking in an inserted card, reading,
+ * dispensing a new card, cleaning, eject, font transfer), the write and print
+ * state machines, the save after a race, the prints of the results and the
+ * name after it, and the text printed on the card face (name, title, mileage,
+ * wins, ranks and records). All of it works on one set of globals through the
+ * reader link Sci2Card.
  *
  * One file in the original: the callers carry whole copies of functions that
  * stand elsewhere in this range (Sci2Card_PrintCardFace_StartFlow, PollState,
@@ -39,7 +39,7 @@
  * unit has a static initializer that registers them for destruction. */
 #include "game/types/Stopwatch.h"
 #include "game/types/teSingleton.h"
-extern "C" {
+#include "game/KeepWithin.h"
 #include "game/speed_curves.h" /* its tables open this unit's .rodata */
 int Sci2Card_BuildScoreCardFaceLine(int line);
 int Sci2Card_BuildTestCardFaceLine(int line);
@@ -87,7 +87,7 @@ static const unsigned int sCardFaceSpecialItems[12] = {
     0x36, ITEM_TARAI, ITEM_TARU, ITEM_GOROGOR_TAMAGO
 };
 
-/* .sdata 0x806CF0D0..0x806CF100: the card command settings, in this order. */
+/* The card command settings, in this order. */
 int g_cardCmdSubStep = CARDCMD_DONE;
 unsigned char g_cardFaceSkipHeader = 1;
 int g_cardRwSubState = CARDRWSUB_EJECTING;
@@ -100,9 +100,9 @@ int g_cardFaceMode = CARDFACE_FULL;
  * card of a renewal. */
 const char *g_cardFaceUsedMark[2] = { "使用済", "[used]" };
 int g_cardEjectRetriesLeft[2] = { 5, 0 };
-/* ItemGet card-face tables (.data 0x803FFDF0): before the first function, so
- * they precede the switch tables, and after the retry title, whose strings
- * come first in .sdata2. */
+/* ItemGet card-face tables: before the first function, so they precede the
+ * switch tables, and after the retry title, whose strings come first in
+ * .sdata2. */
 extern const char *g_cardFaceDigitGlyphs[10] = {
 "０", "１", "２", "３", "４", "５", "６", "７", "８", "９"
 };
@@ -112,8 +112,8 @@ static const char *sItemGetLinesJa[8] = {
 static const char *sItemGetLinesEn[8] = {
 "%s%s%s                   ", "%s%s%s Basic Item Get!   ", "%s%s%s Gold Item Get!    ", "%s%s%s Plus Item Get!    ", "%s%s%s SP Item Get!      ", "%s%s%s %s more left      ", "１１６ item complete     ", "%s%s%s triple item get   "
 };
-/* The card state the card units share: this unit's .sbss runs from
- * 0x806D1210 to 0x806D1258 in this order. */
+/* The card state the card units share: this unit's .sbss holds them in this
+ * order. */
 int g_cardJobResult;
 int g_cardUnpackStatus;
 int g_cardFaceLine;
@@ -142,7 +142,7 @@ unsigned char g_namePrintWaitWrite;
 /* 16 bytes of .bss that nothing in the image reads or writes
  * (the next unit's .bss is only 8-aligned, so it is not padding). */
 #pragma force_active on
-unsigned char Sci2Card_bss_805AC5F0[0x10];
+unsigned char g_cardRwUnused[0x10];
 #pragma force_active reset
 
 /* A new command: pending, nothing sent yet, all retries left. */
@@ -178,9 +178,6 @@ static bool OneIn(int n) { return (rand() % n == 0) ? 1 : 0; }
 static void Sci2Card_SetFailCode(void)
 {
     Sci2Card *card = Sci2Card_Singleton_Get();
-    unsigned char status1;
-    unsigned char status2;
-    unsigned char status3;
     g_cardJobResult = CARDRW_PENDING;
     if (card->IsCardEmpty() == 1) {
         g_cardJobResult = CARDRW_CARD_EMPTY;
@@ -204,8 +201,11 @@ static void Sci2Card_SetFailCode(void)
         g_cardJobResult = CARDRW_ERR_SYSTEM;
     }
     if (g_cardJobResult == CARDRW_PENDING) {
+        unsigned char status1;
+        unsigned char status2;
+        unsigned char status3;
         card->GetResponseStatus(&status1, &status2, &status3);
-        if (status3 == 50) {
+        if (status3 == 0x32) { /* '2' */
             g_cardJobResult = CARDRW_ERR_EJECT_JAM;
         } else {
             g_cardJobResult = CARDRW_OK;
@@ -254,13 +254,14 @@ static unsigned char CardFace_Advance(void)
 static const char *CardFace_WinLabel(void) { if (isEnglishVersion() == 0) return "対戦レース"; return "VERSUS"; }
 static const char *CardFace_String(int i) { return Sci2Card_GetCardFaceStringEntry(i); }
 
-/* The printer glyph of one cup round: blank until it is cleared. */
-static const char *CardFace_RankText(unsigned char flag, unsigned char mode, int rank)
+/* The printer glyph of cup (0..7; the URA set with ura), blank unless the
+ * cup is cleared (Sci2Card_PopulateRankRowByMode). */
+static const char *CardFace_RankText(unsigned char cleared, unsigned char ura, int cup)
 {
     int offset = 8;
-    if (mode == 0) offset = 0;
-    if (flag == 0) return "    ";
-    return Sci2Card_GetCardFaceStringEntry(offset + rank);
+    if (ura == 0) offset = 0;
+    if (cleared == 0) return "    ";
+    return Sci2Card_GetCardFaceStringEntry(offset + cup);
 }
 
 /* A count of at most 999 in the printer's wide digits. */
@@ -303,9 +304,7 @@ static void CardSM_CountPrint(void)
 {
     BackupData *backup = &g_backupData;
     ++backup->card.printCount;
-    if (backup->card.printCount > 200) {
-        backup->card.printCount = 200;
-    }
+    KeepAtMost(backup->card.printCount, 200);
     Backup_PublishShadowCopy_Inline();
 }
 
@@ -367,7 +366,10 @@ static unsigned char CardFace_IsSpecialItem(int item)
     return 0;
 }
 
-/* The rounds of the last cup that the player has cleared. */
+/* For the class (and URA side) of the last cup cleared: *key gets the
+ * class, *mode the URA flag, ranks[cup - 1] 1 for each of the eight cups
+ * whose last round (3, or 7 on the URA side) is cleared. Outside a GP it
+ * reads g_playerDataBackup. */
 void Sci2Card_PopulateRankRowByMode(int *key, unsigned char *ranks, unsigned char *mode)
 {
     PlayerData *alt = &g_playerDataBackup;
@@ -378,8 +380,8 @@ void Sci2Card_PopulateRankRowByMode(int *key, unsigned char *ranks, unsigned cha
         int k = alt->lastClearCupClass;
         unsigned char m = alt->lastClearCupUra;
         *key = k;
-        for (int r = 1; r <= 8; r++) {
-            if (PlayerData_HasReachedRound(alt, k, r, m == 0 ? 3 : 7) == 1) {
+        for (int r = CUP_MR; r <= CUP_DN; r++) {
+            if (alt->HasClearedRound(k, r, m == 0 ? 3 : 7) == 1) {
                 ranks[r - 1] = 1;
             }
         }
@@ -388,8 +390,8 @@ void Sci2Card_PopulateRankRowByMode(int *key, unsigned char *ranks, unsigned cha
         int k = data->lastClearCupClass;
         unsigned char m = data->lastClearCupUra;
         *key = k;
-        for (int r = 1; r <= 8; r++) {
-            if (PlayerData_HasReachedRound(data, k, r, m == 0 ? 3 : 7) == 1) {
+        for (int r = CUP_MR; r <= CUP_DN; r++) {
+            if (data->HasClearedRound(k, r, m == 0 ? 3 : 7) == 1) {
                 ranks[r - 1] = 1;
             }
         }
@@ -1177,7 +1179,8 @@ int Sci2Card_BuildScoreCardFaceLine(int line)
             const char *b = CardFace_RankText(ranks[0], mode, 0);
             const char *c = CardFace_RankText(ranks[7], mode, 7);
             const char *d = CardFace_RankText(ranks[1], mode, 1);
-            sprintf(row, sScoreCardFaceFormats[line].format, Sci2Card_GetCardFaceStringEntry(key7 * 2 + 16), a, b, c, d);
+            sprintf(row, sScoreCardFaceFormats[line].format,
+                    Sci2Card_GetCardFaceStringEntry(key7 * 2 + 16), a, b, c, d);
         }
         if (g_cardFaceHighlightLine == line) highlight = 1;
         AddLine(output, row, "\r", line);
@@ -1194,7 +1197,8 @@ int Sci2Card_BuildScoreCardFaceLine(int line)
             const char *b = CardFace_RankText(ranks[3], mode, 3);
             const char *c = CardFace_RankText(ranks[4], mode, 4);
             const char *d = CardFace_RankText(ranks[5], mode, 5);
-            sprintf(row, sScoreCardFaceFormats[line].format, Sci2Card_GetCardFaceStringEntry(key8 * 2 + 17), a, b, c, d);
+            sprintf(row, sScoreCardFaceFormats[line].format,
+                    Sci2Card_GetCardFaceStringEntry(key8 * 2 + 17), a, b, c, d);
         }
         if (g_cardFaceHighlightLine == line) highlight = 1;
         AddLine(output, row, "\r", line);
@@ -1386,11 +1390,9 @@ unsigned char Sci2Card_PrintCardFace_PollState(void)
             Sci2Card_SetFailCode();
             return 1;
         }
-        if (card->IsCommandDone() == 1) {
-            if (CardFace_Advance() == 1) {
-                Command_Finish(CARDRW_OK);
-                return 1;
-            }
+        if (card->IsCommandDone() == 1 && CardFace_Advance() == 1) {
+            Command_Finish(CARDRW_OK);
+            return 1;
         }
     }
     return 0;
@@ -1818,5 +1820,4 @@ void CardPrint_TickResults(void)
         }
     }
 }
-} /* extern "C" */
 

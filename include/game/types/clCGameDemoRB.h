@@ -2,13 +2,13 @@
 #define GAME_TYPES_CLCGAMEDEMORB_H
 
 #include "game/types/clCGameDemo.h"
+#include <dolphin/mtx.h>
 
 struct clACamera;
 struct clNormal3D;
 struct KartDriver;
 struct KartVisual;
 struct HSD_JObj;
-#include <dolphin/mtx.h>
 
 /* The RB challenge cup's opening demo (clCGameDemoRB.cpp). */
 struct clCGameDemoRB : clCGameDemo {
@@ -16,7 +16,7 @@ struct clCGameDemoRB : clCGameDemo {
     float time;
     clACamera *scene;
     int lightsOwner;
-    clNormal3D *normal;
+    clNormal3D *map;
     clNormal3D *obj;
     KartDriver *driver;
     KartVisual *visual;

@@ -1,9 +1,8 @@
-/* The kart's sound channel, 0x80058DE8..0x8005AA04: engine, surface, item and
- * voice sounds of one kart (eight split units joined). The file's tables
- * stand at its top, in .rodata order. */
+/* The kart's sound channel: engine, surface, item and voice sounds of one kart
+ * (eight split units joined). The file's tables stand at its top, in .rodata
+ * order. */
 #include "game/SoundIds.h"
 #include "game/Clamp.h"
-#include "game/types/SoundSource.h"
 #include "game/GameIds.h"
 #include "game/types/Vec.h"
 #include "game/BootDispatcher.h"
@@ -41,7 +40,7 @@ typedef struct SurfaceSE {
     int se;
 } SurfaceSE;
 
-/* .rodata 0x802EDC70..0x802EDD54 */
+/* This unit's .rodata. */
 /* The first voice of each character. */
 const int kCharVoiceSeBase[CHARA_COUNT] = {
     SE_VOICE_MARIO, /* CHARA_MARIO */
@@ -59,8 +58,10 @@ const int kCharVoiceSeBase[CHARA_COUNT] = {
     SE_VOICE_MAMETCH /* CHARA_MAMETCH */
 };
 
-/* The ids past ITEM_NO_EQUIP have no names yet. */
-const int kUnvoicedItems[6] = { ITEM_HIGH_BEAM, ITEM_HIGH_BEAM_HIT, 0xA7, 0x10A, ITEM_CONGA, 0xFB };
+/* The long horn and conga items, each by its own id and by its card alias. */
+const int kUnvoicedItems[6] = {
+    ITEM_HIGH_BEAM, ITEM_HIGH_BEAM_HIT, ITEM_HIGH_BEAM_ALIAS, ITEM_HIGH_BEAM_HIT_ALIAS, ITEM_CONGA, ITEM_CONGA_ALIAS
+};
 
 const SurfaceSE kSurfaceSeTable[13] = {
     { TERRAINF_WOODROAD, 126 }, { TERRAINF_ISIDATAMI, 119 }, { TERRAINF_WATER, 118 }, { TERRAINF_WATER_SPLASH, 118 },
@@ -79,9 +80,9 @@ void KartAudioChannel_DebugPrint(float en, float et, float sn, float st) {
 
 /* The item an alias stands for; ids from 0x115 on have none. */
 static int GetSourceItemId(int itemId) {
-    signed char aliasScratch;
 
     if (itemId < ITEM_COUNT) {
+        signed char aliasScratch;
         return ItemAlias_DestToSource(itemId & 0xFF, &aliasScratch);
     }
     return itemId;
@@ -286,13 +287,13 @@ void KartAudioChannel::PlayVoice(int line)
  * vector through one hoisted base (table, then +0x34 / +0xB4), which CW
  * emits only for objects defined in the same file: the tables at the top. */
 void KartAudioChannel::PlayItemHitVoice(int itemId) {
-    signed char aliasScratch;
     int srcId;
 
     if (!IsVoicedItem(itemId)) {
         return;
     }
     if (itemId < ITEM_COUNT) {
+        signed char aliasScratch;
         srcId = ItemAlias_DestToSource(itemId & 0xFF, &aliasScratch);
     } else {
         srcId = itemId;
@@ -436,12 +437,12 @@ void KartAudioChannel::SetEngineVolume(float volume) {
 void KartAudioChannel::PlaySE(unsigned int mask) {
     SoundMgr_PlaySE(mask | SE_CHANNEL(channel));
     if (muted == 0) {
-        float *mtx = (float *)source;
+        float(*mtx)[4] = source;
         if (mtx != 0) {
             Vec pos = { 0.0f, 0.0f, 0.0f };
-            pos.x = mtx[3];
-            pos.y = mtx[7];
-            pos.z = mtx[11];
+            pos.x = mtx[0][3];
+            pos.y = mtx[1][3];
+            pos.z = mtx[2][3];
             SoundMgr_SetPos(mask | SE_CHANNEL(channel), &pos);
         }
     }
@@ -450,12 +451,65 @@ void KartAudioChannel::PlaySE(unsigned int mask) {
 /* Moves a looping SE with the kart, the player's own included. */
 inline void KartAudioChannel::FollowSource(unsigned int se) {
     if (source != 0) {
-        float *mtx = (float *)source;
+        float(*mtx)[4] = source;
         Vec pos = { 0.0f, 0.0f, 0.0f };
-        pos.x = mtx[3];
-        pos.y = mtx[7];
-        pos.z = mtx[11];
+        pos.x = mtx[0][3];
+        pos.y = mtx[1][3];
+        pos.z = mtx[2][3];
         SoundMgr_SetPos(ChannelSe(se), &pos);
+    }
+}
+
+/* A broken tire keeps sounding, at the kart, while the engine runs. */
+inline void KartAudioChannel::KeepBrokenTireSE() {
+    if (tireSE == TIRESE_BROKEN) {
+        if (engineLevel > 0.01f) {
+            if (!SoundMgr_IsActive(ChannelSe(SE_TIRE_BROKEN))) {
+                PlayTireSE(TIRESE_BROKEN);
+            }
+            FollowSource(SE_TIRE_BROKEN);
+        } else {
+            StopTireSE(0);
+        }
+    }
+}
+
+/* While the grip or drift loop plays, its pitch follows its level. */
+inline void KartAudioChannel::PitchSlideLoop() {
+    if (loopPlaying == 1) {
+        switch (mode) {
+        case KARTAUDIO_GRIP:
+            SoundMgr_SetPitch(ChannelSe(SE_KART_GRIP), 16380.0f * loopLevel);
+            break;
+        case KARTAUDIO_DRIFT:
+            SoundMgr_SetPitch(ChannelSe(SE_KART_DRIFT), 16380.0f * loopLevel);
+            break;
+        }
+    }
+}
+
+/* The grip or drift loop faded out: it stops. */
+inline void KartAudioChannel::StopSlideLoop() {
+    if (loopPlaying == 1) {
+        switch (mode) {
+        case KARTAUDIO_GRIP:
+            SoundMgr_Stop(ChannelSe(SE_KART_GRIP));
+            break;
+        case KARTAUDIO_DRIFT:
+            SoundMgr_Stop(ChannelSe(SE_KART_DRIFT));
+            break;
+        }
+        loopPlaying = 0;
+    }
+}
+
+/* A sound effect asked to stop later stops when its timer runs out. */
+inline void KartAudioChannel::StepPendingStop() {
+    if (pendingStopSE >= 0) {
+        if (--stopTimer <= 0) {
+            SoundMgr_Stop(pendingStopSE | SE_CHANNEL(channel));
+            pendingStopSE = -1;
+        }
     }
 }
 
@@ -466,28 +520,13 @@ inline void KartAudioChannel::FollowSource(unsigned int se) {
  * while the engine runs. SE ids are SE_CHANNEL(channel) | base. */
 void KartAudioChannel::Update()
 {
-    if (pendingStopSE >= 0) {
-        if (--stopTimer <= 0) {
-            SoundMgr_Stop(pendingStopSE | SE_CHANNEL(channel));
-            pendingStopSE = -1;
-        }
-    }
+    StepPendingStop();
 
     StepTowards(loopLevel, loopTarget, 0.1f);
     if (loopLevel <= 0.0f) {
         loopTarget = 0.0f;
         loopLevel = 0.0f;
-        if (loopPlaying == 1) {
-            switch (mode) {
-            case KARTAUDIO_GRIP:
-                SoundMgr_Stop(ChannelSe(SE_KART_GRIP));
-                break;
-            case KARTAUDIO_DRIFT:
-                SoundMgr_Stop(ChannelSe(SE_KART_DRIFT));
-                break;
-            }
-            loopPlaying = 0;
-        }
+        StopSlideLoop();
     } else if (loopPlaying == 0) {
         loopPlaying = 1;
         if (enabled == 1) {
@@ -501,16 +540,7 @@ void KartAudioChannel::Update()
             }
         }
     }
-    if (loopPlaying == 1) {
-        switch (mode) {
-        case KARTAUDIO_GRIP:
-            SoundMgr_SetPitch(ChannelSe(SE_KART_GRIP), 16380.0f * loopLevel);
-            break;
-        case KARTAUDIO_DRIFT:
-            SoundMgr_SetPitch(ChannelSe(SE_KART_DRIFT), 16380.0f * loopLevel);
-            break;
-        }
-    }
+    PitchSlideLoop();
 
     StepTowards(engineLevel, engineTarget, 0.1f);
     if (engineLevel <= 0.0f) {
@@ -525,16 +555,7 @@ void KartAudioChannel::Update()
         SoundMgr_SetPitch(ChannelSe(SE_KART_ENGINE), pitch);
     }
 
-    if (tireSE == TIRESE_BROKEN) {
-        if (engineLevel > 0.01f) {
-            if (!SoundMgr_IsActive(ChannelSe(SE_TIRE_BROKEN))) {
-                PlayTireSE(TIRESE_BROKEN);
-            }
-            FollowSource(SE_TIRE_BROKEN);
-        } else {
-            StopTireSE(0);
-        }
-    }
+    KeepBrokenTireSE();
 }
 
 void KartAudioChannel::StopEngineSE(unsigned char flag)
@@ -545,14 +566,14 @@ void KartAudioChannel::StopEngineSE(unsigned char flag)
     muted = flag;
 }
 
-KartAudioChannel::KartAudioChannel(int chara, unsigned char player, unsigned char enabled, int slot, float *mtx)
+KartAudioChannel::KartAudioChannel(int chara, unsigned char player, unsigned char enabled, int slot, float (*mtx)[4])
 {
     charId = chara;
     this->enabled = player;
     muted = player;
     voicesOn = enabled;
     channel = slot;
-    source = (SoundSource *)mtx;
+    source = mtx;
     loopTarget = 0.0f;
     loopLevel = 0.0f;
     loopPlaying = 0;

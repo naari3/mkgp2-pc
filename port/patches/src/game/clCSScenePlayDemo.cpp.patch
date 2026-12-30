@@ -1,10 +1,10 @@
 --- a/src/game/clCSScenePlayDemo.cpp
 +++ b/src/game/clCSScenePlayDemo.cpp
-@@ -147,6 +147,7 @@ DemoRace::DemoRace(int demo, int record) {
+@@ -205,6 +205,7 @@ DemoRace::DemoRace(int demo, int record) {
                      DVDLoad_WaitIfSamePage(file.startAddr);
                      int count = DVDReadPrio(&file, buffer, size, 0, 2);
                      DVDLoad_RecordOpStart(end);
 +                    PORT_DATA_LOADED(PORT_DATA_DEMO_INPUT, buffer, size);
                      DebugPrintf("PLAYDEMO    readsize:%d\n", count);
-                     if (count > 43200) count = 43200;
-                     count -= (unsigned int)count % 16;
+                     KeepAtMost(count, (int)DEMO_LOG_SIZE);
+                     count -= (unsigned int)count % sizeof(DemoInput);

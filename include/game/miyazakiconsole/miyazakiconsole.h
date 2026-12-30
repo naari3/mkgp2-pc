@@ -3,14 +3,12 @@
 
 #include "libc/string.h"
 
-extern "C" {
 /* miyazakiconsole.cpp: printf-style text at a console cell */
 void DbgConsole_Printf(int x, int y, const char *fmt, ...);
 void DbgConsole_Init(void);
 void DbgConsole_Free(void);
 void DbgConsole_Clear(void);
 void DbgConsole_Flush(void);
-}
 
 /* What a menu's callback is called for (msg), from DbgMenu_Update,
  * DbgMenu_DrawAll and ~Menu. For DBGMENU_MSG_KEY the last argument is the
@@ -92,11 +90,11 @@ struct Menu {
     ~Menu();
     void Clear();
     unsigned int ReadInput();
-    void Draw(int x, int y, unsigned char dim);
+    void Draw(int x, int y, unsigned char blink);
     void DeleteChildren();
     void SetCallback(MenuCallback newCallback);
     void AddItem(const char *name);
-    void AddSoundKinds();
+    void AddCharacters();
     void AddFxIdItem(char *title,unsigned int id);
 };
 

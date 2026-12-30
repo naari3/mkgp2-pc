@@ -1,7 +1,7 @@
-/* 0x80056150..0x80056388: KartBoost, a kart's dash boost. Apply raises the
- * speed class for `duration` seconds and turns on the dash effect and the
- * camera's boost zoom (the player's camera also dips and the screen shakes for
- * a quarter second); Tick counts it down and ends it. */
+/* KartBoost, a kart's dash boost. Apply raises the speed class for `duration`
+ * seconds and turns on the dash effect and the camera's boost zoom (the
+ * player's camera also dips and the screen shakes for a quarter second); Tick
+ * counts it down and ends it. */
 #include "game/types/KartVisual.h"
 #include "game/KartMovement.h"
 #include "game/types/KartBoost.h"
@@ -9,6 +9,7 @@
 #include "game/TransitionEffect.h"
 
 #include "game/types/clScreenEffect.h"
+#include "game/KeepWithin.h"
 
 KartBoost::KartBoost(KartMovement *kart, KartVisual *body, clPlayCamera *camera, unsigned char isPlayer) {
     this->isPlayer = isPlayer;
@@ -30,9 +31,7 @@ unsigned int KartBoost::GetLevel() {
 
 inline void KartMovement::SetLevel(int level, float minTimer) {
     if (level >= 0 && level < speedCurve.numSpeedCurves) {
-        if (speedCurve.progress < minTimer) {
-            speedCurve.progress = minTimer;
-        }
+        KeepAtLeast(speedCurve.progress, minTimer);
         speedCurve.speedClass = level;
     }
 }
@@ -48,7 +47,7 @@ void KartBoost::Apply(int level, float duration) {
         kart->response = 0.6f;
         kart->SetLevel(this->level, 0.0f);
         body->SetDashFx(1);
-        camera->BeginBoostScale();
+        camera->BeginPullBack();
         if (isPlayer == 1) {
             teSingleton<clScreenEffect>::GetInstance()->Start(0.25f, SCREENFX_SHAKE);
             camera->SetHeightOffset(-3.0f);
@@ -77,13 +76,11 @@ void KartBoost::Tick() {
 
             KartMovement *owner = kart;
             if (owner->speedCurve.numSpeedCurves > 0) {
-                if (owner->speedCurve.progress < 0.0f) {
-                    owner->speedCurve.progress = 0.0f;
-                }
+                KeepAtLeast(owner->speedCurve.progress, 0.0f);
                 owner->speedCurve.speedClass = SPEEDCLASS_NORMAL;
             }
             body->SetDashFx(0);
-            camera->BeginFadeCleanup();
+            camera->BeginReturn();
         }
     }
 }

@@ -123,7 +123,8 @@ struct clMnYesNoInterface : clMnTaskInterface {
     float SlidingX(float offset, float slide) const;
 };
 
-/* Same as clMnYesNoInterface::SetSelected, with the condition re-evaluated in place. */
+/* Same as clMnYesNoInterface::SetSelected, with the condition re-evaluated in
+ * place. */
 #define YESNO_SET_SELECTED(b, cond)                                                     \
     do {                                                                                \
         if ((b)->selected != (bool)(cond)) {                                            \
@@ -160,9 +161,9 @@ struct clMnSelYes : clMnYesNoInterface {
         glowScaleY->Set(0.5f, 0.5f, 1);
         texts = new TextManager[2];
         texts[0].font = 1;
-        texts[0].SetTexture(text0);
+        texts[0].SetText(text0);
         texts[1].font = 1;
-        texts[1].SetTexture(text1);
+        texts[1].SetText(text1);
         creditReady = 0;
     }
     ~clMnSelYes();
@@ -181,9 +182,9 @@ struct clMnSelNo : clMnYesNoInterface {
         PreloadResource(RES_SEL3_NO);
         texts = new TextManager[2];
         texts[0].font = 1;
-        texts[0].SetTexture(text0);
+        texts[0].SetText(text0);
         texts[1].font = 1;
-        texts[1].SetTexture(text1);
+        texts[1].SetText(text1);
     }
     ~clMnSelNo();
     virtual void Finish();
@@ -220,10 +221,10 @@ struct clMnCdAllow : clMnTaskInterface {
     int layer;
     float x;
     float y;
-    bool visible;
+    bool toRight;
     clMnCdAllow(int layer_)
         : clMnTaskInterface(0xA), list(new clMnTaskManager), timer(new clIntCounter), layer(layer_),
-          x(g_yesNoArrowStartPos.x), y(g_yesNoArrowStartPos.y), visible(1) {
+          x(g_yesNoArrowStartPos.x), y(g_yesNoArrowStartPos.y), toRight(1) {
         PreloadResource(RES_SEL_ARROW_RIGHT_ORANGE);
         timer->Set(0, 0x3C, 0x3C);
     }

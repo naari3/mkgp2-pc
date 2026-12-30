@@ -8,8 +8,8 @@
  * those of game/resultscene/resultscene_nm1.cpp.
  *
  * The units that own a panel include the bodies: resultscene_nm1,
- * clCSSceneAccoladeTA, clFlowCard, clCSSceneNextRaceBT, BattleContinueScene,
- * ContinueScene, clFlowEntry, clFlowEntryBT, clMnCardT01, CardCreditFlow.
+ * clCSSceneAccoladeTA, clFlowCard, clCSSceneNextRaceBT,  clRsContinueTaskBT,
+ *  clRsContinueTask, clFlowEntry, clFlowEntryBT, clMnCardT01, CardCreditFlow.
  * What a unit needs:
  *   - game/ChoicePanelClass.h as its first include (the class with its
  *     std::vector lists and TextManager's inline destructor), then
@@ -56,10 +56,10 @@ extern const PopupAnim g_titlePopupAnims[];
 class clMenuInput;
 }
 #include "game/BootDispatcher.h"
-extern "C" {
 #include "game/CreditMgr.h"
-
 #include "game/PopupInline.h"
+extern "C" {
+
 #include "game/types/clMenuInput.h"
 }
 #endif
@@ -132,15 +132,15 @@ inline ChoicePanel::ChoicePanel(int initialMode, int enabled, int index)
     sprites.at(1)->SetAnimParam(RES_SYSFONT_24_DIGIT_0, RES_BLANK);
     for (std::vector<TextManager *>::iterator it = labels.begin(); it != labels.end(); ++it) {
         *it = new TextManager;
-        (*it)->SetTexture("");
+        (*it)->SetText("");
         (*it)->font = 1;
         (*it)->SetAlign(1);
         (*it)->advance = -3.0f;
     }
-    labels.at(0)->SetTexture(PopupInfo_Get(idxA)->textA);
-    labels.at(1)->SetTexture(PopupInfo_Get(idxA)->textB);
-    labels.at(2)->SetTexture(PopupInfo_Get(idxB)->textC);
-    labels.at(3)->SetTexture(PopupInfo_Get(idxB)->textD);
+    labels.at(0)->SetText(PopupInfo_Get(idxA)->textA);
+    labels.at(1)->SetText(PopupInfo_Get(idxA)->textB);
+    labels.at(2)->SetText(PopupInfo_Get(idxB)->textC);
+    labels.at(3)->SetText(PopupInfo_Get(idxB)->textD);
     for (std::vector<TextManager *>::iterator it = labels.begin(); it != labels.end(); ++it) (*it)->ApplyAlign();
     UpdateCredits();
     frame->SetPos(320.0f, 250.0f);
@@ -190,12 +190,12 @@ inline void ChoicePanel::TickConfirm() {
         UiSE_Decide2();
         if (mode == 0) {
             sprites.at(1)->SetupAnim(g_titlePopupAnims[PopupInfo_Get(idxB)->linesB].otherOut);
-            labels.at(2)->SetTexture("");
-            labels.at(3)->SetTexture("");
+            labels.at(2)->SetText("");
+            labels.at(3)->SetText("");
         } else {
             sprites.at(0)->SetupAnim(g_titlePopupAnims[PopupInfo_Get(idxA)->linesA].otherOut);
-            labels.at(0)->SetTexture("");
-            labels.at(1)->SetTexture("");
+            labels.at(0)->SetText("");
+            labels.at(1)->SetText("");
         }
         cursor->Release();
         RefreshLayout();
@@ -266,14 +266,14 @@ inline void ChoicePanel::RefreshLayout() {
 inline void ChoicePanel::UpdateCredits() {
     if (state < STATE_START_CONFIRM && creditOn == 1) {
         int needed = CreditMgr_GetCoinsNeeded(creditMgr);
-        bool unavailable = needed <= 0 || CreditMgr_GetCoinsPerCredit(creditMgr) == -1;
+        bool unavailable = needed <= 0 || CreditMgr_GetCoinsPerStart(creditMgr) == -1;
         if (!unavailable && credits != needed) {
             credits = needed;
             if (!isEnglishVersion()) {
-                labels.at(0)->SetTexture(PopupInfo_Get(idxA)->textA, CreditMgr_GetCoinsNeeded(creditMgr));
+                labels.at(0)->SetText(PopupInfo_Get(idxA)->textA, CreditMgr_GetCoinsNeeded(creditMgr));
                 labels.at(0)->ApplyAlign();
             } else {
-                labels.at(1)->SetTexture(PopupInfo_Get(idxA)->textB, CreditMgr_GetCoinsNeeded(creditMgr));
+                labels.at(1)->SetText(PopupInfo_Get(idxA)->textB, CreditMgr_GetCoinsNeeded(creditMgr));
                 labels.at(1)->ApplyAlign();
             }
         } else if (unavailable == 1) {
@@ -281,8 +281,8 @@ inline void ChoicePanel::UpdateCredits() {
             idxA = nextIdx;
             nextIdx = 0;
             mode = 0;
-            labels.at(0)->SetTexture(PopupInfo_Get(idxA)->textA);
-            labels.at(1)->SetTexture(PopupInfo_Get(idxA)->textB);
+            labels.at(0)->SetText(PopupInfo_Get(idxA)->textA);
+            labels.at(1)->SetText(PopupInfo_Get(idxA)->textB);
             labels.at(0)->ApplyAlign();
             labels.at(1)->ApplyAlign();
             if (state == STATE_OPENING) {
@@ -412,7 +412,7 @@ inline void ResCtrl::Draw(int layer) { DrawOnce(layer); }
 inline void ChoicePanel::Draw() {
     if (showFrame) {
         ResCtrl r;
-        r.mode = 2;
+        r.mode = RESCTRL_TEV_COLOR;
         r.SetSize(640.0f, 480.0f);
         r.Show(320.0f, 240.0f);
         r.SetColor(0x80);

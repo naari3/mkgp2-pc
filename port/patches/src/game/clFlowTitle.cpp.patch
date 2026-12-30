@@ -1,23 +1,13 @@
 --- a/src/game/clFlowTitle.cpp
 +++ b/src/game/clFlowTitle.cpp
-@@ -26,7 +26,85 @@ extern unsigned char g_flowTitleActive;
- struct clJobRunner;
- }
+@@ -20,7 +20,72 @@
+ #include "game/clAttract.h"
+ 
  
 +#ifndef __MWERKS__
-+extern "C" {
-+}
-+#endif
-+#ifndef __MWERKS__
 +/* PC port: network versus on demand (port/platform/triforce/linkflow.c). */
-+extern "C" {
-+int Backup_PublishShadowCopy_Inline(void);
-+void *memcpy(void *, const void *, unsigned long);
-+int PcbIdToIpAndModify(int id);
-+int PCBComm_Shutdown(void);
-+int PCBComm_Init(void);
-+extern signed char g_backupData[];
-+}
++#include "game/Backup.h"
++#include "game/types/BackupData.h"
 +/* What the link objects of the last network game left behind. The port
 + * switches the link off in the attract loop, which takes every socket away
 + * under them; the arcade program never loses its sockets that way. Two
@@ -34,12 +24,9 @@
 + * Seen as: one cabinet connects, the other never tries again, and the entry
 + * screen ends in the arcade program's link error screen. */
 +static void PortForgetOldLink(void) {
-+    int handed;
 +    int s;
-+    memcpy(&handed, g_backupData + 4, 4);
-+    if (handed != -1 && !mkgp2pc_netlink_socket_open(handed)) {
-+        handed = -1;
-+        memcpy(g_backupData + 4, &handed, 4);
++    if (g_backupData.listenSocket != -1 && !mkgp2pc_netlink_socket_open(g_backupData.listenSocket)) {
++        g_backupData.listenSocket = -1;
 +        Backup_PublishShadowCopy_Inline();
 +    }
 +    for (s = 1; s < 64; s++) {
@@ -52,7 +39,7 @@
 +static int PortStartNetwork(void) {
 +    int id = mkgp2pc_linkflow_begin(0);
 +    while (id != 0) {
-+        g_backupData[0x21] = (signed char)id;
++        g_backupData.options.cabinet = (signed char)id;
 +        PcbIdToIpAndModify(0);
 +        if (mkgp2pc_netlink_address_ok()) break;
 +        id = mkgp2pc_linkflow_begin(id);
@@ -86,7 +73,7 @@
      g_flowTitleActive = 1;
      SetSyncTarget(FLOW_TITLE);
      child = clAttract_Create();
-@@ -69,6 +147,11 @@ void clFlowTitle::Draw() {
+@@ -63,6 +128,11 @@ void clFlowTitle::Draw() {
      if (child != 0) {
          child->Draw();
      }
@@ -97,8 +84,8 @@
 +#endif
  }
  
- /* The entry check: a start press with the coins in, or a linked host that
-@@ -82,6 +165,12 @@ int clFlowTitle::PollEntry() {
+ /* The entry check: a start press with the coins in, or a linked cabinet that
+@@ -76,6 +146,12 @@ int clFlowTitle::PollEntry() {
          ready = 1;
      }
      clInputInterface *player = GetInputManager()->GetPlayer(0);
@@ -110,8 +97,8 @@
 +#endif
      unsigned char confirmed = 0;
      if (g_creditReadyAtTitle == 1) {
-         if (player->IsPressed(INPUT_ITEM | INPUT_ACCEL) && CreditMgr_TryConfirmPlay(0)) {
-@@ -92,6 +181,16 @@ int clFlowTitle::PollEntry() {
+         if (player->IsPressed(INPUT_ITEM | INPUT_ACCEL) && CreditMgr_TryConfirmPlay(CREDIT_SLOT_GAME)) {
+@@ -86,6 +162,16 @@ int clFlowTitle::PollEntry() {
      }
      if (confirmed) {
          g_playConfirmed = 1;

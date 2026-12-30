@@ -65,11 +65,19 @@ enum KartAnimId {
     KARTANIM_COUNT = 49
 };
 
+/* The driver's hand on show: one of the model's joints chara_*_hand_goo,
+ * _pa and _fin (the fist, the open hand, the finger). */
+enum HandPose {
+    HANDPOSE_GOO = 0,
+    HANDPOSE_PA = 1,
+    HANDPOSE_FIN = 2
+};
+
 /* KartDriver::holdPose: how the driver holds the current item, the offset
  * added to the first slot of a group of five KartAnimId poses. */
 enum KartHoldPose {
     HOLDPOSE_EMPTY = 0, /* empty hands */
-    HOLDPOSE_PA = 1,    /* open hand (items with throwType 0) */
+    HOLDPOSE_PA = 1,    /* open hand (items with ItemClassRow::gripped 0) */
     HOLDPOSE_GOO = 2,   /* fist */
     HOLDPOSE_FART = 3,  /* Wario's fart, DK's jumbo banana, Yoshi's tongue */
     HOLDPOSE_PICK = 4   /* Wario's nose bomb */

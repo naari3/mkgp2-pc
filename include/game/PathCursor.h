@@ -1,5 +1,7 @@
 #ifndef GAME_PATHCURSOR_H
 #define GAME_PATHCURSOR_H
+#include "game/Terrain.h"
+#include <dolphin/mtx.h>
 
 /* One course path waypoint; a list ends at the first negative flag. */
 struct Waypoint {
@@ -36,9 +38,6 @@ struct PathCursor {
     int Wrap(int delta);
 };
 
-#include "game/Terrain.h"
-#include <dolphin/mtx.h>
-
 inline int PathCursor::Wrap(int delta)
 {
     int index = cursor + delta;
@@ -57,10 +56,6 @@ inline int PathCursor::Wrap(int delta)
 
 struct Waypoint;
 
-extern "C" {
-
 int Path_CountWaypointsAndSnapGround(Waypoint *list);
-
-}
 
 #endif

@@ -84,7 +84,7 @@ extern int g_vsMyPcb; /* this cabinet's kart */
 extern unsigned char g_isCommHost;
 extern unsigned char g_raceEnded;
 extern float g_raceTimeRemaining; /* the race's TIME, seconds */
-unsigned char IsRaceStarted(void);
+unsigned char IsRaceStarted__Fv(void);
 /* The managers of the course's path, one per kind of race (solo race,
  * versus, time attack); each is set while its race runs. Eight entries of
  * 0x98 bytes from +0x10 on, one per kart that follows the path. */
@@ -256,7 +256,7 @@ static void auto_tick(void) {
     s_auto.last[0] = m[12], s_auto.last[1] = m[13], s_auto.last[2] = m[14];
     s_auto.haveLast = 1;
     s_auto.speed = speed;
-    if (!IsRaceStarted() || g_raceEnded) {
+    if (!IsRaceStarted__Fv() || g_raceEnded) {
       auto_axes(0, 0, 0);
       return;
     }
@@ -292,7 +292,7 @@ static void auto_tick(void) {
   s_auto.lap = path_entry(manager, entry)->lap;
   s_auto.rank = path_entry(manager, entry)->rank;
   s_auto.speed = speed;
-  if (!IsRaceStarted() || g_raceEnded) {
+  if (!IsRaceStarted__Fv() || g_raceEnded) {
     auto_axes(0, 0, 0);
     return;
   }
@@ -650,7 +650,7 @@ static void cmd_status(Client* c) {
   say(c, "= cabinet %d", (int)(signed char)g_backupData[0x21]);
   say(c, "= host %d", (int)g_isCommHost);
   say(c, "= debug %d", mkgp2pc_debug_on());
-  say(c, "= race_started %d", mkgp2pc_nav_current_flow() == MKGP2PC_FLOW_RACE ? (int)IsRaceStarted() : 0);
+  say(c, "= race_started %d", mkgp2pc_nav_current_flow() == MKGP2PC_FLOW_RACE ? (int)IsRaceStarted__Fv() : 0);
   say(c, "= race_ended %d", (int)g_raceEnded);
   say(c, "= time %.2f", (double)g_raceTimeRemaining);
   say(c, "= autodrive %d", s_auto.on);
@@ -1113,7 +1113,7 @@ void mkgp2pc_control_tick(uint32_t at, int counted) {
   if (counted && (s_auto.on || s_auto.trace != NULL)) {
     auto_tick();
   }
-  if (counted && s_clockHeld && mkgp2pc_nav_current_flow() == MKGP2PC_FLOW_RACE && IsRaceStarted() && !g_raceEnded) {
+  if (counted && s_clockHeld && mkgp2pc_nav_current_flow() == MKGP2PC_FLOW_RACE && IsRaceStarted__Fv() && !g_raceEnded) {
     /* never below what it showed when the hold began in this race, and
      * never below ten seconds (the hurry-up); a new race starts afresh */
     if (s_clockAt < 10.0f || g_raceTimeRemaining > s_clockAt) {

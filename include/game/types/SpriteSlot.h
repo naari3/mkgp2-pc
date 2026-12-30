@@ -1,6 +1,7 @@
 #ifndef GAME_TYPES_SPRITESLOT_H
 #define GAME_TYPES_SPRITESLOT_H
 
+#include "game/types/HSD_JObj.h"
 #include "game/types/Vec.h"
 #include "game/MathLib.h"
 
@@ -36,7 +37,7 @@ struct SpriteSlot {
     /* 0x00A */ signed char state;  /* SpriteAnimState */
     /* 0x00C */ float frame;
     /* 0x010 */ float speed;
-    /* 0x014 */ signed char animated;
+    /* 0x014 */ signed char shown;  /* 0: the model is neither animated nor drawn (VfxSlot::visible) */
     /* 0x018 */ float alpha;
     /* 0x01C */ Vec color;  /* red, green, blue; 1 is the model's own */
     /* 0x028 */ signed char castShadow;  /* item objects: draw the ground shadow */
@@ -53,6 +54,8 @@ struct SpriteSlot {
     void SetTranslateDxDy(float dx, float dy);
     void SetJointScaleByName(const char *name, float x, float y, float z);
     void SetJointVisibilityByName(const char *name, int flag, signed char hide);
+    void HideJoint(const char *name) { SetJointVisibilityByName(name, JOBJ_HIDDEN, 1); }
+    void ShowJoint(const char *name) { SetJointVisibilityByName(name, JOBJ_HIDDEN, 0); }
     void SetTransform(Vec position, Vec rotation, float scale);
     void SetScaleUniform(float scale);
     void SetScaleXYZ(float x, float y, float z);

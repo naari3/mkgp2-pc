@@ -2,13 +2,10 @@
 #define GAME_TYPES_CLCSPARTSGOAL_H
 
 #include "game/types/operator_new.h"
-
-extern "C++" {
-}
+#include "game/types/clYTaskInterface.h"
 
 /* clCSPartsGoal (game/LogoAnim.cpp): the "goal" logo (resource 0x139F) the
  * result screens show. */
-#include "game/types/clYTaskInterface.h"
 
 struct clCSPartsGoal : clCTaskInterface {
     int layer;
@@ -20,5 +17,8 @@ struct clCSPartsGoal : clCTaskInterface {
     virtual void Draw();
     clCSPartsGoal(int layer, int id);
 };
+
+/* Preloads the goal banner (LogoAnim.cpp). */
+void clCSPartsGoal_Load(void);
 
 #endif /* GAME_TYPES_CLCSPARTSGOAL_H */

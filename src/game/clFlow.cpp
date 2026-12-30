@@ -1,14 +1,14 @@
 /*
- * 0x801B7B04..0x801BA1A4: clFlow, the menu flow, and clFlowProcess, the base
- * of the menu steps. One TU (the data puts the course tables, clFlow's table,
- * the jump tables and clFlowProcess's table in that order). -inline deferred,
- * so the functions are in reverse address order; the ==== markers give each
- * function's address.
+ * clFlow, the menu flow, and clFlowProcess, the base of the menu steps. One TU
+ * (the data puts the course tables, clFlow's table, the jump tables and
+ * clFlowProcess's table in that order). -inline deferred, so the functions are
+ * in reverse address order.
  */
 #include "game/SpriteAnimIds.h"
 #include "game/SoundIds.h"
 #include "game/clFlow.h"
 #include "game/sprite/Sprite.h"
+#include "game/sprite/OptionalSprite.h"
 #include "game/MenuInputReset.h"
 #include "game/clGame.h"
 #include "game/GameIds.h"
@@ -49,7 +49,9 @@
 #include "game/CardSession.h"
 #include "game/CreditMgr.h"
 #include <dolphin/gx/GXManage.h>
-extern "C" {
+#include "game/clJobRunner.h"
+#include "game/types/clFlowProcess.h"
+#include "game/KeepWithin.h"
 /* .bss: the countdown's sprites and their digits' anim params. */
 Sprite *g_flowTimerDigitSprites[3];
 Sprite *g_flowTimerRingSprites[4];
@@ -88,29 +90,27 @@ CourseSelectEntry g_courseSelectEntries[16] = {
     { CUP_RB, 1, 0, RES_TITLE_COIN_COINS, RES_TITLE_COIN_COINS, RES_CUP_NAME_RB }
 };
 
-#include "game/clJobRunner.h"
-#include "game/types/clFlowProcess.h"
 /* The menu flow: owns the current menu scene (child) and the countdown,
  * coin and fade sprites shared by the menu screens. */
 class clFlow : public clJobRunner {
 public:
     clFlow();
     virtual int Update();
+    void OpenChild(int next);
     virtual void Draw();
+    void DrawScreenFade();
+    void DrawHint();
     virtual ~clFlow();
+    void StopMenuBGM();
     unsigned char finished;
     clFlowProcess *child;
 };
 
 clFlowProcess::clFlowProcess() {}
 clFlowProcess::~clFlowProcess() {}
-} /* extern "C" */
 struct clJobRunner *clFlow_Create(void) {
     return new clFlow;
 }
-extern "C" {
-
-extern "C" {
 
 /* The course entry of round (-1: the current one) of the current cup;
  * an unknown cup counts as the first. */
@@ -143,21 +143,11 @@ CupCourseEntry *CupCourse_GetRoundEntry(int round) {
 }
 
 CourseSelectEntry *GetCourseSelectEntry(int idx) {
-    if (idx < 0) {
-        idx = 0;
-    }
-    if (idx > 15) {
-        idx = 15;
-    }
+    KeepWithin(idx, 0, 15);
     return &g_courseSelectEntries[idx];
 }
 
-} /* extern "C" */
-
-}
-
 void FlowCoinDisplay_Show(int);
-extern "C" {
 /* g_flowGuideState: the guide bar at the top. */
 enum FlowGuideState {
     GUIDE_OPENING = 0,
@@ -189,8 +179,8 @@ enum FlowTimerRingStyle {
     RING_LAST5_LOOP = 3
 };
 
-/* The flow's zero data (.sbss 0x806D17F0..0x806D1860), in address order;
- * the continue flags are read by the continue scenes and the HUD. */
+/* The flow's zero data, in address order; the continue flags are read by the
+ * continue scenes and the HUD. */
 unsigned char g_continueChosen;
 unsigned char g_continueAsBattleGuest;
 unsigned char g_continueAfterGpClear;
@@ -229,7 +219,6 @@ unsigned char g_screenFadeOut;
 float g_screenFadeY;
 signed char g_screenFadeLevel;
 int FlowTimer_Set(float);
-}
 
 /* Puts the coins inserted and the coins a credit costs on the coin display;
  * a cost of one digit stands in the tens place. */
@@ -250,16 +239,17 @@ static inline void ShowCoinCounts(int coinTens, int coinUnits, int costTens, int
     }
 }
 
-clFlow::clFlow() {
-    Frame_SetClearColor(0, 0, 0, 0);
+/* Drops what the scene before left behind: input, button lamps, sprites
+ * and archives. */
+static inline void ReleaseSceneResources() {
     teSingleton<clMenuInput>::DeleteInstance();
     clButtonLamp::Destroy();
     SpriteHandle_ResetAll();
     clRom_PurgeAll();
-    ProcessSystemTick(0);
-    PcbSlot_ResetScratchAreas();
-    CommBroadcast_ClearTable();
-    SyncSlot_Reset();
+}
+
+/* Loads the captions of the buttons. */
+static inline void PreloadCaptions() {
     PreloadResource(RES_JOU_CAPTION_CANCEL);
     PreloadResource(RES_JOU_CAPTION_CANCEL_WIDE);
     PreloadResource(RES_JOU_CAPTION_BACK);
@@ -268,8 +258,10 @@ clFlow::clFlow() {
     PreloadResource(RES_JOU_CAPTION_ERASE);
     PreloadResource(RES_JOU_CAPTION_OK);
     PreloadResource(RES_JOU_CAPTION_SELECT);
-    ProcessSystemTick(0);
-    finished = 0;
+}
+
+/* Nothing is shown at first: no background, guide, caption, coins or fade. */
+static inline void ResetFlowGlobals() {
     g_flowActive = 1;
     g_flowBgmStarted = 0;
     g_flowBannerState = FLOWBANNER_NONE;
@@ -287,7 +279,10 @@ clFlow::clFlow() {
     g_screenFadeOut = 0;
     g_screenFadeY = 0.0f;
     g_screenFadeLevel = 0;
-    FlowTimer_Set(-1.0f);
+}
+
+/* The digits and the ring of the menu timer. */
+static inline void CreateTimerSprites() {
     g_flowTimerDigitSprites[TIMER_TWO_DIGITS] = new Sprite(SPR_ANI_TIMER_NUMBER_XX, 1, 0);
     g_flowTimerDigitSprites[TIMER_ONE_DIGIT] = new Sprite(SPR_ANI_TIMER_NUMBER_X, 1, 0);
     g_flowTimerDigitSprites[TIMER_RED_DIGIT] = new Sprite(SPR_ANI_TIMER_NUMBER_LAST, 1, 0);
@@ -299,16 +294,39 @@ clFlow::clFlow() {
     g_flowTimerRingSprites[RING_LOOP] = new Sprite(SPR_ANI_TIMER_RING_LOOP, 1, 0);
     g_flowTimerRingSprites[RING_LAST5_START] = new Sprite(SPR_ANI_TIMER_RING_LAST5_START, 1, 0);
     g_flowTimerRingSprites[RING_LAST5_LOOP] = new Sprite(SPR_ANI_TIMER_RING_LAST5_LOOP, 1, 0);
-    {
-        int i;
-        for (i = 0; i < 3; i++) g_flowTimerDigitSprites[i]->SetPos(584.0f, 64.0f);
-        for (i = 0; i < 4; i++) g_flowTimerRingSprites[i]->SetPos(584.0f, 56.0f);
-    }
+    int i;
+    for (i = 0; i < 3; i++) g_flowTimerDigitSprites[i]->SetPos(584.0f, 64.0f);
+    for (i = 0; i < 4; i++) g_flowTimerRingSprites[i]->SetPos(584.0f, 56.0f);
+}
+
+/* The pedal and wheel of the button hint, hidden at first. */
+static inline void CreateHintSprites() {
     g_flowHintSpriteA = new Sprite(SPR_ANI_PEDAL_A, 1, 346.0f, 454.0f, 1.0f, 1.0f, 0.0f, 0.0f);
     g_flowHintSpriteB = new Sprite(SPR_ANI_HANDLE_ROT, 1, 192.0f, 450.0f, 1.0f, 1.0f, 0.0f, 0.0f);
     g_flowHintAlpha = 0.0f;
     g_flowHintFade = 0;
     g_flowHintVariant = 9;
+}
+
+/* Starts the menu flow with its first screen: the title, or after a paid
+ * continue a later one. A battle guest and a versus player go to the class
+ * select, in Grand Prix mode (a guest only when no one else is there), a
+ * Grand Prix player to the character select, or, with g_continueAfterGpClear,
+ * to the cup select when the cup is cleared and else to the round select. */
+clFlow::clFlow() {
+    Frame_SetClearColor(0, 0, 0, 0);
+    ReleaseSceneResources();
+    ProcessSystemTick(0);
+    PcbSlot_ResetScratchAreas();
+    CommBroadcast_ClearTable();
+    SyncSlot_Reset();
+    PreloadCaptions();
+    ProcessSystemTick(0);
+    finished = 0;
+    ResetFlowGlobals();
+    FlowTimer_Set(-1.0f);
+    CreateTimerSprites();
+    CreateHintSprites();
     ProcessSystemTick(0);
     if (g_continueChosen) {
         if (g_continueAsBattleGuest) {
@@ -343,7 +361,19 @@ clFlow::clFlow() {
     clButtonLamp::GetInstance()->SetStatus(1);
 }
 
-/* ==== clFlow::~clFlow (0x801B9740) ==== */
+/* Ends the menu music. */
+inline void clFlow::StopMenuBGM() {
+    if (g_flowBgmStarted) {
+        if (clSound::isStreamPlaying(BGM_SYS_SLT)) {
+            clSound::stopStream(BGM_SYS_SLT);
+        }
+        clSound::stopAllStreams();
+        g_flowBgmStarted = 0;
+    }
+}
+
+/* Releases the caption images and every sprite the screens share: coin
+ * display, background, banner, guide, caption, hints and timer. */
 clFlow::~clFlow() {
     ReleaseResource(RES_JOU_CAPTION_CANCEL);
     ReleaseResource(RES_JOU_CAPTION_CANCEL_WIDE);
@@ -353,13 +383,7 @@ clFlow::~clFlow() {
     ReleaseResource(RES_JOU_CAPTION_ERASE);
     ReleaseResource(RES_JOU_CAPTION_OK);
     ReleaseResource(RES_JOU_CAPTION_SELECT);
-    if (g_flowBgmStarted) {
-        if (clSound::isStreamPlaying(BGM_SYS_SLT)) {
-            clSound::stopStream(BGM_SYS_SLT);
-        }
-        clSound::stopAllStreams();
-        g_flowBgmStarted = 0;
-    }
+    StopMenuBGM();
     FlowCoinDisplay_Show(-1);
     delete g_flowCoinSprite;
     delete g_flowBgSprite;
@@ -385,32 +409,146 @@ clFlow::~clFlow() {
         delete g_flowTimerRingSprites[j];
         g_flowTimerRingSprites[j] = 0;
     }
-    teSingleton<clMenuInput>::DeleteInstance();
-    clButtonLamp::Destroy();
-    SpriteHandle_ResetAll();
-    clRom_PurgeAll();
+    ReleaseSceneResources();
 }
 
-/* ==== clFlow::Update (0x801B8EC0) ==== */
-extern "C" {
 int FlowTimer_UpdateDigits();
+
+/* Puts the guide text in its place at the top, once it has slid in. */
+static inline void ShowGuideText(int &msgId) {
+    g_flowGuideSprite->SetupAnim(SPR_TAB_TITLE_FONT_LOOP, 0, 0);
+    g_flowGuideSprite->SetAnimParam(RES_TITLE_CARD_QUESTION, msgId);
+    g_flowGuideSprite->Preload();
+    g_flowGuideSprite->SetPos(-26.0f, 45.0f);
+    g_flowGuideSprite->SetLoop(1);
 }
 
-/* One frame of the menu flow: coin input, the card session and the button
- * lamp, then the current step (child). When the step returns the id of the
- * next one (FLOW_*), deletes it, frees the sprites and loaded files, and
- * makes the next step; FLOW_FINISHED ends the flow. Then the shared parts the
- * steps leave running: the background banner, the guide and caption sprites,
- * the countdown digits, the coin and credit counts and the hint's fade.
- * Returns 4 once finished, else -2. */
-int clFlow::Update() {
-    if (finished) return 4;
-    if (teSingleton<clMenuInput>::GetInstance()) teSingleton<clMenuInput>::GetInstance()->ProcessInput();
-    SprSlot_ClearAll();
-    CardSession_Step();
-    clButtonLamp::GetInstance()->Update();
-    int next = -1;
-    if (child) next = child->Update();
+/* The strip at the top opens, then loops. */
+static inline void TickBanner() {
+    if (g_flowBannerState != FLOWBANNER_NONE) {
+        AdvanceSprite(g_flowBgSprite);
+        if (g_flowBannerSprite) {
+            if (g_flowBannerState == FLOWBANNER_OPENING) {
+                if (!g_flowBannerSprite->AdvanceAnim(0.0165f)) {
+                    g_flowBannerSprite->SetupAnim(SPR_ANI_HBG_002, 1, 0);
+                    g_flowBannerSprite->SetLoop(1);
+                    ++g_flowBannerState;
+                }
+            } else if (g_flowBannerState == FLOWBANNER_SHOWN)
+                g_flowBannerSprite->AdvanceAnim(0.0165f);
+        }
+    }
+}
+
+/* The help text below: its text comes when it has opened. */
+static inline void TickGuide() {
+    if (g_flowGuideSprite) {
+        unsigned char active = g_flowGuideSprite->AdvanceAnim(0.0165f);
+        if (g_flowGuideState == GUIDE_OPENING && !active) {
+            ShowGuideText(g_flowGuideMsgId);
+            ++g_flowGuideState;
+        }
+        if (g_flowGuideState == GUIDE_CLOSING && !active) {
+            delete g_flowGuideSprite;
+            g_flowGuideSprite = 0;
+            g_flowGuideState = GUIDE_OPENING;
+        }
+    }
+}
+
+/* The chosen driver's plate, or the cup's and the round's as they stretch. */
+static inline void TickDecidedCaption(unsigned char active) {
+    ++g_flowCaptionTimer;
+    if (g_flowCaptionKind == FLOW_CHARA && !active) {
+        g_flowCaptionSprite->SetupAnim(SPR_TAB_BLUE_PLATE_03, 1, 0);
+        g_flowCaptionSprite->SetPos(320.0f, 265.0f);
+        g_flowCaptionSprite->SetLoop(1);
+    }
+    if (g_flowCaptionKind == FLOW_CUP) {
+        int frame = g_flowCaptionTimer;
+        float y = 1.8f * (float)frame;
+        float scale = 0.01f * (float)frame;
+        g_flowCaptionSprite->y = 210.0f + y;
+        g_flowCaptionSprite->scaleY = 1.0f + scale;
+        if (g_flowCaptionTimer >= 10) ++g_flowCaptionState;
+    }
+    if (g_flowCaptionKind == FLOW_ROUND) {
+        g_flowCaptionSprite->scaleY = 0.11f * (float)g_flowCaptionTimer;
+        if (g_flowCaptionTimer >= 10) ++g_flowCaptionState;
+    }
+}
+
+/* The opening animation is over: the caption's loop. */
+static inline void LoopCaption() {
+    if (g_flowCaptionKind == FLOW_CHARA) {
+        g_flowCaptionSprite->SetupAnim(SPR_TAB_CHARASEL_BASE, 1, 0);
+        g_flowCaptionSprite->SetAnimParam(RES_CHARA_PORTRAIT_MARIO, g_flowCaptionParam);
+    }
+    if (g_flowCaptionKind == FLOW_CUP) {
+        if (g_flowCaptionAlt)
+            g_flowCaptionSprite->SetupAnim(SPR_TAB_CUPSEL_UBG, 1, 0);
+        else
+            g_flowCaptionSprite->SetupAnim(SPR_TAB_CUPSEL_OBG, 1, 0);
+    }
+    g_flowCaptionSprite->SetLoop(1);
+}
+
+/* What was chosen last (driver, cup, round), kept on screen by the next
+ * panel. */
+static inline void TickCaption() {
+    if (g_flowCaptionSprite) {
+        unsigned char active = g_flowCaptionSprite->AdvanceAnim(0.0165f);
+        if (g_flowCaptionState == CAPTION_OPENING && !active) {
+            LoopCaption();
+            ++g_flowCaptionState;
+        }
+        if (g_flowCaptionState == CAPTION_DECIDED) {
+            TickDecidedCaption(active);
+        }
+        if (g_flowCaptionState == CAPTION_CLOSING && !active) {
+            delete g_flowCaptionSprite;
+            g_flowCaptionSprite = 0;
+            g_flowCaptionTimer = 0;
+            g_flowCaptionState = CAPTION_OPENING;
+        }
+    }
+}
+
+/* Fades the button hint in or out and runs its two sprites. */
+static inline void TickHint() {
+    if (g_flowHintFade > 0) {
+        g_flowHintAlpha += 1.0 / 8.0;
+        if (g_flowHintAlpha >= 1.0f) {
+            g_flowHintAlpha = 1.0f;
+            g_flowHintFade = 0;
+        }
+    }
+    if (g_flowHintFade < 0) {
+        g_flowHintAlpha -= 1.0 / 12.0;
+        if (g_flowHintAlpha <= 0.0f) {
+            g_flowHintAlpha = 0.0f;
+            g_flowHintFade = 0;
+        }
+    }
+    if (g_flowHintAlpha > 0.0f) {
+        AdvanceSprite(g_flowHintSpriteA);
+        AdvanceSprite(g_flowHintSpriteB);
+    }
+}
+
+/* The level goes from 0 to 5 on the way in and back on the way out. */
+static inline void TickScreenFade() {
+    if (g_screenFadeIn) {
+        if (g_screenFadeLevel < 5) ++g_screenFadeLevel;
+    }
+    if (g_screenFadeOut) {
+        if (g_screenFadeLevel > 0) --g_screenFadeLevel;
+        if (g_screenFadeLevel == 0) g_screenFadeOut = 0;
+    }
+}
+
+/* The screen that was asked for replaces the current one. */
+inline void clFlow::OpenChild(int next) {
     if (next != -1) {
         GXDrawDone();
         delete child;
@@ -481,84 +619,31 @@ int clFlow::Update() {
         default: break;
         }
     }
-    if (g_flowBannerState != FLOWBANNER_NONE) {
-        if (g_flowBgSprite) g_flowBgSprite->AdvanceAnim(0.0165f);
-        if (g_flowBannerSprite) {
-            if (g_flowBannerState == FLOWBANNER_OPENING) {
-                if (!g_flowBannerSprite->AdvanceAnim(0.0165f)) {
-                    g_flowBannerSprite->SetupAnim(SPR_ANI_HBG_002, 1, 0);
-                    g_flowBannerSprite->SetLoop(1);
-                    ++g_flowBannerState;
-                }
-            } else if (g_flowBannerState == FLOWBANNER_SHOWN)
-                g_flowBannerSprite->AdvanceAnim(0.0165f);
-        }
-    }
-    if (g_flowGuideSprite) {
-        unsigned char active = g_flowGuideSprite->AdvanceAnim(0.0165f);
-        if (g_flowGuideState == GUIDE_OPENING && !active) {
-            g_flowGuideSprite->SetupAnim(SPR_TAB_TITLE_FONT_LOOP, 0, 0);
-            g_flowGuideSprite->SetAnimParam(RES_TITLE_CARD_QUESTION, g_flowGuideMsgId);
-            g_flowGuideSprite->Preload();
-            g_flowGuideSprite->SetPos(-26.0f, 45.0f);
-            g_flowGuideSprite->SetLoop(1);
-            ++g_flowGuideState;
-        }
-        if (g_flowGuideState == GUIDE_CLOSING && !active) {
-            delete g_flowGuideSprite;
-            g_flowGuideSprite = 0;
-            g_flowGuideState = GUIDE_OPENING;
-        }
-    }
-    if (g_flowCaptionSprite) {
-        unsigned char active = g_flowCaptionSprite->AdvanceAnim(0.0165f);
-        if (g_flowCaptionState == CAPTION_OPENING && !active) {
-            if (g_flowCaptionKind == FLOW_CHARA) {
-                g_flowCaptionSprite->SetupAnim(SPR_TAB_CHARASEL_BASE, 1, 0);
-                g_flowCaptionSprite->SetAnimParam(RES_CHARA_PORTRAIT_MARIO, g_flowCaptionParam);
-            }
-            if (g_flowCaptionKind == FLOW_CUP) {
-                if (g_flowCaptionAlt)
-                    g_flowCaptionSprite->SetupAnim(SPR_TAB_CUPSEL_UBG, 1, 0);
-                else
-                    g_flowCaptionSprite->SetupAnim(SPR_TAB_CUPSEL_OBG, 1, 0);
-            }
-            g_flowCaptionSprite->SetLoop(1);
-            ++g_flowCaptionState;
-        }
-        if (g_flowCaptionState == CAPTION_DECIDED) {
-            ++g_flowCaptionTimer;
-            if (g_flowCaptionKind == FLOW_CHARA && !active) {
-                g_flowCaptionSprite->SetupAnim(SPR_TAB_BLUE_PLATE_03, 1, 0);
-                g_flowCaptionSprite->SetPos(320.0f, 265.0f);
-                g_flowCaptionSprite->SetLoop(1);
-            }
-            if (g_flowCaptionKind == FLOW_CUP) {
-                int frame = g_flowCaptionTimer;
-                float scale;
-                float y;
-                y = 1.8f * (float)frame;
-                scale = 0.01f * (float)frame;
-                g_flowCaptionSprite->y = 210.0f + y;
-                g_flowCaptionSprite->scaleY = 1.0f + scale;
-                if (g_flowCaptionTimer >= 10) ++g_flowCaptionState;
-            }
-            if (g_flowCaptionKind == FLOW_ROUND) {
-                g_flowCaptionSprite->scaleY = 0.11f * (float)g_flowCaptionTimer;
-                if (g_flowCaptionTimer >= 10) ++g_flowCaptionState;
-            }
-        }
-        if (g_flowCaptionState == CAPTION_CLOSING && !active) {
-            delete g_flowCaptionSprite;
-            g_flowCaptionSprite = 0;
-            g_flowCaptionTimer = 0;
-            g_flowCaptionState = CAPTION_OPENING;
-        }
-    }
+}
+
+/* One frame of the menu flow: coin input, the card session and the button
+ * lamp, then the current step (child). When the step returns the id of the
+ * next one (FLOW_*), deletes it, frees the sprites and loaded files, and
+ * makes the next step; FLOW_FINISHED ends the flow. Then the shared parts the
+ * steps leave running: the background banner, the guide and caption sprites,
+ * the countdown digits, the coin and credit counts and the hint's fade.
+ * Returns SCENE_GAME_MAIN (the race) once finished, else FLOWJUMP_STAY. */
+int clFlow::Update() {
+    if (finished) return SCENE_GAME_MAIN;
+    if (teSingleton<clMenuInput>::GetInstance()) teSingleton<clMenuInput>::GetInstance()->ProcessInput();
+    SprSlot_ClearAll();
+    CardSession_Step();
+    clButtonLamp::GetInstance()->Update();
+    int next = -1;
+    if (child) next = child->Update();
+    OpenChild(next);
+    TickBanner();
+    TickGuide();
+    TickCaption();
     FlowTimer_UpdateDigits();
     if (g_flowCoinSprite) {
         int coins = CreditMgr_GetCoinCount(0, g_flowCoinPlayer);
-        int cost = CreditMgr_GetCoinsPerCredit(g_flowCoinPlayer);
+        int cost = CreditMgr_GetCoinsPerStart(g_flowCoinPlayer);
         int coinTens = coins / 10;
         int coinUnits = coins % 10;
         int costTens = cost / 10;
@@ -567,41 +652,43 @@ int clFlow::Update() {
             ShowCoinCounts(coinTens, coinUnits, costTens, costUnits);
         }
     }
-    if (g_flowHintFade > 0) {
-        g_flowHintAlpha += 0.125;
-        if (g_flowHintAlpha >= 1.0f) {
-            g_flowHintAlpha = 1.0f;
-            g_flowHintFade = 0;
-        }
-    }
-    if (g_flowHintFade < 0) {
-        g_flowHintAlpha -= 0.08333333333333333;
-        if (g_flowHintAlpha <= 0.0f) {
-            g_flowHintAlpha = 0.0f;
-            g_flowHintFade = 0;
-        }
-    }
-    if (g_flowHintAlpha > 0.0f) {
-        if (g_flowHintSpriteA) g_flowHintSpriteA->AdvanceAnim(0.0165f);
-        if (g_flowHintSpriteB) g_flowHintSpriteB->AdvanceAnim(0.0165f);
-    }
-    if (g_screenFadeIn) {
-        if (g_screenFadeLevel < 5) ++g_screenFadeLevel;
-    }
-    if (g_screenFadeOut) {
-        if (g_screenFadeLevel > 0) --g_screenFadeLevel;
-        if (g_screenFadeLevel == 0) g_screenFadeOut = 0;
-    }
-    return -2;
+    TickHint();
+    TickScreenFade();
+    return FLOWJUMP_STAY;
 }
 
-/* ==== clFlow::Draw (0x801B8BD8) ==== */
-void clFlow::Draw() {
-    if (g_flowBgSprite) g_flowBgSprite->Draw();
-    if (g_flowBannerSprite) g_flowBannerSprite->Draw();
-    if (g_flowGuideSprite) g_flowGuideSprite->Draw();
-    if (g_flowCaptionSprite) g_flowCaptionSprite->Draw();
-    if (child) child->Draw();
+/* Draws one of the hint lines, if it is up. */
+static inline void DrawHintSprite(Sprite *&sprite) {
+    if (sprite) {
+        sprite->alpha = g_flowHintAlpha;
+        sprite->Draw();
+    }
+}
+
+/* The button hint at the bottom with its captions. */
+inline void clFlow::DrawHint() {
+    if (g_flowHintAlpha > 0.0f) {
+        DrawHintSprite(g_flowHintSpriteA);
+        DrawHintSprite(g_flowHintSpriteB);
+        if (g_flowHintVariant == 0)
+            SprSlot_Create(RES_JOU_CAPTION_SELECT, 5, 0, 0, 0);
+        else
+            SprSlot_Create(RES_JOU_CAPTION_SELECT, 5, 0, 0, 0);
+        SprSlot_SetPos(244.0f, 450.0f);
+        SprSlot_SetColor(1.0f, 1.0f, 1.0f, g_flowHintAlpha);
+        SprSlot_Commit();
+        if (g_flowHintVariant == 0)
+            SprSlot_Create(RES_JOU_CAPTION_OK, 5, 0, 0, 0);
+        else
+            SprSlot_Create(RES_JOU_CAPTION_OK, 5, 0, 0, 0);
+        SprSlot_SetPos(400.0f, 450.0f);
+        SprSlot_SetColor(1.0f, 1.0f, 1.0f, g_flowHintAlpha);
+        SprSlot_Commit();
+    }
+}
+
+/* The black sheet over the screen between two screens. */
+inline void clFlow::DrawScreenFade() {
     if (g_screenFadeIn || g_screenFadeOut) {
         SprSlot_Create(2, 6, 0, 0, 0);
         SprSlot_SetScale(640.0f, 480.0f);
@@ -618,37 +705,28 @@ void clFlow::Draw() {
         SprSlot_SetPos(320.0f, 366.0f + g_screenFadeY);
         SprSlot_Commit();
     }
-    if (g_flowTimerRingStyle != -1 && g_flowTimerRingSprites[g_flowTimerRingStyle]) g_flowTimerRingSprites[g_flowTimerRingStyle]->Draw();
-    if (g_flowTimerDigitStyle != -1 && g_flowTimerDigitSprites[g_flowTimerDigitStyle]) g_flowTimerDigitSprites[g_flowTimerDigitStyle]->Draw();
-    if (g_flowCoinSprite) g_flowCoinSprite->Draw();
-    if (g_flowHintAlpha > 0.0f) {
-        if (g_flowHintSpriteA) {
-            g_flowHintSpriteA->alpha = g_flowHintAlpha;
-            g_flowHintSpriteA->Draw();
-        }
-        if (g_flowHintSpriteB) {
-            g_flowHintSpriteB->alpha = g_flowHintAlpha;
-            g_flowHintSpriteB->Draw();
-        }
-        if (g_flowHintVariant == 0)
-            SprSlot_Create(RES_JOU_CAPTION_SELECT, 5, 0, 0, 0);
-        else
-            SprSlot_Create(RES_JOU_CAPTION_SELECT, 5, 0, 0, 0);
-        SprSlot_SetPos(244.0f, 450.0f);
-        SprSlot_SetColor(1.0f, 1.0f, 1.0f, g_flowHintAlpha);
-        SprSlot_Commit();
-        if (g_flowHintVariant == 0)
-            SprSlot_Create(RES_JOU_CAPTION_OK, 5, 0, 0, 0);
-        else
-            SprSlot_Create(RES_JOU_CAPTION_OK, 5, 0, 0, 0);
-        SprSlot_SetPos(400.0f, 450.0f);
-        SprSlot_SetColor(1.0f, 1.0f, 1.0f, g_flowHintAlpha);
-        SprSlot_Commit();
-    }
+}
+
+/* The shared sprites behind the screen, the screen itself and the fade; the
+ * timer, coin display and hint are drawn after the fade. */
+void clFlow::Draw() {
+    DrawSprite(g_flowBgSprite);
+    DrawSprite(g_flowBannerSprite);
+    DrawSprite(g_flowGuideSprite);
+    DrawSprite(g_flowCaptionSprite);
+    if (child) child->Draw();
+    DrawScreenFade();
+    if (g_flowTimerRingStyle != -1 && g_flowTimerRingSprites[g_flowTimerRingStyle])
+        g_flowTimerRingSprites[g_flowTimerRingStyle]->Draw();
+    if (g_flowTimerDigitStyle != -1 && g_flowTimerDigitSprites[g_flowTimerDigitStyle])
+        g_flowTimerDigitSprites[g_flowTimerDigitStyle]->Draw();
+    DrawSprite(g_flowCoinSprite);
+    DrawHint();
     SpriteHandle_DrawAllLayersThunk1();
 }
 
-/* ==== SetupBgSprites (0x801B8A80) ==== */
+/* Makes the background of the game mode and the banner over it, or takes both
+ * away. Returns 0 when that is already so. */
 int SetupBgSprites(unsigned char enable) {
     if (g_flowBannerState >= FLOWBANNER_OPENING && enable == 1) {
         return 0;
@@ -681,11 +759,8 @@ int SetupBgSprites(unsigned char enable) {
     return 1;
 }
 
-/* ==== FlowModeBanner_SetAnim (0x801B89C8) ==== */
-extern "C" {
-/* With flag, puts the banner on its alternate animation; without, puts
- * the background on the game mode's animation (the banner only has to
- * exist). */
+/* With flag, puts the banner on its alternate animation; without, puts the
+ * background on the game mode's animation (the banner only has to exist). */
 int FlowModeBanner_SetAnim(unsigned char flag) {
     Sprite *sprite = g_flowBannerSprite;
     if (sprite == 0) {
@@ -709,9 +784,8 @@ int FlowModeBanner_SetAnim(unsigned char flag) {
     }
     return 1;
 }
-} /* extern "C" */
 
-/* ==== FlowGuide_Open (0x801B8918) ==== */
+/* Opens the guide bar with title line value. Returns 0 outside the menus. */
 int FlowGuide_Open(int value) {
     if (!g_flowActive) {
         return 0;
@@ -726,10 +800,8 @@ int FlowGuide_Open(int value) {
     return 1;
 }
 
-/* ==== FlowGuide_SetText (0x801B8874) ==== */
-extern "C" {
-/* Changes the open guide bar's text to title line value (the loop
- * animation); 0 when the bar is not open. */
+/* Changes the open guide bar's text to title line value (the loop animation);
+ * 0 when the bar is not open. */
 int FlowGuide_SetText(int value) {
     if (g_flowGuideSprite == 0) {
         return 0;
@@ -738,18 +810,11 @@ int FlowGuide_SetText(int value) {
         return 0;
     }
     g_flowGuideMsgId = value;
-    g_flowGuideSprite->SetupAnim(SPR_TAB_TITLE_FONT_LOOP, 0, 0);
-    g_flowGuideSprite->SetAnimParam(RES_TITLE_CARD_QUESTION, (short)value);
-    g_flowGuideSprite->Preload();
-    g_flowGuideSprite->SetPos(-26.0f, 45.0f);
-    g_flowGuideSprite->SetLoop(1);
+    ShowGuideText(value);
     return 1;
 }
-} /* extern "C" */
 
-/* ==== FlowGuide_Close (0x801B87D8) ==== */
-extern "C" {
-/* Starts the open guide bar's closing animation with its text (state 2). */
+/* Starts the open guide bar's closing animation with its text. */
 int FlowGuide_Close(void) {
     if (g_flowGuideSprite == 0) {
         return 0;
@@ -766,16 +831,13 @@ int FlowGuide_Close(void) {
     return 1;
 }
 
-/* ==== FlowGuide_IsActive (0x801B87B0) ==== */
 unsigned char FlowGuide_IsActive(void) {
     if (g_flowGuideSprite != 0) {
         return 1;
     }
     return g_flowGuideState != GUIDE_OPENING;
 }
-} /* extern "C" */
 
-/* ==== FlowCaption_Open (0x801B85DC) ==== */
 /* The plate behind the rounds or cups, of the normal or the ura page. */
 static inline void OpenCupPlate(unsigned char alt) {
     if (alt) {
@@ -788,7 +850,8 @@ static inline void OpenCupPlate(unsigned char alt) {
 /* Opens the caption of a flow screen: kind is the flow (FLOW_ROUND,
  * FLOW_CHARA or FLOW_CUP), alt picks the ura version of the round and cup
  * captions, and param is the character portrait. The round caption opens
- * by growing from a line (state 2); the others show at once. */
+ * by growing from a line, which is what CAPTION_DECIDED does; the others play
+ * their opening. */
 int FlowCaption_Open(int kind, unsigned char alt, short param) {
     if (g_flowCaptionSprite != 0) {
         return 0;
@@ -818,10 +881,8 @@ int FlowCaption_Open(int kind, unsigned char alt, short param) {
     return 1;
 }
 
-/* ==== FlowCaption_Decide (0x801B8540) ==== */
-extern "C" {
-/* Closes the open caption (state 2); the character caption first shows
- * portrait value in its decide animation. */
+/* Moves the open caption on (CAPTION_DECIDED); the character caption first
+ * shows portrait value in its decide animation. */
 int FlowCaption_Decide(short value) {
     if (g_flowCaptionSprite == 0) {
         return 0;
@@ -839,7 +900,7 @@ int FlowCaption_Decide(short value) {
     return 1;
 }
 
-/* ==== FlowCaption_SetValue (0x801B84B4) ==== */
+/* Changes the portrait on the character select's base while it is shown. */
 int FlowCaption_SetValue(short value) {
     if (g_flowCaptionSprite == 0) {
         return 0;
@@ -854,7 +915,7 @@ int FlowCaption_SetValue(short value) {
     return 1;
 }
 
-/* ==== FlowCaption_Exit (0x801B8434) ==== */
+/* Starts the closing animation of a caption that is waiting. */
 int FlowCaption_Exit(void) {
     if (g_flowCaptionSprite == 0) {
         return 0;
@@ -871,7 +932,8 @@ int FlowCaption_Exit(void) {
     return 1;
 }
 
-/* ==== FlowCaption_Close (0x801B8398) ==== */
+/* Starts the closing animation; the character select's base closes with the
+ * portrait value. */
 int FlowCaption_Close(short value) {
     if (g_flowCaptionSprite == 0) {
         return 0;
@@ -887,8 +949,7 @@ int FlowCaption_Close(short value) {
     return 1;
 }
 
-/* ==== InitBGM (0x801B833C) ==== */
-
+/* Starts the menu music unless it has been started. */
 int InitBGM(void) {
     if (g_flowBgmStarted != 0) {
         return 0;
@@ -900,12 +961,10 @@ int InitBGM(void) {
     return 1;
 }
 
-/* ==== FlowTimer_Set (0x801B8154) ==== */
-/* Sets the menu countdown (below 100; negative hides it). From 6 seconds
- * down it beeps once as each whole second is crossed, six beeps in all,
- * re-armed whenever the time is above 7 or hidden. */
+/* Sets the menu countdown (below 100; negative hides it). From 6 seconds down
+ * it beeps once as each whole second is crossed, six beeps in all, re-armed
+ * whenever the time is above 7 or hidden. */
 int FlowTimer_Set(float value) {
-    unsigned char crossed;
     if (100.0f <= value) return 0;
     if (value < 0.0f || 7.0f < value) g_flowTimerBeepsLeft = 6;
     if (value < 0.0f) {
@@ -916,7 +975,7 @@ int FlowTimer_Set(float value) {
         g_flowTimerValue = -1.0f;
         return 1;
     }
-    crossed = 0;
+    unsigned char crossed = 0;
     switch (g_flowTimerBeepsLeft) {
     case 6:
         if (6.0f >= value && value >= 5.9f) crossed = 1;
@@ -945,22 +1004,19 @@ int FlowTimer_Set(float value) {
     return 1;
 }
 
-/* ==== FlowTimer_UpdateDigits (0x801B7EF8) ==== */
-/* not <math.h>: MWCC takes it, but the host build's <math.h> then rejects
- * the modf call below (tried) */
-extern double modf(double, double *);
+/* not <math.h>: MWCC takes it, but the host build's <math.h> then rejects the
+ * modf call below (tried) */
+extern "C" double modf(double, double *);
 
 /* Shows the countdown: two digits from 10 up, one big digit from 6 to 9
  * and the red digits below 6, with a ring that turns once a second (its
  * style changes when the time drops below 6). The fraction of the second
  * drives both animations. */
 int FlowTimer_UpdateDigits(void) {
-    double integral;
-    double phase;
-    int digit;
     if (g_flowTimerValue < 0.0f) return 0;
     if (g_flowTimerShown != g_flowTimerValue) {
-        digit = (int)g_flowTimerValue;
+        double integral;
+        int digit = (int)g_flowTimerValue;
         if ((float)digit >= 10.0f) {
             g_flowTimerDigitStyle = TIMER_TWO_DIGITS;
             *g_flowTimerDigitParams[1] = RES_JOU_DIGIT_0 + digit / 10;
@@ -972,7 +1028,7 @@ int FlowTimer_UpdateDigits(void) {
             g_flowTimerDigitStyle = TIMER_RED_DIGIT;
             *g_flowTimerDigitParams[4] = RES_JOU_RED_DIGIT_0 + digit % 10;
         }
-        phase = modf(g_flowTimerValue, &integral);
+        double phase = modf(g_flowTimerValue, &integral);
         if ((signed char)integral != g_flowTimerSecond) {
             if ((signed char)integral >= 6) {
                 /* Original slip: the second is -1 before the first one
@@ -998,14 +1054,14 @@ int FlowTimer_UpdateDigits(void) {
     return 1;
 }
 
-} /* extern "C" */
-
+/* Shows the coins a player has put in and the price of a credit; -1 takes the
+ * display away. */
 void FlowCoinDisplay_Show(int player) {
     if (player != -1 && g_flowCoinSprite != 0) return;
     if (player == -1 && g_flowCoinSprite == 0) return;
     if (player != -1) {
         int coins = CreditMgr_GetCoinCount(0, player);
-        int cost = CreditMgr_GetCoinsPerCredit(player);
+        int cost = CreditMgr_GetCoinsPerStart(player);
         g_flowCoinPlayer = player;
         int coinsTens = coins / 10;
         int coinsUnits = coins % 10;
@@ -1033,8 +1089,6 @@ void FlowCoinDisplay_Show(int player) {
         g_flowCoinSprite = 0;
     }
 }
-
-extern "C" {
 
 void PlaySelectChangeSE(void) {
     SoundMgr_Play(SE_MENU_SELECT_CHANGE);
@@ -1133,4 +1187,3 @@ void EndScreenFade(unsigned char reset) {
         g_screenFadeOut = 1;
     }
 }
-} /* extern "C" */

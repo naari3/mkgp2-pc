@@ -1,6 +1,6 @@
-/* DrawEffect callbacks, 0x800C27D4..0x800C4C30: hearts, the surprise ball,
- * star rings, Wario's gas, smoke clouds, sparkles (eff_kira2.dat), the oil
- * pool, the rakugaki pen's ink, the kakukaku smoke and Peach's feathers. */
+/* DrawEffect callbacks: hearts, the surprise ball, star rings, Wario's gas,
+ * smoke clouds, sparkles (eff_kira2.dat), the oil pool, the rakugaki pen's
+ * ink, the kakukaku smoke and Peach's feathers. */
 #include "game/GameIds.h"
 #include "game/DegToRad.h"
 #include "game/DrawEffectAccess.h"
@@ -8,7 +8,7 @@
 #include "game/DrawEffectFreeInline.h"
 #include "game/MathLib.h"
 #include "game/SoundIds.h"
-#include "game/types/DustCurve.h"
+#include "game/types/GrowFadeCurve.h"
 #include "game/types/VfxSlot.h"
 #include "game/ItemObjectManager.h"
 
@@ -25,7 +25,6 @@
 #include "game/FloatStep.h"
 #include "game/RandAngleInline.h"
 #include "game/AngleTurnInline.h"
-#include "game/KartPosition.h"
 #include "game/Lerp.h"
 
 /* The offset and child-size products are separate: each rounds to float. */
@@ -35,17 +34,17 @@ static float ChildLineScale(float inverseLength, float offset, float childScale,
     return factor * offset;
 }
 
-/* One curve per child. */
-DustCurve g_dustBurstCurves[4] = {
+/* The surprise ball's burst: one curve per child. */
+GrowFadeCurve g_surpriseBallCurves[4] = {
     { { 0.0f, 2.0f, 5.0f }, { 0.0f, 1.0f, 0.0f }, { 1.0f, 1.0f, 0.0f } },
     { { 2.0f, 7.0f, 11.0f }, { 0.0f, 1.0f, 2.0f }, { 0.0f, 1.0f, 0.0f } },
     { { 5.0f, 7.0f, 11.0f }, { 0.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 0.0f } },
     { { 2.0f, 7.0f, 11.0f }, { 0.0f, 1.0f, 2.0f }, { 0.0f, 0.6f, 0.0f } }
 };
 
-/* One segment of a curve: row points at its start time in the DustCurve, so
+/* One segment of a curve: row points at its start time in the GrowFadeCurve, so
  * the sizes are at row[3] and row[4], the alphas at row[6] and row[7]. */
-static void ApplyDustStage(DrawEffect **slot, const float *row, float phase) {
+static void ApplySurpriseBallStage(DrawEffect **slot, const float *row, float phase) {
     if (row[0] <= phase && phase < row[1]) {
         float ratio = phase - row[0];
         ratio *= 1.0f / (row[1] - row[0]);
@@ -55,30 +54,29 @@ static void ApplyDustStage(DrawEffect **slot, const float *row, float phase) {
     }
 }
 
-/* Child i of a dust group: inside its curve's time range its size and
- * alpha follow the curve's two segments, outside it is hidden; child 3
- * also sits 1 unit from the parent towards globalPosition. */
+/* Child i of the surprise ball's burst: inside its curve's time range its size
+ * and alpha follow the curve's two segments, outside it is hidden; child 3 also
+ * sits 1 unit from the parent towards the camera's eye. */
 inline void DrawEffect::UpdateChild(DrawEffectWork *group, Vec *delta, int i,
-                               const DustCurve *curve, const Vec *globalPosition) {
+                               const GrowFadeCurve *curve, const Vec *eye) {
     if (group->children[i]) {
-        if (curve->times[0] <= group->clock.time && group->clock.time < curve->times[2]) {
+        if (curve->time[0] <= group->clock.time && group->clock.time < curve->time[2]) {
             for (int stage = 0; stage < 2; ++stage) {
-                ApplyDustStage(&group->children[i], &curve->times[stage], group->clock.time);
+                ApplySurpriseBallStage(&group->children[i], &curve->time[stage], group->clock.time);
             }
         } else {
             group->children[i]->scale = 0.0f;
             group->children[i]->slot.alpha = 0.0f;
         }
         if (i == 3) {
-            Vec3_Subtract_DestFirst(delta, globalPosition, &pos);
+            Vec3_Subtract_DestFirst(delta, eye, &pos);
             float magnitude = Vec3_Magnitude(delta);
             if (magnitude) {
                 Vec3_Scale(1.0f / magnitude, delta, delta);
                 Vec3_Add_DestFirst(&group->children[i]->pos, &pos, delta);
             }
         }
-        group->children[i]->slot.SetPositionFromVec(group->children[i]->pos);
-        group->children[i]->slot.SetScaleUniform(group->children[i]->scale);
+        DrawEffect_PlaceChildUnturned(group->children[i]);
     }
 }
 
@@ -88,7 +86,6 @@ void Effect_HeartChild_Update(DrawEffect *self);
  * and a sphere (FXMODEL_SURPRISEBALL_*) growing and fading on their own
  * timings. */
 void Effect_SurpriseBall_Update(DrawEffect *self) {
-    Vec delta;
     int i;
     DrawEffectWork *group = &self->work;
     switch (self->state) {
@@ -130,7 +127,8 @@ void Effect_SurpriseBall_Update(DrawEffect *self) {
         return;
     }
     for (i = 0; i < 4; ++i) {
-        self->UpdateChild(group, &delta, i, &g_dustBurstCurves[i], &g_drawEffectCamera.eye);
+        Vec delta;
+        self->UpdateChild(group, &delta, i, &g_surpriseBallCurves[i], &g_drawEffectCamera.eye);
     }
 }
 
@@ -197,15 +195,15 @@ void Effect_WarioGas_Update(DrawEffect *self) {
     case DRAWEFFECT_STATE_RUN:
         break;
     }
-    if ((signed char)self->slot.state == SPRITE_ANIM_DONE) {
+    if (self->slot.AnimState() == SPRITE_ANIM_DONE) {
         self->Free();
         return;
     }
-    KartDriver_ReadMatrix(matrix, self->work.driver);
+    self->work.driver->GetRootMatrix44(matrix);
     Vec offset = { 0.0f, 10.0f, -10.0f };
     Mtx44_TransformVec3(&self->pos, matrix, offset);
     self->slot.SetPositionFromVec(self->pos);
-    self->HideInFirstPerson(self->work.driver);
+    self->HideInFirstPerson();
 }
 
 /* The heart item's hearts (HeartCompoundItem.cpp): spawns the hearts and
@@ -259,7 +257,7 @@ void Effect_HeartChild_Update(DrawEffect *self) {
         if (self->finished) {
             Vec3_Subtract_DestFirst(&self->vel, &self->work.origin, &self->work.offset);
             if (self->work.driver) {
-                Mtx44_GetTranslation_RowMajor(&self->work.offset, self->work.driver->GetKartRootMtx());
+                self->work.driver->GetRootPosition(&self->work.offset);
             }
             ++self->state;
         }
@@ -277,7 +275,7 @@ void Effect_HeartChild_Update(DrawEffect *self) {
             Vec delta;
             self->MoveWithKart(translation, delta);
         }
-        Vec3_Add_DestFirst(&self->pos, &self->pos, &self->vel);
+        self->Move();
         self->PlaceSlotUnturned();
         break;
     }
@@ -285,15 +283,13 @@ void Effect_HeartChild_Update(DrawEffect *self) {
 
 /* The heart item's six small hearts, two trails of three (each smaller and
  * further behind than the last) on either side, 4 x scale out from the
- * effect at the source matrix's position. Mode 0 turns them round it 5
- * degrees a frame; mode 1 holds them at the sides. Each bobs by 10 degrees
+ * effect at the source matrix's position. Before the item is used
+ * (heartRing.used 0) they turn round it 5 degrees a frame; after, they stay
+ * at the sides. Each bobs by 10 degrees
  * as it goes and remembers where it was. */
 void DrawEffect::HeartCompound_PlaceChildren(float (*source)[4], float angle, float scale, float opacity) {
     Vec translation;
     Vec childPos;
-    float orientation;
-    float tilt;
-    DrawEffect *child;
 
     Mtx44_GetTranslation_RowMajor(&translation, source);
     float scales[3] = { 0.8f, 0.6f, 0.4f };
@@ -307,6 +303,8 @@ void DrawEffect::HeartCompound_PlaceChildren(float (*source)[4], float angle, fl
     Angle_TurnBy(ring->turn.yaw, 5.0f);
     for (int i = 0; i < 6; ++i) {
         if (ring->children[i]) {
+            float orientation;
+            float tilt;
             switch (ring->heartRing.used) {
             case 0:
                 orientation = Angle_Wrap(
@@ -319,7 +317,7 @@ void DrawEffect::HeartCompound_PlaceChildren(float (*source)[4], float angle, fl
                 tilt *= DEG_TO_RAD(10.0f) * sinf(2.0f * orientation);
                 break;
             }
-            child = ring->children[i];
+            DrawEffect *child = ring->children[i];
             Vec3_Set(&childPos, 0.0f, 0.0f, 4.0f);
             Vec3_Scale(this->scale, &childPos, &childPos);
             Vec2_RotateX(&childPos, &childPos, tilt);
@@ -331,8 +329,7 @@ void DrawEffect::HeartCompound_PlaceChildren(float (*source)[4], float angle, fl
             Vec3_Copy(&ring->children[i]->pos, &childPos);
             ring->children[i]->scale = 1.1f * (this->scale * scales[i % 3]);
             ring->children[i]->slot.alpha = slot.alpha;
-            ring->children[i]->slot.SetPositionFromVec(ring->children[i]->pos);
-            ring->children[i]->slot.SetScaleUniform(ring->children[i]->scale);
+            DrawEffect_PlaceChildUnturned(ring->children[i]);
             ring->children[i]->slot.visible = 1;
         }
     }
@@ -343,7 +340,6 @@ void DrawEffect::HeartCompound_PlaceChildren(float (*source)[4], float angle, fl
 
 /* Spawned by HeartCompoundItem.cpp. */
 void Effect_Heart_Update(DrawEffect *self) {
-    float m[4][4];
     Vec pos;
 
     switch (self->state) {
@@ -365,84 +361,89 @@ void Effect_Heart_Update(DrawEffect *self) {
     }
 
     if (self->work.driver != 0) {
-        KartDriver_ReadMatrix(m, self->work.driver);
+        float m[4][4];
+        self->work.driver->GetRootMatrix44(m);
         Vec3_Set(&self->pos, 0.0f, 8.0f, 8.0f);
         Vec2_RotateY(&self->pos, &self->pos, self->work.turn.yaw);
         Mtx44_TransformVec3(&self->pos, m, self->pos);
     }
     self->PlaceSlotUnturned();
-    self->HideInFirstPerson(self->work.driver);
-    DrawEffect_TickTimers(self->work.timers);
+    self->HideInFirstPerson();
+    self->TickTimers();
+}
+
+/* A new puff of the cloud: near the cloud's place and drifting along with
+ * it. */
+static inline void StartPuff(DrawEffect *self, DrawEffect *puff) {
+    puff->slot.BindResourceEx(FXMODEL_SMOKE_NORMAL_W);
+    Vec3_Copy(&puff->pos, &self->pos);
+    puff->TiltAtRandom(180.0f);
+    puff->slot.SetRotationZ(puff->rot.z);
+    puff->scale = Rand_RangeFloat(0.6f, 0.8f);
+    Vec3_Scale(0.15f, &puff->vel, &self->vel);
+    puff->vel.x += 0.045f * Rand_RangeFloat(-1.0f, 1.0f);
+    puff->vel.y += 0.045f * Rand_RangeFloat(-1.0f, 1.0f);
+    puff->vel.z += 0.045f * Rand_RangeFloat(-1.0f, 1.0f);
+    puff->slot.visible = 0;
+    puff->slot.alpha = 1.0f;
+    Vec3_Set(&puff->slot.color, 1.0f, 0.3f, 0.5f);
+    puff->work.offset.x = 0.5f * Rand_RangeFloat(-1.0f, 1.0f);
+    puff->work.offset.y = 0.5f * Rand_RangeFloat(-1.0f, 1.0f);
+    puff->work.offset.z = 0.5f * Rand_RangeFloat(-1.0f, 1.0f);
+    puff->work.puff.reach = 0.01f;
+    puff->work.timers[0] = 10;
+    puff->work.puffState.active = 1;
+    puff->work.puff.fade = 1.0f;
 }
 
 /* Frees finished sub-puffs, spawns a new one every ten frames, and ticks
  * the timers. */
 void Effect_SmokeCloud_Update(DrawEffect *self) {
-    DrawEffectWork *set = &self->work;
+    DrawEffectWork *group = &self->work;
     DrawEffect *puff;
     int i;
 
     switch (self->state) {
     case DRAWEFFECT_STATE_SETUP:
-        set->timers[0] = 0;
+        group->timers[0] = 0;
         self->state++;
         break;
     case DRAWEFFECT_STATE_RUN:
         break;
     }
     for (i = 0; i < 8; i++) {
-        puff = set->children[i];
+        puff = group->children[i];
         if (puff != 0 && puff->finished) {
             puff->Free();
-            set->children[i] = 0;
+            group->children[i] = 0;
         }
     }
-    if (set->timers[0] == 0) {
+    if (group->timers[0] == 0) {
         for (i = 0; i < 8; i++) {
-            if (set->children[i] == 0) {
-                set->children[i] = DrawEffect_SpawnDirect(Effect_Noop_Update);
-                puff = set->children[i];
+            if (group->children[i] == 0) {
+                group->children[i] = DrawEffect_SpawnDirect(Effect_Noop_Update);
+                puff = group->children[i];
                 if (puff != 0) {
-                    puff->slot.BindResourceEx(FXMODEL_SMOKE_NORMAL_W);
-                    Vec3_Copy(&puff->pos, &self->pos);
-                    puff->rot.z = Rand_Angle(-180.0f, 180.0f);
-                    puff->slot.SetRotationZ(puff->rot.z);
-                    puff->scale = Rand_RangeFloat(0.6f, 0.8f);
-                    Vec3_Scale(0.15f, &puff->vel, &self->vel);
-                    puff->vel.x += 0.045f * Rand_RangeFloat(-1.0f, 1.0f);
-                    puff->vel.y += 0.045f * Rand_RangeFloat(-1.0f, 1.0f);
-                    puff->vel.z += 0.045f * Rand_RangeFloat(-1.0f, 1.0f);
-                    puff->slot.visible = 0;
-                    puff->slot.alpha = 1.0f;
-                    Vec3_Set(&puff->slot.color, 1.0f, 0.3f, 0.5f);
-                    puff->work.offset.x = 0.5f * Rand_RangeFloat(-1.0f, 1.0f);
-                    puff->work.offset.y = 0.5f * Rand_RangeFloat(-1.0f, 1.0f);
-                    puff->work.offset.z = 0.5f * Rand_RangeFloat(-1.0f, 1.0f);
-                    puff->work.puff.reach = 0.01f;
-                    puff->work.timers[0] = 10;
-                    puff->work.puffState.active = 1;
-                    puff->work.puff.fade = 1.0f;
+                    StartPuff(self, puff);
                 }
-                set->timers[0] = 10;
+                group->timers[0] = 10;
                 break;
             }
         }
     }
     if (self->finished) {
         for (i = 0; i < 8; i++) {
-            DrawEffect_FreeAndClear(&set->children[i]);
+            DrawEffect_FreeAndClear(&group->children[i]);
         }
         self->Free();
     } else {
-        DrawEffect_TickTimers(set->timers);
+        Timers_Tick(group->timers);
     }
 }
 
 /* Moves the enraku smoke cloud (ItemObject_Enraku.cpp) to pos facing dir
  * and shows its live puffs at alpha. */
 void DrawEffect::SmokeCloud_DriveSubslots(Vec pos, Vec dir, float alpha) {
-    Vec anchor;
-    Vec offset;
     DrawEffect *puff;
 
     if (this == 0) {
@@ -450,9 +451,11 @@ void DrawEffect::SmokeCloud_DriveSubslots(Vec pos, Vec dir, float alpha) {
     }
     Vec3_Copy(&this->pos, &pos);
     Vec3_Copy(&vel, &dir);
-    DrawEffectWork *set = &work;
+    DrawEffectWork *group = &work;
     for (int i = 0; i < 8; i++) {
-        puff = set->children[i];
+        Vec anchor;
+        Vec offset;
+        puff = group->children[i];
         if (puff == 0 || !puff->work.puffState.active) {
             continue;
         }
@@ -460,7 +463,7 @@ void DrawEffect::SmokeCloud_DriveSubslots(Vec pos, Vec dir, float alpha) {
         puff->vel.x *= 0.9f;
         puff->vel.z *= 0.9f;
         puff->vel.y += 0.01f;
-        Vec3_Add_DestFirst(&puff->pos, &puff->pos, &puff->vel);
+        puff->Move();
         puff->work.puff.reach += 0.5f;
         Vec3_Add_DestFirst(&anchor, &pos, &puff->work.offset);
         Vec3_Subtract_DestFirst(&offset, &puff->pos, &anchor);
@@ -480,18 +483,51 @@ void DrawEffect::SmokeCloud_DriveSubslots(Vec pos, Vec dir, float alpha) {
         }
         puff->slot.alpha = puff->work.puff.fade * alpha;
         puff->PlaceSlotUnturned();
-        DrawEffect_TickTimers(puff->work.timers);
+        puff->TickTimers();
     }
 }
 
 /* Effect_Kira2_Update's third state; in the second it waits hidden. */
 enum { KIRA2_PULSE = 2 };
 
+/* One swell and shrink of the glint, 36 frames long, turning all the while. */
+static inline void TickPulse(DrawEffect *self) {
+    float pulse;
+    switch (self->step) {
+    case DRAWEFFECT_STATE_SETUP:
+        self->slot.visible = 1;
+        self->work.pulseFan.t = 0.0f;
+        self->TiltAtRandom(180.0f);
+        if (Rand_RangeIntMax(15) % 2) {
+            self->work.pulseFan.spinDir = 1.0f;
+        } else {
+            self->work.pulseFan.spinDir = -1.0f;
+        }
+        self->work.pulseFan.size = 2.0f * Rand_RangeFloat(0.8f, 1.2f);
+        self->step++;
+    case DRAWEFFECT_STATE_RUN:
+        break;
+    }
+    self->slot.SetPositionFromVec(self->pos);
+    self->rot.z =
+        Angle_Wrap(DEG_TO_RAD(2.0f * self->work.pulseFan.spinDir) + self->rot.z);
+    self->slot.SetRotationZ(self->rot.z);
+    if (self->work.pulseFan.t < 0.5f) {
+        pulse = 1.0f + sinf(DEG_TO_RAD(90.0f * (2.0f * self->work.pulseFan.t) + 270.0f));
+    } else {
+        pulse = 1.0f + sinf(DEG_TO_RAD(90.0f * (2.0f * (self->work.pulseFan.t - 0.5f)) + 180.0f));
+    }
+    self->slot.SetScaleUniform(self->scale * self->work.pulseFan.size * pulse);
+    self->work.pulseFan.t += 1.0f / 36.0f;
+    if (1.0f < self->work.pulseFan.t) {
+        self->GoTo(DRAWEFFECT_STATE_RUN);
+    }
+}
+
 /* Pulsing sparkle (FXMODEL_KIRA2). It waits a random 0..119 frames hidden,
  * then plays one 36-frame pulse (scale 1 + sin over a full turn) while
  * spinning in a random direction, and goes back to waiting. */
 void Effect_Kira2_Update(DrawEffect *self) {
-    float pulse;
 
     switch (self->state) {
     case DRAWEFFECT_STATE_SETUP:
@@ -513,38 +549,10 @@ void Effect_Kira2_Update(DrawEffect *self) {
         }
         break;
     case KIRA2_PULSE:
-        switch (self->step) {
-        case DRAWEFFECT_STATE_SETUP:
-            self->slot.visible = 1;
-            self->work.pulseFan.t = 0.0f;
-            self->rot.z = Rand_Angle(-180.0f, 180.0f);
-            if (Rand_RangeIntMax(15) % 2) {
-                self->work.pulseFan.spinDir = 1.0f;
-            } else {
-                self->work.pulseFan.spinDir = -1.0f;
-            }
-            self->work.pulseFan.size = 2.0f * Rand_RangeFloat(0.8f, 1.2f);
-            self->step++;
-        case DRAWEFFECT_STATE_RUN:
-            break;
-        }
-        self->slot.SetPositionFromVec(self->pos);
-        self->rot.z =
-            Angle_Wrap(DEG_TO_RAD(2.0f * self->work.pulseFan.spinDir) + self->rot.z);
-        self->slot.SetRotationZ(self->rot.z);
-        if (self->work.pulseFan.t < 0.5f) {
-            pulse = 1.0f + sinf(DEG_TO_RAD(90.0f * (2.0f * self->work.pulseFan.t) + 270.0f));
-        } else {
-            pulse = 1.0f + sinf(DEG_TO_RAD(90.0f * (2.0f * (self->work.pulseFan.t - 0.5f)) + 180.0f));
-        }
-        self->slot.SetScaleUniform(self->scale * self->work.pulseFan.size * pulse);
-        self->work.pulseFan.t += 1.0f / 36.0f;
-        if (1.0f < self->work.pulseFan.t) {
-            self->GoTo(DRAWEFFECT_STATE_RUN);
-        }
+        TickPulse(self);
         break;
     }
-    DrawEffect_TickTimers(self->work.timers);
+    self->TickTimers();
 }
 
 /* Effect_OilPool_Update's last states: how it goes away (OilPoolEnd). */
@@ -554,7 +562,6 @@ enum { OILPOOL_SHRINK = 2, OILPOOL_FADE = 3 };
  * overshoot, re-aligns to the ground slope whenever it moves, and shrinks or
  * fades on finish. */
 void Effect_OilPool_Update(DrawEffect *self) {
-    float m[4][4];
     int dirty = 0;
 
     switch (self->state) {
@@ -581,8 +588,7 @@ void Effect_OilPool_Update(DrawEffect *self) {
         }
         if (self->work.splash.t != 1.0f) {
             Float_StepUp(&self->work.splash.t, 0.01f, 1.0f);
-            float grow = sinf(DEG_TO_RAD(90.0f * self->work.splash.t));
-            self->scale = 4.5f * grow;
+            self->scale = 4.5f * sinf(DEG_TO_RAD(90.0f * self->work.splash.t));
             dirty = 1;
         }
         switch (self->finished) {
@@ -623,18 +629,19 @@ void Effect_OilPool_Update(DrawEffect *self) {
     }
 
     if (dirty) {
-        Matrix4_Identity(m);
-        Mtx44_Scale_Uniform(self->scale, m, m);
+        float m[4][4];
+        Matrix4_FromScale(m, self->scale);
         self->LayOnGround(m);
     }
-    DrawEffect_TickTimers(self->work.timers);
+    self->TickTimers();
 }
 
 /* Effect_RakugakiInk_Update's states once it has grown. */
 enum { RAKUGAKIINK_HOLD = 2, RAKUGAKIINK_FADE = 3 };
 
-/* FXMODEL_IT_J_00_RAKUGAKI_PEN_INK puff left where a field item drops. Grows
- * to 2x while drifting down, holds for 120 frames, then fades out. */
+/* FXMODEL_IT_J_00_RAKUGAKI_PEN_INK blot, thrown by the rakugaki pen and
+ * the pump shot. Grows to 2x while falling, holds for 120 frames, then
+ * fades out. */
 void Effect_RakugakiInk_Update(DrawEffect *self) {
     switch (self->state) {
     case DRAWEFFECT_STATE_SETUP:
@@ -670,11 +677,12 @@ void Effect_RakugakiInk_Update(DrawEffect *self) {
     self->slot.SetPositionFromVec(self->pos);
     self->slot.SetRotationXYZFromVec(self->rot);
     self->slot.SetScaleUniform(self->scale);
-    DrawEffect_TickTimers(self->work.timers);
+    self->TickTimers();
 }
 
-/* The kakukaku tyre's smoke and glow (FXMODEL_KAKUKAKU_SMOKE / _GLOW) at
- * one rear wheel, hidden until the owner places them. */
+/* The smoke and the two glows (FXMODEL_KAKUKAKU_SMOKE / _GLOW) of a kart part
+ * item (Item_KartPart) or of one rear wheel under its spell, hidden until
+ * the owner places them. */
 void Effect_Kakukaku_SpawnChildren(DrawEffect *self) {
     DrawEffectWork *links = &self->work;
     int i;
@@ -710,44 +718,41 @@ void Effect_Kakukaku_SpawnChildren(DrawEffect *self) {
 /* Drives one kakukaku tyre effect (kakukaku_glow/_smoke.dat) and its three
  * sub-children. The parent trails `pos` on a 0.1 leash, and each child sits
  * on the parent-to-camera line, scaled per item (variant, an ItemId: the old
- * handle and the two tyre items; 0 for a wheel). Children 1 and 2 also cycle
- * a flicker phase. */
+ * handle and the two tyre items; 0 for a wheel). The two glows
+ * (children 1 and 2) also rise and swell in and out over 120 frames.
+ * Original bug: that is never seen, as their alpha is set to 0 right after. */
 void DrawEffect::Kakukaku_FollowItem(Vec pos, float scale, float alpha) {
-    Vec diff;
-    Vec dir;
-    float childScaleA;
-    float childScaleB;
-    float riseHeight;
-    float lineFactor;
-
     if (this != 0) {
-        DrawEffectWork *d = &work;
+        Vec diff;
+        DrawEffectWork *group = &work;
         Vec3_Subtract_DestFirst(&diff, &this->pos, &pos);
         float len = Vec3_Magnitude(&diff);
         if (0.1f < len) {
             Vec3_Scale(0.1f * (1.0f / len), &diff, &diff);
             Vec3_Add_DestFirst(&this->pos, &pos, &diff);
         }
-        childScaleA = 0.5f * scale;
+        float childScaleA = 0.5f * scale;
         this->scale = scale;
-        childScaleB = 0.6f * scale;
-        riseHeight = 3.0f * scale;
+        float childScaleB = 0.6f * scale;
+        float riseHeight = 3.0f * scale;
         slot.alpha = alpha;
         for (int i = 0; i < 3; i++) {
-            if (d->children[i] != 0) {
-                d->children[i]->slot.alpha = alpha;
+            if (group->children[i] != 0) {
+                Vec dir;
+                float lineFactor; /* original bug: never set for a wheel's effect (variant 0) */
+                group->children[i]->slot.alpha = alpha;
                 switch (variant) {
                 case 0:
-                    d->children[i]->scale = scale;
+                    group->children[i]->scale = scale;
                     break;
                 case ITEM_ONBORO_HANDLE:
-                    d->children[i]->scale = childScaleA;
+                    group->children[i]->scale = childScaleA;
                     break;
                 case ITEM_DEKATIBI_TIYA:
-                    d->children[i]->scale = childScaleB;
+                    group->children[i]->scale = childScaleB;
                     break;
                 case ITEM_KAKUKAKU_TIYA:
-                    d->children[i]->scale = childScaleB;
+                    group->children[i]->scale = childScaleB;
                     break;
                 }
                 switch (variant) {
@@ -763,30 +768,27 @@ void DrawEffect::Kakukaku_FollowItem(Vec pos, float scale, float alpha) {
                 }
                 float offs[3] = { -1.0f, -1.0f, -1.0f };
                 Vec3_Subtract_DestFirst(&dir, &this->pos, &g_drawEffectCamera.eye);
-                len = Vec3_Magnitude(&dir);
-                len = 1.0f / len;
-                Vec3_Scale(ChildLineScale(len, offs[i], d->children[i]->scale, lineFactor), &dir, &dir);
-                Vec3_Add_DestFirst(&d->children[i]->pos, &this->pos, &dir);
+                len = 1.0f / Vec3_Magnitude(&dir);
+                Vec3_Scale(ChildLineScale(len, offs[i], group->children[i]->scale, lineFactor), &dir, &dir);
+                Vec3_Add_DestFirst(&group->children[i]->pos, &this->pos, &dir);
                 if (i != 0) {
-                    float phase = d->children[i]->work.ramp.t;
+                    float phase = group->children[i]->work.ramp.t;
                     phase += 1.0f / 120.0f;
                     if (1.0f < phase) {
                         phase = 0.0f;
-                        d->children[i]->rot.z = Rand_Angle(-180.0f, 180.0f);
+                        group->children[i]->rot.z = Rand_Angle(-180.0f, 180.0f);
                     }
-                    d->children[i]->work.ramp.t = phase;
-                    d->children[i]->pos.y += riseHeight * phase + -1.0f;
-                    d->children[i]->rot.z = Angle_Wrap(DEG_TO_RAD(0.375f) + d->children[i]->rot.z);
+                    group->children[i]->work.ramp.t = phase;
+                    group->children[i]->pos.y += riseHeight * phase + -1.0f;
+                    group->children[i]->rot.z = Angle_Wrap(DEG_TO_RAD(0.375f) + group->children[i]->rot.z);
                     float wave = sinf(DEG_TO_RAD(360.0f * phase + 270.0f));
-                    d->children[i]->slot.alpha *= (1.0f + wave) / 2.0f;
+                    group->children[i]->slot.alpha *= (1.0f + wave) / 2.0f;
                 }
                 if (i != 0) {
-                    d->children[i]->slot.alpha = 0.0f;
+                    group->children[i]->slot.alpha = 0.0f;
                 }
-                d->children[i]->slot.SetPositionFromVec(d->children[i]->pos);
-                d->children[i]->slot.SetRotationZ(d->children[i]->rot.z);
-                d->children[i]->slot.SetScaleUniform(d->children[i]->scale);
-                d->children[i]->slot.visible = 1;
+                DrawEffect_PlaceChild(group->children[i]);
+                group->children[i]->slot.visible = 1;
             }
         }
     }
@@ -813,25 +815,23 @@ void Effect_PeachFeather_Update(DrawEffect *self) {
         Vec3_Set(&self->vel, 0.0f, 0.0f, 4.0f * Rand_RangeFloat(0.8f, 1.2f));
         Vec2_RotateY(&self->vel, &self->vel, Rand_Angle(-180.0f, 180.0f));
         if (self->work.driver != 0) {
-            Mtx44_GetTranslation_RowMajor(&self->work.offset, self->work.driver->GetKartRootMtx());
+            self->work.driver->GetRootPosition(&self->work.offset);
         }
         self->work.tumble.fall = Rand_RangeFloat(0.5f, 1.5f);
         self->state++;
     case DRAWEFFECT_STATE_RUN:
-        if (self->work.timers[0] == 0) {
-            if (self->FadeStepToZero(0.05f)) {
-                self->Free();
-                return;
-            }
+        if (self->work.timers[0] == 0 && self->FadeStepToZero(0.05f)) {
+            self->Free();
+            return;
         }
         break;
     }
 
-    self->rot.x = Angle_Wrap(self->rot.x + self->work.tumble.spinX);
-    self->rot.y = Angle_Wrap(self->rot.y + self->work.tumble.spinY);
+    Angle_Turn(self->rot.x, self->work.tumble.spinX);
+    Angle_Turn(self->rot.y, self->work.tumble.spinY);
     self->vel.y = self->work.tumble.fall * (-0.2f * Math_FAbs(cosf(self->rot.x)) + (-0.05f));
     Vec3_ScaleXZ(&self->vel, &self->vel, 0.8f);
-    Vec3_Add_DestFirst(&self->pos, &self->pos, &self->vel);
+    self->Move();
     if (self->work.driver != 0) {
         Vec kartPos;
         Vec delta;
@@ -843,5 +843,5 @@ void Effect_PeachFeather_Update(DrawEffect *self) {
     if (self->work.timers[0] != 0) {
         self->work.timers[0]--;
     }
-    self->HideInFirstPerson(self->work.driver);
+    self->HideInFirstPerson();
 }

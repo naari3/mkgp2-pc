@@ -1,8 +1,8 @@
-/* clEffectSteering and its actions, 0x8005B118..0x8005D954: the effects a
- * kart's clEffectSteering (types/clEffectSteering.h) plays on the cabinet's
- * steering wheel. Each clAction drives the wheel's force, damper or vibration
- * through clCarObject (scaled by StrPcbDevice's intensity), or reshapes the
- * steering input the kart reads (delay, scale, split, lock).
+/* clEffectSteering and its actions: the effects a kart's clEffectSteering
+ * (types/clEffectSteering.h) plays on the cabinet's steering wheel. Each
+ * clAction drives the wheel's force, damper or vibration through clCarObject
+ * (scaled by StrPcbDevice's intensity), or reshapes the steering input the
+ * kart reads (delay, scale, split, lock).
  *
  * clEffectSteering owns one action per effect type through std::auto_ptr<T>;
  * each action takes the steering wheel over in its own way while it is
@@ -20,6 +20,7 @@
 #include "game/StrPcbDevice.h"
 #include "game/types/clEffectSteering.h"
 #include "game/Debug.h"
+#include "game/KeepWithin.h"
 
 namespace nsEffectSteering {
 /* The steering actions' base; ef_speed.cpp's clAction is another class,
@@ -35,7 +36,7 @@ struct clAction {
 struct ESRing {
     ESRing(int n) : count(n)
     {
-        if (count < 3) count = 3;
+        KeepAtLeast(count, 3);
         count++;
         samples = 0;
         samples = new float[count];
@@ -307,7 +308,7 @@ clEffectSteering::clEffectSteering(clCarObject *p, unsigned char m) :
 }
 
 clEffectSteering::~clEffectSteering() {
-    if (inputMode != ESINPUT_NONE) {
+    if (HasContent()) {
         input->Reset();
     }
 }
@@ -317,7 +318,7 @@ clEffectSteering::~clEffectSteering() {
    it has run out, then pick the input for the mode. */
 inline unsigned char clEffectSteering::initStandard(ESInputMode mode,
                                                         float duration) {
-    if (inputMode != ESINPUT_NONE) {
+    if (HasContent()) {
         input->Reset();
     }
     inputMode = mode;
@@ -435,11 +436,10 @@ int clEffectSteering::InitForSplit(int value, float duration) {
 /* Rocks the wheel back and forth by value a frame, turning every 2 x cycle
  * seconds (the first time after cycle), with force final_value. */
 int clEffectSteering::InitForShake(float duration, float value, float cycle, float final_value) {
-    clActionShake *shake;
     if (!initStandard(ESINPUT_SHAKE, duration)) {
         return 0;
     }
-    shake = this->shake.get();
+    clActionShake *shake = this->shake.get();
     shake->Reset();
     shake->amp = value;
     shake->out = final_value;

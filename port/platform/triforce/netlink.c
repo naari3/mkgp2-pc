@@ -1861,7 +1861,7 @@ static void own_kart_tick(void) {
 extern float g_raceTimeRemaining;
 extern unsigned char g_isCommHost;
 extern int g_vsMyPcb; /* this cabinet's kart */
-void* RingBuffer_GetKartSlot(int kart);
+void* RingBuffer_GetKartSlot__Fi(int kart);
 
 static void probe_tick(uint64_t now) {
   static uint64_t second;
@@ -1875,7 +1875,7 @@ static void probe_tick(uint64_t now) {
   }
   clockLast = g_raceTimeRemaining;
   if (g_currentSceneState == 0x2C && g_vsMyPcb >= 0 && g_vsMyPcb < 4) {
-    float* back = (float*)RingBuffer_GetKartSlot(g_vsMyPcb);
+    float* back = (float*)RingBuffer_GetKartSlot__Fi(g_vsMyPcb);
     if (memcmp(s_probeLocal, mine, sizeof(s_probeLocal)) != 0) {
       memcpy(s_probeLocal, mine, sizeof(s_probeLocal));
       s_probeChanged = now;

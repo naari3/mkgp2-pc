@@ -29,7 +29,7 @@ JyugemuReverseFlag::JyugemuReverseFlag(KartDriver *driver) {
     phase = 1.0f;
     timer = 180;
     RaceSound_SetReverseWarning(0);
-    state = 0;
+    shown = 0;
     model = new clNormal3D("jyugemu_reverse.dat", 0);
     if (model == 0) {
         return;
@@ -45,11 +45,10 @@ JyugemuReverseFlag::~JyugemuReverseFlag() {
     model = 0;
 }
 
-/* Lowers the sign over the kart while it drives the wrong way (state 1)
+/* Lowers the sign over the kart while `shown` (180 frames the wrong way)
  * and raises it out of view otherwise, facing the camera. */
 int JyugemuReverseFlag::Tick() {
     float(*matrix)[4];
-    Vec target, eye, direction;
     if (!model) {
         return 0;
     }
@@ -59,7 +58,7 @@ int JyugemuReverseFlag::Tick() {
     if (!g_jyugemuReverseFlagEnabled) {
         return 0;
     }
-    if (state == 1) {
+    if (shown == 1) {
         if (phase > 0.0f) {
             if ((phase -= 0.018f) < 0.0f) {
                 phase = 0.0f;
@@ -77,6 +76,9 @@ int JyugemuReverseFlag::Tick() {
     HSD_JObjSetTranslateZ(model->GetRootJObj(), matrix[2][3]);
     clCamera *camera = GetCourseScene3D();
     if (camera) {
+        Vec target;
+        Vec eye;
+        Vec direction;
         camera->GetEyePosition(&eye);
         camera->GetInterest(&target);
         PSVECSubtract(&target, &eye, &direction);
@@ -124,5 +126,5 @@ void JyugemuReverseFlag::SetReversing(unsigned char reversing) {
     } else {
         RaceSound_SetReverseWarning(0);
     }
-    state = reversing;
+    shown = reversing;
 }

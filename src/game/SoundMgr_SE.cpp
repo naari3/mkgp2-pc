@@ -1,11 +1,12 @@
-/* Stop an SE id (tagged with its channel in bits 27..30); id 0xBF stops the
- * special channel instead. Id 0 is "no sound". */
+/* Stop an SE id (tagged with its channel in bits 27..30); SE_CONGA_LOOP stops
+ * the special channel instead. Id 0 is "no sound". */
 #include "game/RaceSound.h"
 #include "game/SoundIds.h"
 #include "game/SoundMgr_SE.h"
 #include "game/types/Vec.h"
 #include "game/MathLib.h"
 #include "game/DrawEffectPool.h"
+#include "game/KeepWithin.h"
 
 /* Index of the first of the 8 channels on which the SE id is not playing,
  * or -1 if it plays on all of them (or id is 0). */
@@ -21,6 +22,10 @@ int SoundMgr_FindFreeSEChannel(unsigned int id) {
     return -1;
 }
 
+static inline void Clamp127(float &value) {
+    KeepWithin(value, 0.0f, 127.0f);
+}
+
 /* Start a sound effect and set its volume and pan from a world position.
  *
  * The position is moved into camera space with the active camera's 4x4
@@ -34,7 +39,7 @@ void SoundMgr_PlaySE_Positional(unsigned int se, Vec pos, int ch) {
     if (se == 0) {
         return;
     }
-    if (se == 0xBF) {
+    if (se == SE_CONGA_LOOP) {
         RaceSound_CountDuckLoopBF(1);
         return;
     }
@@ -46,28 +51,13 @@ void SoundMgr_PlaySE_Positional(unsigned int se, Vec pos, int ch) {
     Mtx44_TransformVec3(&local, g_drawEffectCamera.view, pos);
 
     float volume = 127.0f - 127.0f * ((Vec3_Magnitude(&local) - 400.0f) / 400.0f);
-    if (volume < 0.0f) {
-        volume = 0.0f;
-    }
-    if (127.0f < volume) {
-        volume = 127.0f;
-    }
+    Clamp127(volume);
 
     float pan_x = 0.5f * -local.x + 64.0f;
-    if (pan_x < 0.0f) {
-        pan_x = 0.0f;
-    }
-    if (127.0f < pan_x) {
-        pan_x = 127.0f;
-    }
+    Clamp127(pan_x);
 
     float pan_z = 0.5f * local.z + 64.0f;
-    if (pan_z < 0.0f) {
-        pan_z = 0.0f;
-    }
-    if (127.0f < pan_z) {
-        pan_z = 127.0f;
-    }
+    Clamp127(pan_z);
 
     SoundMgr_SetVolume(se, volume);
     SoundMgr_SetPan(se, pan_x);
@@ -75,9 +65,9 @@ void SoundMgr_PlaySE_Positional(unsigned int se, Vec pos, int ch) {
 }
 
 /* Moves a playing SE id, tagged with a channel number in bits 27..30, to
- * `pos`. Ids 0 and 0xBF are "no sound". */
+ * `pos`. Id 0 is "no sound"; SE_CONGA_LOOP is RaceSound's and stays. */
 void SoundMgr_SetPos_WithChannel(unsigned int id, Vec pos, int channel) {
-    if (id != 0 && id != 0xbf) {
+    if (id != 0 && id != SE_CONGA_LOOP) {
         if (channel > 0) {
             id |= SE_CHANNEL(channel);
         }

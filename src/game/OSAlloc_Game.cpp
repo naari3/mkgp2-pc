@@ -1,7 +1,7 @@
 /*
- * Game-side copy of the Dolphin OS heap allocator, 0x8008E9A0..0x8008F07C.
- * Same layout as the SDK OSAlloc.c, but OSAllocFromHeap is best-fit and
- * OSCheckHeap reports through DebugPrintf.
+ * Game-side copy of the Dolphin OS heap allocator. Same layout as the SDK
+ * OSAlloc.c, but OSAllocFromHeap is best-fit and OSCheckHeap reports through
+ * DebugPrintf.
  */
 #include "libc/stddef.h"
 #include "game/OSAlloc_Game.h"
@@ -99,6 +99,8 @@ static Cell *DLInsert(Cell *list, Cell *cell)
     return cell;
 }
 
+/* Unlike the SDK's first fit, takes the smallest free cell that fits, and
+ * splits it when the rest is big enough to be a cell of its own. */
 void *OSAllocFromHeap(int heap, unsigned long size)
 {
     HeapDesc *hd;
@@ -110,10 +112,8 @@ void *OSAllocFromHeap(int heap, unsigned long size)
 
     Cell *best = 0;
     for (cell = hd->free; cell != 0; cell = cell->next) {
-        if ((signed)size <= (signed)cell->size) {
-            if (best == 0 || best->size > cell->size) {
-                best = cell;
-            }
+        if ((signed)size <= (signed)cell->size && (best == 0 || best->size > cell->size)) {
+            best = cell;
         }
     }
     cell = best;
@@ -298,8 +298,8 @@ unsigned int TEXPalette_GetTotalLoadedSize()
     return g_texPaletteTotalLoadedSize;
 }
 
-/* The heap state, .sbss 0x806D1200..0x806D1210. .sbss definitions
- * are emitted last first, so they stand here in reverse. */
+/* The heap state. .sbss definitions are emitted last first, so they stand here
+ * in reverse. */
 HeapDesc *HeapArray;
 int NumHeaps;
 void *ArenaStart;

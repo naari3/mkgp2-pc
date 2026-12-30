@@ -1,8 +1,7 @@
-/* 0x8002BCA0..0x8002CD7C: FlowDispatcher, the scene loop. It runs a flow
- * table (FlowEntry rows: a scene's constructor and name), calls the current
- * scene's Update and Draw each frame and moves to the row Update returns
- * (TransitionTo); DrawDebugOverlay is the debug build's scene and timing
- * overlay. */
+/* FlowDispatcher, the scene loop. It runs a flow table (FlowEntry rows: a
+ * scene's constructor and name), calls the current scene's Update and Draw
+ * each frame and moves to the row Update returns (TransitionTo);
+ * DrawDebugOverlay is the debug build's scene and timing overlay. */
 #include "game/InputButtons.h"
 #include "game/sprite/Sprite.h"
 #include "game/TCPConn.h"
@@ -35,23 +34,19 @@
 #include "game/types/FlowEntry.h"
 #include "game/types/clMenu.h"
 
-extern "C" {
 extern const char g_emptyLabel[4];
-}
 
-/* .rodata 0x802E89A0..0x802E8F38: the shared speed curve table, the build
- * stamp, the label the constructor prints, then the string literals of the
- * functions. The label is a named object: the constructor loads it by its
- * own address, not through the section base the literals use, and it lies
- * ahead of the literals of functions generated before the constructor. */
-extern "C" {
+/* The shared speed curve table, the build stamp, the label the constructor
+ * prints, then the string literals of the functions. The label is a named
+ * object: the constructor loads it by its own address, not through the section
+ * base the literals use, and it lies ahead of the literals of functions
+ * generated before the constructor. */
 extern const char *const g_buildStampLabel;
 const char *const g_buildStampLabel = "BUILD Feb  6 2007 : 08:25:20";
-extern "C" const char g_emptyLabel[] = "";
+extern const char g_emptyLabel[] = "";
 static const char s_applicationLabel[] = "application\n";
 
 void StrPcb_DrawErrorScreen(void); /* no header declares it */
-}
 
 extern "C" { FlowDispatcher *g_flowDispatcher; }
 
@@ -85,8 +80,8 @@ inline FlowDispatcher::FlowDispatcher(const FlowEntry *table, int start) {
 }
 
 /* ~ScopedTimer stays inline (inlined in FlowDispatcher::MainLoop); MainLoop's
- * cleanup actions reference it, so its one out-of-line copy (0x8002CCD8) is
- * emitted after this function. */
+ * cleanup actions reference it, so its one out-of-line copy is emitted after
+ * this function. */
 FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int start) {
     if (g_flowDispatcher == 0) {
         g_flowDispatcher = new FlowDispatcher(table, start);
@@ -197,6 +192,36 @@ FlowDispatcher::~FlowDispatcher()
     }
 }
 
+/* Overlay 1: the job, draw and render times averaged over 60 frames, the sync
+ * wait and the whole frame. */
+inline void FlowDispatcher::DrawFrameTimes() {
+    /* Declared in this order: declared as they are first set, the code
+     * changes. */
+    float other;
+    float frame = MetricsTable_Get(METRIC_SYSTEM);
+    float update = MetricsTable_Get(METRIC_NOWJOB);
+    float draw = MetricsTable_Get(METRIC_DRAW);
+    other = MetricsTable_Get(METRIC_BACKUPBUFFER);
+    ++frames;
+    this->total[0] += update;
+    this->total[1] += draw;
+    this->total[2] += frame - (update + draw);
+    OverlayText(1, 0, 2, "JOB    ave  %f", average[0]);
+    OverlayText(1, 0, 3, "DRAW   ave  %f", average[1]);
+    OverlayText(1, 0, 4, "RENDER ave  %f", average[2]);
+    OverlayText(1, 0, 5, "SYNC        %f", other);
+    OverlayText(1, 0, 6, "ALL         %f", frame);
+    if (frames >= 60) {
+        for (int i = 0; i < 3; i++) {
+            average[i] = this->total[i] / frames;
+        }
+        frames = 0;
+        for (int i = 0; i < 3; i++) {
+            this->total[i] = 0.0f;
+        }
+    }
+}
+
 /* The debug overlay chosen with overlay (0: none): 1 job, draw and
  * render times (averaged over 60 frames), 2 to 6 and 8 profiler bars (the
  * main systems, karts, effects, items, the map, the programmers' own
@@ -204,35 +229,10 @@ FlowDispatcher::~FlowDispatcher()
  * 11 the PCB link, 12 the local kart's physics, 13 the build stamp and the
  * card's plays left. */
 void FlowDispatcher::DrawDebugOverlay() {
-    float frame;
-    float update;
-    float draw;
-    float other;
     long total, used, count;
     switch (overlay) {
     case OVERLAY_TIMES:
-        frame = MetricsTable_Get(METRIC_SYSTEM);
-        update = MetricsTable_Get(METRIC_NOWJOB);
-        draw = MetricsTable_Get(METRIC_DRAW);
-        other = MetricsTable_Get(METRIC_BACKUPBUFFER);
-        ++frames;
-        this->total[0] += update;
-        this->total[1] += draw;
-        this->total[2] += frame - (update + draw);
-        OverlayText(1, 0, 2, "JOB    ave  %f", average[0]);
-        OverlayText(1, 0, 3, "DRAW   ave  %f", average[1]);
-        OverlayText(1, 0, 4, "RENDER ave  %f", average[2]);
-        OverlayText(1, 0, 5, "SYNC        %f", other);
-        OverlayText(1, 0, 6, "ALL         %f", frame);
-        if (frames >= 60) {
-            for (int i = 0; i < 3; i++) {
-                average[i] = this->total[i] / frames;
-            }
-            frames = 0;
-            for (int i = 0; i < 3; i++) {
-                this->total[i] = 0.0f;
-            }
-        }
+        DrawFrameTimes();
         break;
     case OVERLAY_SYSTEMS:
         Profiler_DrawBar(2, 0, METRIC_GRCHK);
@@ -330,10 +330,8 @@ void FlowDispatcher::DrawDebugOverlay() {
  * starts flow entry index, the next entry with a scene, or the debug menu
  * (enum FlowJump), printing the heap use around its construction. */
 void FlowDispatcher::TransitionTo(int index) {
-    if (currentIndex != FLOWJUMP_MENU) {
-        if (current) {
-            delete current;
-        }
+    if (currentIndex != FLOWJUMP_MENU && current) {
+        delete current;
     }
     SpriteHandlePool_GC();
     SpriteHandle_ResetAll();

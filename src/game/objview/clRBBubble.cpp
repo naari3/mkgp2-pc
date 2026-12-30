@@ -154,7 +154,7 @@ inline void clRBBubble::UpdateParticles() {
             continue;
         }
         p->pos.y += p->speed;
-        p->offset = p->amplitude * LUT_Sin12Bit(p->age * p->frequency);
+        p->offset = p->amplitude * LUT_SinDeg(p->age * p->frequency);
         float start = fadeStart[p->type];
         if (p->age < start) {
             p->alpha = 1.0f;
@@ -169,7 +169,7 @@ inline void clRBBubble::UpdateParticles() {
 
 /* Each vent within 1500 units of the camera releases a bubble of a random
  * size every 10 frames, then rests 60 frames after 15. Its speed, scale
- * and sway vary by up to 10 percent from the size's. Sound 0x38 plays
+ * and sway vary by up to 10 percent from the size's. SE_RB_BUBBLE plays
  * from the vent nearest the camera. */
 void clRBBubble::Update() {
     Vec eye, pos, delta;
@@ -232,8 +232,6 @@ void clRBBubble::Update() {
  * scale and alpha, pushed sideways along the camera's x by its offset. */
 void clRBBubble::Draw() {
     Mtx inv;
-    Mtx m;
-    Mtx sc;
 
     if (count == 0) {
         return;
@@ -251,6 +249,8 @@ void clRBBubble::Draw() {
         for (int j = 0; j < BUBBLE_PARTICLES; j++) {
             BubbleParticle *p = &parts[j];
             if (p->type == i && Cull_SphereVisible(&p->pos, 10.0f)) {
+                Mtx m;
+                Mtx sc;
                 PSMTXScale(sc, p->scale, p->scale, p->scale);
                 PSMTXConcat(sc, inv, m);
                 m[0][3] = p->offset * inv[0][0] + p->pos.x;

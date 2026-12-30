@@ -58,21 +58,18 @@ clKPThunder::~clKPThunder() {
  * strike point not already struck, then waits 0..9 frames (from the same
  * random value) before the next. */
 void clKPThunder::Update() {
-    int v;
-    unsigned char found;
-    CourseSpark *s;
     if (thunder == 0) {
         return;
     }
     for (int i = 0; i < 5; i++) {
-        s = &sparks[i];
+        CourseSpark *s = &sparks[i];
         if (s->active) {
             if (++s->timer > 80) {
                 s->active = 0;
             }
         } else if (cooldown == 0) {
-            v = (int)((float)count * g_randTable64[randomIndex]);
-            found = 0;
+            int v = (int)((float)count * g_randTable64[randomIndex]);
+            unsigned char found = 0;
             for (int j = 0; j < 5; j++) {
                 if (sparks[j].active && sparks[j].index == v) {
                     found = 1;
@@ -103,8 +100,9 @@ inline void clKPThunder::ApplyTransform(HSD_JObj *j) {
 }
 
 /* Draws each strike in view at its point: two of the four bolt joints
- * (picked by the point's index) fade out after 5 and 10 frames, and the
- * volcano glow follows the brighter one. */
+ * (picked by the point's index), the second shown from frame 6, fading
+ * out over 60 frames from frame 5 and 10; the volcano glow follows the
+ * brighter one. */
 void clKPThunder::Draw() {
     if (thunder == 0 || volcano == 0) {
         return;

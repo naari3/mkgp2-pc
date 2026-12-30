@@ -33,20 +33,19 @@ struct KPCourseData {
  * rest). */
 struct RIRivalInfo {
     int holdFrames;     /* 0x00 */
-    float driftBoost;   /* 0x04: > 0 makes the rival a fast one */
-    float accelFar;     /* 0x08 */
-    float accelMid;     /* 0x0C */
-    float accelNear;    /* 0x10 */
+    float startBoost;   /* 0x04: length of the rival's rocket start; 0: none */
+    float accelAhead;   /* 0x08: the acceleration while ahead of the player, */
+    float accelLevel;   /* 0x0C: level with them */
+    float accelBehind;  /* 0x10: and behind */
     int itemCooldown;   /* 0x14 */
     int aimFrames;      /* 0x18 */
-    int nearWeight[3];  /* 0x1C */
-    int farWeight[3];   /* 0x28 */
+    int nearWeight[3];  /* 0x1C: odds of black shell, banana and green shell, player close ahead */
+    int farWeight[3];   /* 0x28: the same, player far ahead */
 };
 
-int IsUraCourseFromSubMode(void);
+int IsUraRound(void);
 int MiniGame_GetTargetDistance(void);
 int MiniGame_GetTimerValue(void);
-extern "C" {
 
 /* a course data struct above, or a float (YI: the coins to collect, DN) */
 const void *MiniGame_GetCourseData(void);
@@ -54,7 +53,5 @@ union CoinTable *MiniGame_GetCoinTable(void);
 
 struct clJobRunner;
 struct clJobRunner *MiniGame_CreateByCupId(void);
-
-}
 
 #endif /* GAME_MINIGAME_H */

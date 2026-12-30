@@ -105,7 +105,7 @@ static void InitModels() {
     for (int i = 0; i < 3; i++) {
         g_mapEffectFAModels[i] = new clNormal3D(g_magicEffectFiles[i], 0);
         HSD_JObjSetFlagsAll(g_mapEffectFAModels[i]->GetRootJObj(), JOBJ_BILLBOARD);
-        JObjTree_SetMObjBuffers(g_mapEffectFAModels[i]->GetRootJObj(), g_mobjBufferMode1);
+        JObjTree_SetPEDesc(g_mapEffectFAModels[i]->GetRootJObj(), &g_additivePEDesc);
     }
 }
 
@@ -157,8 +157,8 @@ extern const MapEffectDef g_magicEffectDefs[6];
 
 /* Kamek fades in over 30 frames once active, casts (phase 161 to 240,
  * setting released at 210) and fades out over 50 frames, always turned
- * toward the camera. Sound 0x35 plays once during the cast when the
- * camera is within about 1130 units. The six spell parts play their key
+ * toward the camera. SE_FA_CAST plays once during the cast when the
+ * camera is within about 1130 units (on X and Z). The six spell parts play their key
  * lists; after its list the first part bobs with the phase. */
 void MapEffectFA::Update() {
     if (g_mapEffectFASharedModel == 0) {
@@ -176,7 +176,7 @@ void MapEffectFA::Update() {
         break;
     case STATE_APPEAR:
         timer += 1.0f;
-        alpha = LUT_Sin12Bit(3.0f * timer);
+        alpha = LUT_SinDeg(3.0f * timer);
         phase = 80.0f * alpha;
         if (timer >= 30.0f) {
             state = STATE_CAST;
@@ -207,7 +207,7 @@ void MapEffectFA::Update() {
         break;
     case STATE_FADE_OUT:
         phase += 1.0f;
-        alpha = 1.0f - LUT_Sin12Bit(90.0f / 49.0f * (phase - 241.0f));
+        alpha = 1.0f - LUT_SinDeg(90.0f / 49.0f * (phase - 241.0f));
         if (phase > 290.0f) {
             state = STATE_IDLE;
             alpha = 0.0f;
@@ -223,10 +223,8 @@ void MapEffectFA::Update() {
         yaw = atan2f(delta.x, delta.z);
     }
     if (state == STATE_CAST && phase > 30.0f && !soundPlayed) {
-        if (delta.x * delta.x + delta.z * delta.z <= 1280000.0f) {
-            if (SoundMgr_PlaySE(SE_FA_CAST)) {
-                soundPlayed = 1;
-            }
+        if (delta.x * delta.x + delta.z * delta.z <= 1280000.0f && SoundMgr_PlaySE(SE_FA_CAST)) {
+            soundPlayed = 1;
         }
     }
     for (int i = 0; i < 6; i++) {
@@ -259,7 +257,7 @@ void MapEffectFA::Update() {
         }
         if (p->frame < 0) {
             if (i == 0) {
-                p->opacity = 0.1f * LUT_Sin12Bit(45.0f * phase) + 0.9f;
+                p->opacity = 0.1f * LUT_SinDeg(45.0f * phase) + 0.9f;
                 p->scale = 0.5f;
             } else {
                 p->opacity = 0.0f;

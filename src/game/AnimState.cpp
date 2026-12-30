@@ -1,5 +1,4 @@
-/* AnimState (0x800AE724..0x800AF4F8): keyframed parameter tracks, their pool
- * of 32, and the accessors.
+/* AnimState: keyframed parameter tracks, their pool of 32, and the accessors.
  *
  * Built with -inline deferred,auto: the functions stand in the reverse of
  * their address order. AnimState::Init has over 30 statements and stays a call;
@@ -43,7 +42,7 @@ AnimState *AnimStatePool_Alloc(AnimEntry *entries) {
     return 0;
 }
 
-void AnimStatePool_Free(void *state) {
+void AnimStatePool_Free(AnimState *state) {
     for (int i = 0; i < ANIM_STATE_SLOTS; ++i) {
         if (g_animStatePool[i] == state) {
             delete g_animStatePool[i];
@@ -193,15 +192,13 @@ inline void AnimState::Apply(AnimEntry *e, char type, signed char key, float t,
 /* Advances every key timer by speed and sets each track that follows it
  * from its keys at the new time (looping timers start again); 1 once the
  * first timer is no longer running, 0 while it runs. */
-int AnimState::Step() {
+bool AnimState::Step() {
     signed char i;
     signed char valueCount;
     signed char key;
-    signed char n;
-    float t;
 
     if (entries == 0) {
-        return 0;
+        return false;
     }
     signed char posCount[3] = { 0 };
     signed char rotCount[3] = { 0 };
@@ -213,7 +210,9 @@ int AnimState::Step() {
     valueCount = 0;
     signed char res = -1;
     while (e->type != ANIMTRACK_END) {
+        float t;
         if (e->type == ANIMTRACK_KEYS) {
+            signed char n;
             switch (timerOn[i]) {
             case ANIMTIMER_OFF:
                 t = 0.0f;

@@ -1,9 +1,7 @@
-/* 0x800AA8FC..0x800AB17C: clShadowManager, the singleton holding the
- * course's convex shadow volumes (teSingleton<clShadowManager> base).
- * Compiled with -inline deferred: the definitions are in reverse address
- * order. It owns .rodata 0x80328570..0x803285BC, .data
- * 0x80411DF8..0x80411E20 and .sdata 0x806CF248..0x806CF258; the compiler
- * emits the class names, RTTI, base list and vtables. */
+/* clShadowManager, the singleton holding the course's convex shadow volumes
+ * (teSingleton<clShadowManager> base). Compiled with -inline deferred: the
+ * definitions are in reverse address order. It owns its .rodata, .data and
+ * .sdata; the compiler emits the class names, RTTI, base list and vtables. */
 #include "sysdolphin/baselib/jobj.h"
 #include "sysdolphin/baselib/dobj.h"
 #include "game/types/operator_new.h"
@@ -95,18 +93,15 @@ unsigned char clShadowManager::QueryPoint(float x, float y, float z) const {
  * moves on only after a success). */
 int clShadowManager::BuildFromArchive(const char *archive) {
     ShadowAreaFaces faces;
-    HSD_JObj *root;
-    int count;
-    HSD_DObj *node;
 
     if (archive == 0) {
         return 0;
     }
     std::auto_ptr<clNormal3D> model(new clNormal3D(archive, 0));
-    root = model->GetRootJObj();
-    count = 0;
+    HSD_JObj *root = model->GetRootJObj();
+    int count = 0;
     while (root != 0) {
-        node = HSD_JObjGetDObj(root);
+        HSD_DObj *node = HSD_JObjGetDObj(root);
         while (node != 0) {
             HSD_PObj *it = HSD_DObjGetPObj(node);
             while (it != 0) {

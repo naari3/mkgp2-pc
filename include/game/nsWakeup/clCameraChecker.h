@@ -3,7 +3,6 @@
 
 #include "game/InputButtons.h"
 #include "game/types/nsWakeup.h"
-extern "C" {
 extern const CardTextLine g_cameraCheckerTexts[4][2] = {
     { { 212.0f, 256.0f, "係員を呼んでください", 1, 255, 255, 255, 255 },
       { 119.0f, 240.0f, "Please call an attendant", 1, 255, 255, 255, 255 } },
@@ -14,7 +13,6 @@ extern const CardTextLine g_cameraCheckerTexts[4][2] = {
     { { 100.0f, 360.0f, "アイテムボタンまたは対戦キャンセルボタンを押して下さい", 0, 255, 255, 255, 255 },
       { 132.0f, 360.0f, "Press Item button or Versus Cancel Button", 0, 255, 255, 255, 255 } },
 };
-}
 namespace nsWakeup {
 struct clCameraChecker : clInterface {
     int countdown; CardStep step; int result,retries,timeout;
@@ -125,7 +123,7 @@ inline void nsWakeup::clCameraChecker::Draw() {
     }
     if (Ready() == 1) CardDrawFrame();
 }
-extern "C" inline clInterface *CameraChecker_Alloc() {
+inline clInterface *CameraChecker_Alloc() {
     return new clCameraChecker;
 }
 #endif

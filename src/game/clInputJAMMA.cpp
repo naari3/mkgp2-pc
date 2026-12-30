@@ -1,7 +1,7 @@
 /* clInputJAMMA : clInputInterface, the player input object read from the
- * cabinet's JVS I/O board (0x80039154..0x80039780): the virtual readers, the
- * per-frame conversion of the raw JVS samples into axes and button masks and
- * the analog calibration. The samples are taken in JvsInput.cpp.
+ * cabinet's JVS I/O board: the virtual readers, the per-frame conversion of
+ * the raw JVS samples into axes and button masks and the analog calibration.
+ * The samples are taken in JvsInput.cpp.
  *
  * Compiled with `-inline deferred,auto`: the class name strings lead `.rodata`
  * and the functions are generated in reverse source order, so the
@@ -58,8 +58,8 @@ clInputJAMMA::clInputJAMMA(int port) {
     mPressed = 0;
     mHeld = 0;
     mPrev = 0;
-    mRepeatA = 0;
-    mRepeatB = 0;
+    mBlueDebounce = 0;
+    mRedDebounce = 0;
     mSteering = 0.0f;
     mAccelerator = 0.0f;
     mBrake = 0.0f;
@@ -93,6 +93,17 @@ void clInputJAMMA::SetBrakeCalibration(int raw) {
     DebugPrintf("clInputJAMMA::L %d %d\n", g_brakeCenterRaw, 0x4000);
 }
 
+static inline void PedalLevel(int &d, float &v, int &range) {
+    if (d != 0) {
+        v = (float)d / (float)range;
+    }
+    if (v < 0.0f) {
+        v = 0.0f;
+    } else if (v > 1.0f) {
+        v = 1.0f;
+    }
+}
+
 /* One frame of the cabinet's controls: wheel, accelerator and brake from
  * their analog channels and calibration (wheel -1..1, pedals 0..1), the
  * player's switches mapped to game bits, the item buttons (masked when off
@@ -114,26 +125,12 @@ void clInputJAMMA::Read() {
 
     v = 0.0f;
     d = g_jvsOperatorInput.analog[JVS_ANALOG_ACCEL] - g_accelCenterRaw;
-    if (d != 0) {
-        v = (float)d / (float)g_accelRange;
-    }
-    if (v < 0.0f) {
-        v = 0.0f;
-    } else if (v > 1.0f) {
-        v = 1.0f;
-    }
+    PedalLevel(d, v, g_accelRange);
     mAccelerator = v;
 
     v = 0.0f;
     d = g_jvsOperatorInput.analog[JVS_ANALOG_BRAKE] - g_brakeCenterRaw;
-    if (d != 0) {
-        v = (float)d / (float)g_brakeRange;
-    }
-    if (v < 0.0f) {
-        v = 0.0f;
-    } else if (v > 1.0f) {
-        v = 1.0f;
-    }
+    PedalLevel(d, v, g_brakeRange);
     mBrake = v;
 
     unsigned int bits = 0;
@@ -146,9 +143,9 @@ void clInputJAMMA::Read() {
 
     if (g_backupData.panel.itemButtonBlue == 1) {
         if (mPrev & INPUT_ITEM_BLUE) {
-            mRepeatA = 0x12;
-        } else if (mRepeatA != 0) {
-            mRepeatA--;
+            mBlueDebounce = 18;
+        } else if (mBlueDebounce != 0) {
+            mBlueDebounce--;
             if (bits & INPUT_ITEM_BLUE) {
                 bits &= ~INPUT_ITEM_BLUE;
             }
@@ -159,9 +156,9 @@ void clInputJAMMA::Read() {
 
     if (g_backupData.panel.itemButtonRed == 1) {
         if (mPrev & INPUT_ITEM_RED) {
-            mRepeatB = 0x12;
-        } else if (mRepeatB != 0) {
-            mRepeatB--;
+            mRedDebounce = 18;
+        } else if (mRedDebounce != 0) {
+            mRedDebounce--;
             if (bits & INPUT_ITEM_RED) {
                 bits &= ~INPUT_ITEM_RED;
             }

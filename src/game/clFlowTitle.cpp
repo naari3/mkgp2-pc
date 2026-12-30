@@ -17,14 +17,8 @@
 #include "game/clFlow.h"
 #include "game/types/clFlowTitle.h"
 #include "game/SpriteHandle.h"
+#include "game/clAttract.h"
 
-clJobRunner *clAttract_Create(void);
-extern "C" {
-extern unsigned char g_flowTitleActive;
-
-/* Returns the attract-mode clAttract (clAttract.cpp), a clJobRunner. */
-struct clJobRunner;
-}
 
 clFlowTitle::clFlowTitle() {
     g_flowTitleActive = 1;
@@ -39,7 +33,7 @@ clFlowTitle::clFlowTitle() {
     g_continueChosen = 0;
     g_continueAsBattleGuest = 0;
     g_continueAfterGpClear = 0;
-    g_creditReadyAtTitle = CreditMgr_GetCoinsNeeded(0) <= 0;
+    g_creditReadyAtTitle = CreditMgr_GetCoinsNeeded(CREDIT_SLOT_GAME) <= 0;
     if (teSingleton<clMenuInput>::GetInstance()) {
         StrPcb_GetInstance()->ResetCommandsZero(1);
         StrPcb_GetInstance()->ResetCommandsNeutralDefault();
@@ -71,23 +65,23 @@ void clFlowTitle::Draw() {
     }
 }
 
-/* The entry check: a start press with the coins in, or a linked host that
- * has started. */
+/* The entry check: a start press with the coins in, or a linked cabinet that
+ * waits in the entry of a race. */
 int clFlowTitle::PollEntry() {
     if (next != -1) {
         return next;
     }
     unsigned char ready = 0;
-    if (PcbSync_AnyJoinedIsHost() && PcbSyncTable_GetMyValue() > 1.5f) {
+    if (PcbSync_AnyJoinedInEntry() && PcbSyncTable_GetMyValue() > 1.5f) {
         ready = 1;
     }
     clInputInterface *player = GetInputManager()->GetPlayer(0);
     unsigned char confirmed = 0;
     if (g_creditReadyAtTitle == 1) {
-        if (player->IsPressed(INPUT_ITEM | INPUT_ACCEL) && CreditMgr_TryConfirmPlay(0)) {
+        if (player->IsPressed(INPUT_ITEM | INPUT_ACCEL) && CreditMgr_TryConfirmPlay(CREDIT_SLOT_GAME)) {
             confirmed = 1;
         }
-    } else if (CreditMgr_TryConfirmPlay(0)) {
+    } else if (CreditMgr_TryConfirmPlay(CREDIT_SLOT_GAME)) {
         confirmed = 1;
     }
     if (confirmed) {

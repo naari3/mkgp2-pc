@@ -1,10 +1,10 @@
 /*
- * 0x80229998..0x8022ACE4: clDNStartDino (Dino Dino Jungle start gate).
- * The start gate model (or the challenge variant) with two fire-breathing
- * dinosaur heads: fire puffs spawn from the DNA_FIRE joints while the
- * player is near the gate, and a small ember emitter (Hinoko) follows them.
- * The TU owns .rodata 0x803D0DB0..0x803DA278 (the gate's animation data
- * tables plus strings, addressed off one hoisted base).
+ * clDNStartDino (Waluigi Stadium start gate). The start gate model (or the
+ * challenge variant) with two fire-breathing dinosaur heads: fire puffs spawn
+ * from the DNA_FIRE joints while the player is near the gate, and a small
+ * ember emitter (Hinoko) follows them. The TU owns .rodata
+ * 0x803D0DB0..0x803DA278 (the gate's animation data tables plus strings,
+ * addressed off one hoisted base).
  *
  * A real class: the unit emits the base list, vtable, RTTI records and
  * names (-RTTI on -rostr -inline deferred,auto, so the members are written
@@ -43,6 +43,10 @@
 
 #include "game/ModelJointInline.h"
 extern "C" {
+#include "sysdolphin/baselib/debug.h"
+#include "game/SafeDelete.h"
+}
+extern "C" {
 #pragma push
 #pragma explicit_zero_data on
 float g_dnStartDinoFireDirX = -1.0f;
@@ -54,8 +58,6 @@ float g_dnStartDinoFireDirZ = 0.0f;
  * not. */
 extern const float kEmberRandCenter; /* 0.5f */
 extern const float kEmberRandSpan; /* 0.7f */
-#include "sysdolphin/baselib/debug.h"
-#include "game/SafeDelete.h"
 }
 #pragma pop
 
@@ -1210,10 +1212,10 @@ inline void Ember::SetPosition(const Vec *position, float velocityZ) {
 inline void Hinoko::DrawHinoko() {
     if (model && joints[0] && joints[1] && joints[2] && Cull_SphereVisible(pos, 800.0f)) {
         for (int c = 0; c < 3; c++) {
-            Mtx em;
             GXChannel ch(joints[c], HSD_JObjGetDObj(joints[c]), RENDER_XLU, 1);
             for (int i = 0; i < 20; i++) {
                 if (embers[i].active && embers[i].color == c) {
+                    Mtx em;
                     PSMTXScale(em, embers[i].scale, embers[i].scale, embers[i].scale);
                     Mtx_SetTranslation(em, embers[i].pos);
                     model->SetColorAlphaOnly(embers[i].alpha);
@@ -1224,13 +1226,14 @@ inline void Hinoko::DrawHinoko() {
     }
 }
 
-/* Members in reverse address order: -inline deferred generates them last to first. */
+/* Members in reverse address order: -inline deferred generates them last to
+ * first. */
 clDNStartDino::clDNStartDino(HSD_JObj *at) {
     gate = 0;
     anim = 0;
     unused = 0;
     fire = 0;
-    f1C = 0.0f;
+    unused1C = 0.0f;
     rnd = 0;
     fireOn = 0;
     cooldown = 0;
@@ -1258,7 +1261,7 @@ clDNStartDino::clDNStartDino(HSD_JObj *at) {
     }
     fire = new clNormal3D("koopa_fire.dat", 1);
     if (fire) {
-        JObjTree_SetMObjBufferPreset(fire->GetRootJObj(), 1);
+        JObjTree_SetPEPreset(fire->GetRootJObj(), PE_PRESET_ADD);
         HSD_JObjSetFlags(fire->GetRootJObj(), JOBJ_BILLBOARD);
     }
     for (int i = 0; i < 20; i++) {
@@ -1283,10 +1286,9 @@ clDNStartDino::~clDNStartDino() {
 }
 
 /* Before the start only the gate animates. After it, outside linked games,
- * the start dinosaur breathes fire from both nostrils while the camera can
- * see it: 180 frames of fire, then a rest of 125. */
+ * the gate's two dinosaur heads breathe fire while the camera can see
+ * them: 180 frames of fire, then a rest of 125. */
 void clDNStartDino::Update() {
-    Vec local;
     if (gate == 0 || fire == 0) {
         return;
     }
@@ -1317,6 +1319,7 @@ void clDNStartDino::Update() {
         hinoko->active = 0;
     }
     if (fireOn == 1) {
+        Vec local;
         local.x = g_dnStartDinoFireDirX;
         local.y = g_dnStartDinoFireDirY;
         local.z = g_dnStartDinoFireDirZ;
@@ -1346,7 +1349,7 @@ void clDNStartDino::Update() {
             SpawnFire();
         }
         if (++timer > 180) {
-            f1C = 0.0f;
+            unused1C = 0.0f;
             timer = -125;
         }
         Animate();
@@ -1366,7 +1369,7 @@ void clDNStartDino::Update() {
     hinoko->Update();
 }
 
-/* Puts a fire puff at each free nozzle with a random spread from the
+/* Puts a fire puff at each head's mouth with a random spread from the
  * table, its speed, growth and fade following the spread; then waits 5
  * frames. */
 void clDNStartDino::SpawnFire() {
@@ -1429,16 +1432,16 @@ void clDNStartDino::MovePuff(FirePuff *p) {
 }
 
 /* Whether the camera is where the fire and the gate can be seen. In the
- * challenge cups both always show, and the fire joints switch by the camera's z.
- * Note: jointSet is never written, so the joints are looked up by name every
+ * challenge cups both always show, and the fire joints switch by the camera's
+ * z. Note: jointSet is never written, so the joints are looked up by name every
  * frame. */
 void clDNStartDino::UpdateVisible() {
     Vec eye;
-    Vec challengeEye;
 
     hideFire = 1;
     hideGate = 1;
     if (g_cupId >= CUP_MR_CHALLENGE) {
+        Vec challengeEye;
         GetCourseScene3D()->GetEyePosition(&challengeEye);
         float z = challengeEye.z;
         hideGate = 0;
@@ -1468,8 +1471,6 @@ void clDNStartDino::UpdateVisible() {
 /* The start gate while in view, and its fire puffs and embers while the
  * fire is. */
 void clDNStartDino::Draw() {
-    Mtx m;
-
     if (hideGate == 1) {
         return;
     }
@@ -1483,6 +1484,7 @@ void clDNStartDino::Draw() {
         GXChannel ch(fire->GetRootJObj(), HSD_JObjGetDObj(fire->GetRootJObj()), RENDER_XLU, 1);
         for (int i = 0; i < 20; i++) {
             if (puffs[i].active) {
+                Mtx m;
                 PSMTXScale(m, puffs[i].scale, puffs[i].scale, puffs[i].scale);
                 Mtx_SetTranslation(m, puffs[i].pos);
                 fire->SetColorAlphaOnly(puffs[i].alpha);
@@ -1511,7 +1513,7 @@ void Hinoko::Update() {
     }
 }
 
-/* Starts an ember at each of the two nozzles with random speed, colour and
+/* Starts an ember at each of the two mouths with random speed, colour and
  * drift; then waits 15 frames. */
 void Hinoko::Spawn() {
     int k = 0;
@@ -1552,7 +1554,7 @@ Hinoko::Hinoko() {
         joints[0] = model->ResolveJointByName("_hinoko_o_joint");
         joints[1] = model->ResolveJointByName("_hinoko_r_joint");
         joints[2] = model->ResolveJointByName("_hinoko_y_joint");
-        JObjTree_SetMObjBufferPreset(model->GetRootJObj(), 1);
+        JObjTree_SetPEPreset(model->GetRootJObj(), PE_PRESET_ADD);
         HSD_JObjSetFlags(joints[0], JOBJ_BILLBOARD);
         HSD_JObjSetFlags(joints[1], JOBJ_BILLBOARD);
         HSD_JObjSetFlags(joints[2], JOBJ_BILLBOARD);
@@ -1566,7 +1568,8 @@ Hinoko::Hinoko() {
     }
 }
 
-/* ASSUMED boundary, see MovePuff: compiled first, its literals open the float pool. */
+/* ASSUMED boundary, see MovePuff: compiled first, its literals open the float
+ * pool. */
 void Hinoko::MoveEmber(Ember *e) {
     e->pos.x += e->vel.x * e->speed * (kEmberRandSpan * Rand() + kEmberRandCenter);
     e->pos.y += e->vel.y * e->speed + -0.5f * Rand();

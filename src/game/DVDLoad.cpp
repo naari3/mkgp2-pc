@@ -1,9 +1,9 @@
-/* 0x8007DC08..0x8007E390: reading files from the disc. The TevStageHook_*
- * functions run a callback from the TEV stage callback while a read is in
- * flight; DVDLoad_OpenAllocReadRelocSync loads and relocates an archive,
- * DVDLoad_ReadFileTimed / ReadChunkHandle read with a time limit and keep
- * the longest and last read times, and DVDLoad_WaitIfSamePage spins while a
- * read lands on the 1 KiB page of the last one, until 66 us after it. */
+/* Reading files from the disc. The TevStageHook_* functions run a callback
+ * from the TEV stage callback while a read is in flight;
+ * DVDLoad_OpenAllocReadRelocSync loads and relocates an archive,
+ * DVDLoad_ReadFileTimed / ReadChunkHandle read with a time limit and keep the
+ * longest and last read times, and DVDLoad_WaitIfSamePage spins while a read
+ * lands on the 1 KiB page of the last one, until 66 us after it. */
 #include "game/DVDLoad.h"
 #include "dolphin/dvd.h"
 #include "dolphin/os.h"
@@ -275,7 +275,7 @@ unsigned char DVDLoad_ReadFileTimed(const char *path, void *buf, long len, long 
  * page this file starts in, it first waits until 66 microseconds have
  * passed since then. While the read runs, g_dvdLoadCallback hears `stage`
  * every 16 polls and once at the end. 0 when the read cannot start. */
-extern "C" int DVDLoad_ReadChunkHandle(DVDFileInfo *file, void *dst, s32 length, s32 offset, int stage)
+bool DVDLoad_ReadChunkHandle(DVDFileInfo *file, void *dst, s32 length, s32 offset, int stage)
 {
     u32 end = file->startAddr + file->length - 1;
     WaitIfSamePage(file->startAddr);
@@ -306,12 +306,11 @@ int DVDLoad_WaitIfSamePage(unsigned int offset)
 int DVDLoad_GetFileLength(const char *path)
 {
     DVDFileInfo info;
-    int length;
 
     if (DVDOpen(path, &info) == 0) {
         return -1;
     }
-    length = info.length;
+    int length = info.length;
     DVDClose(&info);
     return length;
 }

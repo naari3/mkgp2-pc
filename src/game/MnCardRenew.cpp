@@ -1,8 +1,8 @@
-/* clMnCardRenew (0x80241C1C..0x80242DEC, with its __sinit): the prompt to renew a card that
- * has no plays left, paid with coins or free play, then the write or the
- * eject. The binary names this file "MnCardRenew.cpp". */
+/* clMnCardRenew: the prompt to renew a card that has no plays left, paid with
+ * coins or free play, then the write or the eject. The binary names this file
+ * "MnCardRenew.cpp". */
 #include "game/SpriteAnimIds.h"
-#include "game/ItemDisplay.h"
+#include "game/TitleDisplay.h"
 #include "game/GameIds.h"
 #include "game/types/FlowPanel.h"
 #include "game/FlowPanelMsg.h"
@@ -115,7 +115,7 @@ void clMnCardRenew::Select() {
         state = STATE_CHOOSE_YES;
         resumeState = STATE_MAIN;
     }
-    if (in->held == MENUCMD_DECIDE) {
+    if (in->command == MENUCMD_DECIDE) {
         if (this->cursor == 0) {
             UiSE_Decide2();
             if (CreditMgr_GetCoinsNeeded(slot) <= 0) {
@@ -149,7 +149,7 @@ void clMnCardRenew::Select() {
     if (timer > 0) {
         --timer;
     }
-    clTimerDisp *message = g_timerDisp ? g_timerDisp : (g_timerDisp = new clTimerDisp);
+    clTimerDisp *message = TimerDisp_GetOrCreate();
     message->SetTime((float)timer / 60.0f);
     UiSE_CountdownTick(timer);
     if (oldCursor != this->cursor) {
@@ -172,7 +172,7 @@ void clMnCardRenew::Select() {
             }
         }
         g_cardRenewSaving = 0;
-        clTimerDisp *message = g_timerDisp ? g_timerDisp : (g_timerDisp = new clTimerDisp);
+        clTimerDisp *message = TimerDisp_GetOrCreate();
         message->SetTime(-1.0f);
         mark->FadeOut();
     }
@@ -241,7 +241,7 @@ void clMnCardRenew::Eject() {
         break;
     case SUB_EJECT_FADE:
         fader->Step();
-        if (in->held == MENUCMD_DECIDE || fader->Done()) {
+        if (in->command == MENUCMD_DECIDE || fader->Done()) {
             subState = SUB_EJECT_CLOSE;
         }
         break;
@@ -319,7 +319,7 @@ void clMnCardRenew::Create() {
         break;
     case SUB_SAVE_FADE:
         fader->Step();
-        if (in->held == MENUCMD_DECIDE || fader->Done()) {
+        if (in->command == MENUCMD_DECIDE || fader->Done()) {
             text->Close();
             subState = SUB_FINISH;
         }
@@ -351,7 +351,7 @@ static void SetProceedLamp(int pressed) {
  * are gone. */
 void clMnCardRenew::run() {
     clMenuInput *in = teSingleton<clMenuInput>::GetInstance();
-    bool pressed = in->held == MENUCMD_DECIDE;
+    bool pressed = in->command == MENUCMD_DECIDE;
     int oldState = state;
     if (oldState != STATE_INTRO_WAIT && oldState != STATE_EJECT) {
         if (pressed) {
@@ -385,7 +385,7 @@ void clMnCardRenew::run() {
             text->Close();
             text->SetLayout(FLOWMSG_TEST_NOT_SAVED);
         }
-        ItemDisplay_GetOrCreate()->Start(RES_TITLE_RENEW_CARD);
+        TitleDisplay_GetOrCreate()->Start(RES_TITLE_RENEW_CARD);
         CreditMgr_SetActiveSlot(slot);
         fader->Set(0, g_cardRenewFadeLength, g_cardRenewFadeLength);
         state = STATE_INTRO_WAIT;

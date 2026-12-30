@@ -19,7 +19,8 @@ static const int sTireSpriteResources[2] = { RES_TIRE_MARK, RES_TIRE_MARK_ALPHA 
 GXTexObj *g_tireSpriteTextures[2] = { 0, 0 };
 TEXPalette *g_tireSpritePalettes[2] = { 0, 0 };
 GXTlutObj *g_tireSpriteTluts[2] = { 0, 0 };
-extern const Vec2 kEnemyFaceUVs[4] = {{0.0f, 0.01f}, {0.5f, 0.01f}, {0.5f, 0.24f}, {0.0f, 0.24f}};
+/* The first cell of the 2x4 atlas, a little inside its edges. */
+extern const Vec2 kTireSpriteUVs[4] = {{0.0f, 0.01f}, {0.5f, 0.01f}, {0.5f, 0.24f}, {0.0f, 0.24f}};
 
 /* Loads the two textures of the sprite (picture and alpha mask); stops at
  * the first one already loaded or missing. */
@@ -82,11 +83,12 @@ void TireSprite_Release() {
     }
 }
 
-void TireSprite_Draw(TireSprite *s);
+void TireSprite_Draw(void *arg);
 
-void TireSprite_Queue(TireSprite *s) {
+void TireSprite_Queue(void *arg) {
+    TireSprite *s = (TireSprite *)arg;
     if (s && s->visible && !(s->alpha <= 0.0f)) {
-        teSingleton<clDrawManager>::GetInstance()->AddSorted_DepthRange((DrawCallback)TireSprite_Draw, s, s->px, s->py - 1.0f, s->pz, 0.0f);
+        teSingleton<clDrawManager>::GetInstance()->AddSorted_DepthRange(TireSprite_Draw, s, s->px, s->py - 1.0f, s->pz, 0.0f);
     }
 }
 
@@ -134,17 +136,18 @@ inline void TireSprite::DrawVertices(unsigned int color, float u, float v) {
         GXPosition3f32(vx[i], vy[i], vz[i]);
         GXColor1u32(color);
         /* Both texture stages get the same coordinates. */
-        GXTexCoord1f32(u + kEnemyFaceUVs[i].x);
-        GXTexCoord1f32(v + kEnemyFaceUVs[i].y);
-        GXTexCoord1f32(u + kEnemyFaceUVs[i].x);
-        GXTexCoord1f32(v + kEnemyFaceUVs[i].y);
+        GXTexCoord1f32(u + kTireSpriteUVs[i].x);
+        GXTexCoord1f32(v + kTireSpriteUVs[i].y);
+        GXTexCoord1f32(u + kTireSpriteUVs[i].x);
+        GXTexCoord1f32(v + kTireSpriteUVs[i].y);
     }
 }
 
 /* Draws the quad vx/vy/vz (world space) with the
  * cell's part of the atlas, its alpha multiplied by the mask texture. Loads
  * the textures on first use. */
-void TireSprite_Draw(TireSprite *s) {
+void TireSprite_Draw(void *arg) {
+    TireSprite *s = (TireSprite *)arg;
     Mtx m;
 
     if (g_tireSpriteTextures[0] == 0) {

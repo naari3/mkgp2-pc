@@ -1,9 +1,9 @@
 /*
- * imamura/CoinMilage.cpp (by its own debug string), 0x802161C4..
- * 0x802170F0: the coin bonus getters and the coin milestone unlock check
- * (each milestone is a mileage threshold that can unlock an item for the
- * current character), the post-race coin reward calculation, the coin
- * ticket / milestone table lookups and their static initializer.
+ * imamura/CoinMilage.cpp (by its own debug string): the coin
+ * bonus getters and the coin milestone unlock check (each milestone is a
+ * mileage threshold that can unlock an item for the current character), the
+ * post-race coin reward calculation, the coin ticket / milestone table lookups
+ * and their static initializer.
  *
  * One unit: the static initializer ends it, and the debug string of
  * CheckCoinMilestones comes after the reward tables in .rodata.
@@ -23,10 +23,12 @@
 #include "game/RaceClock.h"
 #include "game/types/RankSlot.h"
 #include "game/RoundResult.h"
+#include "game/KeepWithin.h"
 
-/* One course's coin time attack record. */
+/* One course's recorded time attack (TaRecord in clGameTimeAttack.cpp). Only
+ * time is read here, and only from fwd and rev. */
 struct CoinTimeEntry {
-    int course;
+        int character;
     const char *file;
     int frames;
     float time;
@@ -58,7 +60,7 @@ static const int kTaTimeBonus100cc[4] = {
 static const int kTaTimeBonus150cc[4] = {
     25, 20, 15, 10,
 };
-static const int kPerfectBonus[3] = {
+static const int kTaExtraBonus[3] = {
     10, 10, 10,
 };
 
@@ -78,7 +80,18 @@ extern const int g_coinMilestoneCharas[CHARA_COUNT] = {
     CHARA_MAMETCH, CHARA_PACMAN, CHARA_BLINKY, CHARA_WARIO, CHARA_TOAD, CHARA_LUIGI
 };
 extern const int g_coinMilestoneTickets[10] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
-extern const int g_coinTicketAnimIds[10] = { 0xC44, 0xC40, 0xC3F, 0xC41, 0xC42, 0xC45, 0xC47, 0xC43, 0xC48, 0xC46 };
+extern const int g_coinTicketAnimIds[10] = {
+    RES_CP_WIG_PROFESSOR,
+    RES_CP_WIG_COWBOY,
+    RES_CP_WIG_COLOURFUL,
+    RES_CP_WIG_CLEOPATRA,
+    RES_CP_WIG_PIRATE,
+    RES_CP_WIG_SAMURAI,
+    RES_CP_WIG_BEAR,
+    RES_CP_WIG_CAT,
+    RES_CP_WIG_HATTER,
+    RES_CP_WIG_DINOSAUR
+};
 /* Ticket label per kind, [i][isEnglishVersion()]. */
 const char *g_coinTicketTexts[10][2] = {
     { "ちょんまげ", "Special" },
@@ -126,7 +139,6 @@ static int CourseClearIndex(int course, int reverse, int isLong) { return isLong
 
 /* The coin ticket and milestone tables and their lookups. */
 
-extern "C" {
 void CheckCoinMilestones(PlayerData *playerData, int add);
 
 /* The functions stand highest address first: the file is built with
@@ -258,8 +270,8 @@ int CalcEarnedCoins(void) {
         }
         g_taTimeBonus = kTaTimeBonus150cc[k];
         if (!RoundResult_GetInstance()->firstClear) {
-            if ((&g_playerData.completed[1][0][0])[CourseClearIndex(g_cupId - 1, g_reverseRoundFlag, g_longRoundFlag)] == 1) {
-                g_taExtraBonus = RankSlot_GetByIndex(0)->localPlayer ? kPerfectBonus[cc] : 0;
+            if (g_playerData.completed[1][0][CourseClearIndex(g_cupId - 1, g_reverseRoundFlag, g_longRoundFlag)] == 1) {
+                g_taExtraBonus = RankSlot_GetByIndex(0)->localPlayer ? kTaExtraBonus[cc] : 0;
             }
         }
     }
@@ -277,9 +289,7 @@ int CalcEarnedCoins(void) {
 
 /* Adds the challenge coins (none if negative) to the earned coins. */
 void AddChallengeCoins(void) {
-    if (g_challengeCoins < 0) {
-        g_challengeCoins = 0;
-    }
+    KeepAtLeast(g_challengeCoins, 0);
     int total = g_earnedCoins;
     total += g_challengeCoins;
     g_earnedCoins = total;
@@ -447,4 +457,3 @@ CoinMilestone g_coinMilestones[93] = {
     CoinMilestone(COINS_VIEW_UNLOCK, MILESTONE_VIEW_UNLOCK, 0),
 };
 int g_coinMilestoneRewards[57];
-} /* extern "C" */

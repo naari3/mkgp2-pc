@@ -3,7 +3,7 @@
  * challenge (KP_challenge_ashi.dat, joints KP_castle_hontaiNN). A shell that
  * lands near one (clCGameKP calls TriggerNear) hides the piece and throws
  * its fragments (KP_castle_hahen_NN_MM) out at random; they fall and splash
- * into the lava (clLavaSplash) below y -110. CountActive and AllActive tell
+ * into the lava (clLavaSplash) below y -110. CountBroken and AllBroken tell
  * the challenge how many pieces are broken. The TU owns .rodata
  * 0x8036D690..0x8036D728 (spawn table and names), which CW addresses
  * through one hoisted base.
@@ -31,7 +31,7 @@ struct Debris {
 
 struct DebrisGroup {
     HSD_JObj *root;
-    unsigned char active;
+    unsigned char broken; /* the piece is hidden and its fragments thrown */
     Debris *items;
 };
 
@@ -50,14 +50,14 @@ static const DebrisSpawn sDebrisSpawn[DEBRIS_GROUPS] = {
 };
 
 CastleDebris::CastleDebris() {
-    char name[0x100];
 
     model = new clNormal3D("KP_challenge_ashi.dat", 0);
     groups = new DebrisGroup[DEBRIS_GROUPS];
     for (unsigned int g = 0; g < DEBRIS_GROUPS; g++) {
+        char name[0x100];
         sprintf(name, "KP_castle_hontai%02d_joint", g + 1);
         groups[g].root = model->ResolveJointByName(name);
-        groups[g].active = 0;
+        groups[g].broken = 0;
         groups[g].items = new Debris[sDebrisSpawn[g].count];
         for (int i = 0; i < sDebrisSpawn[g].count; i++) {
             sprintf(name, "KP_castle_hahen_%02d_%02d_joint", g + 1, i);
@@ -78,20 +78,20 @@ CastleDebris::~CastleDebris() {
     delete splash;
 }
 
-unsigned char CastleDebris::AllActive() {
+unsigned char CastleDebris::AllBroken() {
     for (unsigned int g = 0; g < DEBRIS_GROUPS; g++) {
-        if (groups[g].active == 0) {
+        if (groups[g].broken == 0) {
             return 0;
         }
     }
     return 1;
 }
 
-int CastleDebris::CountActive() {
+int CastleDebris::CountBroken() {
     int n = 0;
 
     for (unsigned int g = 0; g < DEBRIS_GROUPS; g++) {
-        if (groups[g].active == 1) {
+        if (groups[g].broken == 1) {
             n++;
         }
     }
@@ -108,12 +108,12 @@ float CastleDebris::Rand() {
  * its pieces and throws them out at random. Returns the group, -1 when none
  * is near. */
 int CastleDebris::TriggerNear(Vec *at, float radius) {
-    Vec d;
 
     float range = 10.0f + radius;
     range *= range;
     for (unsigned int g = 0; g < DEBRIS_GROUPS; g++) {
-        if (!groups[g].active) {
+        if (!groups[g].broken) {
+            Vec d;
             PSVECSubtract(at, &sDebrisSpawn[g].pos, &d);
             d.y = 0.0f;
             if (PSVECSquareMag(&d) < range) {
@@ -123,11 +123,11 @@ int CastleDebris::TriggerNear(Vec *at, float radius) {
                     groups[g].items[i].alive = 1;
                     float angle = 360.0f * Rand();
                     float speed = 5.0f * Rand();
-                    groups[g].items[i].vel.x = speed * LUT_Sin12Bit(angle);
-                    groups[g].items[i].vel.y = speed * LUT_Sin12Bit(90.0f * Rand());
-                    groups[g].items[i].vel.z = speed * LUT_CosineDeg(angle);
+                    groups[g].items[i].vel.x = speed * LUT_SinDeg(angle);
+                    groups[g].items[i].vel.y = speed * LUT_SinDeg(90.0f * Rand());
+                    groups[g].items[i].vel.z = speed * LUT_CosDeg(angle);
                 }
-                groups[g].active = 1;
+                groups[g].broken = 1;
                 return g;
             }
         }
@@ -138,12 +138,12 @@ int CastleDebris::TriggerNear(Vec *at, float radius) {
 /* Lets each live piece of the castle fall (gravity 0.2 a frame, at most
  * 10); below -110 it splashes into the lava and hides. */
 void CastleDebris::Update() {
-    Vec pos;
 
     for (unsigned int g = 0; g < DEBRIS_GROUPS; g++) {
-        if (groups[g].active) {
+        if (groups[g].broken) {
             for (int i = 0; i < sDebrisSpawn[g].count; i++) {
                 if (groups[g].items[i].alive) {
+                    Vec pos;
                     HSD_JObjGetTranslation(groups[g].items[i].jobj, &pos);
                     if (groups[g].items[i].vel.y > -10.0f) {
                         groups[g].items[i].vel.y -= 0.2f;

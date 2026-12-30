@@ -1,9 +1,9 @@
 --- a/src/game/DrawEffectKartFx.cpp
 +++ b/src/game/DrawEffectKartFx.cpp
-@@ -3035,7 +3035,12 @@ void KartFx_Star_Update(DrawEffect *self) {
-     for (i = 0; i < 3; ++i) {
-         float yaw[3] = { 0.0f, DEG_TO_RAD(120.0f), DEG_TO_RAD(240.0f) };
+@@ -3091,7 +3091,12 @@ void KartFx_Star_Update(DrawEffect *self) {
          float pitch[3] = { DEG_TO_RAD(-10.0f), 0.0f, DEG_TO_RAD(10.0f) };
+         /* Per character; the last two have no entry
+          * (docs/notes/original_bugs.md). */
 +#ifdef __MWERKS__
          Vec offsets[11] = {
 +#else

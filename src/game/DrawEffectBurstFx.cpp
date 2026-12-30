@@ -1,7 +1,7 @@
-/* DrawEffect callbacks, 0x800C9BE8..0x800CABEC: course smoke and fog, water
- * rings, drops and splashes, the yellow aura, the ruins fire (isekifire.dat)
- * and falling feathers. */
+/* DrawEffect callbacks: course smoke and fog, water rings, drops and splashes,
+ * the yellow aura, the ruins fire (isekifire.dat) and falling feathers. */
 #include "game/DegToRad.h"
+#include "game/AngleTurnInline.h"
 #include "game/DrawEffectAccess.h"
 #include "game/DrawEffectSlotInline.h"
 #include "game/MathLib.h"
@@ -13,6 +13,7 @@
 #include "game/types/math_fns.h"
 #include "game/DrawEffectBurstFx.h"
 #include "game/RandAngleInline.h"
+#include "game/KeepWithin.h"
 
 /* Defined below. */
 void Effect_Smoke_Update(DrawEffect *self);
@@ -20,28 +21,28 @@ void Effect_Fog_Update(DrawEffect *self);
 void Effect_WaterRing_Update(DrawEffect *self);
 void Effect_WaterTip_Update(DrawEffect *self);
 
-/* One-shot: a ring of eight water drops flung up and out (WaterTip), one
- * every 45 degrees with a little jitter, plus a water ring; then gone. */
+/* One-shot: a ring of eight water drops flung up and out, one every 45 degrees
+ * with a little jitter, plus a water ring; then gone. */
 void Effect_WaterSplash_Update(DrawEffect *self) {
-    DrawEffect *e;
+    DrawEffect *drop;
     float base = 0.0f;
 
     for (int i = 0; i < 8; i++) {
-        e = DrawEffect_SpawnDirect(Effect_WaterTip_Update);
-        if (e != 0) {
+        drop = DrawEffect_SpawnDirect(Effect_WaterTip_Update);
+        if (drop != 0) {
             float yaw = DEG_TO_RAD(Rand_RangeFloat(-20.0f, 20.0f)) + base;
-            Vec3_Set(&e->pos, 0.0f, 0.0f, Rand_RangeFloat(2.0f, 5.0f));
-            Vec2_RotateY(&e->pos, &e->pos, yaw);
-            Vec3_Add_DestFirst(&e->pos, &self->pos, &e->pos);
-            Vec3_Set(&e->vel, 0.0f, 0.0f, Rand_RangeFloat(0.5f, 1.5f));
-            Vec2_RotateX(&e->vel, &e->vel, Rand_Angle(-60.0f, -30.0f));
-            Vec2_RotateY(&e->vel, &e->vel, yaw);
+            Vec3_Set(&drop->pos, 0.0f, 0.0f, Rand_RangeFloat(2.0f, 5.0f));
+            Vec2_RotateY(&drop->pos, &drop->pos, yaw);
+            Vec3_Add_DestFirst(&drop->pos, &self->pos, &drop->pos);
+            Vec3_Set(&drop->vel, 0.0f, 0.0f, Rand_RangeFloat(0.5f, 1.5f));
+            Vec2_RotateX(&drop->vel, &drop->vel, Rand_Angle(-60.0f, -30.0f));
+            Vec2_RotateY(&drop->vel, &drop->vel, yaw);
         }
         base += DEG_TO_RAD(45.0f);
     }
-    e = DrawEffect_SpawnDirect(Effect_WaterRing_Update);
-    if (e != 0) {
-        Vec3_Copy(&e->pos, &self->pos);
+    drop = DrawEffect_SpawnDirect(Effect_WaterRing_Update);
+    if (drop != 0) {
+        Vec3_Copy(&drop->pos, &self->pos);
     }
     self->Free();
 }
@@ -59,18 +60,16 @@ void Effect_WaterTip_Update(DrawEffect *self) {
         self->state++;
     case DRAWEFFECT_STATE_RUN:
         self->vel.y -= 0.09f;
-        if (self->work.timers[0] == 0) {
-            if (self->FadeStep(0.2f)) {
-                self->Free();
-                return;
-            }
+        if (self->work.timers[0] == 0 && self->FadeStep(0.2f)) {
+            self->Free();
+            return;
         }
         break;
     }
-    Vec3_Add_DestFirst(&self->pos, &self->pos, &self->vel);
-    self->scale = self->work.scaled.base * self->work.scaled.grow;
+    self->Move();
+    self->UpdateGrownScale();
     self->PlaceSlotUnturned();
-    DrawEffect_TickTimers(self->work.timers);
+    self->TickTimers();
 }
 
 /* A ring on the water that grows, and fades after 10 frames. */
@@ -84,21 +83,19 @@ void Effect_WaterRing_Update(DrawEffect *self) {
         self->state++;
     case DRAWEFFECT_STATE_RUN:
         self->scale += 0.1f;
-        if (self->work.timers[0] == 0) {
-            if (self->FadeStep(0.1f)) {
-                self->Free();
-                return;
-            }
+        if (self->work.timers[0] == 0 && self->FadeStep(0.1f)) {
+            self->Free();
+            return;
         }
         break;
     }
     self->PlaceSlotUnturned();
-    DrawEffect_TickTimers(self->work.timers);
+    self->TickTimers();
 }
 
 /* Owns two yellow aura planes (eff_tip_aura_yellow.dat) (spawned on the first
  * tick) and keeps each one pushed a fixed distance from the parent along the
- * camera->parent direction. */
+ * line to the camera, one behind it and one before it. */
 void Effect_YellowAura_Update(DrawEffect *self) {
     DrawEffectWork *links = &self->work;
     float dist[2] = { 6.0f, -6.0f };
@@ -124,10 +121,10 @@ void Effect_YellowAura_Update(DrawEffect *self) {
 
     for (i = 0; i < 2; i++) {
         if (links->children[i] != 0) {
-            Vec d;
-            Vec3_Subtract_DestFirst(&d, &self->pos, &g_drawEffectCamera.eye);
-            Vec3_SetLength(&d, &d, dist[i]);
-            Vec3_Add_DestFirst(&links->children[i]->pos, &self->pos, &d);
+            Vec outward;
+            Vec3_Subtract_DestFirst(&outward, &self->pos, &g_drawEffectCamera.eye);
+            Vec3_SetLength(&outward, &outward, dist[i]);
+            Vec3_Add_DestFirst(&links->children[i]->pos, &self->pos, &outward);
             links->children[i]->slot.SetPositionFromVec(links->children[i]->pos);
         }
     }
@@ -142,24 +139,24 @@ void Effect_FogSpawner_Update(DrawEffect *self) {
         self->state++;
     case DRAWEFFECT_STATE_RUN:
         if (self->work.timers[0] == 0) {
-            DrawEffect *e = DrawEffect_SpawnDirect(Effect_Fog_Update);
-            if (e != 0) {
-                e->pos.x = Rand_RangeFloat(-20.0f, 20.0f);
-                e->pos.y = Rand_RangeFloat(2.0f, 5.0f);
-                e->pos.z = Rand_RangeFloat(-2.0f, 2.0f);
-                Vec3_Scale(8.0f, &e->pos, &e->pos);
-                Vec2_RotateY(&e->pos, &e->pos, self->rot.y);
-                Vec3_Add_DestFirst(&e->pos, &self->pos, &e->pos);
+            DrawEffect *fog = DrawEffect_SpawnDirect(Effect_Fog_Update);
+            if (fog != 0) {
+                fog->pos.x = Rand_RangeFloat(-20.0f, 20.0f);
+                fog->pos.y = Rand_RangeFloat(2.0f, 5.0f);
+                fog->pos.z = Rand_RangeFloat(-2.0f, 2.0f);
+                Vec3_Scale(8.0f, &fog->pos, &fog->pos);
+                Vec2_RotateY(&fog->pos, &fog->pos, self->rot.y);
+                Vec3_Add_DestFirst(&fog->pos, &self->pos, &fog->pos);
             }
             self->work.timers[0] = 5;
         }
         break;
     }
-    DrawEffect_TickTimers(self->work.timers);
+    self->TickTimers();
 }
 
 /* A fog plane (FXMODEL_KIRI) with a random roll. It fades in over 15 frames,
- * then keeps growing and fades out once its timer runs down. */
+ * then grows on while it fades out over 15 more. */
 void Effect_Fog_Update(DrawEffect *self) {
     switch (self->state) {
     case DRAWEFFECT_STATE_SETUP:
@@ -168,7 +165,7 @@ void Effect_Fog_Update(DrawEffect *self) {
         self->work.scaled.base = Rand_RangeFloat(0.5f, 1.5f);
         self->work.scaled.grow = 1.0f;
         self->slot.alpha = 0.0f;
-        self->rot.z = Rand_Angle(-180.0f, 180.0f);
+        self->TiltAtRandom(180.0f);
         self->state++;
     case DRAWEFFECT_STATE_RUN:
         self->slot.alpha += 1.0f / 15.0f;
@@ -179,20 +176,18 @@ void Effect_Fog_Update(DrawEffect *self) {
         break;
     case DRAWEFFECT_STATE_OUT:
         self->work.scaled.grow += 0.01f;
-        if (self->work.timers[0] == 0) {
-            if (self->FadeStepToZero(1.0f / 15.0f)) {
-                self->Free();
-                return;
-            }
+        if (self->work.timers[0] == 0 && self->FadeStepToZero(1.0f / 15.0f)) {
+            self->Free();
+            return;
         }
         break;
     }
 
     self->scale = 8.0f * (2.0f * (self->work.scaled.base * self->work.scaled.grow));
     self->slot.SetPositionFromVec(self->pos);
-    float w = 3.0f * self->scale;
-    self->slot.SetScaleVec3(w, self->scale, w);
-    DrawEffect_TickTimers(self->work.timers);
+    float width = 3.0f * self->scale;
+    self->slot.SetScaleVec3(width, self->scale, width);
+    self->TickTimers();
 }
 
 /* A ruins fire placed on the course: binds isekifire.dat once, at scale 0.6
@@ -221,7 +216,8 @@ void Effect_IsekiFire_Init(DrawEffect *self) {
 }
 
 /* Tumbling feather (FXMODEL_FEATHER_YELLOW or FXMODEL_PEACH_FEATHER) with
- * random spin rates. It bobs by |f(yaw)|, lives 120 frames and then fades
+ * random spin rates. It falls faster or slower as it
+ * tumbles, lives 120 frames and then fades
  * out. */
 void Effect_Feather_Update(DrawEffect *self) {
     switch (self->state) {
@@ -239,23 +235,21 @@ void Effect_Feather_Update(DrawEffect *self) {
         self->work.spin.y = Rand_Angle(-10.0f, 10.0f);
         self->state++;
     case DRAWEFFECT_STATE_RUN:
-        if (self->work.timers[0] == 0) {
-            if (self->FadeStepToZero(0.05f)) {
-                self->Free();
-                return;
-            }
+        if (self->work.timers[0] == 0 && self->FadeStepToZero(0.05f)) {
+            self->Free();
+            return;
         }
         break;
     }
 
-    self->rot.x = Angle_Wrap(self->rot.x + self->work.spin.x);
-    self->rot.y = Angle_Wrap(self->rot.y + self->work.spin.y);
+    Angle_Turn(self->rot.x, self->work.spin.x);
+    Angle_Turn(self->rot.y, self->work.spin.y);
     self->vel.y = -0.2f * Math_FAbs(cosf(self->rot.x)) + (-0.05f);
-    Vec3_Add_DestFirst(&self->pos, &self->pos, &self->vel);
+    self->Move();
     self->slot.SetPositionFromVec(self->pos);
     self->slot.SetRotationXYZFromVec(self->rot);
     self->slot.SetScaleUniform(self->scale);
-    DrawEffect_TickTimer(&self->work.timers[0]);
+    Timer_Tick(&self->work.timers[0]);
 }
 
 /* Course smoke: lets out a puff (Effect_Smoke_Update) every 30 to 50
@@ -277,10 +271,10 @@ void Effect_SmokeSpawner_Update(DrawEffect *self) {
         break;
     }
     if (self->work.timers[0] == 0) {
-        DrawEffect *e = DrawEffect_SpawnDirect(Effect_Smoke_Update);
-        if (e != 0) {
-            Vec3_Copy(&e->pos, &self->pos);
-            e->variant = self->variant;
+        DrawEffect *smoke = DrawEffect_SpawnDirect(Effect_Smoke_Update);
+        if (smoke != 0) {
+            Vec3_Copy(&smoke->pos, &self->pos);
+            smoke->variant = self->variant;
         }
         if (self->variant == COURSESMOKE_SMALL) {
             self->work.timers[0] = (unsigned char)Rand_RangeInt(30, 50);
@@ -288,56 +282,59 @@ void Effect_SmokeSpawner_Update(DrawEffect *self) {
             self->work.timers[0] = (unsigned char)Rand_RangeInt(90, 150);
         }
     }
-    DrawEffect_TickTimers(self->work.timers);
+    self->TickTimers();
 }
 
-/* Sparkle spray puff (FXMODEL_SMOKE_NORMAL_W) with a random roll that drifts
- * backward. Variant 0 is a small long-lived puff; other variants are large,
+/* Small or large course smoke. */
+static inline void PickSmokeSize(DrawEffect *self) {
+    if (self->variant == COURSESMOKE_SMALL) {
+        Vec3_Set(&self->slot.color, 0.6f, 0.6f, 0.7f);
+        self->work.courseSmoke.base = Rand_RangeFloat(1.5f, 2.5f);
+        Vec3_Set(&self->vel, 0.0f, Rand_RangeFloat(0.15f, 0.25f), Rand_RangeFloat(0.05f, 0.15f));
+        Vec2_RotateY(&self->vel, &self->vel, DEG_TO_RAD(180.0f));
+        self->work.timers[0] = 600;
+        self->work.courseSmoke.fadeStep = 0.02f;
+        self->work.courseSmoke.peakAlpha = 0.3f;
+    } else {
+        Vec3_Set(&self->slot.color, 0.9f, 0.9f, 1.0f);
+        self->work.courseSmoke.base = Rand_RangeFloat(30.0f, 45.0f);
+        Vec3_Set(&self->vel, 0.0f, 1.0f, Rand_RangeFloat(0.9f, 1.0f));
+        Vec2_RotateY(&self->vel, &self->vel, DEG_TO_RAD(180.0f));
+        self->work.timers[0] = 500;
+        self->work.courseSmoke.fadeStep = 0.01f;
+        self->work.courseSmoke.peakAlpha = 0.5f;
+        self->slot.flags = SPRITE_ALWAYS_VISIBLE;
+    }
+}
+
+/* Course smoke puff (FXMODEL_SMOKE_NORMAL_W) with a random roll that rises and
+ * drifts to -z. Variant 0 is a small long-lived puff; other variants are large,
  * grow slowly and fade in to half opacity. */
 void Effect_Smoke_Update(DrawEffect *self) {
     switch (self->state) {
     case DRAWEFFECT_STATE_SETUP:
         self->slot.BindResourceEx(FXMODEL_SMOKE_NORMAL_W);
-        self->work.sparkle.grow = 1.0f;
+        self->work.courseSmoke.grow = 1.0f;
         self->slot.alpha = 0.0f;
-        self->rot.z = Rand_Angle(-180.0f, 180.0f);
-        if (self->variant == COURSESMOKE_SMALL) {
-            Vec3_Set(&self->slot.color, 0.6f, 0.6f, 0.7f);
-            self->work.sparkle.base = Rand_RangeFloat(1.5f, 2.5f);
-            Vec3_Set(&self->vel, 0.0f, Rand_RangeFloat(0.15f, 0.25f), Rand_RangeFloat(0.05f, 0.15f));
-            Vec2_RotateY(&self->vel, &self->vel, DEG_TO_RAD(180.0f));
-            self->work.timers[0] = 600;
-            self->work.sparkle.fadeStep = 0.02f;
-            self->work.sparkle.peakAlpha = 0.3f;
-        } else {
-            Vec3_Set(&self->slot.color, 0.9f, 0.9f, 1.0f);
-            self->work.sparkle.base = Rand_RangeFloat(30.0f, 45.0f);
-            Vec3_Set(&self->vel, 0.0f, 1.0f, Rand_RangeFloat(0.9f, 1.0f));
-            Vec2_RotateY(&self->vel, &self->vel, DEG_TO_RAD(180.0f));
-            self->work.timers[0] = 500;
-            self->work.sparkle.fadeStep = 0.01f;
-            self->work.sparkle.peakAlpha = 0.5f;
-            self->slot.flags = SPRITE_ALWAYS_VISIBLE;
-        }
+        self->TiltAtRandom(180.0f);
+        PickSmokeSize(self);
         self->state++;
     case DRAWEFFECT_STATE_RUN:
         if (self->variant != COURSESMOKE_SMALL) {
-            self->work.sparkle.grow += 0.002f;
+            self->work.courseSmoke.grow += 0.002f;
         }
         if (self->work.timers[0] != 0) {
-            self->slot.alpha += self->work.sparkle.peakAlpha / 20.0f;
-            if (self->work.sparkle.peakAlpha < self->slot.alpha) {
-                self->slot.alpha = self->work.sparkle.peakAlpha;
-            }
-        } else if (self->FadeStepToZero(self->work.sparkle.fadeStep)) {
+            self->slot.alpha += self->work.courseSmoke.peakAlpha / 20.0f;
+            KeepAtMost(self->slot.alpha, self->work.courseSmoke.peakAlpha);
+        } else if (self->FadeStepToZero(self->work.courseSmoke.fadeStep)) {
             self->Free();
             return;
         }
         break;
     }
 
-    Vec3_Add_DestFirst(&self->pos, &self->pos, &self->vel);
-    self->scale = self->work.sparkle.base * self->work.sparkle.grow;
+    self->Move();
+    self->scale = self->work.courseSmoke.base * self->work.courseSmoke.grow;
     self->PlaceSlot();
-    DrawEffect_TickTimers(self->work.timers);
+    self->TickTimers();
 }

@@ -10,11 +10,10 @@
  */
 
 #include "game/types/Matrix44.h"
+#include "game/types/Vec3c.h"
 
 struct KartDriver;
 struct clNormal3D;
-
-#include "game/types/Vec3c.h"
 
 /* KartVisual::visualState: the tint DispatchEffectRenderByState adds to the
  * kart (the KartItem_RenderCb_<colour> pairs). secondaryVisualState takes
@@ -56,8 +55,8 @@ struct KartVisual {
     void *x14;  /* SpawnHitEffect spawns only while set; nothing sets it */
     float wheelHeight;
     Matrix44 modelMatrix;
-    Vec3c matrixRow;
-    Matrix44 localMatrix;
+    Vec3c matrixRow;  /* SetMatrixRow (car.cpp, clEnemyThink); nothing reads it */
+    Matrix44 localMatrix;  /* set to identity at init; nothing reads it */
     clNormal3D *model;        /* 0xA8: tornado.dat */
     float steer;
     float initialTireStrength;
@@ -76,7 +75,7 @@ struct KartVisual {
     Vec3c scale;
     unsigned char flagF8;  /* flagF8, valueFC: cleared at init, never read */
     float valueFC;
-    int renderFrames;
+    int tornadoFadeFrames;  /* 60 on a tornado hit (ITEM_TATUMAKI_HIT): the tornado model fades over them; -1 at init */
     int wheelScaleMode;   /* KartWheelScaleMode */
     float targetWheelScale;
     float wheelScale;
@@ -133,7 +132,7 @@ struct KartVisual {
     void EndRenderOverride();
     void FlushRenderIfReady();
     void FlushPendingRender();
-    void SetVisualState(int r, int restart);
+    void SetVisualState(int r, unsigned char restart);
     void ReapplyCompact(int item, int restart);
 };
 

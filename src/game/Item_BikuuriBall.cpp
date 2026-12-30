@@ -1,5 +1,4 @@
-/* 0x80111D8C..0x80112738: the surprise ball (ITEM_BIKUURI_BALL,
- * it_t_03_surprise_ball.dat). */
+/* The surprise ball (ITEM_BIKUURI_BALL, it_t_03_surprise_ball.dat). */
 #include "game/DegToRad.h"
 #include "game/voice/RaceVoice.h"
 #include "game/ItemMotionInline.h"
@@ -31,53 +30,53 @@
  * (Item_BikuuriBall_HeldThrown). Whatever it meets (a kart, an item, a wall,
  * the ground) or the end of its time make it burst into its cloud
  * (ITEM_BIKUURI_BALL_HIT, Item_Tick_BikuuriBallBurst in Item_Explosion.cpp);
- * pushed, it circles the pusher. */
-static void Item_BikuuriBall_OrbitBack(ItemObject *self, ItemWorkCommon *sub);
-static void Item_BikuuriBall_TetherToKart(ItemObject *self, ItemWorkCommon *sub);
-void Item_BikuuriBall_HeldThrown(ItemObject *self, ItemWorkCommon *sub);
+ * caught by a tornado, it whirls round it. */
+static void Item_BikuuriBall_Whirl(ItemObject *self, ItemWorkCommon *work);
+static void Item_BikuuriBall_TetherToKart(ItemObject *self, ItemWorkCommon *work);
+void Item_BikuuriBall_HeldThrown(ItemObject *self, ItemWorkCommon *work);
 
 /* The ball bursts: its cloud takes over the alias, place and owner, and
  * the ball is done. */
-static void BikuuriBall_Burst(ItemObject *self, ItemWorkCommon *sub) {
-    self->LeaveHit(ITEM_BIKUURI_BALL_HIT, *sub);
+static void BikuuriBall_Burst(ItemObject *self, ItemWorkCommon *work) {
+    self->LeaveHit(ITEM_BIKUURI_BALL_HIT, *work);
     self->Finish();
 }
 
-/* The surprise ball's tick: held and thrown, then its reaction (circle back
- * when pushed, else burst). */
+/* The surprise ball's tick: held and thrown, then its reaction (whirl round a
+ * tornado, else burst). */
 void Item_Tick_BikuuriBall(ItemObject *self) {
-    ItemWorkCommon *sub = &self->common;
+    ItemWorkCommon *work = &self->common;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         self->sprite.Init(ITEMMODEL_IT_T_03_SURPRISE_BALL);
         self->StartSpriteAnim(3);
-        self->StartActiveWithPriority(3);
+        self->StartActiveWithPriority(ITEMPRI_MEDIUM);
     case ITEM_STATE_ACTIVE:
-        Item_BikuuriBall_HeldThrown(self, sub);
+        Item_BikuuriBall_HeldThrown(self, work);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
         case ITEM_REACT_HIT_KART:
-            BikuuriBall_Burst(self, sub);
+            BikuuriBall_Burst(self, work);
             break;
         case ITEM_REACT_TETHER:
-            Item_BikuuriBall_TetherToKart(self, sub);
+            Item_BikuuriBall_TetherToKart(self, work);
             break;
         case ITEM_REACT_ITEM_HIT:
-            BikuuriBall_Burst(self, sub);
+            BikuuriBall_Burst(self, work);
             break;
-        case ITEM_REACT_PUSHED:
-            Item_BikuuriBall_OrbitBack(self, sub);
+        case ITEM_REACT_TORNADO:
+            Item_BikuuriBall_Whirl(self, work);
             break;
         case ITEM_REACT_WALL:
-            BikuuriBall_Burst(self, sub);
+            BikuuriBall_Burst(self, work);
             break;
         case ITEM_REACT_LANDED:
-            BikuuriBall_Burst(self, sub);
+            BikuuriBall_Burst(self, work);
             break;
         case ITEM_REACT_TIMEOUT:
-            BikuuriBall_Burst(self, sub);
+            BikuuriBall_Burst(self, work);
             break;
         }
         break;
@@ -87,12 +86,32 @@ void Item_Tick_BikuuriBall(ItemObject *self) {
     }
     self->Move();
     self->sprite.SetTransform(self->position, self->rotation, self->scale);
-    ItemObject_TickTimers(sub->timers);
+    Timers_Tick(work->timers);
+}
+
+/* In the hand, until it is thrown or taken away. */
+static inline void TickHeld(ItemObject *self, ItemWorkCommon *work) {
+    switch (self->subStep) {
+    case ITEM_STEP_SETUP:
+        self->ShowFadingIn();
+        self->subStep++;
+    case ITEM_STEP_RUN:
+        self->HoldOnHandJoint(work->driver, 0.0f, DEG_TO_RAD(165.0f), 1.0f);
+        switch (work->launch) {
+        case ITEM_LAUNCH_RELEASE:
+            self->Throw(&work->launch, 1.0f, DEG_TO_RAD(-2.0f), 0);
+            break;
+        case ITEM_LAUNCH_DISCARD:
+            self->Finish();
+            break;
+        }
+        break;
+    }
 }
 
 /* In the hand until thrown (or discarded); then it falls homing for up to
- * 60 frames and reacts to karts, items, pushes, walls and landing. */
-void Item_BikuuriBall_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
+ * 60 frames and reacts to karts, items, tornadoes, walls and landing. */
+void Item_BikuuriBall_HeldThrown(ItemObject *self, ItemWorkCommon *work) {
     int landed;
     int collision;
 
@@ -100,49 +119,30 @@ void Item_BikuuriBall_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
     case ITEM_STEP_SETUP:
         self->NextStep();
     case ITEM_STEP_HELD:
-        switch (self->subStep) {
-        case ITEM_STEP_SETUP:
-            self->ShowFadingIn();
-            self->subStep++;
-        case ITEM_STEP_RUN:
-            self->HoldOnHandJoint(sub->driver, 0.0f, DEG_TO_RAD(165.0f), 1.0f);
-            switch (sub->launch) {
-            case ITEM_LAUNCH_RELEASE:
-                self->Throw(&sub->launch, 1.0f, DEG_TO_RAD(-2.0f), 0);
-                break;
-            case ITEM_LAUNCH_DISCARD:
-                self->Finish();
-                break;
-            }
-            break;
-        }
+        TickHeld(self, work);
         break;
     case ITEM_STEP_THROWN:
         switch (self->subStep) {
         case ITEM_STEP_SETUP:
             self->HitOnWithShadow();
-            sub->timers[0] = 60;
-            sub->timers[1] = 0;
+            Timers_Start(work->timers, 60);
             self->subStep++;
         case ITEM_STEP_RUN:
             break;
         }
-        self->velocity.y += -0.1f;
-        self->HomingScanAndSteer(&self->rotation.y, 1);
+        self->FallAndSteer();
         self->EaseScale(1.0f);
         collision = self->CheckCollision();
         switch (collision) {
         case ITEMCOLL_HIT:
-            Item_SayHit(self, sub->driver);
+            self->SayHit(work->driver);
         case ITEMCOLL_BLOCKED:
-            if (collision == ITEMCOLL_BLOCKED) {
-                Item_SayBlocked(self, sub->driver);
-            }
+            self->SayIfBlocked(work, collision);
         case ITEMCOLL_HELD:
             if (collision == ITEMCOLL_HELD) {
-                Item_SayHeld(self, sub->driver);
+                self->SayHeld(work->driver);
             }
-            self->StrikeAndEnd(collision, &sub->target);
+            self->StrikeAndEnd(collision, &work->target);
             if (collision != ITEMCOLL_HELD) {
                 self->Stop();
                 self->React(ITEM_REACT_HIT_KART);
@@ -151,18 +151,18 @@ void Item_BikuuriBall_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
             self->React(ITEM_REACT_TETHER);
             return;
         case ITEMCOLL_DEFLECTED:
-            Item_SayDeflected(self, sub->driver);
-            sub->homing = 0;
+            self->SayDeflected(work->driver);
+            work->homing = 0;
             Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
                                             self->velocity);
             ItemTracker_SetTrackPhase(self, 0);
-            sub->timers[1] = 5;
+            work->timers[1] = 5;
             break;
         case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
-        self->BackOnTrackAfter(sub->timers[1]);
+        self->TrackAgainAfter(work->timers[1]);
         if (self->hitState == ITEMHIT_HIT) {
             self->HitOff();
             self->ReactToHitStopping();
@@ -178,18 +178,18 @@ void Item_BikuuriBall_HeldThrown(ItemObject *self, ItemWorkCommon *sub) {
             self->HitOffAndReact(ITEM_REACT_LANDED);
             return;
         }
-        self->TimeOut(sub->timers[0]);
+        self->TimeOut(work->timers[0]);
         break;
     }
 }
 
 /* ITEMCOLL_HELD (ItemObject::CheckCollision never returns it): shrinks into
  * the target's teresa joint (KARTJOINT_TERESA); the target gets the item. */
-static void Item_BikuuriBall_TetherToKart(ItemObject *self, ItemWorkCommon *sub) {
-    self->ReturnToOwner(&sub->tether, &sub->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
+static void Item_BikuuriBall_TetherToKart(ItemObject *self, ItemWorkCommon *work) {
+    self->ReturnToOwner(&work->tether, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }
 
-/* Pushed by a kart (ITEM_REACT_PUSHED): circles it for 30 frames. */
-static void Item_BikuuriBall_OrbitBack(ItemObject *self, ItemWorkCommon *sub) {
-    self->OrbitHitter(&sub->anchor, &sub->timers[0], 1.0f, DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
+/* Caught by a tornado (ITEM_REACT_TORNADO): whirls round it for 30 frames. */
+static void Item_BikuuriBall_Whirl(ItemObject *self, ItemWorkCommon *work) {
+    self->WhirlReaction(&work->anchor, &work->timers[0], 1.0f, DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
 }

@@ -5,10 +5,10 @@
 
 struct ItemObject;
 
-/* Work area (ItemObject::work) of the launcher item ticked by Item_Tick_Pump:
+/* Work area (ItemObject::work) of the pump (Item_Tick_Pump):
  * held in the hand (Item_Pump_Held), then mounted on the kart where it swings
- * left and right, aims at the nearest kart in its cone and fires item
- * 0x9E (Item_Pump_MountedAimFire). */
+ * left and right, aims at the nearest kart in its cone and fires
+ * ITEM_PUMP_HIT (Item_Pump_MountedAimFire). */
 typedef struct LauncherItemWork LauncherItemWork;
 struct LauncherItemWork {
     /* 0x000 */ unsigned char swingRight;  /* swing direction */
@@ -23,7 +23,7 @@ struct LauncherItemWork {
     /* 0x06C */ struct AnimState *animA;  /* AnimStatePool entries scaling two joints */
     /* 0x070 */ struct AnimState *animB;
     /* 0x074 */ unsigned char pad_074[0x20];
-    /* 0x094 */ void *owner;
+    /* 0x094 */ int ownerSlot;
     /* 0x098 */ KartDriver *driver;
     /* 0x09C */ KartDriver *target;
     /* 0x0A0 */ signed char launch;  /* enum ItemLaunch */

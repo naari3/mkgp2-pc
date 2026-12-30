@@ -6,6 +6,7 @@
  * docs/notes/rtti_classes.md, "clEzNamCam2 family". */
 #include "game/NamCam.h"
 #include "game/PCBCheck.h"
+#include "game/types/PcbLinkSlot.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/Sci2CardRW.h"
 #include "game/types/size_t.h"
@@ -19,7 +20,6 @@
 
 #include <dolphin/gx/GXStruct.h>
 
-/* Private views of the camera capture flow, inferred from target accesses. */
 #include "game/types/operator_new.h"
 #include "game/types/clMnTaskManager.h"
 #include "game/clMnSetting.h"
@@ -50,7 +50,6 @@ struct NamCamByte {
 };
 struct NamCamImage {
     unsigned char ready;
-    char pad01[3];
     std::auto_ptr<NamCamByte> display;
     std::auto_ptr<NamCamByte> scratch;
     GXTexObj texture;
@@ -72,26 +71,21 @@ struct NamCamSession {
     std::auto_ptr<NamCamImage> image;
     std::auto_ptr<NamCamBuffers> buffers;
     unsigned char ready;
-    char pad09[3];
     char *pixels;
     NamCamSession();
     ~NamCamSession() { NamCam_End(); delete[] pixels; }
 };
 
-/* The scene list the camera scene owns (its destructor is defined here, in
- * NamCamFlow_mntask.inc). */
-
 /* The camera scenes' base: capture, fade and the countdown timer. */
 class clNamcamMenuInterface : public clSceneInterface {
 public:
     std::auto_ptr<NamCamSession> capture;
-    int player;
+    int chara;  /* the character whose pictures are shown */
     std::auto_ptr<clIntCounter> fade;
     int color;
     int timer;
     unsigned char camera;
-    char pad1D[3];
-    clNamcamMenuInterface(int player);
+    clNamcamMenuInterface(int chara);
     virtual ~clNamcamMenuInterface();
 };
 /* The photo-taking scene. */
@@ -111,7 +105,7 @@ public:
     int state;
     std::auto_ptr<clMnTaskManager> list;
     TextManager *text;
-    clEzNamCam2(int player, int mode);
+    clEzNamCam2(int chara, int mode);
     virtual ~clEzNamCam2();
     virtual void Destroy();
     virtual void Update();
@@ -434,6 +428,8 @@ static const Vec2 kNamCamConfirm[2] = {
     {320.0f, 348.0f},
     {320.0f, 348.0f}
 };
+/* The character's camera picture (nam_*.tpl, four pictures each), by
+ * character and display. */
 static const int kNamCamIcons[11][4] = {
     {0x55c, 0x55d, 0x55e, 0x55f},
     {0x558, 0x559, 0x55a, 0x55b},
@@ -447,7 +443,8 @@ static const int kNamCamIcons[11][4] = {
     {0x560, 0x561, 0x562, 0x563},
     {0x548, 0x549, 0x54a, 0x54b}
 };
-static const NamCamLangRes kNamCamModes[11] = {
+/* The character's banner (sprite_sel_2_2.tpl), by character. */
+static const NamCamLangRes kNamCamCharaBanners[11] = {
     {0x71e, 0x259},
     {0x71f, 0x25a},
     {0x722, 0x25d},
@@ -460,11 +457,11 @@ static const NamCamLangRes kNamCamModes[11] = {
     {0x727, 0x262},
     {0x726, 0x261}
 };
-static const Vec2 kNamCamEnglish[2] = {
+static const Vec2 kNamCamHintPosJp[2] = {
     {160.0f, 400.0f},
     {170.0f, 420.0f}
 };
-static const Vec2 kNamCamJapanese[2] = {
+static const Vec2 kNamCamHintPosEn[2] = {
     {200.0f, 400.0f},
     {207.5f, 420.0f}
 };
@@ -480,8 +477,8 @@ extern float g_namCamFrameScale;
 
 /* Vertex texture coordinates and positions of the photo quad (written by
  * NamCamImage::Draw), and the photo position and scale. */
-/* GX vertex arrays (GXSetArray in NamCamImage::Draw): 32-byte aligned,
- * which puts the unit's .data on a 32-byte boundary (0x804E52C0). */
+/* GX vertex arrays (GXSetArray in NamCamImage::Draw): 32-byte aligned, which
+ * puts the unit's .data on a 32-byte boundary. */
 short g_namCamTexCoords[16] __attribute__((aligned(32))) = {0};
 short g_namCamQuadPos[8] __attribute__((aligned(32))) = {0};
 static const float kNamCamNamePos[2] = {100.0f, 98.0f};
@@ -536,7 +533,7 @@ inline void clEzNamCam2::CopyCapture() {
         void *context = GetDisplayContext(GetDisplayBufferIndex());
         DrawNamCamImage(context,
             capture->buffers->pixels, 320, 240, GX_TF_RGBA8,
-            (unsigned short)((int)left - offsetX),
+            (int)left - offsetX,
             (unsigned short)((int)top - offsetY),
             (unsigned short)((int)right - offsetX),
             (unsigned short)((int)bottom - offsetY), 128, 128, GX_TF_RGB565);
@@ -635,7 +632,8 @@ void clEzNamCamCount::Draw() {}
 
 clNamcamMenuInterface::~clNamcamMenuInterface() {}
 
-clEzNamCam2::clEzNamCam2(int whichPlayer, int mode) : clNamcamMenuInterface(whichPlayer),
+/* mode: 0 from the single-race menu, 1 from the battle menu; not used. */
+clEzNamCam2::clEzNamCam2(int chara, int mode) : clNamcamMenuInterface(chara),
     state(STATE_FADE_IN), list(new clMnTaskManager) {
     if (!CameraAvailable_Get()) camera = 0;
     else if (CameraOff_Get() == 1) camera = 0;
@@ -647,18 +645,18 @@ clEzNamCam2::clEzNamCam2(int whichPlayer, int mode) : clNamcamMenuInterface(whic
     PreloadResource(RES_NAMCAM_DIGIT_0);
     if (!isEnglishVersion()) {
         PreloadResource(RES_NAMCAM_CAMERA_UNAVAILABLE);
-        PreloadResource(kNamCamModes[whichPlayer].jp);
-        PreloadResource(kNamCamIcons[whichPlayer][0]);
+        PreloadResource(kNamCamCharaBanners[chara].jp);
+        PreloadResource(kNamCamIcons[chara][0]);
     } else {
         PreloadResource(RES_NAMCAM_CAMERA_UNAVAILABLE_E);
-        PreloadResource(kNamCamModes[whichPlayer].en);
-        PreloadResource(kNamCamIcons[whichPlayer][1]);
+        PreloadResource(kNamCamCharaBanners[chara].en);
+        PreloadResource(kNamCamIcons[chara][1]);
     }
     text = new TextManager[3];
     text->font = 1;
     text->SetPos(kNamCamNamePos[0], kNamCamNamePos[1]);
-    if (Sci2Card_IsCardInReader()) text->SetTextureW(g_playerData.name);
-    else text->SetTexture("　");
+    if (Sci2Card_IsCardInReader()) text->SetTextW(g_playerData.name);
+    else text->SetText("　");
     text[1].color = 0xFFFFFFBF;
     text[1].SetScale(1.25f, 1.25f);
     text[2].color = 0xFFFFFFBF;
@@ -667,19 +665,19 @@ clEzNamCam2::clEzNamCam2(int whichPlayer, int mode) : clNamcamMenuInterface(whic
      * or with both coordinates passed from the table, X is loaded first. */
     float y;
     if (!isEnglishVersion()) {
-        y = kNamCamEnglish[0].y;
-        text[1].SetPos(kNamCamEnglish[0].x, y);
-        text[1].SetTexture(g_namCamHintJp[0]);
-        y = kNamCamEnglish[1].y;
-        text[2].SetPos(kNamCamEnglish[1].x, y);
-        text[2].SetTexture(g_namCamHintJp[1]);
+        y = kNamCamHintPosJp[0].y;
+        text[1].SetPos(kNamCamHintPosJp[0].x, y);
+        text[1].SetText(g_namCamHintJp[0]);
+        y = kNamCamHintPosJp[1].y;
+        text[2].SetPos(kNamCamHintPosJp[1].x, y);
+        text[2].SetText(g_namCamHintJp[1]);
     } else {
-        y = kNamCamJapanese[0].y;
-        text[1].SetPos(kNamCamJapanese[0].x, y);
-        text[1].SetTexture(g_namCamHintEn[0]);
-        y = kNamCamJapanese[1].y;
-        text[2].SetPos(kNamCamJapanese[1].x, y);
-        text[2].SetTexture(g_namCamHintEn[1]);
+        y = kNamCamHintPosEn[0].y;
+        text[1].SetPos(kNamCamHintPosEn[0].x, y);
+        text[1].SetText(g_namCamHintEn[0]);
+        y = kNamCamHintPosEn[1].y;
+        text[2].SetPos(kNamCamHintPosEn[1].x, y);
+        text[2].SetText(g_namCamHintEn[1]);
     }
 }
 
@@ -697,32 +695,32 @@ clEzNamCam2::~clEzNamCam2() {
     ReleaseResource(RES_NAMCAM_DIGIT_0);
     if (!isEnglishVersion()) {
         ReleaseResource(RES_NAMCAM_CAMERA_UNAVAILABLE);
-        ReleaseResource(kNamCamModes[player].jp);
-        ReleaseResource(kNamCamIcons[player][0]);
+        ReleaseResource(kNamCamCharaBanners[chara].jp);
+        ReleaseResource(kNamCamIcons[chara][0]);
     } else {
         ReleaseResource(RES_NAMCAM_CAMERA_UNAVAILABLE_E);
-        ReleaseResource(kNamCamModes[player].en);
-        ReleaseResource(kNamCamIcons[player][1]);
+        ReleaseResource(kNamCamCharaBanners[chara].en);
+        ReleaseResource(kNamCamIcons[chara][1]);
     }
     CardName_ReleaseTexture();
 }
 
-clSceneInterface *clEzNamCam2_Create(int player, int mode) {
-    return new clEzNamCam2(player, mode);
+clSceneInterface *clEzNamCam2_Create(int chara, int mode) {
+    return new clEzNamCam2(chara, mode);
 }
 
 void clEzNamCam2::Destroy() { delete this; }
 
-/* The player icon (for a linked game by the slot's role), the face label,
- * the player label, the mode label and the message text. */
+/* The character's picture (for a linked game by the slot's role), the face
+ * label, the player label, the character's banner and the message text. */
 void clEzNamCam2::DrawLabels() {
     ResCtrl rc;
     int player = GetDisplayBufferIndex();
     int role = player;
     if (g_localPcbRole >= PCBROLE_GROUP)
-        role = ((signed char *)SyncSlot_GetRecv())[player + 0x11];
+        role = SyncSlot_GetRecv()->unwritten[player];
     rc.Clear();
-    rc.resId = kNamCamIcons[this->player][role];
+    rc.resId = kNamCamIcons[chara][role];
     rc.Show(320.0f, 144.0f);
     rc.SetScale(0.75f);
     rc.DrawOnce(1);
@@ -740,8 +738,8 @@ void clEzNamCam2::DrawLabels() {
     rc.Show(kNamCamLabels[1].x, kNamCamLabels[1].y);
     rc.DrawOnce(1);
     rc.Clear();
-    if (isEnglishVersion() == 0) rc.resId = kNamCamModes[this->player].jp;
-    else rc.resId = kNamCamModes[this->player].en;
+    if (isEnglishVersion() == 0) rc.resId = kNamCamCharaBanners[chara].jp;
+    else rc.resId = kNamCamCharaBanners[chara].en;
     rc.Show(kNamCamModePos[0], kNamCamModePos[1]);
     rc.DrawOnce(1);
     TextRenderer::GetInstance()->Draw(text, 1);
@@ -863,7 +861,7 @@ void clEzNamCam2::DrawPrompt() {
         int resource = RES_NAMCAM_ALIGN_FACE_E;
         if (!english) resource = RES_NAMCAM_ALIGN_FACE;
         rc.resId = resource;
-        rc.flag = 1;
+        rc.centered = 1;
         rc.x = kNamCamConfirm[0].x;
         rc.y = kNamCamConfirm[0].y;
         rc.z = 1.0f;
@@ -875,7 +873,7 @@ void clEzNamCam2::DrawPrompt() {
         int resource = RES_NAMCAM_CAMERA_UNAVAILABLE_E;
         if (!english) resource = RES_NAMCAM_CAMERA_UNAVAILABLE;
         rc.resId = resource;
-        rc.flag = 1;
+        rc.centered = 1;
         rc.x = 320.0f;
         rc.y = 160.0f;
         rc.z = 1.0f;
@@ -890,10 +888,8 @@ void clEzNamCam2::DrawPrompt() {
  * press or after g_namCamReviewTime), wait for the linked cabinets, keep the
  * photo, fade out. Until the flash the latest camera picture is loaded each frame. */
 void clEzNamCam2::Update() {
-    NamCamImage *image;
     void *pixels;
     NamCamSession *capture;
-    NamCamBuffers *source;
     void *sourcePixels;
     NamCamBuffers *buffer;
     if (done) return;
@@ -956,15 +952,15 @@ void clEzNamCam2::Update() {
         if (loadDelay > 0) --loadDelay;
         if (loadDelay <= 0) {
             char *handle;
-            unsigned char descriptor[12];
             if (NamCam_PollImage(&handle, 0) == 1) {
+                unsigned char descriptor[12];
                 if (NamCam_LoadImage(handle, capture->pixels, descriptor) == 1) {
-                    source = capture->buffers.get();
+                    NamCamBuffers *source = capture->buffers.get();
                     sourcePixels = capture->pixels;
                     memcpy(source->descriptor, descriptor, 12);
                     memcpy(source->pixels, sourcePixels, source->size);
                     buffer = (NamCamBuffers *)capture->buffers.get();
-                    image = capture->image.get();
+                    NamCamImage *image = capture->image.get();
                     pixels = buffer->pixels;
                     unsigned short *size = (unsigned short *)buffer->descriptor;
                     DCFlushRange(pixels, GXGetTexBufferSize(size[2], size[3], GX_TF_RGBA8, GX_FALSE, 0));
@@ -1006,8 +1002,8 @@ NamCamBuffers::NamCamBuffers() : size(0x4B000), pixels(0) {
 NamCamSession::NamCamSession() : image(new NamCamImage), buffers(new NamCamBuffers),
     ready(0), pixels(new char[0x4B000]) { NamCam_Init(); }
 
-clNamcamMenuInterface::clNamcamMenuInterface(int whichPlayer) : capture(new NamCamSession),
-    player(whichPlayer), fade(new clIntCounter), color(0) {
+clNamcamMenuInterface::clNamcamMenuInterface(int chara) : capture(new NamCamSession),
+    chara(chara), fade(new clIntCounter), color(0) {
     if (!CameraAvailable_Get()) timer = g_namCamMenuTimeShort;
     else if (CameraOff_Get() == 1) timer = g_namCamMenuTimeShort;
     else timer = g_namCamMenuTime;
@@ -1025,20 +1021,20 @@ clNamcamMenuInterface::clNamcamMenuInterface(int whichPlayer) : capture(new NamC
 class clEzNamCamDebug : public clNamcamMenuInterface {
 public:
     TextManager *text;
-    clEzNamCamDebug(int player);
+    clEzNamCamDebug(int chara);
     virtual ~clEzNamCamDebug() { ::delete[] text; }
     virtual void Destroy() { delete this; }
     virtual void Update();
     virtual void Draw();
 };
 
-clEzNamCamDebug::clEzNamCamDebug(int player) : clNamcamMenuInterface(player) {
+clEzNamCamDebug::clEzNamCamDebug(int chara) : clNamcamMenuInterface(chara) {
     static const float kPos[4][2] = {
         {160.0f, 400.0f}, {170.0f, 420.0f}, {200.0f, 400.0f}, {207.5f, 420.0f},
     };
     const float (*pos)[2] = isEnglishVersion() ? &kPos[2] : &kPos[0];
     text = new TextManager[3];
-    text->SetTexture("　");
+    text->SetText("　");
     text[1].SetScale(1.25f, 1.25f);
     text[1].SetPos(pos[0][0], pos[0][1]);
     text[2].SetScale(1.25f, 1.25f);
@@ -1050,7 +1046,7 @@ clEzNamCamDebug::clEzNamCamDebug(int player) : clNamcamMenuInterface(player) {
  * (original_bugs.md). */
 void clEzNamCamDebug::Draw() {
     ResCtrl rc;
-    rc.resId = kNamCamIcons[player][0];
+    rc.resId = kNamCamIcons[chara][0];
     rc.Show(320.0f, 144.0f);
     rc.SetScale(0.75f);
     rc.DrawOnce(1);

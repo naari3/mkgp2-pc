@@ -11,6 +11,7 @@ struct Vec3c;
 struct Vec;
 struct clCGameDK : clCGame {
     virtual int Update();
+    void EndGame();
     virtual void Draw();
     virtual ~clCGameDK();
     struct clCarObject *car;
@@ -26,13 +27,15 @@ struct clCGameDK : clCGame {
     clWater *water;
     unsigned char active;   /* set by the first Update; Draw waits for it */
     unsigned char x35;      /* nothing reads or writes it */
-    unsigned char won;      /* every NokoNoko defeated */
+    bool won;               /* every NokoNoko defeated */
     int endDelay;           /* frames left after the race ends before the result */
     int resultFrames;       /* frames since the result was shown */
-    int count;
+    int targetCount;        /* shells to defeat, from the course data (15 without) */
     clCGameDKCoin *shots;
     clCGameDK();
     KartDriver *GetRender();
+    void CountTimeDown();
+    void ShowResult();
     void CheckHit(Vec *pos, float radius, Vec &hit, Vec &dir, Vec3c &vel);
 };
 #endif /* GAME_TYPES_CLCGAMEDK_H */

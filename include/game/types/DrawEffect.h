@@ -26,7 +26,7 @@ typedef void (*DrawEffectCallback)(DrawEffect *);
  * common use. */
 struct DrawEffectWork {
     /* 0x00 */ union {
-        void *target;  /* object the effect follows */
+        struct KartDriver *target;  /* kart the effect follows */
         struct ItemObject *item;  /* item the effect follows (hit and homing effects) */
         struct DebrisResponder *responder;  /* item-box debris (Effect_DebrisArray_Update) */
         struct BurstParticle *particles;  /* Effect_ParticleBurst_Update's 36 particles */
@@ -100,26 +100,26 @@ struct DrawEffectWork {
         } landSmoke;
         struct {
             signed char kartColors; /* KartFx_DriftBlur_Update: row of s_rayColors */
-        } boostRay;
+        } driftBlur;
         struct {               /* KartFx_Shield_Update */
-            signed char opened;    /* 0: held in the hand */
+            signed char opened;    /* 1: it has had its opening turn */
             signed char seChannel; /* of SE_SHIELD_LOOP; -1: not playing */
         } shield;
         struct {
-            signed char placement; /* KartFx_Swing_Update: row of g_boostChargePlacements */
+            signed char placement; /* KartFx_Swing_Update: row of g_swingPlacements */
         } swing;
         struct {
             signed char count; /* smoke piece spawners: bursts so far */
         } spawner;
-        struct {               /* KartFx_KartTint_Update */
-            signed char color;    /* KartTintColor */
+        struct {               /* KartFx_ScreenTint_Update */
+            signed char color;    /* ScreenTintColor */
             signed char covering; /* the screen quad is coloured */
-        } kartTint;
+        } screenTint;
         struct {
             signed char wide;  /* KartFx_Curse_Update: a larger wisp, off to any side */
         } curse;
         struct {
-            signed char reverse; /* Effect_MutekiStarVfxB_Update: turns the other way */
+            signed char reverse; /* Effect_MutekiStarOrbit_Update: turns the other way */
         } orbitStar;
         struct {               /* Effect_ItemSmoke4Phase_Update */
             signed char period;   /* which of the four first periods */
@@ -159,17 +159,17 @@ struct DrawEffectWork {
 };
 
 /* The work area of the rotating magnet ring that follows the magnet
- * item: its two model effects, the phases and the item's matrix. */
+ * item: its two model effects, the arms' sizes and the item's matrix. */
 struct MagnetRingWork {
-    /* 0x00 */ DrawEffect *slotA;  /* model 0x90, ef_magnet_glow.dat */
-    /* 0x04 */ DrawEffect *slotB;  /* model 0x91, ef_magnet_ring.dat */
+    /* 0x00 */ DrawEffect *glow;   /* ef_magnet_glow.dat; never drawn */
+    /* 0x04 */ DrawEffect *arms;   /* ef_magnet_ring.dat */
     /* 0x08 */ float masterPhase;  /* counts 0..90 by one a frame */
-    /* 0x0C */ float phaseSin;     /* sin-shaped phase */
-    /* 0x10 */ float phases[3];    /* per-arm phases */
-    /* 0x1C */ float mtx[16];      /* the item's matrix (4x4) */
+    /* 0x0C */ float wave;     /* one sine every 30 frames; never used */
+    /* 0x10 */ float armScales[3]; /* 1.5 down to 0 every 45 frames, staggered */
+    /* 0x1C */ float mtx[4][4];    /* the item's matrix (4x4) */
 };
 
-struct DustCurve;
+struct GrowFadeCurve;
 struct DrawEffect {
     /* 0x000 */ signed char active;
     /* 0x001 */ unsigned char pad_001[0x3];
@@ -197,7 +197,7 @@ struct DrawEffect {
     };
 
     void ReleaseCallbackResources();
-    DrawEffect *SetTarget(int value);
+    DrawEffect *SetTarget(struct KartDriver *kart);
     void SetAverageTireStrength(float left, float right);
     void SetTerrainTypes(signed char left, signed char right);
     void SetDrawSpecialEffect(unsigned char value);
@@ -211,16 +211,26 @@ struct DrawEffect {
     void Scatter(float low, float high);
     void ThrowFrom(Vec *const &from, float speed, float low, float high);
     void SetSmoke(int size, int kind, struct KartDriver *&driver, float r, float g, float b, int shade);
+    /* game/DrawEffectAccess.h */
+    void TickTimers();
     /* game/DrawEffectSlotInline.h */
     void UpdateSlotRotScale();
     void PlaceSlot();
+    void Move();
+    void MoveOffset();
+    void TiltAtRandom(float range);
+    void KeepOffsetFrom(Vec &anchor);
+    void StayByAnchor(Vec &anchor);
+    void UpdateGrownScale();
     void PlaceSlotUnturned();
     void HideInFirstPerson(struct KartDriver *kart);
+    void HideInFirstPerson(); /* of its own kart */
     void LayOnGround(float (*matrix)[4]);
     void HideAndFree();
     void GoTo(int state);
     void MoveTowardCamera(float distance);
     void BindEither(int a, int b);
+    void BindNote();
     void FadeOut(float step);
     int FadeStep(float step);
     int FadeStepToZero(float step);
@@ -228,15 +238,13 @@ struct DrawEffect {
     void MoveWithKart(Vec &now, Vec &delta);
     void StandByKart(Vec &kart);
     void ReleaseSprayChildren(DrawEffectWork *group);
-    int AnimDone();
-    void ResetShadow();
-    int GetDoneFlag();
-    void UpdateChild(DrawEffectWork *group, Vec *delta, int i, const DustCurve *curve, const Vec *globalPosition);
+    void ResetScreenTint();
+    void UpdateChild(DrawEffectWork *group, Vec *delta, int i, const GrowFadeCurve *curve, const Vec *eye);
     void PlaceAtNozzle(ItemObject *self);
     void GlowTrail_SetVariantAndColor(unsigned char variant, float x, float y, float z);
     void GlowTrail_FollowItem(Vec position, float scale, float intensity);
     void SparkSpray_PlaceChildren(Vec position, float scale, float alpha);
-    void OnchiSoundWave_FollowItem(Vec origin, float speed, float alpha);
+    void OnchiSoundWave_FollowItem(Vec origin, float size, float alpha);
     void RainOrSnow_FollowItem(Vec position, float scale, float alpha);
     void ThunderUp_FollowItem(Vec pos, float scale, float alpha);
     void TipSparkPair_FollowItem(Vec position, float scale, float alpha);

@@ -32,6 +32,7 @@
 #include "game/types/teSingleton.h"
 #include "game/speed_curves.h"
 #include "game/shared_param_table.h"
+#include "game/KeepWithin.h"
 
 /* What a cup's line of the grand prix page shows as cleared. */
 enum {
@@ -174,7 +175,9 @@ static int Item_IsSpecial(int id) {
     return id >= ITEM_NO_EQUIP;
 }
 
-static unsigned int Item_NameSprite(int n) {
+/* The card screen's picture for overlay n (Item_GetOverlayIcon), -1 for
+ * none. */
+static unsigned int Item_CardOverlaySprite(int n) {
     int r;
     if (n < 0) {
         r = -1;
@@ -197,10 +200,11 @@ void clCSSceneCardBrowse::Destroy() {
     delete this;
 }
 
+/* The card data browser: the player's character, camera, volume, last item
+ * and win/loss digits from g_playerData, the page tabs and pedal prompts,
+ * and the page textures preloaded. */
 clCSSceneCardBrowse::clCSSceneCardBrowse() {
     int i;
-    int itemId;
-    int extra;
     SpriteHandle_ResetAll();
     PreviewModel_InitLists();
     active = 0;
@@ -227,9 +231,7 @@ clCSSceneCardBrowse::clCSSceneCardBrowse() {
     if (character >= CHARA_COUNT) {
         character = 0;
     }
-    if (character < 0) {
-        character = 0;
-    }
+    KeepAtLeast(character, 0);
     driver = new clCSKartModel(character, 1);
     extraItem = new clCSPartsHandle(1);
     lastItem = player->lastGetItem;
@@ -260,8 +262,8 @@ clCSSceneCardBrowse::clCSSceneCardBrowse() {
     PreloadResource(Item_GetIconSprite(0));
     PreloadResource(RES_CARD_PLUS);
     for (i = 0; i < 60; ++i) {
-        itemId = PlayerData_GetUnlockedItemIdByIndex_U8(i);
-        extra = Item_GetOverlayIcon(itemId);
+        int itemId = PlayerData_GetUnlockedItemIdByIndex_U8(i);
+        int extra = Item_GetOverlayIcon(itemId);
         PreloadResource(Item_GetIconSprite(itemId));
         if (extra >= 0) {
             PreloadResource(extra + RES_CARD_ITEM_OVERLAY_0);
@@ -309,6 +311,8 @@ clCSSceneCardBrowse::clCSSceneCardBrowse() {
         }
         break;
     case PAGE_ITEM:
+        /* never runs: page is PAGE_BASIC here (the same slip as in Update,
+         * selItem starts at 0) */
         i = 0;
         blink2 = 0.0f;
         selItem = i;
@@ -483,7 +487,6 @@ void clCSSceneCardBrowse::DrawBasicData(int layer, float x, float y, float alpha
  * unknown tile, stronger items with a plus), a mark on the last item won,
  * and the selected item large with its name and three description lines. */
 void clCSSceneCardBrowse::DrawItemData(int layer, float x, float y, float alpha) {
-    float rowY2;
 
     if (isEnglishVersion() == 1) {
         Draw2D_TextF0Alpha(layer, 35.0f + x, 112.0f + y, alpha, "Number of item(s) received %02d/%d",
@@ -491,6 +494,7 @@ void clCSSceneCardBrowse::DrawItemData(int layer, float x, float y, float alpha)
         Draw2D_TextF1Alpha(layer, 388.0f + x, 112.0f + y, alpha, "2/5");
         Draw2D_TextF0Alpha(layer, 436.0f + x, 114.0f + y, alpha, "page");
     } else {
+        float rowY2;
         Draw2D_TextF1Alpha(layer, 35.0f + x, 112.0f + y, alpha, "アイテム獲得数%02d", count);
         Draw2D_TextF0Alpha(layer, (280.0f + x) - 16.0f, rowY2 = 114.0f + y, alpha, "／%d個中", 60);
         Draw2D_TextF1Alpha(layer, 366.0f + x, 112.0f + y, alpha, "2/5");
@@ -499,7 +503,7 @@ void clCSSceneCardBrowse::DrawItemData(int layer, float x, float y, float alpha)
     int idx;
     int j;
     int i;
-    int page = selItem / 12;
+    int cursorRow = selItem / 12;
     unsigned char special;
     for (i = 0; i < 5; i++) {
         float cy = y + (34.0f * i + 155.0f);
@@ -509,7 +513,7 @@ void clCSSceneCardBrowse::DrawItemData(int layer, float x, float y, float alpha)
             Draw2D_SpriteAlpha(layer, cx, cy, alpha, RES_CARD_SHADOW);
             int id = PlayerData_GetUnlockedItemIdByIndex_U8(idx);
             special = Item_IsSpecial(id);
-            if (i == page) {
+            if (i == cursorRow) {
                 if (selItem != idx) {
                     if (player->unlockFlags[idx]) {
                         Draw2D_SpriteScaledAlpha(layer, cx, cy, 0.75f, 0.75f, alpha,
@@ -542,7 +546,7 @@ void clCSSceneCardBrowse::DrawItemData(int layer, float x, float y, float alpha)
                 if (lastItem == PlayerData_GetUnlockedItemIdByIndex_U8(idx)) {
                     float rx = 46.0f * j + 65.0f;
                     float ry = 34.0f * i + 155.0f;
-                    if (i == page) {
+                    if (i == cursorRow) {
                         Draw2D_SpriteScaledRGBA(layer, x + rx, y + ry, 0.75f, 0.75f, 1.0f, 1.0f, 1.0f, alpha,
                                                 RES_CARD_NEW_RED, 0);
                     } else {
@@ -569,9 +573,9 @@ void clCSSceneCardBrowse::DrawItemData(int layer, float x, float y, float alpha)
         special = Item_IsSpecial(id);
         selX = 46.0f * (selItem % 12) + 65.0f;
         selY = 34.0f * (selItem / 12) + 155.0f;
-        int nameId = Item_GetOverlayIcon(id);
+        int overlay = Item_GetOverlayIcon(id);
         int kind = Item_GetTier(id);
-        int spr = Item_NameSprite(nameId);
+        int overlaySprite = Item_CardOverlaySprite(overlay);
         ItemClassColor *col = ItemClass_GetColor(kind);
         extraItem->SetLayer(layer);
         extraItem->SetPos(599.0f + x, 356.0f + y);
@@ -616,7 +620,7 @@ void clCSSceneCardBrowse::DrawItemData(int layer, float x, float y, float alpha)
             if (lastItem == id) {
                 Draw2D_SpriteScaledAlpha(layer, cx2, cy2, sx, sy, alpha, RES_CARD_NEW_RED);
             }
-            Draw2D_SpriteAlpha(layer, px - 104.0f, 1.0f + py, alpha, spr);
+            Draw2D_SpriteAlpha(layer, px - 104.0f, 1.0f + py, alpha, overlaySprite);
             Draw2D_SpriteAlpha(layer, px - 40.0f, 8.0f + py, alpha, Item_GetIconSprite(id));
             if (special) {
                 Draw2D_SpriteAlpha(layer, px - 20.0f, py - 6.0f, alpha, RES_CARD_PLUS);
@@ -715,7 +719,6 @@ void clCSSceneCardBrowse::DrawVersusData(int layer, float x, float y, float alph
     float colX;
     float gridY;
     float rowY;
-    int id;
 
     if (isEnglishVersion() == 1) {
         float rowY;
@@ -747,7 +750,7 @@ void clCSSceneCardBrowse::DrawVersusData(int layer, float x, float y, float alph
         int row = i / 20;
         float px = 30.0f * col + colX;
         float py = 32.0f * row + gridY;
-        id = RES_CARD_WIN_EMPTY;
+        int id = RES_CARD_WIN_EMPTY;
         if (i < wins) {
             int k = col + row;
             id = RES_CARD_WIN_CUP;
@@ -796,8 +799,6 @@ void clCSSceneCardBrowse::DrawVersusData(int layer, float x, float y, float alph
  * 1144); that form was held by `#pragma opt_loop_invariants off` until
  * 12-24. */
 void clCSSceneCardBrowse::DrawTimeAttackData(int layer, float x, float y, float alpha) {
-    float by;
-    float px;
     float dy;
 
     if (isEnglishVersion() == 1) {
@@ -812,8 +813,8 @@ void clCSSceneCardBrowse::DrawTimeAttackData(int layer, float x, float y, float 
         Draw2D_TextF0Alpha(layer, 436.0f + x, 114.0f + y, alpha, "ページ");
     }
     for (int i = 0; i < 4; i++) {
-        px = 60.0f + (120.0f * (float)i + (80.0f + x));
-        by = 238.0f + y;
+        float px = 60.0f + (120.0f * (float)i + (80.0f + x));
+        float by = 238.0f + y;
         Draw2D_SpriteScaledAlpha(layer, px, by, 0.85f, 0.85f, alpha, RES_CARD_STAGE_PANEL);
         if (time[i] > 0.0f) {
             Draw2D_SpriteAlpha(layer, px - 14.0f, by - 52.0f, alpha, RES_CARD_SLOT);

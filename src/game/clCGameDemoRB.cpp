@@ -1,8 +1,8 @@
 /*
- * 0x80127ECC..0x801287F8: the RB challenge demo: the kart follows
- * RL_demo_plyer_set_joint of the animated challenge map beside Robo Mario
- * (robo_mario_b.dat, robo_mario_w.dat on the ura course), steered by its
- * own turn, for 490 frames or until INPUT_CANCEL is pressed.
+ * The RB challenge demo: the kart follows RL_demo_plyer_set_joint of the
+ * animated challenge map beside Robo Mario (robo_mario_b.dat, robo_mario_w.dat
+ * on the ura course), steered by its own turn, for 490 frames or until
+ * INPUT_CANCEL is pressed.
  */
 #include "game/TerrainFlags.h"
 #include "game/ItemEffectBusPrivate.h"
@@ -21,7 +21,6 @@
 
 #include "game/types/KartVisual.h"
 #include "game/DemoSceneInline.h"
-extern "C" {
 extern const char *g_roboMarioBFile;
 extern const char *g_roboMarioWFile;
 extern const char *g_challengeMapRLFile;
@@ -31,7 +30,6 @@ const char *g_challengeMapRLFile = "RL_challenge_map.dat";
 const char *g_challengeDemoRLPlayerJoint = "RL_demo_plyer_set_joint";
 const char *g_roboMarioBFile = "robo_mario_b.dat";
 const char *g_roboMarioWFile = "robo_mario_w.dat";
-}
 
 /* Loads the challenge map with its camera, Robo Mario (the white one on the
  * ura course) and the player's kart on the map's player joint. */
@@ -40,31 +38,31 @@ clCGameDemoRB::clCGameDemoRB() {
     time = 0.0f;
     scene = 0;
     lightsOwner = -1;
-    normal = 0;
+    map = 0;
     obj = 0;
     driver = 0;
     visual = 0;
     PSMTXIdentity(matrix);
     joint = 0;
-    DemoScene_Load(scene, normal, g_challengeMapRLFile);
+    DemoScene_Load(scene, map, g_challengeMapRLFile);
     DemoScene_CreateKart(driver, visual, matrix, 1);
     visual->ResetTireStrength(0.0f, 1.0f);
     visual->SetTerrainTypes(TERRAINF_ROAD, TERRAINF_ROAD);
-    joint = normal->ResolveJointByName(g_challengeDemoRLPlayerJoint);
+    joint = map->ResolveJointByName(g_challengeDemoRLPlayerJoint);
     ProcessSystemTick(0);
-    if (IsUraCourseFromSubMode() == 0) {
+    if (IsUraRound() == 0) {
         obj = new clNormal3D(g_roboMarioBFile, 0);
     } else {
         obj = new clNormal3D(g_roboMarioWFile, 0);
     }
     obj->SetAnimLoop();
-    DemoScene_FinishSetup(&scene, &normal, &lightsOwner);
+    DemoScene_FinishSetup(&scene, &map, &lightsOwner);
 }
 
 clCGameDemoRB::~clCGameDemoRB() {
     DemoScene_Detach(lightsOwner);
     delete scene;
-    delete normal;
+    delete map;
     delete obj;
     delete visual;
     delete driver;
@@ -80,7 +78,7 @@ int clCGameDemoRB::Update() {
     } else if ((time += 1.0f) >= 490.0f) {
         return SCENE_CHALLENGE;
     }
-    DemoScene_Seek(normal, scene, time);
+    DemoScene_Seek(map, scene, time);
     obj->SetAnimFrame(time);
     obj->Exec();
     Vec prev;
@@ -89,17 +87,17 @@ int clCGameDemoRB::Update() {
     DemoScene_PlaceOnJoint(joint, matrix, 1.45f);
     Vec cur;
     Mtx_GetTranslation(&cur, matrix);
-    Vec d;
-    PSVECSubtract(&cur, &prev, &d);
-    float dist = PSVECMag(&d);
+    Vec heading;
+    PSVECSubtract(&cur, &prev, &heading);
+    float dist = PSVECMag(&heading);
     if (dist != 0.0f && time > 0.0f) {
         Vec fwd;
         Mtx_GetAxisZ(&fwd, matrix);
-        PSVECNormalize(&d, &d);
+        PSVECNormalize(&heading, &heading);
         PSVECNormalize(&fwd, &fwd);
-        Vec c;
-        PSVECCrossProduct(&d, &fwd, &c);
-        angle = 4.0f * asinf(c.x + c.y + c.z);
+        Vec turn;
+        PSVECCrossProduct(&heading, &fwd, &turn);
+        angle = 4.0f * asinf(turn.x + turn.y + turn.z);
     }
     driver->itemBus->SnapshotAndFullReset();
     DemoScene_DriveKart(driver, visual, angle, dist);
@@ -116,7 +114,7 @@ int clCGameDemoRB::Update() {
 void clCGameDemoRB::Draw() {
     if (scene->Ready() == 1) {
         DemoScene_BeginDraw(&scene);
-        normal->RenderJObjTree(7);
+        map->RenderJObjTree(7);
         driver->RenderTimed(KART_RENDER_ALL, 1);
         Scene_DrawItemsAndFlush();
         obj->RenderJObjTree(7);

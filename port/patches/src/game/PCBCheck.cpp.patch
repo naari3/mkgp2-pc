@@ -1,9 +1,9 @@
 --- a/src/game/PCBCheck.cpp
 +++ b/src/game/PCBCheck.cpp
-@@ -755,6 +755,13 @@ int BootPCBCheck_Init(void) {
+@@ -762,6 +762,13 @@ int BootPCBCheck_Init(void) {
      SetSyncTarget(SYNC_BOOT_PCB_CHECK);
      g_pcbListener->Rearm();
-     g_bootPcbCheckFrames = 0xE10;
+     g_bootPcbCheckFrames = 3600;
 +#ifndef __MWERKS__
 +    /* PC port: the 60 second screen that waits for the other boards is
 +     * skipped unless asked for (port/platform/triforce/linkflow.c). */
@@ -14,7 +14,7 @@
      return 1;
  }
  
-@@ -945,6 +952,13 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -954,6 +961,13 @@ int PCBComm_UpdateSyncPhase1(void)
          g_pcbSyncPhaseTimers[0] -= 1.0f / 60.0f;
          if (truncate) g_pcbSyncPhaseTimers[0] = (int)g_pcbSyncPhaseTimers[0];
          if (reset) g_pcbSyncPhaseTimers[0] = 15.0f;
@@ -28,7 +28,7 @@
          for (int i = 0; i < 4; ++i) {
              if (g_pcbSyncPhasePerPcb[i] == PCBROLE_ENTRY) {
                  g_pcbSyncTable.timers[i] = g_pcbSyncPhaseTimers[0];
-@@ -953,6 +967,11 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -962,6 +976,11 @@ int PCBComm_UpdateSyncPhase1(void)
          }
      }
      if (idle) g_pcbSyncPhaseTimers[0] = 15.0f;

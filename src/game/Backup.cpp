@@ -1,9 +1,8 @@
-/* The backup record (g_backupData, published as g_backupShadowCopy),
- * 0x80073F6C..0x80076370: the PCB id to IP address table lookups, factory
- * defaults, publishing, the card capture stamp, the time attack records, the
- * clear commands of the test mode, the operation clock, the opening-hours
- * gate, the per-frame delayed write, the shutdown commit and the boot-time
- * load. */
+/* The backup record (g_backupData, published as g_backupShadowCopy), the PCB
+ * id to IP address table lookups, factory defaults, publishing, the card
+ * capture stamp, the time attack records, the clear commands of the test mode,
+ * the operation clock, the opening-hours gate, the per-frame delayed write,
+ * the shutdown commit and the boot-time load. */
 
 #include "dolphin/os.h"
 #include "libc/wchar.h"
@@ -27,10 +26,10 @@
 #include "game/types/mem_fns.h"
 #include "game/speed_curves.h"
 #include "game/PlayStats.h"
-extern "C" {
+#include "game/KeepWithin.h"
 
-/* The speed table of the shared header opens this file's .rodata
- * (0x80310DE0..0x803114C0), as in every unit that includes it. */
+/* The speed table of the shared header opens this file's .rodata, as in every
+ * unit that includes it. */
 
 /* Each cabinet's own address and the address of its peer. */
 PcbIpEntry g_pcbIpTable[4] = {
@@ -42,7 +41,7 @@ PcbIpEntry g_pcbIpTable[4] = {
 
 typedef wchar_t wchar;
 
-/* The unit's small zero data, 0x806D1110..0x806D1130, in address order. */
+/* The unit's small zero data, in address order. */
 int g_frameCounter;
 int g_bootCountdownFrames; /* 1800 frames (30 s) from boot; the I/O test page keeps CAMERA CHECK shut until it reaches 0 */
 const char *g_buildTime; /* __TIME__ of the build */
@@ -62,7 +61,9 @@ int g_taLastInsertedRank; /* last inserted rank */
 const wchar *g_defaultHiScoreNames[9] = {
     W_MARIO, W_MARIO, W_DK, W_WARIO, W_PAC, W_KING, W_PEACH, W_PEACH, W_PEACH
 };
-static const int sDefaultHiScoreKarts[9] = { 0, 0, 6, 2, 8, 4, 3, 3, 3 };
+static const int sDefaultHiScoreKarts[9] = {
+    CHARA_MARIO, CHARA_MARIO, CHARA_DK, CHARA_WARIO, CHARA_PACMAN, CHARA_BOWSER, CHARA_PEACH, CHARA_PEACH, CHARA_PEACH
+};
 /* .bss: the working record, its published copy, the operation clock and
  * the boot read descriptor, in this order. */
 BackupData g_backupData;
@@ -72,9 +73,7 @@ BackupConfig g_backupReadDesc;
 unsigned char g_scheduleGateReload = 1;
 unsigned char g_scheduleGateValue = 1;
 
-} /* extern "C" */
-
-extern "C" int Backup_LoadFromMemoryOrInit(void);
+int Backup_LoadFromMemoryOrInit(void);
 
 /* The boot-time load of the record. */
 void GameBoot_Init(void) {
@@ -90,9 +89,10 @@ void GameBoot_Init(void) {
     Backup_ClearBookkeeping();
     g_backupShadowCopy = g_backupData;
     memcpy(g_backupReadDesc.id, "MARIO KART", 8);
-    g_backupReadDesc.size = 0x6a20;
+    g_backupReadDesc.size = sizeof(BackupData);
     g_backupReadDesc.flags = 0x11;
-    if (BackupReadConfigured(0, &g_backupData, &g_backupReadDesc) != 0 || g_backupData.version != 15 || g_backupData.w08 != 0) {
+    if (BackupReadConfigured(0, &g_backupData, &g_backupReadDesc) != 0 ||
+        g_backupData.version != BACKUP_VERSION || g_backupData.w08 != 0) {
         Backup_ClearAll();
         Backup_PublishShadowCopy_Inline();
         CreditMgr_ResetState(1);
@@ -168,7 +168,7 @@ static int in_window(OSCalendarTime *time) {
     }
     if (g_backupData.schedule.day[day].hour != 0) {
         start = g_backupData.schedule.day[day].hour * 60 + g_backupData.schedule.day[day].minute;
-        now += 0x5A0;
+        now += 24 * 60;
         if (start - 10 <= now && now <= start + 10) {
             return 1;
         }
@@ -180,13 +180,13 @@ static int in_window(OSCalendarTime *time) {
  * at the first call and on g_scheduleGateReload), turns it off within the
  * scheduled time window and on again outside it. */
 void ServiceMode_UpdateScheduleGate(void) {
-    OSCalendarTime time;
 
     if (PcbSync_AlwaysZero_Stub() || g_scheduleGateReload != 0) {
         g_scheduleGateValue = CardRwOff_Get();
         g_scheduleGateReload = 0;
     }
     if (CardRwAvailable_Get() && g_scheduleGateValue != 1) {
+        OSCalendarTime time;
         OSTicksToCalendarTime(OSGetTime(), &time);
         CardRwOff_Set(in_window(&time));
     }
@@ -196,7 +196,7 @@ unsigned int OperationClock_GetLifetimeSeconds(void) {
     unsigned int seconds = g_backupData.stats.totalPlaySeconds;
     g_operationClock.RefreshCurrent();
     seconds += g_operationClock.currentSeconds;
-    if (seconds > 99999999U) seconds = 99999999U;
+    KeepAtMost(seconds, 99999999U);
     return seconds;
 }
 
@@ -225,7 +225,6 @@ void Backup_ClearAll(void)
  * Returns 0 when the backup is unavailable or busy. */
 int Backup_ClearHiScores(void)
 {
-    int course;
 
     if (g_backupAvailable == 0) {
         return 0;
@@ -233,21 +232,21 @@ int Backup_ClearHiScores(void)
     if (g_backupBusy != 0) {
         return 0;
     }
-    for (int i = 0; i < 2; i++) {
-        for (course = 0; course < 9; course++) {
-            for (int j = 0; j < 2; j++) {
-                for (int k = 0; k < 2; k++) {
-                    HiScoreName *names = g_backupData.names[i][course][j][k];
-                    float *times = g_backupData.times[i][course][j][k];
+    for (int cls = 0; cls < 2; cls++) {
+        for (int cup = 0; cup < CUP_MR_CHALLENGE; cup++) {
+            for (int longRound = 0; longRound < 2; longRound++) {
+                for (int reverse = 0; reverse < 2; reverse++) {
+                    HiScoreName *names = g_backupData.names[cls][cup][longRound][reverse];
+                    float *times = g_backupData.times[cls][cup][longRound][reverse];
                     for (int rank = 0; rank < 50; rank++) {
                         times[rank] = 599.999f;
                         if (rank < 10) {
                             HiScoreName *rec = &names[rank];
                             for (int k = 0; k < 6; k++) rec->name[k] = 0;
-                            for (int c = 0; c < wcslen((const unsigned short *)g_defaultHiScoreNames[course]) && c < 5; c++) {
-                                rec->name[c] = g_defaultHiScoreNames[course][c];
+                            for (int c = 0; c < wcslen((const unsigned short *)g_defaultHiScoreNames[cup]) && c < 5; c++) {
+                                rec->name[c] = g_defaultHiScoreNames[cup][c];
                             }
-                            rec->kart = sDefaultHiScoreKarts[course];
+                            rec->kart = sDefaultHiScoreKarts[cup];
                             for (int n = 0; n < 3; n++) {
                                 rec->extra[n] = 0;
                             }
@@ -280,15 +279,14 @@ int Backup_ClearBookkeeping(void)
 
 /* Inserts a finished time into the
  * current course's best-time list and, for a top-10 time, its name record. */
-extern "C" int TaRecord_InsertResult(wchar *name, unsigned char title, unsigned char titleParam, unsigned char titleName, int kart, float time)
+int TaRecord_InsertResult(unsigned short *name, unsigned char title, unsigned char titleParam,
+                          unsigned char titleName, int kart, float time)
 {
     int cls = g_ccClass - 1;
     int cup = g_cupId;
     int longRound = g_longRoundFlag;
     int reverse = g_reverseRoundFlag;
     int i;
-    HiScoreName *names;
-    float *times;
 
     g_taLastInsertedRank = -1;
     if (g_ccClass == CCCLASS_50) return -1;
@@ -297,8 +295,8 @@ extern "C" int TaRecord_InsertResult(wchar *name, unsigned char title, unsigned 
     if (longRound < 0 || longRound >= 2) return -1;
     if (reverse < 0 || reverse >= 2) return -1;
 
-    names = g_backupData.names[cls][cup][longRound][reverse];
-    times = g_backupData.times[cls][cup][longRound][reverse];
+    HiScoreName *names = g_backupData.names[cls][cup][longRound][reverse];
+    float *times = g_backupData.times[cls][cup][longRound][reverse];
     for (i = 0; i < 50; i++) {
         if (time < times[i]) {
             g_taLastInsertedRank = i;
@@ -456,8 +454,8 @@ int Backup_LoadFromMemoryOrInit(void)
     g_backupData.brakeCalib = 0;
     g_backupData.panel.itemButtonBlue = 1;
     g_backupData.panel.itemButtonRed = 1;
-    g_backupData.panel.namCamOffsetY = 0x0C;
-    g_backupData.panel.namCamOffsetX = -0x10;
+    g_backupData.panel.namCamOffsetY = 12;
+    g_backupData.panel.namCamOffsetX = -16;
     g_backupData.freeCard.buy = 0;
     g_backupData.freeCard.renew = 0;
     g_backupData.freeCard.rewrite = 0;
@@ -472,7 +470,7 @@ int Backup_LoadFromMemoryOrInit(void)
     AmCoin_GetStats(&coins);
     g_backupData.coinsSeen = coins.totalCoins;
     g_backupData.creditsSeen = coins.serviceCredits;
-    g_backupData.version = 0x0F;
+    g_backupData.version = BACKUP_VERSION;
     g_backupData.w08 = 0;
     g_backupData.listenSocket = -1;
     g_backupData.time = OSGetTime();

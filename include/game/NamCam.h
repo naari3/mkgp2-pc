@@ -1,16 +1,11 @@
 #ifndef GAME_NAMCAM_H
 #define GAME_NAMCAM_H
-
-extern "C" {
+#include "game/types/NamCamSocket.h"
 
 int NamCam_End();
 int NamCam_PollImage(char **outData, unsigned int *outSize);
 int NamCam_Init();
 int NamCam_LoadImage(void *imageData, void *dst, void *info);
-
-}
-
-#include "game/types/NamCamSocket.h"
 
 /* The NAM camera receiver NamCam_Init allocates (g_namCam): the JPEG
  * capture buffer and the socket state behind it. */

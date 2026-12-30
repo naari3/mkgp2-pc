@@ -1,5 +1,7 @@
-/* 0x8011AD98..0x8011BE4C: the mask (ITEM_KAMEN, it_w_00_mask_*.dat). */
+/* The mask (ITEM_KAMEN, it_w_00_mask_*.dat). */
 #include "game/DrawEffectCallbacks.h"
+#include "game/ItemLaunchInline.h"
+#include "game/ItemPlaceInline.h"
 #include "game/DegToRad.h"
 #include "game/SoundIds.h"
 #include "game/voice/RaceVoice.h"
@@ -39,28 +41,59 @@
 #include "game/ItemChaseInline.h"
 #include "game/ItemHitVoice.h"
 #include "game/AngleTurnInline.h"
-#include "game/KartJointPosition.h"
-#include "game/KartPosition.h"
 #include "game/Lerp.h"
 
-/* The kamen (ITEM_KAMEN): a mask, it_w_00_mask_01..03.dat (the first one
- * in versus mode, else a random one). Held until used, then thrown (speed
- * 5) and flying for 300 frames (Item_Kamen_Homing). On a kart it slides to
- * a spot 20 up and 10 ahead of it, flashes big, then drops onto the kart and
- * bursts in smoke as the hit (Item_Kamen_StickToKart). A blocking kart, an
- * item or a wall make it spin down; pushed, it circles the pusher; its time
- * up, it fades on the ground. */
-static void Item_Kamen_GroundFade(ItemObject *self, ItemWorkCommon *sub);
-static void Item_Kamen_OrbitBack(ItemObject *self, ItemWorkCommon *sub);
-static void Item_TickSpinFall(ItemObject *self, ItemWorkCommon *sub);
-void Item_Kamen_StickToKart(ItemObject *self, ItemWorkCommon *sub);
-void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub);
+/* The animations of the mask's model that the item uses. */
+enum KamenAnim {
+    KAMENANIM_STILL = 0,
+    KAMENANIM_SHOW = 9
+};
 
-/* The mask's states: one of three masks (always the first in versus), held
- * and thrown at speed 5, then homing; it sticks to the kart it hits, and
- * spins down when blocked, hit by an item or pushed. */
+/* The kamen (ITEM_KAMEN): a mask, it_w_00_mask_01..03.dat (the first one in
+ * versus mode, else a random one). Held until used, then thrown (speed 5) and
+ * flying for 300 frames (Item_Kamen_Homing). On a kart it slides to a spot 20
+ * up and 10 ahead of it, shows its animation, then drops onto the kart and
+ * bursts in smoke as the hit (Item_Kamen_StickToKart). A blocking kart, an item
+ * or a wall make it drop; caught by a tornado, it whirls round it; its time up,
+ * it fades on the ground. */
+static void Item_Kamen_GroundFade(ItemObject *self, ItemWorkCommon *work);
+static void Item_Kamen_Whirl(ItemObject *self, ItemWorkCommon *work);
+static void Item_Kamen_SpinDown(ItemObject *self, ItemWorkCommon *work);
+void Item_Kamen_StickToKart(ItemObject *self, ItemWorkCommon *work);
+void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *work);
+
+/* In the hand, until it is thrown or taken away. */
+static inline void TickHeld(ItemObject *self, ItemWorkCommon *work) {
+    switch (self->subStep) {
+    case ITEM_STEP_SETUP:
+        self->sprite.SetAnim(KAMENANIM_STILL);
+        self->BeginFadeIn();
+        self->subStep++;
+    case ITEM_STEP_RUN:
+        self->HoldOnHandJoint(work->driver, 3.0f, 0.0f, 1.2f);
+        switch (work->launch) {
+        case ITEM_LAUNCH_RELEASE:
+            self->BeginFadeIn();
+            work->launch = 0;
+            self->Launch(5.0f, 0.0f, work->anchor);
+            break;
+        case ITEM_LAUNCH_DISCARD:
+            self->Discard(&work->launch);
+            break;
+        default:
+            work->driver->GetJointTranslation(KARTJOINT_HAND, &work->anchor);
+            break;
+        }
+        break;
+    }
+}
+
+/* The mask's states: one of three masks (always the first in versus), held and
+ * thrown at speed 5, then homing; it sticks to the kart it hits, drops when
+ * blocked, hit by an item or against a wall, and whirls round a tornado that
+ * catches it. */
 void Item_Tick_Kamen(ItemObject *self) {
-    ItemWorkCommon *sub = &self->common;
+    ItemWorkCommon *work = &self->common;
     Mtx44 m;
 
     switch (self->state) {
@@ -82,59 +115,37 @@ void Item_Tick_Kamen(ItemObject *self) {
             break;
         }
         self->sprite.SetMatrixSourceEnabled(1);
-        self->StartActiveWithPriority(3);
+        self->StartActiveWithPriority(ITEMPRI_MEDIUM);
         self->subStep = 0;
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
         case ITEM_STEP_IN_HAND:
-            switch (self->subStep) {
-            case ITEM_STEP_SETUP:
-                self->sprite.SetAnim(0);
-                self->BeginFadeIn();
-                self->subStep++;
-            case ITEM_STEP_RUN:
-                self->HoldOnHandJoint(sub->driver, 3.0f, 0.0f, 1.2f);
-                switch (sub->launch) {
-                case ITEM_LAUNCH_RELEASE:
-                    self->BeginFadeIn();
-                    sub->launch = 0;
-                    Item_InitLaunchFromKart(5.0f, 0.0f, self, &sub->anchor);
-                    self->NextStep();
-                    break;
-                case ITEM_LAUNCH_DISCARD:
-                    self->Discard(&sub->launch);
-                    break;
-                default:
-                    KartDriver_GetJointPosition(&sub->anchor, sub->driver, KARTJOINT_HAND);
-                    break;
-                }
-                break;
-            }
+            TickHeld(self, work);
             break;
         case ITEM_STEP_LET_GO:
-            Item_Kamen_Homing(self, sub);
+            Item_Kamen_Homing(self, work);
             break;
         }
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
         case ITEM_REACT_HIT_KART:
-            Item_Kamen_StickToKart(self, sub);
+            Item_Kamen_StickToKart(self, work);
             break;
         case ITEM_REACT_BLOCKED:
-            Item_TickSpinFall(self, sub);
+            Item_Kamen_SpinDown(self, work);
             break;
         case ITEM_REACT_ITEM_HIT:
-            Item_TickSpinFall(self, sub);
+            Item_Kamen_SpinDown(self, work);
             break;
-        case ITEM_REACT_PUSHED:
-            Item_Kamen_OrbitBack(self, sub);
+        case ITEM_REACT_TORNADO:
+            Item_Kamen_Whirl(self, work);
             break;
         case ITEM_REACT_WALL:
-            Item_TickSpinFall(self, sub);
+            Item_Kamen_SpinDown(self, work);
             break;
         case ITEM_REACT_TIMEOUT:
-            Item_Kamen_GroundFade(self, sub);
+            Item_Kamen_GroundFade(self, work);
             break;
         }
         break;
@@ -143,63 +154,56 @@ void Item_Tick_Kamen(ItemObject *self) {
         return;
     }
     self->Move();
-    Vec *cam = &g_drawEffectCamera.eye;
-    float pitch = Vec3_PitchTo(&self->position, cam);
-    float yaw = Vec3_HorizontalYawTo(&self->position, cam);
-    Matrix4_Identity(m);
-    Mtx44_Scale_Uniform(self->scale, m, m);
-    Matrix4_PreMultiplyRotZ(self->rotation.z, m, m);
-    Matrix4_PreMultiplyRotX(pitch, m, m);
-    Matrix4_PreMultiplyRotY(yaw, m, m);
-    Mtx44_Translate(m, m, self->position);
-    self->sprite.SetMatrix(m);
-    ItemObject_TickTimers(sub->timers);
+    Vec *camera = &g_drawEffectCamera.eye;
+    float pitch = Vec3_PitchTo(&self->position, camera);
+    float yaw = Vec3_HorizontalYawTo(&self->position, camera);
+    self->PlaceTurned(m, pitch, yaw);
+    Timers_Tick(work->timers);
 }
 
-/* Flies at its target, bouncing off walls, and turns into the reaction its
- * collision gives. */
-void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub) {
+/* Flies at its target for 300 frames, bobbing up and down, until a kart, an
+ * item or a wall ends the flight; with no ground below it, it is just gone. */
+void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *work) {
     Vec wallResult;
 
     switch (self->subStep) {
     case ITEM_STEP_SETUP:
         self->HitOnWithShadow();
-        ItemObject_GetGroundTypeAt(self->position, &sub->groundY);
-        sub->groundY = self->position.y - sub->groundY;
-        sub->timers[0] = 300;
-        sub->timers[1] = 0;
-        sub->phase = 0.0f;
+        ItemObject_GetGroundTypeAt(self->position, &work->groundY);
+        work->groundY = self->position.y - work->groundY;
+        Timers_Start(work->timers, 300);
+        work->phase = 0.0f;
         self->subStep++;
     case ITEM_STEP_RUN:
         break;
     }
-    Item_ChaseKart(self, 17.0f, 22.0f);
+    self->ChaseKart(17.0f, 22.0f);
     self->EaseScale(2.0f);
     switch (self->CheckCollision()) {
     case ITEMCOLL_HIT:
-        Item_SayHit(self, sub->driver);
-        self->HitOffKeepTarget(&sub->target);
+        self->SayHit(work->driver);
+        self->HitOffKeepTarget(&work->target);
         self->React(ITEM_REACT_HIT_KART);
         return;
     case ITEMCOLL_BLOCKED:
-        Item_SayBlocked(self, sub->driver);
+        self->SayBlocked(work->driver);
         self->HitOff();
         self->SlowAndThrowUp(0.2f, 2.0f);
         SoundMgr_PlaySE_Positional(SE_ITEM_HIT, self->position);
         self->React(ITEM_REACT_BLOCKED);
         return;
     case ITEMCOLL_DEFLECTED:
-        Item_SayDeflected(self, sub->driver);
-        sub->homing = 0;
+        self->SayDeflected(work->driver);
+        work->homing = 0;
         Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
                                         self->velocity);
-        self->FlyFreeFor(&sub->timers[1], 5);
+        self->FlyFreeFor(&work->timers[1], 5);
         break;
     case ITEMCOLL_NO_HIT:
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
-    self->BackOnTrackAfter(sub->timers[1]);
+    self->TrackAgainAfter(work->timers[1]);
     if (self->hitState == ITEMHIT_HIT) {
         self->HitOff();
         if (self->hitSource == ITEMHIT_SRC_ITEM) {
@@ -209,7 +213,7 @@ void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub) {
             self->React(ITEM_REACT_ITEM_HIT);
             return;
         }
-        self->React(ITEM_REACT_PUSHED);
+        self->React(ITEM_REACT_TORNADO);
         return;
     }
     if (self->CheckWallCollision(&wallResult) != 0) {
@@ -219,15 +223,15 @@ void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub) {
         self->React(ITEM_REACT_WALL);
         return;
     }
-    self->position.y -= 1.5f * sinf(sub->phase);
-    if (Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &sub->groundY) == 0) {
+    self->position.y -= 1.5f * sinf(work->phase);
+    if (Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &work->groundY) == 0) {
         self->HitOff();
         self->Finish();
         return;
     }
-    Angle_TurnBy(sub->phase, 15.0f);
-    self->position.y += 1.5f * sinf(sub->phase);
-    if (sub->timers[0] != 0) {
+    Angle_TurnBy(work->phase, 15.0f);
+    self->position.y += 1.5f * sinf(work->phase);
+    if (work->timers[0] != 0) {
         return;
     }
     self->HitOffAndReact(ITEM_REACT_TIMEOUT);
@@ -237,10 +241,10 @@ static void PlaySE(ItemObject *self) {
     SoundMgr_PlaySE_Positional(SE_ITEM_BURST, self->position);
 }
 
-static void ApplyKartTransform(ItemObject *self, ItemWorkCommon *sub) {
+static void ApplyKartTransform(ItemObject *self, ItemWorkCommon *work) {
     float kartMtx[4][4];
-    KartDriver_ReadMatrix(kartMtx, sub->target);
-    Mtx44_TransformVec3(&self->position, kartMtx, sub->anchor);
+    work->target->GetRootMatrix44(kartMtx);
+    Mtx44_TransformVec3(&self->position, kartMtx, work->anchor);
 }
 
 /* The steps of the mask on the kart it hit (0 is ITEM_STEP_SETUP). */
@@ -253,7 +257,7 @@ enum KamenStep {
 /* On the kart it hit: slides over 10 frames to (0, 20, 10) in kart space,
  * in front of the driver, plays its animation for 20 frames, then after 5
  * more hits the kart in a puff of smoke and is gone. */
-void Item_Kamen_StickToKart(ItemObject *self, ItemWorkCommon *sub) {
+void Item_Kamen_StickToKart(ItemObject *self, ItemWorkCommon *work) {
     Vec target = { 0.0f, 20.0f, 10.0f };
     float kartMtx[4][4];
     float startDist;
@@ -265,78 +269,78 @@ void Item_Kamen_StickToKart(ItemObject *self, ItemWorkCommon *sub) {
     switch (self->step) {
     case ITEM_STEP_SETUP:
         self->Stop();
-        sub->t = 0.0f;
-        KartDriver_ReadMatrix(kartMtx, sub->target);
-        Mtx44_Inverse_GaussJordan(kartMtx, kartMtx);
-        Mtx44_TransformVec3(&sub->anchor, kartMtx, self->position);
+        work->t = 0.0f;
+        work->target->GetRootMatrix44(kartMtx, kartMtx);
+        Mtx44_TransformVec3(&work->anchor, kartMtx, self->position);
         self->step++;
     case KAMEN_MOVE_IN:
-        sub->t += 0.1f;
-        startDist = sqrtf(sub->anchor.x * sub->anchor.x + sub->anchor.z * sub->anchor.z);
+        work->t += 0.1f;
+        startDist = sqrtf(work->anchor.x * work->anchor.x + work->anchor.z * work->anchor.z);
         targetDist = sqrtf(target.x * target.x + target.z * target.z);
-        dist = BlendTo(targetDist, startDist, sub->t);
-        sub->anchor.x = dist * (sub->anchor.x / startDist);
-        sub->anchor.z = dist * (sub->anchor.z / startDist);
-        startYaw = Vec3_ToYaw(&sub->anchor);
+        dist = BlendTo(targetDist, startDist, work->t);
+        work->anchor.x = dist * (work->anchor.x / startDist);
+        work->anchor.z = dist * (work->anchor.z / startDist);
+        startYaw = Vec3_ToYaw(&work->anchor);
         targetYaw = Vec3_ToYaw(&target);
-        Vec2_RotateY(&sub->anchor, &sub->anchor, BlendTo(targetYaw, startYaw, sub->t) - startYaw);
-        sub->anchor.y = BlendTo(target.y, sub->anchor.y, sub->t);
-        if (1.0f < sub->t) {
-            sub->t = 1.0f;
-            Vec3_Copy(&sub->anchor, &target);
-            sub->timers[0] = 20;
-            self->sprite.SetAnim(9);
+        Vec2_RotateY(&work->anchor, &work->anchor, BlendTo(targetYaw, startYaw, work->t) - startYaw);
+        work->anchor.y = BlendTo(target.y, work->anchor.y, work->t);
+        if (1.0f < work->t) {
+            work->t = 1.0f;
+            Vec3_Copy(&work->anchor, &target);
+            work->timers[0] = 20;
+            self->sprite.SetAnim(KAMENANIM_SHOW);
             self->sprite.SetSpeed(5.0f);
             self->step++;
         }
         break;
     case KAMEN_SHOW:
-        if (sub->timers[0] == 0) {
-            sub->timers[0] = 5;
-            self->sprite.SetAnim(0);
+        if (work->timers[0] == 0) {
+            work->timers[0] = 5;
+            self->sprite.SetAnim(KAMENANIM_STILL);
             self->step++;
         }
         break;
     case KAMEN_HIT:
-        sub->anchor.z -= 2.0f;
-        sub->anchor.y -= 1.0f;
-        if (sub->timers[0] == 0) {
-            self->DispatchHit(0, &self->position, sub->target);
-            Item_SmokeBurst(6, self, -180.0f, 180.0f, SMOKE_NORMAL, SMOKE_SIRATAMA, sub, 1.0f, 1.0f, 1.0f);
+        work->anchor.z -= 2.0f;
+        work->anchor.y -= 1.0f;
+        if (work->timers[0] == 0) {
+            self->DispatchHit(0, &self->position, work->target);
+            Item_SmokeBurst(6, self, -180.0f, 180.0f, SMOKE_NORMAL, SMOKE_SIRATAMA, work, 1.0f, 1.0f, 1.0f);
             PlaySE(self);
             self->Finish();
             return;
         }
         break;
     }
-    self->HideInFirstPerson(sub->target);
-    ApplyKartTransform(self, sub);
+    self->HideInFirstPerson(work->target);
+    ApplyKartTransform(self, work);
     self->EaseScale(1.5f);
 }
 
-/* Blocked, hit by an item or pushed: spins and fades after 10 frames. */
-static void Item_TickSpinFall(ItemObject *self, ItemWorkCommon *sub) {
+/* Blocked, hit by an item or against a wall: falls, tilted 45 degrees, and
+ * fades after 10 frames. */
+static void Item_Kamen_SpinDown(ItemObject *self, ItemWorkCommon *work) {
     switch (self->step) {
     case ITEM_STEP_SETUP:
         self->rotation.z = DEG_TO_RAD(45.0f);
-        sub->timers[0] = 10;
+        work->timers[0] = 10;
         self->step++;
     case ITEM_STEP_RUN:
         self->velocity.y += -0.1f;
         self->EaseScale(2.0f);
-        if (sub->timers[0] == 0) {
+        if (work->timers[0] == 0) {
             self->FadeOut(0.1f);
         }
         break;
     }
 }
 
-/* Pushed by a kart (ITEM_REACT_PUSHED): circles it for 30 frames. */
-static void Item_Kamen_OrbitBack(ItemObject *self, ItemWorkCommon *sub) {
-    self->OrbitHitter(&sub->anchor, &sub->timers[0], 2.0f, DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
+/* Caught by a tornado (ITEM_REACT_TORNADO): whirls round it for 30 frames. */
+static void Item_Kamen_Whirl(ItemObject *self, ItemWorkCommon *work) {
+    self->WhirlReaction(&work->anchor, &work->timers[0], 2.0f, DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
 }
 
 /* Out of time: drops to the ground and fades. */
-static void Item_Kamen_GroundFade(ItemObject *self, ItemWorkCommon *sub) {
-    self->DropAndFade(&sub->groundY, 2.0f, 7.0f);
+static void Item_Kamen_GroundFade(ItemObject *self, ItemWorkCommon *work) {
+    self->DropAndFade(&work->groundY, 2.0f, 7.0f);
 }

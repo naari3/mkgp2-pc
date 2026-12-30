@@ -1,10 +1,9 @@
 /*
- * Static course/texture parameter tables and their lookups
- * (0x8013BE98..0x8013C2D4). The unit owns its .rodata (0x8035C6B8..0x803600E0)
- * and .sdata2 (0x806D74C0..0x806D7670): the Japanese and English label texts
- * are string literals of g_langTexts (short ones land in .sdata2), followed
- * by the challenge text rows and the parameter tables. Sits right before
- * GetLangText, which uses the same tables.
+ * Static course/texture parameter tables and their lookups. The unit owns its
+ * .rodata and .sdata2: the Japanese and English label texts are string
+ * literals of g_langTexts (short ones land in .sdata2), followed by the
+ * challenge text rows and the parameter tables. Sits right before GetLangText,
+ * which uses the same tables.
  */
 
 #include "game/CourseTables.h"
@@ -551,7 +550,7 @@ const int g_charaIconIds[CHARA_COUNT] = {
 const char *g_langTextFallback = g_emptyString;
 
 /* g_langTexts by (id, lang); an id past the table gives the fallback, a
- * negative lang the machine's language (0 = JP, 1 = EN). (0x8013C2D4.) */
+ * negative lang the machine's language (0 = JP, 1 = EN). */
 const char *GetLangText(unsigned int id, int lang) {
     if (id >= 0xA0) {
         return g_langTextFallback;
@@ -595,19 +594,19 @@ const char *Cup_GetName(int cup, int lang) {
     return g_langTexts[cup + 0x18][lang];
 }
 
-/* The name of one of the cup's two courses: round 0 the first ("MARIO
- * HIGHWAY"), round 1 the second ("MARIO BEACH"). */
-const char *Course_GetName(int cup, int round, int lang) {
+/* The name of one of the cup's two courses (longRound as g_longRoundFlag):
+ * 0 the first ("MARIO HIGHWAY"), 1 the second ("MARIO BEACH"). */
+const char *Course_GetName(int cup, int longRound, int lang) {
     if (cup < CUP_MR || cup > CUP_DN) {
         return g_langTextFallback;
     }
-    if (round < 0 || round >= 2) {
+    if (longRound < 0 || longRound >= 2) {
         return g_langTextFallback;
     }
     if (lang < 0) {
         lang = isEnglishVersion();
     }
-    return g_langTexts[0x28 + cup + round * 8][lang];
+    return g_langTexts[0x28 + cup + longRound * 8][lang];
 }
 
 /* Line `line` (0-4) of the challenge's description for the cup's challenge
@@ -668,14 +667,14 @@ int Cup_GetModelResource(int cup, int mode) {
     return g_cupModelResources[idx][mode];
 }
 
-/* The sprite resource of cup (the challenge cup shares the row) for kind
+/* The sprite resource of cup (the challenge cup shares the row) for longRound
  * 0..1 and variant 0..3; -1 when out of range. */
-int Cup_GetSpriteResource(int cup, int kind, int variant) {
+int Cup_GetSpriteResource(int cup, int longRound, int variant) {
     int idx;
     if (cup <= 0 || cup >= CUP_COUNT) {
         return -1;
     }
-    if (kind <= -1 || kind >= 2) {
+    if (longRound <= -1 || longRound >= 2) {
         return -1;
     }
     if (variant < 0 || variant >= 4) {
@@ -686,7 +685,7 @@ int Cup_GetSpriteResource(int cup, int kind, int variant) {
     } else {
         idx = cup - CUP_MR;
     }
-    return g_cupSpriteResources[idx][kind][variant];
+    return g_cupSpriteResources[idx][longRound][variant];
 }
 
 ItemClassColor *ItemClass_GetColor(int id) {

@@ -1,20 +1,16 @@
 /*
- * TextRow (0x802170F0..0x802174F4): a row of text sprites laid out side by
- * side, used by the card prompts of clCpop.cpp and by the menus that hold
- * one. A unit of its own: its functions read a float pool of their own
- * (.sdata2 0x806DAEC0..0x806DAED4, padded to 8), in which 0.0 and 1.0 are
- * pooled again although clCpop.cpp, linked right behind, has both. Built
- * like clCpop.cpp with -inline deferred, so the functions are generated in
- * the reverse of this order.
+ * TextRow: a row of text sprites laid out side by side, used by the card
+ * prompts of clCpop.cpp and by the menus that hold one. A unit of its own: its
+ * functions read a float pool of their own (.sdata2 0x806DAEC0..0x806DAED4,
+ * padded to 8), in which 0.0 and 1.0 are pooled again although clCpop.cpp,
+ * linked right behind, has both. Built like clCpop.cpp with -inline deferred,
+ * so the functions are generated in the reverse of this order.
  */
 #include "game/TextRenderer_Draw.h"
 #include "game/FlowScene.h"
 #include "game/types/TextManager.h"
 #include "game/types/TextRow.h"
 #include "game/ColorPack.h"
-
-/* FlowScene.h declares these on TextManager; same object. */
-inline void TextManager::SetText(const char *s) { SetTexture(s); }
 
 inline float TextManager::Advance(float gap) {
     float delta = gap - cursorX;
@@ -47,7 +43,8 @@ void TextRow::Draw() {
 }
 
 /* Adds a text piece in the row's position, scale, font, alignment and
- * alpha; the row is laid out again on the next draw. */
+ * alpha; call Layout when all are added (nothing reads
+ * dirty). */
 void TextRow::AddText(const char *text, unsigned char r, unsigned char g, unsigned char b, float spacing) {
     dirty = 1;
     TextManager *t = new TextManager;
@@ -62,7 +59,8 @@ void TextRow::AddText(const char *text, unsigned char r, unsigned char g, unsign
 }
 
 /* Lays the pieces out side by side from (x, y), left, centred (align 1) or
- * right (align 2) as a whole; pieces are spaced by Advance(16 or 24 by font). */
+ * right (align 2) as a whole; pieces are spaced by Advance(16 or 24 by
+ * font). */
 void TextRow::Layout() {
     float gap;
     float width = 0.0f;
@@ -102,9 +100,8 @@ void TextRow::SetAlpha(unsigned char alpha) {
     TextManager *sprite;
     this->alpha = alpha;
     for (std::vector<TextManager *>::iterator it = sprites.begin(); it != sprites.end(); it++) {
-        unsigned int color;
         sprite = *it;
-        color = sprite->color;
+        unsigned int color = sprite->color;
         sprite->color = PackColorB(color >> 24, color >> 16, color >> 8, this->alpha);
     }
 }

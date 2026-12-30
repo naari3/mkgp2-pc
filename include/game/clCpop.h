@@ -1,18 +1,14 @@
 #ifndef GAME_CLCPOP_H
 #define GAME_CLCPOP_H
+#include "game/types/clYTaskInterface.h"
+#include <memory>
 
 void clCpopFail_Preload(void);
 void clCpopSuccess_Preload(void);
-extern "C" {
 
-
-}
-
-/* The card prompt shown on the challenge result (game/clCpop.cpp):
+/* The large word shown on the challenge result (game/clCpop.cpp):
  * clCpopSuccess when the challenge was cleared, else clCpopFail. */
-#include "game/types/clYTaskInterface.h"
 extern "C++" { /* includers may wrap this header in extern "C" */
-#include <memory>
 }
 
 class clCTaskManager;
@@ -20,14 +16,18 @@ class clIntCounter;
 class clFloatCounter;
 
 /* clCpopSuccess::state */
-enum CpopState { CPOP_INTRO, CPOP_HOLD };
+enum CpopState {
+    CPOP_INTRO, /* bounces in and stays for about 80 frames */
+    CPOP_LEAVE  /* squashes and flies apart */
+};
 
-/* Card logo that zooms in, pulses and then glows (vtable __vt__13clCpopSuccess). */
+/* The word for a cleared challenge: zooms in, stays, then flies apart (vtable
+ * __vt__13clCpopSuccess). */
 struct clCpopSuccess : clCTaskInterface {
     int layer;
     int state;
-    clIntCounter *alpha;
-    clFloatCounter *scale;
+    clIntCounter *alpha;   /* [4]: the word, its white tint, the glowing copies; [3] unused */
+    clFloatCounter *scale; /* [5]: the word's x and y, the copies' x and y, how far apart they are */
     clCpopSuccess(int layer_, int id_);
     ~clCpopSuccess();
     void Finish() { delete this; }
@@ -35,7 +35,7 @@ struct clCpopSuccess : clCTaskInterface {
     void Draw();
     void Intro();
     void StepWord();
-    void Hold();
+    void Leave();
 };
 
 /* Task list host that runs one clCpopFail1 (vtable __vt__10clCpopFail). */

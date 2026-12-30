@@ -1,8 +1,7 @@
 /*
- * The game's operator new and operator delete, 0x8003ADFC..0x8003B2D8.
- * Every one of them times itself with a ScopedTimer (profiler slot 0x13)
- * and hangs after a message when the manager is not ready or the heap is
- * empty.
+ * The game's operator new and operator delete. Every one of them times itself
+ * with a ScopedTimer (profiler slot 0x13) and hangs after a message when the
+ * manager is not ready or the heap is empty.
  *
  * The file is compiled with -inline deferred, so the functions are written
  * here in the reverse of their order in the binary. What that explains:
@@ -12,8 +11,8 @@
  *    except inside operator delete (one level is still expanded there).
  *  - The messages sit in .rodata in the order of code generation.
  *
- * The messages of the two plain operator new are swapped in the original:
- * the one every `new` expression calls (0x8003B1FC) says "operator new[]".
+ * The messages of the two plain operator new are swapped in the original: the
+ * one every `new` expression calls says "operator new[]".
  *
  * .rodata goes on behind "operator new[]" with six messages no code refers
  * to (" broken before memory", " broken tail memory", "broken memory",
@@ -31,8 +30,8 @@
 #include "game/BootDispatcher.h"
 #include "game/OSAlloc_Game.h"
 static void MemoryManager_CheckReady(void) {
-    char buf[0x200];
     if (g_memoryManagerReady == 0) {
+        char buf[0x200];
         snprintf(buf, 0x200, "memory manager no init\n");
         DebugPrintf(buf);
         DebugPrintf("stop request\n");
@@ -118,9 +117,9 @@ void operator delete[](void *ptr) throw() {
 /* As operator new, with tag in the not-ready message. */
 void *operator new(size_t size, const char *tag, int) {
     ScopedTimer timer(METRIC_ALLOC);
-    char buf[0x200];
 
     if (g_memoryManagerReady == 0) {
+        char buf[0x200];
         snprintf(buf, 0x200, "memory manager no init\nmes:%s\n", tag);
         DebugPrintf(buf);
         DebugPrintf("stop request\n");
@@ -151,9 +150,9 @@ void *operator new(size_t size, const char *tag, int) {
  * delete's message). Its name and exact body are not known. */
 void *MemoryManager_AllocMessage(unsigned long size, char *tag) {
     ScopedTimer timer(METRIC_ALLOC);
-    char buf[0x200];
 
     if (g_memoryManagerReady == 0) {
+        char buf[0x200];
         snprintf(buf, 0x200, "memory manager no init\nmes:%s\n", tag);
         DebugPrintf(buf);
         DebugPrintf("stop request\n");

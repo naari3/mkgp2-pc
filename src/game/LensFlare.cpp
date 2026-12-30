@@ -3,8 +3,8 @@
  * world position (a sun joint): draw, update, destructor and two
  * constructors. Update turns the flare toward the anchor's screen position
  * and fades it in while the anchor is on screen and not covered (its ZProbe
- * reads the far plane there) and out otherwise. Deferred
- * generation emits the definitions in reverse source order.
+ * reads the far plane there) and out otherwise. Deferred generation emits
+ * the definitions in reverse source order.
  */
 
 #include "game/DegToRad.h"
@@ -198,12 +198,12 @@ void clLensFlare::Update() {
  * at the edge, the rest spread toward the other side), each a bit larger
  * than the last, at the flare's alpha. */
 void clLensFlare::Draw() {
-    float t;
 
     if (model != 0 && alpha != 0) {
         unsigned char frame = (float)alpha * spread;
         for (int i = 0; i < dobjCount; i++) {
             if (dobjs[i]) {
+                float t;
                 for (int j = 0; j < dobjCount; j++) {
                     if (j == i) {
                         HSD_DObjClearFlags(dobjs[j], DOBJ_HIDDEN);

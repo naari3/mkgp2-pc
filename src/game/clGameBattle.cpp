@@ -1,6 +1,4 @@
-/* clGameBattle: the linked versus race, GAMEMODE_VS (.text
- * 0x8009E0D4..0x800A06D0, .rodata 0x80320960..0x80321178, .data
- * 0x8040E728..0x8040E780, .sdata 0x806CF150..0x806CF160).
+/* clGameBattle: the linked versus race, GAMEMODE_VS.
  *
  * Original layout, read off the data: a keyed class (clGameBattle, key = the
  * destructor) and a keyless pure base (clGameWorld). The file is compiled in
@@ -8,7 +6,7 @@
  * class action of clGameBattle runs first (base list, vtable, names
  * "clGameBattle" then "clGameWorld"), then every function (their strings,
  * VSMode_Init's jump table), then clGameWorld's table and its inline
- * destructor (0x800A0688), queued by the constructor's base vtable store. */
+ * destructor, queued by the constructor's base vtable store. */
 #include "game/CoinMilestone.h"
 #include "game/RaceSound.h"
 #include "game/clItemBoxManager.h"
@@ -24,7 +22,7 @@
 #include "game/types/LakituStart.h"
 #include "game/PlayerData.h"
 
-/* 0x80320960: per-cup / per-class race parameter rows and a few vectors */
+/* Per-cup / per-class race parameter rows and a few vectors */
 #include "game/speed_curves.h"
 /* the race code's vectors are the game's 3-float vector */
 #include "game/types/Vec.h"
@@ -104,13 +102,12 @@
 
 class clScreenEffect;
 
-/* the unit's .bss block at 0x805D2AA8 */
+/* the unit's .bss block */
 static long long s_vsIdleSince[CAR_SLOTS];
 static Vec s_vsCamEye;
 static Vec s_vsCamInterest;
 
-extern "C" {
-/* This file's link state, .sdata 0x806CF140..0x806CF150. */
+/* This file's link state. */
 int g_vsMyPcb = -1;
 int g_vsMasterPcb = -1;
 unsigned char g_vsFirstFinishPending = 1;
@@ -119,7 +116,6 @@ unsigned char g_vsFirstFinishPending = 1;
 int g_btUnreadPcb = -1;
 extern int g_vsPeerLap;
 extern unsigned char g_btUnreadFlag;
-}
 
 /* The linked versus race (the game calls it a battle in its own strings).
  * Sets GAMEMODE_VS, resets the race slots for four karts and starts the voice
@@ -142,8 +138,7 @@ clGameBattle::clGameBattle()
     g_btUnreadFlag = 0;
 }
 
-extern "C" {
-extern unsigned char g_vsRandSeed[CAR_SLOTS];
+extern int g_vsRandSeed;
 extern int g_vsKartSlot, g_vsSyncPhase;
 extern int g_vsUnreadA, g_vsUnreadB, g_vsFramesSinceFinish;
 extern unsigned char g_vsReadySent, g_vsWaitingForReady, g_vsIdleAutoSteer[CAR_SLOTS], g_roundItemChoices[3];
@@ -162,7 +157,7 @@ void VSMode_Init(void* self_)
 {
     clGameBattle* self = (clGameBattle*)self_;
     ProcessSystemTick("start battle load!");
-    HSD_RandSeedPtr = (int *)g_vsRandSeed;
+    HSD_RandSeedPtr = &g_vsRandSeed;
     *HSD_RandSeedPtr = SyncSlot_GetRecv()->randomSeed;
     g_battleLoadDone = 0;
     SetResourceLoadingFlag(0);
@@ -196,14 +191,14 @@ void VSMode_Init(void* self_)
         teSingleton<clRankLog>::GetInstance()->OnRaceStart();
     ProcessSystemTick("OK master or slave");
     DebugPrintf("MY_PCB %d master %d ENEMY MAX %d\n", g_vsMyPcb, g_vsMasterPcb, peers);
-    signed char* packet = (signed char*)SyncSlot_GetRecv();
+    PcbSyncSnapshot *packet = SyncSlot_GetRecv();
     peers = 4 - peers;
     for (i = 0; i < peers; ++i)
-        RaceSlot_InitSlot(i, 6, packet[i + 0x15], 1, 0);
+        RaceSlot_InitSlot(i, RACESLOT_CPU_KART, packet->randomCharacter[i], 1, 0);
     for (i = 0; i < 4; ++i)
         if (table[i].hdr.bytes.head.role ==
             table[g_vsMyPcb].hdr.bytes.head.role && i == g_vsMyPcb)
-            g_vsKartSlot = packet[i + 9];
+            g_vsKartSlot = packet->position[i];
     g_kartStartSlot = g_vsKartSlot;
     ProcessSystemTick("OK setting!");
 
@@ -212,9 +207,9 @@ void VSMode_Init(void* self_)
         if (peer->hdr.bytes.head.role == table[g_vsMyPcb].hdr.bytes.head.role) {
             unsigned char human;
             int cameraPeer;
-            int slot = packet[i + 9];
+            int slot = packet->position[i];
             human = 0;
-            int lap = packet[i + 0x11];
+            int lap = packet->unwritten[i];
             cameraPeer = -1;
             if (i == g_vsMyPcb) human = 1;
             if (peer->hdr.bytes.status.confirmed) cameraPeer = i;
@@ -223,7 +218,9 @@ void VSMode_Init(void* self_)
             DebugPrintf("PCB%d : grid %d, p %d, chara %d\n", i, slot, i, peer->info.display.character);
             float x, z;
             GetStartPosition(slot, &x, 0, &z);
-            g_carObjects[i] = new clCarObject(i, GetKartSlotCharId(slot), x, z, GetCourseStartYaw(), GetCcClass(), peer->info.classes.bytes.kart, human, -1, 1, 0);
+            g_carObjects[i] = new clCarObject(i, GetKartSlotCharId(slot), x, z, GetCourseStartYaw(),
+                                              GetCcClass(), peer->info.classes.bytes.kart, human,
+                                              -1, 1, 0);
             g_carObjects[i]->GetDriver()->SetPlayerName(peer->info.name);
             if (g_namCamPhotoTaken)
                 g_carObjects[i]->GetDriver()->SetRankIcon(cameraPeer);
@@ -293,14 +290,14 @@ void VSMode_Init(void* self_)
     self->hud->RegisterOverlay(HUD_COIN);
     self->hud->RegisterOverlay(HUD_TITLE);
     self->hud->RegisterOverlay(HUD_NAME);
-    self->hud->RegisterOverlay(HUD_CARD_NO);
+    self->hud->RegisterOverlay(HUD_PLAYER_NO);
     ProcessSystemTick("OK sprite cdisp()");
 
     for (int i = 0; i < 4; ++i) {
         PcbLinkSlot* peer = &table[i];
         if (i == g_vsMyPcb ||
             peer->hdr.bytes.head.role == table[g_vsMyPcb].hdr.bytes.head.role) {
-            int slot = packet[i + 9];
+            int slot = packet->position[i];
             if (i == g_vsMyPcb) g_itemSelects[i] = new ItemSelect(slot, 1);
             else g_itemSelects[i] = new ItemSelect(slot, 0);
             g_carObjects[i]->itemSelect = g_itemSelects[i];
@@ -343,7 +340,7 @@ void VSMode_Init(void* self_)
     RaceSound_Create();
     SetResourceLoadingFlag(1);
     g_battleLoadDone = 1;
-    g_battleRouletteCounter = 0;
+    g_itemRouletteCounter = 0;
     Race_LoadCourseEffects();
     ProcessSystemTick("OK etc course effect file load!");
     PreloadEffectResources(FXSET_KART);
@@ -351,28 +348,29 @@ void VSMode_Init(void* self_)
     PreloadEffectResources(FXSET_ITEM_HIT);
     ProcessSystemTick("OK effect_LoadData(EF_ITEM);");
     for (int i = 0; i < 4; ++i) {
-        if (g_itemSelects[i])
-            for (int slot = 0; slot < (g_itemChoiceMode == ITEMCHOICE_THREE ? 3 : 5); ++slot) {
+        if (g_itemSelects[i]) {
+            for (int slot = 0; slot < ItemSelect_SlotCount(); ++slot) {
                 unsigned char item = g_itemSelects[i]->GetSlotItemId(slot);
                 if (item) {
                     PreloadItemResources(item);
                     PreloadResource(Item_GetResourceId(item));
                 }
             }
+        }
     }
     ProcessSystemTick("OK Player Item Model load!");
     {
         int round = g_roundIndex, cup = g_cupId, mode = g_gameMode;
         GetEnemyParam()->FillItemListIds(mode, cup, round);
-    for (int i = 0; i < 4; ++i) {
-        round = g_roundIndex, cup = g_cupId, mode = g_gameMode;
-        int* list = GetEnemyParam()->GetItemList(mode, cup, round, i);
-        while (*list != -1) {
-            PreloadItemResources(*list);
-            PreloadResource(Item_GetResourceId(*list));
-            ++list;
+        for (int i = 0; i < 4; ++i) {
+            round = g_roundIndex, cup = g_cupId, mode = g_gameMode;
+            int* list = GetEnemyParam()->GetItemList(mode, cup, round, i);
+            while (*list != -1) {
+                PreloadItemResources(*list);
+                PreloadResource(Item_GetResourceId(*list));
+                ++list;
+            }
         }
-    }
     }
     ProcessSystemTick("OK ENEMY Item Model load!");
     g_vsReadySent = 0;
@@ -387,7 +385,6 @@ void VSMode_Init(void* self_)
     self->finalObject = new ItemShowcase(0x168);
     VoiceSystem_SetCheckpointsForTotalLaps(g_totalLaps);
     g_raceRankingPathObject = g_vsPathManager;
-}
 }
 #undef delete
 #undef new
@@ -429,7 +426,7 @@ clGameBattle::~clGameBattle() {
         if (camera) delete camera;
         delete environment;
         ProcessSystemTick("car shadow free!");
-    Race_FreeShadowLight(g_vsShadowLight);
+        Race_FreeShadowLight(g_vsShadowLight);
         Race_FreeObjects();
         lakitu = 0;
         flag = 0;
@@ -452,28 +449,104 @@ clGameBattle::~clGameBattle() {
 }
 
 /*
- * clGameBattle::Update (0x8009E0D4, vtable slot 3). VS mode per-frame
- * update: the net-play version of clGameSingle::Update (same file layout as
- * src/game/clGameSingle.cpp). The host simulates all karts from the
- * inputs in the ring buffer and publishes positions / ranks / time; clients
- * apply them. Returns the next scene id (SCENE_RESULT after the result sync,
+ * clGameBattle::Update (vtable slot 3). VS mode per-frame update: the net-play
+ * version of clGameSingle::Update (same file layout as
+ * src/game/clGameSingle.cpp). The host simulates all karts from the inputs in
+ * the ring buffer and publishes positions / ranks / time; clients apply them.
+ * Returns the next scene id (SCENE_RESULT after the result sync,
  * SCENE_GAME_MAIN on the debug exit button) or FLOWJUMP_STAY.
  */
-extern "C" {
 extern int g_vsNoInputFrames;
-
-}
 
 /* both sides seed their random streams from the byte the host sent */
 static void VsSeedRandom(void)
 {
-    memset(g_vsRandSeed, 0, 4);
-    HSD_RandSeedPtr = (int *)g_vsRandSeed;
+    memset(&g_vsRandSeed, 0, sizeof(g_vsRandSeed));
+    HSD_RandSeedPtr = &g_vsRandSeed;
     *HSD_RandSeedPtr = SyncSlot_GetRecv()->randomSeed;
     Rand_SetSeedDebug(SyncSlot_GetRecv()->randomSeed);
     g_tamagoPickCursor = SyncSlot_GetRecv()->randomSeed;
     g_vsSharedSeed = SyncSlot_GetRecv()->randomSeed;
     ReplayRandCursor_Reset();
+}
+
+/* The host's copy of each kart's next roulette slot, for the other cabinet. */
+inline void clGameBattle::PublishRouletteSlots() {
+    if (g_isCommHost) {
+        /* host: publish each kart's next roulette value */
+        for (int i = 0; i < CAR_SLOTS; i++) {
+            if (g_carObjects[i] != 0) {
+                RingBuffer_GetKartSlot(i)->rouletteSlot = g_itemSelects[i]->slot + 1;
+            }
+        }
+    }
+}
+
+/* A new lap: the lap banner or sound and the lap counters; past the last lap:
+ * the goal, the stored result and the finish camera; after the goal the frames
+ * since it are counted. */
+inline void clGameBattle::StepLapOrGoal() {
+    if (g_raceTimeRemaining != 0.0f && g_raceResultCode == RACERESULT_RUNNING) {
+        if (g_currentLap >= g_totalLaps + 1) {
+            if (g_firstPersonView == 1) {
+                GetPlayerCarObject()->ToggleFirstPersonView();
+            }
+            g_hitMessageEnabled = 0;
+            g_carObjects[g_vsMyPcb]->OnGoal();
+            g_carObjects[g_vsMyPcb]->SetIsPlayer(0);
+            g_itemSelects[g_vsMyPcb]->Reset(0);
+            g_finalRacePosition = g_playerRenderObj->rank;
+            RaceResult_StoreLatest(GetKartSlotCharId(g_vsKartSlot), g_finalRacePosition, g_bestLapTime,
+                                   g_totalRaceTime);
+            g_raceResultCode = RaceResult_InsertSortedRank(GetKartSlotCharId(g_vsKartSlot), g_finalRacePosition,
+                                                           g_bestLapTime, g_totalRaceTime);
+            SetRaceResultLatest(g_raceResultCode);
+            hud->ShowFinish();
+            scene->SetMode(CAMERA_ORBIT);
+            if (g_finalRacePosition == 0) {
+                flag->SetKartDriver(g_playerRenderObj);
+                RaceSound_OnFinish(1);
+            } else {
+                RaceSound_OnFinish(0);
+            }
+            g_carObjects[g_vsMyPcb]->PlayGoalVoice(g_finalRacePosition);
+            g_raceEnded = 1;
+            g_lakituStartAnimDone = 0;
+            g_vsFramesSinceFinish++;
+            Race_NoteResult();
+        } else if (g_lapChangePending) {
+            if (g_finalLapBannerShown) {
+                lapBanner->TriggerBannerAnim();
+            } else {
+                RaceSound_OnLap();
+            }
+            Race_StartLapCounters();
+            g_lapChangePending = 0;
+        }
+    } else if (g_vsFramesSinceFinish != 0) {
+        g_vsFramesSinceFinish++;
+    }
+}
+
+/* The time limit: counted down by the host, read from the link by the other
+ * cabinet; at zero the time-up banner and the goal fanfare. */
+inline void clGameBattle::StepTimeLimit() {
+    if (g_raceTimerOn == 1 && IsRaceStarted() == 1 && g_raceTimeRemaining > 0.0f) {
+        if (g_isCommHost == 1) {
+            g_raceTimeRemaining -= 1.0f / 60.0f;
+        } else {
+            g_raceTimeRemaining = RingBuffer_GetEntryHead()->timeRemaining;
+        }
+        if (g_raceTimeRemaining <= 0.0f) {
+            if (g_playerRenderObj->goalReached == 0) {
+                hud->ShowTimeUp();
+            }
+            g_sceneTransitionTimer = 180;
+            g_raceTimeRemaining = 0.0f;
+            RaceSound_OnFinish(0);
+            VoiceSystem_StartGoalFanfare();
+        }
+    }
 }
 
 /* One frame of a linked (VS) race. Before the race it steps the sync
@@ -658,15 +731,15 @@ int clGameBattle::Update()
         /* client: take the CPU karts from the host */
         int n = 0;
         for (int i = 0; i < 8; i++) {
-            if (RaceSlot_GetDriverId(i) == 6) {
-                CommCpuSlot *rank = RingBuffer_GetRankSlot(n++);
+            if (RaceSlot_GetDriverId(i) == RACESLOT_CPU_KART) {
+                CommCpuSlot *cpu = RingBuffer_GetCpuSlot(n++);
                 AIItemSlot *e = &g_aiItemSlots[i];
-                AIItemSlot_SetPosition(i, rank);
-                e->speed = rank->speed;
-                e->accel = rank->accel;
-                AIItemSlot_SetGrantedItem(i, rank->grantedItem);
-                AIItemSlot_SetItemTarget(i, rank->itemTarget);
-                AIItemSlot_SetItemUse(i, rank->itemUse);
+                AIItemSlot_SetPosition(i, cpu);
+                e->yaw = cpu->yaw;
+                e->matrixYaw = cpu->matrixYaw;
+                AIItemSlot_SetGrantedItem(i, cpu->grantedItem);
+                AIItemSlot_SetItemTarget(i, cpu->itemTarget);
+                AIItemSlot_SetItemUse(i, cpu->itemUse);
             }
         }
     }
@@ -677,18 +750,18 @@ int clGameBattle::Update()
         /* host: publish the CPU karts */
         int n = 0;
         for (int i = 0; i < 8; i++) {
-            if (RaceSlot_GetDriverId(i) == 6) {
-                CommCpuSlot *rank = RingBuffer_GetRankSlot(n++);
+            if (RaceSlot_GetDriverId(i) == RACESLOT_CPU_KART) {
+                CommCpuSlot *cpu = RingBuffer_GetCpuSlot(n++);
                 AIItemSlot *e = &g_aiItemSlots[i];
                 float *pos = AIItemSlot_GetEntry(i)->pos;
                 for (int k = 0; k < 3; k++) {
-                    rank->pos[k] = pos[k];
+                    cpu->pos[k] = pos[k];
                 }
-                rank->speed = e->speed;
-                rank->accel = e->accel;
-                rank->grantedItem = AIItemSlot_GetGrantedItem(i);
-                rank->itemTarget = AIItemSlot_GetItemTarget(i);
-                rank->itemUse = AIItemSlot_GetItemUse(i);
+                cpu->yaw = e->yaw;
+                cpu->matrixYaw = e->matrixYaw;
+                cpu->grantedItem = AIItemSlot_GetGrantedItem(i);
+                cpu->itemTarget = AIItemSlot_GetItemTarget(i);
+                cpu->itemUse = AIItemSlot_GetItemUse(i);
             }
         }
     }
@@ -779,7 +852,7 @@ int clGameBattle::Update()
         if (g_isCommHost == 1) {
             slot->rouletteResult = g_itemSelects[i]->result;
         }
-        if (send != 0 && send->choice.bytes.phase < LINKPHASE_FINAL_LAP && g_carObjects[i]->GetDriver()->lap == 1) {
+        if (send != 0 && send->choice.bytes.phase < LINKPHASE_FINAL_LAP && g_carObjects[i]->GetDriver()->lapsLeft == 1) {
             send->choice.bytes.phase = LINKPHASE_FINAL_LAP;
         }
     }
@@ -787,7 +860,8 @@ int clGameBattle::Update()
     if (!g_isCommHost) {
         for (int i = 0; i < CAR_SLOTS; i++) {
             if (g_carObjects[i] != 0 && g_carObjects[i]->GetDriver()->goalReached == 0) {
-                g_itemSelects[i]->StartRouletteSpin(g_carObjects[i]->GetDriver(), 0, RingBuffer_GetKartSlot(i)->rouletteSlot);
+                g_itemSelects[i]->StartRouletteSpin(g_carObjects[i]->GetDriver(), 0,
+                                                    RingBuffer_GetKartSlot(i)->rouletteSlot);
             }
         }
     }
@@ -889,22 +963,7 @@ int clGameBattle::Update()
     ItemObjectManager_Update();
     VfxSlotMgr_Update(s_vsCamEye, s_vsCamInterest);
 
-    if (g_raceTimerOn == 1 && IsRaceStarted() == 1 && g_raceTimeRemaining > 0.0f) {
-        if (g_isCommHost == 1) {
-            g_raceTimeRemaining -= 1.0f / 60.0f;
-        } else {
-            g_raceTimeRemaining = RingBuffer_GetEntryHead()->timeRemaining;
-        }
-        if (g_raceTimeRemaining <= 0.0f) {
-            if (g_playerRenderObj->goalReached == 0) {
-                hud->ShowTimeUp();
-            }
-            g_sceneTransitionTimer = 180;
-            g_raceTimeRemaining = 0.0f;
-            RaceSound_OnFinish(0);
-            VoiceSystem_StartGoalFanfare();
-        }
-    }
+    StepTimeLimit();
     if (g_isCommHost == 1) {
         RingBuffer_GetEntryHead()->timeRemaining = g_raceTimeRemaining;
     }
@@ -922,59 +981,13 @@ int clGameBattle::Update()
     teSingleton<clScreenEffect>::GetInstance()->Tick();
     Race_CheckFinalLap(hud);
 
-    if (g_raceTimeRemaining != 0.0f && g_raceResultCode == -2) {
-        if (g_currentLap >= g_totalLaps + 1) {
-            if (g_firstPersonView == 1) {
-                GetPlayerCarObject()->ToggleFirstPersonView();
-            }
-            g_hitMessageEnabled = 0;
-            g_carObjects[g_vsMyPcb]->OnGoal();
-            g_carObjects[g_vsMyPcb]->SetIsPlayer(0);
-            g_itemSelects[g_vsMyPcb]->Reset(0);
-            g_finalRacePosition = g_playerRenderObj->rank;
-            RaceResult_StoreLatest(GetKartSlotCharId(g_vsKartSlot), g_finalRacePosition, g_bestLapTime,
-                                   g_totalRaceTime);
-            g_raceResultCode = RaceResult_InsertSortedRank(GetKartSlotCharId(g_vsKartSlot), g_finalRacePosition,
-                                                           g_bestLapTime, g_totalRaceTime);
-            SetRaceResultLatestPtr((void *)g_raceResultCode);
-            hud->ShowFinish();
-            scene->SetMode(CAMERA_ORBIT);
-            if (g_finalRacePosition == 0) {
-                flag->SetKartDriver(g_playerRenderObj);
-                RaceSound_OnFinish(1);
-            } else {
-                RaceSound_OnFinish(0);
-            }
-            g_carObjects[g_vsMyPcb]->PlayGoalVoice(g_finalRacePosition);
-            g_raceEnded = 1;
-            g_lakituStartAnimDone = 0;
-            g_vsFramesSinceFinish++;
-            Race_NoteResult();
-        } else if (g_lapChangePending) {
-            if (g_finalLapBannerShown) {
-                lapBanner->TriggerBannerAnim();
-            } else {
-                RaceSound_OnLap();
-            }
-            Race_StartLapCounters();
-            g_lapChangePending = 0;
-        }
-    } else if (g_vsFramesSinceFinish != 0) {
-        g_vsFramesSinceFinish++;
-    }
+    StepLapOrGoal();
 
     hud->FrameUpdate();
     teSingleton<clItemBoxManager>::GetInstance()->Update();
     CoinSystem_TimedUpdate();
     RaceSound_UpdateFrame();
-    if (g_isCommHost) {
-        /* host: publish each kart's next roulette value */
-        for (int i = 0; i < CAR_SLOTS; i++) {
-            if (g_carObjects[i] != 0) {
-                RingBuffer_GetKartSlot(i)->rouletteSlot = g_itemSelects[i]->slot + 1;
-            }
-        }
-    }
+    PublishRouletteSlots();
     if (!g_ezTopUseMenuSystem && pad->IsPressed(INPUT_CANCEL) == 1) {
         return SCENE_GAME_MAIN;
     }
@@ -983,11 +996,10 @@ int clGameBattle::Update()
 #undef self
 #undef VfxSlotMgr_Update
 
-/* The unit's small zero data, 0x806D12E8..0x806D1320, in address order. */
-extern "C" {
+/* The unit's small zero data, in address order. */
 unsigned char g_vsFirstFrameDone;
 int g_vsKartSlot;
-unsigned char g_vsRandSeed[CAR_SLOTS];
+int g_vsRandSeed;
 PathManager *g_vsPathManager;
 HSD_LObj *g_vsShadowLight;
 int g_vsSyncPhase;
@@ -1000,7 +1012,6 @@ int g_vsSeedDelay;
 unsigned char g_vsReadySent;
 unsigned char g_vsWaitingForReady;
 unsigned char g_vsIdleAutoSteer[CAR_SLOTS];
-}
 
 /* The versus race's counterpart of clGameSingle::Draw. Only draws once the
  * scene is running, and draws the other karts before the local one. */
@@ -1037,16 +1048,7 @@ void clGameBattle::Draw()
             g_carObjects[g_vsMyPcb]->Render(0);
             Race_DrawCoinsAndTransparent(environment);
             teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_FLASH);
-            if (IsRaceStarted() == 1) {
-                hud->DrawMasked(g_hudPartMask0);
-            }
-            hud->DrawMasked(g_hudPartMask6 | g_hudPartMask4 | g_hudPartMask5 | g_hudPartMask3 | g_hudPartMask8 | g_hudPartMask9);
-            if (g_currentLap < g_totalLaps + 1) {
-                g_itemSelects[g_vsMyPcb]->DrawHud();
-            }
-            hud->DrawMasked(g_hudPartMask2 | g_hudPartMask1 | g_hudPartMask10 | g_hudPartMask11 | g_hudPartMask13 |
-                                       g_hudPartMask7 | g_hudPartMask14 | g_hudPartMask15);
-            hud->DrawMasked(g_hudPartMask12);
+            Race_DrawHud(hud, g_vsMyPcb);
             Race_FinishScene(scene);
         }
         hud->DrawMasked(g_hudPartMask16);

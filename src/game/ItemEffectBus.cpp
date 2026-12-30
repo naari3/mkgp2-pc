@@ -1,6 +1,5 @@
-/* 0x8009107C..0x80091FD4: ItemEffectBus, the item effects a kart is under
- * (KartDriver::itemBus) and what starting and ending them does to the
- * driver. */
+/* ItemEffectBus, the item effects a kart is under (KartDriver::itemBus) and
+ * what starting and ending them does to the driver. */
 #include "game/ItemEffectBusPrivate.h"
 #include "game/GameIds.h"
 #include "game/types/KartDriver.h"
@@ -156,7 +155,7 @@ void ItemEffectBus::ApplyItemConfirm(int item) {
 /* An item reached the kart: sets ITEMFX_ITEM_STRUCK (and _TOUCHED) for this
  * frame and returns whether the hit lands, 0 under a shield, the hansya
  * shield, reikonka or ITEMFX_ITEM_HIT. */
-int ItemEffectBus::MarkItemStruck(int id) {
+bool ItemEffectBus::MarkItemStruck(int id) {
     struckFrames = 1;
     Commit(mask | ITEMFX_ITEM_STRUCK | ITEMFX_ITEM_TOUCHED);
     if (mask & ITEMFX_SHIELD) {
@@ -526,13 +525,13 @@ void ItemEffectBus::RegisterBonkPosition(float x, float y, float z) {
 void ItemEffectBus::ClearGroups(unsigned int flags) {
     const ItemEffectMask kHandling = ITEMFX_TERESA | ITEMFX_DEKATIBI_TIYA | ITEMFX_KAKUKAKU_TIYA | ITEMFX_PUNCTURE
                                        | ITEMFX_DENGEKI_STICK | ITEMFX_OIL;
-    const ItemEffectMask kFlag02 = 0x0ULL;
-    const ItemEffectMask kFlag04 = 0x0ULL;
-    const ItemEffectMask kFlag08 = 0x0ULL;
+    const ItemEffectMask kGroup02 = 0x0ULL;
+    const ItemEffectMask kGroup04 = 0x0ULL;
+    const ItemEffectMask kGroup08 = 0x0ULL;
     const ItemEffectMask kBomb = ITEMFX_DENGEKI_STICK | ITEMFX_FIRE | ITEMFX_BOSS_GARAGA | ITEMFX_ITEM_HIT;
     const ItemEffectMask kBuff = ITEMFX_SHIELD | ITEMFX_REIKONKA | ITEMFX_HANSYA_SHIELD | ITEMFX_HEAVY_KINOKO
                                    | ITEMFX_INVINCIBLE | ITEMFX_INVISIBLE | ITEMFX_STAR_ITEM;
-    const ItemEffectMask kFlag40 = 0x0ULL;
+    const ItemEffectMask kGroup40 = 0x0ULL;
     const ItemEffectMask kWeather = ITEMFX_AMA_GUMO | ITEMFX_RAI_UN | ITEMFX_YUKI_GUMO | ITEMFX_ONCHI_HIT;
     ItemEffectMask clear = 0;
 
@@ -540,13 +539,13 @@ void ItemEffectBus::ClearGroups(unsigned int flags) {
         clear |= kHandling;
     }
     if (flags & ITEMFX_GROUP_02) {
-        clear |= kFlag02;
+        clear |= kGroup02;
     }
     if (flags & ITEMFX_GROUP_04) {
-        clear |= kFlag04;
+        clear |= kGroup04;
     }
     if (flags & ITEMFX_GROUP_08) {
-        clear |= kFlag08;
+        clear |= kGroup08;
     }
     if (flags & ITEMFX_GROUP_BOMB) {
         clear |= kBomb;
@@ -555,7 +554,7 @@ void ItemEffectBus::ClearGroups(unsigned int flags) {
         clear |= kBuff;
     }
     if (flags & ITEMFX_GROUP_40) {
-        clear |= kFlag40;
+        clear |= kGroup40;
     }
     if (flags & ITEMFX_GROUP_WEATHER) {
         clear |= kWeather;
@@ -571,10 +570,10 @@ ItemEffectBus::ItemEffectBus(KartDriver *driver) {
     mask = 0;
     snapshot = 0;
     positionPending = 0;
-    timer24 = 0.0f;
+    unusedTimer = 0.0f;
     slipYawRate = 0.0f;
     lean = 0.0f;
-    heldItemType = 0;
+    stuckItemKind = 0;
     struckFrames = 0;
 }
 

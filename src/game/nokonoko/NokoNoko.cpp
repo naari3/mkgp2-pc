@@ -1,4 +1,5 @@
-/* NokoNoko (the walking Koopa course objects): update, draw and init,
+/* NokoNoko, the Koopa Troopas of the DK STAGE challenge (clCGameDK) that
+ * the player knocks over by driving into them: update, draw and init,
  * 0x80187D2C..0x801891C4. One TU: the pieces share one float pool.
  * NokoNoko_Init is C++ (new/delete with cleanup); its headers are read first
  * in C++ mode so the C part sees the same NokoNoko and clNormal3D tags. */
@@ -19,6 +20,7 @@
 #include "game/DrawEffectPool.h"
 #include "game/ServiceButton.h"
 #include "game/types/operator_new.h"
+#include "game/KeepWithin.h"
 extern "C" {
 /* NokoNoko's .rodata: the path the walkers follow, the three behaviour
  * tables (one row per step, state -1 ends a table) and the model files. */
@@ -92,9 +94,6 @@ const char *g_nokoNokoAnimFiles[5] = {
 
 /* .sdata */
 float g_nokoNokoSpeedScale = 1.0f;
-
-/* Walks / turns / falls one NokoNoko, makes it turn back on contact with
- * another NokoNoko, the player or a wall, and keeps it on the ground. */
 
 /* in reverse: .sbss definitions are emitted last first */
 NokoNoko *g_nokonokoHead;
@@ -188,7 +187,8 @@ void NokoNoko_Init(float value) {
 }
 
 /* Frees every NokoNoko and the four models when enabled, then clears the
- * state and seeds the random table index from the clock (seconds mod 64). */
+ * list, turns NokoNoko off and seeds the random table index from the
+ * clock (seconds mod 64). */
 void NokoNoko_Shutdown(void) {
     if (g_nokonokoEnable) {
         while (g_nokonokoHead != 0) {
@@ -326,8 +326,6 @@ unsigned char NokoNoko_CheckHitAndKill(Vec *pos, Vec *out, float radius) {
 
 /* Nearest live NokoNoko (state < 4) to a point. */
 unsigned char NokoNoko_FindNearest(const Vec *pos, Vec *out) {
-    float bestDist;
-    Vec diff;
 
     if (pos == 0 || out == 0) {
         return 0;
@@ -335,6 +333,8 @@ unsigned char NokoNoko_FindNearest(const Vec *pos, Vec *out) {
     NokoNoko *best = 0;
     for (NokoNoko *n = g_nokonokoHead; n != 0; n = n->next) {
         if (n->state < NOKO_KNOCKED) {
+            Vec diff;
+            float bestDist;
             PSVECSubtract(pos, &n->pos, &diff);
             if (best == 0) {
                 best = n;
@@ -365,8 +365,10 @@ inline void NokoNoko::StartStep() {
 }
 
 /* The constructor (0x801884E8): places a NokoNoko at `pos`, picks its
- * kind from the shared random table and faces it along the nearest path
- * segment. */
+ * kind from the shared random table and turns it to face the nearest path
+ * segment. Original bug: the search measures kNokoNokoPath[0] every time
+ * (no index), so the segment is always point 0 to 1 and the Koopa faces the
+ * line through them (docs/notes/original_bugs.md). */
 NokoNoko::NokoNoko(Vec *pos) {
     Vec d;
     Vec rel;
@@ -469,7 +471,6 @@ inline void NokoNoko::TurnBackFrom(Vec &d, Vec &fwd) {
 void NokoNoko::Update() {
     Vec d;
     Vec fwd;
-    Vec normal;
     float h;
     int i;
 
@@ -495,9 +496,7 @@ void NokoNoko::Update() {
         }
         if (timer == 0 && kindTable >= 0) {
             kindIndex++;
-            if (kindIndex < 0) {
-                kindIndex = 0;
-            }
+            KeepAtLeast(kindIndex, 0);
             if (g_nokoNokoKindTables[kindTable][kindIndex].state == NOKO_STATE_END) {
                 kindIndex = 0;
             }
@@ -557,6 +556,7 @@ void NokoNoko::Update() {
     to[3].z = pos.z - 8.5f;
     unsigned char hitWall = 0;
     for (i = 0; i < 4; i++) {
+        Vec normal;
         if (Terrain_RaycastWall(&from[i], &to[i], &fwd, &normal)) {
             PSVECSubtract(&fwd, &to[i], &d);
             d.y = 0.0f;

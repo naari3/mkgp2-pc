@@ -1,12 +1,10 @@
 /*
- * 0x8022664C..0x80226954: clCSSceneNextRaceGP, the scene before the next
- * Grand Prix race. Its constructor counts the race (g_raceCounter, the
- * 150cc count, the round in the rank log, the play count); the scene then
- * shows one FlowPanel message and is done.
- * The TU owns the vtable and RTTI (0x804EDF58..0x804EDF80, .sdata 0x806D0530;
- * clCSSceneNextRaceGP : clSceneInterface).
- * Built with -inline deferred: the functions stand in the reverse of their
- * .text order. */
+ * clCSSceneNextRaceGP, the scene before the next Grand Prix race. Its
+ * constructor counts the race (g_raceCounter, the 150cc count, the round in
+ * the rank log, the play count); the scene then shows one FlowPanel message
+ * and is done. The TU owns the vtable and RTTI (0x804EDF58..0x804EDF80, .sdata
+ * 0x806D0530; clCSSceneNextRaceGP : clSceneInterface). Built with -inline
+ * deferred: the functions stand in the reverse of their .text order. */
 #include "game/clCSSceneNextRaceGP.h"
 #include "game/FlowPanelMsg.h"
 #include "game/GameIds.h"
@@ -73,7 +71,7 @@ clCSSceneNextRaceGP::~clCSSceneNextRaceGP() {
 /* Waits 30 frames, shows the next-race message (picture 0x18D1) until it is
  * closed, then waits 30 more frames. */
 void clCSSceneNextRaceGP::Update() {
-    bool pressed = teSingleton<clMenuInput>::GetInstance()->held == MENUCMD_DECIDE;
+    bool pressed = teSingleton<clMenuInput>::GetInstance()->command == MENUCMD_DECIDE;
     if (done == 1) {
         return;
     }

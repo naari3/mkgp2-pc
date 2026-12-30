@@ -1,7 +1,7 @@
 /*
- * clEzTop: the debug race-setup mode (0x801F4EB0..0x801F6454). It owns a
- * clEzTopForText scene (a clEzTopInterface, which is a clSceneInterface)
- * that lists the race settings as text and edits them.
+ * clEzTop: the debug race-setup mode. It owns a clEzTopForText scene (a
+ * clEzTopInterface, which is a clSceneInterface) that lists the race settings
+ * as text and edits them.
  *
  * `-inline deferred`, definitions mostly in reverse address order: the
  * dynamic_cast in clEzTop's constructor makes the clEzTopInterface /
@@ -46,6 +46,7 @@
 #include "game/ItemAlias.h"
 #include "game/Profiler.h"
 #include "game/SpriteHandle.h"
+#include "game/KeepWithin.h"
 
 inline void ItemSelectChildSprite::SetWidgetPosition(float x, float y) {
     this->x = x;
@@ -92,7 +93,7 @@ public:
     virtual void Draw();
     virtual ~clEzTop();
     clEzTopInterface *scene;
-    int cup, longRound, variant, reverse, startAnim, timer, enemyMax, randomItem;
+    int cup, longRound, variant, reverse, startAnim, timer, enemyMax, autoAccelerate;
     int role, itemChoiceMode, character, kart, menuId, mode, roundIndex, timerOn, enemyLevel;
     CreditHud *display;
 };
@@ -100,6 +101,7 @@ public:
 extern "C" {
 unsigned char g_ezTopFirstCreate = 1;
 unsigned char g_ezTopUseMenuSystem = 1;
+/* Unlock slots (g_itemUnlockGrid), not item ids. */
 int g_ezTopDefaultItems[3] = {114, 115, 115};
 }
 
@@ -111,13 +113,17 @@ clJobRunner *clEzTop_Create() {
     return new clEzTop;
 }
 
+/* Hands the settings chosen on the debug top screen to the race: course,
+ * character and CPU slots, items, mode, round, timer, kart, the CPU
+ * strength (enemyLevel 0, 1, 2 = lap bonus set 1, 0, 2) and, with role 0,
+ * auto-accelerate. */
 clEzTop::~clEzTop() {
     delete display;
     SetTimerModeEnabled(timer);
     SetCourseParams(cup, longRound, variant, reverse);
     int slot = RaceSlot_FillRandomCpus(0, character, enemyMax);
     g_lakituStartAnimDone = startAnim != 0;
-    g_autoAccelerate = role == 0 ? randomItem != 0 : false;
+    g_autoAccelerate = role == 0 ? autoAccelerate != 0 : false;
     RaceSlot_InitSlot(slot, GetDisplayBufferIndex(), character, 1, 0);
     g_characterId = (CharacterId)character;
     signed char firstItem = g_ezTopDefaultItems[0];
@@ -170,7 +176,7 @@ int clEzTop::Update() {
             character = scene->character;
             enemyMax = scene->enemyMax;
             startAnim = scene->startAnim;
-            randomItem = scene->randomItem;
+            autoAccelerate = scene->autoAccelerate;
             role = scene->role;
             itemChoiceMode = scene->itemChoiceMode;
             for (int i = 0; i < 3; i++) {
@@ -199,6 +205,9 @@ void clEzTop::Draw() {
     }
 }
 
+/* Takes the current race settings as defaults and opens the settings
+ * scene, the menu system or the text screen as g_ezTopUseMenuSystem says,
+ * with those settings. */
 clEzTop::clEzTop() {
     scene = 0;
     DisplayBuffers_Reset();
@@ -207,7 +216,7 @@ clEzTop::clEzTop() {
     variant = 0;
     reverse = 0;
     startAnim = 1;
-    randomItem = 0;
+    autoAccelerate = 0;
     role = g_localPcbRole;
     timer = 1;
     enemyMax = 5;
@@ -218,9 +227,7 @@ clEzTop::clEzTop() {
     roundIndex = g_roundIndex;
     timerOn = g_raceTimerOn;
     kart = g_kartVariant;
-    if (kart < 0) {
-        kart = 0;
-    }
+    KeepAtLeast(kart, 0);
     switch (AI_GetLapBonusSet()) {
     case 0:
         enemyLevel = 1;
@@ -250,7 +257,7 @@ clEzTop::clEzTop() {
         scene->character = character;
         scene->enemyMax = enemyMax;
         scene->startAnim = startAnim;
-        scene->randomItem = randomItem;
+        scene->autoAccelerate = autoAccelerate;
         scene->role = role;
         scene->itemChoiceMode = itemChoiceMode;
         for (int i = 0; i < 3; i++) {
@@ -267,7 +274,7 @@ clEzTopInterface::clEzTopInterface() {
     variant = 0;
     reverse = 0;
     startAnim = 1;
-    randomItem = 0;
+    autoAccelerate = 0;
     role = g_localPcbRole;
     timer = 1;
     enemyMax = 5;
@@ -279,9 +286,7 @@ clEzTopInterface::clEzTopInterface() {
     timerOn = g_raceTimerOn;
     kart = g_kartVariant;
     enemyLevel = 1;
-    if (kart < 0) {
-        kart = 0;
-    }
+    KeepAtLeast(kart, 0);
 }
 
 clEzTopForText::~clEzTopForText() {
@@ -362,6 +367,14 @@ inline void clEzTopForText::StepItem(int &item) {
     }
 }
 
+/* On decide, the setting moves to its next value, wrapping after last. */
+static inline void StepSetting(unsigned char pressed, int &value, int last) {
+    if (pressed == 1) {
+        value++;
+        value = WrapInRange(value, 0, last);
+    }
+}
+
 /* Decide changes the setting of the row under the cursor (each wraps around;
  * the round row also takes the course of that round of the cup in grand
  * prix); up and down, or service, move the cursor while decide is not held;
@@ -371,52 +384,28 @@ void clEzTopForText::Update() {
     unsigned char pressed = input->IsPressed(INPUT_DECIDE);
     switch (row) {
     case ROW_STAGE:
-        if (pressed == 1) {
-            cup++;
-            cup = WrapInRange(cup, 0, 16);
-        }
+        StepSetting(pressed, cup, 16);
         break;
     case ROW_STAGE_TYPE:
-        if (pressed == 1) {
-            longRound++;
-            longRound = WrapInRange(longRound, 0, 1);
-        }
+        StepSetting(pressed, longRound, 1);
         break;
     case ROW_DIRECTION:
-        if (pressed == 1) {
-            reverse++;
-            reverse = WrapInRange(reverse, 0, 1);
-        }
+        StepSetting(pressed, reverse, 1);
         break;
     case ROW_TIME_ZONE:
-        if (pressed == 1) {
-            variant++;
-            variant = WrapInRange(variant, 0, 3);
-        }
+        StepSetting(pressed, variant, 3);
         break;
     case ROW_PLAY_CHARA:
-        if (pressed == 1) {
-            character++;
-            character = WrapInRange(character, 0, 12);
-        }
+        StepSetting(pressed, character, 12);
         break;
     case ROW_KART_TYPE:
-        if (pressed == 1) {
-            kart++;
-            kart = WrapInRange(kart, 0, 3);
-        }
+        StepSetting(pressed, kart, 3);
         break;
     case ROW_GAME_MODE:
-        if (pressed == 1) {
-            mode++;
-            mode = WrapInRange(mode, 0, 2);
-        }
+        StepSetting(pressed, mode, 2);
         break;
     case ROW_ENEMY_MAX:
-        if (pressed == 1) {
-            enemyMax++;
-            enemyMax = WrapInRange(enemyMax, 0, 7);
-        }
+        StepSetting(pressed, enemyMax, 7);
         break;
     case ROW_TIME_COUNT:
         if (pressed == 1) {
@@ -434,17 +423,14 @@ void clEzTopForText::Update() {
                 roundIndex = WrapInRange(roundIndex, 0, 7);
             }
             if (mode == 0) {
-                longRound = CupRoundTable::GetInstance()->GetCourse(cup, roundIndex);
+                longRound = CupRoundTable::GetInstance()->GetLongRound(cup, roundIndex);
                 variant = CupRoundTable::GetInstance()->GetVariant(cup, roundIndex);
                 reverse = CupRoundTable::GetInstance()->GetReverse(cup, roundIndex);
             }
         }
         break;
     case ROW_CLASS:
-        if (pressed == 1) {
-            cc++;
-            cc = WrapInRange(cc, 0, 2);
-        }
+        StepSetting(pressed, cc, 2);
         break;
     case ROW_JUMP_TYPE:
         if (pressed == 1) {

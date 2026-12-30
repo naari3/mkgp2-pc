@@ -31,6 +31,8 @@ inline void nsFlowGpPlease::clItemInfoNode::Draw() {
     holder->Draw();
 }
 
+/* The GP round info screen: the course background, the item choices of the
+ * round and the round number, as fading menu nodes. */
 clFlowGpPlease::clFlowGpPlease() {
     SetSyncTarget(FLOW_GP_PLEASE);
     active = 0;
@@ -118,12 +120,11 @@ void clFlowGpPlease::Draw() {
  * the card's last one. Returns FLOW_FINISHED from then on, else -1. */
 int clFlowGpPlease::Poll() {
     int character;
-    int slot;
     if (next != -1) {
         return next;
     }
     clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
-    unsigned char pressed = input->held == MENUCMD_DECIDE;
+    unsigned char pressed = input->command == MENUCMD_DECIDE;
     ++timer;
     if ((timer >= 300 || (pressed == 1 && timer >= 180)) && active == 0) {
         active = 1;
@@ -133,7 +134,7 @@ int clFlowGpPlease::Poll() {
         list.push_back(p);
     }
     if (active == 1 && timer > 31) {
-        slot = RaceSlot_FillRandomCpus(0, g_characterId, 5);
+        int slot = RaceSlot_FillRandomCpus(0, g_characterId, 5);
         FlowCoinDisplay_Show(-1);
         SetTimerModeEnabled(1);
         g_lakituStartAnimDone = 0;

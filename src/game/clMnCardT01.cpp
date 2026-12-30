@@ -1,6 +1,7 @@
-/* clMnCardT01 (0x801FB720..0x801FC614): the card menu's buy screen: asks
- * whether to buy a card and, once the coins are in, writes a new one. */
-#include "game/ItemDisplay.h"
+/* clMnCardT01: the card menu's buy screen: asks whether to buy a card and,
+ * once the coins are in, writes a new one. */
+#include "game/TitleDisplay.h"
+#include "game/SpriteAnimIds.h"
 #include "game/GameIds.h"
 #include "game/FlowPanelMsg.h"
 #include "game/CardRwResult.h"
@@ -27,7 +28,7 @@ inline void clIntCounter::TickFade() {
  * pressed; then the window closes. */
 inline void clMnCardT01::StepSaveFade(clMenuInput *input) {
     fader->TickFade();
-    if (input->held == MENUCMD_DECIDE || fader->Done()) {
+    if (input->command == MENUCMD_DECIDE || fader->Done()) {
         window->Close();
         subState = clMnCardT01::SAVE_WAIT_POPUP;
     }
@@ -50,7 +51,7 @@ static unsigned char CardCreditReady() {
 clMnCardT01::clMnCardT01(int id) :
     clMnCardT0Interface(id), resumeState(STATE_MAIN), creditReady(0), retries(0),
     coins(CreditMgr_GetCoinCount(0)), readyShown(0), lightTimer(0), counter(0), window(new FlowPanel),
-    prompt(new SpritePairOwner(0x74, 0x4A, RES_JOU_CAPTION_OK, RES_JOU_CAPTION_SELECT, 4)) {
+    prompt(new SpritePairOwner(SPR_ANI_PEDAL_A, SPR_ANI_HANDLE_ROT, RES_JOU_CAPTION_OK, RES_JOU_CAPTION_SELECT, 4)) {
     teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
     int initialTimer = g_cardMenuTimeouts[1];
     subState = SAVE_WRITE;
@@ -65,9 +66,9 @@ clMnCardT01::clMnCardT01(int id) :
     texts[1].SetPos(116.0f, 116.0f);
     texts[2].SetPos(116.0f, 140.0f);
     int jp = isEnglishVersion() != 0;
-    texts[0].SetTexture(g_noCardWarningText[jp][0]);
-    texts[1].SetTexture(g_noCardWarningText[jp][1]);
-    texts[2].SetTexture(g_noCardWarningText[jp][2]);
+    texts[0].SetText(g_noCardWarningText[jp][0]);
+    texts[1].SetText(g_noCardWarningText[jp][1]);
+    texts[2].SetText(g_noCardWarningText[jp][2]);
     if (jp == 1) {
         for (int i = 0; i < 3; i++) {
             texts[i].advance = -2.0f;
@@ -104,7 +105,7 @@ void clMnCardT01::Finish() {
  * coins restart the timer, and the first time the credit for a card is
  * complete while the cursor is on don't buy, the cursor moves to buy.
  * Proceed on buy with the credit complete starts writing the new card
- * (STATE_SAVE) and sets up the item window; without it, it shows the coin
+ * (STATE_SAVE) and changes the title caption; without it, it shows the coin
  * counter and waits. Proceed on don't buy finishes. When the timer runs
  * out the cursor moves to don't buy and the screen finishes. */
 void clMnCardT01::Select() {
@@ -131,7 +132,7 @@ void clMnCardT01::Select() {
         state = STATE_CHOOSE_YES;
         resumeState = STATE_MAIN;
     }
-    if (input->held == MENUCMD_DECIDE) {
+    if (input->command == MENUCMD_DECIDE) {
         if (cursor == 0) {
             if (creditReady) {
                 if (CreditMgr_GetCoinsNeeded(2) <= 0) {
@@ -181,7 +182,7 @@ void clMnCardT01::Select() {
  * either (12-29). Lane 1, later 12-29: the block in place with a return is
  * 129 off. */
 purchase:
-    ItemDisplay_GetOrCreate()->Hide();
+    TitleDisplay_GetOrCreate()->Hide();
     TimerDisp_GetOrCreate()->SetTime(-1.0f);
     prompt->FadeOut();
     detail->Close();
@@ -224,7 +225,7 @@ void clMnCardT01::ChooseNo() {
  * written or the player leaves. */
 void clMnCardT01::run() {
     clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
-    if (input->held == MENUCMD_DECIDE) {
+    if (input->command == MENUCMD_DECIDE) {
         lightTimer = 10;
     }
     if (lightTimer > 0) {

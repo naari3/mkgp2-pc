@@ -1,7 +1,7 @@
 --- a/src/game/clFlowItem.cpp
 +++ b/src/game/clFlowItem.cpp
-@@ -871,10 +871,16 @@ static void StoreSelection(PlayerData *p, const ItemSelectState::Slot *s) {
- 
+@@ -898,10 +898,16 @@ static void StoreSelection(PlayerData *player, const ItemSelectState::Slot *slot
+  * choices, then deletes the groups, icons and sprites. */
  ItemSelectState::~ItemSelectState() {
      PlayerData *player = &g_playerData;
 +    /* PC port: the item screen can be left backwards before anything was
@@ -10,10 +10,10 @@
 +     * visit of this screen. */
 +    if(slots[0].item!=-1) {
      StoreSelection(player, slots);
-     g_roundItemChoices[0] = PlayerData_ResolveUnlockedIdByIndex(&g_playerData, slots[0].item);
-     g_roundItemChoices[1] = PlayerData_ResolveUnlockedIdByIndex(&g_playerData, slots[1].item);
-     g_roundItemChoices[2] = PlayerData_ResolveUnlockedIdByIndex(&g_playerData, slots[2].item);
+     g_roundItemChoices[0] = g_playerData.ResolveUnlockedIdByIndex(slots[0].item);
+     g_roundItemChoices[1] = g_playerData.ResolveUnlockedIdByIndex(slots[1].item);
+     g_roundItemChoices[2] = g_playerData.ResolveUnlockedIdByIndex(slots[2].item);
 +    }
-     if (refill) {
-         delete refill;
-         refill = 0;
+     if (picker) {
+         delete picker;
+         picker = 0;

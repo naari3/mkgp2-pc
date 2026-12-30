@@ -1,8 +1,7 @@
-/*
- * 0x8021ED88..0x8021F088: clCSSceneChangeSingle (vtable __vt__21clCSSceneChangeSingle, base
- * clSceneInterface __vt__16clSceneInterface). Shows one FlowPanel message, then drops
- * the local PCB role back to 0.
- */
+/* clCSSceneChangeSingle (vtable __vt__21clCSSceneChangeSingle, base
+ * clSceneInterface __vt__16clSceneInterface). After a battle nobody else goes
+ * on with: shows the "no challenger" message, then drops the local PCB role
+ * back to 0, so the game goes on alone. */
 #include "game/clCSSceneChangeSingle.h"
 #include "game/FlowPanelMsg.h"
 #include "game/types/operator_new.h"
@@ -65,7 +64,7 @@ void clCSSceneChangeSingle::Update() {
         done = 1;
         return;
     }
-    bool pressed = teSingleton<clMenuInput>::GetInstance()->held == MENUCMD_DECIDE;
+    bool pressed = teSingleton<clMenuInput>::GetInstance()->command == MENUCMD_DECIDE;
     switch (state) {
     case STATE_INTRO:
         panel->SetLayout(FLOWMSG_NO_CHALLENGER);

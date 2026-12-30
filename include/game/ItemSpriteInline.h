@@ -12,7 +12,7 @@
 /* Start fading the sprite in: transparent now, alpha animated from here. */
 inline void ItemObject::BeginFadeIn()
 {
-    sprite.animated = 1;
+    sprite.shown = 1;
     sprite.alpha = 0.0f;
 }
 
@@ -23,14 +23,21 @@ inline void ItemObject::ShowFadingIn()
     BeginFadeIn();
 }
 
+/* The same without starting the fade. */
+inline void ItemObject::ShowTransparent()
+{
+    sprite.SetMatrixSourceEnabled(1);
+    sprite.alpha = 0.0f;
+}
+
 /* Hide the sprite while the race is seen from `kart`'s driver seat (the
  * first-person view), show it otherwise. */
 inline void ItemObject::HideInFirstPerson(struct KartDriver *kart)
 {
     if (kart->IsFirstPersonViewer() != 0) {
-        sprite.animated = 0;
+        sprite.shown = 0;
     } else {
-        sprite.animated = 1;
+        sprite.shown = 1;
     }
 }
 

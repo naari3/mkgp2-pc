@@ -1,5 +1,5 @@
 /*
- * Super star panel @ 0x802506F8..0x80250F34 (vtable __vt__9clRubStar).
+ * Super star panel (vtable __vt__9clRubStar).
  *
  * Watches the kart slots for a kart under the super star (ITEMFX_SUPER_STAR)
  * and shows its driver's name (or character name) with two sprites. OnItem
@@ -13,9 +13,9 @@
  * game/speed_curves.h; Refresh reaches its messages and the "no name" buffer
  * through that section's base.
  */
-/* The counters' destructors are inline here: the unit writes weak tables
- * for clCounterInterface and clFloatCounter, which the linker drops; their
- * names stay at the end of .rodata (0x803F1048). */
+/* The counters' destructors are inline here: the unit writes weak tables for
+ * clCounterInterface and clFloatCounter, which the linker drops; their names
+ * stay at the end of .rodata. */
 #include "game/GameIds.h"
 #include "game/TextRenderer_Draw.h"
 
@@ -68,7 +68,7 @@ clRubStar::clRubStar()
     rc.Clear();
     CreateBox(sprites[1], rc, sOffsets[1]);
     text = new TextManager;
-    text->SetTexture("");
+    text->SetText("");
     text->SetPos(sBase.x + sOffsets[2].x, sBase.y + sOffsets[2].y);
 }
 
@@ -202,9 +202,9 @@ void clRubStar::Refresh() {
             sprites[1]->SetResource(RES_BLANK);
         }
         if (name[0] != 0xFFFF) {
-            text->SetTextureW(name);
+            text->SetTextW(name);
         } else {
-            text->SetTexture(tex);
+            text->SetText(tex);
         }
         fader->Set(0.0f, 1.0f, 10);
         DebugPrintf("Super Star Start!!\n");
