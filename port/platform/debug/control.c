@@ -82,6 +82,7 @@ static void* challenge_kart(void) {
 float* GetTransformMatrix__11clCarObjectFv(void* car);
 extern int g_vsMyPcb; /* this cabinet's kart */
 extern unsigned char g_isCommHost;
+extern unsigned char g_pcbLinkError; /* PCBCheck.cpp: 1 = the game's "link error" screen, until the test button */
 extern unsigned char g_raceEnded;
 extern float g_raceTimeRemaining; /* the race's TIME, seconds */
 unsigned char IsRaceStarted__Fv(void);
@@ -130,7 +131,8 @@ typedef struct {
   int node; /* the path node the kart is at */
   int field8;
   float *px, *py, *pz; /* where the kart is: into its transform matrix */
-  char pad18[0x38];
+  char pad18[0x34];
+  float totalTime; /* the race time it took, set at its goal (PathEntry::totalTime) */
   int lap;
   float distance;
   int rank;
@@ -650,6 +652,7 @@ static void cmd_status(Client* c) {
   say(c, "= scene %d", mkgp2pc_nav_current_scene());
   say(c, "= cabinet %d", (int)(signed char)g_backupData[0x21]);
   say(c, "= host %d", (int)g_isCommHost);
+  say(c, "= link_error %d", (int)g_pcbLinkError);
   say(c, "= debug %d", mkgp2pc_debug_on());
   say(c, "= race_started %d", mkgp2pc_nav_current_flow() == MKGP2PC_FLOW_RACE ? (int)IsRaceStarted__Fv() : 0);
   say(c, "= race_ended %d", (int)g_raceEnded);
@@ -675,7 +678,7 @@ static void cmd_karts(Client* c) {
         char path[96] = "";
         if (manager != NULL) { /* where the game's own ranking has it */
           const PathEntryView* e = path_entry(manager, entry);
-          snprintf(path, sizeof(path), " node %d lap %d rank %d", e->node, e->lap, e->rank);
+          snprintf(path, sizeof(path), " node %d lap %d rank %d time %.3f", e->node, e->lap, e->rank, (double)e->totalTime);
         }
         say(c, "= kart %d%s x %.3f y %.3f z %.3f%s", i, i == own_kart() ? " own" : "", (double)m[12], (double)m[13],
             (double)m[14], path);

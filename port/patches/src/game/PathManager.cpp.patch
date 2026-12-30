@@ -26,7 +26,7 @@
      e->unused08 = 0;
      e->px = px;
      e->py = py;
-@@ -218,7 +237,14 @@ int PathManager::UpdateAll()
+@@ -218,10 +237,35 @@ int PathManager::UpdateAll()
      int count;
      int i;
      PathEntry *own;
@@ -41,3 +41,36 @@
  
      Vec *finish = GetFinishLineSegment();
      if (!cursor.HasPathLoaded()) return -1;
++#ifndef __MWERKS__
++    /* PC port: a client of a linked race times the laps in the host's
++     * frames, not in its own. Its race clock is the host's, copied from each
++     * frame it steps, and it moves only in a frame the host has stepped. On
++     * the cabinet the two are the same frames. Over a longer way they are
++     * not: the client starts its countdown before the host does (the port
++     * evens out the start, netlink.c mkgp2pc_link_start_due), and it steps
++     * the last frame again when the next one is late. Every such frame went
++     * into its lap times, so a client's result came out later than the
++     * host's (0.1 s at 50 ms there and back, up to 1.5 s with four copies and
++     * lost datagrams; docs/port/census.md 71). */
++    static float s_lapClock;
++    int lapClockMoved = 1;
++    if (g_gameMode == GAMEMODE_VS && !g_isCommHost) {
++        lapClockMoved = g_raceTimeRemaining != s_lapClock;
++        s_lapClock = g_raceTimeRemaining;
++    }
++#endif
+     if (g_gameMode == GAMEMODE_VS) {
+         for (count = 0; count < PATH_KARTS; count++) {
+             own = &entries[count];
+@@ -339,7 +383,11 @@ int PathManager::UpdateAll()
+             }
+             e->crossedEnd = 0;
+         }
++#ifndef __MWERKS__
++        if (IsRaceStarted() == 1 && lapClockMoved) {
++#else
+         if (IsRaceStarted() == 1) {
++#endif
+             if (e->lap < 0) e->lapTimes[0] += FRAME_TIME;
+             else e->lapTimes[e->lap] += FRAME_TIME;
+         }
