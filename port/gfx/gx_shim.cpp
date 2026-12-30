@@ -1132,6 +1132,51 @@ void __wrap_GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts) {
     __real_GXBegin(type, vtxfmt, nverts);
   }
 }
+/*
+ * Texture copies at a frame buffer size that is not a whole multiple of
+ * 640x480 (docs/port/widescreen.md, "Texture copies").
+ *
+ * The rendering library maps a copy's source rectangle, given in 640x480
+ * units, outwards to whole pixels of the frame buffer. Where an edge falls
+ * on less than half a pixel, the copy takes one row or column more than the
+ * game's draws could have reached: a pixel is drawn only when its centre is
+ * inside. That pixel holds whatever the frame buffer had there before. The
+ * kart shadow image (480x480 at the left of the frame buffer, census.md)
+ * then has an edge column of the previous scene, mostly black, and every
+ * road texel the image's texture coordinates put beyond its edge repeats
+ * that column: black road behind and beside the camera (seen on Yoshi Park
+ * at 854x480, 16:9 at scale 1; 1280x720 and 1920x1080 are whole multiples).
+ * The game's rectangle is narrowed by one unit at such an edge, so that the
+ * copy ends on a pixel the game drew; the copy keeps its size, so its
+ * picture is stretched by one or two pixels. Whole multiples (and so the
+ * 4:3 picture at whole scales) are not changed.
+ */
+static float sCopyScaleX, sCopyScaleY;
+extern "C" void mkgp2pc_copy_target(unsigned width, unsigned height) {
+  sCopyScaleX = static_cast<float>(width) / 640.0f;
+  sCopyScaleY = static_cast<float>(height) / 480.0f;
+}
+static void copy_edges(u16& lo, u16& len, float scale) {
+  if (scale <= 0.0f || len < 3) {
+    return;
+  }
+  const float a = static_cast<float>(lo) * scale;
+  if (a - std::floor(a) > 0.5f) { /* the first pixel's centre is outside */
+    lo++;
+    len--;
+  }
+  const float b = static_cast<float>(lo + len) * scale;
+  const float fb = b - std::floor(b);
+  if (fb > 0.0f && fb <= 0.5f) { /* the last pixel's centre is outside */
+    len--;
+  }
+}
+void __real_GXSetTexCopySrc(u16 left, u16 top, u16 wd, u16 ht);
+void __wrap_GXSetTexCopySrc(u16 left, u16 top, u16 wd, u16 ht) {
+  copy_edges(left, wd, sCopyScaleX);
+  copy_edges(top, ht, sCopyScaleY);
+  __real_GXSetTexCopySrc(left, top, wd, ht);
+}
 static bool s_showHold;
 void __real_GXCopyTex(void* dest, GXBool clear);
 void __wrap_GXCopyTex(void* dest, GXBool clear) {

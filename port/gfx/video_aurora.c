@@ -1184,12 +1184,14 @@ static const char* cache_check(const char* appName) {
 static bool s_wide;
 void mkgp2pc_wide_frame(float k); /* gx_shim.cpp */
 extern unsigned mkgp2pc_wide_retrace; /* for its trace lines */
+void mkgp2pc_copy_target(unsigned width, unsigned height); /* gx_shim.cpp: texture copies */
 static void wide_frame(void) {
+  AuroraWindowSize size = aurora_get_window_size();
+  mkgp2pc_copy_target(size.fb_width, size.fb_height);
   if (!s_wide) {
     return;
   }
   mkgp2pc_wide_retrace = (unsigned)s_retrace;
-  AuroraWindowSize size = aurora_get_window_size();
   if (size.fb_width == 0 || size.fb_height == 0) {
     return;
   }
