@@ -35,21 +35,49 @@ def read_dol(iso, out):
         f.write(data)
 
 
+def link(target, build, obj, exe):
+    objs = [os.path.join(build, "port__port__compat__%s.c.o" % n) for n in ("gekko_math", "ppc_math")]
+    objs += sorted(glob.glob(os.path.join(build, "msl_math__*.o")))
+    cc = ["clang"] + target + ["-O1", "-msse2", "-mfpmath=sse", "-mstackrealign", "-ffp-contract=off", "-fno-builtin", "-w"]
+    subprocess.check_call(cc + ["-frounding-math", "-c", os.path.join(TESTS, "gekko.c"), "-o", obj])
+    subprocess.check_call(cc + ["-c", os.path.join(TESTS, "math_check.c"), "-o", exe + ".o"])
+    subprocess.check_call(["clang"] + target + [exe + ".o", obj] + objs + ["-lm", "-o", exe])
+
+
+def windows(args):
+    """The checksums of the Linux and of the Windows objects."""
+    out = []
+    for name, target, build in (("linux", ["-m32"], args.build),
+                                ("windows", ["-target", "i686-w64-windows-gnu", "-static"], os.path.join(ROOT, "build", "pc-census-win"))):
+        exe = os.path.join(WORK, "math_sums_" + name + ".exe" * (name == "windows"))
+        link(target, build, os.path.join(WORK, "gekko_%s.o" % name), exe)
+        cmd = [exe, "-", os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), str(args.count)] + args.names
+        r = subprocess.run((["wine"] if name == "windows" else []) + cmd, stdout=subprocess.PIPE, text=True)
+        out.append(dict(l.split() for l in r.stdout.splitlines() if len(l.split()) == 2))
+    bad = [n for n in out[0] if out[0][n] != out[1].get(n)]
+    print("%d functions, %d calls each: %d differ between the Linux and the Windows objects %s"
+          % (len(out[0]), args.count, len(bad), " ".join(bad)))
+    return 1 if bad or not out[0] else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("names", nargs="*")
-    ap.add_argument("--iso", required=True)
+    ap.add_argument("--iso")
+    ap.add_argument("--windows", action="store_true",
+                    help="no disc needed: the objects of the Windows build (link_census.py --os windows --link) under "
+                         "Wine, or on Windows itself, against those of the Linux build, on the same arguments")
     ap.add_argument("--count", type=int, default=20000)
     ap.add_argument("--build", default=os.path.join(ROOT, "build", "pc-census"))
     args = ap.parse_args()
     os.makedirs(WORK, exist_ok=True)
+    if args.windows:
+        sys.exit(windows(args))
+    if not args.iso:
+        ap.error("--iso is needed")
     dol, exe, obj = (os.path.join(WORK, n) for n in ("main.dol", "math_check", "gekko.o"))
     read_dol(args.iso, dol)
-    objs = [os.path.join(args.build, "port__port__compat__%s.c.o" % n) for n in ("gekko_math", "ppc_math")]
-    objs += glob.glob(os.path.join(args.build, "msl_math__*.o"))
-    cc = ["clang", "-m32", "-O1", "-msse2", "-mfpmath=sse", "-ffp-contract=off", "-fno-builtin", "-w"]
-    subprocess.check_call(cc + ["-frounding-math", "-c", os.path.join(TESTS, "gekko.c"), "-o", obj])
-    subprocess.check_call(cc + [os.path.join(TESTS, "math_check.c"), obj] + objs + ["-lm", "-o", exe])
+    link(["-m32"], args.build, obj, exe)
     symbols = os.path.join(ROOT, "config", "GNLJ82", "symbols.txt")
     sys.exit(subprocess.call([exe, dol, symbols, str(args.count)] + args.names))
 

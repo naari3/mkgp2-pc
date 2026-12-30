@@ -118,7 +118,9 @@ cross-builds `build/pc-census-win/mkgp2-nogfx.exe` on Linux (clang with the
 i686 MinGW-w64 runtime: `gcc-mingw-w64-i686-win32 g++-mingw-w64-i686-win32`).
 The executable is static and large-address-aware; on Windows run it with
 `MKGP2_ISO` set. What the mode does differently is described in
-docs/port/census.md section 20. It has been linked but not run yet.
+docs/port/census.md section 20. With `libz-mingw-w64-dev` it unpacks the
+game's files too, and it runs under Wine: all 32 time attack ghosts pass
+([float_math.md](float_math.md), "The Windows build").
 
 ## The game code with rendering
 
