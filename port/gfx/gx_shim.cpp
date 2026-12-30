@@ -1976,8 +1976,10 @@ void wide_tiles_frame(void) {
     const WideQuad& q = sQuads[i];
     const float w = q.hi - q.lo;
     const bool left = std::fabs(q.lo + 1.0f) < 0.004f, right = std::fabs(q.hi - 1.0f) < 0.004f;
-    if (!(left || right) || w > 0.5f || w < 0.02f) {
-      continue;
+    if (!(left || right) || w > 0.5f || w < 0.02f || sRows.count(tile_key(q)) != 0) {
+      continue; /* the last piece of a row is stretched with it, not repeated (the
+                 * light curtain of the time attack course screen, res 7838/7839:
+                 * as a tile its copies doubled the curtain at the right) */
     }
     const auto row = byRow.equal_range(std::tuple<int, int>{static_cast<int>(std::lround(q.ylo * 250)), static_cast<int>(std::lround(q.yhi * 250))});
     for (auto it = row.first; it != row.second; ++it) {
