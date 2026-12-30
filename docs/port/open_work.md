@@ -20,7 +20,6 @@ Ordered by how much a player notices it.
 | Piece | What is known | Files |
 | --- | --- | --- |
 | Widescreen: the screens no run has looked at yet | [`widescreen.md`](widescreen.md) "Seen and not seen": start dash, name entry, card pages, time attack and versus screens, link screens, test menu, endings (races, goal, results and continue were looked at on 2026-12-30). Drive each with the control port ([`control.md`](control.md)) at `MKGP2PC_ASPECT=16:9` and compare with 4:3 | wide-picture code in `port/gfx`, patches |
-| More controller mappings | [`controller.md`](controller.md) "Not done": curves other than the straight line. Two players on one PC (a controller each, also without the focus) is done and checked with SDL's virtual joysticks; real controllers are part B | `port/gfx/input_pad.c`, launcher |
 | "Coins until next prize" popup | worked around by replacing the resource list at load (census.md 31); how the cabinet gets the Japanese list is not found. A reading of the decomp's resource and region code | `port/platform/data`, mkgp2-decomp |
 | Dump tools | [`dumps.md`](dumps.md) "Not done": decode GX register fields in `gx_fifo.py`, a heap walker and typed views in `dump_inspect.py`, a picture in a crash folder. Only for the people who read dumps | `port/tools/gx_fifo.py`, `dump_inspect.py` (no collision) |
 
@@ -56,7 +55,7 @@ port) ran on Linux only until naari3's next PC build.
 | Races from the developers' set-up page | fixed on Linux (census.md 52, PR 122) | debug.md |
 | Lag: one 1.1 s stall and about 40 ms disk hitches | the stall did not come back on 11-13; the hitches are slow small disc reads. Stall folders `dumps\stall_f<n>` | census.md 36; `port/gfx/video_aurora.c` |
 | Kart shadows sometimes missing | not reproduced on main 2026-12-24 (census.md 51). Needs a dump (F9) if seen again; `port/tools/shadow_watch.py` watches a running race | `port/gfx/gx_shim.cpp` |
-| Some F9 dumps have a black picture | seen on the Windows PC; not written up | `port/gfx/shot_win32.c` |
+| Some F9 dumps have a black picture | the read-back picture was taken after the display copy had cleared the frame buffer: fixed 2026-12-30 (dumps.md), not yet tried on Windows. A black picture with MSAA on would be the window's own (`PrintWindow`) | `port/gfx/video_aurora.c`, `port/gfx/shot_win32.c` |
 | Window resize or maximize ends in `webgpu_dawn.dll` | worked around with a fixed size (`MKGP2PC_SCALE`); cause unknown | `port/gfx/video_aurora.c`, Aurora |
 | Exit code 0xC0000005 after `MKGP2PC_FRAMES` | build.md, shutdown path | `port/gfx` |
 | Thin red horizontal quads at the grid on the night Mario course | seen on Linux; whether the cabinet shows them is not known (naari3 owns a cabinet) | census.md 38 family |

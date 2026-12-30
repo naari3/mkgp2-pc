@@ -1114,12 +1114,14 @@ void __wrap_GXCopyTex(void* dest, GXBool clear) {
   }
 }
 void __real_GXCopyDisp(void* dest, GXBool clear);
+void mkgp2pc_video_before_copy_disp(void); /* video_aurora.c: a dump's picture */
 void __wrap_GXCopyDisp(void* dest, GXBool clear) {
   if (s_showHold) {
     s_showHold = false;
     mkgp2pc_skip_draw = false;
   }
   if (!mkgp2pc_skip_draw) {
+    mkgp2pc_video_before_copy_disp();
     gxlog_before_emptying();
     __real_GXCopyDisp(dest, clear);
     gxlog_after_emptying("GXCopyDisp dest %p clear %d", dest, (int)clear);
