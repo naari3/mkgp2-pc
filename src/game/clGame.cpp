@@ -4315,14 +4315,14 @@ struct TaBookend g_taDemoCameraBookends[17][2] = {  /* [cup][round] */
  * RaceContext class. */
 
 /* The result RaceResult_StoreLatest keeps, next to the best-five tables. */
-typedef struct LatestResult {
+struct LatestResult {
     RankEntry entry;
     int pad10;
-} LatestResult;
+};
 
 /* .bss pool, in address order. Defined in C++ mode: C orders pooled .bss by
  * first use, C++ by definition. */
-typedef struct RaceKartSlot {
+struct RaceKartSlot {
     int driverId;               /* 0x00 */
     int charId;                 /* 0x04 */
     int unused08;                 /* 0x08 */
@@ -4330,7 +4330,7 @@ typedef struct RaceKartSlot {
     KartDriver *driver;  /* 0x10: RaceSlot_SetDriverPtr */
     unsigned char items[3];     /* 0x14 */
     unsigned char pad17;
-} RaceKartSlot;
+};
 
 /* The karts of a race. */
 enum { RACE_KART_SLOTS = 8 };
@@ -4464,7 +4464,7 @@ clGame::clGame() {
     g_itemChoiceMode = ITEMCHOICE_THREE;
     g_gameMode = GAMEMODE_GP;
     g_isCommHost = 0;
-    g_currentSceneState = FLOW_TITLE;
+    g_syncTarget = FLOW_TITLE;
     g_pcbWaitingInEntry = 0;
     g_localPcbRole = PCBROLE_NONE;
     g_playConfirmed = 0;
@@ -4539,9 +4539,9 @@ static void ResetCourseRanks(RankSlot *rank, float zero, int enabled)
 }
 
 /* RaceFlow_ResetState_FullColdInit: cold reset of the race flow state. Clears
- * player data, the eight rank slots and the flow flags, then applies the
- * default course (SetDefaultCourseParameters), which on the first call also
- * resets the ranking table. */
+ * player data, the eight rank slots and the flow flags, then sets the
+ * default course (CUP_MR's first), which on the first call also resets the
+ * ranking table. */
 void RaceFlow_ResetState_FullColdInit(void)
 {
     PlayerData_ResetForFlow();
@@ -4554,7 +4554,7 @@ void RaceFlow_ResetState_FullColdInit(void)
     g_namCamPhotoTaken = 0;
     g_raceCounter = 0;
     g_isCommHost = 0;
-    g_currentSceneState = FLOW_TITLE;
+    g_syncTarget = FLOW_TITLE;
     g_pcbWaitingInEntry = 0;
     g_localPcbRole = PCBROLE_NONE;
     g_namCamFrameChoice = 0;
@@ -4649,12 +4649,12 @@ int SetCourseParams(int cup, int longRound, int variant, int reverse)
 
 typedef unsigned short NameCode;
 typedef unsigned char NameBool;
-typedef struct NameCharacterSets {
+struct NameCharacterSets {
     const NameCode *first;
     int first_count;
     const NameCode *second;
     int second_count;
-} NameCharacterSets;
+};
 
 /* The file names of the course tables above, as literals there. */
 /* --- The card-name check's .rodata --- */
@@ -5799,7 +5799,7 @@ static const NameCharacterSets sCharacterSets[10] = {
 int g_cupId = CUP_MR;
 int g_courseParamsState = -1; /* -1 until the first SetCourseParams, which sets 0 (the cold init too); nothing reads it */
 int g_itemChoiceMode = ITEMCHOICE_THREE;
-int g_currentSceneState = FLOW_TITLE;
+int g_syncTarget = FLOW_TITLE;
 int g_kartVariant = -1;
 int g_kartStartSlot = -1;
 int g_spawnedKartCount = 8;
@@ -5989,7 +5989,7 @@ int RaceSlot_InitSlot(int i, int driver, int chara, int unused08, int unused0C)
     return 1;
 }
 
-int RaceSlot_SetItemSlotByte(int i, int slot, unsigned char v)
+int RaceSlot_SetItemSlotByte(int i, int slot, unsigned char item)
 {
     if (i < 0 || i >= RACE_KART_SLOTS) {
         return 0;
@@ -5997,7 +5997,7 @@ int RaceSlot_SetItemSlotByte(int i, int slot, unsigned char v)
     if (slot < 0 || slot >= 3) {
         return 0;
     }
-    g_raceKartSlots[i].items[slot] = v;
+    g_raceKartSlots[i].items[slot] = item;
     return 1;
 }
 
@@ -6129,7 +6129,7 @@ const char *GetCollisionBinFilename(void)
     if (g_courseVariantIdx < 0) {
         return 0;
     }
-    return g_courseParamTable[g_cupId][g_longRoundFlag].collisionBin[g_courseVariantIdx];
+    return g_courseParamTable[g_cupId][g_longRoundFlag].lightArchive[g_courseVariantIdx];
 }
 
 const char **GetJointNameTable(void)
@@ -6363,7 +6363,9 @@ void SetRaceResultLatest(int result)
     g_raceResultLatest = result;
 }
 
-int GetDisplayBufferIndex(void)
+/* This cabinet's place in the link (0..3): the operator setting's cabinet
+ * number minus 1. */
+int GetMyCabinetIndex(void)
 {
     return g_backupData.options.cabinet - 1;
 }
@@ -6412,9 +6414,9 @@ int RaceSlot_FillRandomCpus(int slot, int exclude, int count)
     return slot;
 }
 
-typedef struct RankSlotName {
+struct RankSlotName {
     unsigned short v[5];
-} RankSlotName;
+};
 
 /* Fills a rank slot: the next free one, or slot `index` when that is 0 or
  * more, and counts the slots up to it. The name is up to 5 characters.
@@ -6471,7 +6473,7 @@ void RankSlot_ResetAll(void)
 
 void SetSyncTarget(int v)
 {
-    g_currentSceneState = v;
+    g_syncTarget = v;
 }
 
 void SetLocalPcbRole(int role)
@@ -6512,7 +6514,7 @@ int ItemRoulette_TickAndGetCounter(void)
  * also the plain ITEM bit. */
 unsigned char Input_IsItemButtonPressed(int buttons)
 {
-    if ((g_currentSceneState == SYNC_ATTRACT || g_currentSceneState == SYNC_NAMCAM_END) && (buttons & INPUT_ITEM)) {
+    if ((g_syncTarget == SYNC_ATTRACT || g_syncTarget == SYNC_NAMCAM_END) && (buttons & INPUT_ITEM)) {
         return 1;
     }
     if (buttons & (INPUT_ITEM_BLUE | INPUT_ITEM_RED)) {

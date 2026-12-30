@@ -695,7 +695,7 @@ clCGameRB::clCGameRB() {
     RaceGame_StartWithCamera(&shadow);
     g_kartStartSlot = 0;
     GetStartPosition(0, &pos.x, &pos.y, &pos.z);
-    car = new clCarObject(GetDisplayBufferIndex(), GetChara(), pos.x, pos.z, GetCourseStartYaw(), GetCcClass(),
+    car = new clCarObject(GetMyCabinetIndex(), GetChara(), pos.x, pos.z, GetCourseStartYaw(), GetCcClass(),
                           0, 1, -1, 0, 0);
     car->SetPosition(&pos);
     car->GetDriver()->EnableEffects();
@@ -862,7 +862,9 @@ inline void RIRival::PickAccel(float dist) {
     }
 }
 
-/* A banana for a player behind, something to throw at one ahead. */
+/* A banana for a player behind, something to throw at one ahead, by the odds
+ * in info. (One helper for both sets of odds reads them before the clock, the
+ * game after it.) */
 inline void RIRival::PickItem(float dist) {
     if (dist < -50.0f) {
         item = ITEM_BANANA;
@@ -1188,23 +1190,23 @@ inline void clCGameRB::ShowResult() {
 /* The first of the two over the goal ends the race. */
 inline void clCGameRB::CheckGoal() {
     if (IsRaceStarted() && finished == 0 && g_raceTimeRemaining >= 0.0f) {
-        int mine = car->GetDriver()->lapsLeft;
-        int rival = this->rival->car->GetDriver()->lapsLeft;
-        if (mine <= 0) {
+        int ownLapsLeft = car->GetDriver()->lapsLeft;
+        int rivalLapsLeft = rival->car->GetDriver()->lapsLeft;
+        if (ownLapsLeft <= 0) {
             finished = 1;
             won = true;
-            car->GetDriver()->ResetOnGoal();
-        } else if (rival <= 0) {
+            car->GetDriver()->ShowWinPose();
+        } else if (rivalLapsLeft <= 0) {
             finished = 1;
-            car->GetDriver()->ResetOnTimeout();
+            car->GetDriver()->ShowLosePose();
         } else {
             Challenge_CountDown(finished, car);
         }
     }
 }
 
-/* The idle test is Input_IsIdle: written in Update's body, its 0.1f is
- * CSE'd early and lands before 1.0f in .sdata2. */
+/* One frame of the race; once a kart is over the goal, the result, until its
+ * overlay is done. */
 int clCGameRB::Update() {
     if (active == 0) {
         active = 1;
@@ -1216,7 +1218,7 @@ int clCGameRB::Update() {
     } else {
         Challenge_RollPastGoal(car, 0.5f, goalCamera, scene);
     }
-    this->rival->Update();
+    rival->Update();
     clSound::updateListenerFromCourseCamera();
     participants->UpdateAll();
     lakitu->UpdateCountdown();
@@ -1224,7 +1226,7 @@ int clCGameRB::Update() {
     scene->GetEyePosition(&g_rivalRunCamEye);
     scene->GetInterest(&g_rivalRunCamInterest);
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(g_rivalRunCamEye, g_rivalRunCamInterest);
+    DrawEffectPool_Update(g_rivalRunCamEye, g_rivalRunCamInterest);
     CheckGoal();
     SprSlot_ClearAll();
     hud->SetTimeLeft(g_raceTimeRemaining);
@@ -1256,7 +1258,7 @@ void clCGameRB::Draw() {
             ItemObjectManager_Render();
             teSingleton<clItemBoxManager>::GetInstance()->Draw();
             hud->DrawMasked(g_hudPartMask6);
-            DrawEffect_TickAndCull();
+            DrawEffectPool_Draw();
             DrawManager_FlushFrame();
             Challenge_DrawOverCourse(environment);
             teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_ROULETTE);

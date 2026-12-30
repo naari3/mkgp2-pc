@@ -13,7 +13,6 @@
 #include "game/ItemObjectManager.h"
 #include "game/ItemTracker.h"
 #include "game/types/SpriteSlot.h"
-#include "game/JointByName.h"
 
 #include "game/ItemFinish.h"
 #include "game/Item.h"
@@ -106,7 +105,7 @@ static float Dossun_ClampPitch(float pitch) {
  * (0 is ITEM_STEP_SETUP). */
 enum DossunStep {
     DOSSUN_RISE = 2,  /* thrown: homes in while it rises 60 above the ground */
-    DOSSUN_STOMP = 3  /* stomps on the spot until its hit registry entry goes */
+    DOSSUN_STOMP = 3  /* stomps on the spot until its laid item entry goes */
 };
 enum DossunRiseSubStep {
     DOSSUN_RISE_DIP = 1, /* sinks for 10 frames */
@@ -232,7 +231,7 @@ void Item_Dossun_HeldOrFly(ItemObject *self, DossunWork *work) {
             self->BeginTracking();
             work->yaw = Vec3_ToYaw(&work->dir);
             work->timers[0] = 900;
-            self->AddHitEntry();
+            self->RegisterLaid();
             self->SetSubStep(DOSSUN_STOMP_FALL);
         case DOSSUN_STOMP_FALL:
             switch (self->mode) {
@@ -280,7 +279,7 @@ void Item_Dossun_HeldOrFly(ItemObject *self, DossunWork *work) {
                 break;
             }
             if (work->timers[1] == 0) {
-                if (!self->RemoveHitEntry(work->timers[0])) {
+                if (!self->MustLeaveCourse(work->timers[0])) {
                     self->SetSubStep(DOSSUN_STOMP_LIFT);
                 } else {
                     self->HitOff();
@@ -466,5 +465,5 @@ void Item_Dossun_Drop(ItemObject *self, DossunWork *work) {
  * the target's teresa joint (KARTJOINT_TERESA); the target gets the item.
  * Defined after its user: its constants open the unit's pool. */
 static void Dossun_TetherToKart(ItemObject *self, DossunWork *work) {
-    self->ReturnToOwner(&work->groundY, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
+    self->PullIntoKart(&work->groundY, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }

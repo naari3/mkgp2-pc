@@ -15,7 +15,6 @@
 #include "game/types/ItemWorkCommon.h"
 #include "game/ItemTracker.h"
 #include "game/types/SpriteSlot.h"
-#include "game/JointByName.h"
 #include "game/clGame.h"
 
 #include "game/Item.h"
@@ -195,8 +194,8 @@ void Item_Taru_HeldAndHoming(ItemObject *self, ItemWorkCommon *work) {
             return;
         case ITEMCOLL_DEFLECTED:
             self->SayDeflected(work->driver);
-            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
-                                            self->velocity);
+            Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
+                                 self->velocity);
             self->FlyFreeFor(&work->timers[2], 5);
             break;
         case ITEMCOLL_HELD:
@@ -333,7 +332,7 @@ static void TaruItem_ReboundHit(ItemObject *self, ItemWorkCommon *work) {
         }
         TaruItem_Shatter(self, work);
     } else {
-        Vec3_AddNormalizedXZ(self, &work->vel, work->anchor);
+        Item_NudgeAlongXZ(self, &work->vel, work->anchor);
         Vec3_Add_DestFirst(&self->position, &base, &work->vel);
         self->EaseScale(5.0f);
         Angle_TurnBy(self->rotation.x, 15.0f);
@@ -343,7 +342,7 @@ static void TaruItem_ReboundHit(ItemObject *self, ItemWorkCommon *work) {
 /* Plain static helpers of Item_Tick_Taru, inlined there: defined here,
  * their constants open the unit's pool. */
 static void TaruItem_TetherToKart(ItemObject *self, ItemWorkCommon *work) {
-    self->ReturnToOwner(&work->tether, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
+    self->PullIntoKart(&work->tether, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }
 
 static void TaruItem_Shatter(ItemObject *self, ItemWorkCommon *work) {

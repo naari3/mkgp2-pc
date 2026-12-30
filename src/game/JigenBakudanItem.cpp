@@ -331,16 +331,16 @@ void Item_JigenBakudan_HeldAndHoming(ItemObject *self, ItemWorkCommon *work)
         case ITEM_STEP_RUN:
             switch (self->kind) {
             case ITEM_JIGEN_BAKUDAN_SMALL:
-                Item_BuildLocalTransformFromHandJoint(0.0f, DEG_TO_RAD(-15.0f), 1.0f, self, ITEMHOLD_FADE_IN);
+                Item_PlaceAtHand(0.0f, DEG_TO_RAD(-15.0f), 1.0f, self, ITEMHOLD_FADE_IN);
                 break;
             case ITEM_JIGEN_BAKUDAN_BIG:
-                Item_BuildLocalTransformFromHandJoint(0.0f, DEG_TO_RAD(-15.0f), 1.0f, self, ITEMHOLD_FADE_IN);
+                Item_PlaceAtHand(0.0f, DEG_TO_RAD(-15.0f), 1.0f, self, ITEMHOLD_FADE_IN);
                 break;
             case ITEM_HANDLE_KIN:
-                Item_BuildLocalTransformFromHandJoint(0.0f, DEG_TO_RAD(165.0f), 0.6f, self, ITEMHOLD_FADE_IN);
+                Item_PlaceAtHand(0.0f, DEG_TO_RAD(165.0f), 0.6f, self, ITEMHOLD_FADE_IN);
                 break;
             case ITEM_MEMAI_KIN:
-                Item_BuildLocalTransformFromHandJoint(0.0f, DEG_TO_RAD(165.0f), 0.6f, self, ITEMHOLD_FADE_IN);
+                Item_PlaceAtHand(0.0f, DEG_TO_RAD(165.0f), 0.6f, self, ITEMHOLD_FADE_IN);
                 break;
             }
             self->HideInFirstPerson(work->driver);
@@ -396,8 +396,8 @@ void Item_JigenBakudan_HeldAndHoming(ItemObject *self, ItemWorkCommon *work)
         case ITEMCOLL_DEFLECTED: {
             self->SayDeflected(work->driver);
             work->homing = 0;
-            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
-                                            self->position, self->velocity);
+            Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self),
+                                 self->position, self->velocity);
             self->FlyFreeFor(&work->timers[2], 5);
             break;
         }
@@ -414,7 +414,7 @@ void Item_JigenBakudan_HeldAndHoming(ItemObject *self, ItemWorkCommon *work)
             Recover(self, ITEM_REACT_WALL);
             return;
         }
-        if (!Item_AdvanceProjectileSimple(7.0f, 7.0f, self, &work->t)) {
+        if (!Item_FollowGround(7.0f, 7.0f, self, &work->t)) {
             self->HitOff();
             Recover(self, ITEM_REACT_FELL);
             return;
@@ -636,7 +636,7 @@ void Item_JigenBakudan_GoOff(ItemObject *self, ItemWorkCommon *work)
 
 static void JigenBakudanItem_TetherToKart(ItemObject *self, ItemWorkCommon *work)
 {
-    self->ReturnToOwner(&work->angle, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
+    self->PullIntoKart(&work->angle, &work->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }
 
 /* Caught by a tornado: whirls round it for 30 frames, spinning, and fades

@@ -30,7 +30,7 @@ and the copies agree.
 Made for the no-graphics executable (build/pc-census/mkgp2-nogfx); the
 rendering one works too (--exe build/pc-gfx/cmake/mkgp2-gfx, with DISPLAY set;
 all copies may share one X display). Written
-for docs/port/census.md, section 71.
+for docs/port/census.md, section 72.
 """
 import argparse
 import os

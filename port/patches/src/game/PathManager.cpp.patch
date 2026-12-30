@@ -51,7 +51,7 @@
 +     * the last frame again when the next one is late. Every such frame went
 +     * into its lap times, so a client's result came out later than the
 +     * host's (0.1 s at 50 ms there and back, up to 1.5 s with four copies and
-+     * lost datagrams; docs/port/census.md 71). */
++     * lost datagrams; docs/port/census.md 72). */
 +    static float s_lapClock;
 +    int lapClockMoved = 1;
 +    if (g_gameMode == GAMEMODE_VS && !g_isCommHost) {

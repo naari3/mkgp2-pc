@@ -69,8 +69,8 @@ extern "C" {
 #include "sysdolphin/baselib/mtx.h"
 }
 /* .sbss in declaration order (C++; C would lay them out backwards) */
-float g_boostBlendLevel;
-float g_boostBlendScale;
+float g_catchUpLevel;
+float g_catchUpScale;
 int g_carObjectCount;
 class clCollPlayer;
 extern "C++" { template <> clCollPlayer *teSingleton<clCollPlayer>::ms_instance; }
@@ -311,24 +311,25 @@ struct ProjFxEntry {
 struct KartDriver;
 
 struct clCarObject;
-/* defined further down in this unit */
+/* The three apply functions of sItemEffectDescs below, defined in
+ * car_ItemEffectTable.inc, which is included further down. */
 int ItemEffectDesc_OnApply_KlaxonJump(const ItemEffectDesc *desc, clCarObject *owner,
                                       void *steering, void *speedEffect, ItemObject *itemObj,
                                       unsigned char kind, unsigned char isPrimary);
-int ItemEffectDesc_OnApply_Dossun(const ItemEffectDesc *desc, clCarObject *owner, void *steering,
+int ItemEffectDesc_OnApply_Dossun(const ItemEffectDesc *desc, clCarObject *owner, void *steering, /* as above */
                                   void *speedEffect, ItemObject *itemObj, unsigned char kind,
                                   unsigned char isPrimary);
-int ItemEffectDesc_OnApply_MushroomBoost(const ItemEffectDesc *desc, clCarObject *owner,
+int ItemEffectDesc_OnApply_MushroomBoost(const ItemEffectDesc *desc, clCarObject *owner, /* as above */
                                          void *steering, void *speedEffect, ItemObject *itemObj,
                                          unsigned char kind, unsigned char isPrimary);
 
 /* This TU owns its .rodata: the tables are file-local, so functions that touch
  * two or more of them address them off one section anchor (lis/addi rBase,
  * then addi rX, rBase, off), as ItemStateBlock::TryStartByCategory does. */
-struct BoostVisualBlend {
-    float visual, speed, accel, grip;
+struct CatchUpStep {
+    float bonus, speed, accel, grip;
 };
-static const BoostVisualBlend sBoostVisualBlend[2] = {
+static const CatchUpStep sCatchUpSteps[2] = {
     { 0.625f, 5.0f / 9.0f, 0.1f, 0.0325f },
     { 1.25f, 5.0f / 9.0f, 0.2f, 0.065f }
 };
@@ -484,8 +485,8 @@ static const unsigned int sNoReflectItems[4] = {
     ITEM_BANANA_TRAIN, ITEM_UNIBO, ITEM_PUMP, ITEM_MAGNET,
 };
 
-/* Defined in car_BoostVisualBlend.inc, which is included further down. */
-void KartMovement_UpdateBoostVisualBlend(KartDriver *drv, KartMovement *mv, float *outA, float *outB, int *counter);
+/* Defined in car_CatchUp.inc, which is included further down. */
+void KartMovement_UpdateCatchUp(KartDriver *drv, KartMovement *mv, float *bonus, float *unused, int *counter);
 
 /* ---- clCarObject and its parts ---- */
 class clCarObject;
@@ -608,9 +609,9 @@ static void KartDriver_TakeCoins(KartDriver *driver, int count) {
 
 /* Scales the speed and the progress along the speed curve (kept within the
  * table's maximum). */
-static void Car_ScaleSpeed(KartMovement *mv, float s) {
-    mv->velocity.Scale(s);
-    mv->speedCurve.SetProgress(s * mv->speedCurve.progress);
+static void Car_ScaleSpeed(KartMovement *mv, float scale) {
+    mv->velocity.Scale(scale);
+    mv->speedCurve.SetProgress(scale * mv->speedCurve.progress);
 }
 
 /* The functions of the parts, in files of their own: the unit is built with
@@ -618,7 +619,7 @@ static void Car_ScaleSpeed(KartMovement *mv, float s) {
  * and the state block are inline functions too large to be expanded, so each
  * is generated behind its first user (docs/thread_tips.md, "car.cpp: tables
  * in the original order"). */
-#include "src/game/car_BoostVisualBlend.inc"
+#include "src/game/car_CatchUp.inc"
 #include "src/game/car_ItemEffectTable.inc"
 #include "src/game/car_ItemStateBlock.inc"
 #include "src/game/car_WallPoint.inc"
@@ -1201,7 +1202,7 @@ inline void clCarObject::HoldForDamage() {
 void clCarObject::MainUpdate(unsigned int buttons) {
 
     ItemEffectBus *bus = driver->GetItemBus();
-    bus->SnapshotAndFullReset();
+    bus->BeginFrame();
     ProcessWarp();
     if (coinCount < driver->coins) {
         visual->PulseDashFx();
@@ -1336,7 +1337,7 @@ void clCarObject::ProcessWarp() {
 }
 
 /* After the goal (OnGoal) ITEMFX_REIKONKA stays set. The coin bonus to the top
- * speed grows 0.4 / 15 a coin up to 0.4 at 15 coins (plus the boost blend in
+ * speed grows 0.4 / 15 a coin up to 0.4 at 15 coins (plus the catch-up in
  * VS) and eases 0.1 a frame towards that. Losing a place sets ITEMFX_RANK_LOST
  * for the frame; ITEMFX_JUMP_FUUIN keeps the hop input off; the boost's item
  * event 0x40 is cleared when the boost ends. */
@@ -1350,11 +1351,11 @@ void clCarObject::UpdateCoinBonus() {
     movement->wallDamping = 0.7f;
     float bonus = Saturate<float>(0.4f / 15.0f * (float)coinCount, 0.0f, 0.4f);
     if (g_gameMode == GAMEMODE_VS) {
-        float outA;
-        float outB;
-        KartMovement_UpdateBoostVisualBlend(driver.get(), movement.get(), &outA, &outB,
+        float catchUpBonus;
+        float unused;
+        KartMovement_UpdateCatchUp(driver.get(), movement.get(), &catchUpBonus, &unused,
                                             &catchUpFrames);
-        bonus += outA;
+        bonus += catchUpBonus;
     }
     if (coinBonusSmoothed > bonus) {
         coinBonusSmoothed -= 0.1f;
@@ -2017,7 +2018,8 @@ void clCarObject::PlayHitSE(KartDriver *victim, int channel) {
 }
 
 /* This kart touching `victim` once the race has started (not while either
- * has fallen off, until the goal voice has played): the driver flinches
+ * is under ITEMFX_REIKONKA, which a kart past the goal also holds, until
+ * this kart's goal voice has played): the driver flinches
  * away from the other kart, the bump sound and voice and a lost coin come
  * at most once in 60 frames (none under ITEMFX_HEAVY_KINOKO or
  * ITEMFX_INVINCIBLE), and the karts push apart. Before the goal an

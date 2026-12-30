@@ -111,13 +111,13 @@ int clCGameDemoDN::Update() {
     }
     float speed = 4.0f * 3.1415f / 180.0f * dist;
     driver->ItemStateMachine_Timed(0, 0.0f, speed);
-    visual->Tick(GetDisplayBufferIndex());
+    visual->Tick(GetMyCabinetIndex());
     Vec eye;
     Vec target;
     scene->GetEyePosition(&eye);
     scene->GetInterest(&target);
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(eye, target);
+    DrawEffectPool_Update(eye, target);
     for (clNormal3D **m = models.begin(); m != models.end(); m++) {
         (*m)->Exec();
         (*m)->DriveAnimMatrix();

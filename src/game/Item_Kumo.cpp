@@ -251,8 +251,8 @@ void Item_Kumo_HeldThrown(ItemObject *self, CloudItemWork *work) {
         case ITEMCOLL_DEFLECTED:
             self->SayDeflected(work->driver);
             work->homing = 0;
-            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
-                                            self->velocity);
+            Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
+                                 self->velocity);
             self->FlyFreeFor(&work->timers[1], 5);
             break;
         case ITEMCOLL_NO_HIT:
@@ -269,7 +269,7 @@ void Item_Kumo_HeldThrown(ItemObject *self, CloudItemWork *work) {
             self->StopAndReact(ITEM_REACT_WALL);
             return;
         }
-        if (!Item_AdvanceProjectileSimple(7.0f, 7.0f, self, &work->groundY) && self->subStep == ITEM_CHASE_RUN) {
+        if (!Item_FollowGround(7.0f, 7.0f, self, &work->groundY) && self->subStep == ITEM_CHASE_RUN) {
             self->HitOffAndReact(ITEM_REACT_FELL);
             return;
         }
@@ -568,7 +568,7 @@ void Item_Kumo_FollowKart(ItemObject *self, CloudItemWork *work) {
 /* ITEMCOLL_HELD (ItemObject::CheckCollision never returns it): shrinks into
  * the target's teresa joint (KARTJOINT_TERESA); the target gets the item. */
 static void Item_Kumo_TetherToKart(ItemObject *self, CloudItemWork *work) {
-    self->ReturnToOwnerAnimFirst(&work->grow, &work->tetherScale, 2, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
+    self->PullIntoKartAnimFirst(&work->grow, &work->tetherScale, 2, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }
 
 /* Caught by a tornado: whirls round it for 30 frames. */

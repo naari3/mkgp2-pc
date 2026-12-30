@@ -3276,8 +3276,32 @@ scale, high-resolution textures) add none: the configuration holds neither
 the sample count nor the texture format, and the start-up pass compiles
 each row for the render target in use.
 
+## 71. Tenth sync with upstream (2026-12-30, daily run)
 
-## 71. Network versus over a worse network (2026-12-30)
+Upstream `53a0b63b6`, 83 commits after section 59's. No merge conflict.
+
+- Names: `g_currentSceneState` is `g_syncTarget` (`netlink.c`, followed by
+  `upstream_names.py`). Three renames the tool does not list because only
+  patch text uses them: `PcbSyncTable_GetMyValue` is
+  `PcbSyncTable_GetMyTimeLeft`, `GetDisplayBufferIndex` is
+  `GetMyCabinetIndex`, `ItemSelect::ProcessPickup` is `Update`. The port's
+  added lines in `clFlowEntry.cpp` and `FlowDispatcher.cpp` were renamed by
+  hand; the first sign is the unit not compiling.
+- Patches: 2 of 51 did not apply (`clFlowEntry.cpp`, `clGameBattle.cpp`),
+  both merged by `patch_retarget.py`.
+- `dol_census_known.txt`: one line follows a rename
+  (`Item_PoseItemSetHand`, `g_laidItemKinds`); one line added for the
+  virtual call the port's patch puts into `clResult::~clResult`.
+- Checks: stubs unchanged, `anchor_census.py` 0 missing, `arity_census.py`
+  0, `arg_order_census.py` 0, `dol_check.py --static` 0 new, `dol_check.py`
+  (four plays) nothing new, `float_ops_diff.py` 0. `sync_smoke.py`: all
+  three pass without and with graphics on Linux; solo and versus pass on
+  the Windows executable under Wine.
+- The first Wine run stood still after the start-up screens: the Windows
+  link had been made before `libz-mingw-w64-dev` was installed, so
+  `inflate` was a stub. Install the packages first.
+
+## 72. Network versus over a worse network (2026-12-30)
 
 `port/tools/link_conditions.py` starts 2 to 4 copies of the no-graphics
 build at 60 retraces a second (`MKGP2PC_HZ=60`) in network versus, lets every

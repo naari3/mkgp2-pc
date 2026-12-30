@@ -191,8 +191,8 @@ void Item_OnchiSpeaker_HeldThrown(ItemObject *self, ItemWorkCommon *work) {
         case ITEMCOLL_DEFLECTED:
             self->SayDeflected(work->driver);
             work->counter = 0;
-            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
-                                            self->velocity);
+            Item_DeflectFromKart(&self->velocity, ItemTracker_GetTargetKart(self), self->position,
+                                 self->velocity);
             self->FlyFreeFor(&work->timers[1], 5);
             break;
         case ITEMCOLL_HELD:
@@ -220,7 +220,7 @@ void Item_OnchiSpeaker_HeldThrown(ItemObject *self, ItemWorkCommon *work) {
             self->React(ITEM_REACT_WALL);
             return;
         }
-        if (!Item_AdvanceProjectileSimple(7.0f, 7.0f, self, &work->groundY)) {
+        if (!Item_FollowGround(7.0f, 7.0f, self, &work->groundY)) {
             self->HitOffAndReact(ITEM_REACT_FELL);
             return;
         }
@@ -381,7 +381,7 @@ void Item_OnchiSpeaker_HauntHitKart(ItemObject *self, ItemWorkCommon *work) {
 /* ITEMCOLL_HELD (ItemObject::CheckCollision never returns it): shrinks into
  * the target's teresa joint (KARTJOINT_TERESA); the target gets the item. */
 static void OnchiSpeaker_TetherToKart(ItemObject *self, ItemWorkCommon *work) {
-    self->ReturnToOwnerStopAnim(&work->height, &work->lift, 0, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
+    self->PullIntoKartStopAnim(&work->height, &work->lift, 0, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }
 
 /* Caught by a tornado (ITEM_REACT_TORNADO): whirls round it for 30 frames. */

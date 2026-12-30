@@ -42,7 +42,7 @@ clGameOver::clGameOver() : state(STATE_PLAY), sprite(0), fade(-1), timer(0) {
     fade = res.CreateHandle(5);
     SpriteHandle_Hide(fade);
     for (int i = 0; i <= 3; ++i) {
-        memset(GetDisplayContext(i), (char)GetDisplayBufferIndex(), 0x8000);
+        memset(GetDisplayContext(i), (char)GetMyCabinetIndex(), 0x8000);
     }
     ProcessSystemTick(0);
 }
@@ -64,7 +64,7 @@ clGameOver::~clGameOver() {
     ResEntry_ReleaseAll();
     clRom_PurgeAll();
     SpriteSystem_End(0);
-    StrPcb_GetInstance()->WaitForState1();
+    StrPcb_GetInstance()->WaitUntilRunning();
     clButtonLamp::GetInstance()->SetLamp0(0);
 }
 

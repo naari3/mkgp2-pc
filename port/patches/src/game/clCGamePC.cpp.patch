@@ -1,6 +1,6 @@
 --- a/src/game/clCGamePC.cpp
 +++ b/src/game/clCGamePC.cpp
-@@ -135,7 +135,14 @@ inline void BiribiriObstacles::Update() {
+@@ -134,7 +134,14 @@ inline void BiribiriObstacles::Update() {
      Vec nearest = { 0.0f, 0.0f, 0.0f };
      Vec camera = { 0.0f, 0.0f, 0.0f };
      float best = -1.0f;
