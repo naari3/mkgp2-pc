@@ -103,6 +103,12 @@ linked in.
   `MallocWrapper`; reported every frame (`aurora/lib/imgui.cpp`), harmless
   with the same heap underneath.
 - Under the software renderer a race takes about 9 minutes.
+- The attract loop does not fit: the copy runs out of memory in the first
+  play demo, even started on it. `extra_plays.py attractparts` runs it in six
+  short copies (the steps before the play demo twice, the second with
+  `firstLoop` cleared; then each of the four play demos, started by setting
+  the step index), with `quarantine_size_mb=4:malloc_context_size=2`.
+  2026-12-30: all six passed, only reports already listed below.
 
 ## Findings (2026-12-29, mkgp2-pc main d3f83295 + this build)
 
@@ -212,7 +218,10 @@ python3 port/tools/coverage_report.py cov --exe build/pc-census-cov/mkgp2-nogfx 
 
 `port/tools/extra_plays.py` makes the plays the races do not: the test menu
 entry by entry (with a card, a new card or none, and the overseas region's
-pages with `--region 1|2`), the attract loop and its demo races, a continue
+pages with `--region 1|2`; `--hidden` also opens the two card pages no menu
+line leads to, 24 renew and 25 card create, by setting the card menu's cursor
+before TEST, so that each page gets its enter phase), the attract loop and its
+demo races (`attractparts`: in short copies), a continue
 after the time runs out, races in which the item button is pressed every
 second or two (the automatic driver itself uses no items), and the
 developers' scene list (`flow=N,0`). The

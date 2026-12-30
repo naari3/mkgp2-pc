@@ -16,7 +16,12 @@ PLAY is one of:
              the cabinet's region (g_backupData.options.region) for the
              overseas pages and then enters with flow=12,0 instead of the
              TEST button (a reset would read the backup memory again).
+             --hidden then opens the card pages 24 (renew) and 25 (card
+             create), which no menu line leads to.
   attract    no coin: the attract loop and its demo races for --secs.
+  attractparts the attract loop in six short copies (the steps before the
+             play demo twice, then each of the four play demos), --secs each
+             at most, for builds that cannot run the loop for long.
   continue   a coin, a Grand Prix race the kart does not drive (TIME runs
              out), then a coin and the item button on the screens after it
              (the continue), the next race driven, then no input until the
@@ -78,6 +83,10 @@ FLOW_TEST = "12"
 DEV_FLOWS = [0, 1, 2, 5, 6, 7, 8, 9, 10, 11, 16, 17, 18, 19]
 # TestPage (include/game/types/TestPage.h): the page shown and the top menu's cursor
 PAGE_NEXT, PAGE_CURSOR = 16, 20
+# clTestMode::cursor (the card menu's line), the word holding failed (0x5B)
+PAGE_CARD_CURSOR, PAGE_FAILED_WORD = 0x18, 0x58
+TOPLINE_CARD_TEST, TESTPAGE_CARD_TEST = 4, 5
+TESTPAGE_CARDRW_RENEW, TESTPAGE_CARD_CREATE = 24, 25
 # BackupOptions.region in g_backupData
 BACKUP_REGION = 32
 
@@ -221,6 +230,50 @@ def testmode(args):
                     cp.send("press service 4" if rnd.random() < p_service else "press test 4")
                     cp.send("wait %d" % rnd.choice((10, 20, 40, 90, 200, 400)))
             say("testmode: round %d, pages seen %s" % (r, sorted(seen)))
+        for hidden in ((TESTPAGE_CARDRW_RENEW, TESTPAGE_CARD_CREATE) if args.hidden else ()):
+            if not enter():
+                say("testmode: the test menu was not reached")
+                return False
+            if page()[0] != TESTPAGE_CARD_TEST:
+                if page()[0] != 0:
+                    cp.send("flow=12,0")
+                    cp.send("wait 120")
+                for _ in range(14):
+                    nxt, cur = page()
+                    if cur == TOPLINE_CARD_TEST:
+                        break
+                    cp.send("press service 4")
+                    cp.send("wait 10")
+                cp.send("press test 4")
+            cp.send("wait 400")                 # the print font goes to the reader first
+            g = cp.u32(cp.u32("g_flowDispatcher") + 8)
+            if page()[0] != TESTPAGE_CARD_TEST:
+                say("testmode: page %d: the card menu was not reached" % hidden)
+                return False
+            # The card menu offers 0-9 (9 leaves); TEST opens 15 + cursor with
+            # its enter phase. 25 is cursor 10; 24 would be the leaving line,
+            # so it opens 23 and sets next to 24 at once: 23 enters with the
+            # same state 24 does (ResetCardTest: sub 1, step 0, tick 0).
+            cp.send("w32 %s %d" % (hex(g + PAGE_CARD_CURSOR), hidden - 15 if hidden != TESTPAGE_CARDRW_RENEW else 8))
+            cp.send("press test 1")
+            cp.send("wait 1")
+            if hidden == TESTPAGE_CARDRW_RENEW:
+                cp.send("w32 %s %d" % (hex(g + PAGE_NEXT), hidden))
+                w = cp.u32(g + PAGE_FAILED_WORD)  # failed = 0 (the top byte here)
+                cp.send("w32 %s %s" % (hex(g + PAGE_FAILED_WORD), hex(w & 0x00FFFFFF)))
+            cp.send("wait 30")
+            if page()[0] != hidden:
+                say("testmode: page %d was not opened (page %s)" % (hidden, page()[0]))
+                return False
+            for i in range(args.inner):
+                nxt, cur = page()
+                if nxt is not None:
+                    seen[nxt] = seen.get(nxt, 0) + 1
+                if i > 2 and nxt != hidden:
+                    break
+                cp.send("press service 4" if rnd.random() < 0.6 else "press test 4")
+                cp.send("wait %d" % rnd.choice((10, 20, 40, 90, 200, 400)))
+            say("testmode: page %d, then page %s; pages seen %s" % (hidden, page()[0], sorted(seen)))
         return True
     finally:
         cp.close()
@@ -228,17 +281,82 @@ def testmode(args):
 
 def attract(args):
     cp = Copy(args, "attract")
+    route = []
     try:
         end = time.time() + args.secs
         while time.time() < end:
             if cp.p.poll() is not None:
-                say("attract: the game ended")
+                say("attract: the game ended; route %s" % " ".join(route))
                 return False
-            cp.status()
+            d = cp.status()
+            k = "%s/%s" % (d.get("flow"), d.get("scene"))
+            if not route or route[-1] != k:
+                route.append(k)
             time.sleep(2)
+        say("attract: route %s" % " ".join(route))
         return True
     finally:
         cp.close()
+
+
+# clCSSceneAttract (read on the PC build): index, firstLoop (a byte), demoIndex
+ATTRACT_INDEX, ATTRACT_FIRST_LOOP, ATTRACT_DEMO = 0x0C, 0x18, 0x20
+ATTRACT_PLAYDEMO_STEP, ATTRACT_NAMCAM2_STEP = 8, 9
+
+
+def attractparts(args):
+    """The attract loop in short copies, for builds that cannot run it for
+    long (the 32-bit sanitizer build with graphics runs out of memory within
+    one round). Two copies run the steps before the play demo, the second
+    with firstLoop cleared (the promotion movie's other cut); four copies
+    each start on one play demo (demoIndex 0-3, which the loop shows one per
+    round) by setting index to the step before it while the first logo is
+    up, and run through the NamCam page after it."""
+    ok = True
+    for part in ("steps", "steps2", 0, 1, 2, 3):
+        cp = Copy(args, "attractparts_%s" % part)
+        route = []
+        try:
+            a = 0
+            for _ in range(120):
+                a = cp.u32("g_attractScene")
+                if a:
+                    break
+                cp.send("wait 30")
+            if not a:
+                say("attractparts: %s: no attract scene" % part)
+                ok = False
+                continue
+            if part == "steps2":
+                w = cp.u32(a + ATTRACT_FIRST_LOOP)
+                cp.send("w32 %s %s" % (hex(a + ATTRACT_FIRST_LOOP), hex(w & ~0xFF)))
+            elif part != "steps":
+                cp.send("w32 %s %d" % (hex(a + ATTRACT_DEMO), part))
+                cp.send("w32 %s %d" % (hex(a + ATTRACT_INDEX), ATTRACT_PLAYDEMO_STEP - 1))
+            end, done = time.time() + args.secs, False
+            while time.time() < end:
+                if cp.p.poll() is not None:
+                    say("attractparts: %s: the game ended; steps %s" % (part, route))
+                    ok = False
+                    break
+                i = cp.u32(a + ATTRACT_INDEX)
+                if i is not None and (not route or route[-1] != i):
+                    route.append(i)
+                if isinstance(part, str):
+                    done = i == ATTRACT_PLAYDEMO_STEP
+                else:
+                    done = ATTRACT_PLAYDEMO_STEP in route and i not in (ATTRACT_PLAYDEMO_STEP, ATTRACT_NAMCAM2_STEP)
+                if done:
+                    break
+                time.sleep(2)
+            if done:
+                say("attractparts: %s: steps %s" % (part, route))
+            elif cp.p.poll() is None:
+                say("attractparts: %s: not over in %d s; steps %s" % (part, args.secs, route))
+                ok = False
+        finally:
+            cp.close()
+    return ok
 
 
 def continue_play(args):
@@ -851,7 +969,7 @@ def devflows(args):
         cp.close()
 
 
-PLAYS = {"testmode": testmode, "attract": attract, "continue": continue_play, "items": items, "giveitems": giveitems, "giveversus": giveversus, "cardfaults": cardfaults, "netplays": netplays, "devflows": devflows}
+PLAYS = {"testmode": testmode, "attract": attract, "attractparts": attractparts, "continue": continue_play, "items": items, "giveitems": giveitems, "giveversus": giveversus, "cardfaults": cardfaults, "netplays": netplays, "devflows": devflows}
 
 
 def main():
@@ -864,6 +982,8 @@ def main():
     ap.add_argument("--card", help="testmode, items: the card in the reader")
     ap.add_argument("--newcard", action="store_true", help="testmode: an empty card file")
     ap.add_argument("--region", type=int, help="testmode: the cabinet's region (0 Japan, 1 and 2 overseas)")
+    ap.add_argument("--hidden", action="store_true",
+                    help="testmode: also the two card pages no menu line opens (24 renew, 25 card create)")
     ap.add_argument("--rounds", type=int, default=6, help="testmode: passes over the top menu")
     ap.add_argument("--inner", type=int, default=200, help="testmode: presses inside a page at most")
     ap.add_argument("--secs", type=int, default=900, help="attract, items: seconds")
