@@ -1,0 +1,17 @@
+--- a/src/game/DrawEffectSmokeFx.cpp
++++ b/src/game/DrawEffectSmokeFx.cpp
+@@ -739,7 +739,14 @@ void DrawEffect::Kakukaku_FollowItem(Vec pos, float scale, float alpha) {
+         for (int i = 0; i < 3; i++) {
+             if (group->children[i] != 0) {
+                 Vec dir;
++#ifdef __MWERKS__
+                 float lineFactor; /* original bug: never set for a wheel's effect (variant 0) */
++#else
++                /* PC port: the arcade program leaves this in f28 for a wheel's
++                 * effect. __OSFPRInit clears f28 and nothing from main down to
++                 * here sets it, so it is 0 there. */
++                float lineFactor = 0.0f;
++#endif
+                 group->children[i]->slot.alpha = alpha;
+                 switch (variant) {
+                 case 0:
