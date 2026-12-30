@@ -112,7 +112,7 @@ clCSPartsGetTitle::clCSPartsGetTitle(int mode, int id) : clCTaskInterface(id) {
     rank = 0;
     character = 0;
     sprite = -1;
-    scale = -1.0f;
+    countdown = -1.0f;
     alpha = 0.0f;
     detail = 0;
     if (!g_playerData.title) {
@@ -136,7 +136,7 @@ clCSPartsGetTitle::clCSPartsGetTitle(int mode, int id) : clCTaskInterface(id) {
     anims[1]->sprite->SetLoop(1);
     texts[0] = new TextManager;
     int charId = g_characterId;
-    texts[0]->SetTexture(teSingleton<clRankLog>::GetInstance()->GetTitleName(title, rank, charId, character));
+    texts[0]->SetText(teSingleton<clRankLog>::GetInstance()->GetTitleName(title, rank, charId, character));
     texts[0]->color = 0xFFFFFF00;
     texts[0]->font = 1;
     texts[0]->SetAlign(1);
@@ -146,7 +146,7 @@ clCSPartsGetTitle::clCSPartsGetTitle(int mode, int id) : clCTaskInterface(id) {
     }
     texts[0]->ApplyAlign();
     texts[1] = new TextManager;
-    texts[1]->SetTexture(teSingleton<clRankLog>::GetInstance()->GetTitleNameGlobal());
+    texts[1]->SetText(teSingleton<clRankLog>::GetInstance()->GetTitleNameGlobal());
     texts[1]->color = 0xFFFFFF00;
     texts[1]->SetAlign(1);
     texts[1]->advance = -1.0f;
@@ -282,7 +282,7 @@ void clCSPartsGetTitle::run() {
             anims[2]->SetAnimParamCached(RES_TITLE_CARD_QUESTION, RES_TITLE_REPLACE_TITLE);
             detail = new ChoicePanel(0, 1, 0);
             detail->SetRect(213.0f, 320.0f, 426.0f, 320.0f);
-            scale = 10.0f;
+            countdown = 10.0f;
         }
         break;
     case STATE_ASK:
@@ -290,17 +290,17 @@ void clCSPartsGetTitle::run() {
             detail = new ChoicePanel(0, 1, 0);
             detail->SetRect(213.0f, 320.0f, 426.0f, 320.0f);
         }
-        scale -= 1.0f / 60.0f;
-        if (scale <= 0.0f) {
-            scale = -1.0f;
+        countdown -= 1.0f / 60.0f;
+        if (countdown <= 0.0f) {
+            countdown = -1.0f;
             detail->Choose(1, 0);
             detail->Close();
         }
-        if (RSDetail_Mode(detail) != 2 || scale <= 0.0f) {
+        if (RSDetail_Mode(detail) != 2 || countdown <= 0.0f) {
             titleChanged = RSDetail_Accept(detail);
             state = STATE_ASK_CLOSE;
             timer = 0.0f;
-            scale = -1.0f;
+            countdown = -1.0f;
             SaveTitle();
         }
         break;
@@ -318,7 +318,7 @@ void clCSPartsGetTitle::run() {
             timer = 0.0f;
             g_flashFx->Hide();
             DeletePrompt();
-            scale = -1.0f;
+            countdown = -1.0f;
         }
         break;
     }
@@ -340,7 +340,7 @@ void clCSPartsGetTitle::run() {
     }
     SpriteHandle_RecomputeCull(sprite);
     RumbleUpdate();
-    TimerDisp_GetOrCreate()->SetTime(scale);
+    TimerDisp_GetOrCreate()->SetTime(countdown);
 }
 
 /* The sprite groups of the three title-result animations. In .sdata they

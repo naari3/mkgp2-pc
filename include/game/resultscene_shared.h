@@ -99,7 +99,7 @@ struct clCSPartsGetTitle : clCTaskInterface {
     float timer;
     unsigned char flag;
     float timer2;
-    float scale;
+    float countdown;  /* seconds left to answer (TimerDisp), -1 when not shown */
     int resource;
     unsigned char hasTitle;
     bool titleChanged;
@@ -190,7 +190,7 @@ class clRankLog;
 extern int g_titleResultGroup0Id[1], g_titleResultGroup1Id[1], g_titleResultGroup2Id[1];
 
 static inline bool RSInput_Pressed(clMenuInput *in) {
-    return in->held == 1;
+    return in->command == 1;
 }
 
 static inline int RSDetail_Mode(ChoicePanel *d) {

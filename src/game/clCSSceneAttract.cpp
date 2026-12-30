@@ -1304,8 +1304,6 @@ public:
     clCSPartsExplain();
 };
 
-/* clACamera: the 3D scene that plays its camera animation. */
-
 /* The course demo page: six karts on the course under keyed camera
  * animations, with sprite tracks (CourseSprTrack), a lens flare and
  * confetti. */
@@ -1561,8 +1559,9 @@ public:
     float alpha;
 };
 
-/* the characters of the two demo karts */
-static const int kDemoKartCharas[2] = {6, 0};
+/* The characters of the explain page's two karts: Donkey Kong, whose
+ * marker locks on, and Mario. */
+static const int kDemoKartCharas[2] = {CHARA_DK, CHARA_MARIO};
 /* the logo quad's width and height */
 static const float kLogoSize[2] = {269.0f, 16.0f};
 
@@ -2163,10 +2162,6 @@ void DrawColoredQuad(int r, int g, int b, int a, float x, float y, float w, floa
     GXPosition2f32(x, y + h);
 }
 
-/* The menu input singleton (clTestMode.cpp keeps it). The unit sees it with its
- * inline destructors and emits weak tables for it, which the linker drops
- * (zero-filled in place, as in the target); the delete in the constructors
- * asks for them. */
 /* Draws the logo, from 117, 154 to 493, 258. */
 static inline void Logo_DrawQuad(GXTexObj *texObj) {
     GXLoadTexObj(texObj, GX_TEXMAP0);
@@ -3706,8 +3701,8 @@ clCSPartsRogo2::clCSPartsRogo2(int which, int st) {
     text[0].font = 0;
     text[1].font = 0;
     AmInfo *info = AmSys_GetInfo();
-    text[0].SetTexture("MAIN  BD ID %s", info->serial);
-    text[1].SetTexture("MEDIA BD ID %s", info->mbSerial);
+    text[0].SetText("MAIN  BD ID %s", info->serial);
+    text[1].SetText("MEDIA BD ID %s", info->mbSerial);
     state = st;
     timer = 0;
     switch (st) {
@@ -3903,6 +3898,8 @@ clCSPartsNamcam2::~clCSPartsNamcam2() {
 unsigned char clCSPartsNamcam2::IsDone() {
     return state == STATE_DONE;
 }
+/* Original bug: no comma after "PLAYDEMO", so each name from SALES2 on is
+ * one off and NAMCAM2 (kind 14) reads the closing 0 (original_bugs.md). */
 extern const char *g_attractKindNames[15] = {
     "NINTENDO", "NAMCO", "SALES", "EXPLAIN", "RANKING", "TITLE", "TITLE_C", "NAMCAM", "PLAYDEMOSALES2", "NINTENDO_LOGO", "BNG_NAME", "NAMCO_LOGO", "BNG_LOGO", "NAMCAM2", 0,
 };
@@ -3970,6 +3967,10 @@ clCSSceneAttract::clCSSceneAttract() {
         StrPcb_GetInstance()->ResetCommandsZero(1);
         StrPcb_GetInstance()->ResetCommandsNeutralDefault();
     }
+    /* The menu input singleton (clTestMode.cpp keeps it). Its delete here
+     * and in the other constructor makes the unit emit its inline
+     * destructors and weak tables, which the linker drops (zero-filled in
+     * place, as in the target). */
     if (teSingleton<clMenuInput>::GetInstance() != 0) {
         teSingleton<clMenuInput>::DeleteInstance();
     }
@@ -4319,8 +4320,8 @@ inline clCSPartsSales::clCSPartsSales(int playBgm)
     arr[0].font = 0;
     arr[1].font = 0;
     AmInfo *info = AmSys_GetInfo();
-    arr[0].SetTexture("MAIN  BD ID %s", info->serial);
-    arr[1].SetTexture("MEDIA BD ID %s", info->mbSerial);
+    arr[0].SetText("MAIN  BD ID %s", info->serial);
+    arr[1].SetText("MEDIA BD ID %s", info->mbSerial);
     list = new SprScene;
     SetResourceLoadingFlag(1);
     for (j = 0; j < 10; j++) {

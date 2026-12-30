@@ -41,9 +41,9 @@
 
 struct HudResSet;
 
-/* The record panel's sprite set, as real classes: the constructor
- * (the HudResSet constructor) builds the member arrays itself and its exception table
- * names their destructors (game/types/HudResSet.h). */
+/* The record panel's sprite set, as real classes: the HudResSet
+ * constructor builds the member arrays itself and its exception table names
+ * their destructors (game/types/HudResSet.h). */
 
 /* The same as ResCtrl::SetColor, written as a loop (it compiles differently). */
 inline void ResCtrl::FillColors(unsigned int c) {
@@ -92,8 +92,9 @@ static const short sRecordDigitTex[10] = {
 /* The unit defers code generation (-inline deferred, -sym on): the functions
  * are written highest address first. clCSResultChallenge's table, record and
  * names are written first, with its inline Finish, in front of every
- * function and string literal; the functions of the included files (Finish,
- * TextManager's constructor, the destructors of the std::auto_ptr members) get .text sections of their own behind the main file's, in the
+ * function and string literal; the functions of the included files
+ * (Finish, TextManager's constructor, the destructors of the std::auto_ptr
+ * members) get .text sections of their own behind the main file's, in the
  * order their bodies are first read. */
 
 static unsigned int HudColor_SetAlpha(unsigned int c, unsigned char a) {
@@ -138,8 +139,8 @@ static inline void ShowDigit(ResCtrl &digit, ResCtrl &flash, short v, float x) {
 }
 
 /* ASSUMED function boundaries: the steps of Update. The float pool starts
- * with 90 and the int-to-float constant (clCSResultChallenge::SpawnRecordSpark), then 180, 0
- * (clCSResultChallenge::WaitRecordExit) and 160 (clCSResultChallenge::WaitRecordIntro), in front of the HudManager
+ * with 90 and the int-to-float constant (SpawnRecordSpark), then 180, 0
+ * (WaitRecordExit) and 160 (WaitRecordIntro), in front of the HudManager
  * functions' literals; the rise's 60 200 550 30 70 108 0.75 138 stand
  * between HudResSet::AnimExtra's and Draw's. -inline deferred
  * compiles the file from the bottom up, so these were ordinary functions at
@@ -196,12 +197,12 @@ inline HudResSet::HudResSet(int coins, int score, int ly) : HudResState(ly) {
     for (i = 0; i < 11; i++) {
         res[i].FillColors(0xFFFFFF00);
     }
-    texts[0].SetTexture(GetLangText(LANG_CHALLENGE_COINS));
+    texts[0].SetText(GetLangText(LANG_CHALLENGE_COINS));
     texts[0].SetPos(80.0f, 380.0f);
     if (idx == 1 || idx == 6) {
         skipCheck = 0;
-        texts[1].SetTexture("");
-        texts[2].SetTexture("");
+        texts[1].SetText("");
+        texts[2].SetText("");
         for (int i = 5; i < 11; i++) {
             res[i].resId = RES_BLANK;
         }
@@ -245,8 +246,8 @@ inline HudResSet::HudResSet(int coins, int score, int ly) : HudResState(ly) {
             x += (float)m * w / (float)n;
         }
         texts[2].SetPos(x, 330.0f);
-        texts[1].SetTexture(GetLangText(g_challengeScoreTextIds[idx - 1].before));
-        texts[2].SetTexture(GetLangText(g_challengeScoreTextIds[idx - 1].after));
+        texts[1].SetText(GetLangText(g_challengeScoreTextIds[idx - 1].before));
+        texts[2].SetText(GetLangText(g_challengeScoreTextIds[idx - 1].after));
     }
     if (isEnglishVersion() == 1) {
         texts[0].advance = -4.0f;
@@ -258,13 +259,13 @@ inline HudResSet::HudResSet(int coins, int score, int ly) : HudResState(ly) {
     }
 }
 
-clCSResultChallenge::clCSResultChallenge(int ly, unsigned char act, int score, int id) :
-    clCTaskInterface(id), active(act), layer(ly), state(STATE_COUNT), t(0.0f), score(score),
+clCSResultChallenge::clCSResultChallenge(int ly, unsigned char success, int score, int id) :
+    clCTaskInterface(id), cleared(success), layer(ly), state(STATE_COUNT), t(0.0f), score(score),
     coinModel(new clCSModel("mario_coin.dat", 0)),
     sparkModel(new clCSModel("k_kira13.dat", 1)), confetti(new ConfettiField), counter(0),
     step(new HudResSet(Clamp<int>(GetChallengeCoins(), 0, 15), score, ly)) {
     glow = 0;
-    if (active == 1) {
+    if (cleared == 1) {
         counter = CreateCpopSuccess(layer);
     } else {
         counter = CreateCpopFail(layer);
@@ -295,9 +296,9 @@ clCSResultChallenge::~clCSResultChallenge() {
 }
 
 /* After the coin count: the record (with an intro on the Bowser castle
- * challenge when active), the record panel, then the wait to leave; no
- * card play goes straight to the wait. Turns the coin, moves the sparks up
- * and runs the confetti. */
+ * challenge when it was cleared), the record panel, then the wait to
+ * leave; no card play goes straight to the wait. Turns the coin, moves the
+ * sparks up and runs the confetti (only when cleared). */
 void clCSResultChallenge::run() {
     switch (state) {
     case STATE_COUNT:
@@ -307,7 +308,7 @@ void clCSResultChallenge::run() {
         if (counter->finishState >= 2) {
             t = 0.0f;
             state = STATE_RECORD;
-            if (g_cupId == CUP_KP_CHALLENGE && active == 1) {
+            if (g_cupId == CUP_KP_CHALLENGE && cleared == 1) {
                 state = STATE_INTRO_WAIT;
             }
             if (!IsCardPlayAvailable()) {
@@ -343,7 +344,7 @@ void clCSResultChallenge::run() {
             }
         }
     }
-    if (active == 1) {
+    if (cleared == 1) {
         confetti->Update();
     }
     t += 1.0f;
@@ -360,7 +361,7 @@ void clCSResultChallenge::Draw() {
     if (state == STATE_COUNT && counter->CanDraw() == 1) {
         counter->Draw();
     }
-    if (IsCardPlayAvailable() == 1 && active == 1) {
+    if (IsCardPlayAvailable() == 1 && cleared == 1) {
         confetti->Draw();
     }
     step->Draw();
@@ -448,8 +449,8 @@ inline void HudResSet::AnimExtra() {
     }
 }
 
-/* The same for the result line, with its sound; at 90 the panel is finished.
- * */
+/* The same for the result line, with its sound; at 90 the panel is
+ * finished. */
 inline void HudResSet::AnimResult() {
     if (timer == 1) {
         SoundMgr_Play(SE_MARIO_COIN);
@@ -545,16 +546,16 @@ void clCSResultChallenge_Load(void) {
     PreloadResource(RES_MILEAGE_PLATE_END);
     TextManager tm;
     tm.font = 1;
-    tm.SetTexture(GetLangText(LANG_CHALLENGE_COINS));
+    tm.SetText(GetLangText(LANG_CHALLENGE_COINS));
     TexMgr_Apply(&tm);
     int idx = g_cupId - 8;  /* the challenge, 1 (CUP_MR_CHALLENGE) .. 8 */
     /* Original slip: the record panel leaves out challenges 1 and 6, which
      * have no score text; here it is 9 and 6, so challenge 1 loads text 0
      * (original_bugs.md). */
     if (idx != 9 && idx != 6) {
-        tm.SetTexture(GetLangText(g_challengeScoreTextIds[idx - 1].before));
+        tm.SetText(GetLangText(g_challengeScoreTextIds[idx - 1].before));
         TexMgr_Apply(&tm);
-        tm.SetTexture(GetLangText(g_challengeScoreTextIds[idx - 1].after));
+        tm.SetText(GetLangText(g_challengeScoreTextIds[idx - 1].after));
         TexMgr_Apply(&tm);
     }
 }
