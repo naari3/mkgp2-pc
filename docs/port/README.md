@@ -23,6 +23,7 @@ build time; everything else is under `port/`. How to build and run:
 | [`build.md`](build.md) | How to build, run and test the PC executable; updating Aurora |
 | [`dumps.md`](dumps.md) | What an F9 dump and a crash folder hold (memory, stacks of all threads, minidump), how to read them with `port/tools/dump_inspect.py` |
 | [`census.md`](census.md) | Measured: how much of the source a host compiler accepts, and what a link would need |
+| [`fuzz.md`](fuzz.md) | Random input that can be played again, and leaving every screen at every age: how to look for crashes no fixed procedure finds |
 | [`float_math.md`](float_math.md) | Floating point with the console's results to the last bit: matrix, vector, trigonometry and square root functions, the game's own code (rounding, fused multiply-adds), and the checks of both against `main.dol`'s own code |
 | [`64bit.md`](64bit.md) | Assessment: what assumes 4-byte pointers, counted, and the ways to a 64-bit build |
 | [`layout.md`](layout.md) | Directory map, which SDK library comes from where, stub and back end conventions, open questions |

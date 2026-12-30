@@ -18,6 +18,9 @@
  *                 (numbers in port/platform/include/mkgp2pc/nav.h)
  *   pause, step, dump   the P, O and F9 keys of the rendering executable
  *   menu          the port's menu opens or closes (rendering executable)
+ *   quit          ends the program (exit code 0)
+ *   ctl:<command> a command of the control port (docs/port/control.md), '_'
+ *                 for a blank: ctl:press_item_4, ctl:autodrive_on
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -30,6 +33,7 @@ void mkgp2pc_jvs_add_coin(int slot);
 void mkgp2pc_baseboard_set_operator_switches(uint8_t pressed);
 void mkgp2pc_card_insert(void);
 void mkgp2pc_nav_request_back(void);
+void mkgp2pc_control_script(const char* cmd); /* port/platform/debug/control.c */
 void mkgp2pc_nav_request_flow(int flow, int entry);
 
 /* Set by the rendering executable: commands that are not inputs. */
@@ -131,6 +135,13 @@ static int run(const char* cmd) {
     mkgp2pc_jvs_set_switches(bytes, 5);
   } else if (mkgp2pc_script_extra != NULL && mkgp2pc_script_extra(cmd)) {
     return 1;
+  } else if (strncmp(cmd, "ctl:", 4) == 0) {
+    mkgp2pc_control_script(cmd + 4);
+    return 1;
+  } else if (strcmp(cmd, "quit") == 0) {
+    fprintf(stderr, "input script: quit at retrace %u\n", (unsigned)s_now);
+    fflush(NULL);
+    exit(0);
   } else {
     fprintf(stderr, "nogfx: unknown script command '%s'\n", cmd);
     return 0;

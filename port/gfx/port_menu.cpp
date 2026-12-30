@@ -46,7 +46,7 @@ void flow(int index, int entry) {
 }
 
 bool main_loop() { return mkgp2pc_video_main_loop_runs(); }
-bool in_race() { return main_loop() && mkgp2pc_nav_current_flow() == MKGP2PC_FLOW_RACE; }
+bool can_restart() { return main_loop() && mkgp2pc_nav_can_restart(); }
 bool can_back() { return main_loop() && mkgp2pc_nav_can_back(); }
 
 portui::ListMenu& menu() {
@@ -56,7 +56,7 @@ portui::ListMenu& menu() {
           Item{Text{"Resume", "ゲームに戻る", "ゲームにもどる"}, [] {}},
           Item{Text{"Back one screen", "一つ前の画面に戻る", "1つ前の画面にもどる"}, [] { mkgp2pc_video_command("back"); }, can_back,
                Text{"Selection screens before a race", "レース前の選択画面で使えます"}},
-          Item{Text{"Restart this race", "このレースをやり直す"}, [] { flow(MKGP2PC_FLOW_RACE, -1); }, in_race,
+          Item{Text{"Restart this race", "このレースをやり直す"}, [] { flow(MKGP2PC_FLOW_RACE, -1); }, can_restart,
                Text{"Starts again from the course introduction", "コース紹介からやり直します", "コースしょうかいからやり直します"}},
           Item{Text{"Go to", "移動"}, {}},
           Item{Text{"Title", "タイトル"}, [] { flow(MKGP2PC_FLOW_MENU, MKGP2PC_ENTRY_TITLE); }, main_loop,

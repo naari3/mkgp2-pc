@@ -514,8 +514,12 @@ __attribute__((noinline)) static int script_overflow(volatile char* outer) {
   page[0] = outer != NULL ? outer[0] : 0;
   return script_overflow(page) + page[0];
 }
+void mkgp2pc_video_quit(void);
 static int script_extra(const char* cmd) {
-  if (strcmp(cmd, "menu") == 0) {
+  if (strcmp(cmd, "quit") == 0) {
+    fprintf(stderr, "script: quit at retrace %u\n", (unsigned)s_retrace);
+    mkgp2pc_video_quit();
+  } else if (strcmp(cmd, "menu") == 0) {
     menu_open(!mkgp2pc_menu_is_open());
   } else if (strcmp(cmd, "pause") == 0) {
     s_paused = !s_paused;
