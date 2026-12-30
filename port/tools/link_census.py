@@ -97,6 +97,8 @@ SAN_SKIP = ("src/game/OSAlloc_Game.cpp",)
 # (SanitizerCoverage func,trace-pc-guard); ASAN_OPTIONS=coverage=1 writes the
 # functions reached to a .sancov file at exit (port/tools/coverage_report.py)
 COV = False
+# --valgrind: a build to run under Memcheck (port/valgrind/heap_undefined.c)
+VALGRIND = False
 SAN_WRAPPED = ("OSAllocFromHeap", "OSFreeToHeap", "OSCreateHeap", "OSDestroyHeap", "OSInitAlloc", "AcLib_Shutdown__Fv")
 
 
@@ -1431,11 +1433,14 @@ def main():
     ap.add_argument("--coverage", action="store_true",
                     help="with --sanitize: build/pc-census-cov/mkgp2-nogfx, which also records the game functions "
                          "reached (ASAN_OPTIONS=coverage=1; port/tools/coverage_report.py)")
+    ap.add_argument("--valgrind", action="store_true",
+                    help="Linux, no graphics: build/pc-census-vg/mkgp2-nogfx, to run under Memcheck: new blocks of the "
+                         "game's heaps count as undefined (docs/port/sanitize.md)")
     ap.add_argument("--no-cache", action="store_true",
                     help="compile every unit, also those whose inputs did not change (same as MKGP2PC_NO_UNIT_CACHE=1)")
     args = ap.parse_args()
     target = cc.TARGET
-    global OUT, WIN, GFX, UNIT_CACHE, SAN, COV
+    global OUT, WIN, GFX, UNIT_CACHE, SAN, COV, VALGRIND
     if args.no_cache:
         UNIT_CACHE = False
     if args.gfx:
@@ -1458,6 +1463,11 @@ def main():
             OUT = os.path.join(ROOT, "build", "pc-census-cov" if COV else "pc-census-san")
     elif args.coverage:
         raise SystemExit("--coverage: only with --sanitize")
+    if args.valgrind:
+        if WIN or GFX or SAN:
+            raise SystemExit("--valgrind: only the plain Linux build without graphics")
+        VALGRIND = True
+        OUT = os.path.join(ROOT, "build", "pc-census-vg")
     os.makedirs(OUT, exist_ok=True)
 
     # literals of included files (headers, .inc files): converted copies
@@ -1669,12 +1679,16 @@ def main():
         HOSTCC = ["-target", WIN_TARGET, WIN_VERSION, "-femulated-tls"] if WIN else ["-m32", "-malign-double"]
         if GFX:
             HOSTCC.append("-DMKGP2PC_GFX")
+        if VALGRIND:
+            HOSTCC += ["-DMKGP2PC_VALGRIND"]
         if SAN:
             HOSTCC += ["-fsanitize=" + SAN, "-fsanitize-recover=all", "-DMKGP2PC_SANITIZE"]
         port_objs, port_jobs = [], []
-        for sub in ("sdk", "platform", "compat", "nogfx") + (("sanitize",) if "address" in SAN else ()):
+        for sub in ("sdk", "platform", "compat", "nogfx") + (("sanitize",) if "address" in SAN else ()) + (("sanitize", "valgrind") if VALGRIND else ()):
             for base, _, names in os.walk(os.path.join(ROOT, "port", sub)):
                 for n in sorted(names):
+                    if VALGRIND and sub == "sanitize" and n != "control_host.c":
+                        continue  # the control port's w32 yes, the red zones no
                     if GFX and sub == "nogfx" and n in GFX_REPLACED:
                         continue
                     if n.endswith(".c"):
@@ -2063,7 +2077,7 @@ def main():
                    "-o", exe] + gen + port_objs + ["@" + rsp] + defsyms + ([win_zlib()] if os.path.exists(win_zlib()) else []) + ["-lstdc++", "-lwinpthread", "-lws2_32", "-lwinhttp", "-Wl,--allow-multiple-definition"]
         else:
           cmd = ["clang", "-m32", "-O0", "-g", "-fcommon", "-no-pie"] + (["-fsanitize=" + SAN] if SAN else []) + (
-                 ["-Wl,--wrap=" + n for n in SAN_WRAPPED] if "address" in SAN else []) + ["-Wl,--version-script=" + private, "-Wl,-T," + script, "-Wl,-T," + bss_ld, "-o", exe, stubs, thunks] + port_objs + [
+                 ["-Wl,--wrap=" + n for n in SAN_WRAPPED] if "address" in SAN else ["-Wl,--wrap=OSAllocFromHeap"] if VALGRIND else []) + ["-Wl,--version-script=" + private, "-Wl,-T," + script, "-Wl,-T," + bss_ld, "-o", exe, stubs, thunks] + port_objs + [
                  "@" + rsp] + defsyms + ["-lm", "-lpthread", "-lstdc++"] + (["-lz"] if os.path.exists("/usr/lib32/libz.so") else []) + [ "-Wl,--allow-multiple-definition", "-Wl,--no-warn-rwx-segments"]
         r = subprocess.run(cmd, capture_output=True, text=True)
         errs = [l for l in r.stderr.splitlines() if "error" in l or "undefined" in l]

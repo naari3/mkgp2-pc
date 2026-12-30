@@ -192,6 +192,46 @@ reported nothing new: the reports are those of the races and of the
 earlier challenge plays (and `OjamaScreen_Render` when an item hits the
 player in KP).
 
+## Uninitialised reads
+
+ASan and UBSan do not see a variable that is read before it is set, and
+MemorySanitizer has no 32-bit version. Two other ways do, both on Linux and
+without graphics.
+
+Memcheck runs a build of its own, in which every new block of the game's
+heaps counts as undefined (`port/valgrind/heap_undefined.c`) and which has the
+control port's `w32`, so `sanitize_play.py`, `extra_plays.py` and
+`sync_smoke.py` all drive it:
+
+```sh
+python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --link --valgrind
+python3 port/tools/sync_smoke.py --iso "$ISO" --exe port/tools/memcheck.sh --work build/vg --limit 3000 solo
+python3 port/tools/memcheck_report.py build/vg
+```
+
+- `memcheck.sh` starts the build under valgrind and leaves `memcheck.PID.txt`
+  in the copy's work folder; `memcheck_report.py` groups those by the variable
+  or block the value came from.
+- valgrind needs the debug symbols of the 32-bit C library that is installed
+  (`apt-get download libc6-dbg:i386`, then `dpkg -i`; the versions must
+  match).
+- It is 20 to 30 times slower than the game: a race takes about a quarter of
+  an hour.
+- A value is reported where it first decides something, often far from where
+  it was read. `MEMCHECK_ORIGINS=yes` names the variable (twice as slow).
+
+The compiler's own warnings cover the code no run reaches:
+`port/tools/uninit_warnings.py` (about a minute) lists clang's
+`-Wuninitialized`, `-Wsometimes-uninitialized` and
+`-Wconditional-uninitialized` for every unit, with the port's patches in.
+Most of them are correlated conditions and harmless.
+
+What the console holds in such a variable can be worked out. A register: f14
+to f31 are zero from `__OSFPRInit` on, unless a function on the way from
+`main` sets them. A stack slot: whatever the last earlier call left at that
+address. A heap block: the heaps and the sizes are the same as on the
+console, so the port sees the same kind of leftovers.
+
 ## Coverage: which functions ran
 
 `--coverage` (with `--sanitize`) adds SanitizerCoverage function guards to the

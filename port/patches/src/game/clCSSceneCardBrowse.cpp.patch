@@ -1,0 +1,17 @@
+--- a/src/game/clCSSceneCardBrowse.cpp
++++ b/src/game/clCSSceneCardBrowse.cpp
+@@ -378,7 +378,14 @@ void clCSSceneCardBrowse::DrawBasicData(int layer, float x, float y, float alpha
+     OptionDrawPoint rowOrigin;
+     float nameX, rowY;
+     OptionDrawPoint tp;
++#ifdef __MWERKS__
+     float pulseScale, pulseAlpha;
++#else
++    /* PC port: in frames 20 to 24 the arcade program reads these from f29 and
++     * f28; nothing from main down to here sets them, and __OSFPRInit
++     * clears them, so they are 0 there. */
++    float pulseScale = 0.0f, pulseAlpha = 0.0f;
++#endif
+     int i;
+     if (isEnglishVersion() == 1) {
+         Draw2D_TextF1Alpha(layer, 388.0f + x, 112.0f + y, alpha, "1/5");

@@ -64,7 +64,12 @@ static void unprotect_image(void) {
 }
 #else
 static void* map_fixed(uintptr_t at, size_t size) {
-  void* p = mmap((void*)at, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+#ifdef MKGP2PC_VALGRIND /* it does not know MAP_FIXED_NOREPLACE */
+  int fixed = MAP_FIXED;
+#else
+  int fixed = MAP_FIXED_NOREPLACE;
+#endif
+  void* p = mmap((void*)at, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | fixed, -1, 0);
   return p == MAP_FAILED ? NULL : p;
 }
 static void unprotect_image(void) {

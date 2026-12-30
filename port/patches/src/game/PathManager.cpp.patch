@@ -26,3 +26,18 @@
      e->unused08 = 0;
      e->px = px;
      e->py = py;
+@@ -218,7 +237,14 @@ int PathManager::UpdateAll()
+     int count;
+     int i;
+     PathEntry *own;
++#ifdef __MWERKS__
+     float u[3], t;
++#else
++    /* PC port: the second cabinet of a linked race never works out t (the
++     * first one tells it the lap). On the arcade the stack slot holds a saved
++     * pointer, 0x80xxxxxx, which is as good as 0 when read as a float. */
++    float u[3], t = 0.0f;
++#endif
+ 
+     Vec *finish = GetFinishLineSegment();
+     if (!cursor.HasPathLoaded()) return -1;
