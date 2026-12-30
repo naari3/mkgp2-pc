@@ -88,12 +88,17 @@ the first 120 frames of one, the course loading) it is held between two
 frames until they are all on the GPU; meanwhile the last picture is shown
 again (`port/gfx/video_aurora.c`, `hires_wait`). The log says
 `hires: N textures of the opened files ready at retrace R, held S s`; the
-title bar counts down when it takes longer than 0.3 s. A file opened in the
+title bar counts down when it takes longer than 0.3 s. In a linked play the hold ends after 1 s at most, as the other copies give up on one that sends nothing for 3 s (census.md 72); what is left is then handed over a frame at a time. A file opened in the
 running race (the results' pictures near the goal) is handed over a frame at
 a time as before. A folder without `sources.txt` loads textures when first
-drawn and says so (`hires: no sources.txt ...`); `mkgp2-hires --iso <image>
---out <folder> --index-only` adds it to a folder made before it existed, in
-a few seconds, without making any picture again.
+drawn and says so (`hires: no current sources.txt ...`), and the game
+starts `mkgp2-hires --iso <MKGP2_ISO> --out <folder> --index-only` from its
+own folder in the background (SDL_CreateProcess, no window), which writes
+only `sources.txt` in a few seconds without touching any picture; the game
+looks for it every 60 frames for two minutes and uses it from then on.
+Without the program, the disc image path or a good run nothing changes.
+The first line, `# mkgp2-hires sources 1`, names the format; a file
+without it counts as missing.
 
 Mip levels: a file `<name>_mip<N>.png` beside the base picture is level N.
 Aurora samples replacements through all their levels even when the game's

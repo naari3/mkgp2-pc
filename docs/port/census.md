@@ -3574,6 +3574,19 @@ where the hand-over costs differently and the holds may be longer or
 shorter; whether the GPU's memory suffices when the courses add up (Aurora
 keeps replacements up to 4 GB, as before).
 
+Later the same day: a folder without `sources.txt` gets it without the
+user typing anything. The game starts `mkgp2-hires --index-only` next to
+itself in the background when hires is on and the file is missing or of
+an older format, and reads it once it is there (checked every 60 frames).
+Tried on Linux with the file removed: made and read before the first file
+with high-resolution textures was opened (retrace 608), then everything as
+above.
+
+Lane 1 pointed out (reading the diff) that the hold also stops the link:
+linked copies give up on one that sends nothing for 180 polls, 3 s
+(section 72), and a hold may last up to 20 s. In a linked play
+(`mkgp2pc_netlink_enabled`) the hold now ends after 1 s.
+
 ## 77. A single press in the network entry screen got lost (2026-12-30)
 
 What else besides the entry's roles (section 74) the link hands over in a

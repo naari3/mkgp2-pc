@@ -38,6 +38,9 @@
  */
 #include <dolphin/gx.h>
 #include <aurora/texture.hpp>
+#include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_process.h>
+#include <SDL3/SDL_properties.h>
 
 #include <cmath>
 #include <cstdarg>
@@ -2435,8 +2438,8 @@ void wide_list_after(void) { send_projection(true); }
  * for at once, and while the game is not racing yet (not in a race, or in
  * its first two seconds, which is the course loading) the game is held
  * until they are all on the GPU (video_aurora.c, hires_wait). A folder
- * without sources.txt (made before it existed) works as before; mkgp2-hires
- * --index-only adds it.
+ * without sources.txt (made before it existed) works as before until the
+ * game has had it made in the background (hires_make_sources).
  */
 struct GXTexObj_;
 namespace aurora::gfx {
@@ -2476,19 +2479,25 @@ void hires_file_opened(const char* name) {
   sOpened.push_back(std::move(n));
 }
 
-void hires_read_sources(const char* dir) {
+/* Reads sources.txt. False when it is missing or of another format (the
+ * first line names it; a folder made before PR 209 has none). */
+const char SOURCES_HEADER[] = "# mkgp2-hires sources 1";
+bool hires_read_sources(const char* dir, bool quiet) {
   sHiresSources.clear();
   std::error_code ec;
   const std::filesystem::path path = std::filesystem::u8path(dir) / "sources.txt";
   FILE* f = std::filesystem::exists(path, ec) ? fopen(path.string().c_str(), "rb") : nullptr;
-  if (f == nullptr) {
-    fprintf(stderr,
-            "hires: no sources.txt in '%s'; textures load when first drawn (mkgp2-hires --iso <disc> --out <folder> "
-            "--index-only adds it)\n",
-            dir);
-    return;
-  }
   char line[256];
+  if (f != nullptr && (fgets(line, sizeof(line), f) == nullptr || strncmp(line, SOURCES_HEADER, strlen(SOURCES_HEADER)) != 0)) {
+    fclose(f);
+    f = nullptr;
+  }
+  if (f == nullptr) {
+    if (!quiet) {
+      fprintf(stderr, "hires: no current sources.txt in '%s'; textures load when first drawn until it is made\n", dir);
+    }
+    return false;
+  }
   size_t n = 0;
   while (fgets(line, sizeof(line), f) != nullptr) {
     char file[128], stem[128];
@@ -2504,6 +2513,60 @@ void hires_read_sources(const char* dir) {
   fclose(f);
   fprintf(stderr, "hires: %u textures of %u files are loaded when their file is opened\n", static_cast<unsigned>(n),
           static_cast<unsigned>(sHiresSources.size()));
+  return true;
+}
+
+/* A folder without a current sources.txt: mkgp2-hires next to the game
+ * (the settings program hands it out) is started in the background with
+ * --index-only, which reads the disc image and writes only sources.txt
+ * (2 s; the pictures are not touched). The game does not wait for it: until
+ * the file is there textures load when first drawn, as before, and every
+ * 60 frames the game looks whether it has come. Nothing changes when the
+ * program or the disc image is missing or the run fails. */
+SDL_Process* sSourcesMaker;
+unsigned sSourcesWait; /* frames since it was started; 0 = not waiting */
+void hires_make_sources(const char* dir) {
+  const char* iso = getenv("MKGP2_ISO");
+  const char* base = SDL_GetBasePath();
+  if (iso == nullptr || *iso == 0 || base == nullptr) {
+    return;
+  }
+#ifdef _WIN32
+  const std::string exe = std::string(base) + "mkgp2-hires.exe";
+#else
+  const std::string exe = std::string(base) + "mkgp2-hires";
+#endif
+  std::error_code ec;
+  if (!std::filesystem::exists(std::filesystem::u8path(exe), ec)) {
+    fprintf(stderr, "hires: no %s to make sources.txt with\n", exe.c_str());
+    return;
+  }
+  const char* args[] = {exe.c_str(), "--iso", iso, "--out", dir, "--index-only", nullptr};
+  SDL_PropertiesID props = SDL_CreateProperties();
+  SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void*)args);
+  SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true); /* no console window, no output */
+  if (sSourcesMaker != nullptr) {
+    SDL_DestroyProcess(sSourcesMaker);
+  }
+  sSourcesMaker = SDL_CreateProcessWithProperties(props);
+  SDL_DestroyProperties(props);
+  if (sSourcesMaker == nullptr) {
+    fprintf(stderr, "hires: could not start %s: %s\n", exe.c_str(), SDL_GetError());
+    return;
+  }
+  sSourcesWait = 1;
+  fprintf(stderr, "hires: making sources.txt with %s --index-only in the background\n", exe.c_str());
+}
+void hires_sources_poll(const char* dir) {
+  if (sSourcesWait == 0 || ++sSourcesWait % 60 != 0) {
+    return;
+  }
+  if (hires_read_sources(dir, true)) {
+    sSourcesWait = 0;
+  } else if (sSourcesWait > 60 * 120) {
+    fprintf(stderr, "hires: sources.txt did not come in 2 minutes; textures load when first drawn\n");
+    sSourcesWait = 0;
+  }
 }
 
 aurora::texture::ReplacementGroup sHiresGroup;
@@ -2527,13 +2590,16 @@ void hires_set(bool on) {
     sHiresGroup = aurora::texture::load_replacement_directory(hires_dir());
     fprintf(stderr, "hires: on, %u textures from '%s'\n", static_cast<unsigned>(sHiresGroup.registrations.size()),
             hires_dir());
-    hires_read_sources(hires_dir());
+    if (!hires_read_sources(hires_dir(), false)) {
+      hires_make_sources(hires_dir());
+    }
     mkgp2pc_dvd_open_hook = hires_file_opened;
   } else {
     mkgp2pc_dvd_open_hook = nullptr;
     aurora::texture::unregister_replacements(sHiresGroup);
     sHiresGroup.registrations.clear();
     sHiresSources.clear();
+    sSourcesWait = 0;
     fprintf(stderr, "hires: off\n");
   }
 }
@@ -2562,6 +2628,7 @@ unsigned mkgp2pc_hires_ask(void) {
   if (!sHiresOn) {
     return 0;
   }
+  hires_sources_poll(hires_dir());
   alignas(8) static const unsigned char noObject[64] = {}; /* only read for a texture without a file */
   for (const std::string& name : opened) {
     const auto it = sHiresSources.find(name);

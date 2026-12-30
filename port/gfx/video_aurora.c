@@ -1864,10 +1864,12 @@ static void hitch_log(void) {
  * handed over while the race runs. Meanwhile frames without anything new
  * are made, each showing the game's last picture again and taking up to
  * 12 MB of textures. The title bar counts down; 20 s without progress lets
- * the game go on.
+ * the game go on, and in a linked play 1 s does (the other copies stop
+ * waiting for one that sends nothing for 3 s).
  */
 unsigned mkgp2pc_hires_ask(void);     /* gx_shim.cpp */
 unsigned mkgp2pc_hires_pending(void); /* gx_shim.cpp */
+int mkgp2pc_netlink_enabled(void);    /* port/platform/triforce/netlink.c */
 static unsigned s_hiresAsked, s_hiresLiveFrames;
 static void hires_ask(void) {
   if (s_inFrame) {
@@ -1888,6 +1890,7 @@ static void hires_wait(void) {
   Uint64 start = SDL_GetTicksNS(), moved = start, titled = 0;
   unsigned last = left, frames = 0;
   char* title = NULL;
+  bool linked = mkgp2pc_netlink_enabled() != 0;
   mkgp2pc_audio_hold(true);
   while (left != 0) {
     Uint64 now = SDL_GetTicksNS();
@@ -1896,6 +1899,12 @@ static void hires_wait(void) {
       moved = now;
     } else if (now - moved > 20000000000ull) {
       fprintf(stderr, "hires: no progress for 20 s with %u left; the game goes on without waiting\n", left);
+      break;
+    }
+    if (linked && now - start > 1000000000ull) {
+      /* linked copies give up on a copy that sends nothing for 180 polls
+       * (3 s, census.md 72); a second keeps well inside that */
+      fprintf(stderr, "hires: linked play, the game goes on after 1 s with %u left\n", left);
       break;
     }
     if (s_window != NULL && now - start > 300000000ull && now - titled > 200000000ull) {

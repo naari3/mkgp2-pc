@@ -238,6 +238,9 @@ static int configured(void) {
 }
 
 static int enabled(void) { return configured() && s_active; }
+/* For port/gfx/video_aurora.c (hires_wait): a hold of the game longer than
+ * the link's patience would cut linked copies off. */
+int mkgp2pc_netlink_enabled(void) { return enabled(); }
 
 /* 192.168.29.150 is cabinet index 0. -1: not a cabinet address. */
 static int cabinet_index(const uint8_t* a) {
