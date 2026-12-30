@@ -703,6 +703,31 @@ static void peek(void* out, const uint8_t* p, int n) {
   memcpy(out, b, (size_t)n);
 }
 
+/* For `w32`: in the sanitizer build memory the game does not hold (poisoned:
+ * a block given back, or not handed out yet) is refused. A script reads a
+ * pointer some frames before it writes through it, and the block may have
+ * been given back in between (giveitems while a race ends). */
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define MKGP2PC_CONTROL_ASAN 1
+#endif
+#endif
+#if defined(__SANITIZE_ADDRESS__) && !defined(MKGP2PC_CONTROL_ASAN)
+#define MKGP2PC_CONTROL_ASAN 1
+#endif
+#ifdef MKGP2PC_CONTROL_ASAN
+#include <sanitizer/asan_interface.h>
+static int given_back(uintptr_t addr, size_t n) {
+  return __asan_region_is_poisoned((void*)addr, n) != NULL;
+}
+#else
+static int given_back(uintptr_t addr, size_t n) {
+  (void)addr;
+  (void)n;
+  return 0;
+}
+#endif
+
 static void cmd_read(Client* c, const char* where, unsigned count, int kind) {
   uintptr_t addr;
   static const unsigned width[] = {1, 4, 4, 2};
@@ -995,6 +1020,8 @@ static void command(Client* c, char* line) {
       say(c, "error no such symbol or address: %s", where);
     } else if (!readable(addr, 4)) {
       say(c, "error 0x%08lx is not memory", (unsigned long)addr);
+    } else if (given_back(addr, 4)) {
+      say(c, "error 0x%08lx is not in a block the game holds", (unsigned long)addr);
     } else {
       uint32_t v = (uint32_t)value;
       memcpy((void*)addr, &v, 4);

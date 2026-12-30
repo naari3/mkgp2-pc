@@ -325,7 +325,9 @@ pose ends, in `original_bugs.md`; `ClStream_PlayStereo` with no free stream
 (already there); and two faults of the port's own tools, fixed: the
 sanitizer builds did not compile after the coverage change (#140), and the
 control port's memory reads made the sanitizer report a freed block the
-script looked at (#141).
+script looked at (#141). Its writes (`w32`) are refused on memory the game does not hold:
+giveitems once wrote through a pointer it had read just before the race
+ended and the block was given back (use-after-poison in `command`).
 
 A review of the game's own faults (12-30, mkgp2-decomp
 `docs/notes/original_bugs.md`) for what they can do here:
