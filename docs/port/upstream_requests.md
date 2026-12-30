@@ -19,7 +19,8 @@ Strike an item out when it has been merged from upstream.
 ## Open
 
 Items 1 to 9 were all merged on 2026-11-10 (upstream `da0081e`); the text is
-kept for reference. Item 10 is open.
+kept for reference. Item 10 is done too (2026-12-30: every such object has
+one name upstream, and `STATIC_ALIASES` is empty).
 
 1. Absolute-address variables written `T name : 0xCC008000;`
    (`CardCreate_Page.cpp`, `ConfettiField.c`, `SpriteHandlePool.c`,

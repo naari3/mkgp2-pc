@@ -23,7 +23,6 @@ Ordered by how much a player notices it.
 | Relay for internet play when hole punching fails | [`internet_play.md`](internet_play.md); no relay exists. The rendezvous Worker would carry the datagrams; test with the link's own delay and loss switches | `port/server/rendezvous`, `port/platform/triforce/netlink.c` |
 | Second player's controls, more controller mappings | [`controller.md`](controller.md); the code can be written and run with SDL's virtual joystick, a real pad is part B | `port/gfx/input_pad.c`, launcher |
 | "Coins until next prize" popup | worked around by replacing the resource list at load (census.md 31); how the cabinet gets the Japanese list is not found. A reading of the decomp's resource and region code | `port/platform/data`, mkgp2-decomp |
-| The last two address-named objects (upstream request 10) | the 315 game names are gone upstream; only jvsio's `tx` / `cmd` are still exposed under a second name by `STATIC_ALIASES` in `port/tools/link_census.py`. One global with one name in mkgp2-decomp's `src/triforce/jvsio.c` ends it | mkgp2-decomp `src/triforce`, `port/tools/link_census.py` |
 | Dump tools | [`dumps.md`](dumps.md) "Not done": decode GX register fields in `gx_fifo.py`, a heap walker and typed views in `dump_inspect.py`, a picture in a crash folder. Only for the people who read dumps | `port/tools/gx_fifo.py`, `dump_inspect.py` (no collision) |
 
 ## B. Needs Windows, a controller, a camera or the cabinet
@@ -76,8 +75,10 @@ port) ran on Linux only until naari3's next PC build.
 ## Done since the 2026-11-30 list
 
 - Upstream work that arrived by merge: every hand-written vtable is a real
-  class (427 of 427), no game function is inline asm any more, and the 315
-  address-named game objects of upstream request 10 have their one name.
+  class (427 of 427), no game function is inline asm any more, and every
+  address-named object of upstream request 10 has one name (the port's
+  `STATIC_ALIASES` table is empty: jvsio.c's `tx` and `cmd` are
+  `g_jvsTx` / `g_jvsCmd` upstream).
 - Following upstream is a daily scheduled run ([`upstream_sync.md`](upstream_sync.md)).
 - Looked for again and not found on 2026-12-24 (census.md 50): white smoke
   quads, cut-out edges, road colour blow-out. Open a row again only with a
