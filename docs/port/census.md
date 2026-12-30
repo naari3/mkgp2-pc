@@ -1052,6 +1052,25 @@ credit display after a race the player finished, log line
   The user reports this as wrong against the arcade. How the arcade gets
   the Japanese ids is not found. A run of the original in an emulator at
   this screen would settle what the list is at draw time.
+  2026-12-30 (lane 3, decomp main d5fb5ba21): the decomp's code agrees
+  that nothing chooses the list. `NextWnd` (csSceneCoinMilage.cpp) always
+  loads `SPR_SP_NEXT_GOODS` (0x149); `SPR_E_SP_NEXT_GOODS` (0x10C) and
+  `SPR_E_SP_RARE_GOODS` are used nowhere. The window's own code does follow
+  the language: it puts the digits at y 295 in Japanese and y 198 in
+  English, and `Sprite::Load`'s only remap (`g_spriteAnimRegionRemap`) is
+  empty. So the Japanese branch of the program is drawn with an animation
+  file whose resource list names English textures. The disc also holds
+  `tpl2_sp_next_goods.tpl`, `tpl2_sp_next_goods_a.tpl` and
+  `tpl2_sp_rare_goods.tpl` without a prefix. They are byte for byte the
+  `tpl2_JP_` files, and no resource table entry names them. They look like
+  what the plain `.bin` files were made against before the textures got
+  their `JP_` and `E_` names. This points at the disc data of this
+  release, not at anything the cabinet does at run time. This dump is
+  `MK2100-1-NA-MPR0-A36`, built `Feb  6 2007 08:25:20`. The test menu's
+  system information page shows both, next to CLOCK, VER and LANGUAGE
+  (`clTestMode::SystemInfo_UI`: part number on the VER line, build date and
+  time under it). If the cabinet shows a later date
+  or another part number, its release has other data and that settles it.
 
 ## 32. Cabinet link (2026-11-11)
 
