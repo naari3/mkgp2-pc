@@ -204,6 +204,11 @@ the game identifies a peer by source address. So:
   in `MKGP2PC_LINK_PEERS`. A cabinet heard on this PC is reached through
   127.0.0.1. The address and port an announcement came from are where that
   cabinet is.
+- After each announcement a 32-byte version datagram goes the same ways
+  (`MKGP2PCV`, the game address, the build's commit, a hash of the disc
+  image's file table). A cabinet of another build or disc image, or one
+  that sends none (a build before 2026-12-30), is logged and named in the
+  network entry screen; the link is made all the same (census.md 80).
 - The game's TCP connections are streams inside datagrams (until 2026-11-12
   they were real TCP connections). The game still gets its bytes complete
   and in order. What changes is what a lost datagram costs: TCP holds

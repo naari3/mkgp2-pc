@@ -3689,3 +3689,38 @@ font draws the long vowel mark as a dash ("サ-バ-"), so the lines do
 without it. Seen in the rendering build (one copy, local servers): the
 "nobody else" line, and "へやに つながりません" after the server was
 stopped. Pictures are kept out of the repository. Linux only.
+
+## 80. Copies of other builds or disc images linked without a word (2026-12-30)
+
+Nothing checked that two linked copies run the same program or the same
+disc image: the announcement (`MKGP2PC1` and the game address) and the
+game's own messages are the same in every build. A copy of an older build
+linked with a newer one and raced; what the port changes around the game
+(census sections 72, 74, 77, 78 alone this week) could then go apart
+without anybody seeing why. The operator settings (test menu) are not part
+of this: the game expects each cabinet to have its own, sends the ones
+that matter to the others in its broadcast header (VS bonus, card, camera)
+and uses the rest only for itself (steering power, region texts, sound).
+
+Now (`netlink.c`): after every announcement a copy sends a version
+datagram, `MKGP2PCV`, its game address, its build (the commit it was built
+from, 12 hex digits; `link_census.py` reads it from `.git` without the git
+program, because the build container may have none, and writes
+`build_id.c`; `MKGP2PC_BUILD_ID` overrides it, `unknown` without either)
+and an FNV-1a hash of the disc image's file table (every file's place and
+size). A difference is logged once per cabinet (`link: cabinet 2 runs
+another build (otherbuild1; this one 940932c43959)`, `... has another disc
+image`), and a cabinet heard for 5 s without any version datagram is an
+older build (`... says nothing of its build: an older one`). The network
+entry screen shows it in the line of section 79: 相手と プログラムの版が違います /
+ANOTHER PLAYER RUNS ANOTHER BUILD, or 相手と ディスクが違います / ANOTHER
+PLAYER HAS ANOTHER DISC IMAGE. The link is still made: whether copies of
+different builds should refuse each other is the players' call. A build
+`unknown` on either side is not compared. Older builds drop the new
+datagram (`not understood` in the traffic line) and are unchanged.
+
+Checked with two no-graphics copies in one room on one PC: this build with
+itself, nothing said; with a copy built with `MKGP2PC_BUILD_ID=otherbuild1`,
+both logged the other's build; with the build before this change, the new
+copy logged "an older one". All three linked and raced. Not tried: two
+different disc images. Linux only.

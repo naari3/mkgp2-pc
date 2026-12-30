@@ -583,6 +583,36 @@ def tool_version(name):
     return _versions[name]
 
 
+def build_id():
+    """The commit checked out (12 hex digits), from .git without the git
+    program; `unknown` without one. MKGP2PC_BUILD_ID says it instead."""
+    if os.environ.get("MKGP2PC_BUILD_ID"):
+        return re.sub(r"[^0-9A-Za-z._+-]", "", os.environ["MKGP2PC_BUILD_ID"])[:15] or "unknown"
+    try:
+        git = os.path.join(ROOT, ".git")
+        if os.path.isfile(git):  # a worktree: "gitdir: <path>"
+            git = os.path.join(ROOT, open(git).read().split(":", 1)[1].strip())
+        common = git
+        if os.path.isfile(os.path.join(git, "commondir")):
+            common = os.path.join(git, open(os.path.join(git, "commondir")).read().strip())
+        head = open(os.path.join(git, "HEAD")).read().strip()
+        if head.startswith("ref: "):
+            ref = head[5:]
+            path = os.path.join(common, ref)
+            if os.path.exists(path):
+                head = open(path).read().strip()
+            else:
+                head = ""
+                for line in open(os.path.join(common, "packed-refs")):
+                    if line.rstrip().endswith(" " + ref):
+                        head = line.split()[0]
+        if re.fullmatch(r"[0-9a-f]{40}", head):
+            return head[:12]
+    except (OSError, IndexError):
+        pass
+    return "unknown"
+
+
 def cached_cc(cmd, src, obj):
     """Run the compile command `cmd` (source `src`, output `obj`) the way
     subprocess.run does, unless the same command already made `obj` from
@@ -1773,6 +1803,17 @@ def main():
                         port_jobs.append((["clang"] + HOSTCC + ["-O0"] + placed + ["-g", "-c", src, "-o", obj,
                                            "-I" + os.path.join(ROOT, "port", "sdk", "include"),
                                            "-I" + os.path.join(ROOT, "port", "platform", "include")], src, obj))
+        # The commit this was built from, for the cabinet link: copies of
+        # other builds say so to each other (port/platform/triforce/netlink.c,
+        # census.md 80). Read from .git directly; the build container may
+        # have no git program.
+        src = os.path.join(OUT, "build_id.c")
+        obj = os.path.join(OUT, "port__build_id.o")
+        text = 'const char mkgp2pc_build_id[] = "%s";\n' % build_id()
+        if not os.path.exists(src) or open(src).read() != text:
+            with open(src, "w") as f:
+                f.write(text)
+        port_jobs.append((["clang"] + HOSTCC + ["-O0", "-c", src, "-o", obj], src, obj))
         # Matrix and vector maths come from Aurora, as in the full build (its
         # GX is not linked here, these files stand alone).
         aurora = os.path.join(ROOT, "port", "extern", "aurora")
