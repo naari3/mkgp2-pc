@@ -125,14 +125,15 @@ game's files too, and it runs under Wine: all 32 time attack ghosts pass
 ## The game code with rendering
 
 ```sh
-cmake -S port/gfx -B build/pc-gfx/cmake -G Ninja <32-bit settings> -DAURORA_DAWN_PROVIDER=package -DAURORA_DAWN_PACKAGE_URL=<url below>
+cmake -S port/gfx -B build/pc-gfx/cmake -G Ninja <32-bit settings> -DAURORA_DAWN_PROVIDER=package -DAURORA_DAWN_PACKAGE_URL=<url>
 cmake --build build/pc-gfx/cmake --target aurora_core aurora_gx aurora_vi
 python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --gfx --link
 cmake --build build/pc-gfx/cmake --target mkgp2-gfx
 MKGP2_ISO=/path/to/the.iso build/pc-gfx/cmake/mkgp2-gfx
 ```
 
-One CMake tree, the project `port/gfx` with Aurora as a subdirectory, built
+`<url>` is the 32-bit Dawn package of "32-bit Dawn packages" below
+(`dawn-linux-i686.tar.gz`). One CMake tree, the project `port/gfx` with Aurora as a subdirectory, built
 in two goes: Aurora's libraries first, because `link_census.py --gfx` reads
 their symbol lists; then the script compiles the game objects and writes
 `build/pc-gfx/gfx_link.rsp`, and the last command links. (Until 2026-12 the
@@ -144,7 +145,13 @@ the `port/gfx` tree has no libraries; otherwise it can be deleted.) The
 with `PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig`
 and the i386 development packages of X11, Wayland, GL/EGL, udev, abseil,
 freetype, sqlite3, png and zlib. Without a display it runs under Xvfb with
-Mesa's software GL. `MKGP2PC_FRAMES=N` exits after N frames. What the build
+Mesa's software GL. `MKGP2PC_FRAMES=N` exits after N frames:
+
+```sh
+MKGP2_ISO=/path/to/the.iso MKGP2PC_FRAMES=300 SDL_AUDIO_DRIVER=dummy \
+  xvfb-run -a -s "-screen 0 1280x1024x24" build/pc-gfx/cmake/mkgp2-gfx
+```
+ What the build
 does is described in docs/port/census.md section 21.
 
 `port/docker/build-linux32.sh` runs all of this in order (Aurora, MusyX,
@@ -154,10 +161,22 @@ header. Where release archives cannot be downloaded but git clones can, set
 (v1.91.9b-docking), `sdl` (release-3.4.20), `tracy` (v0.14.1) and `xxhash`
 (v0.8.3), and install `nlohmann-json3-dev`.
 
+Followed from a fresh clone on 2026-12-30 (main `53b423bf0`, Ubuntu 24.04
+in the cloud). The packages were already on that machine, so the package
+lists were not checked from a bare system.
+
+| Step | Time | Result |
+|---|---|---|
+| the skeleton of "Build and run", after the 64-bit packages of "Requirements" | 4 minutes | builds; under `xvfb-run` it opens its window and keeps presenting |
+| the game without graphics | 1 minute | boots to the start-up screens |
+| `port/docker/build-linux32.sh` | 8 minutes, downloads included | builds; under Xvfb it runs 300 frames (command above) and ends with 0 |
+
 ### 32-bit Windows, with rendering
 
 Cross-built on Linux with clang and the MinGW-w64 runtime, like the
-no-graphics Windows build. Linked, not run yet.
+no-graphics Windows build. This is what `port/tools/build_win32.py` runs
+(below, "Building the Windows executable on a Windows PC"); the executable
+runs on Windows.
 
 ```sh
 cmake -S port/gfx -B build/pc-gfx-win/cmake -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PWD/port/gfx/cmake/mingw-i686.cmake <settings>
