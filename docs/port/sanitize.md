@@ -283,14 +283,15 @@ A review of the game's own faults (12-30, mkgp2-decomp
   `int` on the console is the lowest one here. `ItemSelectState` hides sprites
   numbered -1 and so clears a byte of `g_spriteResRefCounts[540]`: nothing on
   the console, the use count itself here. Harmless all the same: slots are
-  taken from 0 up and a race used 71 of the 600.
+  taken from 0 up, and the fullest scene seen (the result screens after a
+  race) used 297 of the 600.
 - `clMnCardRenew::Eject` closes the yes/no panel when the card unit fails, but
   with an empty dispenser the card comes out before that panel is made. The
   null pointer crashes; port/patches has a test for it. The card unit here
   never runs empty unless `cardfault` says so.
 - Several items write to a new effect without asking whether one was free
   (`DrawEffect_SpawnDirect` returns 0 with all 512 slots in use). `giveitems`
-  used 114 slots at most in the part watched, so nothing was changed.
+  used 168 slots at most over 113 of the 158 items, so nothing was changed.
 
 The functions not reached, each with the reason, are listed in the report of
 that day (kept with the project's files, not in this repository): developer
