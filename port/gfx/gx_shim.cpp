@@ -1800,23 +1800,32 @@ static float wide_on_bar(const WideBox& b, float lo, float hi, float ylo, float 
   const float area = (hi - lo) * (yhi - ylo);
   return w > 0.0f && h > 0.0f && area > 0.0f ? w * h / area : 0.0f;
 }
-static float menu_shift(int res, float lo, float hi, float ylo, float yhi) {
-  if (res < 0 || sHudDepth > 0 || mkgp2pc_wide_hud_get() == 0) {
-    return 0.0f;
+/* A part of a menu's title bar: the bar itself (whose extent is taken
+ * here, for this frame and the next), or something lying with half its
+ * area or more on it (the title text, a cup's logo). */
+static bool title_bar_part(int res, float lo, float hi, float ylo, float yhi) {
+  if (res < 0 || sHudDepth > 0) {
+    return false;
   }
-  const float out = mkgp2pc_wide_k - 1.0f;
   if (res == 6262 || res == 6263) {
     sBarNow.lo = lo < sBarNow.lo ? lo : sBarNow.lo;
     sBarNow.hi = hi > sBarNow.hi ? hi : sBarNow.hi;
     sBarNow.ylo = ylo < sBarNow.ylo ? ylo : sBarNow.ylo;
     sBarNow.yhi = yhi > sBarNow.yhi ? yhi : sBarNow.yhi;
+    return true;
+  }
+  return wide_on_bar(sBarNow, lo, hi, ylo, yhi) >= 0.5f || wide_on_bar(sBarWas, lo, hi, ylo, yhi) >= 0.5f;
+}
+static float menu_shift(int res, float lo, float hi, float ylo, float yhi, bool bar) {
+  if (res < 0 || sHudDepth > 0 || mkgp2pc_wide_hud_get() == 0) {
+    return 0.0f;
+  }
+  const float out = mkgp2pc_wide_k - 1.0f;
+  if (bar) {
     return -out;
   }
   if (((res >= 6177 && res <= 6229) || (res >= 7520 && res <= 7526)) && lo + hi > 0.5f) {
     return out;
-  }
-  if (wide_on_bar(sBarNow, lo, hi, ylo, yhi) >= 0.5f || wide_on_bar(sBarWas, lo, hi, ylo, yhi) >= 0.5f) {
-    return -out;
   }
   return 0.0f;
 }
@@ -1956,6 +1965,13 @@ void wide_tiles_frame(void) {
     }
     i = j;
   }
+  /* The neighbour may have been drawn anywhere in the frame: the dimmed
+   * band behind the item panels before a race (res 6061, ten tiles) draws
+   * its tiles out of order, the rightmost one after the fourth. */
+  std::multimap<std::tuple<int, int>, size_t> byRow;
+  for (size_t i = 0; i < sQuads.size(); i++) {
+    byRow.emplace(std::tuple<int, int>{static_cast<int>(std::lround(sQuads[i].ylo * 250)), static_cast<int>(std::lround(sQuads[i].yhi * 250))}, i);
+  }
   for (size_t i = 0; i < sQuads.size(); i++) {
     const WideQuad& q = sQuads[i];
     const float w = q.hi - q.lo;
@@ -1963,14 +1979,13 @@ void wide_tiles_frame(void) {
     if (!(left || right) || w > 0.5f || w < 0.02f) {
       continue;
     }
-    for (int d = -1; d <= 1; d += 2) {
-      if ((d < 0 && i == 0) || (d > 0 && i + 1 == sQuads.size())) {
-        continue;
-      }
-      const WideQuad& n = sQuads[i + d];
+    const auto row = byRow.equal_range(std::tuple<int, int>{static_cast<int>(std::lround(q.ylo * 250)), static_cast<int>(std::lround(q.yhi * 250))});
+    for (auto it = row.first; it != row.second; ++it) {
+      const WideQuad& n = sQuads[it->second];
       const bool same = std::fabs((n.hi - n.lo) - w) < 0.004f && std::fabs(n.ylo - q.ylo) < 0.004f && std::fabs(n.yhi - q.yhi) < 0.004f;
-      if (same && ((left && std::fabs(n.lo - q.hi) < 0.004f) || (right && std::fabs(n.hi - q.lo) < 0.004f))) {
+      if (it->second != i && same && ((left && std::fabs(n.lo - q.hi) < 0.004f) || (right && std::fabs(n.hi - q.lo) < 0.004f))) {
         sTiles.insert(tile_key(q));
+        break;
       }
     }
   }
@@ -2096,14 +2111,19 @@ void mkgp2pc_wide_end(void) {
    * would come apart, so a primitive that has been in the same place for
    * kStillFrames frames keeps its place and is clipped at the 4:3 edge. */
   float shift = 0.0f;
-  const float menu = outHi > outLo ? menu_shift(sWideRes, outLo, outHi, outYlo, outYhi) : 0.0f;
+  /* The title bar flies in and out turned, beyond the left edge, in
+   * slices of 10 pixels that each would be moved by their own share: at
+   * 4:3 placement (wide_hud center) it is clipped at the 4:3 edge instead,
+   * all of it, as on the arcade screen. */
+  const bool bar = outHi > outLo && title_bar_part(sWideRes, outLo, outHi, outYlo, outYhi);
+  const float menu = outHi > outLo ? menu_shift(sWideRes, outLo, outHi, outYlo, outYhi, bar) : 0.0f;
   if (menu != 0.0f) {
     shift = menu;
   } else if (hud_edge()) {
     if (outHi >= outLo) {
       shift = hud_shift(outLo, outHi);
     }
-  } else if (outHi > outLo && (outHi > 1.0f || outLo < -1.0f)) {
+  } else if (!bar && outHi > outLo && (outHi > 1.0f || outLo < -1.0f)) {
     const float w = outHi - outLo;
     float over = (outHi > 1.0f ? outHi - 1.0f : 0.0f) - (outLo < -1.0f ? -1.0f - outLo : 0.0f);
     over = over > w ? w : over < -w ? -w : over;

@@ -19,7 +19,7 @@ Ordered by how much a player notices it.
 
 | Piece | What is known | Files |
 | --- | --- | --- |
-| Widescreen: the screens no run has looked at yet | [`widescreen.md`](widescreen.md) "Seen and not seen": start dash, item effects that block the view, hits and spins, goal, results and ranking, continue, name entry, card pages, time attack and versus screens, link screens, test menu, endings. Drive each with the control port ([`control.md`](control.md)) at `MKGP2PC_ASPECT=16:9` and compare with 4:3 | wide-picture code in `port/gfx`, patches |
+| Widescreen: the screens no run has looked at yet | [`widescreen.md`](widescreen.md) "Seen and not seen": start dash, name entry, card pages, time attack and versus screens, link screens, test menu, endings (races, goal, results and continue were looked at on 2026-12-30). Drive each with the control port ([`control.md`](control.md)) at `MKGP2PC_ASPECT=16:9` and compare with 4:3 | wide-picture code in `port/gfx`, patches |
 | Dump tools | [`dumps.md`](dumps.md) "Not done": decode GX register fields in `gx_fifo.py`, a heap walker and typed views in `dump_inspect.py`, a picture in a crash folder. Only for the people who read dumps | `port/tools/gx_fifo.py`, `dump_inspect.py` (no collision) |
 
 ## B. Needs Windows, a controller, a camera or the cabinet
