@@ -10,18 +10,18 @@
 # the four rounds, 4 to 7 the reverse ("ura") ones. Unlike force_cup.gdb
 # this goes through the game's own table of rounds (CupCourse_GetRoundEntry)
 # and the real race, not the attract demo. The breakpoint is the statement
-# in clFlowRound.c that looks the round up, just before SetCourseParams;
+# in clFlowRound.cpp that looks the round up, just before SetCourseParams;
 # round_sweep.sh finds its line and passes it as $line (the number below is
-# the one of 2026-12-22).
+# the one of 2026-12-30).
 set debuginfod enabled off
 set pagination off
 set confirm off
 handle all nostop noprint pass
 handle SIGSEGV SIGBUS SIGILL SIGFPE SIGABRT stop print nopass
 if $_isvoid($line)
-  set $line = 700
+  set $line = 623
 end
-eval "break src/game/clFlowRound.c:%d", $line
+eval "break src/game/clFlowRound.cpp:%d", $line
 commands
   silent
   set {int}&g_cupId = $cup

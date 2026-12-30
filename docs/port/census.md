@@ -2758,11 +2758,19 @@ merge conflict.
 - Checks: `stub_diff.py` no difference, `anchor_census.py` 0 missing,
   `arity_census.py` 0, `arg_order_census.py` as before. `sync_smoke.py` on
   the no-graphics build: solo, time-out and versus all pass. The graphics
-  build only had its units compiled (519 of 519), not linked or played.
+  build links on Linux too and its three checks pass (llvmpipe; in versus the
+  second kart runs out of TIME after the first goal, as always there). The
+  Windows build was cross-linked, not run.
 - Upstream's `docs/notes/original_bugs.md` against the patches: the tables
   that characters 11 and 12 overrun are padded in `PieItem`,
   `JigenBakudanItem`, `TaraiItem`, `Item_MameBlock` and `DrawEffectKartFx`.
-  No port patch, as before: `g_hitCharaSE` (`HitMessageOverlay_Show` reads the
-  table that follows it on the console), `sRankKeys` (`FaceEffect.cpp`),
-  and the factor `DrawEffect::Kakukaku_FollowItem` never sets for the rear
-  wheels.
+  `Kakukaku_FollowItem` got a patch now (`DrawEffectSmokeFx.cpp`): the
+  factor it never sets for a rear wheel's square-tyre effect is what f28
+  holds on the console, 0 from `__OSFPRInit`, as nothing from `main` down to
+  there writes that register. The port read a stack word (6e-34 in a solo
+  race on Linux, so nothing showed); it is set to 0 now.
+  Two need no patch. `g_hitCharaSE` (`HitMessageOverlay_Show`): the port
+  keeps the original data layout, so characters 11 and 12 read the same
+  1.3f and 1.0f from the next table, and `SoundMgr_Play` turns both ids down
+  as on the console. `sRankKeys` (`FaceEffect.cpp`): nothing uses the table
+  on either side, and the word past its end is 0 in both.
