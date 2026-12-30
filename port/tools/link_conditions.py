@@ -21,6 +21,11 @@ its own pedals or wheel reached its kart, and how many retraces had no step.
   pause K at S for D   the game's own pause (the P key) for D seconds; only the rendering build has it
   title K at S         copy K leaves the race for the title (the Esc menu's row)
 
+--entry-only stops once all copies are in the race and says whether they
+are in one race together. --press-once K lets only copy K press the entry
+screen's button, once, and says whether that closed the entry screen (a
+network game's entry screen waits for the button).
+
 At the end it prints, per copy, the race speed (median and worst second),
 the input delay, the retraces without a step, and what the copy holds as
 each kart's rank, laps and race time; then whether all copies agree. Exit
@@ -30,7 +35,7 @@ and the copies agree.
 Made for the no-graphics executable (build/pc-census/mkgp2-nogfx); the
 rendering one works too (--exe build/pc-gfx/cmake/mkgp2-gfx, with DISPLAY set;
 all copies may share one X display). Written
-for docs/port/census.md, sections 72 and 74.
+for docs/port/census.md, sections 72, 74 and 75.
 """
 import argparse
 import os
@@ -94,12 +99,18 @@ def main():
     ap.add_argument("--link-port", type=int, default=29400, help="MKGP2PC_LINK_PORT (another one per group running at once)")
     ap.add_argument("--control", type=int, default=29801, help="control port of the first copy; the others take the next ones")
     ap.add_argument("--entry-only", action="store_true", help="stop once all copies are in the race: did they enter it together?")
+    ap.add_argument("--press-once", type=int, metavar="K",
+                    help="only copy K presses the entry screen's button, once: does that one press close it? (implies --entry-only)")
     ap.add_argument("--limit", type=float, default=420, help="seconds the race may take after its start")
     args = ap.parse_args()
     if not args.iso:
         ap.error("no disc image: --iso or MKGP2_ISO")
     event = parse_event(args.event)
     n = args.copies
+    if args.press_once is not None:
+        if not 1 <= args.press_once <= n:
+            ap.error("--press-once: no such copy")
+        args.entry_only = True
 
     procs, logs = [], []
     for k in range(n):
@@ -134,7 +145,21 @@ def main():
         for c in cs:
             c.send("wait 600")  # every copy in the entry screen before any presses the button
         t0 = time.time()
+        if args.press_once is not None:
+            # a network game's entry screen (flow step 7) stays open until somebody presses the button
+            def past_entry():
+                return all(int((status(c) or {}).get("scene", 0)) > 7 for c in cs)
+            cs[args.press_once - 1].send("press item 4")
+            while time.time() - t0 < 60 and not past_entry():
+                time.sleep(0.25)
+            if not past_entry():
+                say(f"ONE PRESS LOST: copy {args.press_once} pressed once, the entry screen still open after 60 s:",
+                    [(status(c) or {}).get("scene") for c in cs])
+                return 1
+            say(f"one press of copy {args.press_once} closed the entry screen after {time.time() - t0:.1f} s")
         while time.time() - t0 < 240:
+            if all((status(c) or {}).get("flow") == "4" for c in cs):
+                break
             for c in cs:
                 c.send("press item 4")
             cs[0].send("wait 40")

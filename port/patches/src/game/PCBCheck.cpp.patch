@@ -128,7 +128,47 @@
              }
          }
          g_pcbSyncPhaseStartTime = OSGetTime();
-@@ -1327,13 +1395,19 @@ static void PCBCheck_ResetLinks(int requested)
+@@ -1223,12 +1291,28 @@ static void PCBCheck_HandleMessages(int i)
+     PcbLinkSlot *slot = &g_pcbLinkSlots[i];
+     if (slot->secondary == 0) return;
+     slot->flags.byte.received = 1;
++#ifndef __MWERKS__
++    /* PC port: the entry press and the credit change ride on one broadcast
++     * each (g_pcbEntryPressed and g_pcbCreditChanged are cleared once it is
++     * sent), and each broadcast below overwrites the header of the one
++     * before. When a late datagram brings several in one batch and a later
++     * one has the bit clear, the press was lost: in a network game the
++     * entry screen stays open until somebody presses the button, and another
++     * cabinet's single press did nothing (docs/port/census.md 75). Kept for
++     * the batch here, as it is when one broadcast comes per frame. */
++    unsigned char portPressed = 0;
++    unsigned char portCredit = 0;
++#endif
+     do {
+         unsigned short type;
+         unsigned char *payload;
+         if (slot->secondary->PeekRxMessage(&type, &payload) != 0) {
+             if (type == PCBMSG_BROADCAST) {
+                 PcbBroadcast *packet = (PcbBroadcast *)payload;
++#ifndef __MWERKS__
++                portPressed |= packet->hdr.bytes.state.entryPressed;
++                portCredit |= packet->hdr.bytes.state.creditChanged;
++#endif
+                 memcpy(slot, packet, 0x2C);
+                 memcpy(slot->samples[slot->writeIndex], &packet->steering, 0x28);
+                 slot->writeIndex = (slot->writeIndex + 1) % 64;
+@@ -1253,6 +1337,10 @@ static void PCBCheck_HandleMessages(int i)
+             }
+         }
+     } while (slot->secondary->ConsumeRxMessage() == 1);
++#ifndef __MWERKS__
++    if (portPressed) slot->hdr.bytes.state.entryPressed = 1;
++    if (portCredit) slot->hdr.bytes.state.creditChanged = 1;
++#endif
+ }
+ 
+ static int PCBCheck_NewestSample(int distance, int start)
+@@ -1327,13 +1415,19 @@ static void PCBCheck_ResetLinks(int requested)
      while (count != 0) {
          PcbLinkSlot *slot = &g_pcbLinkSlots[index];
          if (requested != -1) {
