@@ -225,6 +225,7 @@ static bool png_write(const char* path, const uint8_t* rgba, uint32_t w, uint32_
 }
 
 bool mkgp2pc_window_shot(SDL_Window* window, uint8_t** rgba, uint32_t* width, uint32_t* height); /* shot_win32.c */
+bool mkgp2pc_window_shot_bounded(SDL_Window* window, uint8_t** rgba, uint32_t* width, uint32_t* height, unsigned ms);
 bool mkgp2pc_jpeg_write(const char* path, const uint8_t* rgba, uint32_t w, uint32_t h, uint32_t maxWidth, int quality); /* jpeg_min.c */
 /* diag.c: stacks and memory for a dump, and the same when the program dies */
 void mkgp2pc_diag_install(void);
@@ -304,9 +305,30 @@ static void dump_text(const char* dir) {
 }
 
 /* diag.c calls this for a crash folder */
+/* The window's picture for a crash folder: frame.png and frame_small.jpg,
+ * what the window last showed. Only where the system can draw a window into
+ * a bitmap (shot_win32.c); Aurora's read back needs frames the dying program
+ * no longer makes. Elsewhere `gx_fifo.py <folder> --picture` draws the
+ * geometry of the frame the program died in. */
+static void crash_picture(const char* dir) {
+  uint8_t* pixels = NULL;
+  uint32_t w = 0, h = 0;
+  if (!mkgp2pc_window_shot_bounded(s_window, &pixels, &w, &h, 3000)) {
+    fprintf(stderr, "crash: no picture of the window\n");
+    return;
+  }
+  char path[600];
+  snprintf(path, sizeof(path), "%s/frame_small.jpg", dir);
+  mkgp2pc_jpeg_write(path, pixels, w, h, 640, 80);
+  snprintf(path, sizeof(path), "%s/frame.png", dir);
+  fprintf(stderr, "crash: frame.png %ux%u %s\n", (unsigned)w, (unsigned)h, png_write(path, pixels, w, h) ? "written" : "not written");
+  free(pixels);
+}
+
 static void crash_extra(const char* dir) {
   dump_text(dir);
   mkgp2pc_gxlog_write(dir, 1);
+  crash_picture(dir);
 }
 
 /* Asks for the picture of the frame drawn and not yet handed over; it goes

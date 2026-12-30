@@ -24,7 +24,7 @@ the same folder died in the same second). Both hold:
 | `input.txt`, `state.txt` | as before: the inputs since the start (replayable), the frame number and settings |
 | `backup_start.bin` | the cabinet's backup memory (records, settings) as this run found it at its start, in the format of `backup_ram.bin`; a playback of `input.txt` starts from it ([backup_memory.md](backup_memory.md)) |
 | `gx_fifo.bin.gz` | the draw commands of the frame: everything the game's GX calls sent, in order (crash folders: the frame so far, and `gx_fifo_prev.bin.gz`, the frame before) |
-| `frame.png`, `frame_small.jpg` | F9 only: the picture, and a copy at most 640 wide (some tens of KB) |
+| `frame.png`, `frame_small.jpg` | the picture, and a copy at most 640 wide (some tens of KB); in crash folders only on Windows: what the window last showed |
 | `crash.dmp` | crash folders on Windows only: a minidump (all threads with their stacks, the module list, the exception) for WinDbg or Visual Studio |
 
 Sizes in a race on Linux: `mem1.bin.gz` 22 MB (the loaded textures and
@@ -80,6 +80,16 @@ reserve (`SetThreadStackGuarantee`) and hands the report to a new thread,
 waiting for it. Both are set up for the thread that starts the game; another
 thread that overflows still ends without a report.
 
+Crash folders on Windows also get the window's picture, `frame.png` and
+`frame_small.jpg` (since 2026-12-30): what the window showed last, drawn by
+the system into a bitmap (`PrintWindow`, `port/gfx/shot_win32.c`), since
+the dying program makes no more frames for Aurora to read back. When the
+dying thread is not the window's own, another thread asks for the picture
+and is given up after 3 s (the window's thread may be the stuck one); the
+log then says `crash: no picture of the window`, as it always does on Linux.
+There `gx_fifo.py <folder> --picture geo.png` draws the geometry of the
+frame the program died in (see below).
+
 To try it: script commands `crash` (writes to address 8), `abort` and
 `overflow` (a function that calls itself), for example
 `MKGP2PC_SCRIPT="600 crash"`.
@@ -124,7 +134,8 @@ block signals (Mesa's workers do) are listed as not read.
 
 `port/tools/dump_inspect.py <folder>` needs only the folder (Python 3, no
 packages): the symbols travel with the dump, so a dump made by a Windows
-build reads the same on Linux without that build's executable.
+build reads the same on Linux without that build's executable. The typed
+views below need one more file, made from a build.
 
 ```
 dump_inspect.py <folder>                       regions, files, the frame chain of every thread
@@ -137,6 +148,11 @@ dump_inspect.py <folder> floats <where> 12
 dump_inspect.py <folder> str <where>               Shift-JIS string
 dump_inspect.py <folder> find --text course        search all regions (or hex bytes)
 dump_inspect.py <folder> save mem1 mem1.bin        one region, unpacked
+dump_inspect.py <folder> heaps                     the game's heaps: use, free space, damage
+dump_inspect.py <folder> heap 0 --min 100000       the blocks of heap 0 (here those of 100000 bytes or more), the class of each
+dump_inspect.py <folder> view g_flowDispatcher     a global variable field by field, by its type (a pointer is followed once)
+dump_inspect.py <folder> view 81e31000 clFlow      memory read as a structure (`HeapDesc[2]`: an array)
+dump_inspect.py <folder> type HeapDesc             a structure's layout
 ```
 
 `<where>` is a hexadecimal address, a symbol or `symbol+offset`. Values are
@@ -144,9 +160,41 @@ little-endian (the port converts what it loads); `--be` reads data that is
 still in the disc's byte order. On Windows the game's symbols have their
 plain names and the libraries' a leading underscore.
 
-A pointer into `mem1` is a heap object or loaded file; which one is not
-recorded (the heap's block headers are in the memory, a walker is not
-written).
+### Heaps
+
+The game takes its memory from its own copy of the SDK's heap
+(`src/game/OSAlloc_Game.cpp`, best fit) in `mem1`: `HeapArray` holds, for
+each heap, its size and two lists of cells (a cell is a 32-byte header
+`prev, next, size` before the block). `heaps` walks both lists of every heap
+and checks them as the game's `OSCheckHeap` would: links that do not agree,
+cells outside the heap or not aligned, overlapping cells, free cells that
+touch and were not joined, sizes that do not add up. A damaged heap is
+printed with `!!` lines.
+
+`heap <n>` lists the cells by address (the address shown is the block's,
+after the header) and guesses what each block holds: a word in its first 64
+bytes that is the start of a class's vtable names the class (`clFlow`,
+`clMapAnim`); else a first word that points into the executable's data names
+that (`-> hsdJObj`: an HSD object, whose first word is its class
+description). A count by class closes the list. In the attract mode most of
+the 12000 blocks are nameless buffers (models, textures, sounds); the
+classes are a few hundred.
+
+### Typed views
+
+`view` and `type` read the layouts of the build's structures from
+`types.json.gz`, which `port/tools/type_layouts.py <executable>` writes from
+the executable's debug information (`llvm-dwarfdump`, 15 s, 0.5 MB): put it
+in the dump folder, or give `--types <file>`. A file made from the Linux build
+of the same commit serves a Windows dump too (the units are laid out with the
+same rules). `view <symbol>` takes the variable's own type; `view <where>
+<type>` any type the layouts know. Pointers are shown with what they point at:
+a symbol, the class of a vtable, or the heap block and the class guessed for
+it (`81e31000 (block of 32, clFlow)`), so the next `view` follows the chain
+by hand. Nested structures are shown two levels deep (`--depth`), arrays to
+16 elements (`--all`), `char` arrays as Shift-JIS text. Where units disagree
+on a type of one name (about a hundred of 8000, mostly the same layout with
+`f32` written for `float`) the first is taken.
 
 ## The frame's draw commands
 
@@ -166,6 +214,8 @@ gx_fifo.py <folder>                    every command, one line each
 gx_fifo.py <folder> --draw 37 --verts  draw 37 with the commands since draw 36 and its vertices
 gx_fifo.py <folder> --prev             the frame before (crash folders)
 gx_fifo.py <folder> --at 367,262       the draws whose vertices surround that point of the 640x480 picture
+gx_fifo.py <folder> --raw              register values only, without their fields
+gx_fifo.py <folder> --picture geo.png  the frame's geometry, one colour and number per draw (needs Pillow)
 ```
 
 ```
@@ -175,6 +225,10 @@ CP  vcdLo                    00000400
 AUR loadTexObj map0 80f3a2c0 (mem1+0xf3a2c0) 64x64 CMPR tlut 0 object 12 version 1
 DRAW #2 tristrip fmt0 34 vertices  [POS:index8 TEX0:index8]
 -- GXCopyTex dest 0x9cab020 clear 0
+BP  zMode                    00000e  ; z test off, z write off
+BP  blendMode                0004bd  ; blend srcalpha, 1-srcalpha, colour write on, alpha write on, dither
+BP  tevColor0                08f8af  ; prev = zero + lerp(zero, texc, rasc)
+XF  texGen0                  00000280  ; regular from tex0, 2x4 (st)
 ```
 
 Addresses are named when the dump's memory files are there, and the array
@@ -188,9 +242,26 @@ textures and arrays set earlier and not again are not), and the commands a
 call writes just before it empties the buffer itself. For the calls known
 to do that (`GXDrawDone`, `GXCopyTex`, `GXCopyDisp`) the copy is taken
 around them and a note line names the call; if the buffer was emptied
-anywhere else the listing says `emptied unseen`. Register values are shown
-as numbers, with the register's name; they are not broken down into
-fields.
+anywhere else the listing says `emptied unseen`.
+
+Register values are broken down into their fields after `;`
+(`port/tools/gx_regs.py`): depth and blend modes, alpha compare, the TEV
+stages written as formulas (`d + lerp(a, b, c)`, the compare modes as `a > b
+? c : 0`), texture modes, sizes and formats, scissor, indirect stages,
+lighting channels, texture coordinate generation, matrix indices (`pnmtx0`,
+`texmtx3`, `identity`). Layouts are those of the console's graphics chip as
+public documentation describes them. Registers without a decoder keep the
+number alone.
+
+`--picture` draws where each draw lands on the 640x480 picture (times
+`--scale`, 2 by default) from the matrices, projection and viewport in the
+record, in drawing order, one translucent colour per draw with its number
+(the one `--draw` takes), without textures or depth test; `--wire` draws
+outlines only, `--colours` fills with the vertex colours. It shows which draw
+covers a spot, and the frame of a crash folder, which has no picture on
+Linux. Draws whose positions come from an array set in an earlier frame, or
+whose matrix was loaded in an earlier frame, are left out or misplaced (the
+record does not have them).
 
 ## What was verified where
 
@@ -222,7 +293,9 @@ thread is further down (look for `BootDispatcher`).
 
 ## Not done
 
-- `gx_fifo.py` names registers but does not decode their fields, and
-  cannot draw the frame.
-- No heap walker and no typed view of structures in `dump_inspect.py`.
-- No picture in a crash folder.
+- `gx_fifo.py --picture` draws geometry only: no textures, blending or
+  depth, so it is not the frame's picture.
+- The heap walker knows the game's OS heaps only, not HSD's object pools
+  inside them, and cannot tell who allocated a nameless block.
+- The crash folder's picture is Windows only and not yet tried on Windows
+  (2026-12-30: compiled; Linux writes the folder without it as before).
