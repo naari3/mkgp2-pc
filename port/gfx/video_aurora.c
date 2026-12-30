@@ -1853,6 +1853,79 @@ static void hitch_log(void) {
   memcpy(last, now, sizeof(last));
 }
 
+/*
+ * High-resolution textures before the race (gx_shim.cpp, "Loading a file's
+ * textures when the file is opened"). In each frame the textures of the
+ * files opened since are asked for (hires_ask, inside a frame, because a
+ * texture made in Aurora is recorded into the frame). While the game is not
+ * racing (not in a race, or in the first 120 frames of one, the course
+ * loading) the game is then held, between two of its frames, until Aurora
+ * has loaded them all and handed them to the GPU, so that none is first
+ * handed over while the race runs. Meanwhile frames without anything new
+ * are made, each showing the game's last picture again and taking up to
+ * 12 MB of textures. The title bar counts down; 20 s without progress lets
+ * the game go on.
+ */
+unsigned mkgp2pc_hires_ask(void);     /* gx_shim.cpp */
+unsigned mkgp2pc_hires_pending(void); /* gx_shim.cpp */
+static unsigned s_hiresAsked, s_hiresLiveFrames;
+static void hires_ask(void) {
+  if (s_inFrame) {
+    s_hiresAsked += mkgp2pc_hires_ask();
+  }
+}
+static void hires_wait(void) {
+  bool live = g_frameHooks.begin != NULL;
+  s_hiresLiveFrames = live ? s_hiresLiveFrames + 1 : 0;
+  if (s_hiresAsked == 0 || s_inFrame) {
+    return;
+  }
+  unsigned left = mkgp2pc_hires_pending();
+  if ((live && s_hiresLiveFrames > 120) || left == 0) {
+    s_hiresAsked = 0; /* in the race: handed over as before, up to 12 MB a frame */
+    return;
+  }
+  Uint64 start = SDL_GetTicksNS(), moved = start, titled = 0;
+  unsigned last = left, frames = 0;
+  char* title = NULL;
+  mkgp2pc_audio_hold(true);
+  while (left != 0) {
+    Uint64 now = SDL_GetTicksNS();
+    if (left != last) {
+      last = left;
+      moved = now;
+    } else if (now - moved > 20000000000ull) {
+      fprintf(stderr, "hires: no progress for 20 s with %u left; the game goes on without waiting\n", left);
+      break;
+    }
+    if (s_window != NULL && now - start > 300000000ull && now - titled > 200000000ull) {
+      char text[160];
+      if (title == NULL) {
+        title = SDL_strdup(SDL_GetWindowTitle(s_window));
+      }
+      titled = now;
+      snprintf(text, sizeof(text), "%s - loading textures, %u left", title != NULL ? title : "mkgp2-pc", left);
+      SDL_SetWindowTitle(s_window, text);
+    }
+    if (aurora_begin_frame()) {
+      aurora_end_frame(); /* hands over what Aurora's threads have loaded */
+      frames++;
+    } else {
+      SDL_Delay(5);
+    }
+    pump_events();
+    left = mkgp2pc_hires_pending();
+  }
+  if (s_window != NULL && title != NULL) {
+    SDL_SetWindowTitle(s_window, title);
+  }
+  SDL_free(title);
+  fprintf(stderr, "hires: %u textures of the opened files ready at retrace %u%s, held %.2f s (%u frames)\n",
+          s_hiresAsked, (unsigned)s_retrace, live ? " (race loading)" : "", (double)(SDL_GetTicksNS() - start) / 1e9,
+          frames);
+  s_hiresAsked = 0;
+}
+
 void mkgp2pc_ni_mode_frame(void); /* gekko_math.c */
 
 void VIWaitForRetrace(void) {
@@ -1886,6 +1959,7 @@ void VIWaitForRetrace(void) {
     mkgp2pc_gxlog_frame_next();
     s_inFrame = false;
   }
+  hires_wait();
   t[2] = SDL_GetTicksNS();
   pump_events();
   dump_poll();
@@ -1974,6 +2048,7 @@ void VIWaitForRetrace(void) {
     ssaa_frame();
     wide_frame();
   }
+  hires_ask();
   mkgp2pc_skip_draw = s_inFrame && !show_next_frame();
   t[6] = lastReturn = SDL_GetTicksNS();
   spike_log(t, skip);

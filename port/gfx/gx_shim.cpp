@@ -47,7 +47,11 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <set>
+#include <string>
 #include <tuple>
 #include <vector>
 
@@ -2420,7 +2424,88 @@ void wide_list_after(void) { send_projection(true); }
  * under the launch folder otherwise). The key action "hires" (F8) switches
  * while the game runs, for comparing.
  */
+/*
+ * Loading a file's textures when the file is opened. Aurora loads the
+ * image of a replaced texture on its own threads and hands it to the GPU in
+ * the frame after (at most 12 MB a frame), but only once the texture is
+ * first drawn, which for a course is in the race: frames of 20 to 700 ms
+ * in the cloud, several times a race (census.md 76). mkgp2-hires writes
+ * sources.txt into the folder, which textures each disc file holds; when
+ * the game opens such a file (dvd_min.c tells), all its textures are asked
+ * for at once, and while the game is not racing yet (not in a race, or in
+ * its first two seconds, which is the course loading) the game is held
+ * until they are all on the GPU (video_aurora.c, hires_wait). A folder
+ * without sources.txt (made before it existed) works as before; mkgp2-hires
+ * --index-only adds it.
+ */
+struct GXTexObj_;
+namespace aurora::gfx {
+struct TextureRef;
+namespace texture_replacement { /* Aurora lib/gfx/texture_replacement.hpp */
+struct ReplacementResult {
+  std::shared_ptr<TextureRef> handle;
+  uint64_t id = 0;
+};
+std::optional<ReplacementResult> find_source_replacement(const GXTexObj_& obj,
+                                                         const aurora::texture::TextureSourceKey& sourceKey) noexcept;
+} // namespace texture_replacement
+} // namespace aurora::gfx
+namespace aurora::gx { /* Aurora lib/gx/texture.hpp */
+struct TextureStats {
+  uint64_t uploadBytes = 0, hashedBytes = 0, objectHits = 0, contentHits = 0, replacementHits = 0, misses = 0;
+  uint64_t evictions = 0, contentCacheBytes = 0, contentCacheEntries = 0, copyCacheBytes = 0, copyCacheEntries = 0;
+  uint64_t copyCacheHits = 0, copyCacheMisses = 0, copyCacheEvictions = 0, currentCopyBytes = 0, pendingLoads = 0;
+  uint64_t publishes = 0, publishBytes = 0;
+};
+const TextureStats& texture_stats() noexcept;
+} // namespace aurora::gx
+extern "C" void (*mkgp2pc_dvd_open_hook)(const char* name); /* port/nogfx/dvd_min.c */
+
 namespace {
+std::map<std::string, std::vector<aurora::texture::TextureSourceKey>> sHiresSources; /* lower-case file name */
+std::mutex sOpenedLock;
+std::vector<std::string> sOpened; /* files opened since the last frame */
+uint64_t sHiresAsked;             /* textures asked for ahead */
+
+void hires_file_opened(const char* name) {
+  std::string n(name);
+  for (char& c : n) {
+    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+  }
+  std::lock_guard<std::mutex> g(sOpenedLock);
+  sOpened.push_back(std::move(n));
+}
+
+void hires_read_sources(const char* dir) {
+  sHiresSources.clear();
+  std::error_code ec;
+  const std::filesystem::path path = std::filesystem::u8path(dir) / "sources.txt";
+  FILE* f = std::filesystem::exists(path, ec) ? fopen(path.string().c_str(), "rb") : nullptr;
+  if (f == nullptr) {
+    fprintf(stderr,
+            "hires: no sources.txt in '%s'; textures load when first drawn (mkgp2-hires --iso <disc> --out <folder> "
+            "--index-only adds it)\n",
+            dir);
+    return;
+  }
+  char line[256];
+  size_t n = 0;
+  while (fgets(line, sizeof(line), f) != nullptr) {
+    char file[128], stem[128];
+    if (line[0] == '#' || sscanf(line, "%127s %127s", file, stem) != 2) {
+      continue;
+    }
+    const auto key = aurora::texture::parse_replacement_filename(std::string(stem) + ".png");
+    if (key.has_value()) {
+      sHiresSources[file].push_back(*key);
+      n++;
+    }
+  }
+  fclose(f);
+  fprintf(stderr, "hires: %u textures of %u files are loaded when their file is opened\n", static_cast<unsigned>(n),
+          static_cast<unsigned>(sHiresSources.size()));
+}
+
 aurora::texture::ReplacementGroup sHiresGroup;
 bool sHiresOn;
 const char* hires_dir() {
@@ -2442,9 +2527,13 @@ void hires_set(bool on) {
     sHiresGroup = aurora::texture::load_replacement_directory(hires_dir());
     fprintf(stderr, "hires: on, %u textures from '%s'\n", static_cast<unsigned>(sHiresGroup.registrations.size()),
             hires_dir());
+    hires_read_sources(hires_dir());
+    mkgp2pc_dvd_open_hook = hires_file_opened;
   } else {
+    mkgp2pc_dvd_open_hook = nullptr;
     aurora::texture::unregister_replacements(sHiresGroup);
     sHiresGroup.registrations.clear();
+    sHiresSources.clear();
     fprintf(stderr, "hires: off\n");
   }
 }
@@ -2460,6 +2549,38 @@ void mkgp2pc_hires_toggle(void) { hires_set(!sHiresOn); }
 /* the menu's setting (port_settings.h) */
 int mkgp2pc_hires_on(void) { return sHiresOn; }
 void mkgp2pc_hires_set(int on) { hires_set(on != 0); }
+
+/* In a frame (video_aurora.c): asks Aurora for the textures of the files
+ * opened since the last call. Returns how many it asked for. */
+unsigned mkgp2pc_hires_ask(void) {
+  std::vector<std::string> opened;
+  {
+    std::lock_guard<std::mutex> g(sOpenedLock);
+    opened.swap(sOpened);
+  }
+  unsigned asked = 0;
+  if (!sHiresOn) {
+    return 0;
+  }
+  alignas(8) static const unsigned char noObject[64] = {}; /* only read for a texture without a file */
+  for (const std::string& name : opened) {
+    const auto it = sHiresSources.find(name);
+    if (it == sHiresSources.end()) {
+      continue;
+    }
+    for (const auto& key : it->second) {
+      (void)aurora::gfx::texture_replacement::find_source_replacement(*reinterpret_cast<const GXTexObj_*>(noObject),
+                                                                      key);
+      asked++;
+    }
+  }
+  sHiresAsked += asked;
+  return asked;
+}
+
+/* How many textures Aurora's threads are still loading or have not handed
+ * to the GPU yet (as of the end of the last frame). */
+unsigned mkgp2pc_hires_pending(void) { return static_cast<unsigned>(aurora::gx::texture_stats().pendingLoads); }
 }
 
 /* Texture objects made for Aurora, for the race event count (video_aurora.c,
