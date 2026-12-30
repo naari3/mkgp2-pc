@@ -62,7 +62,7 @@
              next = FLOW_CARD;
          }
 +#ifndef __MWERKS__
-+    } else if (pad->IsPressed(0x2000) != 0 && mkgp2pc_linkflow_lobby_button()) {
++    } else if (pad->GetPressed(INPUT_ITEM) != 0 && mkgp2pc_linkflow_lobby_button()) {
 +#else
      } else if (pad->GetPressed(INPUT_ITEM) != 0) {
 +#endif

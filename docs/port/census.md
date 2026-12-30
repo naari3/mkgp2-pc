@@ -2907,3 +2907,25 @@ every unit. Checked on Linux only.
   game's record table gives, to the tenth of a second.
 
 Checked on Linux, without graphics unless `float_math.md` says otherwise.
+
+## 64. main.dol against the build without a play (2026-12-30)
+
+- `port/tools/dol_census.py` reads for each of 5,999 functions the calls,
+  virtual slots, variables and structure offsets from `main.dol` and from the
+  port's IR and machine code, and compares them (15 seconds). Tried on the
+  main of before section 63: 53 lines for the wrong slot of the input class
+  in 19 units. On today's main 194 lines are left, each with its reason in
+  `port/tools/dol_census_known.txt`; none is a fault.
+- `port/tools/dol_check.py` runs that and the lockstep check of section 63 on
+  four plays at once (five with `--versus`). The attract loop, the test menu
+  and a continue are new there, the functions `HSD_M*`, `HSD_Q*` and
+  `HSD_F*` of the library too.
+- Two differences in the last digit, both in the choice of the fused product
+  (`mwcc_fmadd.py`): `HSD_MtxInverseConcat` (models with a skeleton; MWCC
+  calculates a product once also when its second place stands behind an `if`)
+  and `Hinoko::MoveEmber` (the dinosaur's embers; MWCC calculates a product
+  with a function call in it first). 39 new test functions in `fused.cpp`.
+- `clFlowEntry`'s patch asked for the button with `IsPressed(0x2000)` where
+  the game has `GetPressed(INPUT_ITEM)`: the same answer, now the same call.
+
+Linux only.

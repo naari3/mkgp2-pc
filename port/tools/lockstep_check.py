@@ -207,8 +207,18 @@ def report(args):
     seen = [r for r in rows if r[2]]
     print("%d functions called, %d compared in %d calls, %d never (what they call is out of bounds)" % (
         len(rows), len(seen), sum(r[2] for r in rows), sum(1 for r in rows if r[5] and not r[2])))
+    known = {}
+    for line in open(os.path.join(ROOT, "port", "tools", "lockstep_known.txt"), encoding="utf-8"):
+        if line.strip() and line[0] != "#":
+            known[line.split()[0]] = line.partition("  # ")[2].strip()
     own = sorted((r for r in rows if r[4]), key=lambda r: -r[4])
-    print("%d differ, %d of them by themselves:" % (sum(1 for r in rows if r[3]), len(own)))
+    if args.all:
+        for r in own:
+            if r[0] in known:
+                print("  known %6d of %6d  %s: %s" % (r[4], r[2], r[0], known[r[0]]))
+    more = len(own)
+    own = [r for r in own if r[0] not in known]
+    print("%d differ, %d of them by themselves; %d known (lockstep_known.txt), new:" % (sum(1 for r in rows if r[3]), more, more - len(own)))
     for r in own[:args.top]:
         print("  %6d of %6d  %s" % (r[4], r[2], r[0]))
     if args.stopped:
@@ -305,9 +315,10 @@ def main():
     ap.add_argument("--inner", type=int, default=3000, help="the same for calls from another checked function")
     ap.add_argument("--notes", type=int, default=6, help="differences to print per function")
     ap.add_argument("--only", help="regular expression: hook these functions only")
-    ap.add_argument("--skip", default=r"^(Am|Net_|NetChan|Jvs|Pcb|PCB|StrPcb|Backup|TCP|HSD_|GX|OS|DVD)",
+    ap.add_argument("--skip", default=r"^(Am|Net_|NetChan|Jvs|Pcb|PCB|StrPcb|Backup|TCP|HSD_[^MQF]|GX|OS|DVD)",
                     help="regular expression: not these (default: the cabinet's boards and the graphics library)")
     ap.add_argument("--top", type=int, default=60)
+    ap.add_argument("--all", action="store_true", help="report: the known differences too, with their reasons")
     ap.add_argument("--stopped", action="store_true", help="also why functions could not be compared")
     args = ap.parse_args()
     return {"table": table, "report": report, "fused": fused}[args.what](args)
