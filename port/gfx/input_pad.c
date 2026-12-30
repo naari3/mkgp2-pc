@@ -28,6 +28,16 @@
  *   range=<n>       percent of the steering axis' travel that is full lock
  *                   (default 100; a 900 degree wheel set to 30 turns like
  *                   the cabinet's 270 degree one)
+ *   player=<n>      without device=: take the n-th controller of the default
+ *                   order (wheels, then gamepads, then joysticks, each in
+ *                   the log's order) instead of the first, so that copies
+ *                   of the game on one PC (two cabinets) each take their
+ *                   own. Default MKGP2PC_PAD_PLAYER, which the launcher
+ *                   sets to the copy's number (1 for the first game it
+ *                   starts, 2 for the second, ...), else 1
+ *   background=0    the controller counts only while the window has the
+ *                   focus. Default 1: it drives its copy also when another
+ *                   window has the focus, as each cabinet's wheel does
  * A source is
  *   a<n>            joystick axis n, its whole travel: lowest value =
  *                   released (pedal) or left (wheel)
@@ -51,7 +61,8 @@
  * MKGP2PC_PAD_TEST=wheel|gamepad adds a controller made of nothing (an SDL
  * virtual joystick: wheel = 4 axes, 12 buttons, 1 hat) that the script
  * commands vax<n>=<value>, vbt<n>=<0|1> and vhat<n>=<bits> move: the only
- * way to try this without hardware.
+ * way to try this without hardware. A list (wheel,gamepad) adds several;
+ * v2ax<n>=, v2bt<n>=, v2hat<n>= move the second, and so on.
  */
 #include <SDL3/SDL.h>
 
@@ -86,7 +97,10 @@ static int s_deadzone = -1, s_range = 100;
 static SDL_Joystick* s_joy;
 static SDL_Gamepad* s_gamepad;
 static SDL_JoystickID s_id;
-static SDL_Joystick* s_virtual;
+#define VIRTUALS 4
+static SDL_Joystick* s_virtual[VIRTUALS];
+static int s_player; /* player= (0: MKGP2PC_PAD_PLAYER, else 1) */
+static bool s_background = true;
 static float s_rest[3]; /* steer, accel, brake when the controller was opened */
 static bool s_restKnown;
 
@@ -203,6 +217,10 @@ static void parse_settings(void) {
       snprintf(s_wanted, sizeof(s_wanted), "%s", eq);
     } else if (strcmp(item, "deadzone") == 0) {
       s_deadzone = atoi(eq) < 0 ? 0 : atoi(eq) > 90 ? 90 : atoi(eq);
+    } else if (strcmp(item, "player") == 0) {
+      s_player = atoi(eq) < 1 ? 1 : atoi(eq) > 8 ? 8 : atoi(eq);
+    } else if (strcmp(item, "background") == 0) {
+      s_background = atoi(eq) != 0;
     } else if (strcmp(item, "range") == 0) {
       s_range = atoi(eq) < 1 ? 1 : atoi(eq) > 100 ? 100 : atoi(eq);
     } else {
@@ -282,6 +300,7 @@ static void open_device(bool list) {
   int count = 0;
   SDL_JoystickID* ids = SDL_GetJoysticks(&count);
   int pick = -1, rank = -1;
+  int ranks[64];
   for (int i = 0; ids != NULL && i < count; i++) {
     const char* name = SDL_GetJoystickNameForID(ids[i]);
     bool wheel = SDL_GetJoystickTypeForID(ids[i]) == SDL_JOYSTICK_TYPE_WHEEL;
@@ -295,9 +314,28 @@ static void open_device(bool list) {
     } else if (s_wanted[0] != 0) {
       r = name_has(name, s_wanted) ? 3 : -1;
     }
+    if (i < 64) {
+      ranks[i] = r;
+    }
     if (r > rank) {
       rank = r;
       pick = i;
+    }
+  }
+  if (s_wanted[0] == 0 && s_player > 1) {
+    /* the s_player-th of the order: wheels, gamepads, joysticks */
+    int seen = 0;
+    pick = -1;
+    for (int r = 2; r >= 0 && pick < 0; r--) {
+      for (int i = 0; i < count && i < 64 && pick < 0; i++) {
+        if (ranks[i] == r && ++seen == s_player) {
+          pick = i;
+        }
+      }
+    }
+    if (pick < 0 && list) {
+      fprintf(stderr, "pad: player %d: only %d controller%s found, so this copy has none\n", s_player, seen,
+              seen == 1 ? "" : "s");
     }
   }
   if (pick >= 0) {
@@ -309,10 +347,15 @@ static void open_device(bool list) {
       s_id = ids[pick];
       s_gamepad = SDL_IsGamepad(s_id) ? SDL_OpenGamepad(s_id) : NULL;
       default_map(s_gamepad != NULL);
-      fprintf(stderr, "pad: using #%d '%s'%s: %d axes, %d buttons, %d hats; deadzone %d%%, range %d%%\n", pick + 1,
+      char player[24] = "";
+      if (s_wanted[0] == 0 && s_player > 1) {
+        snprintf(player, sizeof(player), "; player %d", s_player);
+      }
+      fprintf(stderr, "pad: using #%d '%s'%s: %d axes, %d buttons, %d hats; deadzone %d%%, range %d%%%s%s\n", pick + 1,
               SDL_GetJoystickName(s_joy), s_gamepad != NULL ? " (layout known)" : "", SDL_GetNumJoystickAxes(s_joy),
               SDL_GetNumJoystickButtons(s_joy), SDL_GetNumJoystickHats(s_joy),
-              s_deadzone >= 0 ? s_deadzone : wheel ? 0 : 10, s_range);
+              s_deadzone >= 0 ? s_deadzone : wheel ? 0 : 10, s_range, player,
+              s_background ? "; also without the focus" : "");
     }
   } else if (list && s_wanted[0] != 0) {
     fprintf(stderr, "pad: no controller matches '%s'\n", s_wanted);
@@ -431,10 +474,10 @@ static void log_changes(void) {
   }
 }
 
-static void make_virtual(const char* kind) {
+static void make_virtual(int slot, const char* kind) {
   SDL_VirtualJoystickDesc desc;
   SDL_INIT_INTERFACE(&desc);
-  if (strcmp(kind, "gamepad") == 0) {
+  if (strncmp(kind, "gamepad", 7) == 0) {
     desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
     desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
     desc.nbuttons = 15;
@@ -447,8 +490,8 @@ static void make_virtual(const char* kind) {
     desc.name = "mkgp2pc test wheel";
   }
   SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
-  s_virtual = id != 0 ? SDL_OpenJoystick(id) : NULL;
-  if (s_virtual == NULL) {
+  s_virtual[slot] = id != 0 ? SDL_OpenJoystick(id) : NULL;
+  if (s_virtual[slot] == NULL) {
     fprintf(stderr, "pad: no test controller: %s\n", SDL_GetError());
   }
 }
@@ -457,12 +500,21 @@ static void make_virtual(const char* kind) {
 int mkgp2pc_pad_script(const char* cmd) {
   unsigned n;
   int v;
+  int slot = 0;
+  if (cmd[0] == 'v' && cmd[1] >= '2' && cmd[1] <= '0' + VIRTUALS) {
+    /* v2ax0=...: the second test controller */
+    slot = cmd[1] - '1';
+    static char shifted[64];
+    snprintf(shifted, sizeof(shifted), "v%s", cmd + 2);
+    cmd = shifted;
+  }
+  SDL_Joystick* virt = s_virtual[slot];
   if (sscanf(cmd, "vax%u=%d", &n, &v) == 2) {
-    if (s_virtual != NULL) SDL_SetJoystickVirtualAxis(s_virtual, (int)n, (Sint16)v);
+    if (virt != NULL) SDL_SetJoystickVirtualAxis(virt, (int)n, (Sint16)v);
   } else if (sscanf(cmd, "vbt%u=%d", &n, &v) == 2) {
-    if (s_virtual != NULL) SDL_SetJoystickVirtualButton(s_virtual, (int)n, v != 0);
+    if (virt != NULL) SDL_SetJoystickVirtualButton(virt, (int)n, v != 0);
   } else if (sscanf(cmd, "vhat%u=%d", &n, &v) == 2) {
-    if (s_virtual != NULL) SDL_SetJoystickVirtualHat(s_virtual, (int)n, (Uint8)v);
+    if (virt != NULL) SDL_SetJoystickVirtualHat(virt, (int)n, (Uint8)v);
   } else {
     return 0;
   }
@@ -478,6 +530,10 @@ void mkgp2pc_pad_init(const char* const* names, int count, void (*fire)(int acti
   s_brake = find_action("brake", 5);
   s_log = getenv("MKGP2PC_PAD_LOG") != NULL;
   parse_settings();
+  if (s_player == 0) {
+    const char* player = getenv("MKGP2PC_PAD_PLAYER");
+    s_player = player != NULL && atoi(player) > 1 ? (atoi(player) > 8 ? 8 : atoi(player)) : 1;
+  }
 }
 
 /* After aurora_initialize, before the first frame. */
@@ -487,14 +543,19 @@ void mkgp2pc_pad_start(void) {
     fprintf(stderr, "pad: off (MKGP2PC_PAD)\n");
     return;
   }
+  /* Two cabinets on one PC are two windows, and only one has the focus:
+   * each copy's controller must drive it all the same. */
+  SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, s_background ? "1" : "0");
   if (!SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD)) {
     fprintf(stderr, "pad: SDL has no joystick support here: %s\n", SDL_GetError());
     s_off = true;
     return;
   }
   s_ready = true;
-  if (test != NULL && *test != 0) {
-    make_virtual(test);
+  for (int slot = 0; test != NULL && *test != 0 && slot < VIRTUALS; slot++) {
+    make_virtual(slot, test);
+    test = strchr(test, ',');
+    test = test != NULL ? test + 1 : NULL;
   }
   open_device(true);
   if (s_joy == NULL && s_wanted[0] == 0) {
