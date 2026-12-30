@@ -49,7 +49,9 @@ PLAY is one of:
              "drop_race" and "drop_entry" (one copy is killed in the race,
              or on the selection screens: the other shows the link error,
              and TEST), "bonus" (VS BONUS on: the winner races again, and a
-             third copy puts in its coin meanwhile). --only.
+             third copy puts in its coin meanwhile), "renew_empty" (a card
+             with no plays left, no new cards, and an eject that jams).
+             --only.
   devflows   each entry of the developers' scene list (main.cpp
              g_sceneDefs: Title, ModeSelect, Game, Cab, Miyoshi, Yamana,
              Hidaka, Yokome, Miyazaki, the viewers, Live Test, Ending) with
@@ -69,7 +71,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mkgp2ctl import Control  # noqa: E402
+from mkgp2ctl import Control, ControlError  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FLOW_TEST = "12"
@@ -565,9 +567,11 @@ CARD_FAULTS = {
 }
 
 
-def gp1_card(path, version):
-    """An empty card of the first game: the header (APP-CODE "MKA", the byte
-    sum, VERSION in the top three bits of byte 4) and zeros."""
+def blank_card(path, version):
+    """An empty card: the header (APP-CODE "MKA", the byte sum, VERSION in the
+    top three bits of byte 4) and zeros. Versions 0 and 1 are the first
+    game's; 2 is this game's, and its REMAIN of 0 means no plays left."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     data = bytearray(69)
     data[0:3] = b"MKA"
     data[4] = version << 5
@@ -591,8 +595,7 @@ def cardfaults(args):
         src = args.card if card == "file" else "NEW"
         if card in ("gp1v0", "gp1v1"):
             src = os.path.join(os.path.abspath(args.work), "gp1_%s.bin" % card[-2:])
-            os.makedirs(os.path.dirname(src), exist_ok=True)
-            gp1_card(src, int(card[-1]))
+            blank_card(src, int(card[-1]))
         try:
             cp = Copy(args, "cardfault_" + name, src)
         finally:
@@ -634,16 +637,84 @@ def cardfaults(args):
     return ok
 
 
-NET_PLAYS = ("continue", "join", "drop_race", "drop_entry", "bonus")
+NET_PLAYS = ("continue", "join", "drop_race", "drop_entry", "bonus", "renew_empty")
+EJECT_FAULTS = 40
+
+
+def renew_empty(args):
+    """A versus race with a card that has no plays left (versus takes it and
+    leaves it in the unit), then the card screen after the race, with no new
+    cards in the dispenser: it gives the card back at once, and the unit
+    fails that eject too. The game must get back to its attract loop, not end
+    (clMnCardRenew::Eject, port/patches; it closed a panel not made yet).
+    Needs the memory commands of the sanitizer build."""
+    import sync_smoke
+    card = os.path.join(os.path.abspath(args.work), "used_up.bin")
+    blank_card(card, 2)
+    copies = sync_smoke.Copies(args, "net_renew_empty", 2, True, cards={0: card})
+    route, raced, armed, jammed_at = [], False, False, 0
+    try:
+        copies.all("wait 600")
+        c = copies.cs[0]
+        # what a failed dispense leaves behind (Dispenser_MarkEmpty)
+        at = int(c.send("sym g_cardDispenserEmpty")[1][0].split()[-1], 16)
+        word = int(c.send("u32 %s" % hex(at))[1][0].split()[-1], 16)
+        c.send("w32 %s %s" % (hex(at), hex((word & ~0xFF) | 1)))
+        copies.all("coin")
+        c.send("wait 600")
+        c.send("card")
+        start = time.time()
+        while time.time() - start < args.secs:
+            if not copies.alive():
+                say("netplays: renew_empty: a copy ended; route %s" % " ".join(route))
+                return False
+            st = [d for d, *_ in copies.states()]
+            key = "%s/%s" % (st[0].get("flow"), st[0].get("scene"))
+            if not route or route[-1] != key:
+                route.append(key)
+            if all(d.get("flow") == "4" for d in st):
+                if not raced:
+                    raced = True
+                    copies.all("autodrive on")
+                time.sleep(2)
+                continue
+            if raced and not armed and st[0].get("flow") != "4":
+                armed = True
+                c.send("cardfault 80 --2 %d" % EJECT_FAULTS)
+            if armed:
+                left = int(c.send("cardfault")[1][0].split()[-1])
+                if not jammed_at and left <= EJECT_FAULTS - 5:   # Eject gives up after five tries
+                    jammed_at = time.time()
+                if jammed_at and left:
+                    c.send("cardfault off")          # the operator clears the jam
+                if jammed_at and key == "3/2":
+                    say("netplays: renew_empty: the eject failed and the game went on; route %s" % " ".join(route))
+                    return True
+            copies.all("press item 4")
+            c.send("wait 40")
+        say("netplays: renew_empty: %s; route %s" % ("no way on after the failed eject" if jammed_at else
+                                                      "the eject was not reached", " ".join(route)))
+        return False
+    except (OSError, ControlError) as e:
+        time.sleep(3)
+        say("netplays: renew_empty: %s; route %s" % (e if copies.alive() else "a copy ended", " ".join(route)))
+        return False
+    finally:
+        copies.close()
 
 
 def netplays(args):
     import sync_smoke
+    # sync_smoke's copies take the environment's: go on after a report
+    os.environ.setdefault("ASAN_OPTIONS", "halt_on_error=0:detect_leaks=0")
     names = args.only.split(",") if args.only else list(NET_PLAYS)
     ok = True
     base = args.control + 200
     for n, name in enumerate(names):
         args.control = base + 10 * n
+        if name == "renew_empty":
+            ok = renew_empty(args) and ok
+            continue
         count = 3 if name in ("join", "bonus") else 2
         copies = sync_smoke.Copies(args, "net_" + name, count, True)
         playing = [0, 1]

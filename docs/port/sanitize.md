@@ -287,8 +287,12 @@ A review of the game's own faults (12-30, mkgp2-decomp
   race) used 297 of the 600.
 - `clMnCardRenew::Eject` closes the yes/no panel when the card unit fails, but
   with an empty dispenser the card comes out before that panel is made. The
-  null pointer crashes; port/patches has a test for it. The card unit here
-  never runs empty unless `cardfault` says so.
+  null pointer crashes; port/patches has a test for it. The way there is a
+  linked race with a card that has no plays left (versus takes it and leaves
+  it in the unit; a single game gives it back before the race).
+  `extra_plays.py netplays --only renew_empty` plays it: without the patch the
+  copy ends in `ChoicePanel::Close`, with it the game returns to the attract
+  loop.
 - Several items write to a new effect without asking whether one was free
   (`DrawEffect_SpawnDirect` returns 0 with all 512 slots in use). `giveitems`
   used 168 slots at most over 113 of the 158 items, so nothing was changed.

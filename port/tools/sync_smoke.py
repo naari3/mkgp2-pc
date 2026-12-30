@@ -57,7 +57,8 @@ def status(c):
 
 
 class Copies:
-    def __init__(self, args, name, count, linked):
+    def __init__(self, args, name, count, linked, cards=None):
+        """cards: {copy: card file} fits a card unit to those copies."""
         self.procs, self.cs, self.dirs = [], [], []
         gfx = "gfx" in os.path.basename(args.exe)
         for k in range(count):   # a copy left over from another run would answer in the new one's place
@@ -75,6 +76,9 @@ class Copies:
                 env.update(MKGP2PC_LINK_MODE="network", MKGP2PC_LINK_PORT=str(args.link_port), MKGP2PC_TRACE_LINK="1")
             else:
                 env.update(MKGP2PC_LINK="0")
+            if cards and k in cards:
+                shutil.copy(cards[k], os.path.join(d, "card.bin"))
+                env.update(MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=os.path.join(d, "card.bin"))
             cmd = (["xvfb-run", "-a"] if gfx else []) + [os.path.abspath(args.exe)]
             log = open(os.path.join(d, "log.txt"), "w")
             self.procs.append(subprocess.Popen(cmd, cwd=d, env=env, stdout=log, stderr=subprocess.STDOUT,
