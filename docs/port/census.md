@@ -3647,3 +3647,32 @@ does not answer). After the fix, same rig: numbers 1 and 2 and one race of
 two karts, also with 50 ms, 60 ms jitter and 3 % loss on both, and with the
 second player starting 50 s after the first was in the entry screen.
 Before the fix: 2 of 2 tries raced alone. Linux, no-graphics build.
+
+## 79. Why nobody comes: a line in the network entry screen (2026-12-30)
+
+With a room, a wrong room name, a room server that does not answer, a full
+room or players who cannot reach each other all looked the same in the
+game: the entry screen with one participant, and after the button a race
+alone; the reason was only in the log (`link: room: ...`). Tried behind
+the test rig's routers (section 78) and on one PC: nothing hung, each copy
+raced alone after its button. On one PC or LAN two copies with different
+room names still meet, by the LAN announcements (internet_play.md).
+
+The network entry screen now says why, in the game's 16 pixel font above
+the button hint (`lobby_room_line` in `linkflow.c`, from
+`mkgp2pc_meet_state` in `netmeet.c`):
+
+| state | line (Japanese / English) |
+|---|---|
+| no answer from the room server | へやに つながりません / NO ANSWER FROM THE ROOM SERVER |
+| no answer from the STUN server (after 10 s) | STUNに つながりません / NO ANSWER FROM THE STUN SERVER |
+| the server says the room has four players | へやは満員です / THE ROOM IS FULL |
+| the server refuses otherwise | へやに入れません / THE ROOM SERVER REFUSED THIS PLAYER |
+| nobody else in the room | このへやには ほかの人がいません / NOBODY ELSE IN THIS ROOM |
+| others in the room, none heard | へやの ほかの人に つながりません / CANNOT REACH THE OTHERS IN THE ROOM |
+
+Nothing is shown without a room, or once someone is heard. The 16 pixel
+font draws the long vowel mark as a dash ("サ-バ-"), so the lines do
+without it. Seen in the rendering build (one copy, local servers): the
+"nobody else" line, and "へやに つながりません" after the server was
+stopped. Pictures are kept out of the repository. Linux only.

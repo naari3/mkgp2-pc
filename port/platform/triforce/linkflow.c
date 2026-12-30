@@ -271,6 +271,47 @@ int mkgp2pc_linkflow_lobby_button(void) { return !s_network || s_frames > 90; }
  * counts the timer for the others. */
 void mkgp2pc_linkflow_lobby_empty(void) { s_go = 0; }
 
+/* With a room (MKGP2PC_LINK_ROOM, netmeet.c), why nobody else may come:
+ * one line above the hint, only while it says something. Otherwise a wrong
+ * room name, a server that does not answer or a full room all look like
+ * an empty entry screen, and the race is played alone. The 16 pixel font
+ * draws the long vowel mark as a dash, so the lines do without it
+ * (census.md 79). */
+static void lobby_room_line(void) {
+  int others, english = mkgp2pc_gameui_english();
+  const char* line = NULL;
+  const char* stun = english ? "NO ANSWER FROM THE STUN SERVER" : "STUNに つながりません";
+  unsigned heard = mkgp2pc_netlink_heard_mask();
+  int count = 0;
+  for (int k = 0; k < 4; k++) {
+    count += (heard >> k) & 1;
+  }
+  switch (mkgp2pc_meet_state(&others)) {
+  case MEET_NO_SERVER:
+    line = english ? "NO ANSWER FROM THE ROOM SERVER" : "へやに つながりません";
+    break;
+  case MEET_NO_STUN:
+    line = stun;
+    break;
+  case MEET_FULL:
+    line = english ? "THE ROOM IS FULL" : "へやは満員です";
+    break;
+  case MEET_REFUSED:
+    line = english ? "THE ROOM SERVER REFUSED THIS PLAYER" : "へやに入れません";
+    break;
+  case MEET_OK:
+    if (others == 0) {
+      line = english ? "NOBODY ELSE IN THIS ROOM" : "このへやには ほかの人がいません";
+    } else if (count == 0) { /* heard: the others, not this one */
+      line = english ? "CANNOT REACH THE OTHERS IN THE ROOM" : "へやの ほかの人に つながりません";
+    }
+    break;
+  }
+  if (line != NULL && s_frames > (line == stun ? 600 : 120)) { /* the first answers take a moment */
+    mkgp2pc_gameui_text(GAMEUI_FONT_16, GAMEUI_CENTER, 320.0f, 404.0f, 1.0f, 0xFFE040FF, line);
+  }
+}
+
 /* clFlowEntry::Draw, every frame. The entry screen of a network game stays
  * open until somebody presses the button; the hint for that, in the game's
  * own text, under the game's "please wait". It goes away once the timer is
@@ -286,6 +327,7 @@ void mkgp2pc_linkflow_lobby_draw(void) {
   if (!s_counting || s_timer >= 10.0f) {
     mkgp2pc_gameui_hint_button(320.0f, 436.0f, s_frames, mkgp2pc_gameui_english() ? "START" : "スタート");
   }
+  lobby_room_line();
 }
 
 /* clFlowEntry's destructor. */

@@ -100,6 +100,7 @@ static struct {
 } s_listed[MAX_CABINETS];
 static int s_listedNew;
 static int s_given;              /* the number the server gave last (mkgp2pc_meet_boot_id), 0 none */
+static int s_said;               /* the server's last word: MEET_* of mkgp2pc_meet_state, 0 not asked yet */
 static int s_relayWanted;        /* the game's thread decided: ask the server for a relay */
 static uint32_t s_relayHost;     /* the relay's address for this cabinet, 0 none */
 static uint16_t s_relayPort;
@@ -436,6 +437,34 @@ static void ask(int id, uint32_t mapped, uint16_t mappedPort, int relay, char* a
 
 int mkgp2pc_meet_given(void) { return s_given; }
 
+static void said(int what) {
+  lock(&s_lock);
+  s_said = what;
+  unlock(&s_lock);
+}
+
+/* For the game's screens (linkflow.c): what the room looks like. */
+int mkgp2pc_meet_state(int* others) {
+  int state, n = 0;
+  uint32_t mapped;
+  *others = 0;
+  if (s_state != 1) {
+    return MEET_OFF;
+  }
+  lock(&s_lock);
+  state = s_said;
+  mapped = s_mapped;
+  for (int k = 0; k < MAX_CABINETS; k++) {
+    n += s_listed[k].present;
+  }
+  unlock(&s_lock);
+  *others = n;
+  if (state == MEET_OK && mapped == 0) {
+    return MEET_NO_STUN; /* no answer from the STUN server (yet): the room is not told where this one is */
+  }
+  return state == 0 ? MEET_ASKING : state;
+}
+
 int mkgp2pc_meet_boot_id(int wanted) {
   char answer[512];
   int id;
@@ -445,6 +474,7 @@ int mkgp2pc_meet_boot_id(int wanted) {
   ask(wanted, 0, 0, 0, answer, sizeof(answer));
   if (answer[0] == 0) {
     fprintf(stderr, "link: room: no answer from %s; the cabinet number stays as it is\n", s_server);
+    said(MEET_NO_SERVER);
     return 0;
   }
   id = parse_answer(answer, 0);
@@ -455,6 +485,7 @@ int mkgp2pc_meet_boot_id(int wanted) {
   if (id != 0) {
     s_given = id;
   }
+  said(id != 0 ? MEET_OK : strncmp(answer, "full", 4) == 0 ? MEET_FULL : MEET_REFUSED);
   return id;
 }
 
@@ -527,7 +558,9 @@ static void* meet_thread(void* unused) {
       char answer[1024];
       ask(id, mapped, mappedPort, relay && s_turnEnv[0] == 0, answer, sizeof(answer));
       if (answer[0] != 0) {
-        parse_answer(answer, 1);
+        said(parse_answer(answer, 1) != 0 ? MEET_OK : strncmp(answer, "full", 4) == 0 ? MEET_FULL : MEET_REFUSED);
+      } else {
+        said(MEET_NO_SERVER);
       }
       sleep_ms(ASK_EVERY_MS);
     } else {

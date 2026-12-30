@@ -28,6 +28,11 @@ int mkgp2pc_meet_send(uintptr_t socket_, const uint8_t* d, int n, const void* to
  * member of the room nor on this PC or LAN. Without a room always 1. */
 int mkgp2pc_meet_allows(uint32_t host);
 
+/* What the room looks like, for the game's screens; *others: the other
+ * members the server listed last. */
+enum { MEET_OFF, MEET_ASKING, MEET_OK, MEET_NO_SERVER, MEET_FULL, MEET_REFUSED, MEET_NO_STUN };
+int mkgp2pc_meet_state(int* others);
+
 /* In netlink.c: cabinet `index` is at this address (network order). */
 void mkgp2pc_netlink_room_peer(int index, uint32_t host, uint16_t port);
 
