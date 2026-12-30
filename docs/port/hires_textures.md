@@ -38,6 +38,7 @@ uploaded.
 
    ```
    mkgp2-hires.exe --iso <image> --out hires [--scale 4]
+   mkgp2-hires.exe --iso <image> --out hires --index-only     (only sources.txt, for an older folder)
    mkgp2-hires.exe --iso <image> --out hires --ai realesrgan-x4plus-anime --work hires-ai --download
    ```
 
@@ -74,6 +75,25 @@ the part of the palette the texture uses. `MKGP2PC_HIRES` calls
 coordinates are relative, so nothing in the game's drawing changes. Files
 are read on worker threads when a texture is first used; until one has
 arrived the original is shown.
+
+Loading ahead (census.md 76): Aurora hands a loaded picture to the GPU in
+the frame after (up to 12 MB a frame), which for a course's textures used to
+be in the race, frames of 20 to 700 ms in the cloud. The generator writes
+`sources.txt` into the folder: one line `<disc file name> <texture name>` for
+every texture of every file. The game reads it when the textures are
+switched on; `port/nogfx/dvd_min.c` tells it every file the game opens
+(`mkgp2pc_dvd_open_hook`), and in the next frame Aurora is asked for all of
+that file's textures. While the game is not racing (outside a race, or in
+the first 120 frames of one, the course loading) it is held between two
+frames until they are all on the GPU; meanwhile the last picture is shown
+again (`port/gfx/video_aurora.c`, `hires_wait`). The log says
+`hires: N textures of the opened files ready at retrace R, held S s`; the
+title bar counts down when it takes longer than 0.3 s. A file opened in the
+running race (the results' pictures near the goal) is handed over a frame at
+a time as before. A folder without `sources.txt` loads textures when first
+drawn and says so (`hires: no sources.txt ...`); `mkgp2-hires --iso <image>
+--out <folder> --index-only` adds it to a folder made before it existed, in
+a few seconds, without making any picture again.
 
 Mip levels: a file `<name>_mip<N>.png` beside the base picture is level N.
 Aurora samples replacements through all their levels even when the game's
