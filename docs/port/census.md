@@ -3004,3 +3004,47 @@ the graphics, sound and window code are not in it.
 - Under Wine a copy runs at about 40 % of the Linux copy's speed when nothing
   holds it back (`MKGP2PC_FAST`), and each copy drives its own kart. In a
   mixed race the slower copy's kart is then lapped; `--realtime` avoids that.
+
+## 67. What happens during a race, counted (2026-12-30)
+
+The user wants no hitch at all while playing. Frame times from the cloud
+say little (software rendering, about 25 frames a second), so the rendering
+build now counts the things that make a frame long on a real machine, for
+every frame in which a race's objects exist (`g_frameHooks.begin` set, from
+the course loading to the results): pipelines compiled, texture data
+uploaded to the GPU (`lastTextureUploadSize` of Aurora's statistics, summed
+over frames), new texture objects (`gx_shim.cpp`; Aurora reads the data of
+each new one to find a texture it has made already), files converted after
+loading (`port/platform/data`), reads from the disc with the file opened
+last, and blocks of 64 KB and more taken from the game's heap. At the end of
+each race one line goes to the log, the first two seconds (the race being
+set up) apart from the rest:
+
+```
+race events: 9664 frames from retrace 2183 | start: pipelines +0 upload 10864 KB textures +587 (9110 KB) files +659 disc 1604 reads 3417 KB allocs 22 (1749 KB) | running: pipelines +1 upload 14211 KB textures +9944 (202623 KB) files +84 disc 2438 reads 30964 KB allocs 5 (385 KB) in 2510 frames
+```
+
+`MKGP2PC_HITCH_LOG=1` adds one `hitch:` line for each such frame
+(`port/gfx/video_aurora.c`, `hitch_log`). The attract demo is a race too and
+gets its own lines.
+
+First courses (cup 1, played by `sanitize_play.py --exe` with the rendering
+build under Xvfb, each copy with a user folder of its own and so only the
+shipped pipeline list):
+
+- Pipelines first met in the running race: 1 to 11 a race, spread over the
+  whole race. Each is a stall (Windows: 60 to 100 ms) or a draw left out.
+- The disc is read all through the race: the music and the commentator's
+  lines are streamed 13 KB at a time from the game's thread
+  (`clStream::updateAll`, about 2,400 reads, 30 MB a race). Fast from the
+  system's file cache, slow from the drive.
+- Every texture got a new texture object every frame: the kart shadow pass
+  calls `GXInvalidateTexAll` once a frame and `gx_shim.cpp` started its list
+  afresh on that, and again on every file the game loaded, which includes
+  the header of each stream the commentator starts (about 115 objects and
+  2 MB of data read again each frame).
+- Texture uploads in the running race: a few MB in the seconds after the
+  start (the race's display coming up), then single uploads of up to 512 KB.
+- Large blocks from the heap: 5 a race after the start, 385 KB.
+
+Linux only.
