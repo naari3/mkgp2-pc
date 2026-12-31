@@ -4258,3 +4258,30 @@ The port now keeps the first frame's two values for each pie
 (`PieItem.cpp.patch`, a table of 16 pies) and uses them on every frame. This
 is a guess for the frames after the first. The two cups' rounds 4 and 5
 played again: no NaN.
+
+## 92. Frames after a pause or a loading screen; a pause between sleep and frame (2026-12-31)
+
+Two points of PRs 221 and 224 (`port/gfx/video_aurora.c`), found in the
+review after them:
+
+- `frame_limit`: a frame more than 4 periods late moved the pace to 4
+  periods behind the clock, so after every pause, menu and loading screen
+  the game ran 8 frames at twice its pace. Section 87 meant to give that
+  up. Now a frame more than 4 periods late starts the pace afresh from now;
+  up to 4 periods are still made up, half a period apart. The no-graphics
+  build's `MKGP2PC_HZ_CATCHUP=gfx` follows the same rule.
+- The window's events are read a second time after the sleep. A pause (P,
+  or the plain menu) read there let one more game frame run before the game
+  stopped. Now the game stops there as it does after the first reading.
+
+Linked race, 2 copies, `link_conditions.py` with `MKGP2PC_HZ_CATCHUP=gfx`:
+
+| stop | race clock (s/s) | copies agree |
+|---|---|---|
+| none | 1.00, 1.00 | yes |
+| client, 60 ms every 1.5 s | 1.00, 1.00 | yes |
+| host, 60 ms every 1.5 s | 0.98, 0.97 (as in section 87) | yes |
+| client, once 0.5 s | 1.00, 1.00 | yes |
+
+The graphics build was paused and resumed with the P key: the retrace
+count stood still while paused.
