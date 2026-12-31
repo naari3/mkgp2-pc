@@ -144,7 +144,10 @@ def play(args, k, spec):
             if d.get("flow") == "4":
                 break
             for n, v in pokes.get(d.get("scene"), ()):
-                c.send(f"w32 {n} {v}")
+                done, _, why = c.send(f"w32 {n} {v}")
+                if not done:
+                    p.kill()
+                    return name, f"--poke {n} was not written: " + why
             if d.get("scene") == before:
                 for n, v in choice.items():
                     done, _, why = c.send(f"w32 {n} {v}")
