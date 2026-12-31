@@ -79,12 +79,19 @@ without the game; CI runs it.
 | What happens | Card | Backup memory |
 | --- | --- | --- |
 | The game is killed while it writes | the old card or the new one, whole | the same |
-| No room on the disk, read-only file or folder | the unit reports a write error: the game shows its card error screen and waits for TEST; the card stays as it was | tried again every 5 s and at the end; the file stays as it was |
+| No room on the disk, read-only file or folder | the unit reports a write error: the game shows its card error screen ("係員を呼んでください", E52) and waits for TEST, see below; the card stays as it was | tried again every 5 s and at the end; the file stays as it was |
 | The file is empty or too short (card: also longer than 207 bytes) | not used, not touched; the game takes it as no card | set aside as `.broken` (then `.broken2`, ...), `.bak` is used |
 | A changed byte | the game finds the card's sum wrong and gives it back | the same as above |
 | The file is there but cannot be read | not used, not touched | the memory starts empty and is **not saved** in this run |
 | A new card is bought | the file there, whatever is in it, is kept as `.bak<n>` | |
 | A second copy of the game | a card in one copy (at the slot or in the unit) cannot be used by another; that one goes on with `card.bin.2`, `.3`, `.4` | `backup_ram.bin.2`, ... |
+
+The card error screen is the game's own way, as on the cabinet: the unit's
+write error gives `CARDRW_ERR_WRITE`, `CardErr_CheckRewrite` turns it into
+`CARDACT_ERROR_DEVICE`, and `clCardErrCheck::UpdateScenes` gives the card back
+and opens `clMnCardErr`, which has no way out: the screen is for the
+operator. The port leaves it so. TEST opens the test menu, the Esc menu's
+"Title" goes on without it. Seen with graphics, 2026-12-30.
 
 While something cannot be saved, the window's title says so ("THE CARD CANNOT BE
 SAVED", "RECORDS AND SETTINGS CANNOT BE SAVED", with Japanese). The log has

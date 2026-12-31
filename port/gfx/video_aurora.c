@@ -507,6 +507,7 @@ void mkgp2pc_video_command(const char* cmd) { mkgp2pc_script_run(cmd, s_retrace 
  * boot checks) and in loops of its own (test mode) nobody would take one. */
 bool mkgp2pc_video_main_loop_runs(void) { return s_mainLoopRuns || (mkgp2pc_menu_is_open() && s_menuByGame); }
 unsigned mkgp2pc_nav_flow_ticks(void);
+int mkgp2pc_nav_current_flow(void);
 
 extern int (*mkgp2pc_script_extra)(const char* cmd);
 /* For the script command `overflow`: every call keeps a page of stack, and
@@ -621,6 +622,7 @@ static int s_keyMap[KEY_ACTIONS][KEYS_PER_ACTION] = {
 static int s_keyDefaults[KEY_ACTIONS][KEYS_PER_ACTION]; /* the table before MKGP2PC_KEYS */
 void mkgp2pc_hires_init(void); /* gx_shim.cpp */
 void mkgp2pc_hires_toggle(void);
+void mkgp2pc_hires_flow_changed(void);
 
 static void key_map_load(void) {
   const char* p = getenv("MKGP2PC_KEYS");
@@ -1541,7 +1543,12 @@ static void show_save_problem(void) {
 }
 
 static void pump_events(void) {
+  static int s_flow = -1;
   show_save_problem();
+  if (mkgp2pc_nav_current_flow() != s_flow) {
+    s_flow = mkgp2pc_nav_current_flow();
+    mkgp2pc_hires_flow_changed();
+  }
   const AuroraEvent* event = aurora_update();
   while (event != NULL && event->type != AURORA_NONE) {
     if (event->type == AURORA_EXIT) {

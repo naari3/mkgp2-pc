@@ -1,0 +1,159 @@
+/* What this process uses of what can run out: for `usage` on the control
+ * port and port/tools/soak.py (docs/port/soak.md). A 32-bit process ends
+ * when it finds no hole large enough in its address space, long before the
+ * computer is out of memory, so the largest hole is counted too. */
+#include <mkgp2pc/usage.h>
+
+#include <stdio.h>
+#include <string.h>
+
+/* ---- the game's own heap (src/game/OSAlloc_Game.cpp) */
+typedef struct Cell {
+  struct Cell* prev;
+  struct Cell* next;
+  long size;
+} Cell;
+typedef struct {
+  long size;
+  Cell* free;
+  Cell* allocated;
+} HeapDesc;
+extern HeapDesc* HeapArray;
+extern volatile int __OSCurrHeap;
+
+static void game_heap(Mkgp2pcUsage* u) {
+  if (HeapArray == NULL || __OSCurrHeap < 0) {
+    return;
+  }
+  const HeapDesc* h = &HeapArray[__OSCurrHeap];
+  for (const Cell* c = h->free; c != NULL; c = c->next) {
+    u->heapFree += (unsigned long long)c->size;
+    u->heapHoles++;
+    if ((unsigned long long)c->size > u->heapLargest) {
+      u->heapLargest = (unsigned long long)c->size;
+    }
+  }
+  for (const Cell* c = h->allocated; c != NULL; c = c->next) {
+    u->heapUsed += (unsigned long long)c->size;
+    u->heapBlocks++;
+  }
+}
+
+static volatile unsigned long long s_audioFrames;
+void mkgp2pc_usage_audio(int frames) { s_audioFrames += (unsigned)frames; }
+
+static void hole(Mkgp2pcUsage* u, unsigned long long size) {
+  u->spaceFree += size;
+  if (size > u->spaceLargest) {
+    u->spaceLargest = size;
+  }
+}
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <psapi.h>
+#include <tlhelp32.h>
+
+static void process(Mkgp2pcUsage* u) {
+  SYSTEM_INFO si;
+  GetSystemInfo(&si);
+  uintptr_t at = (uintptr_t)si.lpMinimumApplicationAddress;
+  const uintptr_t end = (uintptr_t)si.lpMaximumApplicationAddress;
+  MEMORY_BASIC_INFORMATION mi;
+  while (at < end && VirtualQuery((void*)at, &mi, sizeof(mi)) != 0) {
+    const uintptr_t next = (uintptr_t)mi.BaseAddress + mi.RegionSize;
+    if (mi.State == MEM_FREE) {
+      /* a new block starts at a multiple of 64 KB */
+      const uintptr_t lo = ((uintptr_t)mi.BaseAddress + 0xFFFF) & ~(uintptr_t)0xFFFF;
+      if (next > lo) {
+        hole(u, next - lo);
+      }
+    } else {
+      u->spaceUsed += mi.RegionSize;
+      u->regions++;
+    }
+    if (next <= at) {
+      break;
+    }
+    at = next;
+  }
+  PROCESS_MEMORY_COUNTERS_EX pm;
+  memset(&pm, 0, sizeof(pm));
+  if (K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pm, sizeof(pm))) {
+    u->privateBytes = pm.PrivateUsage != 0 ? pm.PrivateUsage : pm.PagefileUsage;
+  }
+  DWORD n = 0;
+  if (GetProcessHandleCount(GetCurrentProcess(), &n)) {
+    u->handles = (int)n;
+  }
+  if (n == 0) { /* Wine does not count them */
+    DWORD flags;
+    for (uintptr_t h = 4; h < 0x20000; h += 4) {
+      u->handles += GetHandleInformation((HANDLE)h, &flags) != 0;
+    }
+  }
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+  if (snap != INVALID_HANDLE_VALUE) {
+    THREADENTRY32 te = {.dwSize = sizeof(te)};
+    for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te)) {
+      u->threads += te.th32OwnerProcessID == GetCurrentProcessId();
+    }
+    CloseHandle(snap);
+  }
+}
+#else
+#include <dirent.h>
+
+static int entries(const char* path) {
+  int n = 0;
+  DIR* d = opendir(path);
+  if (d != NULL) {
+    while (readdir(d) != NULL) {
+      n++;
+    }
+    closedir(d);
+  }
+  return n > 2 ? n - 2 : 0;
+}
+
+static void process(Mkgp2pcUsage* u) {
+  char line[512];
+  FILE* f = fopen("/proc/self/maps", "r");
+  if (f != NULL) {
+    unsigned long long last = 0x10000;
+    while (fgets(line, sizeof(line), f) != NULL) {
+      unsigned long long lo, hi;
+      if (sscanf(line, "%llx-%llx", &lo, &hi) != 2 || hi > 0x100000000ull) {
+        continue;
+      }
+      if (lo > last) {
+        hole(u, lo - last);
+      }
+      last = hi;
+      u->spaceUsed += hi - lo;
+      u->regions++;
+    }
+    fclose(f);
+  }
+  f = fopen("/proc/self/status", "r");
+  if (f != NULL) {
+    while (fgets(line, sizeof(line), f) != NULL) {
+      unsigned long long kb;
+      if (sscanf(line, "RssAnon: %llu", &kb) == 1 || sscanf(line, "VmSwap: %llu", &kb) == 1) {
+        u->privateBytes += kb * 1024;
+      }
+    }
+    fclose(f);
+  }
+  u->handles = entries("/proc/self/fd") - 1; /* the folder being read */
+  u->threads = entries("/proc/self/task");
+}
+#endif
+
+void mkgp2pc_usage(Mkgp2pcUsage* u) {
+  memset(u, 0, sizeof(*u));
+  process(u);
+  game_heap(u);
+  u->audioFrames = s_audioFrames;
+}
