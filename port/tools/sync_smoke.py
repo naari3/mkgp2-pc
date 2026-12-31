@@ -86,7 +86,8 @@ class Copies:
             else:
                 env.update(MKGP2PC_LINK="0")
             if cards and k in cards:
-                shutil.copy(cards[k], os.path.join(d, "card.bin"))
+                if cards[k] is not None:  # None: the unit with an empty slot (a card bought in the game)
+                    shutil.copy(cards[k], os.path.join(d, "card.bin"))
                 env.update(MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=os.path.join(d, "card.bin"))
             cmd = (["xvfb-run", "-a"] if gfx else []) + [os.path.abspath(exes[k % len(exes)])]
             log = open(os.path.join(d, "log.txt"), "w")

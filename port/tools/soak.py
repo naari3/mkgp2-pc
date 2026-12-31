@@ -8,8 +8,10 @@
 Two linked copies (one with --copies 1). A play, chosen from --seed:
 
     race     a race without a card, to the goal and back to the title
-    card     the same with card.bin put in
-    new      the same, and a new card bought after it
+    card     the same with the copy's card put in; the first card play buys
+             the card (a second coin), and every card play has to write it
+             with one play less left (REMAIN, docs/port/census.md 97)
+    new      the same, with a second coin and no card: the game sells one
     versus   both copies race each other
     leave    a race left through the way of the Esc menu's "Title"
     select   the selection screens left the same way
@@ -39,6 +41,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import extra_plays  # noqa: E402
 import sanitize_play  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "docs", "wip", "notes", "card"))
+import mkgp2card  # noqa: E402
 from sync_smoke import Copies, crashed, say, status  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -48,6 +52,14 @@ SHOWN = [("space_used", MB), ("space_largest", MB), ("private", MB), ("regions",
 WHAT = {"race": 3, "card": 3, "new": 1, "versus": 3, "leave": 4, "select": 2, "test": 2, "join": 2, "wait": 1}
 
 
+def card_remain(path):
+    """REMAIN of a card file (the field tables of docs/wip/notes/card/mkgp2card.py); None without one."""
+    if not os.path.exists(path):
+        return None
+    buf = open(path, "rb").read()
+    return mkgp2card.get(buf, mkgp2card.layout(mkgp2card.SCHEMAS["v2"]), "REMAIN")
+
+
 def usage(c):
     return {k: int(v) for k, v in re.findall(r"(\w+) (\d+)", " ".join(c.send("usage")[1]))}
 
@@ -55,10 +67,10 @@ def usage(c):
 class Soak:
     def __init__(self, args):
         self.args = args
-        card = os.path.join(args.work, "card.bin")
         os.makedirs(args.work, exist_ok=True)
-        extra_plays.blank_card(card, 2)
-        self.c = Copies(args, "soak", args.copies, args.copies > 1, cards={k: card for k in range(args.copies)})
+        # an empty slot: the first card play buys the card in the game, as a player does (a card made
+        # outside, with no plays left, was refused and never written)
+        self.c = Copies(args, "soak", args.copies, args.copies > 1, cards={k: None for k in range(args.copies)})
         self.n = args.copies
         self.at_title = [[] for _ in range(self.n)]
         self.in_race = [[] for _ in range(self.n)]
@@ -111,11 +123,26 @@ class Soak:
         if what == "versus":
             who = list(range(self.n))
         if what in ("race", "card", "new", "versus"):
+            card = os.path.join(self.c.dirs[k], "card.bin")
+            buy = what == "new" or (what == "card" and not os.path.exists(card))
             for i in who:
                 self.send(i, "coin")
-            if what == "card":
+            if buy:
+                self.send(k, "wait 20", "coin")    # the new card's price
+            elif what == "card":
                 self.send(k, "wait 60", "card")
+            log = os.path.join(self.c.dirs[k], "log.txt")
+            mark = os.path.getsize(log)
+            before = card_remain(card) if what == "card" and not buy else None
             self.drive(who, self.back, limit)
+            if what == "card" or buy:
+                with open(log, errors="replace") as f:
+                    f.seek(mark)
+                    written = "card: written" in f.read()
+                after = card_remain(card)
+                if not written or after is None or (before is not None and after >= before and before > 0):
+                    raise RuntimeError("copy %d: the card was not written as a play (written %s, REMAIN %s -> %s)"
+                                       % (k + 1, written, before, after))
         elif what == "leave":
             self.send(k, "coin")
             self.drive([k], lambda i, s, raced: s.get("flow") == "4", limit)
