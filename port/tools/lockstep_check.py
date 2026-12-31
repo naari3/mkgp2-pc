@@ -328,6 +328,15 @@ def table(args):
             m = re.match(r"__mwdt\._ZN12_GLOBAL__N_1(\d+)(\w+)$", n)
             if m:  # of a class in an unnamed namespace, by the class
                 wrapped["unnamed " + m.group(2)[:int(m.group(1))]] |= hs
+    # what a second base class's virtual table holds: `this` moved back, then
+    # the method (@12@Collide__11clCarObjectF… in main.dol)
+    thunks = collections.defaultdict(set)
+    for n, hs in code.items():
+        m = re.match(r"(__mwdt\.)?_ZThn(\d+)_(N\w+)$", n)
+        if m:
+            to = re.sub(r"^mkgp2pc_dt[012]__", "", renamed.get("_Z" + m.group(3), ""))
+            if m.group(1) or not to.startswith("__dt__"):
+                thunks["@%s@%s" % (m.group(2), to)] |= hs
     # classes in an unnamed namespace: (class, method) by their Itanium names
     unnamed = collections.defaultdict(set)
     for n, hs in code.items():
@@ -345,7 +354,9 @@ def table(args):
         name, sect, addr, kind, size = m.group(1), m.group(2), int(m.group(3), 16), m.group(4), int(m.group(5) or "0", 16)
         if name in ("strcmp", "strcpy"):
             strings.append((name.upper(), addr))
-        if kind == "function":
+        if kind == "function" and name in thunks:
+            aliases += [(h, addr) for h in thunks[name]]
+        elif kind == "function":
             hosts = code.get(name) or set()
             extra = ""
             # A constructor or destructor: the port's own body, not the bridge

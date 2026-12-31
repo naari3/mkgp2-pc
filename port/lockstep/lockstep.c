@@ -255,6 +255,10 @@ static int small_array(uint32_t a) {
   return 0;
 }
 
+/* states of random number generators: any number, also one that looks like
+ * an address of the port */
+static uint32_t s_random[8];
+static int s_nrandom;
 static uint64_t env_read(uint32_t a, int n) {
   uint64_t v = 0;
   if (a - (uint32_t)(uintptr_t)s_stack < PSTACK) {
@@ -295,6 +299,7 @@ static uint64_t env_read(uint32_t a, int n) {
     uint8_t c = w && w->mask >> (b & 3) & 1 ? w->b[b & 3] : *(volatile uint8_t*)(uintptr_t)b;
     v |= (uint64_t)c << (8 * i);
   }
+  for (int k = 0; k < s_nrandom; k++) if (h == s_random[k]) return v;
   return n == 4 && !gk_float_load ? to_console(v, 0) : v;
 }
 #define GX_PIPE(a) ((a) - 0xCC008000u < 0x20u) /* the write-gather pipe: vertex data of an inline GXPosition*() */
@@ -1019,6 +1024,8 @@ __attribute__((constructor)) static void start(void) {
       for (int k = 0; k < s_nwide; k++) if (strstr(b, s_wide[k].class)) s_fn[s_nfn].wide |= 1 << k;
       s_nfn++;
     } else if (sscanf(line, "D %x %x %x %s", &x, &y, &z, a) == 4) {
+      if (s_nrandom < 8 && y == 4 && (strcmp(a, "seed") == 0 || strstr(a, "RandSeed") && a[0] == 'g' || strcmp(a, "g_vsSharedSeed") == 0))
+        s_random[s_nrandom++] = z;
       if (s_nobj % 4096 == 0) s_obj = realloc(s_obj, (s_nobj + 4096) * sizeof *s_obj);
       s_obj[s_nobj++] = (Obj){x, y, z, strdup(a), strncmp(a, "__vt__", 6) == 0, strcmp(a, "g_itemObjectManager") == 0};
     } else if (sscanf(line, "V %x %x", &x, &y) == 2) {
