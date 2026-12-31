@@ -25,7 +25,12 @@ All the plays of `dol_check.py --more` and the linked ones together (every
 Grand Prix course, the time attack once per cup, every item, the challenge
 games, the developers' flows, the test pages with the hidden ones, the
 card faults with and without a card, versus with two and four cabinets and
-a time-out, the linked plays of `extra_plays.py netplays`):
+a time-out, the linked plays of `extra_plays.py netplays`). The Grand Prix
+and time attack plays of `sanitize_play.py` went to one course only: in a
+build without the address sanitizer its write of the course choice was
+refused, and the result lines looked normal (found 2026-12-31). The other
+courses' own functions (their gimmicks, map effects) are among the never
+called until those plays are run again:
 
 | | functions |
 |---|---|
