@@ -78,3 +78,5 @@ __ct__Q223@unnamed@mapobject_cpp@8clModelMFP10clNormal3DP8ModelDef  # the class'
 Update__16clItemBoxManagerFv  # clItemBoxManager.cpp.patch: a kart past its goal that takes a box leaves the pieces' direction unwritten; the console uses old stack words, the port 0 (census, PR 223)
 __dt__17clResultInterfaceFv  # port/patches: the scene in the middle is ended too
 DList_GetWorldFaces__FP8HSD_JObjP8HSD_PObjP17SpecialFaceSourcei  # display lists keep the console's byte order (direct call, lane 1)
+Update__7clCGameFv  # an int function with no return statement (the original's empty base Update; every game class replaces it): what comes back is whatever the register holds (direct call, lane 1)
+Update__11clCGameDemoFv  # as Update__7clCGameFv: no return statement (direct call, lane 1)
