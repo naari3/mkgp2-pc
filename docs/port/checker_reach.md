@@ -137,7 +137,7 @@ The "branch", "virtual" and "data only" groups, by what leads to them:
   kart driving into water or mud, or an item landing in it; the kart's
   water ring and splash, `KartFx_WaterRing`, `KartFx_WaterTip`, are reached
   since 2026-12-31 with `--wander 15`, which steers off the driver's line
-  now and then), items hitting
+  now and then; the mud ones never run, see below), items hitting
   a kart or held by one (`Item_Dossun_Drop` and its press effects,
   `Item_BossGaraga_CaptureKart`, the rebounds of `Item_PetitMonster` and
   `Item_TibikkoGusuri`, `Item_MameBlock_HitKart`, `Item_DeflectFromKart`,
@@ -194,6 +194,17 @@ open work.
   choice sets `g_continueChosen` after the route was chosen, while every
   `clFlow` clears it again. Five won races in a row on a card never went
   there.
+- Mud splashes (`KartFx_Mud_Update`, and the mud kind of
+  `KartFx_MudOrWaterTip` and of the item splashes): they need a ground
+  triangle with the mud-splash attribute (`TERRAINF_MUD_SPLASH`, 0x80).
+  Counting the attributes of every triangle of each Grand Prix course's
+  collision grid (2026-12-31, gdb at the first `Terrain_GetGroundHeight` of
+  a race, all 55 GP plays) found 0x80 only on the DK cup's short course
+  (118 of 4249 triangles), and on the DK cup
+  `Terrain_ApplyCup2FlagPatch` turns it into water (0x40) before anything
+  reads it. No other course has it (the battle stages were not counted).
+  Driving off the line on all 55 courses with a breakpoint on
+  `KartFx_Mud_Update` never stopped either.
 - A base class's virtual function that every class made from it replaces
   (`clInputInterface`'s input functions: the game makes only
   `clInputJAMMA`); some of "virtual, class used" is of this kind.
