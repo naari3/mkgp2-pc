@@ -4,7 +4,7 @@
 # sync_smoke.py and setup_page_sweep.py:
 #
 #   apt-get install wine wine32:i386 xvfb openbox mesa-vulkan-drivers:i386
-#   port/docker/build-win32.sh           (needs MinGW without libz-mingw-w64-dev)
+#   port/docker/build-win32.sh
 #   python3 port/tools/esc_repeat.py --iso /path/to/the.iso --exe port/tools/wine_gfx.sh
 #
 # Wine's own msvcp140.dll lacks functions Dawn calls (_Throw_Cpp_error), so

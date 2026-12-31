@@ -504,6 +504,29 @@ a linked versus race of two copies, and prints PASS or FAIL for each (about
 3 minutes; `--exe build/pc-gfx/cmake/mkgp2-gfx` for the one with rendering,
 which takes 40 minutes or more under a software renderer).
 
+### The self-test
+
+`MKGP2PC_SELFTEST=1` makes an executable of the game (with or without
+graphics, Linux or Windows) check what it needs from the C library, the
+system and the port, and leave: `selftest: PASS` and status 0, or a line
+`WRONG ...` for each difference and status 1. It needs no disc image, so CI
+runs it on Windows and on Linux.
+
+- `port/selftest/game_side.cpp` is compiled exactly as a unit of the game,
+  with the same rewrites: texts put together with `sprintf` and its family
+  (every format the game uses, rounding of ties, Shift-JIS), variable
+  arguments, string functions, shifts by 32 and more, float to int, the sign
+  of `char`, structure results, virtual calls, calls into the port.
+- `port/platform/debug/selftest.c` checks the port's side: formats, wide
+  text, the clock, threads with semaphores, locks, messages and alarms, two
+  parallel readers of a small made-up disc image, files saved and replaced.
+
+It writes a few files into the current folder. The expected values are
+written in the test, not taken from the other system.
+
+`port/tools/windows_check.py` runs it under Wine together with what does need
+the disc image ([`agents.md`](agents.md), "Landing").
+
 ## Offline or restricted networks
 
 Each fetched dependency can be pointed at a local checkout with

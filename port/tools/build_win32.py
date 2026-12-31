@@ -171,6 +171,11 @@ def aurora_args(extra):
         "-DAURORA_SDL3_PROVIDER=vendor",
         "-DAURORA_DAWN_PROVIDER=package", "-DAURORA_DAWN_PACKAGE_URL=" + DAWN_URL,
     ]
+    # Ubuntu's libz-mingw-w64-dev, which the build without graphics may need,
+    # must not be found here: Aurora builds its own zlib, and libpng stops at
+    # finding the other one. Only searches (find_path) skip this folder.
+    if not WINDOWS_HOST:
+        args.append("-DCMAKE_SYSTEM_IGNORE_PATH=/usr/i686-w64-mingw32/include")
     # MKGP2PC_CCACHE=1 (or the path of the program): compile through ccache.
     # For builds that start from an empty build directory every time (CI);
     # a build directory that is kept is as fast without it.

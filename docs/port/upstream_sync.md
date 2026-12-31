@@ -232,21 +232,24 @@ sync; the checks below do.
    `port/tools/lockstep_known.txt`, each with its reason; the report must
    list nothing under "new".
 
-   Last, the Windows executable without graphics under Wine, about eight
-   minutes with the build (packages: `port/tools/wine_nogfx.sh`; install
-   them BEFORE the Windows link, or zlib is stubbed and the game stands still
-   after the start-up screens, `stub: inflateInit_` in its log):
+   Last, the Windows executables under Wine, required before the merge
+   ([`agents.md`](agents.md), "Landing"; packages: heads of
+   `port/tools/wine_nogfx.sh` and `wine_gfx.sh`, installed BEFORE the Windows
+   link):
 
    ```
-   python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --os windows --link
+   python3 port/tools/windows_check.py --iso <image> --build
    python3 port/tools/float_ops_diff.py
-   python3 port/tools/sync_smoke.py --iso <image> --exe port/tools/wine_nogfx.sh solo versus
    ```
 
-   The second line compares the float operations of the two builds (0 must
-   differ; it reads `build/pc-census`, linked in step 5). Alone on the machine, or the races take
+   The first line builds the four executables, then runs the self-test, one
+   round of the attract loop, a solo and a linked race and the comparison of
+   pictures. The second compares the float operations of the two builds (0
+   must differ). Alone on the machine, or the races take
    twice as long. This is where a fault only Windows has shows: another
-   calling convention, structure layout or C library.
+   calling convention, structure layout or C library. A name the Windows link
+   stubs on purpose goes into `port/tools/stubs_win.txt`
+   (`port/tools/stub_diff.py`), or CI fails.
 
 8. **Pull request, CI, merge.** Say in the pull request what was run and on
    which system: "built for Windows", "runs under Wine without graphics" and

@@ -1598,6 +1598,8 @@ def main():
             # of the rename tables are spelled that way)
             files += [os.path.relpath(os.path.join(base, n), ROOT).replace(os.sep, "/") for n in names if n.endswith((".c", ".cpp"))]
     files = sorted(f for f in files if f not in REPLACED)
+    if args.link:
+        files.append("port/selftest/game_side.cpp")   # compiled as the game's own units are
     built = dict(fast_or_pool(lambda p: restore_one(p, target), lambda p: compile_one(p, target), files))
     print(f"units compiled: {len(COMPILED)} of {len(files)}"
           + (f" (the other {len(files) - len(COMPILED)}: inputs unchanged, object kept from an earlier run)" if len(COMPILED) < len(files) else ""), flush=True)
