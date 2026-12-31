@@ -227,6 +227,7 @@ GetTitleNameGlobal__9clRankLogFv
 GetTitleName__9clRankLogFiUcii
 GetVelocityPtr__10KartDriverFv
 GetVelocity__11clCarObjectFP3Vec
+GiveItemOrQueueDrop__10ItemSelectFP10KartDriveriUc
 GlobalTimer_IsRunning__Fv
 GrantItemIfBounded__10KartDriverFiUc
 HandleInitialize_Page__10clTestModeFii
@@ -531,6 +532,7 @@ TryJump__12KartMovementFf
 UpdatePage__19clCSSceneCardBrowseFi
 Update__10PairHolderFv
 Update__11MapEffectFAFv
+Update__11clCGameDemoFv
 Update__11clMapEffectFv
 Update__11clSeqEndingFv
 Update__11clWCYukinkoFv
@@ -549,6 +551,7 @@ Update__17clCSSceneNextRaceFv
 Update__18clCSPartsMsgWindowFv
 Update__18clGameRuleSelectorFv
 Update__5clCabFv
+Update__7clCGameFv
 Update__8clKPTrapFv
 Update__8clWCSnowFv
 Update__9clMiyoshiFv
