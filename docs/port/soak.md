@@ -48,6 +48,10 @@ The numbers with graphics are higher here than on a PC: the cloud has no
 graphics card, and the software driver keeps every texture in the memory of
 the process.
 
+Since then a picture is also refused when it has no room, and `gfx.log` says
+how close it came (`space:`): [hires_textures.md](hires_textures.md) "When the
+address space gets short".
+
 Two faults were found:
 
 - **hires on, course after course.** Every replacement picture shown once

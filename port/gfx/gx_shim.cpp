@@ -51,6 +51,8 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <atomic>
+#include <fstream>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -59,6 +61,7 @@
 #include <vector>
 
 #include <mkgp2pc/usage.h>
+#include "hires_room.h"
 
 extern "C" {
 void __real_GXInitTexObj(GXTexObj*, const void*, u16, u16, GXTexFmt, GXTexWrapMode, GXTexWrapMode, GXBool);
@@ -2524,6 +2527,8 @@ struct ReplacementResult {
 };
 std::optional<ReplacementResult> find_source_replacement(const GXTexObj_& obj,
                                                          const aurora::texture::TextureSourceKey& sourceKey) noexcept;
+unsigned mkgp2pc_hires_retry() noexcept; /* added by port/gfx/CMakeLists.txt */
+void mkgp2pc_hires_held(uint64_t out[3]) noexcept;
 } // namespace texture_replacement
 } // namespace aurora::gfx
 namespace aurora::gx { /* Aurora lib/gx/texture.hpp */
@@ -2642,6 +2647,62 @@ void hires_sources_poll(const char* dir) {
   }
 }
 
+/*
+ * Room for a picture (hires_room.h). A 32-bit process that finds no hole
+ * for what it asks ends, so a picture is only loaded while enough of the
+ * address space stays free for everything else; without that the game's own
+ * texture is shown. The picture is counted twice: decoded, and as the
+ * texture, which the driver may keep in the process as well. The limits lie
+ * below those of mkgp2pc_hires_flow_changed, so the normal way is that the
+ * pictures of earlier courses are given up between races and nothing is
+ * refused.
+ */
+constexpr uint64_t HIRES_KEEP_FREE = 600ull << 20;
+constexpr uint64_t HIRES_KEEP_PIECE = 160ull << 20;
+constexpr uint64_t HIRES_QUEUE = 96ull << 20; /* decoded and waiting for the GPU */
+std::atomic<uint64_t> sHiresWaiting;
+std::atomic<unsigned> sHiresRefused;
+
+/* the size of the decoded picture with its levels, from the PNG's header */
+uint64_t hires_picture_bytes(const std::filesystem::path& png) {
+  unsigned char h[24];
+  std::ifstream in(png, std::ios::binary);
+  if (!in.read(reinterpret_cast<char*>(h), sizeof(h)) || memcmp(h + 1, "PNG", 3) != 0) {
+    return 16ull << 20;
+  }
+  const auto be = [&](int at) {
+    return static_cast<uint64_t>(h[at]) << 24 | static_cast<uint64_t>(h[at + 1]) << 16 |
+           static_cast<uint64_t>(h[at + 2]) << 8 | h[at + 3];
+  };
+  return std::min<uint64_t>(be(16) * be(20) * 16 / 3, 1ull << 30) + 1;
+}
+} // namespace
+
+uint64_t mkgp2pc_hires_admit(const std::filesystem::path& png) noexcept {
+  const uint64_t bytes = hires_picture_bytes(png);
+  const uint64_t waiting = sHiresWaiting.fetch_add(bytes);
+  unsigned long long left, largest;
+  mkgp2pc_space(&left, &largest);
+  if (left >= HIRES_KEEP_FREE + 2 * (waiting + bytes) && largest >= HIRES_KEEP_PIECE + bytes) {
+    return bytes;
+  }
+  sHiresWaiting -= bytes;
+  if (sHiresRefused++ == 0) {
+    fprintf(stderr, "hires: %llu MB of address space left, %llu in one piece: textures without room stay as the game has them\n",
+            left >> 20, largest >> 20);
+  }
+  return 0;
+}
+bool mkgp2pc_hires_queue_free() noexcept { return sHiresWaiting < HIRES_QUEUE; }
+void mkgp2pc_hires_release(uint64_t room) noexcept {
+  if (room == UINT64_MAX) {
+    sHiresWaiting = 0;
+  } else {
+    sHiresWaiting -= room;
+  }
+}
+
+namespace {
 aurora::texture::ReplacementGroup sHiresGroup;
 bool sHiresOn;
 const char* hires_dir() {
@@ -2669,6 +2730,7 @@ void hires_set(bool on) {
     mkgp2pc_dvd_open_hook = hires_file_opened;
   } else {
     mkgp2pc_dvd_open_hook = nullptr;
+    aurora::gfx::texture_replacement::mkgp2pc_hires_retry(); /* forgets them */
     aurora::texture::unregister_replacements(sHiresGroup);
     sHiresGroup.registrations.clear();
     sHiresSources.clear();
@@ -2681,6 +2743,7 @@ void hires_set(bool on) {
 extern "C" {
 /* after aurora_initialize */
 void mkgp2pc_hires_init(void) {
+  mkgp2pc_space_take();
   const char* e = getenv("MKGP2PC_HIRES");
   hires_set(e != nullptr && *e != 0 && strcmp(e, "0") != 0);
 }
@@ -2702,6 +2765,7 @@ void mkgp2pc_hires_flow_changed(void) {
   const bool low = u.spaceFree < 1200 * kMb || u.spaceLargest < 400 * kMb;
   if (!low) {
     s_before = 0;
+    aurora::gfx::texture_replacement::mkgp2pc_hires_retry(); /* there is room again */
     return;
   }
   if (s_before != 0 && u.spaceFree < s_before + 100 * kMb) {
@@ -2710,8 +2774,22 @@ void mkgp2pc_hires_flow_changed(void) {
   s_before = u.spaceFree;
   fprintf(stderr, "hires: %llu MB of address space left, %llu in one piece: the textures loaded so far are given up\n",
           u.spaceFree / kMb, u.spaceLargest / kMb);
+  aurora::gfx::texture_replacement::mkgp2pc_hires_retry(); /* forgets them */
   aurora::texture::unregister_replacements(sHiresGroup);
   sHiresGroup = aurora::texture::load_replacement_directory(hires_dir());
+}
+/* One line after each race and at each title: how close it came. */
+void mkgp2pc_space_report(void) {
+  unsigned long long left, largest, least, piece;
+  uint64_t held[3];
+  mkgp2pc_space(&left, &largest);
+  mkgp2pc_space_lowest(&least, &piece);
+  aurora::gfx::texture_replacement::mkgp2pc_hires_held(held);
+  fprintf(stderr,
+          "space: %llu MB left, never below %llu MB since the start (largest piece %llu, never below %llu); hires: %llu "
+          "pictures, %llu MB, %u not loaded for lack of room\n",
+          left >> 20, least >> 20, largest >> 20, piece >> 20, static_cast<unsigned long long>(held[0]),
+          static_cast<unsigned long long>(held[1]) >> 20, sHiresRefused.load());
 }
 /* the menu's setting (port_settings.h) */
 int mkgp2pc_hires_on(void) { return sHiresOn; }

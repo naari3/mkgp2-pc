@@ -81,8 +81,11 @@ some of the menu's textures, 16:9 at 2.25 times the window, went through the
 loading with 3.84 GB taken, of which Windows itself counts 1.4 GB; without the
 list of pipelines (then made when first drawn with) the same took 2.6 GB.
 With the whole texture folder the game ended at that place, three times out of
-three, with 4.17 GB taken on the Linux side. So windows_check.py plays its
-round with enlarged textures without the list. On a graphics card the textures lie in its own memory: 719 MB were
+three, with 4.17 GB taken on the Linux side. So windows_check.py compares
+its round with enlarged textures without the list. Since then textures without
+room stay as the game has them ([hires_textures.md](hires_textures.md) "When
+the address space gets short"); its play `tight` goes into the race with the
+list and enlarged textures. On a graphics card the textures lie in its own memory: 719 MB were
 measured at the most on the PC with x4 courses and anti-aliasing (2026-11).
 
 ## State

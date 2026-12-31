@@ -625,6 +625,7 @@ static int s_keyDefaults[KEY_ACTIONS][KEYS_PER_ACTION]; /* the table before MKGP
 void mkgp2pc_hires_init(void); /* gx_shim.cpp */
 void mkgp2pc_hires_toggle(void);
 void mkgp2pc_hires_flow_changed(void);
+void mkgp2pc_space_report(void);
 
 static void key_map_load(void) {
   const char* p = getenv("MKGP2PC_KEYS");
@@ -1855,10 +1856,18 @@ static int s_stallMs = -1;
 
 static int SDLCALL stall_thread(void* arg) {
   int written = 0, reported = 0;
+  unsigned rounds = 0;
   (void)arg;
   mkgp2pc_diag_prepare();
-  while (written < 20) {
+  while (true) {
     SDL_Delay(20);
+    if (rounds++ % 250 == 0) { /* every 5 s: the lowest point of the address space */
+      unsigned long long left, largest;
+      mkgp2pc_space(&left, &largest);
+    }
+    if (written >= 20) {
+      continue;
+    }
     int beat = SDL_GetAtomicInt(&s_stallBeat);
     int now = (int)(SDL_GetTicks() & 0x7fffffff);
     if (beat == 0 || beat == reported || now - beat < s_stallMs) {
@@ -2154,6 +2163,9 @@ void VIWaitForRetrace(void) {
   static int s_flow = -1;
   int flow = mkgp2pc_nav_current_flow();
   if (flow != s_flow && !s_inFrame) {
+    if (flow == MKGP2PC_FLOW_MENU || s_flow == MKGP2PC_FLOW_RACE || s_flow == MKGP2PC_FLOW_CHALLENGE) {
+      mkgp2pc_space_report();
+    }
     s_flow = flow;
     if (flow == MKGP2PC_FLOW_MENU) { /* what grows from game to game, docs/port/soak.md */
       pace_report(1, "outside races");
