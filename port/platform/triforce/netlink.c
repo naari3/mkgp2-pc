@@ -1740,6 +1740,11 @@ static float s_placedAt[MAX_CABINETS][3];
 static float s_probeLocal[3];
 static uint64_t s_probeChanged, s_probeSum;
 static int s_probeWaiting, s_probeCount, s_probeWorst;
+/* The same for a button being pressed (an item): buttons always go through
+ * the host's frame, also for a kart driven here. */
+static uint32_t s_probeButtons, s_probePressed;
+static uint64_t s_probePressedAt, s_probeButtonSum;
+static int s_probeButtonCount, s_probeButtonWorst;
 
 static void probe_used(const void* used, uint64_t now) {
   if (s_probeWaiting && memcmp(s_probeLocal, used, sizeof(s_probeLocal)) == 0) {
@@ -2026,6 +2031,25 @@ static void probe_tick(uint64_t now) {
     if (back != NULL && !s_driving) { /* a kart driven here says so itself (mkgp2pc_link_kart) */
       probe_used(back, now);
     }
+    uint32_t buttons, held;
+    memcpy(&buttons, mine + 3, sizeof(buttons));
+    if (buttons & ~s_probeButtons) {
+      s_probePressed = buttons & ~s_probeButtons;
+      s_probePressedAt = now;
+    }
+    s_probeButtons = buttons;
+    if (back != NULL && s_probePressed) {
+      memcpy(&held, back + 3, sizeof(held));
+      if ((held & s_probePressed) == s_probePressed) {
+        int ms = (int)(now - s_probePressedAt);
+        s_probePressed = 0;
+        s_probeButtonSum += (uint64_t)ms;
+        s_probeButtonCount++;
+        if (ms > s_probeButtonWorst) {
+          s_probeButtonWorst = ms;
+        }
+      }
+    }
   }
   if (now - second >= 1000) {
     if (second != 0 && g_syncTarget == 0x2C) {
@@ -2035,11 +2059,17 @@ static void probe_tick(uint64_t now) {
               g_isCommHost ? "host" : s_driving ? "client (drives its kart)" : "client",
               (double)(clockThen - g_raceTimeRemaining) * 1000.0 / (double)(now - second), retraces,
               s_probeCount ? (int)(s_probeSum / (uint64_t)s_probeCount) : -1, s_probeWorst, s_probeCount, still);
+      if (s_probeButtonCount) {
+        fprintf(stderr, "probe: a button press comes back after %d ms (worst %d, %d presses)\n",
+                (int)(s_probeButtonSum / (uint64_t)s_probeButtonCount), s_probeButtonWorst, s_probeButtonCount);
+      }
     }
     second = now;
     clockThen = g_raceTimeRemaining;
     retraces = still = s_probeCount = s_probeWorst = 0;
     s_probeSum = 0;
+    s_probeButtonCount = s_probeButtonWorst = 0;
+    s_probeButtonSum = 0;
   }
 }
 

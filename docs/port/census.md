@@ -3724,3 +3724,31 @@ itself, nothing said; with a copy built with `MKGP2PC_BUILD_ID=otherbuild1`,
 both logged the other's build; with the build before this change, the new
 copy logged "an older one". All three linked and raced. Not tried: two
 different disc images. Linux only.
+
+## 81. How late the item button is over the network (2026-12-30)
+
+A client drives its own kart (`netlink.c`, wheel and pedals act within a
+frame), but its buttons still go to the host and come back in the host's
+race frame before the kart uses them: the host decides which item a kart
+holds. `MKGP2PC_LINK_PROBE` now also logs, per second, how long a newly
+pressed button took to show up in this cabinet's entry of the race frame
+it steps with (`probe: a button press comes back after N ms`), and
+`link_conditions.py --items S` presses the item button on every copy
+every S seconds of the race and prints the mean and worst per copy.
+
+One race each, two copies (four in the last row), with `--items 2`:
+
+| round trip, jitter, loss | host | client |
+|---|---|---|
+| 0 | 17 ms (worst 19) | 83 ms (worst 84) |
+| 50 ms, 10 ms, 1 % | 17 ms | 163 ms (worst 184) |
+| 100 ms, 20 ms, 2 % | 17 ms | 225 ms (worst 250) |
+| 150 ms, 30 ms, 3 % | 17 ms | 290 ms (worst 301) |
+| 100 ms, 20 ms, 2 %, four copies | 17 ms | 215, 222, 227 ms (worst 249) |
+
+So a client's item button is late by the round trip plus about 80 ms:
+the frames the client keeps in hand behind the host so that its race does
+not stand still when a frame is late. Making it shorter would change how
+the race runs (the client would step ahead of the host's word on items),
+so it is left as it is and reported. All races ran at full speed and the
+copies agreed on ranks and laps. Linux, no-graphics build.
