@@ -32,6 +32,15 @@ and the game's heap (control port `usage`). At the end, per copy and per
 start of that copy, the first and last samples: what grows from race to
 race in a copy that ran throughout.
 
+With --gfx the copies are the graphics build, each on an Xvfb display of
+its own (Vulkan on the processor, so slow: give --limit room), as a
+player starts it from the launcher: --card gives each a card (one of the
+first game, which the game rewrites as this game's at the first entry),
+--hires DIR the enlarged textures, --set NAME=VALUE more settings
+(MKGP2PC_ASPECT=16:9), --same-folder runs all copies in one folder with one
+card file, as two games started from the launcher of one installation do
+(two players on one PC: MKGP2PC_PAD_PLAYER 1, 2, ...).
+
 Exit status 0 when every race without a drop ended with all copies agreed,
 and every drop ended in the link error screen for the others.
 Written for docs/port/census.md section 95.
@@ -73,6 +82,16 @@ def kill_group(p):
     p.wait()
 
 
+def first_game_card(path):
+    """An empty card of the first game (version 1; extra_plays.blank_card)."""
+    data = bytearray(69)
+    data[0:3] = b"MKA"
+    data[4] = 1 << 5
+    data[3] = sum(data) & 0xFF
+    with open(path, "wb") as f:
+        f.write(data)
+
+
 def usage(c):
     try:
         return {k: int(v) for k, v in re.findall(r"(\w+) (\d+)", " ".join(c.send("usage")[1]))}
@@ -86,6 +105,7 @@ class Soak:
         self.n = args.copies
         self.procs, self.cs, self.logs = [None] * self.n, [None] * self.n, [None] * self.n
         self.gen = [0] * self.n           # how many times each copy was started
+        self.xs = [None] * self.n         # --gfx: each copy's Xvfb
         self.samples = {}                 # (copy, start) -> usage after each race
         self.room = 1
         self.helpers = []
@@ -101,8 +121,14 @@ class Soak:
             time.sleep(1)
 
     def start(self, k):
-        d = os.path.join(self.args.work, f"cab{k + 1}")
+        d = os.path.join(self.args.work, "one" if self.args.same_folder else f"cab{k + 1}")
         os.makedirs(d, exist_ok=True)
+        card = os.path.join(d, "card.bin")
+        # one folder: the second game that inserts a card takes card.bin.2
+        # (the first is locked by the first game), and so on (card_reader.c)
+        mine = os.path.join(d, "card.bin.%d" % (k + 1)) if self.args.same_folder and k else card
+        if self.args.card and not os.path.exists(mine):
+            first_game_card(mine)
         for _ in range(60):  # a copy just ended under Wine lets its port go a little later
             with socket.socket() as probe:
                 if probe.connect_ex(("127.0.0.1", self.args.control + k)) != 0:
@@ -115,12 +141,29 @@ class Soak:
                    MKGP2PC_CONTROL=str(self.args.control + k), MKGP2PC_LINK_PORT=str(self.args.link_port),
                    MKGP2PC_LINK_DELAY=str(self.args.rtt // 2), MKGP2PC_LINK_JITTER=str(self.args.jitter),
                    MKGP2PC_LINK_LOSS=str(self.args.loss), XDG_DATA_HOME=d, SDL_AUDIO_DRIVER="dummy")
+        if self.args.card:
+            env.update(MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=card)
+        if self.args.gfx:
+            env.pop("MKGP2PC_HZ")
+            display = f":{self.args.display + k}"
+            if self.xs[k] is None:
+                self.xs[k] = subprocess.Popen(["Xvfb", display, "-screen", "0", "1280x960x24"], stdout=subprocess.DEVNULL,
+                                              stderr=subprocess.DEVNULL, start_new_session=True)
+                time.sleep(1)
+            env.update(DISPLAY=display, MKGP2PC_ALLOW_CPU="1", MKGP2PC_BACKEND=os.environ.get("MKGP2PC_BACKEND", "vulkan"),
+                       LP_NUM_THREADS="1", MKGP2PC_PAD_PLAYER=str(k + 1))
+            env.pop("XAUTHORITY", None)
+        if self.args.hires:
+            env.update(MKGP2PC_HIRES="1", MKGP2PC_HIRES_DIR=os.path.abspath(self.args.hires))
+        for kv in self.args.set:
+            name, _, value = kv.partition("=")
+            env[name] = value
         if self.args.room:
             env.update(MKGP2PC_LINK_ROOM=f"soak {self.room}", MKGP2PC_LINK_SERVER=f"http://127.0.0.1:{self.args.server_port}",
                        MKGP2PC_LINK_STUN=f"127.0.0.1:{self.args.stun_port}")
             env.pop("MKGP2PC_PCB_ID", None)
         self.gen[k] += 1
-        self.logs[k] = os.path.join(d, f"log{self.gen[k]}.txt")
+        self.logs[k] = os.path.join(d, f"log{k + 1}_{self.gen[k]}.txt")
         self.procs[k] = subprocess.Popen([os.path.abspath(self.args.exe)], cwd=d, env=env, stdout=open(self.logs[k], "w"),
                                          stderr=subprocess.STDOUT, start_new_session=True)
         for _ in range(240):
@@ -170,6 +213,10 @@ class Soak:
         n, cs = self.n, self.cs
         for c in cs:
             c.send("coin")
+        if self.args.card:
+            for c in cs:
+                c.send("wait 30")
+                c.send("card")
         for c in cs:
             c.send("wait 600")
         t0 = time.time()
@@ -339,6 +386,9 @@ class Soak:
     def close(self):
         for k in range(self.n):
             self.stop(k)
+        for x in self.xs:
+            if x is not None:
+                kill_group(x)
         for h in self.helpers:
             h.kill()
             h.wait()
@@ -363,6 +413,12 @@ def main():
     ap.add_argument("--server-port", type=int, default=8787)
     ap.add_argument("--stun-port", type=int, default=3478)
     ap.add_argument("--limit", type=float, default=420, help="seconds a race may take")
+    ap.add_argument("--gfx", action="store_true", help="--exe is the graphics build: an Xvfb display each")
+    ap.add_argument("--display", type=int, default=120, help="--gfx: the first display")
+    ap.add_argument("--card", action="store_true", help="a card in each copy (a first-game card to begin with)")
+    ap.add_argument("--hires", metavar="DIR", help="enlarged textures (MKGP2PC_HIRES=1)")
+    ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another setting")
+    ap.add_argument("--same-folder", action="store_true", help="all copies in one folder, one card file")
     args = ap.parse_args()
     if not args.iso:
         ap.error("no disc image: --iso or MKGP2_ISO")
