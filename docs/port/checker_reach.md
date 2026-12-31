@@ -508,3 +508,26 @@ card flow's never-called functions, the drawing, the updates, the choices and
 the panel openings are compared; the constructors, `Finish`, the ejects and
 the card writes load textures from the disc (`DVDOpen`), which the checker
 does not compare.
+
+### The calls that crashed (2026-12-31, 20:30)
+
+The item functions that take the item's work area (`ItemWorkCommon *`) were
+given some other object: `direct_call.py` only recognized work types whose
+name ends in `Work`. With the item's own work area, `Item_MameBlock_HitKart`,
+`Item_PetitMonster_HitRebound` and `Item_BossGaraga_CaptureKart` run and
+compare the same (daily check: 611 functions). Of the 42 functions with a
+crash in some call, these still crash in every call, for a reason in the
+caller's state, not in the port:
+- `NamCam_LoadImage`, `NamCam_PollImage`: the camera's image buffer
+  (hardware).
+- `Effect_DebrisArray_DrawForward`, `Rebind__15DebrisResponder`,
+  `Effect_ParticleBurst_Draw`: effect draws given effects of another kind
+  (no race makes debris or particle bursts).
+- `WhirlInTornado__10ItemObject`, `Item_BananaTrainWhirl_Update`: need a
+  tornado item in the work area.
+- `Item_Tick_HonooNoMotoFlame`: the flame follows a kart model matrix that
+  the item only gets from the item that drops it.
+- `Close__9clCSParts`: the base parts have no animation (`clCSAnim`) until a
+  scene loads one.
+The card flow's steps crash because the menu input singleton is missing;
+they are `scenes_low.txt` scenes now.
