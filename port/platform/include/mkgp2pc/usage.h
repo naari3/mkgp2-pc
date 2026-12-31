@@ -5,19 +5,31 @@
 extern "C" {
 #endif
 
-/* What the process uses of what can run out (port/platform/debug/usage.c). */
+/* What the process uses of what can run out (port/platform/debug/usage.c).
+ * The 64-bit counts come first and the ints fill whole 8-byte words: this
+ * header is read by code built with -malign-double (link_census.py, the
+ * platform code) and by code built without it (port/gfx through CMake), and
+ * a 64-bit field behind an odd number of ints would sit 4 bytes apart in the
+ * two (on Linux the graphics build's VIWaitForRetrace had 84 bytes for the
+ * 88 usage.c cleared). */
 typedef struct {
   unsigned long long spaceUsed;    /* address space taken, reserved included */
   unsigned long long spaceFree;    /* not taken */
   unsigned long long spaceLargest; /* the largest hole in it */
   unsigned long long privateBytes; /* memory only this process has */
+  unsigned long long heapUsed, heapFree, heapLargest; /* the game's own heap */
+  unsigned long long audioFrames; /* rendered for the sound device since the start */
   int regions;
   int threads;
   int handles; /* Windows: kernel handles; Linux: open files */
-  unsigned long long heapUsed, heapFree, heapLargest; /* the game's own heap */
   int heapBlocks, heapHoles;
-  unsigned long long audioFrames; /* rendered for the sound device since the start */
+  int unused;
 } Mkgp2pcUsage;
+#ifdef __cplusplus
+static_assert(sizeof(Mkgp2pcUsage) == 88, "Mkgp2pcUsage: the same layout with and without -malign-double");
+#else
+_Static_assert(sizeof(Mkgp2pcUsage) == 88, "Mkgp2pcUsage: the same layout with and without -malign-double");
+#endif
 
 void mkgp2pc_usage(Mkgp2pcUsage* u);
 /* From the sound output, any thread. */
