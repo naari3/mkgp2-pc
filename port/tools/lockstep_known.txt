@@ -77,3 +77,4 @@ BuildKeys__9NameEntryFv  # SJIS_WORD reads two bytes of a string in the port's m
 __ct__Q223@unnamed@mapobject_cpp@8clModelMFP10clNormal3DP8ModelDef  # the class's table pointer stands behind its members in main.dol (clModel: next, def, jobj, frame, offset, then the virtuals)
 Update__16clItemBoxManagerFv  # clItemBoxManager.cpp.patch: a kart past its goal that takes a box leaves the pieces' direction unwritten; the console uses old stack words, the port 0 (census, PR 223)
 __dt__17clResultInterfaceFv  # port/patches: the scene in the middle is ended too
+DList_GetWorldFaces__FP8HSD_JObjP8HSD_PObjP17SpecialFaceSourcei  # display lists keep the console's byte order (direct call, lane 1)
