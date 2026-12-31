@@ -25,12 +25,10 @@ All the plays of `dol_check.py --more` and the linked ones together (every
 Grand Prix course, the time attack once per cup, every item, the challenge
 games, the developers' flows, the test pages with the hidden ones, the
 card faults with and without a card, versus with two and four cabinets and
-a time-out, the linked plays of `extra_plays.py netplays`). The Grand Prix
-and time attack plays of `sanitize_play.py` went to one course only: in a
-build without the address sanitizer its write of the course choice was
-refused, and the result lines looked normal (found 2026-12-31). The other
-courses' own functions (their gimmicks, map effects) are among the never
-called until those plays are run again:
+a time-out, the linked plays of `extra_plays.py netplays`). (The checker's
+build links `port/sanitize/control_host.c`, so the control port's `w32`
+works there and `sanitize_play.py` drives every course; the one-course
+plays found on 2026-12-31 were of sanitizer builds without `address`.)
 
 | | functions |
 |---|---|
@@ -93,27 +91,75 @@ The "branch", "virtual" and "data only" groups, by what leads to them:
 - The card: the card check after inserting a card that has played Grand
   Prix, items or battles (`clFlowCCGP`, `clFlowCCItem`,
   `clFlowCCCharaItem`, `clFlowCCBattle`), renewing an old card
-  (`clMnCardRenew`), the card errors (`clMnCardErr`). They need a card with
-  that history, which the plays' cards do not have.
-- The time attack's results past the ranking and the name entry, which the
-  plays reach: the banner of a first clear (`RecordBanner`, shown when
-  `RoundResult::firstClear` is set), the password and the coin continue
-  (`TaPassword_*`, `CoinContinue`), a best record
-  (`PlayStats_IncTaBestRecord`), the ghost's appearance (`clCSPartsAppearGhost`).
-- The next race of a cup (`clCSSceneNextRaceGP`), all cups cleared
-  (`PlayStats_IncAllCupsClearedFinalMilestone`). Not looked into further.
+  (`clMnCardRenew`, `clRsCard::Renew`, `RewriteOldCard`), the card errors
+  (`clMnCardErr`), a card ejected in the middle (`TickEject` of `CardRead`,
+  `CardRenew`, `OldCardRewrite`). They need a card with that history or a
+  fault at that moment.
+- Since 2026-12-31 (`sanitize_play.py --card ... --poke`): the kart screen
+  (`clFlowKart`: `clFlowChara` goes there when the card's coin mileage
+  unlocks a second kart, `--poke 11:g_playerData+0x1B4=99999`) and the item
+  screen (`clFlowItem`: `IsItemSelectAllowed`, a card in and an item-select
+  round, i.e. the fourth round, the Koopa cup, or the first round of the
+  Rainbow cup; `--poke 27:g_cupId=5`). Both compared with no difference.
+- The time attack's results, which the card play reaches since 2026-12-31
+  (the password, `TaPassword_Build`, and the coin continue, `CoinContinue`).
+  Still not: the banner of a first clear (`RecordBanner`, only when
+  `RoundResult::firstClear` is set), a best record at 150 cc without the
+  ghost (`MarkCourseCompleted`, `PlayStats_IncTaBestRecord`: the time must
+  beat the course's record), first place against the ghost
+  (`MarkCourseVisited`), the result screen read back from a password still
+  held from an earlier time attack (`TaPassword_Get*` in
+  `clCSSceneAccoladeTA`'s constructor, only while `g_taPasswordValid` is
+  set), the ranking row (`TextRow`).
+- The Grand Prix with a card after a win: `clCSSceneAccolade` sets
+  `g_continueAfterGpClear` only when the local kart won the race, and
+  `clRsContinueGP` goes to the next race (`clCSSceneNextRaceGP`) only when
+  the player then chose to continue. The automatic driver does not win.
+  All cups cleared: `PlayStats_IncAllCupsClearedFinalMilestone`.
+- The first-person view (`ToggleFirstPersonView`, `SetFirstPersonView`,
+  `IsIntroPlaying`): the cancel button during a race, with a coin mileage of
+  4,000 or more (`COINS_VIEW_UNLOCK`). The plays never press cancel in a
+  race.
+- Linked cabinets: the faces over the other cabinets' karts react to items
+  (`clEFacePoly`, `clEFacePolyEffect`: `clEnemyFace` makes faces only for
+  karts of other cabinets, and `KartDriver::RecordItemHit` asks for the
+  reaction when an item hits one); the battle's entry and next race
+  (`clFlowEntryBT`, `clFlowFigureBT`, `clCSSceneNextRaceBT`,
+  `clRsContinueTaskBT`'s choices).
 - Effects that need a terrain or a hit: water, mud and splashes
-  (`Effect_Water*`, `KartFx_Mud`), items hitting a kart or held by one
-  (`Item_Dossun_*`, `Item_BossGaraga_*`, `Item_Tick_BikuriHako`'s burst,
-  the Koopa fire), the enemy face effects of the challenge games
-  (`clEFacePolyEffect`), the klaxon. The automatic driver keeps to the middle
-  of the course and the given items mostly miss.
+  (`Effect_Water*`, `KartFx_Mud`, `KartFx_Water*`, `Effect_MudOrWater*`: a
+  kart driving into water or mud, or an item landing in it), items hitting
+  a kart or held by one (`Item_Dossun_Drop` and its press effects,
+  `Item_BossGaraga_CaptureKart`, the rebounds of `Item_PetitMonster` and
+  `Item_TibikkoGusuri`, `Item_MameBlock_HitKart`, `Item_DeflectFromKart`,
+  `RaceVoice_OnItemDeflected`, a shield blocking an item:
+  `clRankLog::OnShieldBlock`), the klaxon's notes and sparks, the steering
+  effects `clEffectSteering::InitForDelay`/`Shake`/`Split`. The automatic
+  driver keeps to the middle of the course and the given items mostly miss.
+  The held-item animations of `KartDriver` for the conga, the boing punch and
+  the tongue (`TickConga`, `TickBiyoyonPunch`, `TickBeroAttack`) were not
+  reached even with those items given: not looked into further.
+- An overtaking voice (`clCarObject::PlayOvertakeVoice`): the player's kart
+  gains a place while more than 800 units from the kart it passed
+  (`PathManager::UpdateAll`).
 - The attract loop's later pages (`clCSPartsNamco`, `clCSPartsNintendo`,
   `clCSPartsSales`, `clCSPartsRanking`, `clCSPartsNamcam`): the daily play
   stops after 200 seconds. `dol_check.py --more attract` runs the whole loop
   in parts (`extra_plays.py attractparts`).
 - The operator's test pages that the test play does not open (card unit
-  cleaning, some settings pages).
+  cleaning `CardRW_CleaningTest_Page`, the card unit's read/write, dispense,
+  reprint and repair tests, the camera test, the backup clear pages:
+  `Backup_ClearAll`, `Backup_ClearBookkeeping`, `Backup_ClearHiScores`).
+- The cabinet's hardware: the boards' faults (`nsWakeup` camera and card
+  printer checkers, `StrPcb_DrawErrorScreen`, `CameraCheckFailed_Set`), the
+  shutdown on leaving the game for the test menu (`Game_Shutdown`,
+  `Backup_Shutdown`, `AcLib_Shutdown`, `clSound::shutdown` and the other
+  `*_Shutdown`: the test button restarts the port instead,
+  `OSResetSystem`), the link layer the port replaces (`PCBComm_*`,
+  `PcbSync_*`, `TCPConn_*` buffers), the card unit's own commands
+  (`Sci2Card_*`), the camera (`NamCam_*`), the JVS input (`JvsInput_*`:
+  the port's input comes from the keyboard and pads). These are stand-ins
+  in the port, so comparing them would say little.
 
 These need a scene that makes the event (a card file with the history, a
 time below the record, a kart steered into water); new plays for them are
