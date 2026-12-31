@@ -8,8 +8,14 @@
 The pictures stay on this machine: nothing of the game goes into the
 repository. Each "play" below is one run of the rendering build under its
 own Xvfb, without the frame limit and with every frame drawn, so that a
-retrace shows the same picture in every run (census.md 89, frame_shots.py).
-Inputs are given by retrace (MKGP2PC_SCRIPT: coins, the item button, the
+retrace shows the same picture in every run (census.md 89 and 92, frame_shots.py).
+The game reads the clock in many places (blinking, menus, random seeds,
+busy waits) and the dummy sound device runs on wall time; so each run sets
+MKGP2PC_FRAME_CLOCK=1 (os_min.c: the time base follows the frame counter)
+and MKGP2PC_AUDIO_DUMP=/dev/null (sound mixed a frame at a time). A build
+from before the frame clock (main before 2026-12-31) needs that OSGetTime
+copied in, with the same starting date, or every blink and the demo races
+differ. Inputs are given by retrace (MKGP2PC_SCRIPT: coins, the item button, the
 test switch). Where a control-port command is needed (autodrive), the game
 is paused at that retrace by the script, the command is sent while it
 stands, and it is resumed, so the command lands on the same frame every
@@ -17,7 +23,8 @@ run. A course is reached by making the attract demo load it (force_cup.gdb;
 the line of the breakpoint is looked up in the build's own source, --src).
 
 Plays (--plays picks some by name, `course_*` all courses; `--plays quick`
-is the short set for the daily upstream check, about three minutes):
+is the short set for the daily upstream check, under two minutes a build
+on four cores):
   boot      the NOTICE screen, the logo, the attract pages and its demo race
   gp        coins, every selection screen of a Grand Prix, the course intro,
             the race on autodrive, the goal, results and the podium
@@ -27,7 +34,7 @@ is the short set for the daily upstream check, about three minutes):
   test      the test mode's menu and pages
   course_<cup>_<long>_<variant>_r<rev>
             each course the game can ask for (cup rounds and the course
-            menu), in the demo race, three retraces each
+            menu), in the demo race, four retraces each
 
 Options that change the picture: --aspect 16:9 (MKGP2PC_ASPECT), --hires DIR
 (MKGP2PC_HIRES with that folder). Compare only folders shot with the same
@@ -349,7 +356,7 @@ def compare(a, b):
             shift = None
             if n:
                 # the same picture a few frames earlier or later (--burst on the second build)?
-                for k in sorted(range(-9, 10), key=abs):
+                for k in sorted(range(-60, 61), key=abs):
                     pk = pb[:-4] + "@%+d.png" % k
                     if k and os.path.exists(pk):
                         dk = ImageChops.difference(ia, Image.open(pk).convert("RGB")).convert("L")
@@ -371,7 +378,7 @@ def compare(a, b):
                 ab.save(pb[:-4] + "_ab.png")
         if not rows:
             first = "(no pictures in %s)" % a
-        else:
+        elif os.path.isdir(os.path.join(b, play)):
             for name in sorted(n for n in os.listdir(os.path.join(b, play)) if n.endswith(".png")
                                and not n.endswith(("_diff.png", "_ab.png")) and "@" not in n
                                and not os.path.exists(os.path.join(a, play, n))):

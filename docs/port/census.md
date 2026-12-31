@@ -4259,3 +4259,68 @@ The port now keeps the first frame's two values for each pie
 (`PieItem.cpp.patch`, a table of 16 pies) and uses them on every frame. This
 is a guess for the frames after the first. The two cups' rounds 4 and 5
 played again: no NaN.
+
+## 92. Pictures of two builds compared frame by frame; 12-22 against today (2026-12-31)
+
+Cloud Linux only (Xvfb, Mesa). `port/tools/screen_check.py` takes the
+pictures of fixed retraces with one build, then with another, and compares
+them pixel by pixel (built on frame_shots.py, census 89). Plays: `boot`
+(NOTICE, logo, attract pages, demo race), `gp` (coins, every selection
+screen, course intro, the race on autodrive, goal, results, podium, coin
+count), `menus` (the same up to the first race seconds), `card` (card
+reader on: making a card, the name entry), `test` (test menu and pages),
+and `course_<cup>_<long>_<variant>_r<rev>` for each of the 55 courses the
+game asks for (demo race forced by force_cup.gdb, four retraces each).
+`--aspect 16:9` and `--hires DIR` change the picture; `--burst N` adds the
+N frames on either side, and `compare` then says when a picture is only a
+few frames away (a timing change, not a drawing one). Nothing of the game
+goes into the repository: the folders stay on the machine.
+
+**Same picture every run.** NOLIMIT alone was not enough: two runs of one
+build differed in the race from about the course intro on (race end at
+retrace 10820 in one, 10850 in the other). The game reads the clock in
+many places (blinking, menu timers, random seeds, Stopwatch busy waits) and
+SDL's dummy sound device pulls on wall time. Each play therefore sets
+`MKGP2PC_FRAME_CLOCK=1` (new, os_min.c: OSGetTime is 2026-01-01 00:00 plus
+one 59.94 Hz period a retrace plus one tick a call within it, per thread)
+and `MKGP2PC_AUDIO_DUMP=/dev/null` (sound mixed a frame at a time, already
+there). With both, two runs of today's main gave 0 differing pixels in
+every picture of `boot` and of the whole `gp` play (20 pictures to the
+coin count, race end at 11120 both times), and in `menus` and `card`.
+
+**12-22 build (e83af8e2) against main (3f55c95b5).** The old build got the
+same OSGetTime for the run (the starting date matters only for blinks; an
+older date gave the same pictures here). Every picture except `test`
+differed, so the cause of each difference was found by building 18 of the
+114 merges in between (first parent) with the same clock and bisecting.
+
+| pictures | what differs | from |
+|---|---|---|
+| class select | 12-22: the right arrow and the red cancel button in "対戦キャンセルボタン を押しながら" never drawn; now both | decomp merge PR 117: a 12-22 fault mended |
+| character select | 12-22: the speed/weight/top speed stars stay empty (every frame of 1160-1240); now Mario's 3/3/3 | PR 117: a 12-22 fault mended |
+| NOTICE at 60 | 12-22: still black at 60; now NOTICE with its count from the first frames; logo at 700 the same | decomp merge PR 123 |
+| course intro | the item boxes turned a little further | decomp merge PR 125 |
+| intro 2, race, camera screen, podium | other rival characters (Bowser and Mametchi for Waluigi and Peach), so a different race | decomp merge PR 126: random numbers in another order |
+| title, entry, logo, attract, cup, round, items, card screens | 1 to 2,138 pixels one step of colour apart (149,183,255 to 149,182,255) or an icon a pixel turned | PR 168: maths functions with the console's results to the last bit |
+| demo races, all 55 courses, GP race and results | different runs from the first race frames | PR 125, 126, 168 (as above) |
+| test | not comparable: the 12-22 build kept the control port open over the test switch's restart, so the restarted copy could not open it | PR 138 (descriptors close at the exec) |
+
+None is an unintended fault: two are faults of 12-22 that PR 117 mended,
+the rest are the console-exact maths and the random number order. No
+course picture showed missing or broken drawing on either build (dark
+skies of cup 2 and the dust shots of cup 7 are the same in both).
+
+`--burst 40` on today's build found no old picture within 40 frames of any
+of the menu pictures: these are differences of state, not of timing.
+
+**Daily check.** `--plays quick` (boot, menus, test) took 103 s for one
+build on the four-core cloud machine, so before + after + compare is about
+four minutes; it is in upstream_sync.md step 7. All plays with the
+courses took about an hour a build at 4 jobs; `gp` and `course_*` are for
+changes that touch races. `--aspect 16:9 --hires <pack>` was shot once (menus):
+854x480 picture with the enlarged glyphs.
+
+A build from before the frame clock needs it copied in for such a
+comparison: insert at the top of OSGetTime in port/nogfx/os_min.c the
+`MKGP2PC_FRAME_CLOCK` block of today's file (with the 2026-01-01 start
+written as `820540800ll * 40500000ll`), and build.

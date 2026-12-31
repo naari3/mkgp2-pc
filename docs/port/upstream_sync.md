@@ -193,10 +193,10 @@ sync; the checks below do.
    the no-graphics one: start it under `gdb` with `MKGP2PC_CONTROL` set and
    drive it with `port/tools/mkgp2ctl.py`.
 
-   Then the pictures, about three minutes: copy the full executable of main
+   Then the pictures, under two minutes a build on four cores: copy the full executable of main
    from before the merge aside (build it first if there is none), and after
    the merge take the same pictures with both and compare them
-   ([census.md](census.md) 91):
+   ([census.md](census.md) 92):
 
    ```
    python3 port/tools/screen_check.py shoot --exe <main before>/mkgp2-gfx --src <main before, a revision> --plays quick --out shots/before
@@ -204,10 +204,14 @@ sync; the checks below do.
    python3 port/tools/screen_check.py compare shots/before shots/after
    ```
 
-   An upstream sync changes names and types, not what the game does, so
-   every picture must be the same (`0 plays differ`). Where one differs,
-   look at its `*_ab.png` (before and after side by side) and find the
-   change that did it before merging. The pictures stay on the machine.
+   An upstream sync should change names and types, not what the game
+   does, so every picture should be the same (`0 plays differ`). Where one
+   differs, look at its `*_ab.png` (before and after side by side) and
+   find the change that did it before merging: some syncs of December did
+   change the picture through the port's compilers (census 92: two of
+   them mended screens, two moved the random numbers), so a difference is
+   not by itself a fault, but it must be explained. The pictures stay on
+   the machine.
 
    Then the game's functions against `main.dol` while the game runs
    ([`float_math.md`](float_math.md), "The check of the game's code"), on
