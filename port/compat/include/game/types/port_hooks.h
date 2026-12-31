@@ -21,7 +21,7 @@
 #define PORT_DATA_PATH_TABLE      4  /* course path table: u32 offsets ended by 0, each to a waypoint list */
 #define PORT_DATA_GHOST           5  /* time attack ghost recording */
 #define PORT_DATA_SPRITE_ANIM     6  /* sprite animation .bin (SpriteAnimData) */
-#define PORT_DATA_COURSE_BGM      7  /* course BGM cue table */
+#define PORT_DATA_AUTODRIVE_PATH  7  /* path of the course's automatic drive (AutoDrivePath_Load) */
 #define PORT_DATA_COLLISION       8  /* course collision file, before its offsets become pointers */
 #define PORT_DATA_DEMO_INPUT      9  /* attract-mode input recording */
 #define PORT_DATA_SOUND_FILE     10  /* MusyX pool / proj / sdir / samp files */

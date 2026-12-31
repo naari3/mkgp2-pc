@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "mkgp2pc/data.h"
+#include "../../compat/include/game/types/port_hooks.h" /* PORT_DATA_* */
 
 static void swap16(void* p) {
   uint16_t v = mkgp2pc_be16(p);
@@ -222,22 +223,22 @@ unsigned mkgp2pc_data_generation;
 void mkgp2pc_data_loaded(int kind, void* data, uint32_t size) {
   mkgp2pc_data_generation++;
   switch (kind) {
-  case MKGP2PC_DATA_ARCHIVE_HEADER:
+  case PORT_DATA_ARCHIVE_HEADER:
     mkgp2pc_hsd_archive_header(data);
     break;
-  case MKGP2PC_DATA_ARCHIVE:
+  case PORT_DATA_ARCHIVE:
     mkgp2pc_hsd_archive(data);
     break;
-  case MKGP2PC_DATA_PATH_TABLE:
+  case PORT_DATA_PATH_TABLE:
     path_table((uint8_t*)data, size);
     break;
-  case MKGP2PC_DATA_GHOST: /* TaGhostFrame: three floats, four bytes */
+  case PORT_DATA_GHOST: /* TaGhostFrame: three floats, four bytes */
     records16((uint8_t*)data, size, 3);
     break;
-  case MKGP2PC_DATA_DEMO_INPUT: /* TraceInput163: three floats, an int */
+  case PORT_DATA_DEMO_INPUT: /* TraceInput163: three floats, an int */
     records16((uint8_t*)data, size, 4);
     break;
-  case MKGP2PC_DATA_COLLISION:
+  case PORT_DATA_COLLISION:
     /* Course collision grid: a 0x2C-byte header (cell counts, cell size,
      * bounds, origin, offset of the cell table), 16-byte cells {triangle
      * offset, count, wall offset, count}, 0x70-byte triangles and 0x20-byte
@@ -246,7 +247,7 @@ void mkgp2pc_data_loaded(int kind, void* data, uint32_t size) {
      * account for every byte. */
     swap32n((uint8_t*)data, (int)(size / 4));
     break;
-  case MKGP2PC_DATA_STREAM_HEADER: {
+  case PORT_DATA_STREAM_HEADER: {
     /* DSP ADPCM header (StreamInfo): samples, nibbles, rate; loop flag,
      * format; loop start, loop end, current address; then 16-bit fields
      * (coefficients, gain, predictor state) to the end */
@@ -262,21 +263,18 @@ void mkgp2pc_data_loaded(int kind, void* data, uint32_t size) {
     }
     break;
   }
-  case 7:
-    /* PORT_DATA_COURSE_BGM: the file is loaded and freed, and
-     * AutoDrivePath_Load counts its leading records whose first word is zero
-     * (the same in either byte order); no unit reads anything else in it
-     * (only CourseBgm_Load.c and CourseBgm_Free.c name g_autoDrivePath). The
-     * load site gives no size. Left as it is. */
+  case PORT_DATA_AUTODRIVE_PATH:
+    /* Nothing to convert: AutoDrivePath_Load counts the leading records whose
+     * first word is zero, the same in either byte order, and no unit reads
+     * anything else of the file. */
+  case PORT_DATA_SOUND_FILE:
+    /* Nor here: MusyX's PC target reads the console's byte order itself
+     * (census.md section 69). Both kinds count as a load all the same. */
     break;
-  case 10:
-    /* PORT_DATA_SOUND_FILE: MusyX's PC target reads the console's byte order
-     * itself (census.md section 69). */
-    break;
-  case MKGP2PC_DATA_TPL:
+  case PORT_DATA_TPL:
     tpl((uint8_t*)data, size);
     break;
-  case MKGP2PC_DATA_SPRITE_ANIM:
+  case PORT_DATA_SPRITE_ANIM:
     sprite_anim((uint8_t*)data);
     break;
   default: {
