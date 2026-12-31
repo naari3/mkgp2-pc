@@ -96,8 +96,18 @@ public:
             else ++i;
         }
     }
+    /* All nodes are taken out at once, as main.dol's erase(first, last) does:
+     * one by one, a node about to be freed would get another prev_. */
     void clear() {
-        while (size_) erase(begin());
+        node_base *n = end_.next_;
+        end_.prev_ = end_.next_ = &end_;
+        while (n != &end_) {
+            node_base *next = n->next_;
+            static_cast<node *>(n)->~node();
+            ::operator delete((void *)n);
+            size_--;
+            n = next;
+        }
     }
 
 private:

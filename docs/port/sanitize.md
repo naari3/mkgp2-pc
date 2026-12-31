@@ -50,6 +50,8 @@ report, and UndefinedBehaviorSanitizer reports each place once.
   here as on the console. HSD's object pools (`HSD_ObjAlloc`) hand out and
   take back pieces of larger blocks without the heap seeing them, so a use
   of a freed JObj or the like is not found.
+- (`address` always has to be in the list: without it the control port cannot
+  write the course into the game, and `sanitize_play.py` says so.)
 - **UndefinedBehaviorSanitizer**: `array-bounds` (an index outside an array
   of known size, also when only the address is taken: many reports are a
   pointer that is formed and not used), `shift-exponent` (a count

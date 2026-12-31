@@ -227,7 +227,20 @@ What the check cannot do:
 - 64-bit integers have their two words the other way round. Those in
   variables are found by their type in the build's LLVM IR; those in objects
   on the heap the table names (`WIDE` in `lockstep_check.py`). A new one looks
-  like two neighbouring words swapped.
+  like two neighbouring words swapped. The words are remembered by address
+  and forgotten when the block goes back to the heap (`OSFreeToHeap`) or the
+  stack frame is left; before that, whatever came to lie there next was read
+  the wrong way round (`TObjLoad`, `MObjLoad`).
+- A word that the console's side reads is turned into main.dol's address when
+  it is one of the port's (a pointer). The states of the random number
+  generators (`seed`, `g_raceRandSeed`, ...) are exempt: `0x08f60c20` is a
+  state like any other, and all numbers after it would differ
+  (`clItemBox::TransitionToDebris`).
+- The table pointer of a freed object can lie in a block that is in use again;
+  it no longer counts as one once the call has written over it (`MObjMakeTExp`,
+  once in about 10,000 calls).
+- A function that runs past 3,000,000 steps gets 60,000,000 the next time
+  it is called, then it is given up.
 
 ## Order of call arguments
 

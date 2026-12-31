@@ -31,6 +31,11 @@ The censuses read the sources, so they cover the functions no play reaches.
 `python3 port/tools/mwcc_shift.py` and `mwcc_bool.py` run by themselves check
 their rule with a small 32-bit program; neither needs the ISO.
 
+How often it happens: the 55 Grand Prix courses and the 8 challenge games,
+played on the sanitizer build with `--sanitize address,bool,enum,shift-exponent`
+(2026-12-31, Linux, no graphics), had no shift by 32 or more and no `bool`
+other than 0 and 1. The two rewriters are for what these plays did not reach.
+
 ## Order of evaluation
 
 MWCC runs a call first and reads variables afterwards, wherever they stand:
@@ -68,6 +73,13 @@ compilers.
 `GXChannel::PushTransform`, `ItemEffectDesc_OnApply_MushroomBoost`: every
 call stands as a statement of its own or, for the two base classes, reaches
 a derived class that returns one.
+
+Four more leave with a plain `return;` in the middle, which C++ does not take:
+`KartDriver::TickKlaxon`, `RaceVoice_OnItemUse`, `ItemObject::WhirlInTornado`
+and `NokoNoko_CheckHitAndKill`. Outside MWCC they return what r3 holds there
+on the console (`#ifdef __MWERKS__`). Only the last two are looked at: null
+gives 0, and `NokoNoko_CheckHitAndKill` gives the low byte of an address,
+which its caller compares with 1, never so on either side.
 
 ## Variables read before they are written
 
