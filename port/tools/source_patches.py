@@ -15,6 +15,13 @@ builds a newer upstream tree than the patches were written for) the whole
 patch of that file is left out instead (half of a patch seldom compiles)
 and the hunks that missed are named on stderr.
 
+Functions the port adds to a game source, and need the source's own types or
+statics, stand in port/patches/parts/<unit>.inc, and the patch holds only the
+#include line: upstream's changes around that line then have little to
+collide with. Before writing a patch see whether the source can be written so
+that it is right on both machines and still matches main.dol; that belongs in
+mkgp2-decomp.
+
 A game function whose whole body the port replaces is not patched: it is
 listed in port/patches/replaced.txt (file, function, hash of the game's
 definition) and defined in the port instead. The game's definition is

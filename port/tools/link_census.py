@@ -788,7 +788,7 @@ def compile_unit(path, target, obj, dep, generated):
     if source_patches.patched_source(path, patched):
         src_abs = c_in = patched
         generated.append(patched)
-        cmd += ["-I", os.path.dirname(os.path.join(ROOT, path))]
+        cmd += ["-I", os.path.dirname(os.path.join(ROOT, path)), "-I", ROOT]  # (ROOT: "port/patches/parts/...")
     # Shift-JIS literals (port/tools/sjis_literals.py): the matching build
     # converts each file to Shift-JIS before MWCC sees it; here the text of
     # the literals is converted, after the patches, into one more copy

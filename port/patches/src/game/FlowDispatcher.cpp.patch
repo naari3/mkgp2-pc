@@ -13,44 +13,16 @@
  #include "game/types/clInputInterface.h"
  #include "game/InputMgr.h"
  #include "game/types/ScopedTimer.h"
-@@ -36,6 +42,36 @@
+@@ -36,6 +42,8 @@
  
  extern const char g_emptyLabel[4];
  
-+/* PC port: a race flow (entry 4) needs the player's kart slot and class set
-+ * up. The selection-screen flow clears them when it begins, and the
-+ * developers' scene list offers "GameMain" all the same (an entry hidden on
-+ * the cabinet): the kart's constructor then reads a table with index -1.
-+ * Asked here, after the flow that is left has been deleted: the developers'
-+ * set-up page writes the race's settings in its destructor. The normal flow
-+ * (entry 3) is started instead. */
-+#include "game/clGame.h"
-+#include "dolphin/dvd.h"
-+/* PC port: the developers' set-up page also offers courses that have no
-+ * data: stage 0 ("TEST") names no collision file, and DN stadium long at
-+ * the fourth time zone names one that is not on the disc. The course loader
-+ * does not look at the result and Collision_RegisterSpecialFaces reads
-+ * through the null pointer. Such a race is not started either. */
-+static const char *MissingCourseFile()
-+{
-+    const char *names[2];
-+    names[0] = GetCollisionFilename();
-+    names[1] = GetCourseModelFilename();
-+    for (int i = 0; i < 2; ++i) {
-+        if (names[i] == 0 || names[i][0] == 0) {
-+            return i == 0 ? "(no collision file named)" : "(no model file named)";
-+        }
-+        if (DVDConvertPathToEntrynum(names[i]) < 0) {
-+            return names[i];
-+        }
-+    }
-+    return 0;
-+}
++#include "port/patches/parts/FlowDispatcher.inc"
 +
  /* The shared speed curve table, the build stamp, the label the constructor
   * prints, then the string literals of the functions. The label is a named
   * object: the constructor loads it by its own address, not through the section
-@@ -97,7 +133,27 @@ FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int start) {
+@@ -97,7 +105,27 @@ FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int start) {
   * TEST is pressed. Then Game_Shutdown. */
  void FlowDispatcher::MainLoop() {
      unsigned char error = 0;
@@ -78,7 +50,7 @@
          DrawDebugOverlay();
          MetricsTable_ResetAll();
          CardPrint_TickResults();
-@@ -174,6 +230,19 @@ void FlowDispatcher::MainLoop() {
+@@ -174,6 +202,19 @@ void FlowDispatcher::MainLoop() {
              }
              Frame_PostDrawOverlay();
              Frame_UpdatePerFrameState();
@@ -98,56 +70,22 @@
          } while (!GetInputManager()->GetPlayer(0)->IsPressed(INPUT_TEST));
          delete hud;
          Frame_PostDrawOverlay();
-@@ -333,12 +402,48 @@ void FlowDispatcher::TransitionTo(int index) {
+@@ -333,12 +374,14 @@ void FlowDispatcher::TransitionTo(int index) {
      if (currentIndex != FLOWJUMP_MENU && current) {
          delete current;
      }
-+#ifndef __MWERKS__
-+    /* PC port: the test menu ends by starting the machine anew, so it leaves
-+     * the cabinet link shut down and its buffers freed. Here the menu of the
-+     * port and the control port also lead out of it; without the buffers the
-+     * next network game would connect and never send or take a byte. */
-+    if (currentIndex == MKGP2PC_FLOW_TEST) {
-+        mkgp2pc_link_forget_old();
-+        TCPConn_InitBuffers();
-+        PCBComm_Init();
-+    }
-+    if (index == MKGP2PC_FLOW_TEST) {
-+        /* it makes its own */
-+        PCBComm_Shutdown();
-+        FreeMediaBuffers();
-+        mkgp2pc_link_forget_old();
-+    }
-+#endif
++    PortTestMenuLink(currentIndex, index); /* PC port */
      SpriteHandlePool_GC();
      SpriteHandle_ResetAll();
      SceneFlow_DefaultGetZero(-2);
      SceneFlow_InitCleanupList();
      ++cleanupTag;
      SceneFlow_SetCleanupTag(cleanupTag);
-+    if (index == MKGP2PC_FLOW_RACE) { /* PC port */
-+        mkgp2pc_nav_play_linked(g_gameMode == 2);
-+        int character = GetKartSlotCharId(GetKartStartSlot(GetMyCabinetIndex()));
-+        /* VSMode_Init builds the kart slots from the peer records after the
-+         * selection flow has finished. A developer jump has no such grid. */
-+        bool versusGridPending = currentIndex == MKGP2PC_FLOW_MENU &&
-+                                 g_gameMode == 2 && mkgp2pc_nav_current_scene() == MKGP2PC_SCENE_DONE;
-+        if ((!versusGridPending && (character < 0 || character >= 13)) || g_ccClass < 0 || g_ccClass >= 3) {
-+            mkgp2pc_nav_refused(index, character, g_ccClass);
-+            index = 3;
-+        }
-+        if (index == MKGP2PC_FLOW_RACE) {
-+            const char *missing = MissingCourseFile();
-+            if (missing) {
-+                mkgp2pc_nav_refused_course(index, g_cupId, missing);
-+                index = 3;
-+            }
-+        }
-+    }
++    index = PortRaceFlow(currentIndex, index); /* PC port */
      if (index == FLOWJUMP_MENU) {
          DebugPrintf("return main menu\n");
          currentIndex = FLOWJUMP_MENU;
-@@ -363,6 +468,14 @@ void FlowDispatcher::TransitionTo(int index) {
+@@ -363,6 +406,14 @@ void FlowDispatcher::TransitionTo(int index) {
          int size = HeapStats_DumpForTag(g_emptyLabel, 0);
          DebugPrintf(entries[currentIndex].name);
          current = entries[currentIndex].create();
