@@ -29,7 +29,7 @@ game made by fork(), so that none sees what another did. Linux only.
 --list, the --out file of never_called.py, adds which of its functions the
 scenes compared.
 """
-import argparse, collections, glob, os, re, shutil, sys, time
+import argparse, collections, glob, os, re, shutil, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -133,6 +133,7 @@ def main():
     ap.add_argument("--work", default=os.path.join(ROOT, "build", "direct_scene"))
     ap.add_argument("--control", type=int, default=39720)
     ap.add_argument("--seconds", type=int, default=100, help="the longest a scene may take")
+    ap.add_argument("--jobs", type=int, default=4, help="games side by side")
     ap.add_argument("--stopped", action="store_true", help="also why called functions were not compared")
     args = ap.parse_args()
     import direct_call
@@ -142,20 +143,24 @@ def main():
     scenes = [(n, st) + command(steps, table) for n, st, steps in scenes if not args.only or re.search(args.only, n)]
     shutil.rmtree(args.work, ignore_errors=True)
     os.makedirs(args.work)
-    total, bad = {}, 0
     args.iso = os.path.abspath(args.iso)
-    for state in ("title", "race"):
-        todo = [s for s in scenes if s[1] == state]
-        if not todo:
-            continue
-        g = direct_call.Game(args, args.control)
+    total, bad, lock = {}, [], threading.Lock()
+
+    def play(no, state, todo):
+        """One game, which runs scenes of `todo` until there is none left."""
+        mine = argparse.Namespace(**dict(vars(args), work=os.path.join(args.work, "%s%d" % (state, no))))
+        g = direct_call.Game(mine, args.control + no)
         g.c.sock.settimeout(args.seconds + 60)
         try:
             if state == "race":
                 g.to_race()
             else:
                 g.send("wait 1200")
-            for name, _, line, said in todo:
+            while True:
+                with lock:
+                    if not todo:
+                        return
+                    name, _, line, said = todo.pop(0)
                 g.send("scratch")
                 start = time.time()
                 ok, out, why = g.send("call fork=%d %s" % (args.seconds, line))
@@ -163,20 +168,35 @@ def main():
                 notes = os.path.join(WORK, "notes.%s" % (pid.group(1) if pid else "none"))
                 rows = read_sum(notes + ".sum")
                 own = {k: v for k, v in rows.items() if v[3] and k not in known}
-                bad += not ok or bool(own)
-                print("%s %-28s %4.1f s  %4d called, %4d compared%s" % (
+                text = "%s %-28s %4.1f s  %4d called, %4d compared%s" % (
                     "ok  " if ok and not own else "FAIL", name, time.time() - start, len(rows), sum(1 for v in rows.values() if v[1]),
-                    "" if ok else ": " + str(why)), flush=True)
+                    "" if ok else ": " + str(why))
                 step = re.search(r"in step (\d+)", str(why))
                 if not ok and step:
-                    print("       that is %s" % said[int(step.group(1)) - 1])
+                    text += "\n       that is %s" % said[int(step.group(1)) - 1]
                 for k, v in own.items():
-                    print("       %d of %d differ: %s (%s)" % (v[3], v[1], k, os.path.relpath(notes, ROOT)))
-                for k, v in rows.items():
-                    t = total.setdefault(k, [0] * 5 + ["-"])
-                    total[k] = [a + b for a, b in zip(t, v)] + [v[5] if t[5] == "-" else t[5]]
+                    text += "\n       %d of %d differ: %s (%s)" % (v[3], v[1], k, os.path.relpath(notes, ROOT))
+                with lock:
+                    print(text, flush=True)
+                    if not ok or own:
+                        bad.append(name)
+                    for k, v in rows.items():
+                        t = total.setdefault(k, [0] * 5 + ["-"])
+                        total[k] = [a + b for a, b in zip(t, v)] + [v[5] if t[5] == "-" else t[5]]
         finally:
             g.quit()
+
+    for state in ("title", "race"):
+        todo = [s for s in scenes if s[1] == state]
+        ran = len(todo)
+        games = [threading.Thread(target=play, args=(k, state, todo)) for k in range(min(args.jobs, ran))]
+        for t in games:
+            t.start()
+        for t in games:
+            t.join()
+        if todo:
+            bad += [s[0] for s in todo]
+            print("FAIL %d scenes did not run" % len(todo))
     if args.list:
         want = [l.rstrip("\n").split("\t") for l in open(args.list)]
         groups = collections.defaultdict(lambda: [0, 0, 0])
@@ -195,7 +215,7 @@ def main():
         why = collections.Counter(v[5] for v in total.values() if v[4] and not v[1])
         for w, n in why.most_common(20):
             print("  stopped %4d  %s" % (n, w))
-    print("%d scenes, %d with a difference or a crash" % (len(scenes), bad))
+    print("%d scenes, %d with a difference or a crash" % (len(scenes), len(bad)))
     return 1 if bad else 0
 
 
