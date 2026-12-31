@@ -389,7 +389,7 @@ MKGP2PC_HIRES=1 MKGP2PC_HIRES_MISSES=1 python3 port/tools/screen_check.py shoot 
 python3 port/tools/hires_misses.py --hires DIR --iso ISO shots/.run/*/log.txt
 ```
 
-Result on 2026-12-31 (census.md section 99, Linux, a folder made with
+Result on 2026-12-31 (census.md section 101, Linux, a folder made with
 `--scale 2 --models --scale-courses 4`, 8,942 pictures): the start, menus,
 card screens, test mode, a Grand Prix race to the podium, every one of the
 55 courses, every item 0x01 to 0x9E handed to the player and to computer

@@ -26,18 +26,18 @@ def to_race(copies, limit, frames=None):
     """Presses the item button in both: until both race, or for so many frames."""
     began = time.time()
     done = 0
+    st = None
     while time.time() - began < limit:
-        copies.all("press item 4")
+        if st is None or copies.met(st):
+            copies.all("press item 4")
         copies.cs[0].send("wait 40")
         done += 40
-        st = [s for s, _ in copies.states()]
-        racing = all(s.get("flow") == "4" for s in st)
+        st = copies.states()
+        racing = all(s.get("flow") == "4" for s, _ in st)
         if racing:
             copies.all("autodrive on")
-        if frames is not None and done >= frames:
-            return st
-        if frames is None and racing:
-            return st
+        if frames is not None and done >= frames or frames is None and racing:
+            return [s for s, _ in st]
     return None
 
 

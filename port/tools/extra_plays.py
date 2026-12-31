@@ -602,7 +602,8 @@ def giveversus(args):
         copies.cs[0].send("wait 600")
         start = time.time()
         while True:
-            copies.all("press item 4")
+            if copies.met(copies.states()):
+                copies.all("press item 4")
             copies.cs[0].send("wait 40")
             if not copies.alive():
                 say("giveversus: a copy ended on the way to the race")
@@ -799,7 +800,8 @@ def renew_empty(args):
             if not copies.alive():
                 say("netplays: renew_empty: a copy ended; route %s" % " ".join(route))
                 return False
-            st = [d for d, *_ in copies.states()]
+            now = copies.states()
+            st = [d for d, *_ in now]
             key = "%s/%s" % (st[0].get("flow"), st[0].get("scene"))
             if not route or route[-1] != key:
                 route.append(key)
@@ -841,7 +843,8 @@ def renew_empty(args):
                         except Exception:
                             pass
                     continue
-            copies.all("press item 4")
+            if copies.met(now):
+                copies.all("press item 4")
             c.send("wait 40")
         say("netplays: renew_empty: %s; route %s" % ("no way on after the failed eject" if jammed_at else
                                                       "the eject was not reached", " ".join(route)))

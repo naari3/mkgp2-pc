@@ -61,7 +61,7 @@ the C library's mathematics from `src/MSL_C/math`.
 | DVD | `src/dolphin/dvd` | `port/nogfx/dvd_min.c`, reads the disc image itself |
 | AR, AI | `src/dolphin/ar`, `ai` | only their start-up calls are left, as stubs: MusyX's PC library needs no such hardware |
 | MusyX | `src/musyx/runtime` | `port/extern/musyx` with `port/gfx/audio_musyx.c` |
-| THP (the camera's JPEG pictures; the game plays no video) | `src/thp` | `port/platform/camera/camera.c` |
+| THP (the camera's JPEG pictures; the game plays no video, census.md 100) | `src/thp` | `port/platform/camera/camera.c` |
 | SI, EXI, media board | `src/dolphin/si`, `exi`, `src/triforce/amexi.c`, `dvdcmd.c` | `port/platform/triforce` |
 | am*, jvs*, ac* (Triforce) | `src/triforce` | the decompiled C (`amexi.c` and `dvdcmd.c` replaced, line above) |
 | HSD (sysdolphin) | `src/sysdolphin/baselib` | the decompiled C |

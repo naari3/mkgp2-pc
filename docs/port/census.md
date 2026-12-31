@@ -4576,7 +4576,99 @@ started), Linux only unless said:
 
 `next_pc_build.md` names `f8dc2413b` as the candidate.
 
-## 99. Textures drawn without their high-resolution picture (2026-12-31)
+## 99. The sound's levels, reverb and engine against main.dol (2026-12-31)
+
+Section 69 left the levels, the reverb and the engine to the ear. They can be
+calculated: `port/tools/sound_check.py --iso THE.iso` gives the same calls
+(`sndFXStartEx`, `sndFXCtrl`, streams, ...) to both sides and compares every
+sample that comes out.
+
+- **Console side**: the MusyX in main.dol runs in the PowerPC interpreter
+  (`port/tests/gekko/gekko.c`). It writes the DSP's command lists, and the
+  DSP's own program (`dspSlave` in main.dol, 0x1EC0 bytes) runs them in
+  `port/tests/audio/dsp.c`, an interpreter of the DSP with its sample decoder
+  and DMA. The reverb and chorus are main.dol's assembly.
+- **This version's side**: the MusyX library the game links, plus
+  `port/gfx/sound_console.c`.
+
+**Three differences, all in the library, put right in `sound_console.c`** (the
+submodule itself is unchanged):
+
+| | console | this version before | |
+|---|---|---|---|
+| Filter that brings a sound to 32 kHz | the "12 kHz" table of the DSP's coefficient ROM | a windowed sinc | too bright: a loud effect 1.8 dB more from 4 to 8 kHz and 4 dB more above, the music 0.5 and 1.4 dB |
+| Reverb: time before it sets in | 1 sample | 0.1 s | a gap before the echo that the cabinet does not have |
+| Reverb and chorus: added to the output | the next 5 ms cycle | the same cycle | other frequencies cancel where sound and echo meet |
+
+The game asks for the 0.1 s (`PrepareEffects` in ClSound.cpp). On the console
+`HandleReverb` (0x802BC168) loads its place in the delay line from
+`preDelayPtr[k]` but stores it at the same offset from the line itself, so it
+never moves on. The library's version in C does what was meant.
+
+**With that, the two agree:**
+
+- one effect, the music, engine, grip and drift at every pitch the game sets,
+  surround: every sample within 1 of 32,768;
+- reverb with 1.5 s of tail: within 4;
+- 32 effects with reverb over 4 streams (the most the game has slots for):
+  0.03 %. The console drops voices when its estimate of the DSP's time runs
+  out and the library never does. None of 72 random mixes of 32 reached that;
+  one of 40 did (without the limit, `DSP_ENDLESS=1`, that one agrees too);
+- each of the 488 effects of `g_soundDefs` with reverb: 1.5 % at most, 404 of
+  them 0.1 % or less.
+
+**What is left, and stays:**
+
+- While a volume or pan changes, up to 0.5 % of full level. The console steps
+  the volume by a whole number per sample and stops short of the target by up to
+  159 of 32,768. The library reaches it.
+- Two samples (0.06 ms) at the very end of a few one-shot sounds (203, 207,
+  219): the console plays them, the library is silent already.
+
+**The game's side of it** (distance to volume and pan, speed to engine pitch,
+which voice speaks): the lockstep build over a solo race, table with
+`--only 'Sound|KartAudio|clStream|RaceVoice'`: 106 functions called, 103
+compared in 45,834 calls, one difference, already in `lockstep_known.txt`. The
+other three are the two set-up functions and `playMono`, which open files or
+the sound hardware.
+
+**What this cannot show:**
+
+- The DSP's two ROMs are not on the disc. The coefficients come from the
+  chorus in main.dol, which has a table of the same name (`rsmpTab12khz`). The
+  six mixing routines of the instruction ROM are written from how the DSP's
+  program calls them. If the real ones round otherwise, that is 1 or 2 of
+  32,768 per voice.
+- What comes after the numbers: the cabinet's converter, amplifier, volume
+  knob and speakers, and the PC's.
+
+Linux only. The sound code is the same C on Windows.
+
+## 100. The candidate moved to 8af9022c9; the game has no video (2026-12-31)
+
+**Candidate.** Between `f8dc2413b` and `8af9022c9` only PR 281 changes the
+executables: `port/gfx/sound_console.c` and the wrapped
+`sndSetAuxProcessingCallbacks` (section 99). PR 278 to 280 are tools and
+documents. Checked on the same tree:
+
+- `screen_check.py` boot, menus, card, test and a GP race to its goal: 49
+  pictures, 0 pixels differ from `f8dc2413b` (Linux).
+- A solo race with graphics, its sound recorded: PASS (Linux).
+- `windows_check.py` on a fresh build: PASS under Wine.
+
+**Video.** There is nothing to compare: the game plays none.
+
+- None of the disc's files begins with `THP`, or with the marks of MPEG, AVI
+  (`RIFF`) or HVQM, and none is named so.
+- Of the THP library main.dol holds only `THPDec.c`, the decoder of single
+  pictures. The player and the sound decoder (`THPAudioDecode`) are not in it.
+- Its one user is the camera's still (`Asset_LoadAndDecompressByType` in
+  NamCam.cpp). On the PC `camera.c` passes the picture on uncompressed, so
+  no JPEG is decoded there either (camera.md). The disc's three
+  `camtest0N.jpg` are not opened by anything (docs/unused_content.md).
+- The attract mode's race is not a film but a race run by the game.
+
+## 101. Textures drawn without their high-resolution picture (2026-12-31)
 
 `MKGP2PC_HIRES_MISSES=1` (new) turns on Aurora's report of texture keys it
 found no picture for; `port/tools/hires_misses.py` sorts the keys of any
