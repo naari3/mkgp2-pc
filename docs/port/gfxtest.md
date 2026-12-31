@@ -66,7 +66,10 @@ anew only when the object's id or its data version changes, so when two
 objects with the same image came one after the other, the second was drawn
 with the first's settings: clamped instead of repeated, near instead of
 linear, another choice of levels. The settings are now part of what tells
-objects apart (`Key` in `gx_shim.cpp`). @GAME@
+objects apart (`Key` in `gx_shim.cpp`). In
+the game that order of loads came up in all of the 27 Grand Prix rounds played for
+it, but hardly showed: of 41 pictures of menus, demos and courses before and after,
+one had 36 pixels in another colour.
 
 ## What only a real PC can show
 
