@@ -320,6 +320,8 @@ def find_objects(g, gvars, wanted, derived, budget):
             seen.add(key)
             entry = ["0x%x" % addr, addr, True, set()]
             objects.setdefault(ty[1], []).append(entry)
+            if ty[3]:  # by its plain name too: a unit that only declares it has no identifier
+                objects.setdefault(("name", ty[3]), []).append(entry)
             if depth < 4 and ty[4] and ty[2] >= 4:
                 todo.append((addr, ty, depth, entry))
         answers = g.batch(["u32 0x%x %d" % (a, min(ty[2], 4096) // 4) for a, ty, _, _ in todo])
@@ -341,7 +343,9 @@ def find_objects(g, gvars, wanted, derived, budget):
                 if ft[0] == "ptr" and ft[1][0] == "fnptr" and off % 4 == 0 and mem[off // 4]:
                     entry[3].add(mem[off // 4])  # what the object runs: its tick, update, callback
                 elif ft[0] == "struct" and ft[4]:
-                    queue.append((addr + off, ft, depth + (0 if ft[1] in wanted else 1)))
+                    # a smart pointer member (std::auto_ptr) is one step with what it holds
+                    free = ft[1] in wanted or "auto_ptr" in (ft[1] or "")
+                    queue.append((addr + off, ft, depth + (0 if free else 1)))
                 elif ft[0] == "ptr" and ft[1][0] == "struct" and off % 4 == 0:
                     v = mem[off // 4]
                     if 0x08000000 <= v < 0xF0000000:
@@ -410,6 +414,10 @@ LIVE = re.compile(r"^(inUse|isInUse|used|active|isActive|alive|valid|enabled|exi
 
 
 SCRATCH = 16384
+# A card reader (void *pack) is a Bitpack over the card's bytes: made by
+# bitpack_init with the schema its caller (LegacyCardData::Unpack) uses.
+PACKS = {"CardSaveData_Parser__FP14LegacyCardDataPvUc": ("g_cardFieldsV1", 0x40),
+         "UnpackV1__14LegacyCardDataFPvUc": ("g_cardFieldsV0", 0x37)}
 WORK_OF = {"ItemObject": 0xEC, "DrawEffect": 0xCC}  # where the work union starts (include/game/types)
 
 
@@ -685,6 +693,9 @@ def main():
         objects = find_objects(g, gvars, set(c for _, _, f in plan for t in f["params"] if t[0] == "ptr" and t[1][0] == "struct"
                                              for c in [t[1][1]]), derived, args.budget)
         say("objects of %d classes found" % len(objects))
+        with open(os.path.join(args.work, "objects.txt"), "w") as o:
+            for cls in sorted((c for c in objects if isinstance(c, str))):
+                o.write("%s %d %s\n" % (cls, len(objects[cls]), " ".join(e[0] for e in objects[cls][:8])))
         tick_kind = item_ticks(g, gvars)
         rnd = random.Random(1)
         results = {}
@@ -718,6 +729,8 @@ def main():
                             continue
                         if to[0] == "struct" and not is_vec(to) and not is_mtx(to):
                             have = [o for cls in kinds(to[1]) for o in objects.get(cls, ())]
+                            if not have and not (to[1] or "").startswith("_ZTS") and to[3]:
+                                have = list(objects.get(("name", to[3]), ()))
                             have = [o for o in have if o[2]] or have  # objects in use first
                             # an object whose callback is this function or one that calls it (its tick
                             # and the tick's helpers): an item of the right kind, an effect of the right sort
@@ -763,14 +776,34 @@ def main():
                                     chosen[to[3]] = place
                                     note += " (made by %s)" % ctor[0]
                                     continue
+                            if not have and not pre and to[2] and to[2] <= SCRATCH // 4 and at + to[2] + 64 < scratch + SCRATCH // 2:
+                                # neither in the race nor made by a constructor: a zeroed one (a plain
+                                # record, or a class whose function reads no table of its own)
+                                setup.append((at, [0] * ((to[2] + 3) // 4)))
+                                words.append(at)
+                                chosen[to[3]] = at
+                                at += to[2] + 63 & ~31
+                                note += " (zeroed %s)" % (to[3] or to[1])
+                                continue
                             if not have:
-                                missing = "no %s object" % (to[3] or to[1])
+                                missing = "no %s object" % (to[3] or to[1]) + (" [%s]" % to[1] if args.dry or os.environ.get("DC_DEBUG") else "")
                                 break
                             pick = have[k % len(have)][1]
                             chosen.setdefault(to[3], pick)
                             words.append(pick)
                             continue
-                        fill = fill_for(to, rnd) if to[0] != "void" else [0] * 16
+                        if to[0] == "void" and pname == "pack" and name in PACKS:
+                            # the card's bytes (zero the first time, then random), the reader after them
+                            raw = [0] * 24 if not k else [rnd.getrandbits(32) for _ in range(24)]
+                            setup.append((at, raw))
+                            pack = at + 128
+                            setup.append((pack, [0] * 32))
+                            pre.append("bitpack_init i 0x%x %s 0x%x 0x%x 0" % (pack, PACKS[name][0], PACKS[name][1], at))
+                            words.append(pack)
+                            at += 128 + 160
+                            note += " (a %s reader)" % PACKS[name][0]
+                            continue
+                        fill = fill_for(to, rnd) if to[0] != "void" else [0] * 128  # a buffer: a card record, a file
                         if fill is None:
                             fill = [0] * 16
                         setup.append((at, fill + [0] * 8))

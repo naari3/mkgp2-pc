@@ -72,3 +72,4 @@ DList_GetWorldFaces__FP8HSD_JObjP8HSD_PObjP17SpecialFaceSourcei  # display lists
 __ct__12clTitleDisp2Fi  # the title is Shift-JIS bytes read as 16-bit words: the console side reads the two bytes the other way round and counts other letters (SJIS_WORD in the port; see __ct__9clEName3DFP10KartDriveri)
 Update__7clCGameFv  # an int function with no return statement (the original's empty base Update; every game class replaces it): what comes back is whatever the register holds (direct call, lane 1)
 Update__11clCGameDemoFv  # as Update__7clCGameFv: no return statement (direct call, lane 1)
+DList_GetWorldQuads__FP8HSD_JObjP8HSD_PObjP13DListQuadInfoi  # display lists keep the console's byte order, as DList_GetWorldFaces (direct call, lane 1)
