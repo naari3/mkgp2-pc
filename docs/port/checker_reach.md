@@ -495,3 +495,16 @@ Left:
 - `Asset_LoadAndDecompressByType`: a disc loader (THP), not comparable.
 - `ItemEffectDesc_OnApply_Dossun`: same in 2 of 3 calls; the third gave a
   kart slot with no speed effect.
+
+### The card flow's steps (2026-12-31, 20:10)
+
+`direct_call.py` made the card flow's steps (`CardRenew`, `OldCardRewrite`,
+`NewCardBuy`) by their constructors, which crashed: they switch the menu
+input off, and the menu input singleton only exists while the card flow
+runs (the console writes to address 4 and goes on). `port/lockstep/scenes_low.txt`
+gives `direct_scene.py` the same steps with a zeroed stand-in for that
+singleton, each started in each of its states: 41 scenes, 0 differ. Of the
+card flow's never-called functions, the drawing, the updates, the choices and
+the panel openings are compared; the constructors, `Finish`, the ejects and
+the card writes load textures from the disc (`DVDOpen`), which the checker
+does not compare.
