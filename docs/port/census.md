@@ -1664,6 +1664,8 @@ executable.
   config version the old rows are dropped by the tool and the list has to
   be collected again.
 
+- 2026-12-31, later: 1,282 GX pipelines (section 96): the candidate check
+  with the user's settings (16:9, 2.25, MSAA 4x, hires) and real cards.
 - 2026-12-31: 1,267 GX pipelines (section 84): linked versus with two
   copies on all 16 course slots, forwards and reversed.
 - 2026-12-30, later: 1,201 GX pipelines (section 67): time attack on all
@@ -4474,3 +4476,33 @@ The Wine build was linked in the cloud with MinGW's win32-thread libstdc++
 (CI's Windows job builds natively); `wine_nogfx.sh` runs it. Under Wine a
 copy that was killed lets its control port go some time after it ended:
 `link_soak.py` waits up to 30 s for the port before starting the copy again.
+
+## 96. The next PC build's candidate played through with the user's settings (2026-12-31)
+
+Main `a74b071b3` and, for the start, the card and the saves, `1b9032d`
+(PR 256), Linux graphics build in the cloud, one copy at a time, with the
+settings of naari3's PC: `MKGP2PC_ASPECT=16:9 MKGP2PC_SCALE=2.25
+MKGP2PC_MSAA=4 MKGP2PC_HIRES=1` and a hires folder made by
+`mkgp2-hires --scale 2 --models --scale-courses 4`.
+
+- soak.py, 6 plays (2 races, select, leave twice, test): PASS. Address space
+  at the title 2.6 to 2.8 GB taken; the largest free piece went from 595 to
+  310 MB over the races (Linux, Mesa's memory included); `not loaded for
+  lack of room` 0 everywhere.
+- stop_check.py (P pause and Esc menu at attract, entry, card write, select,
+  loading, race): PASS.
+- sanitize_play.py with the graphics build: time attack cup 1 with a beaten
+  record, challenge cups 11 (WC) and 16 (DN) won by driving, GP cup 2 round
+  0: all back to the attract loop.
+- Closing the window (WM_DELETE through openbox) at the title and in a race:
+  exit code 0 within 0.2 s.
+- Cards: soak.py's card is a blank version-2 card with no plays left, so the
+  game refuses it (ejects it and offers a new one); its "card" plays do not
+  write a card. With a card bought in the game: read, written at entry and
+  after the race; closed 30 s into a race, the card file was unchanged; after
+  a restart the same card raced and was written again (1b9032d).
+- Pipelines met in a running race with the shipped 1,267-row list: +1 and +6
+  in the two soak races, 0 in GP cup 2 with and without MSAA. All lists of
+  these runs merged into the shipped list: 1,267 -> 1,282 rows.
+- `windows_check.py --build` on 1b9032d under Wine: PASS (stubs, selftest,
+  solo, attract, versus, 28 pictures the same, stops).
