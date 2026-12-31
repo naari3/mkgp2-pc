@@ -4,6 +4,9 @@
  * bind to them; the link keeps the names out of the dynamic symbol table so
  * that the host libraries go on using their own (port/tools/link_census.py).
  */
+/* MinGW: its own snprintf, which rounds a tie to even like the game's; the
+ * one of msvcrt.dll rounds it up. */
+#define __USE_MINGW_ANSI_STDIO 1
 #include <stddef.h>
 #include <stdint.h>
 

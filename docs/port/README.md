@@ -28,6 +28,7 @@ build time; everything else is under `port/`. How to build and run:
 | [`64bit.md`](64bit.md) | Assessment: what assumes 4-byte pointers, counted, and the ways to a 64-bit build |
 | [`layout.md`](layout.md) | Directory map, which SDK library comes from where, stub and back end conventions, open questions |
 | [`readiness.md`](readiness.md) | Assessment of how far the decomp is from a port: measured gaps, comparable projects, staged plan (estimates) |
+| [`undefined.md`](undefined.md) | Code whose result depends on the compiler or the CPU (shifts, `bool`, order of evaluation, variadic calls, missing return values, ...): every kind looked for, and how the port gets the console's result |
 | [`char_sign.md`](char_sign.md) | Plain `char` is signed in the game's build: the flag per directory, the census of what the wrong sign changed (one line, the camera's end-of-picture test) |
 | [`text_encoding.md`](text_encoding.md) | Japanese string literals are Shift-JIS in the game's build: the build step that converts them (`port/tools/sjis_literals.py`), the 171 literals that changed; char strings handed to the card name text function (the gappy password prompt) |
 | [`widescreen.md`](widescreen.md) | Survey: what a 16:9 display needs (projection, culling, 2D layer, whole-screen effects), options |

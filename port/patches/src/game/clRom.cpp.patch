@@ -1,0 +1,11 @@
+--- a/src/game/clRom.cpp
++++ b/src/game/clRom.cpp
+@@ -162,7 +162,7 @@ clRom::clRom(const char *name) {
+     int attempt = 1;
+     while ((archive = DVDLoad_OpenAllocReadRelocSync(name)) == 0) {
+         attempt++;
+-        DebugPrintf("%s retry %d\n", attempt);
++        DebugPrintf("%s retry %d\n", name, attempt); /* PC: the name was left out */
+     }
+     if (g_romListHead == 0) {
+         g_romListHead = this;
