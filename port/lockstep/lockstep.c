@@ -39,6 +39,8 @@ typedef struct {
   int left;        /* outermost checks still to do */
   unsigned calls, checked, differ, own, stopped, notes;
   char why[96];
+  double seconds; /* spent on the console's side */
+  int endless;    /* given up for its length so often */
 } Fn;
 typedef struct { uint32_t ppc, size, host; char* name; int vt; /* a virtual table */ int slots; } Obj;
 
@@ -666,6 +668,10 @@ int lockstep_enter(uint32_t* sp) {
   if (f->wide && sp[2])
     for (int k = 0; k < s_nwide; k++) if (f->wide >> k & 1) enter_cell(sp[2] + s_wide[k].off);
   int inner = s_depth > 0;
+  if (f->endless >= 3 && !f->checked) { f->stopped++; return 0; } /* (a display list: 3,000,000 steps each time) */
+  /* a slow one (a whole scene's update or drawing) after a while only now and
+   * then: what it calls is compared by itself all the same */
+  if (f->seconds > 1 && f->checked >= 100 && f->calls % 16) return 0;
   if (s_depth >= 500 || (!inner && f->left <= 0) || (inner && f->checked + f->stopped > s_inner)) return 0;
   if (!inner) f->left--;
   Call* c = &s_call[s_depth];
@@ -675,6 +681,8 @@ int lockstep_enter(uint32_t* sp) {
   s_inside = 1;
   if (s_tracing > 0) port_step(f, sp + 2);
   if (f->trace && !s_tracing) s_tracing = -1, s_ncon = s_nport = 0;
+  struct timespec from, to;
+  clock_gettime(CLOCK_MONOTONIC, &from);
   if (sigsetjmp(s_stop, 1) == 0) {
     run_console(c, sp);
     c->compare = 1;
@@ -684,8 +692,11 @@ int lockstep_enter(uint32_t* sp) {
   } else {
     f->stopped++;
     if (!f->why[0]) strcpy(f->why, s_why);
+    if (strncmp(s_why, "steps", 5) == 0) f->endless++;
     if (s_froze == s_depth + 1) s_froze = 0;
   }
+  clock_gettime(CLOCK_MONOTONIC, &to);
+  f->seconds += (to.tv_sec - from.tv_sec) + (to.tv_nsec - from.tv_nsec) / 1e9;
   forget();
   s_inside = 0;
   s_depth++;
@@ -849,6 +860,7 @@ static void report(void) {
   for (int i = 0; i < s_nfn; i++) {
     Fn* f = &s_fn[i];
     if (f->calls) fprintf(o, "F %s calls %u checked %u differ %u own %u stopped %u %s\n", f->name, f->calls, f->checked, f->differ, f->own, f->stopped, f->why[0] ? f->why : "-");
+    if (f->seconds >= 0.1) fprintf(o, "T %s %.1f\n", f->name, f->seconds);
   }
   fclose(o);
   fflush(s_out);

@@ -449,10 +449,14 @@ def table(args):
 
 
 def report(args):
+    slow = collections.Counter()
     rows, copies = {}, glob.glob(os.path.join(WORK, "notes.*.sum"))
     for path in copies:
         for line in open(path, encoding="utf-8", errors="replace"):
             m = re.match(r"F (\S+) calls (\d+) checked (\d+) differ (\d+) own (\d+) stopped (\d+) (.*)", line)
+            t = line.split()
+            if t[:1] == ["T"]:
+                slow[t[1]] += float(t[2])
             if m:
                 v = tuple(int(v) for v in m.groups()[1:6])
                 old = rows.get(m.group(1), (0,) * 5 + ("-",))
@@ -481,6 +485,10 @@ def report(args):
         why = collections.Counter(r[6] for r in rows if r[5] and not r[2])
         for w, n in why.most_common(args.top):
             print("  stopped %4d  %s" % (n, w))
+    if args.slow:
+        print("  the console's side took %d s in all copies" % sum(slow.values()))
+        for w, n in slow.most_common(args.top):
+            print("  %6.1f s  %s" % (n, w))
     return 1 if own else 0
 
 
@@ -575,6 +583,7 @@ def main():
                     help="regular expression: not these (default: the cabinet's boards and the graphics library)")
     ap.add_argument("--top", type=int, default=60)
     ap.add_argument("--all", action="store_true", help="report: the known differences too, with their reasons")
+    ap.add_argument("--slow", action="store_true", help="also where the time of the play went")
     ap.add_argument("--stopped", action="store_true", help="also why functions could not be compared")
     args = ap.parse_args()
     return {"table": table, "report": report, "fused": fused}[args.what](args)

@@ -125,7 +125,9 @@ bytes of a word are the other way round. What it writes goes to a list.
 Then the port's function runs, and what it returned and left in memory is
 compared with the list. Each function is checked for its first 20 calls from
 unchecked code and 3000 calls from checked functions; `--each` and `--inner`
-change that. `notes.<pid>` has the first differences of each function
+change that. A function whose console side took more than a second is
+after 100 checks compared on every 16th call only (what it calls still
+counts by itself); `report --slow` shows where the time went. `notes.<pid>` has the first differences of each function
 with the arguments. `table --trace REGEX` also prints the calls the function
 made on both sides, which shows where the two part.
 
