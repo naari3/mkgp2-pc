@@ -206,6 +206,10 @@ and h2. `TURN=1` also runs coturn's `turnserver` (`apt install coturn`) on
 row with one copy in each of h1..hN, set up as the launcher's network
 versus with a room name, the relay running: entry, race on the automatic
 driver, results, attract loop, and the next game (census.md 82).
+`test/stranger.py` (with `ISO=`, `HOMES=3` or more) puts one copy alone in
+a room in h1 and sends it, from h3 outside the room, every kind of datagram
+for every cabinet; it passes when the copy takes none of them in
+(census.md 83).
 Results 2026-11-12, relay rows 2026-12-30:
 
 | routers | result |
@@ -217,4 +221,5 @@ Results 2026-11-12, relay rows 2026-12-30:
 | both symmetric, `TURN=1` | both get relayed addresses; connected through the relay both ways, 6 minutes without a break (allocation refreshed at 5 min, channels every 2 min) |
 | no room, two copies on one PC | found by announcements as before |
 | `homes.py`: three and four homes, 2 and 4 symmetric (relayed), the others direct (2026-12-31) | before: the first game linked, in the second every relayed copy stayed out (the relay answered 437 to every new allocation, asked for every frame); now three games in a row with three players, and two with four over 80 ms round trip, 40 ms jitter and 2 % loss (census.md 82) |
+| `stranger.py`: a copy alone in a room, h3 not in it (2026-12-31) | 920 datagrams of every kind for every cabinet: none taken in, 880 counted as not understood, the 40 STUN answers ignored (census.md 83) |
 | launcher's network versus (2026-12-30), both keep ports | before: both took cabinet 1, the server said "taken", nobody met, each raced alone; now numbers 1 and 2, one race of two karts, also with 50 ms, 60 ms jitter and 3 % loss and with the second player starting 50 s later |

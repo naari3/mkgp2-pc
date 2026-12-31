@@ -1,0 +1,80 @@
+--- a/src/game/PcbConn.cpp
++++ b/src/game/PcbConn.cpp
+@@ -8,6 +8,9 @@
+ #include "game/TCPConn.h"
+ #include "game/types/PcbListener.h"
+ #include "game/types/mem_fns.h"
++#ifndef __MWERKS__
++extern "C" void mkgp2pc_netlink_bad_message(int cabinet, int type, int length, int why);
++#endif
+ 
+ struct RecvTimeout { unsigned int seconds, micros; };
+ 
+@@ -156,6 +159,25 @@ int TCPConn::EnqueueMessage(unsigned short type, unsigned short length, const vo
+     return 1;
+ }
+ 
++#ifndef __MWERKS__
++/* PC port: a length the game's messages never have (less than the 4-byte
++ * header, which made the reader take the same message forever, or more than
++ * the receive buffer holds, which it never gets to) means the stream has
++ * lost its thread: from a broken or foreign peer over the internet. The
++ * connection is cut as one that went silent (the game resets the link),
++ * and what is left unread is dropped. */
++static int TCPConn_FrameOk(TCPConn *conn, unsigned short *msgPtr)
++{
++    if (msgPtr[0] == 0 || (msgPtr[1] >= 4 && msgPtr[1] <= conn->bufferSize - 4)) {
++        return 1;
++    }
++    mkgp2pc_netlink_bad_message(conn->channel, msgPtr[0], msgPtr[1], 0);
++    conn->readPosition = conn->recvWritePosition;
++    conn->state = PCBCONN_CUTTING;
++    return 0;
++}
++#endif
++
+ /* The message at the read position once all of it (its length is the
+  * second halfword) has arrived and its type is not 0; else 0. */
+ inline unsigned short *TCPConn::PeekHeader()
+@@ -165,6 +187,11 @@ inline unsigned short *TCPConn::PeekHeader()
+     if (avail < 4) {
+         return 0;
+     }
++#ifndef __MWERKS__
++    if (!TCPConn_FrameOk(this, msgPtr)) {
++        return 0;
++    }
++#endif
+     if (avail < msgPtr[1]) {
+         return 0;
+     }
+@@ -204,6 +231,10 @@ unsigned char TCPConn::ConsumeRxMessage() {
+     unsigned short *msgPtr = (unsigned short *)(buffer + readPosition);
+     if (avail < 4) {
+         msgPtr = 0;
++#ifndef __MWERKS__
++    } else if (!TCPConn_FrameOk(this, msgPtr)) {
++        msgPtr = 0;
++#endif
+     } else if (avail < msgPtr[1]) {
+         msgPtr = 0;
+     } else if (*msgPtr == 0) {
+@@ -413,8 +444,18 @@ int TCPConn::PollRecv()
+         if (++recvRetries >= 180) state = PCBCONN_CUTTING;
+         return 0;
+     }
++#ifndef __MWERKS__
++    /* PC port: four bytes fewer, so that the empty header PollRecvComplete
++     * puts after the bytes is still in the buffer when they fill it (on the
++     * console it went past the end; a peer that sends lengths the reader
++     * never gets to, or a long backlog, fills it). The rest comes with the
++     * next receive. */
++    int result = acRecv(socket, (unsigned int)ioBuffer,
++                        bufferSize - recvWritePosition - 4, 0);
++#else
+     int result = acRecv(socket, (unsigned int)ioBuffer,
+                         bufferSize - recvWritePosition, 0);
++#endif
+     recvPending = 1;
+     return result;
+ }

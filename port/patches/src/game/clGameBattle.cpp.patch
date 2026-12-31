@@ -1,6 +1,28 @@
 --- a/src/game/clGameBattle.cpp
 +++ b/src/game/clGameBattle.cpp
-@@ -613,9 +613,24 @@ int clGameBattle::Update()
+@@ -192,8 +192,21 @@ void VSMode_Init(clGameBattle *self)
+     DebugPrintf("MY_PCB %d master %d ENEMY MAX %d\n", g_vsMyPcb, g_vsMasterPcb, peers);
+     PcbSyncSnapshot *packet = SyncSlot_GetRecv();
+     peers = 4 - peers;
++#ifndef __MWERKS__
++    {
++        /* PC port: with a cabinet of another role (a broken or foreign
++         * broadcast can say so) there are more CPU karts than the host drew
++         * characters for, and the console read on into the next bytes of
++         * the snapshot; read them the same way, as bytes (census.md 83).
++         * RaceSlot_InitSlot refuses a character out of range. */
++        const signed char *chars = packet->randomCharacter;
++        for (i = 0; i < peers; ++i)
++            RaceSlot_InitSlot(i, RACESLOT_CPU_KART, chars[i], 1, 0);
++    }
++#else
+     for (i = 0; i < peers; ++i)
+         RaceSlot_InitSlot(i, RACESLOT_CPU_KART, packet->randomCharacter[i], 1, 0);
++#endif
+     for (i = 0; i < 4; ++i)
+         if (table[i].hdr.bytes.head.role ==
+             table[g_vsMyPcb].hdr.bytes.head.role && i == g_vsMyPcb)
+@@ -613,9 +626,24 @@ int clGameBattle::Update()
                  if (g_carObjects[i] != 0) {
                      CommKartSlot *slot = RingBuffer_GetKartSlot(i);
                      held[i] |= slot->held;
@@ -25,7 +47,7 @@
                  }
              }
              if (lag < 2) {
-@@ -662,7 +677,16 @@ int clGameBattle::Update()
+@@ -662,7 +690,16 @@ int clGameBattle::Update()
              SyncSlot_GetHostSend()->start.ready = 1;
          }
      }
@@ -42,7 +64,7 @@
          if (lakitu != 0) {
              lakitu->SetCountdownHoldFrames(-1);
          }
-@@ -778,6 +802,16 @@ int clGameBattle::Update()
+@@ -778,6 +815,16 @@ int clGameBattle::Update()
          if (g_carObjects[i] == 0) {
              continue;
          }
@@ -59,7 +81,7 @@
          if (g_vsNoInputFrames > 0) {
              /* first frames after the start sync: no input */
              g_vsNoInputFrames--;
-@@ -826,13 +860,23 @@ int clGameBattle::Update()
+@@ -826,13 +873,23 @@ int clGameBattle::Update()
          }
  
          if (g_isCommHost == 1) {
@@ -84,7 +106,7 @@
              g_carObjects[i]->SetPosition((Vec *)slot->pos);
              g_carObjects[i]->SetYaw(slot->yaw);
          }
-@@ -843,6 +887,24 @@ int clGameBattle::Update()
+@@ -843,6 +900,24 @@ int clGameBattle::Update()
              g_carObjects[i]->ApplyInputAI(started, steering, steering, pedal, brake);
          }
          g_carObjects[i]->FrameUpdate(h);

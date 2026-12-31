@@ -65,6 +65,21 @@ screen.
   Wine, settings files that are missing or damaged, and the game started with
   each set of variables that comes out ([launcher.md](launcher.md)).
 
+## Broken datagrams between two cabinets
+
+`port/tools/link_garble.py --iso ISO [--exe EXE] [--seed 1] [--rate 0.02]
+[--modes all]`: two copies in network versus that reach each other only
+through a port of the script, which spoils `--rate` of the datagrams on
+the way (its docstring lists how) and plays games in a row on the
+automatic driver. A game that ends on the link error screen starts both
+copies again. Reports a run with nothing spoilt also has are in
+`port/tools/link_garble_known.txt`; any other fails the run. `garble.txt`
+in the work folder says what was done to which datagram. `--rate 0
+--values` prints every field of the game's messages as the game sends them
+(census.md 83). `port/server/rendezvous/test/stranger.py` sends the same
+kinds of datagram to a copy in a room from a home outside it
+([internet_play.md](internet_play.md)).
+
 ## Known reports
 
 `port/tools/fuzz_known.txt` lists the sanitizer findings that are explained in

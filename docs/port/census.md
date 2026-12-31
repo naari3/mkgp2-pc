@@ -3790,3 +3790,80 @@ second number request needs nothing new from it either: a copy of today's
 build and the Worker deployed on 2026-11-12, run as `src/local.js` from
 that commit, got numbers 1 and 2 and raced together). Linux, no-graphics
 build, coturn as the relay; Cloudflare's relay not tried.
+
+## 83. Broken and foreign datagrams on the receiving side (2026-12-31)
+
+Over the internet a datagram can come from anybody, and the other cabinet
+can be a broken or a foreign program. What the receiving side was given, all
+of it with the sanitizer build ([sanitize.md](sanitize.md)), only against
+copies, the rendezvous server and relays on this machine:
+
+- `port/tools/link_garble.py`: two copies in network versus that reach each
+  other through a port of the script, which spoils a share of the datagrams
+  on the way: bytes flipped, numbers set to 0, -1, the ends of their type,
+  fields of the game's messages set just out of their range (cabinet,
+  course, class, character, item, roulette slot, lap, rank, position,
+  voice, the display block's index, floats to NaN and huge numbers), the
+  messages' lengths broken, the 32-byte header's fields changed, datagrams
+  cut short or made longer, held back, sent twice, and datagrams of its own
+  (announcements, version datagrams, STUN answers, relay frames, random
+  bytes), also from 127.0.0.2, an address the copies were never told about.
+  Games in a row on the automatic driver; reports a run with nothing
+  spoilt also has are listed in `port/tools/link_garble_known.txt`.
+- `port/server/rendezvous/test/stranger.py` (in the `HOMES=3 net.sh` rig):
+  one copy in a room alone on its public address, and from a third home
+  that is not in the room every kind of datagram for every cabinet:
+  announcements, version datagrams, stream datagrams of each kind, STUN
+  answers, relay channel frames, random bytes.
+- `src/local.js` (the rendezvous server run here, not the Worker) with
+  3,000 broken requests.
+
+Found and changed:
+
+| what | before | now |
+|---|---|---|
+| a message whose length is less than its 4-byte header | the reader took the same message again every frame: the link hung until it timed out | `TCPConn` (PcbConn.cpp patch) cuts the connection, as one that went silent; the game resets the link as on any loss |
+| a length larger than the receive buffer, or a backlog that fills it | `PollRecvComplete` wrote the empty header after the bytes 4 bytes past the end of the buffer (ASan: use-after-poison, seeds 1 and 2) | a receive leaves those 4 bytes free; such a length cuts the connection |
+| a message of a known kind with another length than the game sends | taken anyway: the copies below take `sizeof` bytes whatever came | left out, logged |
+| a display block (message 3) with an index outside the 32 KB display context | copied there | left out, logged |
+| the host's snapshot with a voice number out of the 642 clips | read past `g_voiceClipTable` and crashed in `DVDConvertPathToEntrynum` (seed 3) | numbers the game uses as indexes or keeps in a range (class, item, voice, start positions, random characters; NaN or huge floats in inputs, positions, timers) are checked: a message with one out of range is left out, logged |
+| a race frame with a roulette slot out of the 10 | `ItemSelect::Update` read `slots[23039]` (seed 8) | `ItemSelect` takes the host's slot and result only within `slots[10]` (ItemSelect.cpp patch). Not checked in the message: in the entries of some karts the game itself sends other bytes there (0x1DA5 and the like, four copies) |
+| the cabinet's course, class or character out of range | counted into `votes[16]`, `votes[3]`, `used[13]` past their end | not counted; checked where counted, since a cabinet that has not chosen yet sends course 127 |
+| a broadcast that gives another role, so that there are 3 CPU karts | `randomCharacter[2]` read past the array (the console read the next byte of the snapshot) | the same byte read as a byte; `RaceSlot_InitSlot` refuses characters out of range as before |
+| with `MKGP2PC_LINK_PEERS`, a stream datagram from another address naming that cabinet | taken in | dropped and counted as not understood (in a room, `mkgp2pc_meet_allows` already kept them out) |
+
+The log line is `link: cabinet N sent a message of type T, L bytes, with
+<what>: left out` (or `connection cut`), the first three times and then at
+powers of two. The values the checks allow come from what the game sends:
+`link_garble.py --rate 0 --values` printed every field of three linked games;
+none of them is outside. With 2 and with 4 copies over 60 ms round trip,
+20 ms jitter and 2 % loss, the item button pressed every 3 s
+(`link_conditions.py --items 3`), no message was left out and the copies
+agreed on ranks, laps and times (to 0.016 s). A first check of the
+roulette slot in the message did leave out race frames with 4 copies; it
+is in `ItemSelect` now (table).
+
+Results (Linux, sanitizer build, two copies):
+| seed, modes, rate | build | games | what came out |
+|---|---|---|---|
+| 1, 2: all, 2 % | before | a few | use-after-poison in `PollRecvComplete` (the 4 bytes past the buffer) |
+| 3: field, 5 % | before | 3 | the voice number (crash), NaN and huge floats into ints (kart movement, sines, terrain, sound, drawing) |
+| 8: all, 0.3 % | with the checks | 5 | `slots[23039]` in `ItemSelect::Update` |
+| 9: all, 0.5 % | with the checks | 10 | `randomCharacter[2]` |
+| 10: field, frame, value, 1 % | with the checks | 45, each ending on the link error screen | nothing |
+| 11: field, 0.3 % | with the checks | 4, all raced to the end, 313 datagrams spoilt | only the game's own `HitMessageOverlay.cpp:249` (sanitize.md) |
+| 12: all, 0.5 % | with the checks | 17, 983 datagrams spoilt | nothing |
+| 13: field, 0.3 % | final | 5, all raced to the end, 297 datagrams spoilt | nothing |
+
+Not found: no crash and nothing taken in from outside the room (stranger.py:
+920 datagrams, 880 counted as not understood, the 40 STUN answers ignored by
+their transaction id); the rendezvous server gave no answer with lines it
+should not have, refused names and addresses with line breaks, and kept a
+room at 4. To note, not changed: a member reports its own address to the
+server, so it could name somebody else's; the Worker is not changed here.
+
+A stream that breaks (a length one more or less, a header changed) ends in
+the link error screen, as a cable pulled out does: the game has no way to
+find the next message again. That is on purpose: TCP-like streams over UDP
+are not spoilt on the way by the internet (UDP's checksum), only by a broken
+or hostile sender.

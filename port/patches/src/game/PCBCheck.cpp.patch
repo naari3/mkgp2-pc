@@ -1,6 +1,16 @@
 --- a/src/game/PCBCheck.cpp
 +++ b/src/game/PCBCheck.cpp
-@@ -764,6 +764,13 @@ int BootPCBCheck_Init(void) {
+@@ -19,6 +19,9 @@
+ #include "game/types/clInputInterface.h"
+ #include "game/types/PcbLinkSlot.h"
+ #include "game/types/CommRing.h"
++#ifndef __MWERKS__
++extern "C" void mkgp2pc_netlink_bad_message(int cabinet, int type, int length, int why);
++#endif
+ #include "game/PlayerData.h"
+ #include "game/types/PcbListener.h"
+ #include "game/DisplayContext.h"
+@@ -764,6 +767,13 @@ int BootPCBCheck_Init(void) {
      SetSyncTarget(SYNC_BOOT_PCB_CHECK);
      g_pcbListener->Rearm();
      g_bootPcbCheckFrames = 3600;
@@ -14,7 +24,7 @@
      return 1;
  }
  
-@@ -899,6 +906,21 @@ signed char CommBroadcast_GetKartLap(int kart)
+@@ -899,6 +909,21 @@ signed char CommBroadcast_GetKartLap(int kart)
  }
  
  /* Takes a cabinet's entry press and credit change once. */
@@ -36,7 +46,7 @@
  static void TakeTimerEvents(int i, unsigned char *truncate, unsigned char *reset)
  {
      if (g_pcbLinkSlots[i].hdr.bytes.state.entryPressed == 1) {
-@@ -925,6 +947,11 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -925,6 +950,11 @@ int PCBComm_UpdateSyncPhase1(void)
      unsigned char truncate = 0;
      unsigned char reset = 0;
  
@@ -48,7 +58,7 @@
      for (int i = 0; i < LINK_PCBS; ++i) {
          if (PCB_HDR_SCENE(g_pcbLinkSlots[i].hdr.word) == FLOW_ENTRY + 1) ++sceneCount;
          if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY) {
-@@ -946,8 +973,20 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -946,8 +976,20 @@ int PCBComm_UpdateSyncPhase1(void)
              if (roleCount >= 2) {
                  if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY)
                      g_pcbSyncTable.roles[i] = PCBROLE_GROUP + first;
@@ -69,7 +79,7 @@
              }
          }
      }
-@@ -956,6 +995,13 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -956,6 +998,13 @@ int PCBComm_UpdateSyncPhase1(void)
          g_pcbSyncPhaseTimers[0] -= 1.0f / 60.0f;
          if (truncate) g_pcbSyncPhaseTimers[0] = (int)g_pcbSyncPhaseTimers[0];
          if (reset) g_pcbSyncPhaseTimers[0] = 15.0f;
@@ -83,7 +93,7 @@
          for (int i = 0; i < 4; ++i) {
              if (g_pcbSyncPhasePerPcb[i] == PCBROLE_ENTRY) {
                  g_pcbSyncTable.timers[i] = g_pcbSyncPhaseTimers[0];
-@@ -964,6 +1010,11 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -964,6 +1013,11 @@ int PCBComm_UpdateSyncPhase1(void)
          }
      }
      if (idle) g_pcbSyncPhaseTimers[0] = 15.0f;
@@ -95,7 +105,7 @@
      return 1;
  }
  
-@@ -983,6 +1034,11 @@ int PCBComm_UpdateSyncPhase5(void)
+@@ -983,6 +1037,11 @@ int PCBComm_UpdateSyncPhase5(void)
          g_pcbSyncPhaseTimers[1] = -1.0f;
          return 1;
      }
@@ -107,7 +117,7 @@
      for (int i = 0; i < LINK_PCBS; ++i) {
          if (PCB_HDR_SCENE(g_pcbLinkSlots[i].hdr.word) == FLOW_ENTRY_BT + 1) ++sceneCount;
          if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY_BT) {
-@@ -1004,8 +1060,20 @@ int PCBComm_UpdateSyncPhase5(void)
+@@ -1004,8 +1063,20 @@ int PCBComm_UpdateSyncPhase5(void)
              if (roleCount >= 2) {
                  if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY_BT)
                      g_pcbSyncTable.roles[i] = PCBROLE_GROUP + first;
@@ -128,7 +138,168 @@
              }
          }
          g_pcbSyncPhaseStartTime = OSGetTime();
-@@ -1223,12 +1291,28 @@ static void PCBCheck_HandleMessages(int i)
+@@ -1043,7 +1114,13 @@ static void CountClassVotes(PcbLinkSlot *peer, int *votes, int role)
+     for (int i = 0; i < 3; ++i) votes[i] = 0;
+     for (int i = 0; i < LINK_PCBS; ++i, ++peer)
+         if (peer->hdr.bytes.head.role == role)
++#ifdef __MWERKS__
+             ++votes[peer->info.classes.bytes.cc];
++#else
++            /* A class, course or character no copy of the game sends is not
++             * counted (docs/port/census.md 83). */
++            if (peer->info.classes.bytes.cc < 3) ++votes[peer->info.classes.bytes.cc];
++#endif
+ }
+ 
+ static void CountTrackVotes(PcbLinkSlot *peer, int *votes, int role)
+@@ -1051,7 +1128,11 @@ static void CountTrackVotes(PcbLinkSlot *peer, int *votes, int role)
+     for (int i = 0; i < 16; ++i) votes[i] = 0;
+     for (int i = 0; i < LINK_PCBS; ++i, ++peer)
+         if (peer->hdr.bytes.head.role == role)
++#ifdef __MWERKS__
+             ++votes[peer->info.course.track];
++#else
++            if (peer->info.course.track < 16) ++votes[peer->info.course.track];
++#endif
+ }
+ 
+ static void CountReverseVotes(PcbLinkSlot *peer, int *votes, int role)
+@@ -1075,7 +1156,11 @@ static void MarkUsedCharacters(PcbLinkSlot *peer, unsigned char *used, int role)
+ {
+     for (int i = 0; i < LINK_PCBS; ++i, ++peer)
+         if (peer->hdr.bytes.head.role == role)
++#ifdef __MWERKS__
+             used[peer->info.display.character] = 1;
++#else
++            if (peer->info.display.character < CHARA_COUNT) used[peer->info.display.character] = 1;
++#endif
+ }
+ 
+ /* The host's (or, with role 0 and no host slot, the local) sync snapshot
+@@ -1216,6 +1301,122 @@ int PCBComm_SendToAllPeers(void)
+     return 1;
+ }
+ 
++#ifndef __MWERKS__
++/* A float a peer's state or race frame may hold: a number, and not one so
++ * large that the code converting it to an index or a fixed-point value
++ * goes past its tables (courses are a few thousand units across). */
++static int PCBCheck_FloatOk(float v)
++{
++    return v == v && v > -1.0e6f && v < 1.0e6f;
++}
++
++static int PCBCheck_ItemOk(int item)
++{
++    return item >= -1 && item < ITEM_COUNT;
++}
++
++/* The numbers in a message that the game uses as indexes or that its own
++ * senders keep within a range: a value no copy of the game sends is not
++ * taken (it went past a table, voice, grid slot or vote count). */
++static int PCBCheck_ValuesOk(unsigned short type, const unsigned char *payload)
++{
++    switch (type) {
++    case PCBMSG_BROADCAST: {
++        PcbBroadcast b;
++        memcpy(&b, payload, sizeof(b));
++        /* Its character, course and class are checked where they are
++         * counted: before a cabinet chooses, its course is 127. */
++        return PCBCheck_FloatOk(b.info.value) && PCBCheck_FloatOk(b.steering) && PCBCheck_FloatOk(b.accelerator) &&
++               PCBCheck_FloatOk(b.brake);
++    }
++    case PCBMSG_RACE_FRAME: {
++        CommRingEntry e;
++        memcpy(&e, payload, sizeof(e));
++        for (int k = 0; k < 4; ++k) {
++            CommKartSlot *kart = &e.karts[k];
++            if (!PCBCheck_FloatOk(kart->steer) || !PCBCheck_FloatOk(kart->accel) || !PCBCheck_FloatOk(kart->brake) ||
++                !PCBCheck_FloatOk(kart->pos[0]) || !PCBCheck_FloatOk(kart->pos[1]) || !PCBCheck_FloatOk(kart->pos[2]) ||
++                !PCBCheck_FloatOk(kart->yaw)) {
++                /* The roulette slot and result are checked in ItemSelect: in
++                 * some karts' entries the game sends other bytes there. */
++                return 0;
++            }
++        }
++        for (int k = 0; k < 2; ++k) {
++            CommCpuSlot *cpu = &e.cpus[k];
++            if (!PCBCheck_FloatOk(cpu->pos[0]) || !PCBCheck_FloatOk(cpu->pos[1]) || !PCBCheck_FloatOk(cpu->pos[2]) ||
++                !PCBCheck_FloatOk(cpu->yaw) || !PCBCheck_FloatOk(cpu->matrixYaw) || !PCBCheck_ItemOk(cpu->grantedItem)) {
++                return 0;
++            }
++        }
++        return PCBCheck_FloatOk(e.timeRemaining);
++    }
++    case PCBMSG_HOST_SNAPSHOT: {
++        PcbSyncSnapshot n;
++        memcpy(&n, payload, sizeof(n));
++        if (n.choice.bytes.cc >= CCCLASS_COUNT || !PCBCheck_ItemOk(n.commonItem) || n.voiceId < -1 || n.voiceId >= 642) {
++            return 0;
++        }
++        for (int k = 0; k < LINK_PCBS; ++k) {
++            if (n.position[k] < 0 || n.position[k] >= LINK_PCBS) return 0;
++        }
++        for (int k = 0; k < 2; ++k) {
++            if (n.randomCharacter[k] < 0 || n.randomCharacter[k] >= CHARA_COUNT) return 0;
++        }
++        return 1;
++    }
++    case PCBMSG_SYNC_TABLE: {
++        PcbSyncTable t;
++        memcpy(&t, payload, sizeof(t));
++        for (int k = 0; k < LINK_PCBS; ++k) {
++            if (!PCBCheck_FloatOk(t.timers[k])) return 0;
++        }
++        return 1;
++    }
++    default:
++        return 1;
++    }
++}
++
++/* PC port: the console trusted the other cabinets, on their own cable. Over
++ * the internet a message may come from a broken or foreign program: each
++ * kind is taken only with the length the game sends it with (the copies
++ * below take that many bytes whatever came), a display block only for a
++ * place inside the display context, and the numbers PCBCheck_ValuesOk
++ * knows only within what the game sends. A message that is not right is left
++ * out, and logged (mkgp2pc_netlink_bad_message, docs/port/census.md 83). */
++static int PCBCheck_MessageOk(int i, unsigned short type, unsigned short length, const unsigned char *payload)
++{
++    unsigned int want;
++    int why = 0;
++    switch (type) {
++    case PCBMSG_BROADCAST: want = sizeof(PcbBroadcast); break;
++    case PCBMSG_RACE_FRAME: want = sizeof(CommRingEntry); break;
++    case PCBMSG_DISPLAY_BLOCK: want = sizeof(PcbBlockMessage); break;
++    case PCBMSG_HOST_SNAPSHOT: want = sizeof(PcbSyncSnapshot); break;
++    case PCBMSG_SYNC_TABLE: want = sizeof(PcbSyncTable); break;
++    case PCBMSG_CARD: want = sizeof(CardRow); break;
++    default: return 1; /* the loop below does nothing with it */
++    }
++    if (length != want) {
++        why = 1;
++    } else if (type == PCBMSG_DISPLAY_BLOCK) {
++        int index;
++        memcpy(&index, payload, sizeof(index));
++        if (index < 0 || index >= 0x8000 / 0x200) {
++            why = 2;
++        }
++    } else if (!PCBCheck_ValuesOk(type, payload)) {
++        why = 3;
++    }
++    if (why == 0) {
++        return 1;
++    }
++    mkgp2pc_netlink_bad_message(i + 1, type, length, why);
++    return 0;
++}
++#endif
++
+ /* Takes every message waiting on cabinet i's connection. No symbol. */
+ static void PCBCheck_HandleMessages(int i)
+ {
+@@ -1223,12 +1424,36 @@ static void PCBCheck_HandleMessages(int i)
      PcbLinkSlot *slot = &g_pcbLinkSlots[i];
      if (slot->secondary == 0) return;
      slot->flags.byte.received = 1;
@@ -147,7 +318,15 @@
      do {
          unsigned short type;
          unsigned char *payload;
++#ifndef __MWERKS__
++        unsigned short portLength = slot->secondary->PeekRxMessage(&type, &payload);
++        if (portLength != 0 && !PCBCheck_MessageOk(i, type, portLength, payload)) {
++            portLength = 0;
++        }
++        if (portLength != 0) {
++#else
          if (slot->secondary->PeekRxMessage(&type, &payload) != 0) {
++#endif
              if (type == PCBMSG_BROADCAST) {
                  PcbBroadcast *packet = (PcbBroadcast *)payload;
 +#ifndef __MWERKS__
@@ -157,7 +336,7 @@
                  memcpy(slot, packet, 0x2C);
                  memcpy(slot->samples[slot->writeIndex], &packet->steering, 0x28);
                  slot->writeIndex = (slot->writeIndex + 1) % 64;
-@@ -1253,6 +1337,10 @@ static void PCBCheck_HandleMessages(int i)
+@@ -1253,6 +1478,10 @@ static void PCBCheck_HandleMessages(int i)
              }
          }
      } while (slot->secondary->ConsumeRxMessage() == 1);
@@ -168,7 +347,7 @@
  }
  
  static int PCBCheck_NewestSample(int distance, int start)
-@@ -1327,13 +1415,19 @@ static void PCBCheck_ResetLinks(int requested)
+@@ -1327,13 +1556,19 @@ static void PCBCheck_ResetLinks(int requested)
      while (count != 0) {
          PcbLinkSlot *slot = &g_pcbLinkSlots[index];
          if (requested != -1) {

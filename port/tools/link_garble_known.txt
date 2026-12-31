@@ -1,0 +1,35 @@
+# Sanitizer reports a linked race of the sanitizer build makes with no
+# datagram spoilt (link_garble.py --rate 0, and plain versus races), so that
+# link_garble.py reports only new ones. One per line: file:line of an
+# UndefinedBehaviorSanitizer report, or "kind in function" of an
+# AddressSanitizer one. Several are explained in docs/port/sanitize.md.
+acsocket.c:136
+acsocket.c:139
+acsocket.c:795
+acsocket.c:799
+ChoicePanelInline.h:313
+ChoicePanelInline.h:321
+clEnemyParam.cpp:3760
+clFlowRoulette.cpp:369
+clScreenEffect.cpp:553
+ClStream.cpp:271
+FaceEffect.cpp:209
+flow_course.cpp:393
+ItemAlias.cpp:47
+MathLib.cpp:244
+ResourceTable.cpp:15889
+ResourceTable.cpp:15896
+SpriteAnimData.cpp:206
+SpriteAnimData.cpp:207
+StrPcbDevice.cpp:502
+TextRenderer_Draw.cpp:1187
+stack-use-after-return in mkgp2pc_PSMTXCopy
+# Seen 2026-12-31 in games with nothing spoilt: the continue screen after
+# the results (ChoicePanel animation, its sine), the rank faces, the streams.
+ChoicePanelInline.h:330
+ChoicePanelInline.h:339
+FaceEffect.cpp:657
+LUT_Trig.cpp:4115
+ClStream.cpp:270
+# The game's own (sanitize.md, fuzz_known.txt): a hit by Waluigi or Mametchi.
+HitMessageOverlay.cpp:249
