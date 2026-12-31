@@ -67,7 +67,10 @@ build, start to title (Mesa's llvmpipe):
 
 A real graphics driver keeps its compiled pipelines in the process as well,
 but how much is its own affair: whether a real PC would have died is not
-known, only that the work and the memory were doubled there too.
+known, only that the work and the memory were doubled there too. On real
+Windows with Direct3D 12 by software (CI) the game's process with 1,445
+pipelines takes 0.95 GB, with MSAA and without: far from the 4 GB, so the
+end itself was most likely Wine's and llvmpipe's alone.
 `gfxtest.py`'s sets `pipelines` and `msaa_pipelines` print the address space
 after the list was made and fail when it is made twice; windows_check.py
 plays into a race with MSAA.
