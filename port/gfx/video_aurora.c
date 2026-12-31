@@ -1274,7 +1274,10 @@ static void ssaa_frame(void) {
   fprintf(stderr, "anti-aliasing: frame buffer %ux%u for a window of %ux%u (factor %g)\n",
           (unsigned)(size.native_fb_width * s_ssaa + 0.5), want, size.native_fb_width, size.native_fb_height, s_ssaa);
 }
+static void quit_with(int code);
 static void quit_now(void);
+int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*), int (*shot_state)(void),
+                    bool (*write)(const char*, const uint8_t*, uint32_t, uint32_t));
 int __wrap_main(int argc, char** argv) {
   mkgp2pc_diag_install();
   mkgp2pc_diag_extra = &crash_extra;
@@ -1413,6 +1416,14 @@ int __wrap_main(int argc, char** argv) {
   s_inFrame = aurora_begin_frame();
   begin_frame_state();
   wide_frame();
+  {
+    const char* test = getenv("MKGP2PC_GFXTEST"); /* gfxtest.c: made-up scenes in place of the game */
+    if (test != NULL && *test != 0) {
+      s_pipelineMode = 1; /* every draw waits for its pipeline; MKGP2PC_FAST would leave frames out */
+      s_fast = false;
+      quit_with(mkgp2pc_gfxtest(test, s_window, &control_shot, &control_shot_state, &png_write));
+    }
+  }
   __real_main(argc, argv);
   /* The game's main returned (it does not while OSResetSystem restarts the
    * program). Returning from here would run the static destructors, and
@@ -1451,14 +1462,15 @@ __declspec(dllimport) int __stdcall TerminateProcess(void* process, unsigned int
 #include <unistd.h>
 #endif
 void mkgp2pc_video_quit(void);
-static void quit_now(void) {
+static void quit_with(int code) {
   mkgp2pc_baseboard_flush(); /* the backup memory file is up to date */
   fflush(NULL);
 #ifdef _WIN32
-  TerminateProcess(GetCurrentProcess(), 0);
+  TerminateProcess(GetCurrentProcess(), (unsigned)code);
 #endif
-  _exit(0);
+  _exit(code);
 }
+static void quit_now(void) { quit_with(0); }
 
 void mkgp2pc_video_quit(void) { quit_now(); }
 

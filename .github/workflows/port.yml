@@ -241,6 +241,13 @@ jobs:
           if ($p.ExitCode -ne 0) { exit 1 }
           if (-not (Select-String -Path selftest.log, selftest.err -Pattern 'selftest: PASS' -Quiet)) { exit 1 }
 
+      # Made-up scenes through the game's way to the graphics card, drawn by
+      # Direct3D 12 in software (WARP) and compared with the pictures of
+      # Vulkan on Linux; then every listed pipeline (docs/port/gfxtest.md).
+      - name: Pictures with Direct3D 12
+        shell: pwsh
+        run: python port\tools\gfxtest.py --exe build\pc-gfx-win\dist\mkgp2-gfx.exe --out build\gfxtest --list
+
       # No disc image here, so the game cannot start; this only shows whether
       # Windows loads the executable and its DLLs. Never fails the job.
       - name: Start the executable (informational)
