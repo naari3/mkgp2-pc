@@ -10,7 +10,7 @@ linked or run). From the objects' symbol tables it reports
   * symbols the chosen directories use but do not define, grouped by the
     part of the original program that owns them (config/GNLJ82/symbols.txt
     and splits.txt), which is the list of SDK entry points the PC build has
-    to get from Aurora, port/sdk or port/platform.
+    to get from Aurora or port/platform.
 
     python3 port/tools/link_census.py                 # game, sound, ui, util, resource
     python3 port/tools/link_census.py --list dolphin/gx   # undefined symbols owned by src/dolphin/gx
@@ -975,7 +975,7 @@ TYPE_INFO = {
 
 def write_stubs(missing, groups, path):
     """One C file that defines every missing symbol: functions log their first
-    call through MKGP2PC_STUB-style bookkeeping and return 0, objects are
+    call (port/platform/runtime/stub_log.c) and return 0, objects are
     zero-filled with the size symbols.txt gives."""
     info = symbol_info()
     type_info = {}
@@ -1292,7 +1292,7 @@ def cxx_renames(built):
             elsewhere[c] = v if elsewhere.get(c, v) == v else None
     # Only for symbols the unit does not define itself: local stand-in
     # classes share names (`InputManager` is the course environment in the
-    # scenes and the real input manager in InputMgr.c, which defines it).
+    # scenes and the real input manager in the unit that defines it).
     elsewhere = {c: v for c, v in elsewhere.items() if v and c not in natural}
     # The same for plain names: a shared header's inline function calls
     # `SpriteHandle_DrawOnce_r`, and only some of the units that include it
@@ -1823,7 +1823,7 @@ def main():
         if SAN:
             HOSTCC += ["-fsanitize=" + SAN, "-fsanitize-recover=all", "-DMKGP2PC_SANITIZE"]
         port_objs, port_jobs = [], []
-        for sub in ("sdk", "platform", "compat", "nogfx") + (("sanitize",) if "address" in SAN else ()) + (("sanitize", "valgrind") if VALGRIND else ()) + (("sanitize", "lockstep") if LOCKSTEP else ()) + (("sanitize",) if WIN and not GFX else ()):
+        for sub in ("platform", "compat", "nogfx") + (("sanitize",) if "address" in SAN else ()) + (("sanitize", "valgrind") if VALGRIND else ()) + (("sanitize", "lockstep") if LOCKSTEP else ()) + (("sanitize",) if WIN and not GFX else ()):
             for base, _, names in os.walk(os.path.join(ROOT, "port", sub)):
                 for n in sorted(names):
                     if (VALGRIND or LOCKSTEP or WIN) and sub == "sanitize" and n != "control_host.c":
@@ -1844,7 +1844,6 @@ def main():
                             obj2 = os.path.join(OUT, "port__tests__gekko.o")
                             port_jobs.append((["clang"] + HOSTCC + placed + ["-g", "-c", src2, "-o", obj2], src2, obj2))
                         port_jobs.append((["clang"] + HOSTCC + ["-O0"] + placed + ["-g", "-c", src, "-o", obj,
-                                           "-I" + os.path.join(ROOT, "port", "sdk", "include"),
                                            "-I" + os.path.join(ROOT, "port", "platform", "include")], src, obj))
         # The commit this was built from, for the cabinet link: copies of
         # other builds say so to each other (port/platform/triforce/netlink.c,

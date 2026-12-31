@@ -57,7 +57,6 @@ typedef pthread_mutex_t Lock;
 #include "mkgp2pc/save_file.h"
 #include "mkgp2pc/triforce.h"
 
-#include <mkgp2pc/platform.h>
 
 #define STORE_SIZE 0x10000u /* the address field of the protocol is 16 bits */
 #define HEADER_SIZE 16u
@@ -399,7 +398,7 @@ void AmExi_WaitIdle(int32_t chan) { (void)chan; }
  * and interrupt control. No media board here: reads give 0, writes are
  * dropped. */
 int AmExi_ReadIrqStatus(int32_t chan, uint32_t dev, uint16_t* data) {
-  /* interrupt status: which media board has an answer (amnet_nm3.c) */
+  /* interrupt status: which media board has an answer (src/triforce/amnet.c) */
   *data = (chan == 0 && dev == 2) ? (uint16_t)mkgp2pc_mediaboard_irq() : 0;
   return 1;
 }
