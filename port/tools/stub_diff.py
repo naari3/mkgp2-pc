@@ -10,9 +10,8 @@ names by what symbols.txt says they are:
     python3 port/tools/stub_diff.py <old build>/stubs.c [build/pc-census/stubs.c]
 
   LOST DATA   initialised data in the image (.data, .rodata, .sdata,
-              .sdata2): zeros here are wrong. Usually a compiler literal the
-              matching build exports under a name
-              (port/platform/runtime/exported_literals.c).
+              .sdata2): zeros here are wrong. Usually a compiler literal another
+              unit refers to by its label.
   LOST CODE   a function of the game: the stub does nothing.
   zero data   .bss and friends: a stub of zeros is what the object is.
   other       not in symbols.txt (host C++ names, type information).

@@ -11,7 +11,6 @@ on:
       - "include/**"
       - "config/GNLJ82/symbols.txt"
       - "config/GNLJ82/splits.txt"
-      - "tools/extab_user_renames.json"
       - ".gitmodules"
       - ".github/workflows/port.yml"
   pull_request:
@@ -21,7 +20,6 @@ on:
       - "include/**"
       - "config/GNLJ82/symbols.txt"
       - "config/GNLJ82/splits.txt"
-      - "tools/extab_user_renames.json"
       - ".gitmodules"
       - ".github/workflows/port.yml"
   workflow_dispatch:

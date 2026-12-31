@@ -149,18 +149,14 @@ now 4 minutes from nothing and 10 seconds with nothing changed).
   not change. The first line of the script's output says how many units
   were compiled. The port's own C files, the Windows glue and the
   generated stubs are kept the same way.
-- The symbol renames after the compile (`_pN` suffixes, the C++ names of
-  `tools/extab_user_renames.json`): `X.o.post` is the object after both,
-  `X.o.post.json` the hash of the object and of the `_pN` table it was made
-  from, the symbol listings the steps read, and the hash of the unit's
-  rename lines. When the object, `tools/extab_user_renames.json`,
-  `symbols.txt` and the renaming code are all unchanged, `X.o.post` is
-  copied; when one of the tables changed, the lines are computed again
-  from the kept listings and `X.o.post` is still used where they come out
-  the same. `bss_sizes.json` holds the sizes read from each object, by its
-  hash. What an earlier run kept is read in the main thread; only work
-  that starts programs goes to the thread pool. The rest (stub and
-  linker script generation) runs every time.
+- The C++ functions' names (the compiler writes Itanium ones, the link wants
+  those of `symbols.txt`; `mwcc_symbol_names` in `link_census.py`): `X.o.post`
+  is the object with the names changed, `X.o.post.json` the hash of what it
+  was made from (the object, `symbols.txt`, the renaming code). While that is
+  the same, `X.o.post` is copied. `bss_sizes.json` holds the sizes read from
+  each object, by its hash. What an earlier run kept is read in the main
+  thread; only work that starts programs goes to the thread pool. The rest
+  (stub and linker script generation) runs every time.
 - `gfx_link.rsp` is rewritten only when its text or a file it names
   changed, so an unchanged set of objects is not linked again.
 - `mkgp2-launcher.exe` and `mkgp2-hires.exe` are rebuilt when a file of
