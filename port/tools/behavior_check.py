@@ -166,27 +166,36 @@ class Report:
         self.add(rule, "not seen", why)
 
 
-def line_of(path, text):
-    """The line number of the first line that starts with text, in the
-    source the build compiled (a patched unit's copy in build/pc-census)."""
+def _compiled(path):
+    """The source the build compiled (a patched unit's copy in build/pc-census)
+    and what to add to its line numbers: the copy starts with `#line 1`, so
+    its second line is line 1 in the debug information."""
     patched = os.path.join(ROOT, "build", "pc-census", path.replace("/", "__") + ".patched.cpp")
-    src = patched if os.path.exists(patched) else os.path.join(ROOT, path)
+    if not os.path.exists(patched):
+        return os.path.join(ROOT, path), 0
+    with open(patched, encoding="utf-8") as f:
+        return patched, -1 if f.readline().startswith("#line 1 ") else 0
+
+
+def line_of(path, text):
+    """The line number, as the build's debug information counts it, of the
+    first line that starts with text."""
+    src, shift = _compiled(path)
     for n, line in enumerate(open(src, encoding="utf-8"), 1):
         if line.rstrip("\n").startswith(text):
-            return n
+            return n + shift
     raise RuntimeError(f"{path}: no line {text!r}")
 
 
 def line_after(path, anchor, text):
-    """The line number of the first line starting with text after the line
-    that starts with anchor."""
-    patched = os.path.join(ROOT, "build", "pc-census", path.replace("/", "__") + ".patched.cpp")
-    src = patched if os.path.exists(patched) else os.path.join(ROOT, path)
+    """The line number (as line_of) of the first line starting with text
+    after the line that starts with anchor."""
+    src, shift = _compiled(path)
     seen = False
     for n, line in enumerate(open(src, encoding="utf-8"), 1):
         seen = seen or line.startswith(anchor)
         if seen and line.rstrip("\n").startswith(text):
-            return n
+            return n + shift
     raise RuntimeError(f"{path}: no line {text!r} after {anchor!r}")
 
 
