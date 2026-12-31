@@ -163,6 +163,10 @@ left to the LAN announcements, as without a room.
 - The rendezvous server sees room name, cabinet number and public address
   and gives them to the members of the same room. It keeps them in memory
   only, for 15 s after the last request.
+- With a camera chosen in the launcher (none is by default), the photo the
+  game takes of the player goes to every member playing with them, as
+  between the arcade's cabinets ([camera.md](camera.md), "Privacy"). The
+  servers do not see it, a relay passes it on.
 - Every member of a room learns the others' public addresses. That is
   inherent in a direct connection.
 - No game data passes through either server.

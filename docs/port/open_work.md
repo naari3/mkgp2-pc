@@ -44,7 +44,8 @@ port) ran on Linux only until naari3's next PC build.
 | --- | --- | --- |
 | Test button (F1) restarts instead of crashing | the Windows supervisor ran only as a small test under Wine | census.md 37 |
 | Controller and wheel, analog | no real controller was tried; also two controllers for two copies on one PC, each driving its window without the focus (`SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS`) | controller.md |
-| Force feedback of the wheel (`StrPcb`) | not written; needs a wheel to test | controller.md "Not done" |
+| Vibration of a real controller | written 2026-12-31, only a virtual controller has received it | controller.md "Vibration" |
+| The wheel's motor (centring force) on a racing wheel | not written; needs a wheel to test | stand_ins.md |
 | The game on a real Windows | under Wine without graphics every play passes (census.md 66), with graphics (Vulkan) the Esc menu rounds (census.md 68) and random input (census.md 70); same operations in both builds, 32 ghosts pass under Wine without graphics; a real Windows with its graphics driver not tried, three steps to do | float_math.md, "The Windows build" |
 | Webcam as the player camera | Windows code never run | camera.md |
 | LAN play between two PCs | only two copies on one PC so far | cabinet_link.md |

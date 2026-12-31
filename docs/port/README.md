@@ -40,6 +40,7 @@ build time; everything else is under `port/`. How to build and run:
 | [`debug.md`](debug.md) | The game's own debug output, overlay pages and developers' scene list, and the switches that bring them back |
 | [`internet_play.md`](internet_play.md) | Play between distant PCs without opening ports: room name, STUN, hole punching, the rendezvous Worker in `port/server/rendezvous`, what was tested |
 | [`gx_features.md`](gx_features.md) | Every feature of the graphics chip the game uses and whether the picture here is the console's; what was fixed, what stays different and why (`port/tools/gx_state_census.py`, `gx_play.py`) |
+| [`stand_ins.md`](stand_ins.md) | Every function of the console or the cabinet that the port answers with nothing or a constant, what the game does with the result, what was fixed and why the rest stays (`port/tools/stand_in_census.py`) |
 | [`camera.md`](camera.md) | The player camera: how the game reads it, the webcam / still picture / test picture that stand in, `MKGP2PC_CAMERA`, what was tested |
 | [`backup_memory.md`](backup_memory.md) | The cabinet's backup memory (time attack records, test menu settings, credits) kept in `backup_ram.bin`: format, safe writing, two copies on one PC, what was checked |
 | [`launcher.md`](launcher.md) | The settings program `mkgp2-launcher.exe`: what it sets, the ini file, `MKGP2PC_KEYS`, how it is built |

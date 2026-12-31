@@ -66,6 +66,9 @@ int mkgp2pc_card_enabled(void);
 /* First byte of the I/O board's general purpose outputs, as the game last
  * wrote it. Bit 0x80 enables the drive board; the others are lamps. */
 void mkgp2pc_jvs_outputs(uint8_t bits);
+/* The vibration the game last asked of the steering wheel, 0..127 or 128;
+ * returns how many command packets have come so far. */
+unsigned mkgp2pc_wheel_vibration(int* level);
 
 #ifdef __cplusplus
 }
