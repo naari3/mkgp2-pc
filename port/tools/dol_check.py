@@ -82,14 +82,14 @@ def main():
             return 2
     if tool("lockstep_check.py", "table", *iso):
         return 2
-    plays = [("solo", "sync_smoke.py", ["solo"]),
+    plays = [("solo", "sync_smoke.py", ["--limit", "500", "solo"]),
              ("continue", "extra_plays.py", ["continue"]),
              ("attract", "extra_plays.py", ["--secs", "200", "attract"]),
              ("testmode", "extra_plays.py", ["--region", "1", "--rounds", "1", "--inner", "60", "testmode"]),
              ("challenge", "sanitize_play.py", ["--only", "cup11", "ch"]),
              ("items", "extra_plays.py", ["--only", "0x2E-0x31", "--secs", "600", "giveitems"])]
     if args.versus:
-        plays.append(("versus", "sync_smoke.py", ["--link-port", "29840", "versus"]))
+        plays.append(("versus", "sync_smoke.py", ["--limit", "500", "--link-port", "29840", "versus"]))
     if args.more:
         names = args.more.split(",")
         bad_names = [n for n in names if n not in MORE]
