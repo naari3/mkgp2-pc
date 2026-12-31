@@ -676,11 +676,14 @@ static void stop(const char* why, uint32_t pc, uint32_t what) {
   siglongjmp(s_stop, 1);
 }
 static struct sigaction s_oldSegv;
+static int s_child; /* a copy made for one call, see lockstep_child() */
+static void report(void);
 static void on_segv(int sig, siginfo_t* si, void* ctx) {
   if (s_inside && s_mine) {
     snprintf(s_why, sizeof s_why, "reads %p", si->si_addr);
     siglongjmp(s_stop, 1);
   }
+  if (s_child) report(); /* (the port's side crashed: what was compared until then) */
   sigaction(SIGSEGV, &s_oldSegv, NULL);
   (void)sig, (void)ctx;
 }
@@ -1047,12 +1050,14 @@ static char s_base[2048];
 void lockstep_child(void) {
   char name[2100];
   if (!s_on || !s_base[0]) return;
+  s_child = 1;
   snprintf(name, sizeof name, "%s.%d", s_base, (int)getpid());
   s_out = fopen(name, "w");
   if (!s_out) s_out = stderr;
   snprintf(s_sum, sizeof s_sum, "%s.sum", name);
   for (int i = 0; i < s_nfn; i++) {
     Fn* f = &s_fn[i];
+    f->left = 400; /* (a play's hundred frames; a scene is short) */
     f->calls = f->checked = f->differ = f->own = f->stopped = f->notes = 0;
     f->why[0] = 0;
     f->seconds = 0;

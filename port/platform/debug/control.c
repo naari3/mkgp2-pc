@@ -97,7 +97,7 @@ float* GetWaypointPtr__10PathCursorFi(void* manager, int node); /* a node: [1] x
 extern unsigned char g_backupData[]; /* +0x21: the cabinet's number in a link (GameBoot_Init) */
 
 #define MAX_CLIENTS 4
-#define LINE_MAX_ 600
+#define LINE_MAX_ 4000
 #define OUT_MAX (1 << 16)
 
 typedef struct {
@@ -771,133 +771,215 @@ static void cmd_read(Client* c, const char* where, unsigned count, int kind) {
   say(c, "ok");
 }
 
-/* "call [fork] <name|addr> <v|i|f|d> [word ...] [; <name|addr> <v|i|f|d> [word ...] ...]":
- * calls functions of the game on the game's thread, between two frames, one
- * after the other, with the given 32-bit words as their stack arguments
- * (i386 cdecl: an int or a pointer is one word, a float one word of its bits,
- * a double two words, low first), for tests that reach a function no play
- * calls (port/tools/direct_call.py; under the lockstep checker each call is
- * compared with main.dol's like any other). A word is a number, a
- * symbol[+off], f:<float> or d:<double>, $N for what call N of the line (from
- * 1) returned (a constructor's object, say), or @N for byte N of the scratch
- * buffer (`scratch` gives its address and clears it). The second field of
- * each call says what comes back. Not for functions that return a
- * structure. With "fork" (not on Windows) the calls happen in a copy of the
- * process, which then ends: a crash or a hang ends the copy only, the game
- * itself is not changed, and under the checker the copy writes notes of its
- * own. The answer is the results, separated by ';'. */
+/* "call [fork[=seconds]] <step> [; <step> ...]": runs steps on the game's
+ * thread, between two frames, one after the other, for tests that reach a
+ * function no play calls (port/tools/direct_call.py, direct_scene.py; under
+ * the lockstep checker each call is compared with main.dol's like any
+ * other). A step is
+ *
+ *   <name|addr> <v|i|f|d> [word ...]   calls a function of the game with the
+ *       words as its stack arguments (i386 cdecl: an int or a pointer is one
+ *       word, a float one word of its bits, a double two words, low first);
+ *       the letter says what comes back. Not for functions that return a
+ *       structure.
+ *   w8|w16|w32 <word> <word>           writes the second word at the first
+ *   rep <count> ... end                the steps between, so many times
+ *   stop <word>                        leaves the innermost rep if not 0
+ *   skip <word>                        ... goes on with its next turn if not 0
+ *
+ * A word is a number, symbol[+off], f:<float>, d:<double>, $N[+off] for what
+ * call N of the line (from 1) returned last (a constructor's object, say),
+ * @N for byte N of the scratch buffer (`scratch` gives its address and
+ * clears it), or [word][+off]: the 32 bits at that place (up to three deep).
+ *
+ * With "fork" (not on Windows) the steps happen in a copy of the process,
+ * which then ends: a crash or a hang (30 seconds, or as given) ends the copy
+ * only, the game itself is not changed, and under the checker the copy
+ * writes notes of its own. The answer is each call's last result, separated
+ * by ';'. */
 static uint32_t s_scratch[4096] __attribute__((aligned(32)));
 typedef uint32_t W;
 #ifndef _WIN32
 #include <signal.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 /* port/lockstep/lockstep.c, when the checker is linked in */
 void lockstep_child(void) __attribute__((weak));
 void lockstep_child_done(void) __attribute__((weak));
 #endif
-#define MAX_CHAIN 8
+#define MAX_CHAIN 96
+#define MAX_REP 4
 typedef struct {
+  W v;        /* the value, or what is added to the result of call `call` */
+  W off[3];   /* added after each of `at` */
+  short call; /* 0: none */
+  char at;    /* read the 32 bits there, so often */
+} CallWord;
+typedef struct {
+  enum { CALL, WRITE8, WRITE16, WRITE32, REP, END, STOP, SKIP } what;
   uintptr_t fn;
   char kind;
+  short no; /* a call's number in the line */
+  short to; /* REP, STOP, SKIP: the step of the matching end; END: of its rep */
   int n;
-  W w[24];
-  signed char ref[24]; /* 0: the word; k > 0: the result of call k */
+  CallWord w[24];
 } CallStep;
 static W call_now(uintptr_t fn, char kind, const W* w, char* out, size_t size);
-static int run_chain(CallStep* step, int count, char* out, size_t size) {
-  W res[MAX_CHAIN];
+static int s_noStep;
+static volatile int* s_step = &s_noStep; /* the step running, also seen from outside the copy */
+
+static W word_now(const CallWord* w, const W* res) {
+  W v = w->v + (w->call ? res[w->call] : 0);
+  for (int k = 0; k < w->at; k++) {
+    memcpy(&v, (const void*)(uintptr_t)v, 4);
+    v += w->off[k];
+  }
+  return v;
+}
+
+static void run_chain(const CallStep* step, int count, char* out, size_t size) {
+  static char last[MAX_CHAIN + 1][32];
+  W res[MAX_CHAIN + 1];
+  int turns[MAX_CHAIN];
   size_t used = 0;
-  out[0] = 0;
+  int calls = 0;
+  memset(res, 0, sizeof res);
+  memset(last, 0, sizeof last);
   for (int k = 0; k < count; k++) {
+    const CallStep* s = &step[k];
     W w[24];
-    char one[64];
-    for (int i = 0; i < 24; i++) w[i] = step[k].ref[i] ? res[step[k].ref[i] - 1] : step[k].w[i];
-    res[k] = call_now(step[k].fn, step[k].kind, w, one, sizeof one);
-    used += (size_t)snprintf(out + used, used < size ? size - used : 0, "%s%s", k ? "; " : "", one[0] ? one : "-");
+    *s_step = k + 1;
+    for (int i = 0; i < 24; i++) w[i] = i < s->n ? word_now(&s->w[i], res) : 0;
+    switch (s->what) {
+    case CALL:
+      res[s->no] = call_now(s->fn, s->kind, w, last[s->no], sizeof last[0]);
+      if (s->no > calls) calls = s->no;
+      break;
+    case WRITE8: *(uint8_t*)(uintptr_t)w[0] = (uint8_t)w[1]; break;
+    case WRITE16: *(uint16_t*)(uintptr_t)w[0] = (uint16_t)w[1]; break;
+    case WRITE32: *(W*)(uintptr_t)w[0] = w[1]; break;
+    case REP: turns[k] = (int)w[0]; if (turns[k] <= 0) k = s->to; break;
+    case END: if (--turns[s->to] > 0) k = s->to; break;
+    case STOP: if (w[0] != 0) k = s->to; break;
+    case SKIP: if (w[0] != 0) k = s->to - 1; break;
+    }
+  }
+  out[0] = 0;
+  for (int k = 1; k <= calls && used < size; k++)
+    used += (size_t)snprintf(out + used, size - used, "%s%s", k > 1 ? "; " : "", last[k][0] ? last[k] : "-");
+}
+
+/* one word of a step; 0: not one. A double takes two. */
+static int word_of(const char* tok, CallWord* w, int room, int calls) {
+  char text[160];
+  uintptr_t a;
+  memset(w, 0, sizeof *w);
+  if (strncmp(tok, "f:", 2) == 0) {
+    float f = strtof(tok + 2, NULL);
+    memcpy(&w->v, &f, 4);
+  } else if (strncmp(tok, "d:", 2) == 0) {
+    double d = strtod(tok + 2, NULL);
+    W two[2];
+    if (room < 2) return 0;
+    memset(w + 1, 0, sizeof *w);
+    memcpy(two, &d, 8);
+    w[0].v = two[0], w[1].v = two[1];
+    return 2;
+  } else if (tok[0] == '[') {
+    const char* close = strrchr(tok, ']');
+    if (close == NULL || (close[1] != 0 && close[1] != '+')) return 0;
+    snprintf(text, sizeof text, "%.*s", (int)(close - tok - 1), tok + 1);
+    if (word_of(text, w, 1, calls) != 1 || w->at == 3) return 0;
+    w->off[(int)w->at++] = close[1] ? (W)strtoll(close + 2, NULL, 0) : 0;
+  } else if (tok[0] == '$') {
+    char* end;
+    w->call = (short)strtol(tok + 1, &end, 10);
+    if (w->call < 1 || w->call > calls || (*end != 0 && *end != '+')) return 0;
+    w->v = *end ? (W)strtoll(end + 1, NULL, 0) : 0;
+  } else if (tok[0] == '@') {
+    long off = strtol(tok + 1, NULL, 0);
+    if (off < 0 || off >= (long)sizeof s_scratch) return 0;
+    w->v = (W)((uintptr_t)s_scratch + (uintptr_t)off);
+  } else if (((tok[0] >= '0' && tok[0] <= '9') || tok[0] == '-') && strchr(tok, '+') == NULL) {
+    w->v = (W)strtoll(tok, NULL, 0);
+  } else if (address_of(tok, &a)) {
+    w->v = (W)a;
+  } else {
+    return 0;
   }
   return 1;
 }
+
 static void cmd_call(Client* c, const char* arg) {
-  CallStep step[MAX_CHAIN];
-  int count = 0, fork_it = 0;
-  char out[600];
-  if (strncmp(arg, "fork ", 5) == 0) {
+  static const char* const kWords[] = {"", "w8", "w16", "w32", "rep", "end", "stop", "skip"};
+  static const int kCount[] = {0, 2, 2, 2, 1, 0, 1, 1};
+  static CallStep step[MAX_CHAIN];
+  int count = 0, calls = 0, fork_it = 0, seconds = 30, open[MAX_REP], depth = 0;
+  char out[1100];
+  if (strncmp(arg, "fork", 4) == 0 && (arg[4] == ' ' || arg[4] == '=')) {
     fork_it = 1;
-    arg += 5;
+    if (arg[4] == '=') seconds = atoi(arg + 5);
+    arg = strchr(arg, ' ') ? strchr(arg, ' ') : "";
   }
   memset(step, 0, sizeof step);
   const char* p = arg;
   for (;;) {
-    char name[160], kind[8], tok[160];
-    int used = 0;
-    while (*p == ' ') p++;
-    if (*p == 0) break;
+    char name[160], tok[160];
+    int used = 0, back = calls;
+    if (sscanf(p, "%159s%n", name, &used) != 1) break;
+    p += used;
     if (count == MAX_CHAIN) {
-      say(c, "error at most %d calls in a line", MAX_CHAIN);
+      say(c, "error at most %d steps in a line", MAX_CHAIN);
       return;
     }
     CallStep* s = &step[count];
-    if (sscanf(p, "%159s %7s%n", name, kind, &used) < 2 || strchr("vifd", kind[0]) == NULL || kind[1] != 0) {
-      say(c, "error call [fork] <name|addr> <v|i|f|d> [word|sym|f:x|d:x|$N|@N ...] [; ...]");
-      return;
-    }
-    p += used;
-    if (!address_of(name, &s->fn)) {
-      say(c, "error no such symbol: %s", name);
-      return;
-    }
-    s->kind = kind[0];
-    while (sscanf(p, "%159s%n", tok, &used) == 1) {
-      if (strcmp(tok, ";") == 0) {
-        p += used;
-        break;
+    s->what = CALL;
+    for (int k = 1; k < 8; k++)
+      if (strcmp(name, kWords[k]) == 0) s->what = k;
+    if (s->what == CALL) {
+      if (sscanf(p, "%159s%n", tok, &used) != 1 || strchr("vifd", tok[0]) == NULL || tok[1] != 0) {
+        say(c, "error %s: v, i, f or d must follow (what it returns)", name);
+        return;
       }
       p += used;
-      uintptr_t a;
-      if (s->n >= 24) {
-        say(c, "error more than 24 words");
+      if (!address_of(name, &s->fn)) {
+        say(c, "error no such symbol: %s", name);
         return;
       }
-      if (strncmp(tok, "f:", 2) == 0) {
-        float f = strtof(tok + 2, NULL);
-        memcpy(&s->w[s->n++], &f, 4);
-      } else if (strncmp(tok, "d:", 2) == 0) {
-        double d = strtod(tok + 2, NULL);
-        if (s->n > 22) {
-          say(c, "error more than 24 words");
-          return;
-        }
-        memcpy(&s->w[s->n], &d, 8);
-        s->n += 2;
-      } else if (tok[0] == '$') {
-        int k = atoi(tok + 1);
-        if (k < 1 || k > count) {
-          say(c, "error %s: only the calls before this one", tok);
-          return;
-        }
-        s->ref[s->n++] = (signed char)k;
-      } else if (tok[0] == '@') {
-        long off = strtol(tok + 1, NULL, 0);
-        if (off < 0 || off >= (long)sizeof s_scratch) {
-          say(c, "error %s is outside the scratch buffer", tok);
-          return;
-        }
-        s->w[s->n++] = (W)((uintptr_t)s_scratch + (uintptr_t)off);
-      } else if ((tok[0] >= '0' && tok[0] <= '9') || tok[0] == '-') {
-        s->w[s->n++] = (W)strtoll(tok, NULL, 0);
-      } else if (address_of(tok, &a)) {
-        s->w[s->n++] = (W)a;
-      } else {
-        say(c, "error not a word: %s", tok);
-        return;
-      }
+      s->kind = tok[0];
+      s->no = (short)++calls;
     }
+    while (sscanf(p, "%159s%n", tok, &used) == 1) {
+      p += used;
+      if (strcmp(tok, ";") == 0) break;
+      int got = s->n < 24 ? word_of(tok, &s->w[s->n], 24 - s->n, back) : -1;
+      if (got <= 0) {
+        say(c, got < 0 ? "error more than 24 words: %s" : "error not a word here: %s", tok);
+        return;
+      }
+      s->n += got;
+    }
+    if (s->what != CALL && s->n != kCount[s->what]) {
+      say(c, "error %s takes %d words", name, kCount[s->what]);
+      return;
+    }
+    if ((s->what >= END && depth == 0) || (s->what == REP && depth == MAX_REP)) {
+      say(c, "error %s: %s", name, depth ? "too deep" : "not in a rep");
+      return;
+    }
+    if (s->what == REP) open[depth++] = count;
+    else if (s->what == END) {
+      s->to = (short)open[--depth];
+      step[s->to].to = (short)count;
+    } else if (s->what >= STOP) s->to = (short)open[depth - 1];
     count++;
   }
-  if (count == 0) {
-    say(c, "error call [fork] <name|addr> <v|i|f|d> [word ...] [; ...]");
+  if (count == 0 || depth != 0) {
+    say(c, count ? "error rep without its end" : "error call [fork] <name|addr> <v|i|f|d> [word ...] [; ...]");
     return;
   }
+  for (int k = 0; k < count; k++) /* (its rep's step until now) */
+    if (step[k].what == STOP || step[k].what == SKIP) step[k].to = step[step[k].to].to;
 #ifndef _WIN32
   if (fork_it) {
     int fd[2];
@@ -905,6 +987,10 @@ static void cmd_call(Client* c, const char* arg) {
     if (pipe(fd) != 0) {
       say(c, "error pipe");
       return;
+    }
+    if (s_step == &s_noStep) {
+      void* m = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+      if (m != MAP_FAILED) s_step = m;
     }
     pid_t pid = fork();
     if (pid == 0) {
@@ -924,11 +1010,11 @@ static void cmd_call(Client* c, const char* arg) {
     }
     int status = 0, waited = 0;
     while (waitpid(pid, &status, WNOHANG) == 0) {
-      if (++waited > 3000) { /* 30 seconds */
+      if (++waited > seconds * 100) {
         kill(pid, SIGKILL);
         waitpid(pid, &status, 0);
         close(fd[0]);
-        say(c, "error hung (stopped after 30 s), pid %d", (int)pid);
+        say(c, "error hung in step %d (stopped after %d s), pid %d", *s_step, seconds, (int)pid);
         return;
       }
       usleep(10000);
@@ -936,7 +1022,7 @@ static void cmd_call(Client* c, const char* arg) {
     ssize_t got = read(fd[0], out, sizeof out - 1);
     close(fd[0]);
     if (WIFSIGNALED(status) || got <= 0) {
-      say(c, "error crashed (signal %d), pid %d", WIFSIGNALED(status) ? WTERMSIG(status) : 0, (int)pid);
+      say(c, "error crashed in step %d (signal %d), pid %d", *s_step, WIFSIGNALED(status) ? WTERMSIG(status) : 0, (int)pid);
       return;
     }
     out[got] = 0;
@@ -985,10 +1071,12 @@ static W call_now(uintptr_t fn, char kind, const W* w, char* out, size_t size) {
 }
 
 static void command(Client* c, char* line) {
-  char word[64] = "", arg[512] = "";
+  char word[64] = "";
+  static char arg[LINE_MAX_];
+  arg[0] = 0;
   double value = 0;
   unsigned count = 0;
-  int fields = sscanf(line, " %63s %511[^\n]", word, arg);
+  int fields = sscanf(line, " %63s %3999[^\n]", word, arg);
   int b;
   if (fields < 1) {
     return; /* empty line */
@@ -1267,7 +1355,7 @@ static void command(Client* c, char* line) {
     say(c, "= autodrive on|off: this copy's kart follows the course by itself");
     say(c, "= cardfault <cmd hex|any> <status chars|mute> [times] | off: the card unit answers with an error");
     say(c, "= usage | sym <name> read|u32|u16|f32 <name[+off]|addr> [count] | w32 <name[+off]|addr> <value> | quit");
-    say(c, "= scratch | call [fork] <name|addr> <v|i|f|d> [word|sym|f:x|d:x|$N|@N ...] [; ...]: game functions on the game's thread");
+    say(c, "= scratch | call [fork] <name|addr> <v|i|f|d> [word|sym|f:x|d:x|$N|@N|[word] ...] [; rep N; ...; end; w32 word word ...]: game functions on the game's thread");
     say(c, "= and the script commands: coin card back flow=<n>,<e> menu dump debug debugpage sw= an<ch>= op=");
     say(c, "ok");
   } else if (arg[0] == 0 && mkgp2pc_script_try(word, s_at)) {
