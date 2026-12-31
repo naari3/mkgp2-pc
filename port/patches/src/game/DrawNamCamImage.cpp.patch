@@ -11,3 +11,15 @@
      GXBegin(GX_QUADS, GX_VTXFMT0, 4);
      float negX = -x;
      float z = -1.0f;
+@@ -71,6 +75,11 @@ void DrawNamCamImage(void *dst, void *src, unsigned short width, unsigned short
+     GXSetTexCopySrc(0, 0, outWidth, outHeight);
+     GXSetTexCopyDst(outWidth, outHeight, outFormat, 0);
+     GXCopyTex(dst, 0);
++    /* The copy above does not reach memory on the PC, and a linked game
++     * sends the photo from there. */
++    if (format == GX_TF_RGBA8 && outFormat == GX_TF_RGB565) {
++        mkgp2pc_namcam_photo(dst, src, width, height, left, top, right, bottom, outWidth, outHeight);
++    }
+     GXPixModeSync();
+     GXClearBoundingBox();
+     HSD_StateInvalidate(HSD_STATE_ALL);

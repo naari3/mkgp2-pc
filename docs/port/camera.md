@@ -75,6 +75,10 @@ background (seen in the race, under the player's name). The patch adds
 `GXSetCurrentMtx(0)`. Why the cabinet arrives there with slot 0 current
 and the port does not has not been established.
 
+The copy stays on the graphics card, but the game also sends the photo's
+memory to linked cabinets, so `port/platform/camera/photo.c` works the same
+photo out from the camera's picture and writes it there.
+
 **While the cabinet link is off** every socket command fails, as before.
 The camera's connection still has to work, and the `socket` command does
 not say what the socket is for, so `netlink.c` looks at the game's camera
@@ -117,8 +121,13 @@ Cameras are read on Windows only. On other systems `test` and `file:` work.
 
 Pictures stay in the process: they are not written to disk, not put into
 dumps apart from what is visible in `frame.png`, and the port sends them
-nowhere. Whether the game itself passes the framed photo to the other
-cabinets of a linked race has not been looked at. Camera pictures do not
+nowhere itself. The game does: in a linked game each cabinet sends its
+player's framed photo (128x128 pixels, taken at the shutter) to the other
+cabinets of the link, which show it under the player's name, as in the
+arcade. Until 2026-12-31 the bytes it sent were empty in the port
+(gx_features.md). In a network game over the internet the photo therefore
+goes to the people one plays with; whoever does not want that leaves the
+camera off. Camera pictures do not
 belong in this repository, like dumps and cards.
 
 ## Checked, and not
@@ -152,8 +161,11 @@ Not checked:
   top), cameras that deliver only compressed formats, the time the device
   needs to start.
 - The settings program's camera list on Windows, with real devices.
-- `file:` inside the game (see above for the reader alone).
-- The photo on a card, and in a linked race.
+- The photo on a card.
+
+Checked later (2026-12-31, 32-bit Linux, `port/tools/photo_check.py`): two
+linked copies, one with `test` and one with `file:`, through the photo into
+the race; both hold the same two photos.
 
 Known: at full speed (F10, Tab, `MKGP2PC_FAST=1`) frames that are not shown
 are not drawn, and the copy the game makes of the framed photo at the

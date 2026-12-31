@@ -703,7 +703,8 @@ How the rendering executable differs from the bring-up one
   libraries, those would take them too, so the game's are renamed
   `mkgp2pc_game_new` and so on in every game object.
 
-Not done: the 129 functions still stubbed in this build (`GXPeekZ`,
+Not done: the 129 functions still stubbed in this build (`GXPeekZ`, since
+done: gx_features.md;
 `PSMTX44Identity` and others show up in the log), CPU-side reads of
 big-endian vertex data, sound, input from the window, Windows.
 
