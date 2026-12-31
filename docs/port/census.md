@@ -4575,3 +4575,71 @@ started), Linux only unless said:
 - `windows_check.py --build` under Wine: PASS (stubs, selftest, attract, solo, versus, 28 pictures the same, stops).
 
 `next_pc_build.md` names `f8dc2413b` as the candidate.
+
+## 99. The sound's levels, reverb and engine against main.dol (2026-12-31)
+
+Section 69 left the levels, the reverb and the engine to the ear. They can be
+calculated: `port/tools/sound_check.py --iso THE.iso` gives the same calls
+(`sndFXStartEx`, `sndFXCtrl`, streams, ...) to both sides and compares every
+sample that comes out.
+
+- **Console side**: the MusyX in main.dol runs in the PowerPC interpreter
+  (`port/tests/gekko/gekko.c`). It writes the DSP's command lists, and the
+  DSP's own program (`dspSlave` in main.dol, 0x1EC0 bytes) runs them in
+  `port/tests/audio/dsp.c`, an interpreter of the DSP with its sample decoder
+  and DMA. The reverb and chorus are main.dol's assembly.
+- **This version's side**: the MusyX library the game links, plus
+  `port/gfx/sound_console.c`.
+
+**Three differences, all in the library, put right in `sound_console.c`** (the
+submodule itself is unchanged):
+
+| | console | this version before | |
+|---|---|---|---|
+| Filter that brings a sound to 32 kHz | the "12 kHz" table of the DSP's coefficient ROM | a windowed sinc | too bright: a loud effect 1.8 dB more from 4 to 8 kHz and 4 dB more above, the music 0.5 and 1.4 dB |
+| Reverb: time before it sets in | 1 sample | 0.1 s | a gap before the echo that the cabinet does not have |
+| Reverb and chorus: added to the output | the next 5 ms cycle | the same cycle | other frequencies cancel where sound and echo meet |
+
+The game asks for the 0.1 s (`PrepareEffects` in ClSound.cpp). On the console
+`HandleReverb` (0x802BC168) loads its place in the delay line from
+`preDelayPtr[k]` but stores it at the same offset from the line itself, so it
+never moves on. The library's version in C does what was meant.
+
+**With that, the two agree:**
+
+- one effect, the music, engine, grip and drift at every pitch the game sets,
+  surround: every sample within 1 of 32,768;
+- reverb with 1.5 s of tail: within 4;
+- 32 effects with reverb over 4 streams (the most the game has slots for):
+  0.03 %. The console drops voices when its estimate of the DSP's time runs
+  out and the library never does. None of 72 random mixes of 32 reached that;
+  one of 40 did (without the limit, `DSP_ENDLESS=1`, that one agrees too);
+- each of the 488 effects of `g_soundDefs` with reverb: 1.5 % at most, 404 of
+  them 0.1 % or less.
+
+**What is left, and stays:**
+
+- While a volume or pan changes, up to 0.5 % of full level. The console steps
+  the volume by a whole number per sample and stops short of the target by up to
+  159 of 32,768. The library reaches it.
+- Two samples (0.06 ms) at the very end of a few one-shot sounds (203, 207,
+  219): the console plays them, the library is silent already.
+
+**The game's side of it** (distance to volume and pan, speed to engine pitch,
+which voice speaks): the lockstep build over a solo race, table with
+`--only 'Sound|KartAudio|clStream|RaceVoice'`: 106 functions called, 103
+compared in 45,834 calls, one difference, already in `lockstep_known.txt`. The
+other three are the two set-up functions and `playMono`, which open files or
+the sound hardware.
+
+**What this cannot show:**
+
+- The DSP's two ROMs are not on the disc. The coefficients come from the
+  chorus in main.dol, which has a table of the same name (`rsmpTab12khz`). The
+  six mixing routines of the instruction ROM are written from how the DSP's
+  program calls them. If the real ones round otherwise, that is 1 or 2 of
+  32,768 per voice.
+- What comes after the numbers: the cabinet's converter, amplifier, volume
+  knob and speakers, and the PC's.
+
+Linux only. The sound code is the same C on Windows.
