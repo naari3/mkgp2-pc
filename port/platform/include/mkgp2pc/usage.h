@@ -32,6 +32,15 @@ _Static_assert(sizeof(Mkgp2pcUsage) == 88, "Mkgp2pcUsage: the same layout with a
 #endif
 
 void mkgp2pc_usage(Mkgp2pcUsage* u);
+/* Only the address space, for any thread: what is not taken and the largest
+ * hole, in bytes. Under Wine the program is not told what the Linux
+ * libraries of the graphics driver take, so there the Linux list counts too.
+ * Every call also goes into the lowest values since the start
+ * (mkgp2pc_space_lowest). */
+void mkgp2pc_space(unsigned long long* left, unsigned long long* largest);
+void mkgp2pc_space_lowest(unsigned long long* left, unsigned long long* largest);
+/* For tests: MKGP2PC_SPACE_TAKEN=<MB> of it is taken and never used. */
+void mkgp2pc_space_take(void);
 #ifdef _WIN32
 /* The same of another process (a HANDLE), without the game's heap and the
  * sound: runtime/reset.c, whose first process watches the game's. */

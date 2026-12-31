@@ -314,6 +314,63 @@ stand-in enlarger on Linux, the rest of the program under Wine (whole disc
 with the built-in filter), and the settings program's window under Wine
 (start, progress, stop).
 
+## When the address space gets short
+
+The program is a 32-bit one with 4 GB of address space, and ends when it
+finds no hole for what it asks. An enlarged picture is therefore only loaded
+while there is room for it; without room the game's own texture stays
+(`mkgp2pc_hires_admit`, `gx_shim.cpp`; Aurora's `texture_replacement.cpp` is
+compiled from a changed copy, `mkgp2_aurora_changed` in
+`port/gfx/CMakeLists.txt`):
+
+- Before a loading thread reads a picture it sets aside its decoded size
+  (from the PNG's header), twice: once for the loaded data and once for the
+  texture, in case the driver keeps textures in the process. At least 600 MB
+  in all and one piece of 160 MB have to stay free. The question is asked on
+  Aurora's loading threads, never on the game's, so a race does not wait
+  for it.
+- No more than about 96 MB of loaded pictures wait for the GPU at a time.
+  Before, all pictures of a course were decoded as fast as the threads could,
+  while 12 MB a frame went over (Yoshi Park at x4: about 250 MB; 600 MB for a course
+  and the menus before it with the whole folder).
+- The limits lie below those at which everything loaded is given up between
+  races (1200 MB, 400 MB in one piece), so on a computer with a graphics card
+  nothing should ever be refused. What was refused is tried again at the next
+  change outside a race, when there is room.
+- Wine does not tell a program what the Linux libraries of the graphics
+  driver take. There the Linux list of the process is read as well
+  (`mkgp2pc_space`, `port/platform/debug/usage.c`; this part never runs on
+  Windows). With the list of pipelines about 500 MB are left at the title
+  there, so under Wine all enlarged textures are left out; without the list
+  they are shown.
+
+`gfx.log` has one line at each title and after each race:
+
+```
+space: 1715 MB left, never below 1714 MB since the start (largest piece 1231, never below 1231); hires: 1 pictures, 0 MB, 0 not loaded for lack of room
+```
+
+The lowest values are looked at before every picture and every 5 s. The
+first refusal also writes `hires: ... textures without room stay as the game
+has them`. To try it: `MKGP2PC_SPACE_TAKEN=<MB>` takes that much at the start.
+
+How the 4 GB are used (cloud, 2026-12-31, from the start into the first
+race, Yoshi Park at x4 and some menu pictures):
+
+| part | Linux, software driver | Windows with a graphics card |
+|---|---|---|
+| program, game memory, Aurora's and Dawn's buffers (null back end, nothing drawn) | 0.87 GB | about the same or less: 0.95 GB in all with Direct3D 12 by software (CI) |
+| driver with the 1,267 listed pipelines and the game's textures | 1.57 GB | not measured; the textures lie in the card's memory |
+| enlarged pictures of this race | 0.25 GB (0.6 GB with the whole folder, x2 and x4 courses) | in the card's memory; at most about 120 MB on the way there |
+
+The estimate for the user's PC: 719 MB of private memory were measured on
+2026-11-13 (x4, antialiasing). Address space that is only reserved or mapped
+adds about 240 MB (the difference in CI). The list has grown from 779 to
+1,267 pipelines since: 50 to 490 MB, the upper end being what the software
+driver needs. Loading ahead adds about 120 MB
+(up to 600 MB before the limit on what waits). Together 1.1 to 1.6 GB, so
+2.4 GB or more should stay free. The `space:` line will tell.
+
 ## Known limits
 
 - The boot and test-mode text (the console ROM font, for which the port has

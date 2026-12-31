@@ -27,7 +27,10 @@ and nothing said so.
             may switch on: MSAA 4x, and 16:9, a larger window and enlarged
             textures (made here by mkgp2-hires.exe, some of the menu's and
             the first course at x4). Both fill much of the 4 GB a 32-bit
-            program has, which is what went wrong with them on 2026-12-31
+            program has, which is what went wrong with them on 2026-12-31.
+            The last one, under Wine only, is the second with the list of
+            pipelines, too much for that driver: enlarged textures have to be
+            left out, and the race has to be reached
 
 --build links the four executables first (docs/port/build.md): the two
 without graphics, build-linux32.sh and build-win32.sh. The graphics ones need
@@ -73,6 +76,9 @@ PLAYS = {
     "test": screen_check.PLAYS["test"],
     "msaa": dict(input=screen_check.GP_INPUT, env={"MKGP2PC_MSAA": "4"}, shots=RACE),
     "hires": dict(input=screen_check.GP_INPUT, env={"MKGP2PC_ASPECT": "16:9", "MKGP2PC_SCALE": "1.25"}, shots=RACE, hires=True),
+    # the same with the list of pipelines, which leaves too little room for all of them here
+    "tight": dict(input=screen_check.GP_INPUT, env={"MKGP2PC_ASPECT": "16:9", "MKGP2PC_SCALE": "1.25"},
+                  shots={2300: "intro"}, hires=True, tight=True),
 }
 # disc files (parts of their names) whose textures the play "hires" has enlarged
 HIRES_FILES = "sprite,sp_sel,sp_title,mntitle,tachometer,yi_land_short,yia_"
@@ -218,7 +224,10 @@ def pictures(args):
     jobs = []
     for k, (name, play) in enumerate(PLAYS.items()):
         for n, (system, exe) in enumerate((("linux", LINUX_GFX), ("wine", WINE_GFX))):
-            game = without_list(args, system, WIN_GFX if system == "wine" else exe) if play.get("hires") else None
+            if play.get("tight") and system == "linux":
+                continue
+            listed = not play.get("hires") or play.get("tight")
+            game = None if listed else without_list(args, system, WIN_GFX if system == "wine" else exe)
             env = dict(play.get("env", {}), MKGP2PC_ALLOW_CPU="1", MKGP2PC_BACKEND="vulkan", LP_NUM_THREADS="2")
             if system == "wine":
                 # a Wine folder for each: two displays in one do not go together
@@ -240,6 +249,9 @@ def pictures(args):
             asked = max([int(n) for n in re.findall(r"hires: (\d+) textures of the opened files", log)], default=0)
             if asked < HIRES_COURSE:
                 bad.append(f"{j[0].out.rsplit(os.sep, 1)[1]} {j[1]}: no more than {asked} enlarged textures at once, so none for the course (its log.txt)")
+            left_out = "textures without room stay" in log
+            if left_out != bool(j[2].get("tight")):
+                bad.append(f"{j[0].out.rsplit(os.sep, 1)[1]} {j[1]}: enlarged textures were {'' if left_out else 'not '}left out for lack of room (its log.txt)")
     count = 0
     for name, play in PLAYS.items():
         for at, label in sorted(play["shots"].items()):

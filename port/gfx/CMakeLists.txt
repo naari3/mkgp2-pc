@@ -41,27 +41,116 @@ add_subdirectory(../extern/aurora aurora EXCLUDE_FROM_ALL)
 # (docs/port/antialiasing.md). One of them would still be made when first
 # drawn with. The submodule stays as it is: a copy without the second list is
 # compiled in its place.
-function (mkgp2_scene_pipelines_only target)
+function (mkgp2_aurora_changed target source) # then pairs: text, its replacement
   get_target_property(_dir ${target} SOURCE_DIR)
-  set(_from "${_dir}/lib/gfx/pipeline_cache.cpp")
-  set(_to "${CMAKE_CURRENT_BINARY_DIR}/aurora_changed/pipeline_cache.cpp")
+  get_filename_component(_name "${source}" NAME)
+  set(_from "${_dir}/lib/gfx/${_name}")
+  set(_to "${CMAKE_CURRENT_BINARY_DIR}/aurora_changed/${_name}")
   file(READ "${_from}" _text)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_from}")
-  set(_old "if (offscreen.key != scene.key) {")
-  string(FIND "${_text}" "${_old}" _at)
-  if (_at EQUAL -1)
-    message(FATAL_ERROR "${_from} has changed: look at mkgp2_scene_pipelines_only in port/gfx/CMakeLists.txt")
-  endif ()
-  string(REPLACE "${_old}" "if (false) {" _text "${_text}")
+  math(EXPR _last "${ARGC} - 1")
+  foreach (_i RANGE 2 ${_last} 2)
+    math(EXPR _j "${_i} + 1")
+    set(_old "${ARGV${_i}}")
+    set(_new "${ARGV${_j}}")
+    string(FIND "${_text}" "${_old}" _at)
+    if (_at EQUAL -1)
+      message(FATAL_ERROR "${_from} has changed: look at mkgp2_aurora_changed in port/gfx/CMakeLists.txt (${_old})")
+    endif ()
+    string(REPLACE "${_old}" "${_new}" _text "${_text}")
+  endforeach ()
   string(REPLACE "#include \"../" "#include \"${_dir}/lib/" _text "${_text}")
   file(CONFIGURE OUTPUT "${_to}" CONTENT "${_text}" @ONLY)
   get_target_property(_sources ${target} SOURCES)
-  list(FILTER _sources EXCLUDE REGEX "(^|/)lib/gfx/pipeline_cache\\.cpp$")
+  string(REPLACE "." "\\." _pattern "${_name}")
+  list(FILTER _sources EXCLUDE REGEX "(^|/)lib/gfx/${_pattern}$")
   set_target_properties(${target} PROPERTIES SOURCES "${_sources}")
   target_sources(${target} PRIVATE "${_to}")
-  target_include_directories(${target} PRIVATE "${_dir}/lib/gfx")
+  target_include_directories(${target} PRIVATE "${_dir}/lib/gfx" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
 endfunction ()
-mkgp2_scene_pipelines_only(aurora_gx)
+mkgp2_aurora_changed(aurora_gx pipeline_cache.cpp [=[if (offscreen.key != scene.key) {]=] [=[if (false) {]=])
+
+# High-resolution pictures only while the address space has room for them
+# (docs/port/hires_textures.md "When the address space gets short"): Aurora's
+# threads ask hires_room.h before they load a picture and stop while many
+# loaded ones wait for the GPU; a picture without room counts as failed (the
+# game's own texture is shown) until mkgp2pc_hires_retry.
+mkgp2_aurora_changed(aurora_gx texture_replacement.cpp
+  [=[#include "texture_convert.hpp"
+]=] [=[#include "texture_convert.hpp"
+#include "hires_room.h"
+]=]
+  [=[  bool thumbnailStored = false;
+};]=] [=[  bool thumbnailStored = false;
+  uint64_t room = 0;    /* asked for before loading (hires_room.h) */
+  bool refused = false; /* there was no room */
+};]=]
+  [=[uint32_t s_workerCountOverride = 0;
+]=] [=[uint32_t s_workerCountOverride = 0;
+std::vector<uint64_t> s_refusedIds; /* s_registryMutex */
+]=]
+  [=[(!s_workersPaused && (]=] [=[(!s_workersPaused && mkgp2pc_hires_queue_free() && (]=]
+  [=[    bool thumbnailStored = false;
+]=] [=[    bool thumbnailStored = false;
+    uint64_t room = 0;
+    bool refused = false;
+]=]
+  [=[      texture = load_file_replacement(job.entry);
+]=] [=[      room = mkgp2pc_hires_admit(job.entry.path);
+      refused = room == 0;
+      if (!refused) {
+        texture = load_file_replacement(job.entry);
+      }
+]=]
+  [=[            .thumbnailStored = thumbnailStored,
+]=] [=[            .thumbnailStored = thumbnailStored,
+            .room = room,
+            .refused = refused,
+]=]
+  [=[    s_workerCompletions.clear();
+]=] [=[    s_workerCompletions.clear();
+    mkgp2pc_hires_release(UINT64_MAX);
+]=]
+  [=[        s_failedIds.insert(completion.entry.id);
+]=] [=[        s_failedIds.insert(completion.entry.id);
+        if (completion.refused) {
+          s_refusedIds.push_back(completion.entry.id);
+        }
+]=]
+  [=[finish_full_load(completion.entry.id);
+]=] [=[finish_full_load(completion.entry.id);
+    mkgp2pc_hires_release(completion.room);
+    s_jobCv.notify_all();
+]=]
+  [=[namespace testing {
+]=] [=[/* Pictures refused for lack of room may be loaded again. */
+unsigned mkgp2pc_hires_retry() noexcept {
+  std::vector<uint64_t> ids;
+  {
+    std::lock_guard lock{s_registryMutex};
+    ids.swap(s_refusedIds);
+    for (const uint64_t id : ids) {
+      s_failedIds.erase(id);
+    }
+  }
+  for (const uint64_t id : ids) {
+    gx::texture::invalidate_replacement(id);
+  }
+  if (!ids.empty()) {
+    gx::texture::invalidate_bindings();
+  }
+  return static_cast<unsigned>(ids.size());
+}
+/* Pictures held, their bytes, and how many are refused at the moment. */
+void mkgp2pc_hires_held(uint64_t out[3]) noexcept {
+  std::lock_guard lock{s_registryMutex};
+  out[0] = s_cacheByKey.size();
+  out[1] = s_replacementCacheBytes;
+  out[2] = s_refusedIds.size();
+}
+
+namespace testing {
+]=])
 
 if (MINGW)
   # link_census.py --gfx --os windows compiles the glue itself (it has to
