@@ -371,6 +371,38 @@ driver needs. Loading ahead adds about 120 MB
 (up to 600 MB before the limit on what waits). Together 1.1 to 1.6 GB, so
 2.4 GB or more should stay free. The `space:` line will tell.
 
+## Finding what is not replaced
+
+`MKGP2PC_HIRES_MISSES=1` turns on Aurora's own report (`allowTextureDumps`):
+every texture the game draws while the textures are on and for which the
+folder has no picture is logged once a run,
+`texture_replacement: missing runtime key 512x512 tex=<xxh64> fmt=0` (with
+up to eight pictures of the folder that look alike), and written as DDS into
+`<user folder>/texture_dumps`. `port/tools/hires_misses.py` reads any number
+of such logs and sorts the keys: *made, not used* (the folder has the same
+texels under another palette or size: a naming or matching fault), *not
+made* (a file of the disc holds the texels; `--iso` searches every file for
+them, about three minutes) and *made by the game* (no file holds them).
+
+```
+MKGP2PC_HIRES=1 MKGP2PC_HIRES_MISSES=1 python3 port/tools/screen_check.py shoot --exe build/pc-gfx/cmake/mkgp2-gfx --hires DIR --plays 'boot,gp,menus,card,test,course_*' --out shots
+python3 port/tools/hires_misses.py --hires DIR --iso ISO shots/.run/*/log.txt
+```
+
+Result on 2026-12-31 (census.md section 101, Linux, a folder made with
+`--scale 2 --models --scale-courses 4`, 8,942 pictures): the start, menus,
+card screens, test mode, a Grand Prix race to the podium, every one of the
+55 courses, every item 0x01 to 0x9E handed to the player and to computer
+karts and used, the attract loop, a continue, the eight challenge games and
+time attack and Grand Prix with a card. Two keys had no picture, both made
+by the game while it runs: the race's shadow texture (`clShadow`, 512x512
+I4, drawn into by the game every frame) and a 128x128 sphere picture of the
+surroundings that an item reflects. Nothing of the disc was left out, and no
+picture of the folder failed to match. A texture still shows at its
+original size when there is no room for its picture (`not loaded for lack
+of room` in the `space:` line, see above), or before its picture has
+arrived.
+
 ## Known limits
 
 - The boot and test-mode text (the console ROM font, for which the port has
