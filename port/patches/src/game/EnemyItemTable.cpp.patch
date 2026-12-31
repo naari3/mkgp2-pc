@@ -1,44 +1,11 @@
 --- a/src/game/EnemyItemTable.cpp
 +++ b/src/game/EnemyItemTable.cpp
-@@ -188,18 +188,33 @@ void EnemyItemTable::Release(void) {
+@@ -188,6 +188,8 @@ void EnemyItemTable::Release(void) {
      g_enemyItemTableInstance = 0;
  }
  
--int EnemyItemTable::GetDuration(int idx) { return g_enemyItemTable[idx].duration; }
-+/* port: the table has 159 entries and the callers let item numbers up to
-+ * 0x114 through; an item the normal game never puts on this path (the
-+ * developers' race set-up page offers them all) read the data behind the
-+ * table as a steering action number.  Such an item gets entry 0 (no
-+ * reaction) and a line in the log. */
-+static int mkgp2pc_entry(int idx)
-+{
-+    if (idx < 0 || idx >= 159) {
-+        OSPanic(__FILE__, __LINE__, "port: item %d has no entry in the hit reaction table (159 entries), treated as 0", idx);
-+        return 0;
-+    }
-+    return idx;
-+}
-+#define g_enemyItemTable_AT(i) g_enemyItemTable[mkgp2pc_entry(i)]
++#include "port/patches/parts/EnemyItemTable.inc"
 +
-+int EnemyItemTable::GetDuration(int idx) { return g_enemyItemTable_AT(idx).duration; }
+ int EnemyItemTable::GetDuration(int idx) { return g_enemyItemTable[idx].duration; }
  
--int EnemyItemTable::GetPosture(int idx) { return g_enemyItemTable[idx].posture; }
-+int EnemyItemTable::GetPosture(int idx) { return g_enemyItemTable_AT(idx).posture; }
- 
--int EnemyItemTable::GetCooldown(int idx) { return g_enemyItemTable[idx].cooldown; }
-+int EnemyItemTable::GetCooldown(int idx) { return g_enemyItemTable_AT(idx).cooldown; }
- 
--float EnemyItemTable::GetDriveParam(int idx) { return g_enemyItemTable[idx].driveParam; }
-+float EnemyItemTable::GetDriveParam(int idx) { return g_enemyItemTable_AT(idx).driveParam; }
- 
--int EnemyItemTable::GetReaction(int idx) { return g_enemyItemTable[idx].reaction; }
-+int EnemyItemTable::GetReaction(int idx) { return g_enemyItemTable_AT(idx).reaction; }
- 
--int EnemyItemTable::GetDriveType(int idx) { return g_enemyItemTable[idx].driveType; }
-+int EnemyItemTable::GetDriveType(int idx) { return g_enemyItemTable_AT(idx).driveType; }
- 
--int EnemyItemTable::HasPushBack(int idx) { return g_enemyItemTable[idx].pushBack; }
-+int EnemyItemTable::HasPushBack(int idx) { return g_enemyItemTable_AT(idx).pushBack; }
- 
--int EnemyItemTable::GetEffectKind(int idx) { return g_enemyItemTable[idx].effectKind; }
-+int EnemyItemTable::GetEffectKind(int idx) { return g_enemyItemTable_AT(idx).effectKind; }
+ int EnemyItemTable::GetPosture(int idx) { return g_enemyItemTable[idx].posture; }

@@ -1,31 +1,14 @@
 --- a/src/game/voice/RaceVoice.cpp
 +++ b/src/game/voice/RaceVoice.cpp
-@@ -1338,6 +1338,24 @@ float RaceVoice_KartDistanceAhead(KartDriver *self, KartDriver *other);
+@@ -1338,6 +1338,7 @@ float RaceVoice_KartDistanceAhead(KartDriver *self, KartDriver *other);
  float RaceVoice_KartDistanceBehind(KartDriver *self, KartDriver *other);
  unsigned char RaceVoice_EntryCrossedSegment(float *line, RaceEntry *entry);
  RaceEntry *RaceVoice_FindEntryByPlayer(int player);
-+#ifndef __MWERKS__
-+/* PC port: the tables "entry at each rank" are read without a check, and a
-+ * race with fewer karts than ranks asked for (the developers' set-up page,
-+ * "enemy max 00" to 01) has nobody there. Such a rank gets an entry that
-+ * takes part in nothing instead of a null pointer. */
-+static RaceEntry s_mkgp2pcNobody;
-+static RaceEntry *RaceVoice_FindByRankOrNobody(int rank) {
-+RaceEntry *entry = RaceVoice_FindEntryByPlayer(rank);
-+if (entry == 0) {
-+for (unsigned k = 0; k < sizeof s_mkgp2pcNobody; ++k) ((unsigned char *)&s_mkgp2pcNobody)[k] = 0;
-+s_mkgp2pcNobody.id = -1;
-+entry = &s_mkgp2pcNobody;
-+}
-+return entry;
-+}
-+#else
-+#define RaceVoice_FindByRankOrNobody RaceVoice_FindEntryByPlayer
-+#endif
++#include "port/patches/parts/RaceVoice.inc"
  void RaceVoice_TickTrapHitCall(void);
  void RaceVoice_TickHitCall(void);
  void RaceVoice_TickItemUseCall(void);
-@@ -3411,7 +3429,7 @@ unsigned char RaceVoice_CheckGoalTrigger(void) {
+@@ -3411,7 +3412,7 @@ unsigned char RaceVoice_CheckGoalTrigger(void) {
      g_goalFanfarePhaseTime = OSGetTime();
      g_goalCloseCallTime = OSGetTime();
      for (int rankIndex = 0; rankIndex < 8; rankIndex++) {
@@ -34,7 +17,7 @@
      }
      signed char rank = g_raceEntryArray[g_voiceTopParticipantEntry].rank;
      switch (rank) {
-@@ -3885,7 +3903,7 @@ void RaceVoice_TickFinalLapCall(void) {
+@@ -3885,7 +3886,7 @@ void RaceVoice_TickFinalLapCall(void) {
          } else {
              RaceEntry *byRank[8];
              for (int i = 0; i < 8; i++) {
@@ -43,7 +26,7 @@
              }
              if (byRank[0]->lapsDone == g_voiceFinalLapCheckpoint) {
                  if (byRank[0]->active && byRank[1]->active && byRank[2]->active &&
-@@ -4651,6 +4669,11 @@ void RaceVoice_TickReactionCalls(void) {
+@@ -4651,6 +4652,11 @@ void RaceVoice_TickReactionCalls(void) {
      }
      if (!g_voiceLeaderGoalCalled) {
          entry = RaceVoice_FindEntryByPlayer(1);

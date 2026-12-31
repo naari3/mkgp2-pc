@@ -265,3 +265,26 @@ again) and which files carry one now; the list is the directory listing of
 
 Corrections that belong upstream (host-neutral, same objects under MWCC) go
 there as a pull request, not into `port/patches`.
+
+### What the patches are (2026-12-31, all 61 read)
+
+- **Three went upstream** because the source could be written so that it is
+  right on both machines and still matches: `clEnemyThink.cpp`
+  (`Vec3c::Normalize` in place of three products under casts, which only
+  said "not fused"; and a debug line whose arguments were not in the order
+  of its format, which nobody sees on the PowerPC, where floats travel in
+  registers of their own), `clLiveTest.cpp` and half of
+  `clItemBoxManager.cpp` (`Vec3c::Dot`). A patch that only keeps MWCC from
+  fusing is a sign that the source is not the original's: look for the
+  inline function first.
+- **One was not needed any more**: `PathCursor.cpp`, whose square root
+  `mwcc_fmadd.py` gets right by now.
+- **The rest is for the PC**: places that read stale registers or stack
+  words, tables too short for the last characters, the byte order of loaded
+  data (`PORT_DATA_LOADED`), threads that really run at the same time, the
+  menu, the link over the internet, guards for the developers' pages. None
+  of them has a form that matches main.dol, as they do something else than
+  the arcade program.
+- Functions the port adds to a file stand in `port/patches/parts/*.inc`
+  since then; the patch only includes them. Compared after the preprocessor:
+  the same text as before for the nine files whose code was only moved.

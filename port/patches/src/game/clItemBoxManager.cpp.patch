@@ -1,10 +1,6 @@
 --- a/src/game/clItemBoxManager.cpp
 +++ b/src/game/clItemBoxManager.cpp
-@@ -54,11 +54,20 @@ void clItemBoxManager::Update_Inner() {
-             float *p = responder->GetPosition();
-             Vec3c d(p[0], p[1], p[2]);
-             d.Sub(box->position);
-             if (d.Dot(d) < 225.0f) {
+@@ -58,7 +58,16 @@ void clItemBoxManager::Update_Inner() {
                  if (box->IsPickedUp() == 1) {
                      box->ResetTimer();
                  } else if (responder->IsReady() == 1) {

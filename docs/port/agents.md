@@ -70,7 +70,8 @@ rebuilt").
   `src/` or `include/` is a unified diff `port/patches/<source path>.patch`,
   applied to a copy at build time (`port/tools/source_patches.py`). Make the
   patch against the file as it is on `origin/main`. A patch whose context no
-  longer matches stops the build on purpose.
+  longer matches stops the build on purpose. Whole functions the port adds
+  go into `port/patches/parts/<unit>.inc`, which the patch includes.
 - **What goes upstream instead.** A change that is also right for the
   original program and leaves the MWCC objects byte-identical (a wrong
   prototype, a type, a host-neutral rewrite, an error in the source) belongs
