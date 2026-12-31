@@ -57,13 +57,14 @@ static void hole(Mkgp2pcUsage* u, unsigned long long size) {
 #include <psapi.h>
 #include <tlhelp32.h>
 
-static void process(Mkgp2pcUsage* u) {
+static void process(HANDLE of, Mkgp2pcUsage* u) {
+  const DWORD id = GetProcessId(of);
   SYSTEM_INFO si;
   GetSystemInfo(&si);
   uintptr_t at = (uintptr_t)si.lpMinimumApplicationAddress;
   const uintptr_t end = (uintptr_t)si.lpMaximumApplicationAddress;
   MEMORY_BASIC_INFORMATION mi;
-  while (at < end && VirtualQuery((void*)at, &mi, sizeof(mi)) != 0) {
+  while (at < end && VirtualQueryEx(of, (void*)at, &mi, sizeof(mi)) != 0) {
     const uintptr_t next = (uintptr_t)mi.BaseAddress + mi.RegionSize;
     if (mi.State == MEM_FREE) {
       /* a new block starts at a multiple of 64 KB */
@@ -82,14 +83,14 @@ static void process(Mkgp2pcUsage* u) {
   }
   PROCESS_MEMORY_COUNTERS_EX pm;
   memset(&pm, 0, sizeof(pm));
-  if (K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pm, sizeof(pm))) {
+  if (K32GetProcessMemoryInfo(of, (PROCESS_MEMORY_COUNTERS*)&pm, sizeof(pm))) {
     u->privateBytes = pm.PrivateUsage != 0 ? pm.PrivateUsage : pm.PagefileUsage;
   }
   DWORD n = 0;
-  if (GetProcessHandleCount(GetCurrentProcess(), &n)) {
+  if (GetProcessHandleCount(of, &n)) {
     u->handles = (int)n;
   }
-  if (n == 0) { /* Wine does not count them */
+  if (n == 0 && id == GetCurrentProcessId()) { /* Wine does not count them */
     DWORD flags;
     for (uintptr_t h = 4; h < 0x20000; h += 4) {
       u->handles += GetHandleInformation((HANDLE)h, &flags) != 0;
@@ -99,10 +100,15 @@ static void process(Mkgp2pcUsage* u) {
   if (snap != INVALID_HANDLE_VALUE) {
     THREADENTRY32 te = {.dwSize = sizeof(te)};
     for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te)) {
-      u->threads += te.th32OwnerProcessID == GetCurrentProcessId();
+      u->threads += te.th32OwnerProcessID == id;
     }
     CloseHandle(snap);
   }
+}
+/* another process: the first five counts and the last three */
+void mkgp2pc_usage_of(void* of, Mkgp2pcUsage* u) {
+  memset(u, 0, sizeof(*u));
+  process(of, u);
 }
 #else
 #include <dirent.h>
@@ -155,7 +161,11 @@ static void process(Mkgp2pcUsage* u) {
 
 void mkgp2pc_usage(Mkgp2pcUsage* u) {
   memset(u, 0, sizeof(*u));
+#ifdef _WIN32
+  process(GetCurrentProcess(), u);
+#else
   process(u);
+#endif
   game_heap(u);
   u->audioFrames = s_audioFrames;
 }

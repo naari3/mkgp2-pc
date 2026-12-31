@@ -32,6 +32,16 @@ _Static_assert(sizeof(Mkgp2pcUsage) == 88, "Mkgp2pcUsage: the same layout with a
 #endif
 
 void mkgp2pc_usage(Mkgp2pcUsage* u);
+#ifdef _WIN32
+/* The same of another process (a HANDLE), without the game's heap and the
+ * sound: runtime/reset.c, whose first process watches the game's. */
+void mkgp2pc_usage_of(void* process, Mkgp2pcUsage* u);
+#endif
+/* The program is dying and writes a report into the folder `dir`; done: it
+ * is complete (port/gfx/diag.c tells runtime/reset.c). */
+void mkgp2pc_reset_report(const char* dir, int done);
+/* The program ends on purpose, without exit(). */
+void mkgp2pc_reset_leaving(void);
 /* From the sound output, any thread. */
 void mkgp2pc_usage_audio(int frames);
 

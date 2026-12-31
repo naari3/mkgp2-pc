@@ -45,6 +45,39 @@ The launcher's fourth choice sets both. `mkgp2-pc.ini` keeps the choice as
   are compiled for the frame buffer in force at start-up. The compiled
   results kept by Dawn (`dawn_cache.db`) do, so the first start after
   switching MSAA on or off takes as long as a first start.
+- Aurora makes the whole list a second time with one sample when MSAA is on,
+  for off-screen buffers (`GXCreateFrameBuffer`), which neither the game nor
+  the port uses: 2,534 pipelines in place of 1,267, twice the time of a first
+  start and twice the memory. The port's build compiles a copy of that file
+  without it (`port/gfx/CMakeLists.txt`, `mkgp2_scene_pipelines_only`); one
+  that were needed after all would be made when first drawn with.
+
+## MSAA and the 4 GB (2026-12-31)
+
+The Windows build under Wine died while it prepared the shaders whenever
+MSAA was on, with an assertion of Wine's Vulkan and nothing in the log. The
+software driver compiles every pipeline into the game's own 32-bit address
+space, and the second list filled it. Address space taken, 32-bit Linux
+build, start to title (Mesa's llvmpipe):
+
+| list | none | MSAA, both lists | MSAA, one list (now) |
+|---|---|---|---|
+| 780 (2026-12-22) | 1.96 GB | 2.86 GB | |
+| 1,267 | 2.43 GB | did not fit under Wine | 2.43 GB |
+
+A real graphics driver keeps its compiled pipelines in the process as well,
+but how much is its own affair: whether a real PC would have died is not
+known, only that the work and the memory were doubled there too.
+`gfxtest.py`'s sets `pipelines` and `msaa_pipelines` print the address space
+after the list was made and fail when it is made twice; windows_check.py
+plays into a race with MSAA.
+
+Enlarged textures (x4 courses, 2.25 times the window) are the other thing
+that fills it under Wine, because a software driver keeps the textures in the
+process too: 3.8 to 3.9 GB in the first race, of which Windows itself counts
+1.4 GB. There a run with more of them can still end for lack of address
+space. On a graphics card the textures lie in its own memory: 719 MB were
+measured at the most on the PC with x4 courses and anti-aliasing (2026-11).
 
 ## State
 

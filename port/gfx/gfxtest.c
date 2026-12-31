@@ -21,6 +21,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <mkgp2pc/usage.h>
+
 /* The game's calls go through gx_shim.cpp; on Windows this file's own would
  * go to Aurora directly (link_census.py, "wrapped"). */
 void __wrap_GXInitTexObj(void* o, const void* data, u16 w, u16 h, u32 format, u32 s, u32 t, u8 mipmap);
@@ -969,6 +971,9 @@ int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*
   VIWaitForRetrace();
   VIWaitForRetrace(); /* the listed pipelines are made here (video_aurora.c, shader_wait) */
   printf("gfxtest: %u pipelines made from the list\n", (unsigned)aurora_get_stats()->createdPipelines);
+  Mkgp2pcUsage u;
+  mkgp2pc_usage(&u);
+  printf("gfxtest: address space %llu MB taken, private %llu MB\n", u.spaceUsed >> 20, u.privateBytes >> 20);
   const char* only = getenv("MKGP2PC_GFXTEST_ONLY");
   for (int i = 0; i < SCENES; i++) {
     if (only == NULL || strstr(only, s_scenes[i].name) != NULL) {

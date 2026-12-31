@@ -1466,6 +1466,7 @@ static void quit_with(int code) {
   mkgp2pc_baseboard_flush(); /* the backup memory file is up to date */
   fflush(NULL);
 #ifdef _WIN32
+  mkgp2pc_reset_leaving();
   TerminateProcess(GetCurrentProcess(), (unsigned)code);
 #endif
   _exit(code);

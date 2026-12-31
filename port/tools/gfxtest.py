@@ -39,6 +39,8 @@ SETS = {
     "sizes": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_SIZES": "800x600,640x480", "MKGP2PC_RESIZABLE": "1"},
     # every pipeline of the shipped list (GX states only, already public)
     "pipelines": {"MKGP2PC_GFXTEST_ONLY": NONE},
+    # and no more than that: with MSAA Aurora made each twice (CMakeLists.txt of port/gfx)
+    "msaa_pipelines": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_MSAA": "4"},
 }
 STEP = 3          # of 255 in a channel: rounding, not a difference
 STEPS = {"mips": 16}  # how two levels are mixed is the graphics driver's own
@@ -137,7 +139,7 @@ def run(args, name, env, out):
                 MKGP2PC_NO_SUPERVISOR="1", MKGP2PC_CARD="0", MKGP2PC_BACKUP="0", SDL_AUDIO_DRIVER="dummy", SDL_AUDIODRIVER="dummy",
                 XDG_DATA_HOME=os.path.join(out, "user"), **env)
     full.pop("MKGP2_ISO", None)
-    if name != "pipelines":
+    if "pipelines" not in name:
         full["MKGP2PC_NO_SHADER_WAIT"] = "1"
     screen = None
     if os.name != "nt":
@@ -244,12 +246,15 @@ def main():
     for name in args.only.split(","):
         out = os.path.join(args.out, name)
         bad, log = run(args, name, SETS[name], out)
-        if name == "pipelines":
+        if "pipelines" in name:
             made = re.search(r"gfxtest: (\d+) pipelines made", log)
             rows = re.search(r"\((\d+) rows merged", log)
-            print(f"    {rows.group(1) if rows else '?'} in the list, {made.group(1) if made else 0} made")
+            space = re.search(r"gfxtest: (address space .*)", log)
+            print(f"    {rows.group(1) if rows else '?'} in the list, {made.group(1) if made else 0} made; {space.group(1) if space else '?'}")
             if not made or not rows or int(made.group(1)) < int(rows.group(1)):
                 bad.append("not every pipeline of the list was made")
+            elif int(made.group(1)) > int(rows.group(1)) * 1.1:
+                bad.append("many more pipelines were made than the list has")
         else:
             bad += judge(args, name, out)
         for line in bad:
