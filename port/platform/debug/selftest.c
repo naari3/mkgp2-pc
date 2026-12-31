@@ -276,6 +276,18 @@ static void disc(void) {
   for (uint32_t i = 0; i < SIZE; i++) {
     image[FILE_AT + i] = (uint8_t)(i * 7 + (i >> 8));
   }
+  /* started by the settings program (windows_ci.py): the disc image it names,
+   * whose folder and name have characters no single code page holds */
+  const char* named = getenv("MKGP2_ISO");
+  if (named != NULL && *named != 0) {
+    char what[16] = "";
+    FILE* n = fopen(named, "rb");
+    NUMBER(1, n != NULL && fread(what, 1, 15, n) > 0);
+    mkgp2pc_selftest_text("the disc image the settings program named", what, "GNLJ82 made up");
+    if (n != NULL) {
+      fclose(n);
+    }
+  }
   FILE* f = fopen("selftest.iso", "wb");
   NUMBER(1, f != NULL && fwrite(image, sizeof(image), 1, f) == 1 && fclose(f) == 0);
 #ifdef _WIN32

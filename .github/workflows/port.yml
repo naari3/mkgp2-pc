@@ -211,6 +211,7 @@ jobs:
           restore-keys: port-windows-units-
 
       - name: Build
+        id: build
         shell: pwsh
         env:
           MKGP2PC_CCACHE: "1"
@@ -247,6 +248,17 @@ jobs:
       - name: Pictures with Direct3D 12
         shell: pwsh
         run: python port\tools\gfxtest.py --exe build\pc-gfx-win\dist\mkgp2-gfx.exe --out build\gfxtest --list
+
+      # The settings program and the hand-over to the game, the player's files
+      # while they are being written or held by others, the link between two
+      # processes with a server of its own, sound and controllers
+      # (docs/port/build.md, "What CI runs on Windows").
+      - name: Settings, saves, link, devices
+        if: always() && steps.build.outcome == 'success'
+        shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+        run: python port\tools\windows_ci.py
 
       # No disc image here, so the game cannot start; this only shows whether
       # Windows loads the executable and its DLLs. Never fails the job.

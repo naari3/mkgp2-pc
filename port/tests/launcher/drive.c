@@ -43,6 +43,15 @@ int main(void) {
 
 static HWND g_main;
 static DWORD g_pid;
+static DWORD g_of; /* DRIVE_PID: the settings program meant, when several are open; 0 any */
+static HWND find(const wchar_t* cls) {
+  for (HWND w = NULL; (w = FindWindowExW(NULL, w, cls, NULL)) != NULL;) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    if (g_of == 0 || pid == g_of) return w;
+  }
+  return NULL;
+}
 static const char* g_log;
 
 static void fail(const char* what) {
@@ -144,10 +153,11 @@ int main(int argc, char** argv) {
   double limit = argc > 2 ? atof(argv[2]) : 60;
   DWORD began = GetTickCount();
   g_log = argc > 1 ? argv[1] : "";
+  if (getenv("DRIVE_PID") != NULL) g_of = (DWORD)strtoul(getenv("DRIVE_PID"), NULL, 10);
   setvbuf(stdout, NULL, _IOFBF, 65536);
   if (argc == 1) { /* the message of --run: read it, close it */
     HWND box;
-    if ((box = FindWindowW(L"#32770", NULL)) == NULL) return 2;
+    if ((box = find(L"#32770")) == NULL) return 2;
     wchar_t text[600] = L"";
     GetDlgItemTextW(box, 0xFFFF, text, 600);
     utf8(text);
@@ -157,7 +167,7 @@ int main(int argc, char** argv) {
   }
   for (int i = 0; i < 400 && g_main == NULL; i++) {
     Sleep(50);
-    g_main = FindWindowW(L"Mkgp2Launcher", NULL);
+    g_main = find(L"Mkgp2Launcher");
   }
   if (g_main == NULL) fail("no window");
   GetWindowThreadProcessId(g_main, &g_pid);
