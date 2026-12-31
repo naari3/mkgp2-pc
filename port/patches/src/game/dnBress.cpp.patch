@@ -1,6 +1,6 @@
 --- a/src/game/dnBress.cpp
 +++ b/src/game/dnBress.cpp
-@@ -158,10 +158,14 @@ float g_dnBressBreathDirX = 0.0f;
+@@ -163,10 +163,14 @@ float g_dnBressBreathDirX = 0.0f;
  float g_dnBressBreathDirY = 0.0f;
  float g_dnBressBreathDirZ = -1.0f;
  
