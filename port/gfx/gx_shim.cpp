@@ -101,7 +101,12 @@ struct GameTlutObj {
 };
 static_assert(sizeof(GameTlutObj) == 12, "the SDK's GXTlutObj is 12 bytes");
 
-using Key = std::tuple<const void*, uint16_t, uint16_t, uint8_t, uint8_t, uint32_t>;
+/* The last four: how the texture is sampled (wrapping and filters, levels).
+ * Aurora binds a texture anew only when the object's id or data version is
+ * another one than the last draw's, so an image used twice in a row with
+ * different settings needs two objects: with one, the second draw kept the
+ * first's settings (found by gfxtest.c, 2026-12-31). */
+using Key = std::tuple<const void*, uint16_t, uint16_t, uint8_t, uint8_t, uint32_t, uint32_t, float, float, float>;
 /* epoch: the value of sTexEpoch when Aurora was last told that the data may
  * have changed (__wrap_GXInvalidateTexAll) */
 struct CachedTex {
@@ -179,7 +184,14 @@ void __wrap_GXLoadTexObj(GameTexObj* o, u32 id) {
     sWideTex = &sWideTexCopy;
     mkgp2pc_board_texture = o->width == 64 && o->height == 64 && o->format == 5;
   }
-  const Key key{o->data, o->width, o->height, o->format, static_cast<uint8_t>(o->flags & (kMipmap | kIndexed)), o->tlut};
+  u32 magFilt = o->magFilt;
+  if ((o->flags & kLod) != 0 && magFilt == GX_NEAR && smooth_copies() && sCopyTargets.count(o->data) != 0) {
+    magFilt = GX_LINEAR;
+  }
+  const u32 sampling = o->wrapS | o->wrapT << 4 | o->minFilt << 8 | magFilt << 12 | o->aniso << 16 |
+                       static_cast<u32>(o->flags & (kLod | kBiasClamp | kEdgeLod)) << 20;
+  const Key key{o->data, o->width, o->height, o->format, static_cast<uint8_t>(o->flags & (kMipmap | kIndexed)), o->tlut,
+                sampling, o->minLod, o->maxLod, o->lodBias};
   static unsigned generation;
   if (generation != mkgp2pc_data_generation) {
     /* A file was loaded, perhaps where other data was before
@@ -229,10 +241,6 @@ void __wrap_GXLoadTexObj(GameTexObj* o, u32 id) {
   }
   GXInitTexObjWrapMode(real, static_cast<GXTexWrapMode>(o->wrapS), static_cast<GXTexWrapMode>(o->wrapT));
   if (o->flags & kLod) {
-    u32 magFilt = o->magFilt;
-    if (magFilt == GX_NEAR && smooth_copies() && sCopyTargets.count(o->data) != 0) {
-      magFilt = GX_LINEAR;
-    }
     __real_GXInitTexObjLOD(real, static_cast<GXTexFilter>(o->minFilt), static_cast<GXTexFilter>(magFilt), o->minLod,
                            o->maxLod, o->lodBias, (o->flags & kBiasClamp) != 0, (o->flags & kEdgeLod) != 0,
                            static_cast<GXAnisotropy>(o->aniso));

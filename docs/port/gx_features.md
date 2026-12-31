@@ -43,7 +43,7 @@ copied out of the frame buffer after the frame's last draw and handed to the
 game when it arrives (`GXPeekZ` in `port/gfx/gx_shim.cpp`,
 `port/gfx/dawn_peek_z.cpp`). It arrives two or three frames later than on
 the console, so the flare's fading in and out (eight frames) starts that much
-later. It works with MSAA too, which Aurora's own function for this does
+later. Direct3D 12 gives the same depths (in software, in CI: [`gfxtest.md`](gfxtest.md)). It works with MSAA too, which Aurora's own function for this does
 not. `MKGP2PC_PEEK_Z=0` brings the old picture back for comparisons. The
 OpenGL back end cannot read depth, so there the flare stays off (it is used
 only when neither Direct3D nor Vulkan works).
