@@ -2240,7 +2240,7 @@ def main():
                    "-o", exe] + gen + port_objs + ["@" + rsp] + defsyms + ([win_zlib()] if os.path.exists(win_zlib()) else []) + ["-lstdc++", "-lwinpthread", "-lws2_32", "-lwinhttp", "-Wl,--allow-multiple-definition"]
         else:
           cmd = ["clang", "-m32", "-O0", "-g", "-fcommon", "-no-pie"] + (["-fsanitize=" + SAN] if SAN else []) + (
-                 ["-Wl,--wrap=" + n for n in SAN_WRAPPED] if "address" in SAN else ["-Wl,--wrap=OSAllocFromHeap"] if VALGRIND or LOCKSTEP else []) + ["-Wl,--version-script=" + private, "-Wl,-T," + script, "-Wl,-T," + bss_ld, "-o", exe, stubs, thunks] + port_objs + [
+                 ["-Wl,--wrap=" + n for n in SAN_WRAPPED] if "address" in SAN else ["-Wl,--wrap=OSAllocFromHeap"] if VALGRIND else ["-Wl,--wrap=OSFreeToHeap", "-Wl,--wrap=OSAllocFromHeap"] if LOCKSTEP else []) + ["-Wl,--version-script=" + private, "-Wl,-T," + script, "-Wl,-T," + bss_ld, "-o", exe, stubs, thunks] + port_objs + [
                  "@" + rsp] + defsyms + ["-lm", "-lpthread", "-lstdc++"] + (["-lz"] if os.path.exists("/usr/lib32/libz.so") else []) + [ "-Wl,--allow-multiple-definition", "-Wl,--no-warn-rwx-segments"]
         r = subprocess.run(cmd, capture_output=True, text=True)
         if WIN and r.returncode == 0 and win_zlib().endswith(".dll.a") and win_zlib_dll():
