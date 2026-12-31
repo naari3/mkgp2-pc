@@ -9,7 +9,7 @@ src/game/FaceEffect.cpp:657             # kModeRes[-1]
 src/game/HitMessageOverlay.cpp:249
 src/game/ItemAlias.cpp:47               # index -1
 src/game/MathLib.cpp:244                # index 4
-src/game/StrPcbDevice.cpp:502          # signed vibration level
+src/game/StrPcbDevice.cpp:510          # signed vibration level
 src/game/clScreenEffect.cpp:553         # the iris' alpha, converted as the console does
 src/game/bitread/TaPassword.cpp:144     # the seed, the same
 src/game/ResourceTable.cpp:15889        # id -1 (coin mileage item window)
@@ -20,7 +20,7 @@ include/game/ChoicePanelInline.h:330
 include/game/ChoicePanelInline.h:339
 stack-use-after-return DriveAnimMatrix  # Item_OjamaScreen_Render's local matrix, still in place when read
 stack-use-after-return PSMTXCopy
-src/game/TextRenderer_Draw.cpp:1187     # glyphs[-1] of an empty text
+src/game/TextRenderer_Draw.cpp:1135     # glyphs[-1] of an empty text
 src/game/clGame.cpp:6876                # parts[part][5] in the card name check
 src/game/clGame.cpp:6923
 src/game/clDNFlash.cpp:192              # 20 entries of counts[9]
@@ -29,4 +29,5 @@ src/game/sprite/SpriteAnimData.cpp:206  # as line 207
 src/game/clFlowRoulette.cpp:369         # an alpha over 255, its low byte is kept as on the console
 src/triforce/acsocket.c:                # offsets into a buffer counted from a console address
 src/game/flow_course.cpp:393            # a peer's round 127
+src/game/SpriteHandle.cpp:733           # handle -1: the item screen hides sprites it never made (docs/notes/original_bugs.md)
 stack-use-after-scope DriveAnimMatrix   # FollowShadow's local matrix, still in place when read
