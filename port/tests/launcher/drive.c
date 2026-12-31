@@ -197,14 +197,19 @@ int main(int argc, char** argv) {
   }
   if (g_main == NULL) fail("no window");
   GetWindowThreadProcessId(g_main, &g_pid);
-  Sleep(300);
-  EnumChildWindows(g_main, child, 0);
-  for (int i = 0; i < g_n; i++) {
-    wchar_t text[64] = L"";
-    GetWindowTextW(g_ctl[i], text, 64);
-    if (wcscmp(text, L"ゲームを起動") == 0) g_start = g_ctl[i];
-    if (wcscmp(text, L"保存") == 0) g_save = g_ctl[i];
+  /* found while it is still being made on a busy computer: until it is shown */
+  for (int t = 0; t < 200 && (g_start == NULL || g_save == NULL || !IsWindowVisible(g_main)); t++) {
+    Sleep(100);
+    g_n = 0;
+    EnumChildWindows(g_main, child, 0);
+    for (int i = 0; i < g_n; i++) {
+      wchar_t text[64] = L"";
+      GetWindowTextW(g_ctl[i], text, 64);
+      if (wcscmp(text, L"ゲームを起動") == 0) g_start = g_ctl[i];
+      if (wcscmp(text, L"保存") == 0) g_save = g_ctl[i];
+    }
   }
+  Sleep(200);
   if (g_start == NULL || g_save == NULL) fail("no start button");
   start("as it opens", 0);
   if (limit > 0) {
