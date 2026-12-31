@@ -331,7 +331,7 @@ compiled from a changed copy, `mkgp2_aurora_changed` in
   for it.
 - No more than about 96 MB of loaded pictures wait for the GPU at a time.
   Before, all pictures of a course were decoded as fast as the threads could,
-  while 12 MB a frame went over: up to 680 MB for a course at x4 with its menus' pictures.
+  while 12 MB a frame went over (Yoshi Park at x4: about 250 MB).
 - The limits lie below those at which everything loaded is given up between
   races (1200 MB, 400 MB in one piece), so on a computer with a graphics card
   nothing should ever be refused. What was refused is tried again at the next
