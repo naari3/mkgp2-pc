@@ -4104,3 +4104,86 @@ the link error screen, as a cable pulled out does: the game has no way to
 find the next message again. That is on purpose: TCP-like streams over UDP
 are not spoilt on the way by the internet (UDP's checksum), only by a broken
 or hostile sender.
+
+## 89. Where the drawing build's CPU time goes; start-up time (2026-12-31)
+
+Measured on the cloud Linux machine only (Xvfb, Mesa llvmpipe: the "GPU" is
+four more CPU threads there, left out below).
+
+**Same frame every run.** At full speed (`MKGP2PC_NOLIMIT=1`) the game's
+memory is the same from run to run: dumps of the 48 MB of main memory at
+retraces 1800 to 4100 differed in one word only (0x80858fe0), with and
+without the FMA of census 87. What differed between runs was only which
+frame got drawn when frames are skipped (`MKGP2PC_FAST`). Without skipping,
+the picture of a retrace is the same every run: `port/tools/frame_shots.py`
+pauses the game at given retraces through the control port (`MKGP2PC_SCRIPT`
+"N pause"), reads the screen from Xvfb's `-fbdir` file and compares two
+folders pixel by pixel. Two runs of one build: 0 pixels differ in all five
+frames (300 to 3600, title, attract race). Linux readback of the picture
+(`shot`, F9's frame.png) does not work: Aurora logs "Asynchronous readback is
+unavailable without core WebGPU features" on OpenGL ES, hence the screen file.
+
+**CPU time per thread**, attract race, retraces 1700 to 2900 (1200 frames),
+from /proc between two pauses:
+
+| thread | ms per frame |
+|---|---|
+| llvmpipe (software GPU, 4 threads) | 41 |
+| Aurora render worker (Dawn's OpenGL backend and the Mesa driver it calls) | 9.6 |
+| game threads ("Main thread": the game and its OS threads) | 3.5 |
+| Aurora FIFO (GX command stream to draws) | 2.0 |
+
+perf (`-t` per thread): of the render worker's time 19 % is in libgallium and
+10 % in llvmpipe's generated code, 28 % in the kernel (waits on llvmpipe),
+about 9 % in Dawn and Aurora. About half of the game thread's time is the
+kernel: Aurora's `wait_for_gpu_progress` polling with nanosleep for the
+software GPU, and futex wakes of the FIFO thread at each display list
+(`fifo::publish`). The game's own work is spread thin: HSD 9 %, float and
+matrix code 8 %, GX calls 7 %, imgui 1 %. Not one function stands out.
+
+**The largest single item: textures hashed again every frame.** Counted with
+a temporary counter in Aurora: in the race 2.6 MB of texture data (about 100
+textures) are hashed per frame, and all of them are found unchanged (content
+cache hits, about 25 uploads in 300 frames). Cause: the game calls
+GXInvalidateTexAll every frame (BootDispatcher's PostDrawOverlay and
+HSD_ShadowEndRender), the GX layer (gx_shim.cpp) then raises every texture's
+data version, and Aurora hashes each texture again at its next use. That
+costs about 0.3 ms of the FIFO thread's 2 ms (XXH3 is 20 % of its samples).
+Left as it is: to skip the hash safely the port would have to know every
+write to texture memory (file reads, decompression, palette and camera
+writes, the game's cache flushes); a write it missed would show an old
+picture. Palettes (GXLoadTlut makes a new Aurora object each time) were
+tried as well: keeping them changed nothing, the attract and race scenes
+load no palettes.
+
+**Start-up**, second start (caches warm), shipped pipeline list next to the
+program:
+
+| from | to | time |
+|---|---|---|
+| start | pipeline list merged into the user's list (Aurora) | 0.4 s |
+| | `shaders: N pipelines prepared before the game` | 3.3 s (8.2 s on the first start) |
+| game starts | StrPcb constructor | 1.0 s, busy loop |
+| | NOTICE screen with its 10 s countdown | 10 s |
+| | title | 14.9 s in all |
+
+The drive board's constructor (StrPcbDevice.cpp) waits one second after
+opening the board's serial port. The PC's stand-in board
+(port/platform/triforce/drive_board.c) only answers packets the game sends,
+and none has been sent then, so the patch
+`port/patches/src/game/StrPcbDevice.cpp.patch` leaves the wait out: the
+title comes 1.0 s sooner (audio starts 0.04 s after the first frame instead
+of 1.04 s). frame_shots at retraces 60 (NOTICE), 300, 700 (logo), 1500,
+2400, 3600 (attract race): 0 pixels differ from the build without it. The
+NOTICE and its countdown are what the cabinet shows and stay. The shader
+preparation is Aurora's and Dawn's work (on OpenGL its cache does not keep
+the compiled programs); on Windows the `shaders:` line of gfx.log tells how
+long it takes there.
+
+**Loading a course** (GP from the title at normal speed, menu presses through
+the control port): the menus run on the 16.68 ms beat; from the last menu
+to the race, frames took 0.3 s longer than the beat in all, most of it one
+frame where the render thread made the course's textures and pipelines (151
+ms in Aurora's begin_frame). Disc reads are 0.6 ms for 1.9 MB since the disc
+image is read ahead at start (census 67). Nothing on the game's side is left
+to shorten there.
