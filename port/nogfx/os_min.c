@@ -168,10 +168,22 @@ static int frame_clock(void) {
  * wall clock by the time paused since the start.
  *
  * Only the main thread holds and lets go; any thread reads. While held,
- * every reader gets the time at which the hold began. */
+ * the clock moves one tick (25 ns) a read, never past the wall clock: the
+ * port's menu draws with the game's text code, which can load a font from
+ * the disc, and DVDLoad_ReadFileTimed spins on OSGetTick until 66 us have
+ * passed since the read before (WaitIfSamePage); with a clock that stood
+ * quite still, the first menu of a run hung there. The ticks a hold gave
+ * out are kept on release, so the clock never goes back. */
 static int64_t s_heldTicks, s_holdStart;
 static int s_holding;
-static unsigned s_holdSeq; /* odd while the main thread changes the three above */
+static uint32_t s_holdReads; /* reads while held: ticks given out */
+static unsigned s_holdSeq;   /* odd while the main thread changes the four above */
+
+/* Ticks a hold has given out by now, at most the time it has lasted. */
+static int64_t hold_moved(int64_t raw, uint32_t reads) {
+  int64_t lasted = raw - s_holdStart;
+  return lasted < 0 ? 0 : reads < lasted ? (int64_t)reads : lasted;
+}
 
 static int64_t held_clock(int64_t raw) {
   for (;;) {
@@ -179,7 +191,8 @@ static int64_t held_clock(int64_t raw) {
     if (seq & 1) {
       continue;
     }
-    int64_t t = s_holding ? s_holdStart - s_heldTicks : raw - s_heldTicks;
+    int64_t t = s_holding ? s_holdStart - s_heldTicks + hold_moved(raw, __atomic_add_fetch(&s_holdReads, 1, __ATOMIC_RELAXED))
+                          : raw - s_heldTicks;
     __atomic_thread_fence(__ATOMIC_ACQUIRE);
     if (__atomic_load_n(&s_holdSeq, __ATOMIC_RELAXED) == seq) {
       return t;
@@ -198,8 +211,9 @@ void mkgp2pc_os_time_hold(int hold) {
   __atomic_thread_fence(__ATOMIC_RELEASE);
   if (hold) {
     s_holdStart = now;
+    __atomic_store_n(&s_holdReads, 0, __ATOMIC_RELAXED);
   } else if (now > s_holdStart) {
-    s_heldTicks += now - s_holdStart;
+    s_heldTicks += now - s_holdStart - hold_moved(now, __atomic_load_n(&s_holdReads, __ATOMIC_RELAXED));
   }
   s_holding = hold != 0;
   __atomic_store_n(&s_holdSeq, s_holdSeq + 1, __ATOMIC_RELEASE);

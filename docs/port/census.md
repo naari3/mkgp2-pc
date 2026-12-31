@@ -4378,7 +4378,14 @@ the pedals were let go. The commentary likewise took the pause as silence.
 Now `os_min.c` takes the time the game stands still out of its clock
 (`mkgp2pc_os_time_hold`, called with the sound's hold through
 `stand_still` in `video_aurora.c`). While held, every thread reads the time
-at which the hold began; afterwards the clock goes on from there. The
+at which the hold began, moved on by one tick (25 ns) for each read, never
+past the wall clock; afterwards the clock goes on from there. The tick a
+read matters: the Esc menu draws its text with the game's text code, which
+loads the menu font from the disc the first time, and
+`DVDLoad_ReadFileTimed` spins on OSGetTick until 66 us have passed since
+the read before (`WaitIfSamePage`). With a clock that stood quite still,
+the first Esc menu of a run hung there for good (found in a review of
+the day's changes; the control port's `menu` in a race shows it). The
 date the game reads is therefore behind the wall clock by the time paused
 since the start. Normal play does not stop, so nothing changes there; the
 no-graphics build has no stops. `MKGP2PC_FRAME_CLOCK` (section 93) is not
