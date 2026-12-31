@@ -155,9 +155,57 @@ static int frame_clock(void) {
   return on;
 }
 
+/* While the game stands still on the PC (the P pause, the port's menu, the
+ * wait for hi-res textures: video_aurora.c), its clock stands still too.
+ * The console has no such stops, and the game measures some waits in time
+ * rather than in frames: the commentary (RaceVoice.cpp), the 4 s of both
+ * pedals up before the automatic accelerator (clGameSingle.cpp,
+ * clGameBattle.cpp), the "challenger wanted" sound every 4 s
+ * (clFlowFigure.cpp), the 60 s answer timeout of the drive board
+ * (StrPcbDevice.cpp). With the wall clock, all of that ran out during a
+ * stop. The time spent standing still is taken out of the clock for good,
+ * so the date the game reads (records, the test menu's clock) is behind the
+ * wall clock by the time paused since the start.
+ *
+ * Only the main thread holds and lets go; any thread reads. While held,
+ * every reader gets the time at which the hold began. */
+static int64_t s_heldTicks, s_holdStart;
+static int s_holding;
+static unsigned s_holdSeq; /* odd while the main thread changes the three above */
+
+static int64_t held_clock(int64_t raw) {
+  for (;;) {
+    unsigned seq = __atomic_load_n(&s_holdSeq, __ATOMIC_ACQUIRE);
+    if (seq & 1) {
+      continue;
+    }
+    int64_t t = s_holding ? s_holdStart - s_heldTicks : raw - s_heldTicks;
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    if (__atomic_load_n(&s_holdSeq, __ATOMIC_RELAXED) == seq) {
+      return t;
+    }
+  }
+}
+
+static int64_t raw_clock(void);
+
+void mkgp2pc_os_time_hold(int hold) {
+  if (frame_clock() || !hold == !s_holding) {
+    return;
+  }
+  int64_t now = raw_clock();
+  __atomic_store_n(&s_holdSeq, s_holdSeq + 1, __ATOMIC_RELAXED);
+  __atomic_thread_fence(__ATOMIC_RELEASE);
+  if (hold) {
+    s_holdStart = now;
+  } else if (now > s_holdStart) {
+    s_heldTicks += now - s_holdStart;
+  }
+  s_holding = hold != 0;
+  __atomic_store_n(&s_holdSeq, s_holdSeq + 1, __ATOMIC_RELEASE);
+}
+
 int64_t OSGetTime(void) {
-  static int64_t base;
-  static int have;
   if (frame_clock()) {
     static __thread uint32_t seen;
     static __thread int64_t calls;
@@ -169,6 +217,13 @@ int64_t OSGetTime(void) {
     return (days_from_civil(2026, 1, 1) * 86400 - EPOCH_2000) * TICKS_PER_SEC + (int64_t)r * TICKS_PER_SEC * 1001 / 60000 +
            ++calls;
   }
+  return held_clock(raw_clock());
+}
+
+/* The wall clock: the local time at the first call, then a steady clock. */
+static int64_t raw_clock(void) {
+  static int64_t base;
+  static int have;
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
   int64_t mono = (int64_t)ts.tv_sec * TICKS_PER_SEC + (int64_t)ts.tv_nsec * TICKS_PER_SEC / 1000000000ll;
