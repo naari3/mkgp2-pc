@@ -104,7 +104,15 @@ void mkgp2pc_mediaboard_load(uint32_t address, uint8_t* data, uint32_t length) {
 static uint32_t swap32(uint32_t v) { return (v << 24) | ((v << 8) & 0xFF0000) | ((v >> 8) & 0xFF00) | (v >> 24); }
 
 int mkgp2pc_mediaboard_owns(uint32_t address) { return address >= 0x80000000u; }
-int mkgp2pc_mediaboard_irq(void) { return (s_boards[0].pending ? 4 : 0) | (s_boards[1].pending ? 0x10 : 0); }
+int OSDisableInterrupts(void);
+int OSRestoreInterrupts(int level);
+/* asked by the game's network thread (AmSys_IrqThread) */
+int mkgp2pc_mediaboard_irq(void) {
+  int level = OSDisableInterrupts();
+  int which = (s_boards[0].pending ? 4 : 0) | (s_boards[1].pending ? 0x10 : 0);
+  OSRestoreInterrupts(level);
+  return which;
+}
 
 /* Answers go out one at a time: the game clears the answer mailbox when it
  * has taken one. Requests whose answer is not known yet (accept, connect)
@@ -211,7 +219,9 @@ void mkgp2pc_mediaboard_read(uint32_t address, void* buffer, uint32_t length) {
     }
     return;
   }
+  int level = OSDisableInterrupts(); /* see mkgp2pc_mediaboard_write */
   load(address, (uint8_t*)buffer, length);
+  OSRestoreInterrupts(level);
 }
 
 static void board_write(uint32_t address, const void* buffer, uint32_t length) {
@@ -241,9 +251,6 @@ static void board_write(uint32_t address, const void* buffer, uint32_t length) {
 /* The game writes from its main thread and from its network thread; the
  * retrace tick comes in between. One at a time, under the port's
  * "interrupt" lock. */
-int OSDisableInterrupts(void);
-int OSRestoreInterrupts(int level);
-
 void mkgp2pc_mediaboard_write(uint32_t address, const void* buffer, uint32_t length) {
   int level = OSDisableInterrupts();
   board_write(address, buffer, length);

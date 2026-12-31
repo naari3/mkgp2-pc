@@ -1,6 +1,24 @@
 --- a/src/triforce/amnet.c
 +++ b/src/triforce/amnet.c
-@@ -292,7 +292,15 @@ void Net_OnExiIrq(void) {
+@@ -230,7 +230,16 @@ s32 Net_HandleIrqImpl(u8 kind) {
+             if (pkt->flags & 0x80) {
+                 rx = FindRx(pkt->id);
+                 if (rx != NULL) {
+-                    memcpy(rx, pkt, 0x20);
++                    /* port: the caller looks at rx->flags in a loop, on
++                     * another processor here, and takes the rest as soon as
++                     * they are set (NetChan_HasReply). On the console this
++                     * thread has the higher priority and copies the packet
++                     * whole before the caller goes on; here the flags have
++                     * to come last. */
++                    rx->id = pkt->id;
++                    rx->sub = pkt->sub;
++                    memcpy(&rx->result, &pkt->result, 0x20 - 4);
++                    __atomic_store_n(&rx->flags, pkt->flags, __ATOMIC_RELEASE);
+                 }
+             } else {
+                 sem = &g_amNet.sem;
+@@ -292,7 +301,15 @@ void Net_OnExiIrq(void) {
  BOOL NetChan_HasReply(u8 id) {
      NetChan* c = FindChan(id);
      if (c != NULL) {
@@ -10,7 +28,7 @@
 +         * that is under half a second, which a busy machine can take to
 +         * get to the thread that fetches the answer; with the yield it is
 +         * about 7 s, and that thread gets the processor meanwhile. */
-+        if (c->rx.flags != 0) {
++        if (__atomic_load_n(&c->rx.flags, __ATOMIC_ACQUIRE) != 0) {
 +            return TRUE;
 +        }
 +        OSYieldThread();

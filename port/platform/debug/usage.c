@@ -40,7 +40,8 @@ static void game_heap(Mkgp2pcUsage* u) {
   }
 }
 
-static volatile unsigned long long s_audioFrames;
+/* written on the sound's thread; 64 bits are two halves here (32-bit) */
+static _Atomic unsigned long long s_audioFrames;
 void mkgp2pc_usage_audio(int frames) { s_audioFrames += (unsigned)frames; }
 
 static void hole(Mkgp2pcUsage* u, unsigned long long size) {

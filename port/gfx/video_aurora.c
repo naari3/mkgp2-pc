@@ -1325,6 +1325,8 @@ int __wrap_main(int argc, char** argv) {
     else if (strcmp(backend, "d3d11") == 0) config.desiredBackend = BACKEND_D3D11;
     else if (strcmp(backend, "vulkan") == 0) config.desiredBackend = BACKEND_VULKAN;
     else if (strcmp(backend, "opengl") == 0) config.desiredBackend = BACKEND_OPENGL;
+    /* nothing is drawn, every thread runs: for helgrind (docs/port/threads.md) */
+    else if (strcmp(backend, "null") == 0) config.desiredBackend = BACKEND_NULL;
     else fprintf(stderr, "MKGP2PC_BACKEND: unknown backend '%s'\n", backend);
   }
   /* Vulkan or Direct3D done by the processor (llvmpipe, WARP) is refused
