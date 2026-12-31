@@ -390,7 +390,8 @@ rest:
   - 9 hang: they wait for a load or another thread (`Game_Shutdown`, the
     staff roll, the play demo scene, the course adjustment viewer); a copy
     made by fork has only the thread that called.
-  - 32 crash in the copy. Under gdb they were all the input's: the card
+  - 32 crash in the copy. Where they crash (the copy's answer names the
+    function and the address read) points to the input in each: the card
     flow's classes (`OldCardRewrite`, `CardRenew`, `NewCardBuy`) need
     `clFlowCard` around them, which a race does not have; the attract scene's
     pages and some parts of screens are set up by their scene's `Init`, not
