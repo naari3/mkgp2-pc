@@ -37,13 +37,11 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import win_toolchain  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DIR = os.path.join(ROOT, "port", "patches")
-
-
-def slashes(path):
-    """A backslash is an escape character in a #line directive (Windows paths)."""
-    return path.replace("\\", "/") if os.sep == "\\" else path
 
 
 def patch_for(path):
@@ -215,7 +213,7 @@ def patched_source(path, out):
     text = replace_functions(text, path)
     with open(out, "w", encoding="utf-8", errors="surrogateescape") as f:
         # diagnostics and debug information keep naming the original file
-        f.write(f'#line 1 "{slashes(full)}"\n' + text)
+        f.write(f'#line 1 "{win_toolchain.slashes(full)}"\n' + text)
     return True
 
 

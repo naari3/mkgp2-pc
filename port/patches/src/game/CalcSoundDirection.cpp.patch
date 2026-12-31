@@ -4,7 +4,7 @@
      const char *path = GetCourseAutoDrivePath();
      if (path != 0) {
          g_autoDrivePath = (int *)DVDFile_LoadSync(path);
-+        PORT_DATA_LOADED(PORT_DATA_COURSE_BGM, g_autoDrivePath, 0);
++        PORT_DATA_LOADED(PORT_DATA_AUTODRIVE_PATH, g_autoDrivePath, 0);
          g_autoDrivePathCopy = g_autoDrivePath;
          g_autoDrivePathEmptyEntries = 0;
          for (int *p = g_autoDrivePath; *p == 0; p += 4) {
