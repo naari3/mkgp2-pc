@@ -4351,3 +4351,91 @@ A build from before the frame clock needs it copied in for such a
 comparison: insert at the top of OSGetTime in port/nogfx/os_min.c the
 `MKGP2PC_FRAME_CLOCK` block of today's file (with the 2026-01-01 start
 written as `820540800ll * 40500000ll`), and build.
+
+## 94. The game's clock while the game stands still (2026-12-31)
+
+The game measures some waits in time (OSGetTime), not in frames. On the
+PC the game can stand still while the wall clock runs on: the P pause, the
+port's Esc menu, the wait for hi-res textures (`video_aurora.c`). The
+console has no such stops. Places that read the clock (`src/game`):
+
+| where | what is measured |
+|---|---|
+| clGameSingle.cpp, clGameTimeAttack.cpp, clGameBattle.cpp | both pedals up for 4 s after the start: the automatic accelerator (below 150cc); idle karts in versus |
+| voice/RaceVoice.cpp | when the commentary may speak again, how long a line has played, the goal fanfare |
+| clFlowFigure.cpp, clFlowFigureBT.cpp | the "challenger wanted" sound every 4 s |
+| clCSSceneNextRaceBT.cpp, RsContinueTaskBT.cpp, clFlowEntryBT.cpp | 0.5 s and 0.6 s before a choice is taken |
+| PCBCheck.cpp | the second before a linked entry's 20 s timer starts |
+| StrPcbDevice.cpp, BootDispatcher.cpp | 60 s without an answer from the drive board; the boot state refresh |
+| Backup.cpp, OperationClockState.cpp, RankLog, clTestMode.cpp | the date (records, operation hours, the test menu's clock) |
+| clCGameRB.cpp, clCGameKP.cpp, NokoNoko.cpp, clFlowRoulette.cpp, TaPassword.cpp | random choices and seeds |
+
+With the wall clock, a stop used up these waits. Example: a race, the
+pedals let go, P pressed for 5 s, P again: the kart drove off at once with
+the automatic accelerator, where the console waits the 4 s from the moment
+the pedals were let go. The commentary likewise took the pause as silence.
+
+Now `os_min.c` takes the time the game stands still out of its clock
+(`mkgp2pc_os_time_hold`, called with the sound's hold through
+`stand_still` in `video_aurora.c`). While held, every thread reads the time
+at which the hold began; afterwards the clock goes on from there. The
+date the game reads is therefore behind the wall clock by the time paused
+since the start. Normal play does not stop, so nothing changes there; the
+no-graphics build has no stops. `MKGP2PC_FRAME_CLOCK` (section 93) is not
+affected.
+
+Full speed (F10/Tab) keeps the wall clock: the sound plays at real speed
+there, and the commentary's waits are about the sound. Waits in time then
+take the same seconds as at normal speed, so more frames; nothing stops or
+runs out early because of it.
+
+Checked with the graphics build (Xvfb, a solo race on autodrive, control
+port `pause`, 70 s, `resume`): `g_strPcbLastResponseTick` (the drive
+board's last answer, OSGetTick) moved by 70 s across the pause before, by
+76 ms (the frames around it) now. The race went on in both.
+
+## 95. Linked races for two hours: leaving, coming back, rooms, waits (2026-12-31)
+
+`port/tools/link_soak.py` (new): 2 to 4 copies of the no-graphics build in
+network mode at real time (`MKGP2PC_HZ=60`), each race on autodrive to the
+goal of all karts and back to the title. Between races, chosen from a seed:
+nothing; `drop` (in the next race one copy is killed 15 to 60 s after the
+start and started again afterwards); `rejoin` (one copy killed at the title
+and started again); `room` (all copies started again with a new room name,
+through `src/local.js` and `fakestun.py` on 127.0.0.1 with `--room`); `wait`
+(3 minutes in the attract loop). Each race: race clock, own input delay,
+item button delay and rank agreement from the link probe and `karts`; after
+it, `usage` of every copy. Copies on one machine also meet by their LAN
+announcement, so `room` checks leaving and making rooms on the server, not
+that only one room's players meet.
+
+Cloud Linux, 4 cores, the three runs at once:
+
+| run | races | drop, rejoin, room, wait | race clock | own input | item button | ranks and laps |
+|---|---|---|---|---|---|---|
+| Linux, 2 copies, seed 3 | 24 | 1, 3, 2, 2 | 1.00 every race (worst second 0.97) | 3 to 4 ms (worst 21) | 44 ms | agree in all 23 without a drop |
+| Linux, 4 copies, seed 4 | 24 | 3, 2, 1, 2 | 1.00 every race (worst second 0.97) | 1 to 2 ms (worst 34) | 43 ms | agree in all 21 without a drop |
+| Wine (`--os windows` build), 2 copies, seeds 27 and 14 | 5 + 12 | 2, 2, 1, 1 | 1.00 every race (worst second 0.97) | 3 to 4 ms (worst 21) | 43 to 46 ms | agree in all 15 without a drop |
+
+Every drop ended with all other copies on the game's link error screen
+(by design, section 72), and after `flow=3,0` they and the copy started
+again raced together in the next race. Every copy that came back (drop,
+rejoin, room) joined the next race; the host moved to another copy at times.
+
+What the copies use, after each race at the title, per run of a copy (the
+first race left out):
+
+- Linux: address space 100 to 101 MB, flat; 5 threads, 8 handles, game
+  heap 2,055 KB at the title, all flat over up to 14 races of one copy.
+  Private memory went up by 1 to 2 MB over a copy's run (16 to 18, 17 to 19
+  MB), with no step per race.
+- Wine: address space 1,138 MB, once 1,154 MB (one step of 16 MB in some
+  copies, then flat), private 56 to 58 MB, 6 threads, 43 to 44 handles.
+- Right after a drop race the copies that stayed hold 9.3 to 9.7 MB of game
+  heap at the title (the race left through the error screen); after the
+  next race it is 2,055 KB again.
+
+The Wine build was linked in the cloud with MinGW's win32-thread libstdc++
+(CI's Windows job builds natively); `wine_nogfx.sh` runs it. Under Wine a
+copy that was killed lets its control port go some time after it ended:
+`link_soak.py` waits up to 30 s for the port before starting the copy again.

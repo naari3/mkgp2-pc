@@ -504,6 +504,29 @@ a linked versus race of two copies, and prints PASS or FAIL for each (about
 3 minutes; `--exe build/pc-gfx/cmake/mkgp2-gfx` for the one with rendering,
 which takes 40 minutes or more under a software renderer).
 
+### The self-test
+
+`MKGP2PC_SELFTEST=1` makes an executable of the game (with or without
+graphics, Linux or Windows) check what it needs from the C library, the
+system and the port, and leave: `selftest: PASS` and status 0, or a line
+`WRONG ...` for each difference and status 1. It needs no disc image, so CI
+runs it on Windows and on Linux.
+
+- `port/selftest/game_side.cpp` is compiled exactly as a unit of the game,
+  with the same rewrites: texts put together with `sprintf` and its family
+  (every format the game uses, rounding of ties, Shift-JIS), variable
+  arguments, string functions, shifts by 32 and more, float to int, the sign
+  of `char`, structure results, virtual calls, calls into the port.
+- `port/platform/debug/selftest.c` checks the port's side: formats, wide
+  text, the clock, threads with semaphores, locks, messages and alarms, two
+  parallel readers of a small made-up disc image, files saved and replaced.
+
+It writes a few files into the current folder. The expected values are
+written in the test, not taken from the other system.
+
+`port/tools/windows_check.py` runs it under Wine together with what does need
+the disc image ([`agents.md`](agents.md), "Landing").
+
 ## Offline or restricted networks
 
 Each fetched dependency can be pointed at a local checkout with
@@ -590,8 +613,10 @@ program is started from (`MKGP2PC_CARD_FILE` names another file).
   `aurora::gfx::present::submit` (crash record of 2026-11-12 04:44 JST,
   build 2502a6b). The cause is a fault in the first 32-bit Dawn package
   (see "32-bit Dawn packages"); the crashes at exit (before 01791c5) and
-  during play were the same one. With the `-r2` package resizing has not
-  been tried on Windows yet, so the window stays fixed for now.
+  during play were the same one. With the `-r2` package a size set by the
+  program works with Direct3D 12 in software (CI, [`gfxtest.md`](gfxtest.md));
+  dragging the frame on a PC with a graphics card has not been tried, so the
+  window stays fixed for now.
   On Windows 10 build 19045 (RTX 5070 Ti, D3D12, i686 build 8f2898e7),
   start at the default 4:3 size and let the attract demo play. Repeat with
   `MKGP2PC_SCALE=2`. The log reported 640x480 and 1280x960 respectively.

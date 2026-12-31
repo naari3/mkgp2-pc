@@ -18,12 +18,20 @@
 
 #ifdef _WIN32
 #include <windows.h>
-/* No pread in the Windows C library; one reader at a time is enough here
- * (the game's reads are serialised by its own DVD queue). */
+/* No pread in the Windows C library. ReadFile takes the place to read from
+ * in the same call: a seek and a read are two, and a second reader in between
+ * would leave the first with the wrong piece of the disc. */
 #include <io.h>
 static ssize_t pread(int fd, void* buf, size_t n, long long off) {
-  if (_lseeki64(fd, off, SEEK_SET) < 0) return -1;
-  return _read(fd, buf, (unsigned)n);
+  OVERLAPPED at;
+  DWORD got = 0;
+  memset(&at, 0, sizeof(at));
+  at.Offset = (DWORD)off;
+  at.OffsetHigh = (DWORD)(off >> 32);
+  if (!ReadFile((HANDLE)_get_osfhandle(fd), buf, (DWORD)n, &got, &at)) {
+    return GetLastError() == ERROR_HANDLE_EOF ? 0 : -1;
+  }
+  return (ssize_t)got;
 }
 #define ISO_OPEN_FLAGS (O_RDONLY | O_BINARY)
 #else

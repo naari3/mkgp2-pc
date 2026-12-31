@@ -997,6 +997,12 @@ def write_stubs(missing, groups, path):
                            capture_output=True, text=True)
         have = {l.split()[0][1:] for l in r.stdout.splitlines()
                 if len(l.split()) >= 2 and l.startswith("_") and l.split()[1] == "T"}
+        # win_ir's and wchar16.c's printf family: glibc has no such names, and
+        # a stub in their place would leave every string unwritten
+        own = {n for n in missing if n.startswith("__mingw_")}
+        if own - have:
+            sys.exit("not in the MinGW runtime: " + " ".join(sorted(own - have)))
+        host |= own
         lost = sorted(host - have)
         host &= have
         if lost:
@@ -1592,6 +1598,8 @@ def main():
             # of the rename tables are spelled that way)
             files += [os.path.relpath(os.path.join(base, n), ROOT).replace(os.sep, "/") for n in names if n.endswith((".c", ".cpp"))]
     files = sorted(f for f in files if f not in REPLACED)
+    if args.link:
+        files.append("port/selftest/game_side.cpp")   # compiled as the game's own units are
     built = dict(fast_or_pool(lambda p: restore_one(p, target), lambda p: compile_one(p, target), files))
     print(f"units compiled: {len(COMPILED)} of {len(files)}"
           + (f" (the other {len(files) - len(COMPILED)}: inputs unchanged, object kept from an earlier run)" if len(COMPILED) < len(files) else ""), flush=True)

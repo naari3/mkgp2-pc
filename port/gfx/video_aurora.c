@@ -1274,7 +1274,10 @@ static void ssaa_frame(void) {
   fprintf(stderr, "anti-aliasing: frame buffer %ux%u for a window of %ux%u (factor %g)\n",
           (unsigned)(size.native_fb_width * s_ssaa + 0.5), want, size.native_fb_width, size.native_fb_height, s_ssaa);
 }
+static void quit_with(int code);
 static void quit_now(void);
+int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*), int (*shot_state)(void),
+                    bool (*write)(const char*, const uint8_t*, uint32_t, uint32_t));
 int __wrap_main(int argc, char** argv) {
   mkgp2pc_diag_install();
   mkgp2pc_diag_extra = &crash_extra;
@@ -1325,6 +1328,8 @@ int __wrap_main(int argc, char** argv) {
     else if (strcmp(backend, "d3d11") == 0) config.desiredBackend = BACKEND_D3D11;
     else if (strcmp(backend, "vulkan") == 0) config.desiredBackend = BACKEND_VULKAN;
     else if (strcmp(backend, "opengl") == 0) config.desiredBackend = BACKEND_OPENGL;
+    /* nothing is drawn, every thread runs: for helgrind (docs/port/threads.md) */
+    else if (strcmp(backend, "null") == 0) config.desiredBackend = BACKEND_NULL;
     else fprintf(stderr, "MKGP2PC_BACKEND: unknown backend '%s'\n", backend);
   }
   /* Vulkan or Direct3D done by the processor (llvmpipe, WARP) is refused
@@ -1411,6 +1416,14 @@ int __wrap_main(int argc, char** argv) {
   s_inFrame = aurora_begin_frame();
   begin_frame_state();
   wide_frame();
+  {
+    const char* test = getenv("MKGP2PC_GFXTEST"); /* gfxtest.c: made-up scenes in place of the game */
+    if (test != NULL && *test != 0) {
+      s_pipelineMode = 1; /* every draw waits for its pipeline; MKGP2PC_FAST would leave frames out */
+      s_fast = false;
+      quit_with(mkgp2pc_gfxtest(test, s_window, &control_shot, &control_shot_state, &png_write));
+    }
+  }
   __real_main(argc, argv);
   /* The game's main returned (it does not while OSResetSystem restarts the
    * program). Returning from here would run the static destructors, and
@@ -1424,6 +1437,12 @@ int __wrap_main(int argc, char** argv) {
 
 void mkgp2pc_audio_frame(void); /* audio_musyx.c */
 void mkgp2pc_audio_hold(bool hold);
+void mkgp2pc_os_time_hold(int hold); /* os_min.c */
+/* The game stands still (or goes on): its sound and its clock with it. */
+static void stand_still(bool hold) {
+  mkgp2pc_audio_hold(hold);
+  mkgp2pc_os_time_hold(hold);
+}
 
 /* The game counts on 59.94 retraces a second: its logic advances once per
  * frame. The display's own rate may be anything (or the presentation may not
@@ -1443,14 +1462,15 @@ __declspec(dllimport) int __stdcall TerminateProcess(void* process, unsigned int
 #include <unistd.h>
 #endif
 void mkgp2pc_video_quit(void);
-static void quit_now(void) {
+static void quit_with(int code) {
   mkgp2pc_baseboard_flush(); /* the backup memory file is up to date */
   fflush(NULL);
 #ifdef _WIN32
-  TerminateProcess(GetCurrentProcess(), 0);
+  TerminateProcess(GetCurrentProcess(), (unsigned)code);
 #endif
-  _exit(0);
+  _exit(code);
 }
+static void quit_now(void) { quit_with(0); }
 
 void mkgp2pc_video_quit(void) { quit_now(); }
 
@@ -2030,7 +2050,7 @@ static void hires_wait(void) {
   Uint64 start = SDL_GetTicksNS(), moved = start, titled = 0;
   unsigned last = left, frames = 0;
   char* title = NULL;
-  mkgp2pc_audio_hold(true);
+  stand_still(true);
   while (left != 0) {
     Uint64 now = SDL_GetTicksNS();
     if (left != last) {
@@ -2071,9 +2091,9 @@ static void hires_wait(void) {
 /* The game stands still while it is paused (P, the control port) or the
  * port's menu is open without the game's own frames (MKGP2PC_MENU=plain):
  * the window, the menu and the control port are served here. The sound
- * stands still with the game (audio_musyx.c). */
+ * and the clock stand still with the game (audio_musyx.c, os_min.c). */
 static void hold_while_stopped(bool menuFrame) {
-  mkgp2pc_audio_hold(menuFrame || (s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame));
+  stand_still(menuFrame || (s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame));
   while ((s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame)) {
     if (mkgp2pc_menu_is_open()) {
       /* The game's last picture stays (it is the copy the game made of its
@@ -2150,7 +2170,7 @@ void VIWaitForRetrace(void) {
   mkgp2pc_control_tick(s_retrace + 1, !menuFrame);
   skip |= s_paused;
   hold_while_stopped(menuFrame);
-  mkgp2pc_audio_hold(menuFrame);
+  stand_still(menuFrame);
   mkgp2pc_audio_frame();
   t[3] = SDL_GetTicksNS();
   frame_limit();
@@ -2166,7 +2186,7 @@ void VIWaitForRetrace(void) {
        * from the first pass does, not one frame later */
       skip = true;
       hold_while_stopped(false);
-      mkgp2pc_audio_hold(false);
+      stand_still(false);
     }
   }
   if (menuFrame) {

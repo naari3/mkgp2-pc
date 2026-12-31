@@ -24,6 +24,12 @@ port/tools/stubs_nogfx.txt, the list of the last main. Exit status 1 when
 data or code was lost.
 
     python3 port/tools/stub_diff.py --list build/pc-census/stubs.c > port/tools/stubs_nogfx.txt
+
+With --exact any new name fails, "other" included: for Windows, where a name
+of the C library can go missing (stubs_win.txt, the build with graphics):
+
+    python3 port/tools/stub_diff.py --exact port/tools/stubs_win.txt build/pc-gfx-win/stubs.c
+    python3 port/tools/stub_diff.py --list build/pc-gfx-win/stubs.c > port/tools/stubs_win.txt
 """
 import os
 import re
@@ -45,11 +51,14 @@ def names(path):
 
 
 def main():
+    exact = "--exact" in sys.argv
+    if exact:
+        sys.argv.remove("--exact")
     if len(sys.argv) < 2:
         print(__doc__)
         return 2
     if sys.argv[1] == "--list":
-        print("# names build/pc-census/stubs.c stubs (port/tools/stub_diff.py --list)")
+        print(f"# names {os.path.relpath(sys.argv[2], ROOT)} stubs (port/tools/stub_diff.py --list)")
         for n in sorted(names(sys.argv[2])):
             print(n)
         return 0
@@ -79,7 +88,7 @@ def main():
             for n in ns:
                 print("   ", n)
     print(f"no longer stubbed: {len(old - new)}")
-    return 1 if groups["LOST DATA"] or groups["LOST CODE"] else 0
+    return 1 if groups["LOST DATA"] or groups["LOST CODE"] or exact and new - old else 0
 
 
 if __name__ == "__main__":

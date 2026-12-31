@@ -126,7 +126,10 @@ static void* thread_main(void* arg) {
   mkgp2pc_ni_mode();
   wait_for(not_suspended, t);
   t->func(t->param);
+  int d;
+  lock_in(&d);
   t->exited = 1;
+  lock_out(d);
   return NULL;
 }
 
@@ -194,8 +197,12 @@ int32_t OSSuspendThread(void* thread) {
 void* OSGetCurrentThread(void) { return s_self ? s_self->os : (void*)&s_mainThread; }
 void OSYieldThread(void) { sched_yield(); }
 int OSIsThreadTerminated(void* thread) {
+  int d;
+  lock_in(&d);
   Thread* t = thread_of(thread);
-  return !t || t->exited;
+  int over = !t || t->exited;
+  lock_out(d);
+  return over;
 }
 
 /* Thread queues: a sleeper records the queue it waits on; wake-up clears it. */
@@ -268,7 +275,12 @@ typedef struct {
 } Sem;
 static int sem_free(void* s) { return ((Sem*)s)->count > 0; }
 
-void OSInitSemaphore(Sem* s, int32_t count) { s->count = count; }
+void OSInitSemaphore(Sem* s, int32_t count) {
+  int d;
+  lock_in(&d);
+  s->count = count;
+  lock_out(d);
+}
 int32_t OSWaitSemaphore(Sem* s) {
   int d;
   lock_in(&d);

@@ -95,6 +95,42 @@ typedef FILE* gzFile;
 /* video_aurora.c sets this: writes input.txt and state.txt into a folder */
 void (*mkgp2pc_diag_extra)(const char* dir);
 
+/* ---- one report at a time ------------------------------------------------ */
+/* Three kinds of threads write reports: the game's (F9, the control port),
+ * the stall watch and whichever thread dies. They share the symbol table,
+ * the memory map, the records of the other threads and s_file. A game that
+ * stands still and then dies does the last two at once. */
+#ifdef _WIN32
+static uintptr_t self_id(void) { return GetCurrentThreadId(); }
+#else
+static uintptr_t self_id(void) { return (uintptr_t)syscall(SYS_gettid); }
+#endif
+static void nap(void) {
+#ifdef _WIN32
+  Sleep(5);
+#else
+  usleep(5000);
+#endif
+}
+static uintptr_t s_reporter; /* the thread that writes a report, 0: none */
+/* Waits for its turn, at most `ms` (0: however long it takes); false when
+ * it did not come, or when it is this thread's already (the outer one leaves). No system lock: a crash handler calls this, and the one
+ * inside may be the very thread that died. */
+static bool report_enter(int ms) {
+  const uintptr_t me = self_id();
+  for (int waited = 0;; waited += 5) {
+    uintptr_t none = 0;
+    if (__atomic_compare_exchange_n(&s_reporter, &none, me, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+      return true;
+    }
+    if (none == me || (ms != 0 && waited >= ms)) {
+      return false;
+    }
+    nap();
+  }
+}
+static void report_leave(void) { __atomic_store_n(&s_reporter, 0, __ATOMIC_RELEASE); }
+
 /* ---- output: the dump's text file, the log, or both ---------------------- */
 static FILE* s_file;
 static bool s_toLog;
@@ -1081,7 +1117,11 @@ static bool write_minidump(const char* dir, EXCEPTION_POINTERS* info) {
  * address of a symbol of the executable by name, and how many bytes can be
  * read from an address on. */
 int mkgp2pc_diag_symbol(const char* name, uintptr_t* addr) {
-  exe_need();
+  const bool mine = report_enter(0);
+  exe_need(); /* the table stays as it is from here on */
+  if (mine) {
+    report_leave();
+  }
   for (size_t i = 0; i < s_symCount; i++) {
     const char* n = s_syms[i].name;
     if (strcmp(n, name) == 0 || (n[0] == '_' && strcmp(n + 1, name) == 0)) {
@@ -1092,8 +1132,13 @@ int mkgp2pc_diag_symbol(const char* name, uintptr_t* addr) {
   return 0;
 }
 size_t mkgp2pc_diag_readable(uintptr_t addr) {
+  const bool mine = report_enter(0);
   maps_read();
-  return mem_span(addr);
+  size_t n = mem_span(addr);
+  if (mine) {
+    report_leave();
+  }
+  return n;
 }
 
 static bool memory_wanted(void) {
@@ -1104,6 +1149,7 @@ static bool memory_wanted(void) {
 /* F9: called by video_aurora.c with the dump's folder. */
 void mkgp2pc_diag_dump(const char* dir) {
   Shot here;
+  const bool mine = report_enter(0);
   exe_need();
   maps_read();
   shot_here(&here);
@@ -1111,21 +1157,32 @@ void mkgp2pc_diag_dump(const char* dir) {
   if (memory_wanted()) {
     write_images(dir);
   }
+  if (mine) {
+    report_leave();
+  }
 }
 
 /* The stall watch in video_aurora.c: stacks only, written by its own thread
    while the game's thread is stuck. `mkgp2pc_diag_prepare` reads the symbols
    ahead of time so that the first stall is not over before they are in. */
 void mkgp2pc_diag_prepare(void) {
+  const bool mine = report_enter(0);
   exe_need();
+  if (mine) {
+    report_leave();
+  }
 }
 
 void mkgp2pc_diag_stall(const char* dir, const char* why) {
   Shot here;
+  const bool mine = report_enter(0);
   exe_need();
   maps_read();
   shot_here(&here);
   write_stacks(dir, why, &here);
+  if (mine) {
+    report_leave();
+  }
 }
 
 /* ---- dying --------------------------------------------------------------- */
@@ -1187,13 +1244,28 @@ static void crash_write(const char* why, const Shot* t, void* osInfo) {
   fflush(stderr);
 }
 
-static volatile long s_dying;
+static uintptr_t s_dying; /* the first thread that died */
+/* True for the first thread that dies: it writes the report. It waits for a
+ * report of the stall watch or of F9 to be over (not when it died inside
+ * that one, and at most 10 s) and never gives its turn back.
+ *
+ * Another thread that dies while the report is being written (a broken heap
+ * takes several down at once) is held here: going on would end the process
+ * in the middle of it. The report ends the process for all; the minute is
+ * for one that never comes to its end. */
 static bool dying_first(void) {
-#ifdef _WIN32
-  return InterlockedExchange((LONG volatile*)&s_dying, 1) == 0;
-#else
-  return __sync_lock_test_and_set(&s_dying, 1) == 0;
-#endif
+  const uintptr_t me = self_id();
+  uintptr_t none = 0;
+  if (__atomic_compare_exchange_n(&s_dying, &none, me, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+    report_enter(10000);
+    return true;
+  }
+  if (none != me && __atomic_load_n(&s_reporter, __ATOMIC_ACQUIRE) != me) {
+    for (int waited = 0; waited < 60000; waited += 5) {
+      nap();
+    }
+  }
+  return false;
 }
 
 /* A fatal message of the rendering library (video_aurora.c, log_callback,
@@ -1248,6 +1320,9 @@ static void exception_report(EXCEPTION_POINTERS* info) {
   crash_write(why, &t, info);
 }
 static DWORD WINAPI exception_report_thread(LPVOID info) {
+  /* it stands in for the dying thread: a fault in here is one in the report */
+  __atomic_store_n(&s_dying, self_id(), __ATOMIC_RELEASE);
+  __atomic_store_n(&s_reporter, self_id(), __ATOMIC_RELEASE);
   exception_report((EXCEPTION_POINTERS*)info);
   return 0;
 }
@@ -1299,7 +1374,6 @@ void mkgp2pc_diag_install(void) {
 static void crash_signal(int sig, siginfo_t* info, void* uc) {
   static Shot t;
   static uintptr_t stack[STACK_WORDS];
-  /* the default action is back in place: a second fault ends the process */
   if (dying_first()) {
     char why[200];
     static const struct {
@@ -1326,6 +1400,11 @@ static void crash_signal(int sig, siginfo_t* info, void* uc) {
     t.ok = true;
     crash_write(why, &t, NULL);
   }
+  /* The default action is put back only now, not when the signal came
+   * (SA_RESETHAND): it counts for the whole process, and another thread that
+   * dies during the report would end it. A second fault of this thread, in
+   * the report, comes straight here (dying_first). */
+  signal(sig, SIG_DFL);
   raise(sig);
 }
 void mkgp2pc_diag_install(void) {
@@ -1342,7 +1421,7 @@ void mkgp2pc_diag_install(void) {
   struct sigaction sa;
   memset(&sa, 0, sizeof(sa));
   sa.sa_sigaction = &crash_signal;
-  sa.sa_flags = SA_SIGINFO | SA_RESETHAND | SA_NODEFER | SA_ONSTACK;
+  sa.sa_flags = SA_SIGINFO | SA_NODEFER | SA_ONSTACK;
   for (unsigned i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++) {
     sigaction(sigs[i], &sa, NULL);
   }
