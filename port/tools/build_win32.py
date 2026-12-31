@@ -173,9 +173,9 @@ def aurora_args(extra):
     ]
     # Ubuntu's libz-mingw-w64-dev, which the build without graphics may need,
     # must not be found here: Aurora builds its own zlib, and libpng stops at
-    # finding the other one. Only searches (find_path) skip this folder.
+    # finding the other one. (Set but empty: not searched, and not found.)
     if not WINDOWS_HOST:
-        args.append("-DCMAKE_SYSTEM_IGNORE_PATH=/usr/i686-w64-mingw32/include")
+        args.append("-DZLIB_INCLUDE_DIR=")
     # MKGP2PC_CCACHE=1 (or the path of the program): compile through ccache.
     # For builds that start from an empty build directory every time (CI);
     # a build directory that is kept is as fast without it.
