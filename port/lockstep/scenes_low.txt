@@ -1,0 +1,349 @@
+# Scenes for port/tools/direct_scene.py below 0x801D0000 that are not the
+# developer screens (lane 1; direct_call.py does the rest of that range):
+# the card flow's steps (clFlowCard.cpp: renewing a used-up card, rewriting a
+# legacy card, buying a new one), each made by its constructor and started in
+# each of its states. They run without the card flow, whose menu input
+# singleton is a zeroed stand-in here. OldCardRewrite's error state (7) is left
+# out: set from outside it has no error text (the flow sets both together).
+def menu
+  m = new __ct__12clIntCounterFv
+  w32 $m+0 0
+  w32 $m+4 0
+  w32 $m+8 0
+  w32 $m+12 0
+  w32 $m+16 0
+  w32 $m+20 0
+  w32 $m+24 0
+  w32 $m+28 0
+  w32 $m+32 0
+  w32 $m+36 0
+  w32 ms_instance__26teSingleton<11clMenuInput> $m
+enddef
+scene cardrenew0_s0
+  menu
+  p = new __ct__9CardRenewFUc 0
+  w32 $p+4 0
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew0_s1
+  menu
+  p = new __ct__9CardRenewFUc 0
+  w32 $p+4 1
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew0_s2
+  menu
+  p = new __ct__9CardRenewFUc 0
+  w32 $p+4 2
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew0_s3
+  menu
+  p = new __ct__9CardRenewFUc 0
+  w32 $p+4 3
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew0_s4
+  menu
+  p = new __ct__9CardRenewFUc 0
+  w32 $p+4 4
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew0_s5
+  menu
+  p = new __ct__9CardRenewFUc 0
+  w32 $p+4 5
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew0_s6
+  menu
+  p = new __ct__9CardRenewFUc 0
+  w32 $p+4 6
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew0_s7
+  menu
+  p = new __ct__9CardRenewFUc 0
+  w32 $p+4 7
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew0_s8
+  menu
+  p = new __ct__9CardRenewFUc 0
+  w32 $p+4 8
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew1_s0
+  menu
+  p = new __ct__9CardRenewFUc 1
+  w32 $p+4 0
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew1_s1
+  menu
+  p = new __ct__9CardRenewFUc 1
+  w32 $p+4 1
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew1_s2
+  menu
+  p = new __ct__9CardRenewFUc 1
+  w32 $p+4 2
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew1_s3
+  menu
+  p = new __ct__9CardRenewFUc 1
+  w32 $p+4 3
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew1_s4
+  menu
+  p = new __ct__9CardRenewFUc 1
+  w32 $p+4 4
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew1_s5
+  menu
+  p = new __ct__9CardRenewFUc 1
+  w32 $p+4 5
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew1_s6
+  menu
+  p = new __ct__9CardRenewFUc 1
+  w32 $p+4 6
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew1_s7
+  menu
+  p = new __ct__9CardRenewFUc 1
+  w32 $p+4 7
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene cardrenew1_s8
+  menu
+  p = new __ct__9CardRenewFUc 1
+  w32 $p+4 8
+  rep 90
+    Update__9CardRenewFv $p
+    Draw__9CardRenewFv $p
+  end
+scene oldcardrewrite0_s0
+  menu
+  p = new __ct__14OldCardRewriteFUc 0
+  w32 $p+0 0
+  rep 90
+    Update__14OldCardRewriteFv $p
+    Draw__14OldCardRewriteFv $p
+  end
+scene oldcardrewrite0_s1
+  menu
+  p = new __ct__14OldCardRewriteFUc 0
+  w32 $p+0 1
+  rep 90
+    Update__14OldCardRewriteFv $p
+    Draw__14OldCardRewriteFv $p
+  end
+scene oldcardrewrite0_s2
+  menu
+  p = new __ct__14OldCardRewriteFUc 0
+  w32 $p+0 2
+  rep 90
+    Update__14OldCardRewriteFv $p
+    Draw__14OldCardRewriteFv $p
+  end
+scene oldcardrewrite0_s3
+  menu
+  p = new __ct__14OldCardRewriteFUc 0
+  w32 $p+0 3
+  rep 90
+    Update__14OldCardRewriteFv $p
+    Draw__14OldCardRewriteFv $p
+  end
+scene oldcardrewrite0_s4
+  menu
+  p = new __ct__14OldCardRewriteFUc 0
+  w32 $p+0 4
+  rep 90
+    Update__14OldCardRewriteFv $p
+    Draw__14OldCardRewriteFv $p
+  end
+scene oldcardrewrite0_s5
+  menu
+  p = new __ct__14OldCardRewriteFUc 0
+  w32 $p+0 5
+  rep 90
+    Update__14OldCardRewriteFv $p
+    Draw__14OldCardRewriteFv $p
+  end
+scene oldcardrewrite0_s6
+  menu
+  p = new __ct__14OldCardRewriteFUc 0
+  w32 $p+0 6
+  rep 90
+    Update__14OldCardRewriteFv $p
+    Draw__14OldCardRewriteFv $p
+  end
+scene oldcardrewrite1_s0
+  menu
+  p = new __ct__14OldCardRewriteFUc 1
+  w32 $p+0 0
+  rep 90
+    Update__14OldCardRewriteFv $p
+    Draw__14OldCardRewriteFv $p
+  end
+scene oldcardrewrite1_s1
+  menu
+  p = new __ct__14OldCardRewriteFUc 1
+  w32 $p+0 1
+  rep 90
+    Update__14OldCardRewriteFv $p
+    Draw__14OldCardRewriteFv $p
+  end
+scene oldcardrewrite1_s2
+  menu
+  p = new __ct__14OldCardRewriteFUc 1
+  w32 $p+0 2
+  rep 90
+    Update__14OldCardRewriteFv $p
+    Draw__14OldCardRewriteFv $p
+  end
+scene oldcardrewrite1_s3
+  menu
+  p = new __ct__14OldCardRewriteFUc 1
+  w32 $p+0 3
+  rep 90
+    Update__14OldCardRewriteFv $p
+    Draw__14OldCardRewriteFv $p
+  end
+scene oldcardrewrite1_s4
+  menu
+  p = new __ct__14OldCardRewriteFUc 1
+  w32 $p+0 4
+  rep 90
+    Update__14OldCardRewriteFv $p
+    Draw__14OldCardRewriteFv $p
+  end
+scene oldcardrewrite1_s5
+  menu
+  p = new __ct__14OldCardRewriteFUc 1
+  w32 $p+0 5
+  rep 90
+    Update__14OldCardRewriteFv $p
+    Draw__14OldCardRewriteFv $p
+  end
+scene oldcardrewrite1_s6
+  menu
+  p = new __ct__14OldCardRewriteFUc 1
+  w32 $p+0 6
+  rep 90
+    Update__14OldCardRewriteFv $p
+    Draw__14OldCardRewriteFv $p
+  end
+scene newcardbuy_s0
+  menu
+  p = new __ct__10NewCardBuyFv 
+  w32 $p+4 0
+  rep 90
+    Update__10NewCardBuyFv $p
+    Draw__10NewCardBuyFv $p
+  end
+scene newcardbuy_s1
+  menu
+  p = new __ct__10NewCardBuyFv 
+  w32 $p+4 1
+  rep 90
+    Update__10NewCardBuyFv $p
+    Draw__10NewCardBuyFv $p
+  end
+scene newcardbuy_s2
+  menu
+  p = new __ct__10NewCardBuyFv 
+  w32 $p+4 2
+  rep 90
+    Update__10NewCardBuyFv $p
+    Draw__10NewCardBuyFv $p
+  end
+scene newcardbuy_s3
+  menu
+  p = new __ct__10NewCardBuyFv 
+  w32 $p+4 3
+  rep 90
+    Update__10NewCardBuyFv $p
+    Draw__10NewCardBuyFv $p
+  end
+scene newcardbuy_s4
+  menu
+  p = new __ct__10NewCardBuyFv 
+  w32 $p+4 4
+  rep 90
+    Update__10NewCardBuyFv $p
+    Draw__10NewCardBuyFv $p
+  end
+scene newcardbuy_s5
+  menu
+  p = new __ct__10NewCardBuyFv 
+  w32 $p+4 5
+  rep 90
+    Update__10NewCardBuyFv $p
+    Draw__10NewCardBuyFv $p
+  end
+scene newcardbuy_s6
+  menu
+  p = new __ct__10NewCardBuyFv 
+  w32 $p+4 6
+  rep 90
+    Update__10NewCardBuyFv $p
+    Draw__10NewCardBuyFv $p
+  end
+scene newcardbuy_s7
+  menu
+  p = new __ct__10NewCardBuyFv 
+  w32 $p+4 7
+  rep 90
+    Update__10NewCardBuyFv $p
+    Draw__10NewCardBuyFv $p
+  end
+scene newcardbuy_s8
+  menu
+  p = new __ct__10NewCardBuyFv 
+  w32 $p+4 8
+  rep 90
+    Update__10NewCardBuyFv $p
+    Draw__10NewCardBuyFv $p
+  end
