@@ -22,7 +22,7 @@ Sources: the pull requests named in each line and the pages they link.
 予行で落ちたもの：
 
 - **アンチエイリアス 4x で起動直後に落ちた**：MSAA のときだけ、描画の準備（パイプライン）を一覧の 2 倍（2,534 本）作っていて、Wine ではアドレス空間が足りなくなりました。2 回目は誰も使わない分で、Windows の実機でも同じだけ作っていました（実機で落ちるかは分かりません）。PR 245 で 1 回だけにし、使うアドレス空間は MSAA なしと同じになりました。
-- **hires（コース 4 倍）でコースの読み込み中に何も残さず消えた**：Wine のソフトウェア描画がテクスチャを同じ 32 ビットのプロセスの中に持つため、Linux 側で 4 GB を使い切りました。ゲームから見たアドレス空間は 2.9 GB 空いていたので、Windows では起きないと見ていますが、下の 4 で確かめてください。
+- **hires（コース 4 倍）でコースの読み込み中に何も残さず消えた**：Wine のソフトウェア描画がテクスチャを同じ 32 ビットのプロセスの中に持つため、Linux 側で 4 GB を使い切りました。ゲームから見たアドレス空間は 2.9 GB 空いていたので、Windows では起きないと見ていますが、下の 4 で確かめてください。そのあと、空きが足りないときは画像を元の解像度のまま出すようにし、同じ場面を Wine で落ちずに通るようになりました。
 - 落ちたときに何も残らないことがあったので、見張り側が `gfx.log` に `ended:` の行で終了コードとアドレス空間を書き、報告がないときは `dumps\ended_日時.log` を残すようにしました（PR 245）。落ちたら、そのファイルも送ってください。
 
 ## Windows の実機で見てほしいこと
@@ -35,6 +35,7 @@ Sources: the pull requests named in each line and the pages they link.
 2. **起動の `gfx.log`**：`shaders: N pipelines prepared before the game in X s` の行（何秒か）、`float mode: 9fc0, changed by others in 0 of 600 frames` の行（0 以外なら送ってください、float_math.md「The Windows build」）。
 3. **アンチエイリアスを MSAA 4x にしたまま起動し、レースに入れるか**（PR 245）：いつもの設定で起動してタイトルまで進み、最初のレースが始まれば大丈夫です。`shaders: N pipelines prepared` の N が、MSAA なしのときと同じくらい（1,300 前後）かも見てください。
 4. **いつもの hires（コース 4 倍）で最初のレースに入れるか**：最初のレースの読み込みで落ちたり止まったりしないか。`hires:` の行の `held N s`（読み込みで何秒待ったか）と、タイトルに戻るたびに出る `usage:` の行を送ってください。コースを開いた時点でそのコースの hires を全部読むようになったので、メモリの使い方が前と変わっています（census.md 76、soak.md）。
+   - レースのあとの `space:` の行を 1 つ送ってください。32 ビットのアドレス空間が、一番少ないときに何 MB 残っていたか（`never below N MB`）が書いてあります。2.4 GB 以上残ると見積もっていますが、本物のグラフィックドライバーでは測っていません。最後の `not loaded for lack of room` は 0 のはずです。0 でなければ、空きが足りずに元の解像度のまま出した画像があったということなので、その行を送ってください（hires_textures.md「When the address space gets short」）。
 5. **レースを 2〜3 回遊んだあとの `gfx.log`**（いつもの設定のまま）：
    - `race events:` の行の `running:` のあとの `pipelines +N` が 0 か。0 でなければ送ってください（census.md 67）。
    - `pace: display ...` の行と、レースごとの `pace: race: ...` の行（census.md 85）。
