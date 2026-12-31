@@ -103,32 +103,40 @@ The "branch", "virtual" and "data only" groups, by what leads to them:
   Rainbow cup; `--poke 27:g_cupId=5`). Both compared with no difference.
 - The time attack's results, which the card play reaches since 2026-12-31
   (the password, `TaPassword_Build`, and the coin continue, `CoinContinue`).
-  Still not: the banner of a first clear (`RecordBanner`, only when
-  `RoundResult::firstClear` is set), a best record at 150 cc without the
-  ghost (`MarkCourseCompleted`, `PlayStats_IncTaBestRecord`: the time must
-  beat the course's record), first place against the ghost
-  (`MarkCourseVisited`), the result screen read back from a password still
-  held from an earlier time attack (`TaPassword_Get*` in
-  `clCSSceneAccoladeTA`'s constructor, only while `g_taPasswordValid` is
-  set), the ranking row (`TextRow`).
+  A best record at 150 cc without the ghost (`MarkCourseCompleted`,
+  `PlayStats_IncTaBestRecord`) and the banner of a first clear
+  (`RecordBanner`) since the same day, with
+  `--poke 38:g_ccClass=2,_ZL15taNormalRecords+12=0x4479C000` (the first
+  cup's record time 999 s): compared, no difference. Still not: first
+  place against the ghost (`MarkCourseVisited`, only at 150 cc after the
+  course was completed, so a second time attack on the same card), the
+  result screen read back from a password still held from an earlier time
+  attack (`TaPassword_Get*` in `clCSSceneAccoladeTA`'s constructor, only
+  while `g_taPasswordValid` is set), the ranking row (`TextRow`).
 - The Grand Prix with a card after a win: `clCSSceneAccolade` sets
   `g_continueAfterGpClear` only when the local kart won the race, and
-  `clRsContinueGP` goes to the next race (`clCSSceneNextRaceGP`) only when
-  the player then chose to continue. The automatic driver does not win.
-  All cups cleared: `PlayStats_IncAllCupsClearedFinalMilestone`.
+  `clRsContinueGP` goes straight to the next race (`clCSSceneNextRaceGP`)
+  only when `g_continueChosen` is also set, i.e. the player continued after
+  an earlier won race and won again. `--more-races 3` plays four races in a
+  row with two coins and the item button after each (the automatic driver
+  wins). All cups cleared: `PlayStats_IncAllCupsClearedFinalMilestone`.
 - The first-person view (`ToggleFirstPersonView`, `SetFirstPersonView`,
   `IsIntroPlaying`): the cancel button during a race, with a coin mileage of
-  4,000 or more (`COINS_VIEW_UNLOCK`). The plays never press cancel in a
-  race.
+  4,000 or more (`COINS_VIEW_UNLOCK`). Since 2026-12-31 with
+  `--race-press cancel:20` and the mileage poke: compared, no difference.
 - Linked cabinets: the faces over the other cabinets' karts react to items
   (`clEFacePoly`, `clEFacePolyEffect`: `clEnemyFace` makes faces only for
   karts of other cabinets, and `KartDriver::RecordItemHit` asks for the
-  reaction when an item hits one); the battle's entry and next race
+  reaction when an item hits one; reached on 2026-12-31 by
+  `extra_plays.py giveversus`, two linked copies, no difference); the battle's entry and next race
   (`clFlowEntryBT`, `clFlowFigureBT`, `clCSSceneNextRaceBT`,
   `clRsContinueTaskBT`'s choices).
 - Effects that need a terrain or a hit: water, mud and splashes
   (`Effect_Water*`, `KartFx_Mud`, `KartFx_Water*`, `Effect_MudOrWater*`: a
-  kart driving into water or mud, or an item landing in it), items hitting
+  kart driving into water or mud, or an item landing in it; the kart's
+  water ring and splash, `KartFx_WaterRing`, `KartFx_WaterTip`, are reached
+  since 2026-12-31 with `--wander 15`, which steers off the driver's line
+  now and then), items hitting
   a kart or held by one (`Item_Dossun_Drop` and its press effects,
   `Item_BossGaraga_CaptureKart`, the rebounds of `Item_PetitMonster` and
   `Item_TibikkoGusuri`, `Item_MameBlock_HitKart`, `Item_DeflectFromKart`,
