@@ -196,11 +196,16 @@ builds this out of network namespaces:
     inet (203.0.113.1: STUN, rendezvous, TURN) -- r1 (203.0.113.11) -- h1 (192.168.1.2)
                                             \_ r2 (203.0.113.12) -- h2 (192.168.2.2)
 
-`NAT1=random` / `NAT2=random` makes that router a symmetric one.
+`HOMES=3` or `HOMES=4` adds r3/h3 and r4/h4 (203.0.113.13, .14).
+`NAT1=random` ... `NAT4=random` makes that router a symmetric one.
 `test/run.sh SECONDS` (with `ISO=`) starts the servers and one copy in h1
 and h2. `TURN=1` also runs coturn's `turnserver` (`apt install coturn`) on
 203.0.113.1:3479 and has the rendezvous server (`src/local.js`, from
 `MKGP2PC_TEST_TURN`) hand it out as the Worker would hand out Cloudflare's.
+`test/homes.py N` (with `ISO=`, needs socat and coturn) plays games in a
+row with one copy in each of h1..hN, set up as the launcher's network
+versus with a room name, the relay running: entry, race on the automatic
+driver, results, attract loop, and the next game (census.md 82).
 Results 2026-11-12, relay rows 2026-12-30:
 
 | routers | result |
@@ -211,4 +216,5 @@ Results 2026-11-12, relay rows 2026-12-30:
 | r2 symmetric, `TURN=1` | h2 gets a relayed address, h1 aims at it; connected both ways |
 | both symmetric, `TURN=1` | both get relayed addresses; connected through the relay both ways, 6 minutes without a break (allocation refreshed at 5 min, channels every 2 min) |
 | no room, two copies on one PC | found by announcements as before |
+| `homes.py`: three and four homes, 2 and 4 symmetric (relayed), the others direct (2026-12-31) | before: the first game linked, in the second every relayed copy stayed out (the relay answered 437 to every new allocation, asked for every frame); now three games in a row with three players, and two with four over 80 ms round trip, 40 ms jitter and 2 % loss (census.md 82) |
 | launcher's network versus (2026-12-30), both keep ports | before: both took cabinet 1, the server said "taken", nobody met, each raced alone; now numbers 1 and 2, one race of two karts, also with 50 ms, 60 ms jitter and 3 % loss and with the second player starting 50 s later |

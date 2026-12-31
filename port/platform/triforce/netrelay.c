@@ -240,6 +240,8 @@ static uint16_t s_mappedPort;
 static uint64_t s_bytesOut, s_bytesIn;
 static uint64_t s_now;       /* of the last tick */
 static int s_deleting;       /* a Refresh with lifetime 0 is out: an allocation from before is in the way */
+static uint64_t s_holdUntil; /* no new Allocate before this: the server is still letting the old one go */
+static int s_mismatches;     /* 437 answers in a row */
 
 static struct {
   int used, bound, asking;
@@ -415,6 +417,9 @@ void mkgp2pc_relay_tick(uintptr_t socket_, int wanted, uint64_t now) {
   }
   switch (s_state) {
   case IDLE:
+    if (now < s_holdUntil) {
+      break;
+    }
     s_state = ALLOCATING;
     s_tries = 0;
     s_refreshing = 0;
@@ -564,6 +569,7 @@ static void control_input(const uint8_t* d, int n, uint64_t now) {
   if (slot == 0 && memcmp(d + 8, s_txid, 12) == 0) {
     if (type == 0x0103) { /* Allocate success */
       s_state = ALLOCATED;
+      s_mismatches = 0;
       s_refreshing = 0;
       s_since = s_refreshed = now;
       s_relayHost = relayHost;
@@ -573,7 +579,15 @@ static void control_input(const uint8_t* d, int n, uint64_t now) {
       fprintf(stderr, "link: relay: this cabinet is reached through the relay at %s:%u (for %d s)\n",
               inet_ntoa(*(struct in_addr*)&relayHost), (unsigned)ntohs(relayPort), lifetime);
     } else if (type == 0x0104 && s_deleting) { /* the old allocation is gone: a new one */
+      /* A server may keep the address pair taken a little longer (coturn
+       * answers 437 again for a while, and every Refresh with lifetime 0
+       * starts that again): wait before the next Allocate, longer each
+       * time, instead of asking every frame. */
       s_state = IDLE;
+      s_holdUntil = now + (2000u << (s_mismatches < 4 ? s_mismatches : 4));
+      s_mismatches++;
+      fprintf(stderr, "link: relay: an earlier allocation of this cabinet was in the way; asking again in %u s\n",
+              (unsigned)((s_holdUntil - now) / 1000));
     } else if (type == 0x0104) { /* Refresh success */
       s_refreshing = 0;
       s_refreshed = now;
