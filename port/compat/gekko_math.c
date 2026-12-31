@@ -456,19 +456,23 @@ int mkgp2pc_msl_errno; /* set by src/MSL_C/math, read by nobody */
 
 float mkgp2pc_fmaddf(float a, float c, float b) { return s_hwFma ? hw_madds(a, c, b) : madds(a, c, b); }
 
-/* The CPU's non-IEEE mode, which OSInit sets on the console: results and
- * operands too small for a normal number count as zero. Per thread: before
+/* The CPU's non-IEEE mode, which OSInit sets on the console: results too
+ * small for a normal number are zero. Operands are not touched (Dolphin's
+ * interpreter and its x64 mode change
+ * results only), so not "denormals are zero", MXCSR's 0x40, which stood here
+ * until 2026-12-31: memory nobody had written gave 0 * infinity, a NaN,
+ * where the console has an infinity. Per thread: before
  * main for the first, and os_thread.c calls it in those it starts (a new
  * thread has its creator's mode on Linux, the processor's default on
  * Windows). */
-__attribute__((constructor)) void mkgp2pc_ni_mode(void) { _mm_setcsr(_mm_getcsr() | 0x8040); }
+__attribute__((constructor)) void mkgp2pc_ni_mode(void) { _mm_setcsr((_mm_getcsr() & ~0x40u) | 0x8000); }
 
 /* Once a frame, on the game's thread: the same mode still, whatever the
  * graphics driver and other libraries did in between? Says so in the log
  * after 600 frames, and at the first frame that finds another one. */
 void mkgp2pc_ni_mode_frame(void) {
   static unsigned frames, changed;
-  const unsigned want = 0x9FC0, now = _mm_getcsr() & 0xFFC0; /* all but the sticky flags */
+  const unsigned want = 0x9F80, now = _mm_getcsr() & 0xFFC0; /* all but the sticky flags */
   frames++;
   if (now != want) {
     if (changed++ == 0) fprintf(stderr, "float mode: %04x instead of %04x at frame %u, set back\n", now, want, frames);

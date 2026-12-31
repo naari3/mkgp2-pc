@@ -102,7 +102,7 @@ link.
 ふだん遊ぶ流れの中で、上から順に見られます。全部で 15 分くらいです。どれか 1 つだけでも助かります。
 
 1. **ランチャー**：コントローラのページの下に「ハンドルの曲線」と「ペダルの曲線」の欄があり、ほかの欄と重なっていないか（PR 180）。
-2. **起動して 15 秒後の `gfx.log`**：`float mode: 9fc0, changed by others in 0 of 600 frames` の行があるか。0 以外の数なら、その行を送ってください（float_math.md「The Windows build」）。
+2. **起動して 15 秒後の `gfx.log`**：`float mode: 9f80, changed by others in 0 of 600 frames` の行があるか。0 以外の数なら、その行を送ってください（float_math.md「The Windows build」）。
 3. **テストメニュー（F1）**
    - システム情報のページ：日付と時刻が今のものか（PR 133）。
    - EXIT で抜けて、ゲームが落ちずに再起動するか（census.md 37）。
