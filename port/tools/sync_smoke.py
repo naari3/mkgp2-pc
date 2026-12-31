@@ -23,6 +23,10 @@ Checks (all of them when none is named):
             the same with three and four linked copies (not run by
             default: they are not part of the sync's checks).
 
+--course N[r] makes the linked checks race slot N of the course select (0
+to 15, r: reverse) in place of the default one (the pipeline census of the
+versus courses, census.md 84).
+
 The no-graphics executable (build/pc-census/mkgp2-nogfx) is the default and
 takes a few minutes for everything; --exe build/pc-gfx/cmake/mkgp2-gfx runs
 the full one, each copy in its own Xvfb display (xvfb-run), which is several
@@ -183,6 +187,52 @@ def out_of_time(last):
         len(rest), len(karts), ", ".join(str(k[0]) for k in rest))
 
 
+# --course: the linked game's course select (flow_course.cpp, scene
+# FLOW_COURSE_BT). Each cabinet votes for the slot under its cursor; the
+# host takes the most votes (PCBComm_ComputeSyncState). The cursor and the
+# reverse flag are written into every copy's clFlowCourse while it is still
+# selecting, and the next press of the item button decides as if chosen.
+FLOW_COURSE_BT = "25"
+FLOW_ENTRY = 7  # the first screen after the coin
+# g_flowDispatcher->current (clFlow) ->child (clFlowCourse): selection,
+# state, reverse (include/game/types/FlowDispatcher.h, src/game/clFlow.cpp,
+# include/game/clFlowCourse.h; the PC build keeps the layout)
+FLOW_CURRENT, FLOW_CHILD = 0x08, 0x08
+COURSE_SELECTION, COURSE_STATE, COURSE_REVERSE = 0x08, 0x0C, 0x1C
+STATE_SELECT = 1
+
+
+def course_choice(text):
+    """--course N or Nr: slot N (0 to 15, two to a cup in the order of the
+    screen: short, long) of the versus course select, r for reverse."""
+    reverse = text.endswith("r")
+    n = int(text[:-1] if reverse else text)
+    if not 0 <= n <= 15:
+        raise argparse.ArgumentTypeError("the course slot is 0 to 15")
+    return n, int(reverse)
+
+
+def word(c, where):
+    m = re.search(r":\s*([0-9a-f]{8})", " ".join(c.send(f"u32 {where}")[1]))
+    return int(m.group(1), 16) if m else None
+
+
+def choose_course(choice, copies, st, chosen):
+    """Puts every copy's cursor on the slot asked for, once, while it selects."""
+    for k, (s, _) in enumerate(st):
+        if k in chosen or s.get("scene") != FLOW_COURSE_BT:
+            continue
+        c = copies.cs[k]
+        flow = word(c, "g_flowDispatcher")
+        current = word(c, flow + FLOW_CURRENT) if flow else None
+        child = word(c, current + FLOW_CHILD) if current else None
+        if not child or word(c, child + COURSE_STATE) != STATE_SELECT:
+            continue
+        c.send(f"w32 {child + COURSE_SELECTION} {choice[0]}")
+        c.send(f"w32 {child + COURSE_REVERSE} {choice[1]}")
+        chosen.add(k)
+
+
 def run(args, name, count, drive):
     linked = count > 1
     copies = Copies(args, name, count, linked)
@@ -193,13 +243,32 @@ def run(args, name, count, drive):
             copies.all("coin")
         copies.cs[0].send("wait 600" if linked else "wait 300")   # (linked copies find each other meanwhile)
         start = time.time()
+        chosen = set()
+        in_menus = set()
+        selecting = entering = False
         while True:
-            copies.all("press item 4")
-            copies.cs[0].send("wait 40")
+            if selecting or entering:
+                # no press while a copy's cursor is still to be set, nor
+                # while one copy is on the entry screen before the others
+                # have come to it (its press would close it for that copy alone)
+                copies.cs[0].send("wait 10")
+            else:
+                copies.all("press item 4")
+                copies.cs[0].send("wait 40")
             if not copies.alive():
                 return False, "ended on the way to the race\n" + crashed(copies)
             st = copies.states()
-            if all(s.get("flow") == "4" and s.get("race_started", "1") != "0" for s, _ in st):
+            if args.course is not None:
+                choose_course(args.course, copies, st, chosen)
+                selecting = any(k not in chosen and s.get("scene") == FLOW_COURSE_BT for k, (s, _) in enumerate(st))
+            # (a race before the menus is the attract loop's demonstration
+            # race, met when the coin came during it: not this race)
+            for k, (s, _) in enumerate(st):
+                if s.get("flow") == "3" and int(s.get("scene", "0")) >= FLOW_ENTRY:
+                    in_menus.add(k)
+            scenes = [int(s.get("scene", "0")) if s.get("flow") == "3" else -1 for s, _ in st]
+            entering = linked and FLOW_ENTRY in scenes and min(scenes) < FLOW_ENTRY
+            if len(in_menus) == count and all(s.get("flow") == "4" and s.get("race_started", "1") != "0" for s, _ in st):
                 break
             if time.time() - start > args.limit:
                 return False, "the race did not start: " + "; ".join(t for _, t in st)
@@ -260,6 +329,9 @@ def main():
                          "each drive at their own copy's pace")
     ap.add_argument("--link-port", type=int, default=29520)
     ap.add_argument("--limit", type=float, default=150, help="seconds the way to the race may take (the rest: 12 times that)")
+    ap.add_argument("--course", metavar="N[r]", type=course_choice,
+                    help="linked checks: race slot N (0 to 15) of the course select, r for reverse, in place of the "
+                         "default, written into the copies' cursor through the control port")
     args = ap.parse_args()
     if not args.iso:
         ap.error("no disc image: --iso or MKGP2_ISO")

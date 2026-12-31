@@ -1663,6 +1663,8 @@ executable.
   config version the old rows are dropped by the tool and the list has to
   be collected again.
 
+- 2026-12-31: 1,267 GX pipelines (section 84): linked versus with two
+  copies on all 16 course slots, forwards and reversed.
 - 2026-12-30, later: 1,201 GX pipelines (section 67): time attack on all
   courses, the eight challenge games and linked versus with two and four
   copies added.
@@ -3587,6 +3589,13 @@ linked copies give up on one that sends nothing for 180 polls, 3 s
 (section 72), and a hold may last up to 20 s. In a linked play
 (`mkgp2pc_netlink_enabled`) the hold now ends after 1 s.
 
+2026-12-31: not even that. 180 polls are 3 s only at 60 frames a second;
+at full speed (F10, or `MKGP2PC_FAST` in the cloud) they pass in a
+fraction of that. In a linked play there is now no hold at all. A linked
+race at real speed with the high-resolution textures still handed over
+0 KB of textures while running (section 84): the textures asked for when
+the course's files are opened come over during the loading frames.
+
 ## 77. A single press in the network entry screen got lost (2026-12-30)
 
 What else besides the entry's roles (section 74) the link hands over in a
@@ -3810,3 +3819,145 @@ A card that cannot be written ends on the game's own error screen, E52
 ([backup_memory.md](backup_memory.md)); nothing to change.
 
 Checked on Linux and under Wine only, not on real Windows.
+
+## 84. Pipelines of linked versus on every course (2026-12-31)
+
+Section 67 collected versus with the default course only: the course
+select took the first slot each time. `sync_smoke.py --course N[r]` now
+races slot N (0 to 15, two to a cup, short then long) of the versus course
+select, `r` for reversed. In a linked game each cabinet votes for the slot
+under its cursor and the host takes the most votes
+(`PCBComm_ComputeSyncState`, `info.course.track` = `g_courseSelection`), so
+writing the GP choice (`g_cupId` and so on, as `sanitize_play.py` does) does
+nothing: the host's snapshot sets the course at the end of `FLOW_BT_PLEASE`.
+The tool instead writes the cursor (`selection`, +0x08) and the reverse flag
+(+0x1C) of each copy's `clFlowCourse` (`g_flowDispatcher` +0x08, `clFlow`
++0x08) while it is still selecting (`state` +0x0C is 1), presses nothing
+until every copy's cursor is set, and the next press decides. Checked with
+`MKGP2PC_TRACE_DVD=1`: the slots load YI, MR, DN, DK, WC, WA, PC, KP and RB
+files as chosen.
+
+Two more fixes to the tool: a race met before any copy was past the entry
+screen is the attract loop's demonstration race and does not count, and no
+press goes to a copy that is on the entry screen before the others have
+reached it.
+
+All 32 races (Linux, graphics build, MKGP2PC_FAST, two copies, each with
+the 1,193-row list of section 67) went to the goal and back to the attract
+loop; 5 of them needed a second try because the two copies did not meet in
+the entry screen (copies out of step at full speed; the newest main, with
+section 83's link change, met every time without hires). New pipelines in
+the running race: 0 to 16 a copy. Merged with the shipped list: 1,201 ->
+1,267 rows.
+
+With the high-resolution textures on, at full speed the copies met in the
+entry screen in only 1 of 7 tries (with or without `sources.txt`): the
+copies get out of step. At real speed (`--realtime`) they met, and the
+versus race handed over 0 KB of textures while running, with a build that
+does not hold at all while linked (section 76), because a file's textures are asked for when it is opened and come
+over during the loading frames.
+
+
+## 85. Frame pacing and input latency (2026-12-31)
+
+How one frame's time is decided at normal speed, and how many frames lie
+between a wheel, pedal or button change and the picture that shows it.
+Code: `frame_limit`, `pace_note`, `display_check` and `VIWaitForRetrace`
+in port/gfx/video_aurora.c. Checked on Linux only (Xvfb, software
+renderer); what only a real display shows is in next_pc_build.md.
+
+**The beat.** The game advances once per call of `VIWaitForRetrace`.
+`frame_limit` sleeps to a deadline that moves on by 1001/60 ms each frame
+(59.94 Hz, the cabinet's video rate), counted on `SDL_GetTicksNS` (the
+performance counter on Windows). It used `SDL_DelayNS`, which on Windows is
+a high-resolution waitable timer where Windows 10 1803 or later has one and
+otherwise a wait in whole milliseconds; it now uses `SDL_DelayPrecise`
+(sleeps of 1 ms, then waits out the rest), so the frame no longer starts up
+to a timer tick late. A frame late by less than a period is made up by the
+next one, as before. A frame late by more than a period used to be followed
+by up to four frames started at once (the deadline was reset only after 4
+periods); the display shows only the last of such a burst, so frames went
+missing. Now whole missed periods are given up, as the cabinet's retraces
+that pass while a frame is still being made: at most one short frame
+follows a long one. Full speed (F10/Tab), `MKGP2PC_NOLIMIT` and the boot
+fast-forward do not sleep, as before.
+
+**The display.** Aurora's `vsync` is false (the AuroraConfig is zeroed), so
+`select_present_mode` takes mailbox, else immediate: each display refresh
+shows the newest finished frame, and nothing waits for the display. The
+game's 59.94 frames on a display of another rate therefore give:
+
+| display | what is seen |
+|---|---|
+| 60.00 Hz | one frame shows twice every 1 / 0.06 = 16.7 s; while frames finish close to a refresh (some 100 frames around each of those moments), timing noise can make a frame show twice and the next not at all |
+| 59.94 Hz | in step; but if the phase settles close to a refresh, the noise above can last much longer |
+| 120 Hz | each frame shows for 2 refreshes, and one for 3 about every 8 s |
+| 144 Hz | frames show for 2 or 3 refreshes in turn (uneven by nature, as on any 60 Hz game) |
+| 50 Hz | about 10 frames a second are never shown |
+
+The program cannot see these repeats (the present does not wait), so the
+log names the case: `pace: display 60.000 Hz (name), game 59.940 Hz,
+presented without waiting for the display: one frame shows twice about
+every 16.7 s, ...`, two seconds in and when the window's display or its
+mode changes. `MKGP2PC_VSYNC=1` presents in step with the display instead
+(fifo): no frame is left out or torn, a frame that comes early waits for
+the next refresh. The game keeps its own clock either way; letting the
+display drive the game (60.00 instead of 59.94 frames a second) would also
+remove the 16.7 s repeat but changes the game's speed by 0.1 % and the
+pace between linked cabinets, and with only two frame slots in Aurora and
+the display's queue a game a hair faster than the display would pile up
+frames and latency; it is not done.
+
+**Sound.** The audio device pulls `sndPCRender` on its own thread (port/gfx/audio_musyx.c):
+the synthesizer runs on the sound card's clock, the game on the performance
+counter, as on the cabinet, where the DSP runs on the audio interface's
+clock and the game on video retraces. Nothing sits between the two that
+could fill or run dry: sounds start at the frame that starts them, and the
+music streams are refilled from the synthesizer's own play position
+(clStream::updateAll). The two clocks differ by parts per million, so no
+correction is needed; `MKGP2PC_AUDIO_DUMP` (frame-locked) is the exception
+and is for tests only.
+
+**Input to picture, per stage** (frame k is the time between two returns of
+`VIWaitForRetrace`):
+
+1. Window events (keys, controller axes and buttons): `pump_events` in
+   `VIWaitForRetrace`. It ran before the sleep only, so a change that came
+   during the sleep waited a whole frame, and every input was as old as
+   the sleep when the game read it (on a fast PC most of the 16.7 ms).
+   Now the events are read once more after the sleep, just before
+   `keyboard_tick` writes the JVS state. Saves the length of the sleep on
+   every input. The cabinet's I/O board likewise samples when the game asks.
+2. Frame k, `Frame_UpdatePerFrameState` -> `AcLib_Update` -> `AmJvs_Update`:
+   the JVS request is answered from that state (jvs_si.c), and the answer
+   comes back with the next transfer, as the baseboard does and as
+   jvsio.c expects (it matches each frame's packets against the requests
+   of the frame before). One frame, the same as the cabinet's.
+3. Frame k+1: the answer is decoded (`JvsTx_OnTransferDone`), read
+   (`JvsInput_Poll`, `InputManager::TickAndDispatch`), and the game logic
+   and drawing of frame k+1 use it. The keyboard's wheel turns 0x0C00 a
+   frame toward the side held (full lock in about 10 frames); the first
+   step comes in this frame.
+4. End of frame k+1: `aurora_end_frame` hands the frame to Aurora's
+   rendering thread, which submits it and presents; the display shows it at
+   its next refresh (mailbox). The cabinet copies to the XFB and shows it
+   from the next retrace. Aurora has two frame slots; the game waits for
+   one only when the GPU is behind (`begin` in the spike log).
+
+So a change reaches the game logic one frame after it is read, like on the
+cabinet, and the picture at the next display refresh after that frame;
+the stage that was longer than the cabinet's (1) is shortened. The game's
+logic and the link are unchanged: the inputs are still applied at the same
+point of each frame, and the recorded input script (`rec`) keeps its
+retrace numbers.
+
+**The log.** `pace:` lines count the frames whose start is more than 2 ms
+off the 16.68 ms beat, at normal speed, with the longest and shortest
+frame and the sleeps more than 1 ms late: one line per race (from its
+121st frame on; the course loading is left out) and one for the time
+outside races, written on the way back to the title. Frames of a pause,
+a dump or the menu are not counted. Linux, software renderer: outside
+races 2 of 603 frames off (the start-up frame of 1.1 s and the one after);
+in the attract race 1,814 of 2,826, because the software renderer needs
+20 to 55 ms for a race frame (`begin` waits); on the PC the race line
+should read near 0.
