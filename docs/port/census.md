@@ -3752,3 +3752,23 @@ not stand still when a frame is late. Making it shorter would change how
 the race runs (the client would step ahead of the host's word on items),
 so it is left as it is and reported. All races ran at full speed and the
 copies agreed on ranks and laps. Linux, no-graphics build.
+
+## 82. Playing on and on (2026-12-31)
+
+`port/tools/soak.py` plays races, versus, card, test menu and ways back to
+the title in one running copy, or two linked ones, and asks after each what
+the process uses (`usage` on the control port). Runs and numbers:
+[soak.md](soak.md). Without hires nothing grows. Two faults, both fixed:
+
+- With hires on, course after course filled the 4 GB address space and
+  crashed at the 17th course (Linux). The replacement textures are now given
+  up outside a race when less than 1200 MB is left.
+- After the test menu was left for the title through the port's menu, the
+  link's buffers were gone, and the next network game never got past the
+  entry screen (`FlowDispatcher.cpp.patch`). Each time before, never after:
+  6 of 6 entries with `soak.py --what join`, 7 of 7 with another script.
+
+A card that cannot be written ends on the game's own error screen, E52
+([backup_memory.md](backup_memory.md)); nothing to change.
+
+Checked on Linux and under Wine only, not on real Windows.

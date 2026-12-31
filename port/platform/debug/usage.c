@@ -21,6 +21,7 @@ typedef struct {
 extern HeapDesc* HeapArray;
 extern volatile int __OSCurrHeap;
 
+__attribute__((no_sanitize("address"))) /* the heads of the cells are poisoned there */
 static void game_heap(Mkgp2pcUsage* u) {
   if (HeapArray == NULL || __OSCurrHeap < 0) {
     return;

@@ -14,6 +14,8 @@ Two linked copies (one with --copies 1). A play, chosen from --seed:
     leave    a race left through the way of the Esc menu's "Title"
     select   the selection screens left the same way
     test     the test menu, a few of its pages
+    join     one copy leaves the test menu for the title, then all of them
+             meet in the network entry screen and leave the selection after it
     wait     nobody plays: the attract loop
     course   only when asked for by --what: the next of the 55 courses in
              turn, left some time after the start (writes the game's choice:
@@ -43,7 +45,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 MB = 1048576.0
 SHOWN = [("space_used", MB), ("space_largest", MB), ("private", MB), ("regions", 1), ("threads", 1), ("handles", 1),
          ("heap_used", 1024.0), ("heap_largest", 1024.0), ("heap_blocks", 1), ("heap_holes", 1)]
-WHAT = {"race": 3, "card": 3, "new": 1, "versus": 3, "leave": 4, "select": 2, "test": 2, "wait": 1}
+WHAT = {"race": 3, "card": 3, "new": 1, "versus": 3, "leave": 4, "select": 2, "test": 2, "join": 2, "wait": 1}
 
 
 def usage(c):
@@ -138,6 +140,23 @@ class Soak:
             scene = r.choice(("9", "11", "13", "19", "21", "27"))
             self.drive([k], lambda i, s, raced: s.get("scene") == scene or s.get("flow") == "4", limit)
             self.send(k, "flow=3,0")
+        elif what == "join":
+            self.send(k, "flow=12,0", "wait 200")
+            for i in range(self.n):
+                self.send(i, "flow=3,0", "wait 300", "coin")
+            end, scenes = time.time() + 40, []
+            while not scenes or any(s in ("2", "7", "8") for s in scenes):
+                if time.time() > end:
+                    raise RuntimeError("the entry screen does not close: scenes %s" % scenes)
+                scenes = [self.state(i).get("scene") for i in range(self.n)]
+                for i, s in enumerate(scenes):
+                    if s in ("2", "7"):
+                        self.send(i, "wait 200", "press item 4", "wait 30")
+            hosts = [self.state(i).get("host") for i in range(self.n)]
+            if hosts.count("1") != 1:    # exactly one leads a linked game, none when each went on alone
+                raise RuntimeError("the copies did not meet in the entry screen: host %s" % hosts)
+            for i in range(self.n):
+                self.send(i, "flow=3,0")
         elif what == "test":
             self.send(k, "flow=12,0", "wait 200")
             # not the entry EXIT, where the cursor starts: it starts the game anew
@@ -163,7 +182,7 @@ class Soak:
 
     def run(self):
         r = self.random = random.Random(self.args.seed)
-        names = self.args.what.split(",") if self.args.what else [w for w in WHAT if self.n > 1 or w != "versus"]
+        names = self.args.what.split(",") if self.args.what else [w for w in WHAT if self.n > 1 or w not in ("versus", "join")]
         for c in self.c.cs:
             c.send("wait 600")
         began = time.time()

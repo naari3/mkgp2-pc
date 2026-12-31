@@ -56,6 +56,7 @@ int mkgp2pc_linkflow_choosing(void);
 void mkgp2pc_linkflow_ask(void);
 int mkgp2pc_linkflow_choose(int left, int right, int decide);
 int mkgp2pc_linkflow_begin(int taken);
+void mkgp2pc_link_forget_old(void); /* clFlowTitle.cpp.patch: after PCBComm_Shutdown, before PCBComm_Init */
 int mkgp2pc_linkflow_network(void);
 int mkgp2pc_linkflow_lobby_over(float timer);
 int mkgp2pc_linkflow_lobby_button(void);

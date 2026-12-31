@@ -2616,9 +2616,10 @@ void mkgp2pc_hires_init(void) {
 void mkgp2pc_hires_toggle(void) { hires_set(!sHiresOn); }
 /* Every picture shown once stays loaded (Aurora gives up the oldest only
  * above 4 GB, more than a 32-bit process has): the course textures at four
- * times the size are 6 GB together. Called when one part of the game ends and
- * the next begins (video_aurora.c), this gives all of them up if the address
- * space is getting short; what the next part shows is loaded anew. */
+ * times the size are 6 GB together. Called when a race is over and at every
+ * other change but the way into a race, whose textures are asked for already
+ * (video_aurora.c), this gives all of them up if the address space is getting
+ * short; what comes next is loaded anew. */
 void mkgp2pc_hires_flow_changed(void) {
   constexpr unsigned long long kMb = 1024 * 1024;
   static unsigned long long s_before; /* free when they were given up last */
@@ -2638,8 +2639,8 @@ void mkgp2pc_hires_flow_changed(void) {
   s_before = u.spaceFree;
   fprintf(stderr, "hires: %llu MB of address space left, %llu in one piece: the textures loaded so far are given up\n",
           u.spaceFree / kMb, u.spaceLargest / kMb);
-  hires_set(false);
-  hires_set(true);
+  aurora::texture::unregister_replacements(sHiresGroup);
+  sHiresGroup = aurora::texture::load_replacement_directory(hires_dir());
 }
 /* the menu's setting (port_settings.h) */
 int mkgp2pc_hires_on(void) { return sHiresOn; }

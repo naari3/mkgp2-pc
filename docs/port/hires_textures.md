@@ -325,3 +325,8 @@ with the built-in filter), and the settings program's window under Wine
   textures (`*.dat`) are not replaced.
 - 2D-looking parts that are drawn as models take their textures from the
   model files and stay as they are.
+- Every picture shown once stays loaded: with the course textures at four
+  times the size about 100 to 300 MB for each new course. When less than
+  1.2 GB of address space, or no piece of 400 MB, is left, all are given up
+  at the next change outside a race (`mkgp2pc_hires_flow_changed`; the log
+  says `the textures loaded so far are given up`). See [soak.md](soak.md).

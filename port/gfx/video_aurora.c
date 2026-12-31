@@ -23,7 +23,9 @@
 int OSDisableInterrupts(void);
 int OSRestoreInterrupts(int);
 void mkgp2pc_mediaboard_tick(void); /* port/platform/triforce/mediaboard.c */
+#include <mkgp2pc/nav.h>
 #include <mkgp2pc/save_file.h>
+#include <mkgp2pc/usage.h>
 
 /* port/platform/triforce/baseboard.c: the backup memory and its file */
 void mkgp2pc_baseboard_flush(void);
@@ -507,7 +509,6 @@ void mkgp2pc_video_command(const char* cmd) { mkgp2pc_script_run(cmd, s_retrace 
  * boot checks) and in loops of its own (test mode) nobody would take one. */
 bool mkgp2pc_video_main_loop_runs(void) { return s_mainLoopRuns || (mkgp2pc_menu_is_open() && s_menuByGame); }
 unsigned mkgp2pc_nav_flow_ticks(void);
-int mkgp2pc_nav_current_flow(void);
 
 extern int (*mkgp2pc_script_extra)(const char* cmd);
 /* For the script command `overflow`: every call keeps a page of stack, and
@@ -1543,12 +1544,7 @@ static void show_save_problem(void) {
 }
 
 static void pump_events(void) {
-  static int s_flow = -1;
   show_save_problem();
-  if (mkgp2pc_nav_current_flow() != s_flow) {
-    s_flow = mkgp2pc_nav_current_flow();
-    mkgp2pc_hires_flow_changed();
-  }
   const AuroraEvent* event = aurora_update();
   while (event != NULL && event->type != AURORA_NONE) {
     if (event->type == AURORA_EXIT) {
@@ -1974,6 +1970,20 @@ void VIWaitForRetrace(void) {
     aurora_end_frame();
     mkgp2pc_gxlog_frame_next();
     s_inFrame = false;
+  }
+  static int s_flow = -1;
+  int flow = mkgp2pc_nav_current_flow();
+  if (flow != s_flow && !s_inFrame) {
+    s_flow = flow;
+    if (flow == MKGP2PC_FLOW_MENU) { /* what grows from game to game, docs/port/soak.md */
+      Mkgp2pcUsage u;
+      mkgp2pc_usage(&u);
+      fprintf(stderr, "usage: address space %llu MB taken, %llu MB free, %llu MB in one piece; private %llu MB; %d threads, %d handles\n",
+              u.spaceUsed >> 20, u.spaceFree >> 20, u.spaceLargest >> 20, u.privateBytes >> 20, u.threads, u.handles);
+    }
+    if (flow != MKGP2PC_FLOW_RACE && flow != MKGP2PC_FLOW_CHALLENGE) {
+      mkgp2pc_hires_flow_changed();
+    }
   }
   hires_wait();
   t[2] = SDL_GetTicksNS();
