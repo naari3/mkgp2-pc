@@ -29,6 +29,10 @@
 
 #include "../tests/gekko/gekko.h"
 
+int OSDisableInterrupts(void);
+int OSRestoreInterrupts(int level);
+extern char __executable_start[]; /* (the linker: where the program begins) */
+
 typedef struct {
   uint32_t host, ppc;
   char* name;
@@ -240,7 +244,7 @@ static uint32_t members(uint32_t a, int n) {
 /* (Inside an object: only for an argument, and for the item slots, which
  * point to each other. A word in memory is more often a number.) */
 static uint32_t to_console(uint32_t v, int argument) {
-  if (v - 0x08048000u >= s_end - 0x08048000u) return v;
+  if (v - (uint32_t)(uintptr_t)__executable_start >= s_end - (uint32_t)(uintptr_t)__executable_start) return v;
   int lo = 0, hi = s_nobjByHost;
   while (lo < hi) {
     int m = (lo + hi) / 2;
@@ -634,7 +638,13 @@ static int env_call(uint32_t* fn) {
     /* what every `new` and `delete` calls: they time themselves */
     const char* os = s_foreignName[lo];
     if (strcmp(os, "OSRestoreInterrupts") == 0 || strcmp(os, "__dt__11ScopedTimerFv") == 0) return 1;
-    if (strcmp(os, "OSDisableInterrupts") == 0) { gk_r[3] = 1; return 1; }
+    if (strcmp(os, "OSDisableInterrupts") == 0) {
+      /* games keep the answer (g_ClStream_SavedInterruptLevel) */
+      int was = OSDisableInterrupts();
+      OSRestoreInterrupts(was);
+      gk_r[3] = (uint32_t)was;
+      return 1;
+    }
     if (strcmp(os, "OSGetTick") == 0) { gk_r[3] = (uint32_t)console_time(); return 1; }
     if (strcmp(os, "OSGetTime") == 0) { int64_t t = console_time(); gk_r[3] = t >> 32, gk_r[4] = (uint32_t)t; return 1; }
     if (strcmp(os, "DebugPrintf") == 0) return 1; /* a line on the console's debug output, nothing in memory */
@@ -894,7 +904,7 @@ static int same(uint32_t v, uint32_t h) {
     if (o && o->host > 2 && v - o->ppc + o->host == h) return 1;
     Obj* next = object(v + 0x40); /* (row -1 of an array) */
     if (next && next->host > 2 && v - next->ppc + next->host == h) return 1;
-    return !(o && o->host > 2) && h >= 0x08048000u && h < s_end; /* code, a string */
+    return !(o && o->host > 2) && h >= (uint32_t)(uintptr_t)__executable_start && h < s_end; /* code, a string */
   }
   return 0;
 }
@@ -1060,7 +1070,7 @@ void lockstep_child(void (*crash)(int, siginfo_t*, void*)) {
   snprintf(s_sum, sizeof s_sum, "%s.sum", name);
   for (int i = 0; i < s_nfn; i++) {
     Fn* f = &s_fn[i];
-    f->left = 60; /* (a scene is short and mostly new code) */
+    f->left = 1000; /* (a scene is short and mostly new code) */
     f->calls = f->checked = f->differ = f->own = f->stopped = f->notes = 0;
     f->why[0] = 0;
     f->seconds = 0;
@@ -1153,6 +1163,8 @@ __attribute__((constructor)) static void start(void) {
       s_foreign[s_nforeign] = x, s_foreignName[s_nforeign++] = strdup(a);
     }
   }
+  /* only the copies compare (port/tools/direct_scene.py): the way there is short */
+  if (getenv("MKGP2PC_LOCKSTEP_COPIES")) for (int i = 0; i < s_nfn; i++) s_fn[i].left = 0;
   fclose(t);
   s_byHost = malloc(s_nfn * sizeof(int));
   for (int i = 0; i < s_nfn; i++) s_byHost[i] = i;

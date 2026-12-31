@@ -144,6 +144,7 @@ def main():
     shutil.rmtree(args.work, ignore_errors=True)
     os.makedirs(args.work)
     args.iso = os.path.abspath(args.iso)
+    os.environ["MKGP2PC_LOCKSTEP_COPIES"] = "1"
     total, bad, lock = {}, [], threading.Lock()
 
     def play(no, state, todo):

@@ -501,14 +501,6 @@ scene coin_windows
     end
     w32 command 0
   end
-  w32 $p+0xC 0
-  rep 80
-    ShowViewUnlock__7ItemWndFv $p
-  end
-  w32 command 1
-  rep 40
-    ShowViewUnlock__7ItemWndFv $p
-  end
 
 scene record_banner
   a = new __ct__12RecordBannerFv
@@ -683,3 +675,477 @@ scene camera_photo
     DrawPrompt__11clEzNamCam2Fv $p
   end
   Destroy__11clEzNamCam2Fv $p
+
+# ---- what the race makes (the race runs on the default cup) ----
+scene hit_postures race
+  k = RaceSlot_GetDriverPtr__Fi 1
+  p = new __ct__13HitPostureMgrFP10KartDriverP10KartVisual $k [[g_enemyThinks]+0x14]
+  w32 @0x100 0
+  rep 12
+    ForcePosture__13HitPostureMgrFi $p [@0x100]
+    w32 @0x100 [@0x100]+1
+    rep 170
+      Update__13HitPostureMgrFv $p
+      IsBlocking__13HitPostureMgrCFv $p
+      LocksSteering__13HitPostureMgrCFv $p
+    end
+    GetScale__13HitPostureMgrFv $p
+    GetRotMatrix__13HitPostureMgrFv $p
+    GetTransMatrix__13HitPostureMgrFv $p
+    GetPush__13HitPostureMgrFv $p
+    GetState__13HitPostureMgrFv $p
+    w32 $p+0xC 0
+  end
+  __dt__13HitPostureMgrFv $p
+
+# every item on a computer kart (the kinds above 0x9E are aliases, which
+# ItemObjectManager turns into these; the table ends here)
+scene hit_items race
+  k = RaceSlot_GetDriverPtr__Fi 1
+  p = new __ct__13HitPostureMgrFP10KartDriverP10KartVisual $k [[g_enemyThinks]+0x14]
+  w32 @0x100 1
+  rep 158
+    ApplyItemHit__13HitPostureMgrFiP10ItemObject $p [@0x100] 0
+    w32 @0x100 [@0x100]+1
+    rep 12
+      Update__13HitPostureMgrFv $p
+    end
+    ClearItem__13HitPostureMgrFv $p
+    w32 $p+0xC 0
+  end
+
+# the face over a rival: every item, then every kind of picture to its end
+scene face_items race
+  k = RaceSlot_GetDriverPtr__Fi 1
+  a = new __ct__11clEFacePolyFP10KartDriveriii $k -1 -1 -1
+  p = new __ct__11clEFacePolyFP10KartDriveriii $k -1 -1 -1
+  w32 @0x100 1
+  rep 158
+    Trigger__11clEFacePolyFi $p [@0x100]
+    w32 @0x100 [@0x100]+1
+    rep 3
+      Update__11clEFacePolyFv $p
+    end
+    Draw__11clEFacePolyFv $p
+  end
+  __dt__11clEFacePolyFv $p
+
+scene face_effects race
+  k = RaceSlot_GetDriverPtr__Fi 1
+  p = new __ct__11clEFacePolyFP10KartDriveriii $k -1 -1 -1
+  w32 @0x100 1
+  rep 18
+    w32 [$p+0x2C]+8 0
+    w32 [$p+0x2C]+4 0
+    w32 [$p+0x2C]+0xE8 0
+    w32 [$p+0x2C]+0xC [@0x100]
+    w32 @0x100 [@0x100]+1
+    rep 700
+      Update__17clEFacePolyEffectFv [$p+0x2C]
+    end
+  end
+
+scene enemy_faces race
+  a = EnemyFace_Create__FP11PathManageri [g_pathManager] 0
+  p = EnemyFace_Create__FP11PathManageri [g_pathManager] 0
+  Start__11clEnemyFaceFi $p 0
+  rep 20
+    Update__11clEnemyFaceFv $p
+    Sort__11clEnemyFaceFv $p
+    Draw__11clEnemyFaceFv $p
+  end
+  __dt__11clEnemyFaceFv $p
+
+scene enemy_think race
+  w32 @0x100 0
+  rep 7
+    w32 @0x104 [g_enemyThinks]
+    GrantItem__12clEnemyThinkFiUc [g_enemyThinks] 3 1
+    IsItemIdle__12clEnemyThinkFv [g_enemyThinks]
+    GetMatrixYaw__12clEnemyThinkFv [g_enemyThinks]
+    SetMatrixYaw__12clEnemyThinkFf [g_enemyThinks] f:1.25
+    GetYawF__12clEnemyThinkFv [g_enemyThinks]
+    SetYaw__12clEnemyThinkFf [g_enemyThinks] f:-2.5
+    GetPosition__12clEnemyThinkFv [g_enemyThinks]
+    w32 @0x110 [[g_enemyThinks]+0x30]
+    w32 @0x114 [[g_enemyThinks]+0x34]
+    w32 @0x118 [[g_enemyThinks]+0x38]
+    SetPosition__12clEnemyThinkFPf [g_enemyThinks] @0x110
+  end
+  w32 @0x100 0
+  rep 40
+    CalcSteering__19clEnemyRunInterfaceFf [[g_enemyThinks]+0x20] [@0x200]
+    w32 @0x200 0x3F000000
+  end
+  GetPath__19clEnemyRunInterfaceFv [[g_enemyThinks]+0x20]
+  SetScale__19clEnemyRunInterfaceFf [[g_enemyThinks]+0x20] f:0.6
+  SetItemBoost__19clEnemyRunInterfaceFUc [[g_enemyThinks]+0x20] 1
+  rep 30
+    UpdateMovement__19clEnemyRunInterfaceFv [[g_enemyThinks]+0x20]
+  end
+  StartJump__19clEnemyRunInterfaceFv [[g_enemyThinks]+0x20]
+  rep 60
+    UpdateMovement__19clEnemyRunInterfaceFv [[g_enemyThinks]+0x20]
+  end
+  SetItemBoost__19clEnemyRunInterfaceFUc [[g_enemyThinks]+0x20] 0
+
+scene enemy_item race
+  k = RaceSlot_GetDriverPtr__Fi 1
+  EnemyItemDegu_ResetItemCycle__Fv
+  p = new __ct__15clEnemyItemDeguFP10KartDriverP10KartVisualii $k [[g_enemyThinks]+0x14] 1 0
+  IsIdle__15clEnemyItemDeguFv $p
+  w32 @0x100 1
+  rep 30
+    SetItem__15clEnemyItemDeguFiUc $p [@0x100] 0
+    IsIdle__15clEnemyItemDeguFv $p
+    HasItem__15clEnemyItemDeguFv $p
+    GetItemType__15clEnemyItemDeguFv $p
+    GetGrantedItem__15clEnemyItemDeguFv $p
+    CanUse__15clEnemyItemDeguFv $p
+    d = RaceSlot_GetDriverPtr__Fi 0
+    SetTarget__15clEnemyItemDeguFUi $p $d
+    rep 64
+      Tick__15clEnemyItemDeguFv $p
+    end
+    ResetTarget__15clEnemyItemDeguFv $p
+    SetTarget__15clEnemyItemDeguFUi $p $d
+    CanUse__15clEnemyItemDeguFv $p
+    IsEnabled__15clEnemyItemDeguFv $p
+    Cancel__15clEnemyItemDeguFv $p
+    w32 @0x100 [@0x100]+5
+  end
+  __dt__15clEnemyItemDeguFv $p
+
+scene race_words race
+  a = new __ct__9clRubDispFv
+  p = new __ct__9clRubDispFv
+  Update__9clRubDispFv $p
+  w32 @0x100 0
+  rep 275
+    Show__9clRubDispFi $p [@0x100]
+    w32 @0x100 [@0x100]+1
+    Update__9clRubDispFv $p
+  end
+  Show__9clRubDispFi $p -1
+  Show__9clRubDispFi $p 0x30
+  rep 170
+    Update__9clRubDispFv $p
+  end
+  __dt__9clRubDispFv $p
+  Preload__12clTimeupDispFv
+  t = Create__12clTimeupDispFii 2 5
+  rep 125
+    run__12clTimeupDispFv $t
+    Draw__12clTimeupDispFv $t
+  end
+  Finish__12clTimeupDispFv $t
+  clCpopSuccess_Preload__Fv
+  c = new __ct__13clCpopSuccessFii 2 0
+  rep 160
+    run__13clCpopSuccessFv $c
+  end
+  Finish__13clCpopSuccessFv $c
+
+scene name_display race
+  a = clNoDisp_Create__Fi 1
+  w32 g_gameMode 1
+  p = clNoDisp_Create__Fi 1
+  w32 g_countdownPhase 4
+  rep 5
+    rep 20
+      Update__8clNoDispFv $p
+      Draw__8clNoDispFv $p
+    end
+    w32 g_countdownPhase [g_countdownPhase]+-1
+  end
+  Start__8clNoDispFi $p 30
+  rep 60
+    Update__8clNoDispFv $p
+  end
+  __dt__8clNoDispFv $p
+  k = RaceSlot_GetDriverPtr__Fi 1
+  w32 @0x110 0x44000000
+  w32 @0x114 0x43000000
+  w32 @0x118 0xC3800000
+  b = new __ct__9clEName3DFP10KartDriveri $k 1
+  q = new __ct__9clEName3DFP10KartDriveri $k 1
+  SetPos__9clEName3DFPCf $q @0x110
+  Update__9clEName3DFv $q
+  Draw__9clEName3DFv $q
+  __dt__9clEName3DFv $q
+  c = new __ct__7clENo3DFP10KartDriveri $k 1
+  r = new __ct__7clENo3DFP10KartDriveri $k 1
+  SetPos__7clENo3DFPCf $r @0x110
+  Update__7clENo3DFv $r
+  Draw__7clENo3DFv $r
+  __dt__7clENo3DFv $r
+
+scene start_dino race
+  a = new __ct__13clDNStartDinoFP8HSD_JObj 0
+  p = new __ct__13clDNStartDinoFP8HSD_JObj 0
+  rep 330
+    Update__13clDNStartDinoFv $p
+    Draw__13clDNStartDinoFv $p
+  end
+  w8 $p+0x5C 0
+  w8 $p+0x5D 0
+  rep 40
+    SpawnFire__13clDNStartDinoFv $p
+  end
+  w8 [$p+0x51C] 1
+  rep 60
+    Spawn__6HinokoFv [$p+0x51C]
+    Update__6HinokoFv [$p+0x51C]
+  end
+  w32 g_cupId 9
+  q = new __ct__13clDNStartDinoFP8HSD_JObj 0
+  Update__13clDNStartDinoFv $q
+  __dt__13clDNStartDinoFv $q
+  __dt__13clDNStartDinoFv $p
+
+scene dn_effects race
+  a = new __ct__9clDNFlashFP8HSD_JObj 0
+  p = new __ct__9clDNFlashFP8HSD_JObj 0
+  rep 200
+    Update__9clDNFlashFv $p
+    Draw__9clDNFlashFv $p
+  end
+  __dt__9clDNFlashFv $p
+  b = new __ct__15clDNStartCameraFP8HSD_JObj 0
+  q = new __ct__15clDNStartCameraFP8HSD_JObj 0
+  rep 60
+    Update__15clDNStartCameraFv $q
+    Draw__15clDNStartCameraFv $q
+  end
+  __dt__15clDNStartCameraFv $q
+  c = new __ct__13clDNLensflareFv
+  r = new __ct__13clDNLensflareFv
+  rep 30
+    Update__13clDNLensflareFv $r
+    Draw__13clDNLensflareFv $r
+  end
+  __dt__13clDNLensflareFv $r
+
+# ---- the 2D drawing nodes and the older menu made of them ----
+
+scene versus_please race
+  w32 g_gameMode 1
+  a = new __ct__14clFlowBtPleaseFv
+  p = new __ct__14clFlowBtPleaseFv
+  rep 200
+    Update__14clFlowBtPleaseFv $p
+    Draw__14clFlowBtPleaseFv $p
+  end
+  __dt__14clFlowBtPleaseFv $p
+
+scene last_items
+  Construct__10PlayerDataFiiiiUcUcUciiUc card 3 1 0 1 0 0 0 57 4321 0
+  a = new __ct__15ItemSelectStateFv
+  p = new __ct__15ItemSelectStateFv
+  InitSprites__15ItemSelectStateFv $p
+  rep 40
+    Update__15ItemSelectStateFv $p
+  end
+  FillRemainingSlots__15ItemSelectStateFv $p
+  rep 40
+    Update__15ItemSelectStateFv $p
+  end
+  __dt__15ItemSelectStateFv $p
+  b = new __ct__15LastItemsPromptFv
+  q = new __ct__15LastItemsPromptFv
+  InitSprites__15LastItemsPromptFv $q
+  rep 60
+    Update__15LastItemsPromptFv $q
+  end
+  w32 dir 1
+  rep 20
+    Update__15LastItemsPromptFv $q
+  end
+
+scene continue_menus
+  a = clRsContinueTaskBT_Create__Fi 0
+  p = clRsContinueTaskBT_Create__Fi 0
+  rep 60
+    run__18clRsContinueTaskBTFv $p
+    Draw__18clRsContinueTaskBTFv $p
+  end
+  Select__18clRsContinueTaskBTFv $p
+  ChooseYes__18clRsContinueTaskBTFv $p
+  rep 10
+    run__18clRsContinueTaskBTFv $p
+  end
+  ChooseNo__18clRsContinueTaskBTFv $p
+  rep 10
+    run__18clRsContinueTaskBTFv $p
+  end
+  Finish__18clRsContinueTaskBTFv $p
+  b = clRsContinueTask_Create__Fi 0
+  q = clRsContinueTask_Create__Fi 0
+  rep 60
+    run__16clRsContinueTaskFv $q
+    Draw__16clRsContinueTaskFv $q
+  end
+  Select__16clRsContinueTaskFv $q
+  ChooseYes__16clRsContinueTaskFv $q
+  rep 10
+    run__16clRsContinueTaskFv $q
+  end
+  ChooseNo__16clRsContinueTaskFv $q
+  Finish__16clRsContinueTaskFv $q
+
+scene continue_flows race
+  a = clRsContinueBT_Create__Fv
+  p = clRsContinueBT_Create__Fv
+  rep 100
+    Update__12clRsContinueFv $p
+    Draw__12clRsContinueFv $p
+  end
+  Start__14clRsContinueBTFi $p 0
+  Finish__14clRsContinueBTFi $p 0
+  Destroy__14clRsContinueBTFv $p
+  b = clRsContinueTA_Create__Fv
+  q = clRsContinueTA_Create__Fv
+  rep 100
+    Update__12clRsContinueFv $q
+    Draw__12clRsContinueFv $q
+  end
+  Destroy__14clRsContinueTAFv $q
+
+scene small_functions race
+  AIItemSlot_ResetAll__Fv
+  w32 @0x100 0
+  rep 8
+    AIItemSlot_SetPosition__FiPCv [@0x100] card
+    AIItemSlot_SetGrantedItem__Fii [@0x100] 0x21
+    AIItemSlot_GetGrantedItem__Fi [@0x100]
+    AIItemSlot_SetItemTarget__Fii [@0x100] 3
+    AIItemSlot_GetItemTarget__Fi [@0x100]
+    AIItemSlot_SetItemUse__Fii [@0x100] 5
+    AIItemSlot_GetItemUse__Fi [@0x100]
+    AIItemSlot_GetEntry__Fi [@0x100]
+    FaceEffect_IsSlotActive__Fi [@0x100]
+    w32 @0x100 [@0x100]+1
+  end
+  w32 @0x100 0
+  rep 10
+    FaceEffect_WigIndex__Fi [@0x100]
+    FaceEffect_GetWigRes__Fi [@0x100]
+    CoinTicket_GetText__Fi [@0x100]
+    CoinTicket_GetAnimId__Fi [@0x100]
+    CoinMilestone_GetTicket__Fi [@0x100]
+    CoinMilestone_GetChara__Fi [@0x100]
+    PathRule_GetPath__Fi [@0x100]
+    PathRule_GetKind__Fi [@0x100]
+    w32 @0x100 [@0x100]+1
+  end
+  w32 @0x100 0
+  rep 159
+    ItemUnlockGrid_FindRow__Fi [@0x100]
+    ItemUnlock_FindColumn__Fi [@0x100]
+    ItemRes_GetDatPathByKey__Fi [@0x100]
+    w32 @0x100 [@0x100]+1
+  end
+  t = GetInstance__13CupRoundTableFv
+  w32 @0x100 0
+  rep 16
+    w32 @0x104 0
+    rep 6
+      GetReverse__13CupRoundTableFii $t [@0x100] [@0x104]
+      GetVariant__13CupRoundTableFii $t [@0x100] [@0x104]
+      GetLongRound__13CupRoundTableFii $t [@0x100] [@0x104]
+      w32 @0x104 [@0x104]+1
+    end
+    w32 @0x100 [@0x100]+1
+  end
+  VsBonus_IsEnabled__Fv
+  w32 @0x100 0x20
+  rep 224
+    CardChar_ToSjis__FUs [@0x100]
+    w32 @0x100 [@0x100]+1
+  end
+  EnemyParam_GetStartPhaseSeconds__Fv
+  PathFollower_GetCooldown2Seconds__Fv
+  PathFollower_GetCooldownSeconds__Fv
+  UiSE_NamCamDone__Fv
+  UiSE_TimeVoice__Fi 0
+  UiSE_TimeVoice__Fi 1
+  UiSE_NameRejected__Fv
+  UiSE_Backspace__Fv
+  UI_PlayRouletteSpinSE__Fv
+  UI_PlayRouletteStopSE__Fi 0
+  UI_PlayRouletteStopSE__Fi 1
+  UI_StopRouletteSpinSE__Fv
+  ModelBank_GetInstance__Fv
+  CreditHud_Load__Fv
+  AcLib_DisableCoinInput__Fv
+  m = new __ct__11TextManagerFv
+  SetPosZ__11TextManagerFfff $m f:1.5 f:-2 f:0.25
+  SetMode__11TextManagerFi $m 1
+  DisplayBuffer_GetByIndex__Fi 0
+  DisplayBuffer_GetByIndex__Fi 1
+
+# a sphere moved through a box (SetBox: position, turns, size)
+scene sphere_box race
+  s = new __ct__15CollisionObjectFii 0 1
+  b = new __ct__15CollisionObjectFii 1 2
+  w32 @0x110 0x40A00000
+  w32 @0x120 0x3F000000
+  w32 @0x124 0x3E800000
+  SetBox__15CollisionObjectFPC3VecPC3Vecfff $b @0x110 @0x120 f:12 f:6 f:20
+  w32 $s+0x30 0x41000000
+  w32 $s+0x4C 0xC2480000
+  rep 40
+    SphereBox__16clObjCollCheckerFP15CollisionObjectP15CollisionObject 0 $s $b
+    w32 $s+0x4C [$s+0x4C]+0x40000
+    w32 $s+0x50 0x40000000
+  end
+
+# the older menu: its constructor is not in the game, so the object is laid
+# out here, with a picture of the attract demo
+scene ez_menu race
+  h = new __ct__9TPLHolderFPCc [g_attractSpriteFiles]
+  v = new __ct__9TPLHolderFPCc [g_attractSpriteFiles]
+  s = __nw__FUlPCci 0x2000 @0x3FFC 0
+  w32 @0x100 $s
+  rep 35
+    __ct__9G2DSpriteFv [@0x100]
+    SelectTexture__9TPLHolderFP9G2DSpriteUi $v [@0x100] 0
+    InitSprite__9TPLHolderFP9G2DSprite $v [@0x100]
+    w32 @0x100 [@0x100]+148
+  end
+  c = new __ct__12clIntCounterFv
+  Set__12clIntCounterFiis $c 0 255 22
+  w32 @0x140 __vt__8clEzMenu
+  w32 @0x148 $v
+  w32 @0x14C $s
+  w32 @0x150 $c
+  rep 25
+    Update__8clEzMenuFv @0x140
+    Draw__8clEzMenuFv @0x140
+  end
+  # each word: a button of the menu (cancel, accelerator, steering, button 2)
+  w32 @0x180 0x400
+  w32 @0x184 0x20
+  w32 @0x188 0x2
+  w32 @0x18C 0x400
+  w32 @0x190 0x100
+  w32 @0x194 0x20
+  w32 @0x198 0x10
+  w32 @0x19C 0x2
+  w32 @0x1A0 0x100
+  w32 @0x1A4 0x100
+  w32 @0x1A8 0x2
+  w32 @0x1AC 0x100
+  w32 @0x1B0 0x100
+  w32 @0x200 @0x180
+  rep 13
+    w32 pad+8 [[@0x200]]
+    w32 @0x200 [@0x200]+4
+    Update__8clEzMenuFv @0x140
+    w32 pad+8 0
+    rep 25
+      Draw__8clEzMenuFv @0x140
+      Update__8clEzMenuFv @0x140
+    end
+  end
+  Destroy__8clEzMenuFv @0x140
