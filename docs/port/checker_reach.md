@@ -469,3 +469,29 @@ checker does not compare, 37 left out by type, 38 with no object; of the 279
 called, 247 compared the same in some call and none differed apart from
 `KartFx_DriftBlur_Update`'s first call. The list and the run's record are in
 the project's files (port/lockstep/lane1-direct-2026-12-31/).
+
+### The functions with no object (2026-12-31, 20:00)
+
+38 functions below 0x801D0000 had no object in the race and no constructor.
+`direct_call.py` now also
+- finds an object held through a `std::auto_ptr` member at the depth of its
+  holder, and by its plain name when the function's unit only declares the
+  class (the car body's damage actions: kart -> item state -> damage actions);
+- passes a zeroed object when there is still none (a plain record, or a
+  class whose function reads no table of its own);
+- makes the card reader a legacy card parser takes (`bitpack_init` over the
+  card's bytes with the schema `LegacyCardData::Unpack` uses).
+
+35 of the 38 are called, 34 compared the same; 31 run in the daily check.
+Left:
+- `DList_GetWorldQuads`: display lists keep the console's byte order (as
+  `DList_GetWorldFaces`; known line).
+- `Rebind__15DebrisResponder`: a zeroed one has no debris to rebind (crash
+  in `DebrisBurst::Draw`); it only runs from a debris effect that no race
+  makes.
+- `DownloadWait` of the boot camera check: the camera's image buffer is
+  hardware (the port's `NamCam_PollImage` stand-in reads it); `Entry` calls
+  the DVD.
+- `Asset_LoadAndDecompressByType`: a disc loader (THP), not comparable.
+- `ItemEffectDesc_OnApply_Dossun`: same in 2 of 3 calls; the third gave a
+  kart slot with no speed effect.
