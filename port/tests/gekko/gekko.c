@@ -344,6 +344,7 @@ double gekko_call(uint32_t fn) {
       case 284: r[a] = ~(s ^ r[b]); if (rec) rc0(r[a]); break;
       case 412: r[a] = s | ~r[b]; if (rec) rc0(r[a]); break;
       case 19: r[d] = cr; break;
+      case 512: set_crf(d >> 2, xer_ca << 1); xer_ca = 0; break; /* mcrxr; overflow is not kept */
       case 144: { uint32_t m = 0; for (int i = 0; i < 8; i++) if (op >> (12 + i) & 1) m |= 0xFu << (4 * i); cr = (cr & ~m) | (s & m); break; }
       case 54: case 86: case 246: case 278: case 470: case 598: case 982: break; /* caches, sync */
       case 1014: for (int i = 0; i < 32; i += 4) wr32(((base + r[b]) & ~31u) + i, 0); break;
