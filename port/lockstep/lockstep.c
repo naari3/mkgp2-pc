@@ -60,6 +60,7 @@ static int s_nobjByHost;
 typedef struct { char* class; uint32_t off; } Wide;
 static Wide s_wide[16];
 static int s_nwide;
+static uint32_t s_freeToHeap = ~0u; /* OSFreeToHeap, in s_fn: hooked, not compared */
 static struct { uint32_t at, seen; } s_cell[4096]; /* addresses of such integers, a hash table */
 static uint32_t s_clock; /* hooked calls so far: an object no method was called on for long is gone */
 #define ALIVE 30000u
@@ -170,6 +171,13 @@ static void frames_left(uint32_t sp) {
     if (s_cell[h].at) s_cell[h].seen = s_clock - ALIVE;
   }
   s_nonStack = n;
+}
+/* those in a block the game frees: what comes to lie there next is no 64-bit
+ * integer (the size stands in the heap's header, src/game/OSAlloc_Game.cpp) */
+static void block_freed(uint32_t block) {
+  uint32_t size = block ? *(uint32_t*)(uintptr_t)(block - 0x20 + 8) : 0;
+  for (int h = 0; h < 4096; h++)
+    if (s_cell[h].at && s_cell[h].seen != ~0u && s_cell[h].at - block < size) s_cell[h].seen = s_clock - ALIVE;
 }
 static void enter_cell(uint32_t a, uint32_t sp) {
   if (a - sp < 0x800000u) {
@@ -725,6 +733,7 @@ int lockstep_enter(uint32_t* sp) {
   if (!s_on || s_inside) return 0;
   Fn* f = by_host(sp[0] - 5);
   if (!f) return 0;
+  if ((uint32_t)(f - s_fn) == s_freeToHeap) { block_freed(sp[3]); return 0; } /* (heap, block) */
   if (!s_mine) {
     /* the thread main runs in; main itself never returns */
     if (strcmp(f->name, "main") != 0) return 0;
@@ -991,6 +1000,7 @@ __attribute__((constructor)) static void start(void) {
       s_fn[s_nfn].ppc = x, s_fn[s_nfn].host = y, s_fn[s_nfn].check = n, s_fn[s_nfn].left = each;
       s_fn[s_nfn].sig = strdup(a), s_fn[s_nfn].name = strdup(b);
       if (strncmp(b, "Profiler_RecordFrame", 20) == 0) s_record = x;
+      if (strcmp(b, "OSFreeToHeap") == 0) s_freeToHeap = s_nfn;
       for (int k = 0; k < s_nwide; k++) if (strstr(b, s_wide[k].class)) s_fn[s_nfn].wide |= 1 << k;
       s_nfn++;
     } else if (sscanf(line, "D %x %x %x %s", &x, &y, &z, a) == 4) {
@@ -1037,7 +1047,7 @@ __attribute__((constructor)) static void start(void) {
   }
   for (int i = 0; i < s_nfn; i++) {
     uint8_t* p = (uint8_t*)(uintptr_t)s_fn[i].host;
-    if (!s_fn[i].check) continue;
+    if (!s_fn[i].check && (uint32_t)i != s_freeToHeap) continue;
     if (memcmp(p, "\x90\x90\x90\x90\x90", 5) && memcmp(p, "\x66\x90\x66\x90\x90", 5)) { bad++; continue; }
     void* page = (void*)((uintptr_t)p & ~4095u);
     mprotect(page, 8192, PROT_READ | PROT_WRITE | PROT_EXEC);

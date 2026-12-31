@@ -132,7 +132,10 @@ def play(args, k, spec):
                 break
             if d.get("scene") == before:
                 for n, v in choice.items():
-                    c.send(f"w32 {n} {v}")
+                    done, _, why = c.send(f"w32 {n} {v}")
+                    if not done:  # a build without AddressSanitizer: every play would drive the same course
+                        p.kill()
+                        return name, "the course was not chosen: " + why
             held = mode == "ta" and d.get("scene") == "11"
             if held:
                 c.send("hold cancel")

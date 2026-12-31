@@ -69,6 +69,13 @@ compilers.
 call stands as a statement of its own or, for the two base classes, reaches
 a derived class that returns one.
 
+Four more leave with a plain `return;` in the middle, which C++ does not take:
+`KartDriver::TickKlaxon`, `RaceVoice_OnItemUse`, `ItemObject::WhirlInTornado`
+and `NokoNoko_CheckHitAndKill`. Outside MWCC they return what r3 holds there
+on the console (`#ifdef __MWERKS__`). Only the last two are looked at: null
+gives 0, and `NokoNoko_CheckHitAndKill` gives the low byte of an address,
+which its caller compares with 1, never so on either side.
+
 ## Variables read before they are written
 
 `uninit_warnings.py` lists 57. Three kinds, all without a difference:

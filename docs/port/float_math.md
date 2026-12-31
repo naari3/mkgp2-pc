@@ -226,7 +226,10 @@ What the check cannot do:
 - 64-bit integers have their two words the other way round. Those in
   variables are found by their type in the build's LLVM IR; those in objects
   on the heap the table names (`WIDE` in `lockstep_check.py`). A new one looks
-  like two neighbouring words swapped.
+  like two neighbouring words swapped. The words are remembered by address
+  and forgotten when the block goes back to the heap (`OSFreeToHeap`) or the
+  stack frame is left; before that, whatever came to lie there next was read
+  the wrong way round (`TObjLoad`, `MObjLoad`, `clAreaDataSimple`).
 
 ## Order of call arguments
 
