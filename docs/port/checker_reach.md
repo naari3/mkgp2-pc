@@ -301,8 +301,20 @@ parameter types and names, enums, and the members of classes.
   whose "in use" member (`inUse`, `active`, ...) is 0 is a free pool entry
   and is not taken while one in use exists. For an object that carries a
   function pointer (an item's `tick`, an effect's `callback`), one that runs
-  the function, or a function that calls it, is taken first; with none, the
-  answer says `(no ... runs it: any)`.
+  the function, or a function that calls it, is taken first (an item's tick
+  or an effect's update only on an object that runs exactly it). An item's or
+  an effect's work area is the one of the object given before it.
+- With none in the race, the object is made the game's way in the same copy
+  before the call: an item by `ItemObject_SpawnWithAlias` of the kind whose
+  tick leads to the function (`g_itemClassTable`), owned by the first kart
+  (`ItemObject_SetOwner`), with the second kart as its target, ticked 30
+  times (a tick itself: called 60 times); an effect by
+  `DrawEffect_SpawnDirect` with the function (or the update that leads to
+  it) as its callback, following the first kart, updated 30 times; any other
+  class by its constructor (the port's `mkgp2pc_ct_` name, or the C++ name of
+  an inline one) at the end of the scratch area, when the constructor takes
+  only numbers and matrices. The answer says `(item 0x.. made, ...)`,
+  `(effect made, ...)` or `(made by ...)`.
 
 For each call the copy's notes say `[same]`, `[DIFFER n of m: functions]`,
 `[same but known: ...]` (only functions of `lockstep_known.txt` differ, for
@@ -311,8 +323,8 @@ stops the console's side, as in "Called but never compared").
 
 `port/lockstep/calls_low.txt` lists the functions below 0x801D0000 that
 compared the same, with arguments taken this way, in every call so far;
-`dol_check.py` calls each once in its daily plays (about five minutes, in
-parallel with the other plays). Lane 1 keeps it; `calls_high.txt` and the
+`dol_check.py` calls each once in its daily plays (574 functions, about six
+minutes, in parallel with the other plays). Lane 1 keeps it; `calls_high.txt` and the
 scenes of `direct_scene.py` cover 0x801D0000 and up.
 
 ### First run (2026-12-31, below 0x801D0000)
@@ -346,3 +358,46 @@ with no object of the class in a race, and 647 called three times each.
 - `Game_Shutdown` and `Effect_ParticleBurst_Update` (with a random effect)
   hang; a file load (`clNormal3D`, `clRom`) stops the console's side in
   about 20 effect and model functions.
+
+### Second run (2026-12-31 evening, below 0x801D0000)
+
+With items, effects and constructors made as above, on a never-called list of
+the day's plays (Grand Prix and time attack only in part), the groups
+"branch" and "virtual": 648 functions, 81 the checker does not compare, 96
+left out by type, 81 of the developer screens (handed to the thread that
+does the scenes of `direct_scene.py`, port/lockstep/scenes_dev.txt). Of the
+rest:
+
+- 321 the same in every call, 15 more in some calls; `calls_low.txt` now
+  has 574 functions.
+- 3 differ, none the port's error:
+  - `clCGame::Update`, `clCGameDemo::Update`: `int` functions with no return
+    statement (the empty base of every game class, as in the original);
+    what comes back is whatever the register holds. Added to
+    `lockstep_known.txt`.
+  - `KartFx_DriftBlur_Update`, the very first call only: its static
+    `s_rayColors[2]` has a part that is no constant (a float of a const
+    table). MWCC keeps `[0]` as data and writes only `[1]` behind the guard;
+    clang writes the whole array behind its guard. The checker maps the
+    static and (since PR 257) the guard to the port's, so on the first call
+    the console's side reads the port's `[0]` before the port has written
+    it. Every later call is the same.
+- Not comparable, and why:
+  - 31 stop at a file load (`DVDOpen`: a part of a screen loads its pictures
+    the first time it draws), 3 at the card unit or the cabinet's board
+    (`SITransfer`, `AmExi_WriteBlock`), 2 at the sound library's stream
+    calls, 1 at `VIWaitForRetrace`.
+  - 9 hang: they wait for a load or another thread (`Game_Shutdown`, the
+    staff roll, the play demo scene, the course adjustment viewer); a copy
+    made by fork has only the thread that called.
+  - 32 crash in the copy. Under gdb they were all the input's: the card
+    flow's classes (`OldCardRewrite`, `CardRenew`, `NewCardBuy`) need
+    `clFlowCard` around them, which a race does not have; the attract scene's
+    pages and some parts of screens are set up by their scene's `Init`, not
+    by the constructor; items that act on a kart (`BossGaraga` catching
+    one, a whirl in a tornado, the banana train's whirl) need the kart in
+    that state; NamCam reads the camera's picture buffers, which a cabinet
+    without the camera does not have.
+  - 48 with no object: classes made only by their screens (the start-up
+    checks of `nsWakeup`, `AnimState` of a pump shot's model) with
+    constructors that take objects.
