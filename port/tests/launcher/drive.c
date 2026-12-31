@@ -88,15 +88,16 @@ static void press(HWND box) {
   if (b == NULL) b = GetDlgItem(box, IDOK);
   if (b != NULL) PostMessageW(box, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(b), BN_CLICKED), (LPARAM)b);
 }
-static int close_others(void) {
+/* `wait`: how long one may take to come up, in steps of 50 ms. */
+static int close_others(int wait) {
   int seen = 0;
-  for (int i = 0; i < 100; i++) {
+  for (int i = 0; i < wait + 100; i++) {
     wchar_t title[128] = L"";
     g_other = NULL;
     EnumWindows(other, 0);
     if (g_other == NULL) {
       /* a window that is about to open has disabled the main one already */
-      if ((seen || i > 4) && IsWindowEnabled(g_main)) break;
+      if ((seen || i > wait) && IsWindowEnabled(g_main)) break;
       Sleep(50);
       continue;
     }
@@ -127,6 +128,7 @@ static HWND g_start, g_save;
 static void start(const char* what, int n) {
   char line[4096];
   printf("== %s %d\n", what, n);
+  for (int i = 0; i < 200 && IsWindow(g_main) && !(IsWindowEnabled(g_main) && IsWindowEnabled(g_start)); i++) Sleep(50);
   remove(g_log);
   PostMessageW(g_start, BM_CLICK, 0, 0);
   /* until the game has a log or a message is up; the first message of a run
@@ -140,7 +142,7 @@ static void start(const char* what, int n) {
     Sleep(25);
   }
   Sleep(50);
-  if (close_others()) return; /* it said why it does not start */
+  if (close_others(4)) return; /* it said why it does not start */
   for (int i = 0; !IsWindowEnabled(g_start); i++) {
     if (!IsWindow(g_main)) break;
     if (i > 200) fail("the game does not end");
@@ -252,7 +254,9 @@ int main(int argc, char** argv) {
           utf8(text);
           fputs("\n", stdout);
           PostMessageW(g_ctl[i], BM_CLICK, 0, 0);
-          close_others();
+          /* Windows takes its time over the first window to choose a file */
+          int opens = wcsstr(text, L"選ぶ") != NULL;
+          if (!close_others(opens ? 400 : 20) && opens) fail("no window to choose a file");
           ask(g_main, WM_NULL, 0, 0);
           start("button", GetDlgCtrlID(g_ctl[i]));
         }
