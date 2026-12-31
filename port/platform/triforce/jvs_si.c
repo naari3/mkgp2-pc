@@ -23,7 +23,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mkgp2pc/platform.h>
 #include <mkgp2pc/triforce.h>
 
 typedef void (*SICallbackMin)(int32_t chan, uint32_t err, void* context);

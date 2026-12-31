@@ -722,7 +722,7 @@ def main():
                     if t[0] == "ptr":
                         to = t[1]
                         owner = next((c for c in WORK_OF if c in chosen), None)
-                        if to[0] == "struct" and owner and (to[3] or "").endswith("Work"):
+                        if to[0] == "struct" and owner and re.search(r"Work(Common)?$", to[3] or ""):
                             # an item's or an effect's work area: the one of the object given before it
                             base = chosen[owner]
                             words.append(base + "+0x%x" % WORK_OF[owner] if isinstance(base, str) else base + WORK_OF[owner])

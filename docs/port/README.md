@@ -27,7 +27,7 @@ build time; everything else is under `port/`. How to build and run:
 | [`float_math.md`](float_math.md) | Floating point with the console's results to the last bit: matrix, vector, trigonometry and square root functions, the game's own code (rounding, fused multiply-adds), and the checks of both against `main.dol`'s own code |
 | [`checker_reach.md`](checker_reach.md) | What the checker of the game's code against `main.dol` reaches: functions no play calls and functions it cannot compare, with the reasons (`port/tools/never_called.py`) |
 | [`64bit.md`](64bit.md) | Assessment: what assumes 4-byte pointers, counted, and the ways to a 64-bit build |
-| [`layout.md`](layout.md) | Directory map, which SDK library comes from where, stub and back end conventions, open questions |
+| [`layout.md`](layout.md) | Directory map, third-party code, which SDK library comes from where |
 | [`readiness.md`](readiness.md) | Assessment of how far the decomp is from a port: measured gaps, comparable projects, staged plan (estimates) |
 | [`undefined.md`](undefined.md) | Code whose result depends on the compiler or the CPU (shifts, `bool`, order of evaluation, variadic calls, missing return values, ...): every kind looked for, and how the port gets the console's result |
 | [`char_sign.md`](char_sign.md) | Plain `char` is signed in the game's build: the flag per directory, the census of what the wrong sign changed (one line, the camera's end-of-picture test) |

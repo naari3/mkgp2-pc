@@ -3,7 +3,7 @@
  *
  * The decompiled amnet / amsock code (src/triforce) stays as it is; this file
  * is the hardware underneath it. Everything here was read off those sources
- * (amnet_setup_nm.c, amnet_nm3.c, amnet_init.c, amsock.c, amsys.c):
+ * (amnet.c, amsock.c, amsys.c):
  *
  *  - The board is reached through the DVD interface. Command 0x65 returns the
  *    board id, 0x67 selects a priority, 0x66 writes a block to a board

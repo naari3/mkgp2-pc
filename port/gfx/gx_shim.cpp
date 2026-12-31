@@ -1462,13 +1462,13 @@ static bool wide_trace() {
 #include <execinfo.h>
 #endif
 /*
- * Sprites (SpriteHandlePool.c, patched to say which one it is about to
+ * Sprites (src/game/SpriteHandle.cpp, patched to say which one it is about to
  * draw): the pool index and the resource id, which names the picture a
  * sprite shows and is the same in every run. It belongs to the next
  * primitive begun only.
  */
 extern "C" {
-extern int mkgp2pc_wide_sprite, mkgp2pc_wide_sprite_res; /* port/platform/platform.c */
+extern int mkgp2pc_wide_sprite, mkgp2pc_wide_sprite_res; /* port/platform/runtime/wide_sprite.c */
 }
 static int sWideRes = -1; /* resource id of the sprite the primitive being kept is, or -1 */
 /*

@@ -44,9 +44,8 @@ report, and UndefinedBehaviorSanitizer reports each place once.
   still told it has 48 MB.
 - **The stack**: locals of every function, the game's included.
 - **Not checked**: global variables. The game's data is laid out at the
-  console's distances (`mwcc_data_layout.py`, `exported_literals.c`), which
-  red zones would move, so game units and `exported_literals.c` are compiled
-  with `-asan-globals=0`. Reading past one global into the next does the same
+  console's distances (`mwcc_data_layout.py`), which red zones would move, so
+  game units are compiled with `-asan-globals=0`. Reading past one global into the next does the same
   here as on the console. HSD's object pools (`HSD_ObjAlloc`) hand out and
   take back pieces of larger blocks without the heap seeing them, so a use
   of a freed JObj or the like is not found.

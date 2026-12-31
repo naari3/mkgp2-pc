@@ -1,99 +1,33 @@
 # Building the PC port
 
-The PC build is a CMake project under [`port/`](../../port). It is separate
+Everything of the PC build is under [`port/`](../../port). It is separate
 from the matching build (`configure.py` + `ninja` at the repository root) and
 needs none of its inputs: no disc image, no `main.dol`, no CodeWarrior.
-
-This first CMake project only produces `mkgp2-pc`, an executable that
-starts Aurora, opens a 640x480 window and presents a cleared frame. The game
-itself is built by `port/tools/link_census.py` and the `port/gfx` project:
-"The game code" sections below, and for Windows "Building the Windows executable on a Windows PC".
+`port/tools/link_census.py` compiles the game, the CMake project `port/gfx`
+adds rendering and sound. On Linux `port/docker/build-linux32.sh` does all
+of it; for Windows see "Building the Windows executable on a Windows PC".
 
 ## Requirements
 
-- CMake 3.25 or later, Ninja (or Visual Studio 2022), a C++20 compiler
-  (MSVC, Clang or GCC)
-- Git, with the Aurora submodule checked out (and MusyX for the game with
-  sound, "The game code with rendering" below):
+- CMake 3.25 or later, Ninja, clang and LLVM
+- Git, with the submodules checked out:
 
   ```sh
   git submodule update --init port/extern/aurora port/extern/musyx
   ```
 
 - Internet access on the first configure. Aurora downloads its dependencies
-  (prebuilt Dawn and nod, sources of SDL3, fmt, Dear ImGui and others) with
+  (prebuilt Dawn, sources of SDL3, fmt, Dear ImGui and others) with
   CMake `FetchContent`. Libraries already installed on the system are used
   instead where Aurora supports that.
-- Linux only: the development packages SDL3 needs to build. On Ubuntu 24.04:
-
-  ```sh
-  sudo apt-get install build-essential pkg-config cmake ninja-build \
-    libasound2-dev libpulse-dev libx11-dev libxext-dev libxrandr-dev \
-    libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
-    libxkbcommon-dev libdrm-dev libgbm-dev libgl1-mesa-dev libegl1-mesa-dev \
-    libdbus-1-dev libibus-1.0-dev libudev-dev libpipewire-0.3-dev \
-    libwayland-dev libdecor-0-dev liburing-dev
-  ```
-
-## Build and run
-
-```sh
-cmake -S port -B build/pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
-cmake --build build/pc
-build/pc/mkgp2-pc
-```
-
-`build/` is already git-ignored, and `build/pc` does not collide with the
-matching build's `build/GNLJ82`.
-
-### Windows
-
-Checked 2026-11-10 on Windows with Visual Studio Community 2022 17.14
-(MSVC 19.44), CMake 3.31.6 and Ninja 1.12.1 as shipped with Visual Studio:
-configure about 95 s including downloads, build about 55 s, no source changes
-needed.
-
-Run the same commands from an "x64 Native Tools Command Prompt for VS 2022"
-(that is, after `vcvars64.bat`):
-
-```bat
-cmake -S port -B build/pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
-cmake --build build/pc
-ctest --test-dir build/pc --output-on-failure
-build\pc\mkgp2-pc.exe
-```
-
-Pitfall: `vcvars64.bat` appends Visual Studio's own CMake and Ninja to the
-END of `PATH`. If an older CMake (below 3.25) is installed elsewhere it wins
-and configure stops with "CMake 3.25 or higher is required". Check with
-`where cmake`, and if needed put Visual Studio's copies first:
-
-```bat
-set "VSCMAKE=%VSINSTALLDIR%Common7\IDE\CommonExtensions\Microsoft\CMake"
-set "PATH=%VSCMAKE%\CMake\bin;%VSCMAKE%\Ninja;%PATH%"
-```
-
-Dawn, SDL3 and nod come as prebuilt packages. Their DLLs (`webgpu_dawn.dll`,
-`SDL3.dll`, `nod.dll`, `dxcompiler.dll`, `dxil.dll`, `libpng16.dll`,
-`zlib1.dll`) are copied next to `mkgp2-pc.exe`, which then starts from any
-shell. Aurora picks D3D12. The user directory is `%APPDATA%\mkgp2-pc`.
-
-Not tried: the Visual Studio generator, clang-cl, the VS 2026 toolset.
-Dependencies print a few warnings (C4819 on Japanese-locale systems, C4244,
-C4834); the port's own code prints none.
-
-Options of the executable:
-
-| Option | Effect |
-|---|---|
-| `--headless` | no window; render offscreen with the null GPU back end |
-| `--frames N` | exit after N presented frames |
+- Linux: the packages named at the top of `port/docker/build-linux32.sh`
+  (Ubuntu 24.04, with the i386 architecture enabled); without graphics
+  `clang llvm gcc-multilib g++-multilib lib32z1-dev` are enough.
 
 ## The game code (bring-up build, no graphics)
 
-The decompiled game does not go through CMake yet. `port/tools/link_census.py`
-compiles every unit of the listed `src/` directories as a 32-bit program,
-applies the MWCC conventions (docs/port/census.md) and links it with the
+`port/tools/link_census.py` compiles every unit of the listed `src/`
+directories as a 32-bit program, applies the MWCC conventions (docs/port/census.md) and links it with the
 stand-ins under `port/nogfx/` and `port/platform/`:
 
 ```sh
@@ -167,7 +101,6 @@ lists were not checked from a bare system.
 
 | Step | Time | Result |
 |---|---|---|
-| the skeleton of "Build and run", after the 64-bit packages of "Requirements" | 4 minutes | builds; under `xvfb-run` it opens its window and keeps presenting |
 | the game without graphics | 1 minute | boots to the start-up screens |
 | `port/docker/build-linux32.sh` | 8 minutes, downloads included | builds; under Xvfb it runs 300 frames (command above) and ends with 0 |
 
@@ -216,18 +149,14 @@ now 4 minutes from nothing and 10 seconds with nothing changed).
   not change. The first line of the script's output says how many units
   were compiled. The port's own C files, the Windows glue and the
   generated stubs are kept the same way.
-- The symbol renames after the compile (`_pN` suffixes, the C++ names of
-  `tools/extab_user_renames.json`): `X.o.post` is the object after both,
-  `X.o.post.json` the hash of the object and of the `_pN` table it was made
-  from, the symbol listings the steps read, and the hash of the unit's
-  rename lines. When the object, `tools/extab_user_renames.json`,
-  `symbols.txt` and the renaming code are all unchanged, `X.o.post` is
-  copied; when one of the tables changed, the lines are computed again
-  from the kept listings and `X.o.post` is still used where they come out
-  the same. `bss_sizes.json` holds the sizes read from each object, by its
-  hash. What an earlier run kept is read in the main thread; only work
-  that starts programs goes to the thread pool. The rest (stub and
-  linker script generation) runs every time.
+- The C++ functions' names (the compiler writes Itanium ones, the link wants
+  those of `symbols.txt`; `mwcc_symbol_names` in `link_census.py`): `X.o.post`
+  is the object with the names changed, `X.o.post.json` the hash of what it
+  was made from (the object, `symbols.txt`, the renaming code). While that is
+  the same, `X.o.post` is copied. `bss_sizes.json` holds the sizes read from
+  each object, by its hash. What an earlier run kept is read in the main
+  thread; only work that starts programs goes to the thread pool. The rest
+  (stub and linker script generation) runs every time.
 - `gfx_link.rsp` is rewritten only when its text or a file it names
   changed, so an unchanged set of objects is not linked again.
 - `mkgp2-launcher.exe` and `mkgp2-hires.exe` are rebuilt when a file of
@@ -376,9 +305,7 @@ through LLVM IR (MWCC's vtable, struct return and data layout conventions
 are applied there), are laid out by GNU ld linker scripts at the original
 distances, and use GCC conventions MSVC has no switch for
 (`-fpcc-struct-return`, `-mno-ms-bitfields`, AT&T assembly in the generated
-stubs). So the Windows build is the MinGW-w64 one on every host. The
-skeleton under `port/CMakeLists.txt` (no game code) does build with MSVC,
-see "Windows" above.
+stubs). So the Windows build is the MinGW-w64 one on every host.
 
 What is the same program on both hosts and what differs:
 
@@ -471,17 +398,9 @@ backend, `Vector` in `Algebra.h`) were not examined.
 
 ## Test
 
-```sh
-ctest --test-dir build/pc --output-on-failure
-```
-
-One test, `smoke_headless`: starts the executable headless for three frames.
-It needs no display or GPU, so it also runs in CI
-(`.github/workflows/port.yml`, which runs only in this repository and only
-when `port/` changes).
-
-The same workflow builds the game, without running it (there is no disc
-image in CI, and nothing that is not public is put there):
+CI (`.github/workflows/port.yml`, which runs only in this repository and only
+when `port/` or the game's sources change) builds the game without running it
+(there is no disc image in CI, and nothing that is not public is put there):
 
 - `windows`: the whole game for 32-bit Windows with rendering, on Windows
   (`port/windows/build.ps1`, "Building on Windows without WSL").
