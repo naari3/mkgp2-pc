@@ -26,6 +26,7 @@ build time; everything else is under `port/`. How to build and run:
 | [`fuzz.md`](fuzz.md) | Random input that can be played again, and leaving every screen at every age: how to look for crashes no fixed procedure finds |
 | [`float_math.md`](float_math.md) | Floating point with the console's results to the last bit: matrix, vector, trigonometry and square root functions, the game's own code (rounding, fused multiply-adds), and the checks of both against `main.dol`'s own code |
 | [`checker_reach.md`](checker_reach.md) | What the checker of the game's code against `main.dol` reaches: functions no play calls and functions it cannot compare, with the reasons (`port/tools/never_called.py`) |
+| [`behavior_check.md`](behavior_check.md) | Measuring the numbers and rules of mkgp2-decomp's `docs/behavior/` in the running game (`port/tools/behavior_check.py`) |
 | [`64bit.md`](64bit.md) | Assessment: what assumes 4-byte pointers, counted, and the ways to a 64-bit build |
 | [`layout.md`](layout.md) | Directory map, third-party code, which SDK library comes from where |
 | [`readiness.md`](readiness.md) | Assessment of how far the decomp is from a port: measured gaps, comparable projects, staged plan (estimates) |
