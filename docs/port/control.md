@@ -86,6 +86,7 @@ Looking:
 | `path` / `path <first> [count]` | during a race: how many nodes the course's path has; each node's place `x y z` and flag |
 | `overlay` | the text of the game's debug overlay on the last frame (only with debugging on, see [`debug.md`](debug.md)) |
 | `shot <file>` | the picture of the next frame drawn goes to the file: `.jpg` (at most 1280 wide) or `.png` (as drawn). `ok` comes when the file is written. Give a full path; a relative one is taken from the game's working directory |
+| `usage` | what can run out: address space taken, free and the largest hole, private memory, threads, handles, the game's own heap (used, free, largest hole, blocks), sound frames rendered since the start ([`soak.md`](soak.md)) |
 | `sym <name>` | address of a symbol of the executable (functions and data keep the decompilation's names) |
 | `read <where> [count]` | bytes in hex (default 16, at most 4096). `<where>` is `name`, `name+0x10` or a number |
 | `u32` / `u16` / `f32 <where> [count]` | the same as 32-bit words, 16-bit words, floats |

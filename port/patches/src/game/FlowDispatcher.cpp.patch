@@ -98,7 +98,30 @@
          } while (!GetInputManager()->GetPlayer(0)->IsPressed(INPUT_TEST));
          delete hud;
          Frame_PostDrawOverlay();
-@@ -339,6 +408,25 @@ void FlowDispatcher::TransitionTo(int index) {
+@@ -333,12 +402,48 @@ void FlowDispatcher::TransitionTo(int index) {
+     if (currentIndex != FLOWJUMP_MENU && current) {
+         delete current;
+     }
++#ifndef __MWERKS__
++    /* PC port: the test menu ends by starting the machine anew, so it leaves
++     * the cabinet link shut down and its buffers freed. Here the menu of the
++     * port and the control port also lead out of it; without the buffers the
++     * next network game would connect and never send or take a byte. */
++    if (currentIndex == MKGP2PC_FLOW_TEST) {
++        mkgp2pc_link_forget_old();
++        TCPConn_InitBuffers();
++        PCBComm_Init();
++    }
++    if (index == MKGP2PC_FLOW_TEST) {
++        /* it makes its own */
++        PCBComm_Shutdown();
++        FreeMediaBuffers();
++        mkgp2pc_link_forget_old();
++    }
++#endif
+     SpriteHandlePool_GC();
+     SpriteHandle_ResetAll();
+     SceneFlow_DefaultGetZero(-2);
      SceneFlow_InitCleanupList();
      ++cleanupTag;
      SceneFlow_SetCleanupTag(cleanupTag);
@@ -124,7 +147,7 @@
      if (index == FLOWJUMP_MENU) {
          DebugPrintf("return main menu\n");
          currentIndex = FLOWJUMP_MENU;
-@@ -363,6 +451,14 @@ void FlowDispatcher::TransitionTo(int index) {
+@@ -363,6 +468,14 @@ void FlowDispatcher::TransitionTo(int index) {
          int size = HeapStats_DumpForTag(g_emptyLabel, 0);
          DebugPrintf(entries[currentIndex].name);
          current = entries[currentIndex].create();

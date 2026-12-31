@@ -23,7 +23,9 @@
 int OSDisableInterrupts(void);
 int OSRestoreInterrupts(int);
 void mkgp2pc_mediaboard_tick(void); /* port/platform/triforce/mediaboard.c */
+#include <mkgp2pc/nav.h>
 #include <mkgp2pc/save_file.h>
+#include <mkgp2pc/usage.h>
 
 /* port/platform/triforce/baseboard.c: the backup memory and its file */
 void mkgp2pc_baseboard_flush(void);
@@ -621,6 +623,7 @@ static int s_keyMap[KEY_ACTIONS][KEYS_PER_ACTION] = {
 static int s_keyDefaults[KEY_ACTIONS][KEYS_PER_ACTION]; /* the table before MKGP2PC_KEYS */
 void mkgp2pc_hires_init(void); /* gx_shim.cpp */
 void mkgp2pc_hires_toggle(void);
+void mkgp2pc_hires_flow_changed(void);
 
 static void key_map_load(void) {
   const char* p = getenv("MKGP2PC_KEYS");
@@ -1967,6 +1970,20 @@ void VIWaitForRetrace(void) {
     aurora_end_frame();
     mkgp2pc_gxlog_frame_next();
     s_inFrame = false;
+  }
+  static int s_flow = -1;
+  int flow = mkgp2pc_nav_current_flow();
+  if (flow != s_flow && !s_inFrame) {
+    s_flow = flow;
+    if (flow == MKGP2PC_FLOW_MENU) { /* what grows from game to game, docs/port/soak.md */
+      Mkgp2pcUsage u;
+      mkgp2pc_usage(&u);
+      fprintf(stderr, "usage: address space %llu MB taken, %llu MB free, %llu MB in one piece; private %llu MB; %d threads, %d handles\n",
+              u.spaceUsed >> 20, u.spaceFree >> 20, u.spaceLargest >> 20, u.privateBytes >> 20, u.threads, u.handles);
+    }
+    if (flow != MKGP2PC_FLOW_RACE && flow != MKGP2PC_FLOW_CHALLENGE) {
+      mkgp2pc_hires_flow_changed();
+    }
   }
   hires_wait();
   t[2] = SDL_GetTicksNS();
