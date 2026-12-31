@@ -1224,14 +1224,21 @@ static Work collect(Disc& disc, const Options& o) {
     Tex t;
   };
   std::map<std::string, Found> glyphMain, glyphOutline;
-  std::string only = lower(o.only);
+  std::vector<std::string> only;  // the parts of --only, between commas
+  for (size_t at = 0; at < o.only.size();) {
+    size_t end = std::min(o.only.find(',', at), o.only.size());
+    if (end > at) only.push_back(lower(o.only.substr(at, end - at)));
+    at = end + 1;
+  }
   size_t count = 0, total = disc.files.size();
   int lastPercent = -1;
   for (auto& f : disc.files) {
     int percent = (int)(100 * ++count / total);
     if (percent != lastPercent) say("progress %d", lastPercent = percent);
     std::string base = lower(f.first.substr(f.first.rfind('/') + 1));
-    if (!only.empty() && base.find(only) == std::string::npos) continue;
+    if (!only.empty() && std::none_of(only.begin(), only.end(), [&](const std::string& part) {
+          return base.find(part) != std::string::npos;
+        })) continue;
     if (o.models && base.size() >= 4 && base.compare(base.size() - 4, 4, ".dat") == 0) {
       Bytes d = disc.at(f.second.first, f.second.second);
       if (dat_bytes(d)) {

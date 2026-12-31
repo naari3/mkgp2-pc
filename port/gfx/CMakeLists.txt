@@ -33,6 +33,36 @@ set(AURORA_ENABLE_THP OFF CACHE BOOL "")
 set(AURORA_ENABLE_TESTS OFF CACHE BOOL "")
 add_subdirectory(../extern/aurora aurora EXCLUDE_FROM_ALL)
 
+# With MSAA Aurora makes every listed pipeline twice at the start: for the
+# frame buffer and, with one sample, for off-screen buffers
+# (GXCreateFrameBuffer), which neither the game nor the port uses. In a
+# 32-bit process the second 1,267 cost up to a gigabyte of address space with
+# the software driver, and on every system the time to compile them
+# (docs/port/antialiasing.md). One of them would still be made when first
+# drawn with. The submodule stays as it is: a copy without the second list is
+# compiled in its place.
+function (mkgp2_scene_pipelines_only target)
+  get_target_property(_dir ${target} SOURCE_DIR)
+  set(_from "${_dir}/lib/gfx/pipeline_cache.cpp")
+  set(_to "${CMAKE_CURRENT_BINARY_DIR}/aurora_changed/pipeline_cache.cpp")
+  file(READ "${_from}" _text)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_from}")
+  set(_old "if (offscreen.key != scene.key) {")
+  string(FIND "${_text}" "${_old}" _at)
+  if (_at EQUAL -1)
+    message(FATAL_ERROR "${_from} has changed: look at mkgp2_scene_pipelines_only in port/gfx/CMakeLists.txt")
+  endif ()
+  string(REPLACE "${_old}" "if (false) {" _text "${_text}")
+  string(REPLACE "#include \"../" "#include \"${_dir}/lib/" _text "${_text}")
+  file(CONFIGURE OUTPUT "${_to}" CONTENT "${_text}" @ONLY)
+  get_target_property(_sources ${target} SOURCES)
+  list(FILTER _sources EXCLUDE REGEX "(^|/)lib/gfx/pipeline_cache\\.cpp$")
+  set_target_properties(${target} PROPERTIES SOURCES "${_sources}")
+  target_sources(${target} PRIVATE "${_to}")
+  target_include_directories(${target} PRIVATE "${_dir}/lib/gfx")
+endfunction ()
+mkgp2_scene_pipelines_only(aurora_gx)
+
 if (MINGW)
   # link_census.py --gfx --os windows compiles the glue itself (it has to
   # match names with and without the COFF underscore); see dawn_mingw.cpp
