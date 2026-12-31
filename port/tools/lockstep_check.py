@@ -352,8 +352,9 @@ def table(args):
             if rest:
                 fn = rest.group(2)[:int(rest.group(1))] if rest.group(1) else "__dt" if rest.group(3) else "__ct"
                 unnamed[(m.group(2)[:k], fn)] |= hs
+    symbols_text = open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8").read()
     numbered = {}  # (unit, 1234): name, of the functions' statics
-    for m in re.finditer(r"^(\w+)\$(\d+) = \.\w+:0x(\w+);", open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8").read(), re.M):
+    for m in re.finditer(r"^(\w+)\$(\d+) = \.\w+:0x(\w+);", symbols_text, re.M):
         numbered[(unit_of(int(m.group(3), 16)), int(m.group(2)))] = m.group(1)
     for line in open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8"):
         m = re.match(r"(\S+) = (\.\w+):0x(\w+); // type:(\w+)(?: size:0x(\w+))?", line)
@@ -411,6 +412,13 @@ def table(args):
                 hosts = of_unit(re.sub(r"\$\d+$", "", name), addr)
                 if not hosts and name in mentioned and "scope:local" not in line:
                     hosts = kept.get(name, ())  # static in some units, a common variable in this one
+            if len(hosts) > 1 and "$" in name and sect in (".rodata", ".sdata2"):
+                # constants of the same name in several functions of a file: in the order of the source on both sides
+                stem, unit = name.split("$")[0], unit_of(addr)
+                same = sorted((int(q, 16), n) for n, q in re.findall(r"^(%s\$\d+) = \%s:0x(\w+);" % (re.escape(stem), sect), symbols_text, re.M)
+                              if unit_of(int(q, 16)) == unit)
+                if len(same) == len(hosts) and all(sizes.get(h) == size for h in hosts):
+                    hosts = {sorted(hosts)[[n for _, n in same].index(name)]}
             host = next(iter(hosts)) if len(hosts) == 1 else 0
             if name in ALIAS:
                 pass

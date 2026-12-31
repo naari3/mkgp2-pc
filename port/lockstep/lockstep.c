@@ -28,6 +28,7 @@
 #include <unistd.h>
 
 #include "../tests/gekko/gekko.h"
+#include "gx_calls.h"
 
 int OSDisableInterrupts(void);
 int OSRestoreInterrupts(int level);
@@ -365,10 +366,15 @@ static uint64_t env_read(uint32_t a, int n) {
   for (int k = 0; k < s_nrandom; k++) if (h == s_random[k]) return v;
   return n == 4 && !gk_float_load ? to_console(v, 0) : v;
 }
+static void gx_pipe(int n, uint64_t v);
+#define UNSET 0xA5 /* what the console's stack holds before a call */
+static uint32_t s_partColors[2]; /* HSD_TExpSetReg, GXChannel_PushChannelColors */
+static uint32_t s_low; /* the lowest place written on it */
 #define GX_PIPE(a) ((a) - 0xCC008000u < 0x20u) /* the write-gather pipe: vertex data of an inline GXPosition*() */
 static void env_write(uint32_t a, int n, uint64_t v) {
-  if (GX_PIPE(a)) return; /* what goes to the graphics processor */
+  if (GX_PIPE(a)) { gx_pipe(n, v); return; } /* what goes to the graphics processor */
   if (a - (uint32_t)(uintptr_t)s_stack < PSTACK) {
+    if (a < s_low) s_low = a;
     if (n == 8) { env_write(a, 4, v >> 32); env_write(a + 4, 4, (uint32_t)v); return; }
     for (int i = 0; i < n; i++, v >>= 8) {
       uint32_t k = a + i - (uint32_t)(uintptr_t)s_stack;
@@ -390,10 +396,82 @@ static void env_write(uint32_t a, int n, uint64_t v) {
   }
 }
 
+/* What the console's side sends to GX (gx_calls.h); the port's side is in
+ * mkgp2pc_gx_port (gx_log.c). */
+extern GxLog mkgp2pc_gx_port;
+static GxLog s_gx;
+static const struct { const char *name, *args; } kGx[] = {
+#define X(name, args) {#name, args},
+    GX_CALLS(X, X)
+#undef X
+};
+enum { GX_KINDS = sizeof kGx / sizeof *kGx };
+static int gx_kind(const char* name) {
+  for (int k = 0; k < GX_KINDS; k++) if (strcmp(kGx[k].name, name) == 0) return k;
+  return -1;
+}
+static uint32_t gx_word(uint32_t at, int size) { /* as it stands in the port's memory */
+  gk_float_load = 1;
+  uint32_t v = (uint32_t)env_read(at, size);
+  gk_float_load = 0;
+  return v;
+}
+static void gx_words(uint32_t at, int size, int count) {
+  for (int i = 0; i < count; i++) gx_put(&s_gx, at ? gx_word(at + i * size, size) : 0);
+}
+static void gx_console(const char* name) {
+  int k = gx_kind(name), head = s_gx.n, g = 3, f = 1;
+  if (k < 0) return;
+  gx_put(&s_gx, 0);
+  for (const char* s = kGx[k].args; *s;) {
+    char type = *s++;
+    if (type == 'f') {
+      float x = (float)gk_f[f++][0];
+      uint32_t v;
+      memcpy(&v, &x, 4);
+      gx_put(&s_gx, v);
+      continue;
+    }
+    uint32_t v = gk_r[g++];
+    int n = strtol(s, (char**)&s, 10);
+    switch (type) {
+    case 'h': gx_put(&s_gx, (uint16_t)v); break;
+    case 'b': gx_put(&s_gx, (uint8_t)v); break;
+    case 'm': case 't': gx_words(v, 4, n); break;
+    case 'k': gx_words(v, 2, n); break;
+    case 'B': gx_words(v, 1, n); break;
+    case 'N': for (int i = 0; i < 3; i++) gx_words(v + 16 * i, 4, 3); break;
+    case 'M': gx_words(v, 4, gk_r[5] == 1 ? 8 : 12); break;
+    case 'C': /* (HSD_TExpSetReg sends registers of which it set one member) */
+      for (int i = 0; i < 4; i++) {
+        uint32_t c = (uint32_t)env_read(v + i, 1);
+        gx_put(&s_gx, c == UNSET && v - (uint32_t)(uintptr_t)s_stack < PSTACK ? GX_UNSET : c);
+      }
+      break;
+    case 'S': for (int i = 0; i < 4; i++) gx_put(&s_gx, (uint16_t)env_read(v + 2 * i, 2)); break;
+    case 'V': case 'W':
+      for (; gx_word(v, 4) != 0xFF && s_gx.n < head + 200; v += type == 'V' ? 8 : 16) {
+        gx_words(v, 4, type == 'V' ? 2 : 3);
+        if (type == 'W') gx_words(v + 12, 1, 1);
+      }
+      break;
+    default: gx_put(&s_gx, v);
+    }
+  }
+  s_gx.w[head] = (uint32_t)k << 16 | (s_gx.n - head - 1);
+}
+static void gx_pipe(int n, uint64_t v) {
+  static int kind[5] = {-1, -1, -1, -1, -1};
+  if (n > 4) { gx_pipe(4, v >> 32); gx_pipe(4, (uint32_t)v); return; }
+  if (kind[n] < 0) kind[n] = gx_kind(n == 1 ? "GXParam1u8" : n == 2 ? "GXParam1u16" : "GXParam1u32");
+  gx_put(&s_gx, (uint32_t)kind[n] << 16 | 1);
+  gx_put(&s_gx, (uint32_t)v & (n == 4 ? ~0u : (1u << (8 * n)) - 1));
+}
+
 /* A GX call that only sends commands to the graphics processor and gives
  * nothing back: the console's side goes on without it, the port's sends its
- * own to the port's renderer. What reaches the screen is not compared, the
- * rest of the function is. (GXInit* fill objects of the game, GXGet* answer:
+ * own to the port's renderer. Both sides' calls are compared at the end of
+ * the function (gx_compare). (GXInit* fill objects of the game, GXGet* answer:
  * those still stop the comparison.) */
 static int gx_command(const char* name) {
   static const char* const prefix[] = {"GXSet", "GXLoad", "GXInvalidate", "GXClear", "GXBegin", "GXCallDisplayList",
@@ -682,6 +760,7 @@ static int env_call(uint32_t* fn) {
     if (strcmp(os, "OSGetTick") == 0) { gk_r[3] = (uint32_t)console_time(); return 1; }
     if (strcmp(os, "OSGetTime") == 0) { int64_t t = console_time(); gk_r[3] = t >> 32, gk_r[4] = (uint32_t)t; return 1; }
     if (strcmp(os, "DebugPrintf") == 0) return 1; /* a line on the console's debug output, nothing in memory */
+    gx_console(os);
     if (transform(os) || gx_command(os)) return 1;
     /* taken and given back within one function; the port's threads never
      * switch in the middle of the console's side */
@@ -713,6 +792,10 @@ static int env_call(uint32_t* fn) {
   }
   const Fn* f = by_ppc(*fn);
   if (f) narrow_stack(f);
+  /* these two send colours of which they set one member: the rest of their
+   * frame is to look unset, not like what an earlier function left there */
+  if (*fn == s_partColors[0] || *fn == s_partColors[1])
+    memset((void*)(uintptr_t)(gk_r[1] - 0x200), UNSET, 0x200), s_low = s_low < gk_r[1] - 0x200 ? s_low : gk_r[1] - 0x200;
   return 0;
 }
 static void stop(const char* why, uint32_t pc, uint32_t what) {
@@ -782,6 +865,8 @@ typedef struct {
   uint32_t r3, r4;
   double f1;
   Writes w;
+  GxLog gx;         /* what the console's side sent to GX */
+  int gxFrom;       /* where the port's own begins in mkgp2pc_gx_port */
 } Call;
 static Call s_call[512];
 
@@ -794,6 +879,9 @@ static void run_console(Call* c, uint32_t* sp) {
   uint32_t* arg = sp + 2;
   uint32_t top = (uint32_t)(uintptr_t)s_stack + PSTACK - 0x1000;
   uint32_t out = top + 8;
+  if (s_low) memset((void*)(uintptr_t)s_low, UNSET, (uint32_t)(uintptr_t)s_stack + PSTACK - s_low);
+  else memset(s_stack, UNSET, PSTACK);
+  s_low = (uint32_t)(uintptr_t)s_stack + PSTACK;
   memset(&gk_r[3], 0, 29 * 4);
   gk_r[0] = 0;
   memset(gk_f, 0, sizeof gk_f);
@@ -898,6 +986,9 @@ int lockstep_enter(uint32_t* sp) {
   c->fn = f;
   c->ret = sp[1];
   s_inside = 1;
+  if (!s_depth) mkgp2pc_gx_port.n = 0;
+  c->gxFrom = mkgp2pc_gx_port.n;
+  s_gx.n = 0;
   if (s_tracing > 0) port_step(f, sp + 2);
   if (f->trace && !s_tracing) s_tracing = -1, s_ncon = s_nport = 0;
   struct timespec from, to;
@@ -911,6 +1002,7 @@ int lockstep_enter(uint32_t* sp) {
     c->w.n = s_nused;
     c->w.w = malloc(s_nused * sizeof(Word) + 1);
     for (int i = 0; i < s_nused; i++) c->w.w[i] = s_word[s_used[i]];
+    if (s_gx.n) for (int i = 0; i < s_gx.n; i++) gx_put(&c->gx, s_gx.w[i]);
   } else {
     f->stopped++;
     if (!f->why[0]) strcpy(f->why, s_why);
@@ -946,6 +1038,7 @@ static int same(uint32_t v, uint32_t h) {
 }
 
 static void report(void);
+static unsigned long long s_gxCalls; /* entries of gx_calls.h that were compared */
 static int s_next;
 static int vtable(uint32_t v) {
   Obj* o = object(v);
@@ -974,6 +1067,39 @@ static void note(Call* c, const char* where, uint32_t v, uint32_t h) {
   memcpy(&b, &h, 4);
   if (c->fn->notes++ < (unsigned)s_notes)
     fprintf(s_out, "  %s: %s console %08x (%.9g) port %08x (%.9g)\n", c->fn->name, where, v, a, h, b);
+}
+
+int lockstep_logging(void) { return s_mine && s_depth && !s_inside; }
+
+/* The two lists of a call side by side: the first difference is noted. */
+static int gx_compare(Call* c) {
+  const GxLog *a = &c->gx, *b = &mkgp2pc_gx_port;
+  int i = 0, j = c->gxFrom, k = 0;
+  static int f32 = -1, u32;
+  if (f32 < 0) f32 = gx_kind("GXParam1f32"), u32 = gx_kind("GXParam1u32");
+  char buf[160];
+  for (; i < a->n && j < b->n; k++) {
+    int x = a->w[i] >> 16, y = b->w[j] >> 16, n = a->w[i] & 0xFFFF, m = b->w[j] & 0xFFFF;
+    if (y == f32) y = u32; /* (a stfs or a stw to the pipe) */
+    if (x != y || n != m) {
+      if (c->fn->notes++ < (unsigned)s_notes)
+        fprintf(s_out, "  %s: GX call %d console %s (%d words) port %s (%d words)\n", c->fn->name, k, kGx[x].name, n, kGx[y].name, m);
+      return 1;
+    }
+    for (int q = 1; q <= n; q++)
+      if (!same(a->w[i + q], b->w[j + q]) && a->w[i + q] != GX_UNSET) {
+        snprintf(buf, sizeof buf, "GX call %d %s word %d", k, kGx[x].name, q - 1);
+        note(c, buf, a->w[i + q], b->w[j + q]);
+        return 1;
+      }
+    i += n + 1, j += m + 1;
+  }
+  s_gxCalls += k;
+  if (i >= a->n && j >= b->n) return 0;
+  if (c->fn->notes++ < (unsigned)s_notes)
+    fprintf(s_out, "  %s: GX call %d only on the %s: %s\n", c->fn->name, k, i < a->n ? "console" : "port",
+            kGx[(i < a->n ? a->w[i] : b->w[j]) >> 16].name);
+  return 1;
 }
 
 uint32_t lockstep_leave(uint32_t eax, uint32_t edx, uint8_t* fpu, uint32_t esp) {
@@ -1049,7 +1175,9 @@ uint32_t lockstep_leave(uint32_t eax, uint32_t edx, uint8_t* fpu, uint32_t esp) 
       note(c, buf, v & m, h & m);
     }
     free(c->w.w);
+    n += gx_compare(c);
   }
+  free(c->gx.w);
   if (n && f->notes <= (unsigned)s_notes) { /* the call's arguments */
     uint32_t* arg = (uint32_t*)(uintptr_t)c->args + 2;
     fprintf(s_out, "    call %u, arguments", f->calls);
@@ -1095,6 +1223,7 @@ static void report(void) {
     if (f->calls) fprintf(o, "F %s calls %u checked %u differ %u own %u stopped %u %s\n", f->name, f->calls, f->checked, f->differ, f->own, f->stopped, f->why[0] ? f->why : "-");
     if (f->seconds >= 0.1) fprintf(o, "T %s %.1f\n", f->name, f->seconds);
   }
+  fprintf(o, "GX %llu\n", s_gxCalls);
   fclose(o);
   fflush(s_out);
 }
@@ -1185,6 +1314,8 @@ __attribute__((constructor)) static void start(void) {
       s_fn[s_nfn].ppc = x, s_fn[s_nfn].host = y, s_fn[s_nfn].check = n, s_fn[s_nfn].left = each;
       s_fn[s_nfn].sig = strdup(a), s_fn[s_nfn].name = strdup(b);
       if (strncmp(b, "Profiler_RecordFrame", 20) == 0) s_record = x;
+      if (strcmp(b, "HSD_TExpSetReg") == 0) s_partColors[0] = x;
+      if (strncmp(b, "GXChannel_PushChannelColors", 27) == 0) s_partColors[1] = x;
       if (strcmp(b, "OSFreeToHeap") == 0) s_freeToHeap = s_nfn;
       for (int k = 0; k < s_nwide; k++) if (strstr(b, s_wide[k].class)) s_fn[s_nfn].wide |= 1 << k;
       s_nfn++;

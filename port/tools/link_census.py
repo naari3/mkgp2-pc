@@ -724,13 +724,13 @@ def compile_one(path, target):
 def mwcc_ir(text, path):
     """A unit's LLVM IR with MWCC's conventions put in, one module of
     port/tools each: data layout, division, shifts, bool, conversions, fused
-    multiply-adds, struct returns, arguments by value, memcpy, and with
-    graphics the writes to the console's command FIFO."""
+    multiply-adds, struct returns, arguments by value, memcpy, and where
+    there is a use for them the writes to the console's command FIFO."""
     text, _ = mwcc_data_layout.rewrite(text, DATA_OBJECTS, mwcc_data_layout.unit_ranges(ROOT).get(path, ()))
     for step in (mwcc_int_div.rewrite, mwcc_shift.rewrite, mwcc_bool.rewrite, mwcc_fp_conv.rewrite,
                  lambda s: mwcc_fmadd.rewrite(s, path), mwcc_struct_return.rewrite, mwcc_byvalue.rewrite, mwcc_memcpy.rewrite):
         text, _ = step(text)
-    if GFX:
+    if GFX or LOCKSTEP:  # (port/lockstep/gx_calls.h)
         text, _ = mwcc_fifo.rewrite(text)
     return text
 
@@ -1359,6 +1359,11 @@ def main():
                         placed = []
                         if n in ("gekko_math.c", "gx_min.c"):
                             placed = SSE_MATH + ["-ffp-contract=off"]
+                        if n == "gx_min.c" and LOCKSTEP:  # port/lockstep/gx_log.c calls them
+                            placed += ["-D%s=mkgp2pc_own_%s" % (g, g) for g in (
+                                "GXSetProjection", "GXSetProjectionv", "GXSetViewport", "GXSetViewportJitter")]
+                        if n == "video_min.c" and LOCKSTEP:
+                            placed += ["-DGXDrawDone=mkgp2pc_own_GXDrawDone", "-DGXWaitDrawDone=mkgp2pc_own_GXWaitDrawDone"]
                         if n == "lockstep.c":
                             placed = SSE_MATH + ["-frounding-math"]
                             src2 = os.path.join(ROOT, "port", "tests", "gekko", "gekko.c")
