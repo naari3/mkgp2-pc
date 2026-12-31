@@ -1663,6 +1663,8 @@ executable.
   config version the old rows are dropped by the tool and the list has to
   be collected again.
 
+- 2026-12-31: 1,267 GX pipelines (section 84): linked versus with two
+  copies on all 16 course slots, forwards and reversed.
 - 2026-12-30, later: 1,201 GX pipelines (section 67): time attack on all
   courses, the eight challenge games and linked versus with two and four
   copies added.
@@ -3810,3 +3812,41 @@ A card that cannot be written ends on the game's own error screen, E52
 ([backup_memory.md](backup_memory.md)); nothing to change.
 
 Checked on Linux and under Wine only, not on real Windows.
+
+## 84. Pipelines of linked versus on every course (2026-12-31)
+
+Section 67 collected versus with the default course only: the course
+select took the first slot each time. `sync_smoke.py --course N[r]` now
+races slot N (0 to 15, two to a cup, short then long) of the versus course
+select, `r` for reversed. In a linked game each cabinet votes for the slot
+under its cursor and the host takes the most votes
+(`PCBComm_ComputeSyncState`, `info.course.track` = `g_courseSelection`), so
+writing the GP choice (`g_cupId` and so on, as `sanitize_play.py` does) does
+nothing: the host's snapshot sets the course at the end of `FLOW_BT_PLEASE`.
+The tool instead writes the cursor (`selection`, +0x08) and the reverse flag
+(+0x1C) of each copy's `clFlowCourse` (`g_flowDispatcher` +0x08, `clFlow`
++0x08) while it is still selecting (`state` +0x0C is 1), presses nothing
+until every copy's cursor is set, and the next press decides. Checked with
+`MKGP2PC_TRACE_DVD=1`: the slots load YI, MR, DN, DK, WC, WA, PC, KP and RB
+files as chosen.
+
+Two more fixes to the tool: a race met before any copy was past the entry
+screen is the attract loop's demonstration race and does not count, and no
+press goes to a copy that is on the entry screen before the others have
+reached it.
+
+All 32 races (Linux, graphics build, MKGP2PC_FAST, two copies, each with
+the 1,193-row list of section 67) went to the goal and back to the attract
+loop; 5 of them needed a second try because the two copies did not meet in
+the entry screen (copies out of step at full speed; the newest main, with
+section 83's link change, met every time without hires). New pipelines in
+the running race: 0 to 16 a copy. Merged with the shipped list: 1,201 ->
+1,267 rows.
+
+With the high-resolution textures on, at full speed the copies met in the
+entry screen in only 1 of 7 tries (with or without `sources.txt`): the
+copies get out of step. At real speed (`--realtime`) they met, and the
+versus race handed over 0 KB of textures while running, with a build that
+does not hold at all while linked (section 76), because a file's textures are asked for when it is opened and come
+over during the loading frames.
+
