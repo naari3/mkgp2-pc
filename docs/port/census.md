@@ -3589,6 +3589,13 @@ linked copies give up on one that sends nothing for 180 polls, 3 s
 (section 72), and a hold may last up to 20 s. In a linked play
 (`mkgp2pc_netlink_enabled`) the hold now ends after 1 s.
 
+2026-12-31: not even that. 180 polls are 3 s only at 60 frames a second;
+at full speed (F10, or `MKGP2PC_FAST` in the cloud) they pass in a
+fraction of that. In a linked play there is now no hold at all. A linked
+race at real speed with the high-resolution textures still handed over
+0 KB of textures while running (section 84): the textures asked for when
+the course's files are opened come over during the loading frames.
+
 ## 77. A single press in the network entry screen got lost (2026-12-30)
 
 What else besides the entry's roles (section 74) the link hands over in a

@@ -88,7 +88,7 @@ the first 120 frames of one, the course loading) it is held between two
 frames until they are all on the GPU; meanwhile the last picture is shown
 again (`port/gfx/video_aurora.c`, `hires_wait`). The log says
 `hires: N textures of the opened files ready at retrace R, held S s`; the
-title bar counts down when it takes longer than 0.3 s. In a linked play the hold ends after 1 s at most, as the other copies give up on one that sends nothing for 3 s (census.md 72); what is left is then handed over a frame at a time. A file opened in the
+title bar counts down when it takes longer than 0.3 s. In a linked play there is no hold: the other copies give up on one that sends nothing for 180 polls (census.md 72), which at full speed is much less than 3 s; the textures asked for at the file opening come over during the loading frames instead (census.md 84). A file opened in the
 running race (the results' pictures near the goal) is handed over a frame at
 a time as before. A folder without `sources.txt` loads textures when first
 drawn and says so (`hires: no current sources.txt ...`), and the game
