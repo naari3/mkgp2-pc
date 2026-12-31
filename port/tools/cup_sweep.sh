@@ -25,10 +25,13 @@ python3 - <<'PY' |
 import os, re
 cups = [int(c) for c in os.environ["CUPS"].split()]
 src = open("src/game/clFlow.cpp").read()
+# the tables name cups by enum (include/game/GameIds.h)
+names = {n: int(v, 0) for n, v in re.findall(r"\b([A-Za-z_]\w*) = (-?\w+),", open("include/game/GameIds.h").read())}
 def table(name):
     body = src[src.index(name):]
     body = body[body.index("{"):body.index("};")]
-    return [[int(v, 0) for v in re.findall(r"-?\w+", row)] for row in re.findall(r"\{([^{}]*)\}", body)]
+    return [[names[v] if v in names else int(v, 0) for v in re.findall(r"-?\w+", row)[:3]]
+            for row in re.findall(r"\{([^{}]*)\}", body)]
 rounds = table("CupCourseEntry g_cupCourseEntries")
 seen = []
 for row, cup in enumerate([7, 1, 8, 2, 3, 4, 5, 6]):

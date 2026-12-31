@@ -36,6 +36,7 @@ VIRetraceCallback VISetPostRetraceCallback(VIRetraceCallback cb) {
   s_post = cb;
   return old;
 }
+extern volatile uint32_t mkgp2pc_os_retrace; /* os_min.c: MKGP2PC_FRAME_CLOCK */
 uint32_t VIGetRetraceCount(void) { return s_retrace; }
 
 void mkgp2pc_ni_mode_frame(void); /* gekko_math.c */
@@ -109,6 +110,7 @@ void VIWaitForRetrace(void) {
   }
   level = OSDisableInterrupts();
   s_retrace++;
+  mkgp2pc_os_retrace = s_retrace;
   mkgp2pc_control_tick(s_retrace, 1);
   mkgp2pc_script_tick(s_retrace);
   mkgp2pc_mediaboard_tick();
