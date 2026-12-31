@@ -84,10 +84,21 @@ def aurora_tree():
 
 
 def win_zlib():
-    """zlib's import library, built with Aurora (the game's own zlib calls go there)."""
+    """zlib for the Windows links (the game's own zlib calls go there). The
+    rendering executable takes the import library built with Aurora (its
+    libzlib1.dll goes into dist). The one without graphics takes MinGW's
+    static zlib when it is there (package libz-mingw-w64-dev), so that what
+    it links does not depend on whether the rendering build ran first; else
+    Aurora's, and win_zlib_dll() is then copied next to it."""
     aurora = os.path.join(aurora_tree()[0], "_deps", "zlib-build", "libzlib.dll.a")
-    ubuntu = "/usr/i686-w64-mingw32/lib/libz.a"  # package libz-mingw-w64-dev, linked into the executable
-    return ubuntu if not GFX and not os.path.exists(aurora) and os.path.exists(ubuntu) else aurora
+    ubuntu = "/usr/i686-w64-mingw32/lib/libz.a"
+    return ubuntu if not GFX and os.path.exists(ubuntu) else aurora
+
+
+def win_zlib_dll():
+    """The DLL behind Aurora's zlib import library, or None."""
+    dll = os.path.join(aurora_tree()[0], "_deps", "zlib-build", "libzlib1.dll")
+    return dll if os.path.exists(dll) else None
 
 
 # --gfx: objects for the rendering executable, which CMake links with Aurora
@@ -2222,6 +2233,8 @@ def main():
                  ["-Wl,--wrap=" + n for n in SAN_WRAPPED] if "address" in SAN else ["-Wl,--wrap=OSAllocFromHeap"] if VALGRIND else []) + ["-Wl,--version-script=" + private, "-Wl,-T," + script, "-Wl,-T," + bss_ld, "-o", exe, stubs, thunks] + port_objs + [
                  "@" + rsp] + defsyms + ["-lm", "-lpthread", "-lstdc++"] + (["-lz"] if os.path.exists("/usr/lib32/libz.so") else []) + [ "-Wl,--allow-multiple-definition", "-Wl,--no-warn-rwx-segments"]
         r = subprocess.run(cmd, capture_output=True, text=True)
+        if WIN and r.returncode == 0 and win_zlib().endswith(".dll.a") and win_zlib_dll():
+            shutil.copy2(win_zlib_dll(), os.path.dirname(exe))  # it does not start without it
         errs = [l for l in r.stderr.splitlines() if "error" in l or "undefined" in l]
         print(f"link: {'ok -> ' + os.path.relpath(exe, ROOT) if r.returncode == 0 else 'FAILED'}")
         if r.returncode != 0:
