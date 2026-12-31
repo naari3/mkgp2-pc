@@ -613,8 +613,10 @@ program is started from (`MKGP2PC_CARD_FILE` names another file).
   `aurora::gfx::present::submit` (crash record of 2026-11-12 04:44 JST,
   build 2502a6b). The cause is a fault in the first 32-bit Dawn package
   (see "32-bit Dawn packages"); the crashes at exit (before 01791c5) and
-  during play were the same one. With the `-r2` package resizing has not
-  been tried on Windows yet, so the window stays fixed for now.
+  during play were the same one. With the `-r2` package a size set by the
+  program works with Direct3D 12 in software (CI, [`gfxtest.md`](gfxtest.md));
+  dragging the frame on a PC with a graphics card has not been tried, so the
+  window stays fixed for now.
   On Windows 10 build 19045 (RTX 5070 Ti, D3D12, i686 build 8f2898e7),
   start at the default 4:3 size and let the attract demo play. Repeat with
   `MKGP2PC_SCALE=2`. The log reported 640x480 and 1280x960 respectively.

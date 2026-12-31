@@ -141,7 +141,7 @@ def run(args, name, env, out):
         full["MKGP2PC_NO_SHADER_WAIT"] = "1"
     screen = None
     if os.name != "nt":
-        screen = subprocess.Popen(["Xvfb", f":{args.display}", "-screen", "0", "1920x1200x24", "-fbdir", out], stderr=subprocess.DEVNULL)
+        screen = subprocess.Popen(["Xvfb", f":{args.display}", "-screen", "0", "1920x1200x24", "-fbdir", out, "-nocursor"], stderr=subprocess.DEVNULL)
         full["DISPLAY"] = f":{args.display}"
         time.sleep(1)
     began = time.time()

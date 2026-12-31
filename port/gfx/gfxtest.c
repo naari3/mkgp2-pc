@@ -960,7 +960,6 @@ int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*
   char path[600];
   bool ok = true;
   SDL_CreateDirectory(dir);
-  SDL_HideCursor(); /* (pictures read from the screen) */
   snprintf(path, sizeof(path), "%s/expect.txt", dir);
   s_expect = fopen(path, "w");
   make_textures();

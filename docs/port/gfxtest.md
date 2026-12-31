@@ -70,4 +70,21 @@ objects apart (`Key` in `gx_shim.cpp`). @GAME@
 
 ## What only a real PC can show
 
-@REAL@
+WARP follows Direct3D 12 exactly but is one well-behaved "driver". Not
+covered, and only to be seen on Windows with a graphics card:
+
+- the shader compiler and optimiser of the card's own driver, anisotropic
+  filtering and how it mixes two levels (WARP and llvmpipe differ by up to 12
+  of 255 there; the test allows 16);
+- speed: how long pipelines take, frame pace, the presentation modes, full
+  screen, variable refresh, more than one screen, scaling by Windows;
+- memory of the card, high-resolution textures under load, a lost device
+  (driver update, sleep), overlays that hook into the program;
+- the size of the window changed with the mouse (the test sets it from the
+  program; see `MKGP2PC_RESIZABLE` in [`build.md`](build.md));
+- the game's own pictures with Direct3D 12: CI has no disc image. Its GX
+  states are covered as far as the list of pipelines goes: they compile, but
+  only the scenes above are looked at.
+
+`gfxtest.py` on a real PC answers the first point in a minute, without the
+game ([`next_pc_build.md`](next_pc_build.md), item 21).
