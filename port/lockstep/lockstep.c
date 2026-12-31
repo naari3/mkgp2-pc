@@ -267,10 +267,23 @@ static int small_array(uint32_t a) {
  * an address of the port */
 static uint32_t s_random[8];
 static int s_nrandom;
+
+/* The bytes of the interpreter's stack last written one at a time (text
+ * that sprintf put in a buffer there): read as a halfword they are in the
+ * console's order, as the console's code reads them
+ * (TextManager::DecodeText tests `*(unsigned short *)cursor`). Not words:
+ * a colour built a byte at a time and copied by lwz/stw must keep the
+ * port's order. */
+static uint8_t s_stackBytes[PSTACK / 8];
+#define STACK_BYTE(a) (s_stackBytes[((a) - (uint32_t)(uintptr_t)s_stack) >> 3] >> (((a) - (uint32_t)(uintptr_t)s_stack) & 7) & 1)
 static uint64_t env_read(uint32_t a, int n) {
   uint64_t v = 0;
   if (a - (uint32_t)(uintptr_t)s_stack < PSTACK) {
     if (n == 8) return env_read(a, 4) << 32 | env_read(a + 4, 4);
+    if (n == 2 && STACK_BYTE(a) && STACK_BYTE(a + 1)) {
+      for (int i = 0; i < n; i++) v = v << 8 | *(uint8_t*)(uintptr_t)(a + i);
+      return v;
+    }
     for (int i = n; i-- > 0;) v = v << 8 | *(uint8_t*)(uintptr_t)(a + i);
     /* a float copied to the stack as a word, taken for a pointer on the way */
     if (gk_float_load && STATIC(v)) { Obj* o = object(v); if (o && o->host > 2) v = v - o->ppc + o->host; }
@@ -315,7 +328,12 @@ static void env_write(uint32_t a, int n, uint64_t v) {
   if (GX_PIPE(a)) return; /* what goes to the graphics processor */
   if (a - (uint32_t)(uintptr_t)s_stack < PSTACK) {
     if (n == 8) { env_write(a, 4, v >> 32); env_write(a + 4, 4, (uint32_t)v); return; }
-    for (int i = 0; i < n; i++, v >>= 8) *(uint8_t*)(uintptr_t)(a + i) = v;
+    for (int i = 0; i < n; i++, v >>= 8) {
+      uint32_t k = a + i - (uint32_t)(uintptr_t)s_stack;
+      *(uint8_t*)(uintptr_t)(a + i) = v;
+      if (n == 1) s_stackBytes[k >> 3] |= 1 << (k & 7);
+      else s_stackBytes[k >> 3] &= ~(1 << (k & 7));
+    }
     return;
   }
   uint32_t h = place(a, 1);
@@ -592,10 +610,12 @@ static int env_call(uint32_t* fn) {
     if (strcmp(os, "OSWaitSemaphore") == 0 || strcmp(os, "OSTryWaitSemaphore") == 0 || strcmp(os, "OSSignalSemaphore") == 0 ||
         strncmp(os, "DCFlush", 7) == 0 || strncmp(os, "DCInvalidate", 12) == 0 || strncmp(os, "DCStore", 7) == 0) { gk_r[3] = 1; return 1; }
     if (strcmp(os, "OSInitSemaphore") == 0) { env_write(gk_r[3], 4, gk_r[4]); return 1; } /* (os_thread.c's) */
-    /* hardware waits the port answers at once (jvs_si.c, baseboard.c, video_min.c):
-     * the console's side does the same, nothing of the game's changes */
+    /* hardware waits the port answers at once (jvs_si.c, baseboard.c):
+     * the console's side does the same, nothing of the game's changes.
+     * (Not VIWaitForRetrace: the port's runs the retrace callbacks, which
+     * change HSD_VIData; Frame_PostDrawOverlay then differed every frame.) */
     if (strcmp(os, "SIIsChanBusy") == 0) { gk_r[3] = 0; return 1; }
-    if (strcmp(os, "AmExi_WaitIdle") == 0 || strcmp(os, "VIWaitForRetrace") == 0) return 1;
+    if (strcmp(os, "AmExi_WaitIdle") == 0) return 1;
     if (strcmp(os, "DVDClose") == 0) { gk_r[3] = 1; return 1; } /* (dvd_min.c's: nothing to give back) */
     if (library(os)) return 1;
     if (strstr(os, "printf") && console_printf(os)) return 1;
@@ -1032,7 +1052,8 @@ __attribute__((constructor)) static void start(void) {
       for (int k = 0; k < s_nwide; k++) if (strstr(b, s_wide[k].class)) s_fn[s_nfn].wide |= 1 << k;
       s_nfn++;
     } else if (sscanf(line, "D %x %x %x %s", &x, &y, &z, a) == 4) {
-      if (s_nrandom < 8 && y == 4 && (strcmp(a, "seed") == 0 || strstr(a, "RandSeed") && a[0] == 'g' || strcmp(a, "g_vsSharedSeed") == 0))
+      if (s_nrandom < 8 && (y == 4 && (strcmp(a, "seed") == 0 || strstr(a, "RandSeed") && a[0] == 'g' || strcmp(a, "g_vsSharedSeed") == 0) ||
+                            strcmp(a, "g_lcgState") == 0)) /* rand()'s state (8 bytes in symbols.txt, the word at +0) */
         s_random[s_nrandom++] = z;
       if (s_nobj % 4096 == 0) s_obj = realloc(s_obj, (s_nobj + 4096) * sizeof *s_obj);
       s_obj[s_nobj++] = (Obj){x, y, z, strdup(a), strncmp(a, "__vt__", 6) == 0, strcmp(a, "g_itemObjectManager") == 0};
