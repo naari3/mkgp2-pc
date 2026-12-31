@@ -997,6 +997,12 @@ def write_stubs(missing, groups, path):
                            capture_output=True, text=True)
         have = {l.split()[0][1:] for l in r.stdout.splitlines()
                 if len(l.split()) >= 2 and l.startswith("_") and l.split()[1] == "T"}
+        # win_ir's and wchar16.c's printf family: glibc has no such names, and
+        # a stub in their place would leave every string unwritten
+        own = {n for n in missing if n.startswith("__mingw_")}
+        if own - have:
+            sys.exit("not in the MinGW runtime: " + " ".join(sorted(own - have)))
+        host |= own
         lost = sorted(host - have)
         host &= have
         if lost:
