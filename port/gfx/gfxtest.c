@@ -957,6 +957,76 @@ static bool take(int scene, const char* dir, const char* name, int (*shot)(const
   return ok && taken;
 }
 
+void mkgp2pc_device_lose(void); /* dawn_lose.cpp */
+
+/* What Windows and its user do to a window while the game runs. Frames go on
+ * during each; the pictures after all of them have to be the usual ones. */
+static void some_frames(SDL_Window* window, const char* what, bool done) {
+  const Uint64 start = SDL_GetTicks();
+  for (int i = 0; i < 30; i++) {
+    frame(SCENES - 1);
+  }
+  int x = 0, y = 0, w = 0, h = 0;
+  SDL_GetWindowPosition(window, &x, &y);
+  SDL_GetWindowSizeInPixels(window, &w, &h);
+  const SDL_DisplayID id = SDL_GetDisplayForWindow(window);
+  const SDL_DisplayMode* mode = id != 0 ? SDL_GetCurrentDisplayMode(id) : NULL;
+  printf("gfxtest: window %s%s: 30 frames in %u ms, %dx%d at %d,%d%s%s, display %dx%d %.0f Hz\n", what, done ? "" : " (not possible here)",
+         (unsigned)(SDL_GetTicks() - start), w, h, x, y, SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED ? ", minimized" : "",
+         SDL_GetWindowFlags(window) & SDL_WINDOW_OCCLUDED ? ", covered" : "", mode != NULL ? mode->w : 0, mode != NULL ? mode->h : 0,
+         mode != NULL ? mode->refresh_rate : 0.0f);
+}
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+/* The first mode of another size than the present one; back: the usual one. */
+static bool other_mode(bool back) {
+  typedef LONG(WINAPI * Change)(DEVMODEA*, DWORD);
+  typedef BOOL(WINAPI * Enum)(LPCSTR, DWORD, DEVMODEA*);
+  HMODULE user = GetModuleHandleA("user32.dll");
+  const Change change = (Change)(void*)GetProcAddress(user, "ChangeDisplaySettingsA");
+  const Enum list = (Enum)(void*)GetProcAddress(user, "EnumDisplaySettingsA");
+  if (change == NULL || list == NULL) {
+    return false;
+  }
+  if (back) {
+    return change(NULL, 0) == DISP_CHANGE_SUCCESSFUL;
+  }
+  DEVMODEA now = {.dmSize = sizeof(now)}, m = {.dmSize = sizeof(m)};
+  list(NULL, ENUM_CURRENT_SETTINGS, &now);
+  for (DWORD i = 0; list(NULL, i, &m); i++) {
+    if ((m.dmPelsWidth != now.dmPelsWidth || m.dmPelsHeight != now.dmPelsHeight) && m.dmPelsWidth >= 800 &&
+        m.dmBitsPerPel == now.dmBitsPerPel && change(&m, CDS_FULLSCREEN) == DISP_CHANGE_SUCCESSFUL) {
+      return true;
+    }
+  }
+  return false;
+}
+#endif
+static void window_changes(SDL_Window* window) {
+  int x = 0, y = 0;
+  SDL_GetWindowPosition(window, &x, &y);
+  some_frames(window, "as it was", true);
+  bool done = SDL_MinimizeWindow(window) && SDL_SyncWindow(window);
+  some_frames(window, "minimized", done);
+  done = SDL_RestoreWindow(window) && SDL_SyncWindow(window);
+  some_frames(window, "restored", done);
+  done = SDL_HideWindow(window) && SDL_SyncWindow(window);
+  /* (frames of a hidden window wait for it: aurora_update) */
+  done = SDL_ShowWindow(window) && SDL_SyncWindow(window) && done;
+  some_frames(window, "hidden and shown", done);
+  done = SDL_SetWindowPosition(window, -500, -300) && SDL_SyncWindow(window);
+  some_frames(window, "half off the screen", done);
+#ifdef _WIN32
+  done = other_mode(false);
+  some_frames(window, "on a display of another size", done);
+  done = other_mode(true);
+  some_frames(window, "on the first display again", done);
+#endif
+  done = SDL_SetWindowPosition(window, x, y) && SDL_SyncWindow(window);
+  some_frames(window, "back in place", done);
+}
+
 int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*), int (*shot_state)(void),
                     bool (*write)(const char*, const uint8_t*, uint32_t, uint32_t)) {
   char path[600];
@@ -1002,6 +1072,28 @@ int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*
       snprintf(name, 64, "%s_%dx%d", s_scenes[again[i]].name, w, h);
       ok = take(again[i], dir, name, shot, shot_state, write, window) && ok;
     }
+  }
+  if (getenv("MKGP2PC_GFXTEST_WINDOW") != NULL) {
+    window_changes(window);
+    static const int again[3] = {SCENES - 1, 7, 10}; /* edges, copies, flare: as if nothing had been */
+    for (int i = 0; i < 3; i++) {
+      char* name = malloc(64); /* (kept: s_picture) */
+      snprintf(name, 64, "%s_640x480", s_scenes[again[i]].name);
+      ok = take(again[i], dir, name, shot, shot_state, write, window) && ok;
+    }
+  }
+  if (getenv("MKGP2PC_GFXTEST_LOSE") != NULL) { /* the device goes: the program has to end and say why */
+    for (int i = 0; i < 30; i++) {
+      frame(SCENES - 1);
+    }
+    mkgp2pc_device_lose();
+    const Uint64 until = SDL_GetTicks() + 20000;
+    while (SDL_GetTicks() < until) {
+      frame(SCENES - 1);
+      SDL_Delay(5);
+    }
+    printf("gfxtest: 20 s without a device and still running WRONG\n");
+    ok = false;
   }
   if (s_expect != NULL) {
     fclose(s_expect);

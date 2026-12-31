@@ -156,12 +156,12 @@ if (MINGW)
   # link_census.py --gfx --os windows compiles the glue itself (it has to
   # match names with and without the COFF underscore); see dawn_mingw.cpp
   # and dawn_peek_z.cpp for the files left here.
-  add_executable(mkgp2-gfx dawn_mingw.cpp dawn_peek_z.cpp)
+  add_executable(mkgp2-gfx dawn_mingw.cpp dawn_peek_z.cpp dawn_lose.cpp)
   # gdi32 / user32: the dump's window picture (shot_win32.c)
   target_link_libraries(mkgp2-gfx PRIVATE dawn::webgpu_dawn gdi32 user32)
   target_compile_options(mkgp2-gfx PRIVATE -femulated-tls)
 else ()
-  add_executable(mkgp2-gfx dawn_peek_z.cpp video_aurora.c input_pad.c gx_shim.cpp audio_musyx.c shot_win32.c port_ui.cpp port_menu.cpp port_settings.cpp port_settings_menu.cpp debug_overlay.cpp diag.c gfxtest.c jpeg_min.c)
+  add_executable(mkgp2-gfx dawn_peek_z.cpp dawn_lose.cpp video_aurora.c input_pad.c gx_shim.cpp audio_musyx.c shot_win32.c port_ui.cpp port_menu.cpp port_settings.cpp port_settings_menu.cpp debug_overlay.cpp diag.c gfxtest.c jpeg_min.c)
   target_include_directories(mkgp2-gfx PRIVATE "${MKGP2_ROOT}/port/platform/include")
   # frame pointers: the stack lines of a dump follow them (diag.c)
   target_compile_options(mkgp2-gfx PRIVATE -fno-omit-frame-pointer)

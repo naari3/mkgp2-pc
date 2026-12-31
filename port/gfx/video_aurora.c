@@ -330,10 +330,13 @@ static void crash_picture(const char* dir) {
   free(pixels);
 }
 
+static bool s_deviceLost;
 static void crash_extra(const char* dir) {
   dump_text(dir);
   mkgp2pc_gxlog_write(dir, 1);
-  crash_picture(dir);
+  if (!s_deviceLost) { /* nothing can be read back from it */
+    crash_picture(dir);
+  }
 }
 
 /* Asks for the picture of the frame drawn and not yet handed over; it goes
@@ -626,6 +629,7 @@ void mkgp2pc_hires_init(void); /* gx_shim.cpp */
 void mkgp2pc_hires_toggle(void);
 void mkgp2pc_hires_flow_changed(void);
 void mkgp2pc_space_report(void);
+void mkgp2pc_device_lose(void); /* dawn_lose.cpp */
 
 static void key_map_load(void) {
   const char* p = getenv("MKGP2PC_KEYS");
@@ -946,6 +950,17 @@ static void log_callback(AuroraLogLevel level, const char* module, const char* m
     s_cacheMarker[0] = 0;
   }
   if (level == LOG_FATAL) {
+    if (strncmp(message, "Device lost", 11) == 0) {
+      /* The driver was restarted or updated, or the card did not answer for
+       * 2 s. Everything drawn with is gone with the device, and Aurora cannot
+       * make it anew: the game ends, and the first process says so and offers
+       * to start again (runtime/reset.c, docs/port/interruptions.md). */
+      s_deviceLost = true;
+      fprintf(stderr, "display: the graphics device is lost (driver restarted or updated, or the card did not answer); "
+                      "the game cannot draw any more and ends\n");
+      mkgp2pc_reset_device_lost();
+    }
+    mkgp2pc_baseboard_flush();
     /* where the game was when the library gave up: the log and a crash folder */
     char why[400];
     snprintf(why, sizeof(why), "fatal message of %s: %s", module, message);
@@ -1699,6 +1714,7 @@ static void show_save_problem(void) {
   shown = problem;
 }
 
+void mkgp2pc_audio_event(const SDL_Event* e); /* audio_musyx.c */
 static void pump_events(void) {
   show_save_problem();
   const AuroraEvent* event = aurora_update();
@@ -1711,6 +1727,7 @@ static void pump_events(void) {
       key_event(&event->sdl);
     }
     if (event->type == AURORA_SDL_EVENT) {
+      mkgp2pc_audio_event(&event->sdl);
       mkgp2pc_pad_event(&event->sdl);
     }
     ++event;
@@ -2262,6 +2279,16 @@ void VIWaitForRetrace(void) {
     begin_frame_state();
     ssaa_frame();
     wide_frame();
+  }
+  {
+    static long lose = -2; /* MKGP2PC_LOSE_DEVICE=<retrace>, for tests */
+    if (lose == -2) {
+      const char* v = getenv("MKGP2PC_LOSE_DEVICE");
+      lose = v != NULL ? strtol(v, NULL, 10) : -1;
+    }
+    if (lose >= 0 && (long)s_retrace == lose) {
+      mkgp2pc_device_lose();
+    }
   }
   hires_ask();
   mkgp2pc_skip_draw = s_inFrame && !show_next_frame();
