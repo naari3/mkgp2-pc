@@ -33,7 +33,10 @@ and nothing said so.
 without graphics, build-linux32.sh and build-win32.sh. The graphics ones need
 more packages (and MKGP2PC_DAWN_URL unset: both read it, for two different
 archives); without them leave `pictures` out and say so in the pull
-request. Packages: heads of wine_nogfx.sh and wine_gfx.sh; python3-pil.
+request. Packages: heads of wine_nogfx.sh and wine_gfx.sh; python3-pil;
+libz-mingw-w64-dev (without it, and before the rendering build has made
+Aurora's zlib, the Windows build without graphics stubs inflate and the
+attract check never answers).
 
 Wine is not Windows, and Vulkan by software is not Direct3D 12: write "passed
 under Wine". Exit status 0 when all passed. The pictures stay on this machine.
