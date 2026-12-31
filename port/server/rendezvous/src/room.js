@@ -11,6 +11,12 @@ export const STALE_MS = 15000;
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const TOKEN = /^[0-9a-f]{8,32}$/;
 
+// An IPv4 address in its plain form ("010.1.2.3" -> "10.1.2.3"), or "".
+export function plainIpv4(text) {
+  const t = String(text || "").replace(/^::ffff:/i, "");
+  return IPV4.test(t) ? t.split(".").map(Number).join(".") : "";
+}
+
 export class RoomState {
   constructor() {
     this.members = new Map(); // token -> {id, ip, port, seen}
@@ -19,12 +25,19 @@ export class RoomState {
   // query: URLSearchParams with token, id (0 = any), ip, port (both optional),
   // relay=1 (optional: the member needs a TURN relay, its router is
   // symmetric). relay: null, or {host, port, user, pass} to hand out then.
+  // from: the address the request came from as the server sees it ("" if
+  // not known). relayAddresses: the addresses a relay gives out.
   // Returns {status, text}; the text is the whole answer, one fact a line:
   //   id 2                      this member's cabinet number
   //   peer 1 203.0.113.5 29564  every other member that has told its address
   //   turn host 3478 user pass  the relay, only when asked and there is one
   //   taken 2 / full / bad ...  instead of all of the above
-  handle(query, now, relay = null) {
+  //
+  // A member names only its own address: the one its request came from
+  // (the STUN answer and the request leave through the same router), or,
+  // with relay=1, an address of the relay. One that came over IPv6 cannot
+  // be compared with an IPv4 address and is taken as before.
+  handle(query, now, relay = null, from = "", relayAddresses = []) {
     const token = query.get("token") || "";
     const want = Number(query.get("id") || "0");
     const ip = query.get("ip") || "";
@@ -38,11 +51,13 @@ export class RoomState {
     if (ip !== "" && (!IPV4.test(ip) || !Number.isInteger(port) || port < 1 || port > 65535)) {
       return { status: 400, text: "bad address\n" };
     }
-    for (const [t, m] of this.members) {
-      if (now - m.seen > STALE_MS) {
-        this.members.delete(t);
-      }
+    const own = plainIpv4(ip);
+    const seenFrom = plainIpv4(from);
+    if (own !== "" && seenFrom !== "" && own !== seenFrom &&
+        !(query.get("relay") === "1" && relayAddresses.map(plainIpv4).includes(own))) {
+      return { status: 403, text: "bad address: not the one this request came from\n" };
     }
+    this.sweep(now);
     const taken = new Set();
     for (const [t, m] of this.members) {
       if (t !== token) {
@@ -68,7 +83,7 @@ export class RoomState {
         return { status: 409, text: "full\n" };
       }
     }
-    me = { id, ip: ip !== "" ? ip : "", port: ip !== "" ? port : 0, seen: now };
+    me = { id, ip: own, port: own !== "" ? port : 0, seen: now };
     this.members.set(token, me);
     let text = `id ${id}\n`;
     for (const [t, m] of this.members) {
@@ -82,9 +97,29 @@ export class RoomState {
     return { status: 200, text };
   }
 
+  // Members that have not asked for STALE_MS leave.
+  sweep(now) {
+    for (const [t, m] of this.members) {
+      if (now - m.seen > STALE_MS) {
+        this.members.delete(t);
+      }
+    }
+  }
+
   get empty() {
     return this.members.size === 0;
   }
+}
+
+// The addresses a relay gives out, from "a.b.c.d,e.f.g.h" (RELAY_ADDRESSES),
+// or by default the relay's own address when it is one.
+export function relayAddressesOf(text, relay = null) {
+  const listed = String(text || "").split(/[\s,]+/).map(plainIpv4).filter((a) => a !== "");
+  if (listed.length > 0) {
+    return listed;
+  }
+  const host = relay !== null ? plainIpv4(relay.host) : "";
+  return host !== "" ? [host] : [];
 }
 
 // A relay line's parts from "host port user pass" (MKGP2PC_TEST_TURN of

@@ -303,6 +303,18 @@ Still given up: what opens or reads files, talks to the boards or the sound
 library, allocates arrays of objects, waits for the retrace, or walks a
 display list.
 
+2026-12-31, more plays (`dol_check.py` and `--more`): the eight challenge
+games, every item handed to the player and to computer karts, every Grand
+Prix course, one time attack course of each cup, the developers' scenes, the
+test menu with its hidden card pages, the card unit's faults with a new card
+and with a card, and races with a card. Together with the four plays above,
+3,248 functions were compared and 4,170 called (2,195 and 2,798 with the four
+alone). One difference of the game was found, the order of random numbers
+in call arguments (above); the rest are of the kinds listed under "What the
+check cannot do". One is still open: `ItemObjectManager_Update` once writes
+a number that is no float into the height of an item (slot 10, in the play
+that hands out items 0x01 to 0x4F); nothing else in that play differs.
+
 Time attack ghosts (`port/tools/ghost_check.py`): each of the 32 recordings
 on the disc drives its kart to the goal, and the goal time fits the record
 table of the game (`taNormalRecords`, `taReverseRecords`): for 30 courses the

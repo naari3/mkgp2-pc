@@ -4,7 +4,7 @@
 #   ISO=/path/to/disc.iso port/server/rendezvous/test/run.sh SECONDS
 # Logs: $OUT/h1.log, h2.log (default /tmp/mkgp2pc-room). Look for
 # "room: cabinet N is at", "connect N: connected" and the traffic lines.
-# EXTRA="NAME=VALUE" adds to both copies' environment.
+# EXTRA="NAME=VALUE" adds to both copies' environment; EXE= another build.
 # The link is on from the start (MKGP2PC_LINK_MODE=arcade), as on a cabinet.
 # TURN=1 also runs a TURN relay (coturn's turnserver, apt install coturn) at
 # 203.0.113.1:3479; the rendezvous server hands it out with its credentials
@@ -29,7 +29,7 @@ for i in 1 2; do
   ( cd "$OUT/h$i" && ip netns exec h$i env MKGP2_ISO="$ISO" MKGP2PC_HZ=60 MKGP2PC_TRACE_LINK=1 \
     MKGP2PC_LINK_ROOM="てすと room" MKGP2PC_LINK_SERVER=http://203.0.113.1:8787 \
     MKGP2PC_LINK_STUN=203.0.113.1:3478,203.0.113.1:53 MKGP2PC_LINK_MODE=arcade $EXTRA \
-    timeout "$1" "$ROOT/build/pc-census/mkgp2-nogfx" 2>&1 | head -c 300000 > "$OUT/h$i.log" ) &
+    timeout "$1" "${EXE:-$ROOT/build/pc-census/mkgp2-nogfx}" 2>&1 | head -c 300000 > "$OUT/h$i.log" ) &
   copies="$copies $!"
   sleep 1
 done

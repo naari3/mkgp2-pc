@@ -10,15 +10,24 @@
 // Cloudflare's TURN relay with credentials that last a day; the game
 // datagrams of that member pass through it. Without them nothing changes.
 //
+// A member may name only the address its request came from
+// (CF-Connecting-IP), or with relay=1 one of RELAY_ADDRESSES (a var,
+// comma-separated; by default the addresses Cloudflare lists for its TURN
+// service). Nothing is logged: room names, tokens and addresses stay in
+// the room's memory only.
+//
 // One Durable Object per room name keeps the members in memory. When
 // Cloudflare unloads an idle object the room is empty anyway; members that
 // are still there name their number again with the next request.
 import { DurableObject } from "cloudflare:workers";
-import { RoomState, relayFromIceServers, roomOf } from "./room.js";
+import { RoomState, relayAddressesOf, relayFromIceServers, roomOf } from "./room.js";
 
 const HEADERS = { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };
 const RELAY_TTL_S = 86400;
 const RELAY_RENEW_MS = 12 * 3600 * 1000; /* so that handed-out credentials last 12 h at least */
+/* developers.cloudflare.com/realtime/turn/faq: the IPv4 addresses to allow
+ * for Cloudflare Realtime TURN (it gives out IPv4 relay addresses only). */
+const CLOUDFLARE_TURN = "141.101.90.1,162.159.207.1";
 
 export class Room extends DurableObject {
   constructor(ctx, env) {
@@ -52,7 +61,8 @@ export class Room extends DurableObject {
     const query = new URL(request.url).searchParams;
     const now = Date.now();
     const relay = query.get("relay") === "1" ? await this.relayFor(now) : null;
-    const answer = this.state.handle(query, now, relay);
+    const from = request.headers.get("CF-Connecting-IP") || "";
+    const answer = this.state.handle(query, now, relay, from, relayAddressesOf(this.env.RELAY_ADDRESSES || CLOUDFLARE_TURN));
     return new Response(answer.text, { status: answer.status, headers: HEADERS });
   }
 }

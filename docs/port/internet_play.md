@@ -66,6 +66,56 @@ Cloudflare Realtime TURN key (dashboard, Realtime, TURN), then
 `npx wrangler secret put TURN_KEY_ID` and `npx wrangler secret put
 TURN_KEY_API_TOKEN` with its id and secret, and deploy again.
 
+## Updating the server (whoever hosts it)
+
+Nothing deploys the Worker by itself: no workflow of this repository
+runs `wrangler`, and a merge changes nothing on Cloudflare (the Worker
+deployed on 2026-11-12 stayed as it was through every later change of
+`port/server/rendezvous`). If the Worker was ever connected to the
+repository in Cloudflare's dashboard (Workers & Pages, mkgp2pc-rendezvous,
+Settings, Build: "Git repository"), it would deploy on every push to main;
+it should say "not connected".
+
+On a PC with Node.js, in a clone of this repository at the main of
+2026-12-31 or later (the commit that has this section):
+
+    cd port/server/rendezvous
+    npx wrangler login                 (once; opens the browser)
+    npx wrangler deployments list      (what is deployed now, to come back to)
+    npx wrangler deploy
+
+Then check it (`curl` is in Windows too; the room name is any test name):
+
+    curl "https://mkgp2pc-rendezvous.<account>.workers.dev/v1/room/check-0?token=0123456789abcdef&id=0"
+        id 1
+    curl "https://mkgp2pc-rendezvous.<account>.workers.dev/v1/room/check-0?token=0123456789abcdef&id=0&ip=192.0.2.1&port=5000"
+        bad address: not the one this request came from
+
+(The second one is answered `id 1` instead if the request went over IPv6:
+add `-4` to curl.) A game of two players in a room, as before, shows
+`link: room: cabinet N is at` on both. To go back:
+`npx wrangler rollback` (the version before), or
+`npx wrangler rollback <version id>` from the list above.
+
+For the relay too (optional, see the relay section): after the deploy,
+`npx wrangler secret put TURN_KEY_ID` and `npx wrangler secret put
+TURN_KEY_API_TOKEN` (each takes effect at once; no second deploy). A
+relayed player names the relay's address; the Worker takes only the
+addresses Cloudflare lists for its TURN service (141.101.90.1,
+162.159.207.1; not tried, no TURN key here). If a relayed player's
+`gfx.log` says `link: room: bad address: not the one this request came
+from`, find the address in its `link: relay: this cabinet is reached
+through the relay at A.B.C.D:port` line and add it:
+`npx wrangler deploy --var RELAY_ADDRESSES:141.101.90.1,162.159.207.1,A.B.C.D`.
+
+What changed in the 2026-12-31 version (census.md 90): a member may name
+only the address its request came from, or a relay's; requests over IPv6
+are taken as before, since their address cannot be compared. Older games
+send the same requests and are answered the same, unless they named an
+address that was not theirs. Cloudflare keeps no logs of the requests
+(`[observability] enabled = false`): their addresses carry the room
+names, the tokens and the players' addresses.
+
 ## How it works
 
 1. **Cabinet number.** At boot (`mkgp2pc_boot_cabinet`) the game asks the
