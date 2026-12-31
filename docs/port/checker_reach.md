@@ -53,7 +53,8 @@ function the checker watches, the libraries included.)
 | calls `DVDOpen` | 153 | The loaders (`TEXLoadPalette`, `ResourceSlot::Load`, the `clRom` constructor, item panels) | No. The port converts what it loads in place (`PORT_DATA_LOADED`, the patched `DVDLoad.cpp`); the console's code would read the bytes before that. |
 | calls `DVDReadAbsAsyncPrio`, `__DVDGetIssueCommandAddr`, `exi_connect2`, `__DVDSetOptionalCommandChecker` | 58 | The network library (`AcSock`, `NetSock`), which reaches the cabinet's network board through the disc interface | No. The port's link layer (`port/platform/triforce/netlink.c`) takes its place. |
 | calls `__construct_new_array`, `__destroy_new_array` | 29 | `new T[n]` and `delete[]` of classes with a destructor (`DigitPanel`, `InputCmd`, `clNormal3DNodeManager`, the effect pool) | No. MWCC puts 16 bytes (element size, count) in front of the array, clang its own cookie; the two sides allocate other sizes and return other addresses ([`../notes/port_abi.md`](../notes/port_abi.md), request 20). |
-| calls `SIIsChanBusy`, `AmExi_WaitIdle`, `VIWaitForRetrace`, `DVDClose` | 33 | Waits for the inputs, the boards and the next frame; closing a file | Since 2026-12-31 the interpreter answers them as the port does (not busy, done, nothing to wait for, closed). Most of these functions then stop at the transfer itself: `SITransfer` (the input board) and `AmExi_ReadBlock`/`AmExi_WriteBlock` (the backup memory), which the port's stand-ins answer (`port/platform/triforce/`); not comparable. |
+| calls `SIIsChanBusy`, `AmExi_WaitIdle`, `DVDClose` | 25 | Waits for the inputs and the boards; closing a file | Since 2026-12-31 the interpreter answers them as the port does (not busy, done, closed). Most of these functions then stop at the transfer itself: `SITransfer` (the input board) and `AmExi_ReadBlock`/`AmExi_WriteBlock` (the backup memory), which the port's stand-ins answer (`port/platform/triforce/`); not comparable. |
+| calls `VIWaitForRetrace` | 8 | The end of a frame (`Frame_PostDrawOverlay`) | No: the port's `VIWaitForRetrace` runs the retrace callbacks, which change `HSD_VIData`; answered as a plain wait, `Frame_PostDrawOverlay` differed on every call. |
 | uses `protopool$140` | 1 | `ZlibInflate_BufferToBuffer` (over a thousand calls in a play): zlib allocates through MSL's `malloc`, whose pool the port does not have (it uses the C library's) | Not yet. It would need the interpreter to take memory for `malloc` from the port's heap and give it back on `free`. |
 | uses `lbl_806D1904` | 1 | `DriveBehavior`'s constructor: a static of MSL's `<deque>` | No: the port has its own `<deque>` (see the known differences). |
 | calls `OSInitFont`, `PPCMfhid0`, `ARInit`, `sndStreamAllocEx` | 5 | Once at start: the boot checks, the sound system | No: hardware and the sound library, which the port supplies itself. |
@@ -99,9 +100,7 @@ The "branch", "virtual" and "data only" groups, by what leads to them:
   `RoundResult::firstClear` is set), the password and the coin continue
   (`TaPassword_*`, `CoinContinue`), a best record
   (`PlayStats_IncTaBestRecord`), the ghost's appearance (`clCSPartsAppearGhost`).
-- The Grand Prix result's kart models (`clCSResultGP::run` runs, but its
-  part that makes a `clCSKartModel` per place never did), the next race of
-  a cup (`clCSSceneNextRaceGP`), all cups cleared
+- The next race of a cup (`clCSSceneNextRaceGP`), all cups cleared
   (`PlayStats_IncAllCupsClearedFinalMilestone`). Not looked into further.
 - Effects that need a terrain or a hit: water, mud and splashes
   (`Effect_Water*`, `KartFx_Mud`), items hitting a kart or held by one
@@ -126,5 +125,13 @@ open work.
   (`clCSScenePlayDemo` is made only from `clMiyazaki`'s menu, the attract
   loop has its own demo).
 - The 2 "dead callers".
+- The Grand Prix result's podium: `clCSResultGP::run` and `DrawModels` make
+  and animate a `clCSKartModel` per place only while the member `on` is set,
+  and nothing sets it (the constructor clears it, no other code writes it).
+  So `clCSKartModel`'s scale, colour, rotation and win/placing animations
+  are dead code in the original.
+- A base class's virtual function that every class made from it replaces
+  (`clInputInterface`'s input functions: the game makes only
+  `clInputJAMMA`); some of "virtual, class used" is of this kind.
 - The 298 "not watched" are no matter of reach: most of them run (clang
   expanded them into their callers, which are compared).

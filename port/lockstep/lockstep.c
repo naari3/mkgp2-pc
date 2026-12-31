@@ -592,10 +592,12 @@ static int env_call(uint32_t* fn) {
     if (strcmp(os, "OSWaitSemaphore") == 0 || strcmp(os, "OSTryWaitSemaphore") == 0 || strcmp(os, "OSSignalSemaphore") == 0 ||
         strncmp(os, "DCFlush", 7) == 0 || strncmp(os, "DCInvalidate", 12) == 0 || strncmp(os, "DCStore", 7) == 0) { gk_r[3] = 1; return 1; }
     if (strcmp(os, "OSInitSemaphore") == 0) { env_write(gk_r[3], 4, gk_r[4]); return 1; } /* (os_thread.c's) */
-    /* hardware waits the port answers at once (jvs_si.c, baseboard.c, video_min.c):
-     * the console's side does the same, nothing of the game's changes */
+    /* hardware waits the port answers at once (jvs_si.c, baseboard.c):
+     * the console's side does the same, nothing of the game's changes.
+     * (Not VIWaitForRetrace: the port's runs the retrace callbacks, which
+     * change HSD_VIData; Frame_PostDrawOverlay then differed every frame.) */
     if (strcmp(os, "SIIsChanBusy") == 0) { gk_r[3] = 0; return 1; }
-    if (strcmp(os, "AmExi_WaitIdle") == 0 || strcmp(os, "VIWaitForRetrace") == 0) return 1;
+    if (strcmp(os, "AmExi_WaitIdle") == 0) return 1;
     if (strcmp(os, "DVDClose") == 0) { gk_r[3] = 1; return 1; } /* (dvd_min.c's: nothing to give back) */
     if (library(os)) return 1;
     if (strstr(os, "printf") && console_printf(os)) return 1;

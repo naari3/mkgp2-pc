@@ -90,6 +90,9 @@ def play(args, k, spec):
                UBSAN_OPTIONS="print_stacktrace=1")
     # the challenge games' driver steers from outside the game: real time there
     env["MKGP2PC_HZ" if mode == "ch" else "MKGP2PC_FAST"] = "60" if mode == "ch" else "1"
+    if args.card:  # a card in the reader from the start (the card's screens, the time attack's password)
+        shutil.copy(args.card, os.path.join(work, "card.bin"))
+        env.update(MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=os.path.join(work, "card.bin"))
     log = open(os.path.join(work, "log.txt"), "w")
     p = subprocess.Popen([os.path.abspath(args.exe)], cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT,
                          start_new_session=True)
@@ -247,6 +250,7 @@ def main():
     ap.add_argument("--control", type=int, default=29900, help="control port of the first copy")
     ap.add_argument("--limit", type=int, default=400, help="seconds from the race to the attract loop")
     ap.add_argument("--only", help="plays whose name contains this")
+    ap.add_argument("--card", help="a card.bin the game wrote: each play starts with a copy of it in the reader")
     ap.add_argument("--report", metavar="WORK", help="only the report of an earlier run")
     args = ap.parse_args()
     if args.report:
