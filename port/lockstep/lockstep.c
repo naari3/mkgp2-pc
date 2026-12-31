@@ -586,6 +586,30 @@ static int transform(const char* name) {
   return 1;
 }
 
+/* A narrow argument past r10, passed by one of the console's functions to
+ * another: the caller stores the word, the callee reads its last byte or
+ * halfword, which in this memory (whole words in the port's order) is the
+ * other end. run_console does the same for the arguments of the call it
+ * starts with. */
+static void narrow_stack(const Fn* f) {
+  int gi = 3, fi = 1;
+  uint32_t at = gk_r[1] + 8;
+  for (const char* s = strchr(f->sig, ':') + 1; *s; s++) {
+    switch (*s) {
+    case 'f': if (fi++ > 8) at += 4; continue;
+    case 'd': if (fi++ > 8) return; continue;
+    case 'l': gi += 2 + !(gi & 1); if (gi > 11) return; continue;
+    case 'K': case 'V': strtol(s + 1, (char**)&s, 10); s--; break;
+    }
+    if (gi++ <= 10) continue;
+    if (*s == 'b' || *s == 'B' || *s == 'h' || *s == 'H') {
+      uint32_t v = (uint32_t)env_read(at, 4);
+      env_write(at, 4, *s == 'b' || *s == 'B' ? (v & 0xFFFFFF) | v << 24 : (v & 0xFFFF) | v << 16);
+    }
+    at += 4;
+  }
+}
+
 static int env_call(uint32_t* fn) {
   if (!STATIC(*fn)) { /* a pointer out of the port's memory */
     Fn* f = by_host(*fn);
@@ -643,6 +667,8 @@ static int env_call(uint32_t* fn) {
     if (*fn == s_strcmp) gk_r[3] = c - d;
     return 1;
   }
+  const Fn* f = by_ppc(*fn);
+  if (f) narrow_stack(f);
   return 0;
 }
 static void stop(const char* why, uint32_t pc, uint32_t what) {

@@ -94,6 +94,7 @@ the screen, and Aurora's own use of its matrices.
   float and a double one to double, as on the console. Every thread that runs
   game code sets MXCSR to flush tiny numbers to zero
   (`mkgp2pc_ni_mode`, `gekko_math.c`), like the console's non-IEEE mode.
+  Results only: a tiny number that is read stays what it is.
 - **Fused multiply-adds.** MWCC makes `fmadds` of `a * b + c`, which rounds
   once. clang marks the same expressions as `llvm.fmuladd`; they become calls
   of `mkgp2pc_fmaddf` (the product of two floats is exact in a double, the
@@ -367,7 +368,7 @@ scripts, and the arithmetic is SSE2, whose results the processor defines. Checke
 graphics driver runs on the game's thread. On the PC, about five minutes:
 
 1. Start the game as usual and wait about 15 seconds after its picture
-   appears. `gfx.log` has a line `float mode: 9fc0, changed by others in 0 of
+   appears. `gfx.log` has a line `float mode: 9f80, changed by others in 0 of
    600 frames`. Another number than 0 means that a library changes the mode; the port
    sets it back each frame, but the line is worth reporting.
 2. Time attack at 150cc, on a course whose ghost the card has: let your kart
@@ -389,6 +390,13 @@ Facts only; no code of a GPL project was copied.
   hardware and is published in several emulators, Dolphin among them.
 - `fmuls` with a 25-bit second operand, and tiny results in the non-IEEE
   mode: Dolphin's description of the hardware.
+- The non-IEEE mode is on in the game: `OSInit` calls `PPCSetFpNonIEEEMode`
+  (`mtfsb1 29` at 0x802558EC, the only write of that bit in `main.dol`;
+  `__OSFPRInit`, which clears the whole FPSCR, runs before it from
+  `__init_hardware`). It changes results only, not operands: Dolphin
+  stopped setting MXCSR's "denormals are zero" for it in 2014 because that
+  "doesn't match the behavior of PPC NI flag" (commit d905cbfd5d), and its
+  interpreter flushes results only. Not checked on a console.
 - S. Boldo, G. Melquiond, "Emulation of FMA and correctly rounded sums:
   proved algorithms using rounding to odd", IEEE Transactions on Computers,
   2008.
