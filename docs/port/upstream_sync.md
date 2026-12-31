@@ -205,7 +205,7 @@ sync; the checks below do.
    time: a solo race, a race that runs out of time with a continue, the
    attract loop, the test menu, one challenge game and a race in which the
    items that stick to a kart are handed out (`--versus` adds a linked
-   race). About eight minutes with the build. `--more` (by hand, not on
+   race). About 15 minutes with the build. `--more` (by hand, not on
    every sync) adds the long plays. It finds what the
    comparison without a play cannot: a wrong operator or order of operands,
    two arguments swapped, another value in a table. Known differences are in
