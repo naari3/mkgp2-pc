@@ -1206,6 +1206,65 @@ void __wrap_GXCopyTex(void* dest, GXBool clear) {
     gxlog_after_emptying("GXCopyTex dest %p clear %d", dest, (int)clear);
   }
 }
+/*
+ * GXPeekZ: the depth of one point of the finished picture. The game uses it
+ * for the sun's lens flare (clLensFlare, ZProbe_SampleAll): hidden when
+ * something nearer than the sky is drawn there. The points of a frame are
+ * collected and asked for together right before the frame is copied out;
+ * the answer comes from the graphics card some frames later
+ * (dawn_peek_z.cpp), so the game gets the newest one that has arrived for
+ * the same variable. Until 2026-12-31 this was a stub: the depth stayed 0
+ * and the flare was never drawn.
+ */
+bool mkgp2pc_peek_z_capture(const float (*points)[2], uint32_t count, uint64_t frame);
+uint64_t mkgp2pc_peek_z_result(uint32_t* z, uint32_t max, uint32_t* count);
+extern bool mkgp2pc_skip_draw;
+namespace {
+constexpr uint32_t PeekMax = 8;      /* points a frame; the game has 4 at most */
+constexpr uint64_t PeekHistory = 16; /* frames an answer may be old */
+struct PeekFrame {
+  uint64_t frame = 0;
+  uint32_t count = 0;
+  const u32* key[PeekMax] = {};
+  float at[PeekMax][2] = {};
+};
+PeekFrame sPeeks[PeekHistory]; /* what each of the last frames asked for */
+PeekFrame sPeekNow;
+uint64_t sPeekFrame;
+} // namespace
+void GXPeekZ(u16 x, u16 y, u32* z) {
+  uint32_t values[PeekMax], count = 0;
+  const uint64_t frame = mkgp2pc_peek_z_result(values, PeekMax, &count);
+  const PeekFrame& asked = sPeeks[frame % PeekHistory];
+  if (frame != 0 && asked.frame == frame && sPeekFrame - frame < PeekHistory) {
+    for (uint32_t i = 0; i < count && i < asked.count; i++) {
+      if (asked.key[i] == z) {
+        *z = values[i];
+      }
+    }
+  }
+  if (sPeekNow.count < PeekMax) {
+    sPeekNow.key[sPeekNow.count] = z;
+    sPeekNow.at[sPeekNow.count][0] = (x + 0.5f) / 640.0f;
+    sPeekNow.at[sPeekNow.count][1] = (y + 0.5f) / 480.0f;
+    sPeekNow.count++;
+  }
+}
+static void peek_z_flush(void) {
+  if (sPeekNow.count == 0) {
+    return;
+  }
+  static int on = -1; /* MKGP2PC_PEEK_Z=0: no depth, as before (for comparisons) */
+  if (on < 0) {
+    const char* e = getenv("MKGP2PC_PEEK_Z");
+    on = e == nullptr || std::strcmp(e, "0") != 0;
+  }
+  if (on && mkgp2pc_peek_z_capture(sPeekNow.at, sPeekNow.count, sPeekFrame + 1)) {
+    sPeekNow.frame = ++sPeekFrame;
+    sPeeks[sPeekFrame % PeekHistory] = sPeekNow;
+  }
+  sPeekNow.count = 0;
+}
 void __real_GXCopyDisp(void* dest, GXBool clear);
 void mkgp2pc_video_before_copy_disp(void); /* video_aurora.c: a dump's picture */
 void __wrap_GXCopyDisp(void* dest, GXBool clear) {
@@ -1213,7 +1272,11 @@ void __wrap_GXCopyDisp(void* dest, GXBool clear) {
     s_showHold = false;
     mkgp2pc_skip_draw = false;
   }
-  if (!mkgp2pc_skip_draw) {
+  if (mkgp2pc_skip_draw) {
+    sPeekNow.count = 0;
+  } else {
+    gxlog_before_emptying();
+    peek_z_flush();
     mkgp2pc_video_before_copy_disp();
     gxlog_before_emptying();
     __real_GXCopyDisp(dest, clear);

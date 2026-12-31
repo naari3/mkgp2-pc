@@ -62,6 +62,7 @@
 #include <signal.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/uio.h>
 #include <ucontext.h>
 #include <unistd.h>
 #endif
@@ -608,6 +609,20 @@ static void shot_copy_stack(Shot* t) {
   if (t->stack == NULL) {
     t->words = 0;
   }
+#ifndef _WIN32
+  /* The list of mappings is a moment old: what lies above this thread's own
+   * stack may have been given back since (a dump on a loading screen ended
+   * the game here, 2026-12-31). The kernel copies what is still there. */
+  struct iovec to = {t->stack, t->words * sizeof(uintptr_t)};
+  struct iovec from = {(void*)t->sp, t->words * sizeof(uintptr_t)};
+  ssize_t got = syscall(SYS_process_vm_readv, getpid(), &to, 1, &from, 1, 0);
+  if (got > 0) {
+    t->words = (size_t)got / sizeof(uintptr_t);
+    return;
+  }
+  const size_t left = (4096 - (t->sp & 4095)) / sizeof(uintptr_t); /* not allowed here: the page in use */
+  t->words = t->words < left ? t->words : left;
+#endif
   raw_copy(t->stack, t->sp, t->words);
 }
 

@@ -33,6 +33,9 @@ int mkgp2pc_debug_start_scene(int mode);
 void mkgp2pc_boot_phase(int on);
 int mkgp2pc_boot_skip(void);
 
+/* port/platform/camera/photo.c */
+void mkgp2pc_namcam_photo(void *dst, const void *src, int w, int h, int left, int top, int right, int bottom, int outW, int outH);
+
 /* port/platform/triforce/netlink.c */
 void mkgp2pc_boot_cabinet(signed char *id);
 int mkgp2pc_netlink_address_ok(void);

@@ -38,7 +38,8 @@ The launcher's fourth choice sets both. `mkgp2-pc.ini` keeps the choice as
   (fatal). None was met in the runs below: the copies seen in the sources
   are colour ones (RGB565 for the still pictures, a one-channel format for
   the shadow); `tobj` and the camera picture pass a format on from their
-  data. `GXPeekZ` is a stub in the port.
+  data. `GXPeekZ` (the lens flare) reads the depth through a pass of the
+  port's own, which works with either (`dawn_peek_z.cpp`, gx_features.md).
 - The list of prepared pipelines (`initial_pipeline_cache.db`,
   census.md section 36) does not depend on the sample count: the entries
   are compiled for the frame buffer in force at start-up. The compiled
