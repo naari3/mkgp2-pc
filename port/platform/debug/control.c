@@ -56,6 +56,7 @@ static void non_blocking(HostSocket s) { fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) 
 #include "mkgp2pc/control.h"
 #include "mkgp2pc/debug.h"
 #include "mkgp2pc/nav.h"
+#include "mkgp2pc/usage.h"
 
 int mkgp2pc_script_try(const char* cmd, uint32_t at); /* port/nogfx/input_script.c */
 void mkgp2pc_jvs_set_switches(const uint8_t* bytes, int count);
@@ -1030,12 +1031,21 @@ static void command(Client* c, char* line) {
       memcpy((void*)addr, &v, 4);
       say(c, "ok");
     }
+  } else if (strcmp(word, "usage") == 0) {
+    Mkgp2pcUsage u;
+    mkgp2pc_usage(&u);
+    say(c, "= space_used %llu space_free %llu space_largest %llu regions %d", u.spaceUsed, u.spaceFree, u.spaceLargest, u.regions);
+    say(c, "= private %llu threads %d handles %d", u.privateBytes, u.threads, u.handles);
+    say(c, "= heap_used %llu heap_free %llu heap_largest %llu heap_blocks %d heap_holes %d", u.heapUsed, u.heapFree, u.heapLargest,
+        u.heapBlocks, u.heapHoles);
+    say(c, "= audio_frames %llu", u.audioFrames);
+    say(c, "ok");
   } else if (strcmp(word, "help") == 0) {
     say(c, "= status karts overlay | press <button> [frames] hold <button> release <button|all>");
     say(c, "= steer <-1..1> accel <0..1> brake <0..1> | wait <frames> pause resume step | shot <file>");
     say(c, "= autodrive on|off: this copy's kart follows the course by itself");
     say(c, "= cardfault <cmd hex|any> <status chars|mute> [times] | off: the card unit answers with an error");
-    say(c, "= sym <name> read|u32|u16|f32 <name[+off]|addr> [count] | w32 <name[+off]|addr> <value> | quit");
+    say(c, "= usage | sym <name> read|u32|u16|f32 <name[+off]|addr> [count] | w32 <name[+off]|addr> <value> | quit");
     say(c, "= and the script commands: coin card back flow=<n>,<e> menu dump debug debugpage sw= an<ch>= op=");
     say(c, "ok");
   } else if (arg[0] == 0 && mkgp2pc_script_try(word, s_at)) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Broken datagrams between two linked copies (docs/port/census.md 83).
+"""Broken datagrams between two linked copies (docs/port/census.md 88).
 
     python3 port/tools/link_garble.py --iso ISO [--exe EXE] [--seed 1] [--secs 600] [--rate 0.02] [--modes all]
 

@@ -9,7 +9,7 @@
 +        /* PC port: with a cabinet of another role (a broken or foreign
 +         * broadcast can say so) there are more CPU karts than the host drew
 +         * characters for, and the console read on into the next bytes of
-+         * the snapshot; read them the same way, as bytes (census.md 83).
++         * the snapshot; read them the same way, as bytes (census.md 88).
 +         * RaceSlot_InitSlot refuses a character out of range. */
 +        const signed char *chars = packet->randomCharacter;
 +        for (i = 0; i < peers; ++i)

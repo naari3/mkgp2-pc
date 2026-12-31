@@ -69,6 +69,13 @@ call.
   which MWCC did not fuse, is split by a patch.
 - `mkgp2pc_fmadd` works on any x86, with no FMA instruction: Dekker's product
   and a sum rounded to odd (Boldo and Melquiond).
+- Where the processor has FMA and the system saves its vector registers
+  (cpuid and xgetbv, checked once at start), `mkgp2pc_fmadd`,
+  `mkgp2pc_fmaddf` and `PSMTXConcat` use the instruction instead: it rounds
+  once by IEEE 754, so the bits are the same, several times faster.
+  `MKGP2PC_SOFT_FMA=1` keeps the emulation. Compared with it on 10^8 random
+  operands each and on 2.8 x 10^8 operands of the game's own (two attract
+  races), with no difference; this check passes either way (census.md 87).
 - Float to integer (`port/tools/mwcc_fp_conv.py`): `fctiwz` gives 0x7FFFFFFF
   above the range and 0x80000000 below it and for a NaN; x86 gives 0x80000000
   for all of them. The 8 and 16 bit types keep the low bits of that. The
@@ -111,8 +118,11 @@ was wrong because of them.
         --iso /path/to/the.iso --exe build/pc-census-lockstep/mkgp2-nogfx solo
     python3 port/tools/lockstep_check.py report
 
-`port/tools/dol_check.py --iso /path/to/the.iso` does all of this with four
-short plays at once ([`upstream_sync.md`](upstream_sync.md) step 7). Any play that takes `--exe` will do (`extra_plays.py giveitems`,
+`port/tools/dol_check.py --iso /path/to/the.iso` does all of this with six
+short plays at once ([`upstream_sync.md`](upstream_sync.md) step 7);
+`--more` plays by hand what the play scripts reach besides (every course of
+the Grand Prix and the time attack, the challenge games, every item, the
+developers' scenes, the card unit's faults; about two and a half hours). Any play that takes `--exe` will do (`extra_plays.py giveitems`,
 `sync_smoke.py versus`, `ghost_check.py`). Each copy of the game writes its
 own `build/lockstep/notes.<pid>`; `report` adds them up and `table` removes
 them. Linux, no graphics.
@@ -136,9 +146,33 @@ anything taken from it belongs in the repository.
 `main.dol` and in the port's build, without a play. A loop MWCC unrolled
 counts several times there, so another number is only a hint.
 
+Constructors and destructors are compared too: the table takes the port's
+own body (`mkgp2pc_ct__…`, `mkgp2pc_dt1__…`) instead of the bridge with MWCC's
+calling convention, and gives the console's destructor the flag -1 (destroy,
+no delete; a `K` in the signature is a constant argument for the console's
+side only). The table pointers a destructor writes on the way down are not
+compared: the object is dead after it and clang leaves those stores out. A
+virtual call that reaches clang's wrapper for a deleting destructor
+(`__mwdt._ZN…D0Ev`) or the bridge with MWCC's convention runs the console's
+destructor with the flag the console's code passed (`H` lines of the table).
+A word the console wrote into memory the port has given back meanwhile is
+skipped with a note. MWCC guards a function's static with a byte `init$N`;
+where the port has none (a constant start value) the guard reads as set.
+
+A GX call that only sends commands (`GXSet*`, `GXLoad*`, `GXBegin`, the vertex
+writes to the write-gather pipe, `GXCallDisplayList`, the copies and syncs)
+is passed over on the console's side, so that the drawing functions are
+compared up to what they hand to the graphics processor; what reaches the
+screen itself is not compared. `DebugPrintf` is passed over too. `rand` and
+`srand` run main.dol's code on the port's state (`mkgp2pc_rand_next` stands
+for `g_lcgState`), as do `__construct_array`, `__destroy_arr` and `GXProject`;
+`__ctype_map` and `Unit01` are read from main.dol. The `printf` family stops
+the comparison: MSL's formatter does not come through the interpreter whole.
+
 What the check cannot do:
 
-- A call that reaches the OS, GX, the disc, or a variable the port does not
+- A call that reaches the OS, the disc, a GX call that answers or fills an
+  object of the game (`GXGet*`, `GXInit*`), or a variable the port does not
   have is given up (`report --stopped` lists the reasons). `new` and `delete` are
   followed; the time they measure of themselves is not compared.
 - Differences that are none (`port/tools/lockstep_known.txt`; `report` leaves them out, `--all` shows them): display lists (`DObj_*`, `DList_*`: the port
@@ -150,13 +184,42 @@ What the check cannot do:
   link packets, whose bytes the port keeps in the console's order
   (`SyncSlot_ApplyCourseChoice`, `clCSPartsContPlayerBT::Update`,
   `clFlowCourse::Update` when it takes the vote), functions the port has patched (`clFlowEntry::Poll`, `Draw`), the
-  port's own `<deque>` (`DriveBehavior::QueueItemReaction`), row -1 of
+  port's own `<deque>` and `<vector>` (`DriveBehavior::QueueItemReaction`, the bits of `clCollPlayer::RunCollisionSweep`), row -1 of
   `g_itemClassTable` (`KartDriver::UseItem` without an item,
   `docs/notes/original_bugs.md`), and pointers to static functions
   (`CObjInfoInit`).
+- A byte table the console's code copies to its stack word by word and then
+  reads by bytes (`Item_Tick_KartPart`'s piece colours): the interpreter's
+  stack keeps the port's byte order, so those bytes come out in the wrong
+  order.
+- Where symbols.txt gives a constant object of main.dol a size that covers
+  the unnamed tables behind it (`g_dashSetsYI` covered `warpTable` and
+  `dashTable`), the table uses the size of the port's object, so that the
+  rest is read from main.dol.
 - 64-bit integers in structures have their two words the other way round. The
   table names them (`WIDE` in `lockstep_check.py`); a new one looks like two
   neighbouring words swapped.
+
+## Order of call arguments
+
+MWCC works out the arguments of a call from the last to the first; clang,
+for the port's targets, from the first to the last. Where two arguments
+change state the other one sees, the port draws another result:
+`Vec3_Set(&offset, Rand_RangeFloat(0.8f, 1.2f), Rand_RangeFloat(0.8f, 1.2f),
+Rand_RangeFloat(0.8f, 1.2f))` took z from the first random number on the
+console and x on the PC, so the sparks of a hit, the stars of the star item,
+the electric sparks, the item smoke and the course smoke sat elsewhere and
+the random numbers after them went to other things. The game's source now
+draws the later arguments into locals first where MWCC compiles that to the
+same code (mkgp2-decomp 40cec5ca01, `docs/thread_tips.md` there); the course
+smoke of `DrawEffectBurstFx.cpp`, where the locals move a float constant in
+`.sdata2`, is a port patch.
+
+`port/tools/arg_effect_census.py` lists every call and every binary operator
+of the game's sources (after the port's patches) whose arguments or operands
+draw random numbers in more than one place, or where one changes a variable
+another one reads (`f(i++, i)`). It reads the sources with libclang (`pip
+install libclang==18.1.1`, about four minutes) and finds none now.
 
 ## Results (2026-12-30, Linux, without graphics)
 
@@ -170,6 +233,14 @@ difference left; every one that `report` still lists is of the kinds above.
 The same for the 32 time attack courses with the automatic driver and the
 ghost (1,130 functions compared in 49 million calls), the eight challenge
 games, the attract loop, the test menu and a continue.
+
+2026-12-31, the four plays of `dol_check.py` (solo race, continue, attract,
+test menu): with constructors, destructors, the GX commands and the rest
+above, 2,195 functions are compared instead of 1,785 (2,798 called instead of
+2,335). No new difference of the game's code; what came up was the tail
+padding of `clMenuNode`, `clFlowCCInterface` and `clGetCoinLine` (the derived
+classes' first members 2 or 3 bytes early on the host, named in the decomp
+since) and the kinds listed above.
 
 Time attack ghosts (`port/tools/ghost_check.py`): each of the 32 recordings
 on the disc drives its kart to the goal, and the goal time fits the record

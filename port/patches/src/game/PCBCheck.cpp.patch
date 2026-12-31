@@ -146,7 +146,7 @@
              ++votes[peer->info.classes.bytes.cc];
 +#else
 +            /* A class, course or character no copy of the game sends is not
-+             * counted (docs/port/census.md 83). */
++             * counted (docs/port/census.md 88). */
 +            if (peer->info.classes.bytes.cc < 3) ++votes[peer->info.classes.bytes.cc];
 +#endif
  }
@@ -263,7 +263,7 @@
 + * below take that many bytes whatever came), a display block only for a
 + * place inside the display context, and the numbers PCBCheck_ValuesOk
 + * knows only within what the game sends. A message that is not right is left
-+ * out, and logged (mkgp2pc_netlink_bad_message, docs/port/census.md 83). */
++ * out, and logged (mkgp2pc_netlink_bad_message, docs/port/census.md 88). */
 +static int PCBCheck_MessageOk(int i, unsigned short type, unsigned short length, const unsigned char *payload)
 +{
 +    unsigned int want;

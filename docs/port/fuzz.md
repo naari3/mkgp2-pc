@@ -76,7 +76,7 @@ copies again. Reports a run with nothing spoilt also has are in
 `port/tools/link_garble_known.txt`; any other fails the run. `garble.txt`
 in the work folder says what was done to which datagram. `--rate 0
 --values` prints every field of the game's messages as the game sends them
-(census.md 83). `port/server/rendezvous/test/stranger.py` sends the same
+(census.md 88). `port/server/rendezvous/test/stranger.py` sends the same
 kinds of datagram to a copy in a room from a home outside it
 ([internet_play.md](internet_play.md)).
 

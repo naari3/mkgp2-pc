@@ -18,6 +18,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <mkgp2pc/usage.h>
+
 /* include/musyx/pc.h of the library; `bool` is the game's 4-byte one there
  * (the library is built with it, docs/port/build.md) */
 typedef struct SND_PC_CONFIG {
@@ -65,6 +67,7 @@ static void SDLCALL audio_callback(void* userdata, SDL_AudioStream* stream, int 
       memset(buffer, 0, (size_t)frames * CHANNELS * sizeof(int16_t));
     }
     SDL_PutAudioStreamData(stream, buffer, frames * (int)(CHANNELS * sizeof(int16_t)));
+    mkgp2pc_usage_audio(frames);
     additional -= frames * (int)(CHANNELS * sizeof(int16_t));
   }
 }

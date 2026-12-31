@@ -7,7 +7,7 @@
 +#ifdef __MWERKS__
      } else if (result >= 0) {
 +#else
-+    } else if (result >= 0 && result < 10) { /* PC port: a slot of slots[10] (census.md 83) */
++    } else if (result >= 0 && result < 10) { /* PC port: a slot of slots[10] (census.md 88) */
 +#endif
          lastSlot = result;
          timer = 1;
@@ -19,7 +19,7 @@
 +#ifdef __MWERKS__
          } else if (hostSlot > 0) {
 +#else
-+        } else if (hostSlot > 0 && hostSlot <= 10) { /* PC port: a slot of slots[10] from the host (census.md 83) */
++        } else if (hostSlot > 0 && hostSlot <= 10) { /* PC port: a slot of slots[10] from the host (census.md 88) */
 +#endif
              slot = hostSlot - 1;
          } else {

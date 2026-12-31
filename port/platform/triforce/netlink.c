@@ -610,7 +610,7 @@ static void chan_input(const uint8_t* d, int size, const struct sockaddr_in* fro
   }
   if (s_peer[peer].fixed == 1 && s_peer[peer].host.s_addr != from->sin_addr.s_addr) {
     /* That cabinet's address was given (MKGP2PC_LINK_PEERS): another
-     * sender only names it (census.md 83). In a room, mkgp2pc_meet_allows
+     * sender only names it (census.md 88). In a room, mkgp2pc_meet_allows
      * has already kept out what does not come from a member. */
     s_dropped++;
     return;
@@ -2159,7 +2159,7 @@ void mkgp2pc_netlink_room_peer(int index, uint32_t host, uint16_t port) {
  * message no copy of this game sends: why 0 a length that breaks the
  * stream (the connection is cut), 1 another length than its kind has, 2 a
  * display block outside the display context, 3 a number out of range (left
- * out). Logged a few times per cabinet and kind (census.md 83). */
+ * out). Logged a few times per cabinet and kind (census.md 88). */
 void mkgp2pc_netlink_bad_message(int cabinet, int type, int length, int why) {
   static const char* const what[] = {"a length that breaks the stream: connection cut",
                                      "another length than such a message has: left out",

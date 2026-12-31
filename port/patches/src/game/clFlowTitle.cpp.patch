@@ -23,7 +23,7 @@
 + *    request's answer as the answer to its connect.
 + * Seen as: one cabinet connects, the other never tries again, and the entry
 + * screen ends in the arcade program's link error screen. */
-+static void PortForgetOldLink(void) {
++void mkgp2pc_link_forget_old(void) {
 +    int s;
 +    if (g_backupData.listenSocket != -1 && !mkgp2pc_netlink_socket_open(g_backupData.listenSocket)) {
 +        g_backupData.listenSocket = -1;
@@ -46,7 +46,7 @@
 +    }
 +    if (id == 0) return 0;
 +    PCBComm_Shutdown();
-+    PortForgetOldLink();
++    mkgp2pc_link_forget_old();
 +    PCBComm_Init();
 +    return 1;
 +}
