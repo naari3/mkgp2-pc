@@ -113,13 +113,14 @@ The "branch", "virtual" and "data only" groups, by what leads to them:
   result screen read back from a password still held from an earlier time
   attack (`TaPassword_Get*` in `clCSSceneAccoladeTA`'s constructor, only
   while `g_taPasswordValid` is set), the ranking row (`TextRow`).
-- The Grand Prix with a card after a win: `clCSSceneAccolade` sets
-  `g_continueAfterGpClear` only when the local kart won the race, and
-  `clRsContinueGP` goes straight to the next race (`clCSSceneNextRaceGP`)
-  only when `g_continueChosen` is also set, i.e. the player continued after
-  an earlier won race and won again. `--more-races 3` plays four races in a
-  row with two coins and the item button after each (the automatic driver
-  wins). All cups cleared: `PlayStats_IncAllCupsClearedFinalMilestone`.
+- The Grand Prix after a win: since 2026-12-31 `--more-races 3` plays
+  five races in a row on one card (two coins and the item button after each;
+  the automatic driver wins them): the reward item
+  (`PlayerData_ApplyItemUnlockById`), the continue screen
+  (`clRsContinue00`), the round screen of the same cup
+  (`clFlow`'s `g_continueAfterGpClear` branch) and the fourth round's item
+  screen are compared, no difference. All cups cleared
+  (`PlayStats_IncAllCupsClearedFinalMilestone`) is not reached.
 - The first-person view (`ToggleFirstPersonView`, `SetFirstPersonView`,
   `IsIntroPlaying`): the cancel button during a race, with a coin mileage of
   4,000 or more (`COINS_VIEW_UNLOCK`). Since 2026-12-31 with
@@ -184,6 +185,15 @@ open work.
   and nothing sets it (the constructor clears it, no other code writes it).
   So `clCSKartModel`'s scale, colour, rotation and win/placing animations
   are dead code in the original.
+- The Grand Prix's "next race" scene (`clCSSceneNextRaceGP`,
+  `clCSSceneNextRaceGP_Create`): `clRsContinueGP` goes there only when
+  `g_continueAfterGpClear` and `g_continueChosen` are both set when it is
+  made. In a Grand Prix `clResult` clears both, `clCSSceneAccolade` sets
+  only the first (on a win; it sets both only in its versus branch, the VS
+  bonus, whose results go to `clRsContinueBT` instead), and the continue
+  choice sets `g_continueChosen` after the route was chosen, while every
+  `clFlow` clears it again. Five won races in a row on a card never went
+  there.
 - A base class's virtual function that every class made from it replaces
   (`clInputInterface`'s input functions: the game makes only
   `clInputJAMMA`); some of "virtual, class used" is of this kind.
