@@ -16,6 +16,11 @@ The program is a 32-bit one. It ends when no hole of its address space
 the attract loop (400 frames after the title was asked for); in between, the
 attract loop itself loads and frees courses, 2 to 13 MB of the game's heap.
 
+For linked races only, with 2 to 4 copies, players leaving in a race or at
+the title and coming back, rooms made anew and waits at the title, and the
+race speed, input delay and rank agreement of each race:
+`port/tools/link_soak.py` ([census.md](census.md) section 95).
+
 `audio_frames` counts what was rendered for the sound device (32,000 a
 second). The device asks and the mixer answers in the same call; there is no
 queue between them that could grow.
