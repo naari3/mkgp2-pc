@@ -325,6 +325,9 @@ def table(args):
             m = re.match(r"mkgp2pc_dt[012]__(.+)$", renamed.get(n[7:], ""))
             if m:
                 wrapped[m.group(1)] |= hs
+            m = re.match(r"__mwdt\._ZN12_GLOBAL__N_1(\d+)(\w+)$", n)
+            if m:  # of a class in an unnamed namespace, by the class
+                wrapped["unnamed " + m.group(2)[:int(m.group(1))]] |= hs
     # classes in an unnamed namespace: (class, method) by their Itanium names
     unnamed = collections.defaultdict(set)
     for n, hs in code.items():
@@ -374,6 +377,9 @@ def table(args):
             if not sig and (at[h] & game or "@unnamed@" in name):
                 aliases.append((h, addr))  # not compared, but the console's code can call it
             if sig and at[h] & game:
+                m = re.match(r"__dt__Q2\d+@unnamed@\w+@(\d+)(\w+)", name)
+                if m:
+                    aliases += [(other, addr) for other in wrapped.get("unnamed " + m.group(2)[:int(m.group(1))], ())]
                 for other in (wrapped.get(name, set()) | (code.get(name, set()) if extra or hosts is not code.get(name) else set())) - {h}:
                     aliases.append((other, addr))  # (and the bridge with MWCC's convention)
                 fns.append((addr, h, int(name == "main" or not (only and not only.search(name) or skip and skip.search(name))), sig + extra, name))

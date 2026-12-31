@@ -610,7 +610,7 @@ static void on_segv(int sig, siginfo_t* si, void* ctx) {
   sigaction(SIGSEGV, &s_oldSegv, NULL);
   (void)sig, (void)ctx;
 }
-static const GekkoEnv kEnv = {env_read, env_write, env_call, stop, 3000000};
+static GekkoEnv kEnv = {env_read, env_write, env_call, stop, 0};
 
 /* ---- the calls a function makes, for lockstep_check.py table --trace ---- */
 typedef struct { Fn* fn; uint32_t r[3]; float f[3]; } Step;
@@ -767,6 +767,9 @@ int lockstep_enter(uint32_t* sp) {
   if (f->trace && !s_tracing) s_tracing = -1, s_ncon = s_nport = 0;
   struct timespec from, to;
   clock_gettime(CLOCK_MONOTONIC, &from);
+  /* (given up for its length: the next time with more, so that a long loader or
+   * a search through a table is compared at all) */
+  kEnv.max_steps = f->endless == 1 && !f->checked ? 60000000 : 3000000;
   if (sigsetjmp(s_stop, 1) == 0) {
     run_console(c, sp);
     c->compare = 1;
