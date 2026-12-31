@@ -55,7 +55,8 @@ void VIWaitForRetrace(void) {
   if (hz > 0) {
     /* MKGP2PC_HZ_CATCHUP=gfx: a late frame is made up as the rendering
      * build does it (port/gfx/video_aurora.c frame_limit: up to 4 periods,
-     * each frame half a period after the one before); =221: only less than
+     * each frame half a period after the one before; later than that
+     * all given up); =221: only less than
      * a period, the rest given up (mkgp2-pc PR 221); =old: up to 4 at once,
      * all given up beyond (before PR 221). Unset: up to a second, at once.
      * For census.md 87. */
@@ -81,9 +82,10 @@ void VIWaitForRetrace(void) {
         nextNs = nowNs; /* fell far behind (loading): do not catch up */
       } else if (mode == 1) {
         if (late > 4 * period) {
-          nextNs += late / period * period - 4 * period;
+          target = nextNs = nowNs; /* video_aurora.c: beyond 4 periods given up */
+        } else {
+          target = lastStart + period / 2;
         }
-        target = lastStart + period / 2;
       } else if (mode == 2 && late >= period) {
         nextNs += late / period * period;
       } else if (mode == 3 && late > 4 * period) {

@@ -25,18 +25,16 @@ All the plays of `dol_check.py --more` and the linked ones together (every
 Grand Prix course, the time attack once per cup, every item, the challenge
 games, the developers' flows, the test pages with the hidden ones, the
 card faults with and without a card, versus with two and four cabinets and
-a time-out, the linked plays of `extra_plays.py netplays`). The Grand Prix
-and time attack plays of `sanitize_play.py` went to one course only: in a
-build without the address sanitizer its write of the course choice was
-refused, and the result lines looked normal (found 2026-12-31). The other
-courses' own functions (their gimmicks, map effects) are among the never
-called until those plays are run again:
+a time-out, the linked plays of `extra_plays.py netplays`). (The checker's
+build links `port/sanitize/control_host.c`, so the control port's `w32`
+works there and `sanitize_play.py` drives every course; the one-course
+plays found on 2026-12-31 were of sanitizer builds without `address`.)
 
 | | functions |
 |---|---|
 | game functions in `main.dol` (units under `game/`) | 5,470 |
-| called by some play | 4,154 |
-| never called | 1,316 |
+| called by some play | 4,200 |
+| never called | 1,270 |
 | functions the checker watches that some play called | 3,147 |
 | of those, compared at least once | 2,854 |
 | called, never compared | 293 |
@@ -53,7 +51,8 @@ function the checker watches, the libraries included.)
 | calls `DVDOpen` | 153 | The loaders (`TEXLoadPalette`, `ResourceSlot::Load`, the `clRom` constructor, item panels) | No. The port converts what it loads in place (`PORT_DATA_LOADED`, the patched `DVDLoad.cpp`); the console's code would read the bytes before that. |
 | calls `DVDReadAbsAsyncPrio`, `__DVDGetIssueCommandAddr`, `exi_connect2`, `__DVDSetOptionalCommandChecker` | 58 | The network library (`AcSock`, `NetSock`), which reaches the cabinet's network board through the disc interface | No. The port's link layer (`port/platform/triforce/netlink.c`) takes its place. |
 | calls `__construct_new_array`, `__destroy_new_array` | 29 | `new T[n]` and `delete[]` of classes with a destructor (`DigitPanel`, `InputCmd`, `clNormal3DNodeManager`, the effect pool) | No. MWCC puts 16 bytes (element size, count) in front of the array, clang its own cookie; the two sides allocate other sizes and return other addresses ([`../notes/port_abi.md`](../notes/port_abi.md), request 20). |
-| calls `SIIsChanBusy`, `AmExi_WaitIdle`, `VIWaitForRetrace`, `DVDClose` | 33 | Waits for the inputs, the boards and the next frame; closing a file | Since 2026-12-31 the interpreter answers them as the port does (not busy, done, nothing to wait for, closed). Most of these functions then stop at the transfer itself: `SITransfer` (the input board) and `AmExi_ReadBlock`/`AmExi_WriteBlock` (the backup memory), which the port's stand-ins answer (`port/platform/triforce/`); not comparable. |
+| calls `SIIsChanBusy`, `AmExi_WaitIdle`, `DVDClose` | 25 | Waits for the inputs and the boards; closing a file | Since 2026-12-31 the interpreter answers them as the port does (not busy, done, closed). Most of these functions then stop at the transfer itself: `SITransfer` (the input board) and `AmExi_ReadBlock`/`AmExi_WriteBlock` (the backup memory), which the port's stand-ins answer (`port/platform/triforce/`); not comparable. |
+| calls `VIWaitForRetrace` | 8 | The end of a frame (`Frame_PostDrawOverlay`) | No: the port's `VIWaitForRetrace` runs the retrace callbacks, which change `HSD_VIData`; answered as a plain wait, `Frame_PostDrawOverlay` differed on every call. |
 | uses `protopool$140` | 1 | `ZlibInflate_BufferToBuffer` (over a thousand calls in a play): zlib allocates through MSL's `malloc`, whose pool the port does not have (it uses the C library's) | Not yet. It would need the interpreter to take memory for `malloc` from the port's heap and give it back on `free`. |
 | uses `lbl_806D1904` | 1 | `DriveBehavior`'s constructor: a static of MSL's `<deque>` | No: the port has its own `<deque>` (see the known differences). |
 | calls `OSInitFont`, `PPCMfhid0`, `ARInit`, `sndStreamAllocEx` | 5 | Once at start: the boot checks, the sound system | No: hardware and the sound library, which the port supplies itself. |
@@ -62,15 +61,15 @@ function the checker watches, the libraries included.)
 
 ## Never called
 
-`never_called.py` puts each of the 1,316 in one group:
+`never_called.py` puts each of the 1,270 in one group (2026-12-31, after the card plays with `--poke`):
 
 | Group | Functions | Meaning |
 |---|---|---|
-| developer screens | 374 | Every called function that leads to it belongs to the developers' screens (the debug scene list: `clYokome`, `clEzTop`, `clMiyazaki`, `clHidaka`, `DbgMenu`; [`debug.md`](debug.md)). A cabinet never shows them. |
-| branch | 331 | A function the plays called refers to it; the plays never took that path |
+| developer screens | 372 | Every called function that leads to it belongs to the developers' screens (the debug scene list: `clYokome`, `clEzTop`, `clMiyazaki`, `clHidaka`, `DbgMenu`; [`debug.md`](debug.md)). A cabinet never shows them. |
+| branch | 309 | A function the plays called refers to it; the plays never took that path |
 | not watched | 298 | The port has no body of its own for it (no line in the checker's table): expanded into its callers by clang (`auto_ptr` destructors, small accessors, `__sinit_*`), or replaced by the port (`OSReport`, `DebugPrintf`, `OSPanic`). Not countable. |
-| virtual, class never used | 165 | Only in a virtual table of a class no play used at all |
-| virtual, class used | 81 | Only in a virtual table; the class was used, that slot never called |
+| virtual, class never used | 141 | Only in a virtual table of a class no play used at all |
+| virtual, class used | 83 | Only in a virtual table; the class was used, that slot never called |
 | data only | 53 | Only in a table of the game's (a state machine, a list of callbacks) |
 | unwatched | 12 | Referred to only by functions the checker does not watch |
 | dead callers | 2 | Referred to only by functions that are themselves never called and that nothing called leads to (`Min<f>`, `Max<f>` of `clDNFlash`) |
@@ -92,29 +91,75 @@ The "branch", "virtual" and "data only" groups, by what leads to them:
 - The card: the card check after inserting a card that has played Grand
   Prix, items or battles (`clFlowCCGP`, `clFlowCCItem`,
   `clFlowCCCharaItem`, `clFlowCCBattle`), renewing an old card
-  (`clMnCardRenew`), the card errors (`clMnCardErr`). They need a card with
-  that history, which the plays' cards do not have.
-- The time attack's results past the ranking and the name entry, which the
-  plays reach: the banner of a first clear (`RecordBanner`, shown when
-  `RoundResult::firstClear` is set), the password and the coin continue
-  (`TaPassword_*`, `CoinContinue`), a best record
-  (`PlayStats_IncTaBestRecord`), the ghost's appearance (`clCSPartsAppearGhost`).
-- The Grand Prix result's kart models (`clCSResultGP::run` runs, but its
-  part that makes a `clCSKartModel` per place never did), the next race of
-  a cup (`clCSSceneNextRaceGP`), all cups cleared
-  (`PlayStats_IncAllCupsClearedFinalMilestone`). Not looked into further.
+  (`clMnCardRenew`, `clRsCard::Renew`, `RewriteOldCard`), the card errors
+  (`clMnCardErr`), a card ejected in the middle (`TickEject` of `CardRead`,
+  `CardRenew`, `OldCardRewrite`). They need a card with that history or a
+  fault at that moment.
+- Since 2026-12-31 (`sanitize_play.py --card ... --poke`): the kart screen
+  (`clFlowKart`: `clFlowChara` goes there when the card's coin mileage
+  unlocks a second kart, `--poke 11:g_playerData+0x1B4=99999`) and the item
+  screen (`clFlowItem`: `IsItemSelectAllowed`, a card in and an item-select
+  round, i.e. the fourth round, the Koopa cup, or the first round of the
+  Rainbow cup; `--poke 27:g_cupId=5`). Both compared with no difference.
+- The time attack's results, which the card play reaches since 2026-12-31
+  (the password, `TaPassword_Build`, and the coin continue, `CoinContinue`).
+  Still not: the banner of a first clear (`RecordBanner`, only when
+  `RoundResult::firstClear` is set), a best record at 150 cc without the
+  ghost (`MarkCourseCompleted`, `PlayStats_IncTaBestRecord`: the time must
+  beat the course's record), first place against the ghost
+  (`MarkCourseVisited`), the result screen read back from a password still
+  held from an earlier time attack (`TaPassword_Get*` in
+  `clCSSceneAccoladeTA`'s constructor, only while `g_taPasswordValid` is
+  set), the ranking row (`TextRow`).
+- The Grand Prix with a card after a win: `clCSSceneAccolade` sets
+  `g_continueAfterGpClear` only when the local kart won the race, and
+  `clRsContinueGP` goes to the next race (`clCSSceneNextRaceGP`) only when
+  the player then chose to continue. The automatic driver does not win.
+  All cups cleared: `PlayStats_IncAllCupsClearedFinalMilestone`.
+- The first-person view (`ToggleFirstPersonView`, `SetFirstPersonView`,
+  `IsIntroPlaying`): the cancel button during a race, with a coin mileage of
+  4,000 or more (`COINS_VIEW_UNLOCK`). The plays never press cancel in a
+  race.
+- Linked cabinets: the faces over the other cabinets' karts react to items
+  (`clEFacePoly`, `clEFacePolyEffect`: `clEnemyFace` makes faces only for
+  karts of other cabinets, and `KartDriver::RecordItemHit` asks for the
+  reaction when an item hits one); the battle's entry and next race
+  (`clFlowEntryBT`, `clFlowFigureBT`, `clCSSceneNextRaceBT`,
+  `clRsContinueTaskBT`'s choices).
 - Effects that need a terrain or a hit: water, mud and splashes
-  (`Effect_Water*`, `KartFx_Mud`), items hitting a kart or held by one
-  (`Item_Dossun_*`, `Item_BossGaraga_*`, `Item_Tick_BikuriHako`'s burst,
-  the Koopa fire), the enemy face effects of the challenge games
-  (`clEFacePolyEffect`), the klaxon. The automatic driver keeps to the middle
-  of the course and the given items mostly miss.
+  (`Effect_Water*`, `KartFx_Mud`, `KartFx_Water*`, `Effect_MudOrWater*`: a
+  kart driving into water or mud, or an item landing in it), items hitting
+  a kart or held by one (`Item_Dossun_Drop` and its press effects,
+  `Item_BossGaraga_CaptureKart`, the rebounds of `Item_PetitMonster` and
+  `Item_TibikkoGusuri`, `Item_MameBlock_HitKart`, `Item_DeflectFromKart`,
+  `RaceVoice_OnItemDeflected`, a shield blocking an item:
+  `clRankLog::OnShieldBlock`), the klaxon's notes and sparks, the steering
+  effects `clEffectSteering::InitForDelay`/`Shake`/`Split`. The automatic
+  driver keeps to the middle of the course and the given items mostly miss.
+  The held-item animations of `KartDriver` for the conga, the boing punch and
+  the tongue (`TickConga`, `TickBiyoyonPunch`, `TickBeroAttack`) were not
+  reached even with those items given: not looked into further.
+- An overtaking voice (`clCarObject::PlayOvertakeVoice`): the player's kart
+  gains a place while more than 800 units from the kart it passed
+  (`PathManager::UpdateAll`).
 - The attract loop's later pages (`clCSPartsNamco`, `clCSPartsNintendo`,
   `clCSPartsSales`, `clCSPartsRanking`, `clCSPartsNamcam`): the daily play
   stops after 200 seconds. `dol_check.py --more attract` runs the whole loop
   in parts (`extra_plays.py attractparts`).
 - The operator's test pages that the test play does not open (card unit
-  cleaning, some settings pages).
+  cleaning `CardRW_CleaningTest_Page`, the card unit's read/write, dispense,
+  reprint and repair tests, the camera test, the backup clear pages:
+  `Backup_ClearAll`, `Backup_ClearBookkeeping`, `Backup_ClearHiScores`).
+- The cabinet's hardware: the boards' faults (`nsWakeup` camera and card
+  printer checkers, `StrPcb_DrawErrorScreen`, `CameraCheckFailed_Set`), the
+  shutdown on leaving the game for the test menu (`Game_Shutdown`,
+  `Backup_Shutdown`, `AcLib_Shutdown`, `clSound::shutdown` and the other
+  `*_Shutdown`: the test button restarts the port instead,
+  `OSResetSystem`), the link layer the port replaces (`PCBComm_*`,
+  `PcbSync_*`, `TCPConn_*` buffers), the card unit's own commands
+  (`Sci2Card_*`), the camera (`NamCam_*`), the JVS input (`JvsInput_*`:
+  the port's input comes from the keyboard and pads). These are stand-ins
+  in the port, so comparing them would say little.
 
 These need a scene that makes the event (a card file with the history, a
 time below the record, a kart steered into water); new plays for them are
@@ -122,9 +167,17 @@ open work.
 
 ### What a cabinet never reaches
 
-- The developers' screens (374, above), and the functions only they lead to
+- The developers' screens (372, above), and the functions only they lead to
   (`clCSScenePlayDemo` is made only from `clMiyazaki`'s menu, the attract
   loop has its own demo).
 - The 2 "dead callers".
+- The Grand Prix result's podium: `clCSResultGP::run` and `DrawModels` make
+  and animate a `clCSKartModel` per place only while the member `on` is set,
+  and nothing sets it (the constructor clears it, no other code writes it).
+  So `clCSKartModel`'s scale, colour, rotation and win/placing animations
+  are dead code in the original.
+- A base class's virtual function that every class made from it replaces
+  (`clInputInterface`'s input functions: the game makes only
+  `clInputJAMMA`); some of "virtual, class used" is of this kind.
 - The 298 "not watched" are no matter of reach: most of them run (clang
   expanded them into their callers, which are compared).

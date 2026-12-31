@@ -8,7 +8,7 @@
 The pictures stay on this machine: nothing of the game goes into the
 repository. Each "play" below is one run of the rendering build under its
 own Xvfb, without the frame limit and with every frame drawn, so that a
-retrace shows the same picture in every run (census.md 89 and 92, frame_shots.py).
+retrace shows the same picture in every run (census.md 89 and 93, frame_shots.py).
 The game reads the clock in many places (blinking, menus, random seeds,
 busy waits) and the dummy sound device runs on wall time; so each run sets
 MKGP2PC_FRAME_CLOCK=1 (os_min.c: the time base follows the frame counter)

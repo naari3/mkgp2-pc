@@ -1483,9 +1483,12 @@ static void frame_limit(void) {
      * starts half a period after the one before, so the game runs at twice
      * the pace until it has caught up. */
     if (now - next > 4 * period) {
-      next += (now - next) / period * period - 4 * period;
+      /* a loading screen, a pause, the menu: given up, the pace starts
+       * afresh from now */
+      target = next = now;
+    } else {
+      target = lastStart + period / 2;
     }
-    target = lastStart + period / 2;
   }
   if (now < target) {
     s_limitWanted = target - now;
@@ -2065,6 +2068,32 @@ static void hires_wait(void) {
   s_hiresAsked = 0;
 }
 
+/* The game stands still while it is paused (P, the control port) or the
+ * port's menu is open without the game's own frames (MKGP2PC_MENU=plain):
+ * the window, the menu and the control port are served here. The sound
+ * stands still with the game (audio_musyx.c). */
+static void hold_while_stopped(bool menuFrame) {
+  mkgp2pc_audio_hold(menuFrame || (s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame));
+  while ((s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame)) {
+    if (mkgp2pc_menu_is_open()) {
+      /* The game's last picture stays (it is the copy the game made of its
+       * frame buffer); each pass presents it again with the menu on top. */
+      if (!s_inFrame) {
+        s_inFrame = aurora_begin_frame();
+      }
+      if (s_inFrame) {
+        mkgp2pc_menu_draw();
+        aurora_end_frame();
+        s_inFrame = false;
+      }
+    }
+    SDL_Delay(10);
+    pump_events();
+    dump_poll();
+    mkgp2pc_control_tick(s_retrace + 1, 0);
+  }
+}
+
 void mkgp2pc_ni_mode_frame(void); /* gekko_math.c */
 
 void VIWaitForRetrace(void) {
@@ -2120,26 +2149,7 @@ void VIWaitForRetrace(void) {
   s_step = false;
   mkgp2pc_control_tick(s_retrace + 1, !menuFrame);
   skip |= s_paused;
-  /* the sound stands still with the game (audio_musyx.c) */
-  mkgp2pc_audio_hold(menuFrame || (s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame));
-  while ((s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame)) {
-    if (mkgp2pc_menu_is_open()) {
-      /* The game's last picture stays (it is the copy the game made of its
-       * frame buffer); each pass presents it again with the menu on top. */
-      if (!s_inFrame) {
-        s_inFrame = aurora_begin_frame();
-      }
-      if (s_inFrame) {
-        mkgp2pc_menu_draw();
-        aurora_end_frame();
-        s_inFrame = false;
-      }
-    }
-    SDL_Delay(10);
-    pump_events();
-    dump_poll();
-    mkgp2pc_control_tick(s_retrace + 1, 0);
-  }
+  hold_while_stopped(menuFrame);
   mkgp2pc_audio_hold(menuFrame);
   mkgp2pc_audio_frame();
   t[3] = SDL_GetTicksNS();
@@ -2151,6 +2161,13 @@ void VIWaitForRetrace(void) {
      * (keyboard_tick below), not one frame later. The cabinet's I/O board
      * likewise samples its inputs when the game asks, after the retrace. */
     pump_events();
+    if ((s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame)) {
+      /* a pause that came in now stops the game before this frame, as one
+       * from the first pass does, not one frame later */
+      skip = true;
+      hold_while_stopped(false);
+      mkgp2pc_audio_hold(false);
+    }
   }
   if (menuFrame) {
     /* A frame of the stopped game: no retrace is counted and the inputs

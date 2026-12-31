@@ -15,6 +15,12 @@ control port's w32, the automatic driver races, and no input follows until
 the attract loop is back. One play per distinct course of each cup: the
 eight rounds of a cup name 4 to 6 courses (short, long, variants, reverse).
 
+--poke writes more of the game's state while a given selection screen shows
+(the scene numbers are the FLOW_* of include/game/GameIds.h): with --card,
+the coin mileage on the class screen (11) unlocks the kart screen and the
+first-person view, the Koopa cup on the round screen (27) makes the round an
+item-select one (IsItemSelectAllowed: the item screen, clFlowItem).
+
 ch plays the eight challenge games (cups 9 to 16): g_cupId on GP_PLEASE
 makes GameMode_DispatchSceneInit__Fv start the cup's demo, which leads to the
 game (flow 15, MiniGame_CreateByCupId). Those have no course path, so the
@@ -90,10 +96,17 @@ def play(args, k, spec):
                UBSAN_OPTIONS="print_stacktrace=1")
     # the challenge games' driver steers from outside the game: real time there
     env["MKGP2PC_HZ" if mode == "ch" else "MKGP2PC_FAST"] = "60" if mode == "ch" else "1"
+    if args.card:  # a card in the reader from the start (the card's screens, the time attack's password)
+        shutil.copy(args.card, os.path.join(work, "card.bin"))
+        env.update(MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=os.path.join(work, "card.bin"))
     log = open(os.path.join(work, "log.txt"), "w")
     p = subprocess.Popen([os.path.abspath(args.exe)], cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT,
                          start_new_session=True)
     before = {"gp": "37", "ta": "38", "ch": "37"}[mode]
+    pokes = {}
+    for spec in args.poke or ():
+        scene, _, sets = spec.partition(":")
+        pokes.setdefault(scene, []).extend(tuple(x.split("=", 1)) for x in sets.split(","))
     choice = {"g_cupId": cup, "g_roundIndex": rnd, "g_longRoundFlag": long_round,
               "g_courseVariantIdx": variant, "g_reverseRoundFlag": reverse}
     result = "the control port did not answer"
@@ -130,6 +143,11 @@ def play(args, k, spec):
             d = st()
             if d.get("flow") == "4":
                 break
+            for n, v in pokes.get(d.get("scene"), ()):
+                done, _, why = c.send(f"w32 {n} {v}")
+                if not done:
+                    p.kill()
+                    return name, f"--poke {n} was not written: " + why
             if d.get("scene") == before:
                 for n, v in choice.items():
                     done, _, why = c.send(f"w32 {n} {v}")
@@ -247,6 +265,11 @@ def main():
     ap.add_argument("--control", type=int, default=29900, help="control port of the first copy")
     ap.add_argument("--limit", type=int, default=400, help="seconds from the race to the attract loop")
     ap.add_argument("--only", help="plays whose name contains this")
+    ap.add_argument("--card", help="a card.bin the game wrote: each play starts with a copy of it in the reader")
+    ap.add_argument("--poke", action="append", metavar="SCENE:NAME=VALUE[,NAME=VALUE]",
+                    help="write these into the game (w32) while that selection screen shows, e.g. "
+                         "11:g_playerData+0x1B4=99999 (a card's coin mileage: the kart and view unlocks) or "
+                         "27:g_cupId=5 (the round screen decides in the Koopa cup: an item-select round)")
     ap.add_argument("--report", metavar="WORK", help="only the report of an earlier run")
     args = ap.parse_args()
     if args.report:
