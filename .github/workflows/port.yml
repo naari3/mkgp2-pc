@@ -124,6 +124,13 @@ jobs:
       - name: Nothing newly stubbed
         run: python3 -I port/tools/stub_diff.py port/tools/stubs_nogfx.txt build/pc-census/stubs.c
 
+      # The same checks the windows job runs on Windows (docs/port/build.md,
+      # "The self-test"), so that a difference between the two shows.
+      - name: Self-test (no disc image)
+        run: |
+          mkdir -p build/selftest && cd build/selftest
+          MKGP2PC_SELFTEST=1 timeout 120 ../pc-census/mkgp2-nogfx
+
   # The whole game for 32-bit Windows, built on Windows itself
   # (port/windows/build.ps1; docs/port/build.md, "Building on Windows
   # without WSL"). Nothing is uploaded: the job only shows that it builds.
@@ -208,6 +215,31 @@ jobs:
         env:
           MKGP2PC_CCACHE: "1"
         run: .\port\windows\build.ps1 -KeepArchive
+
+      # Any name the Windows link fills with a do-nothing stub and the last
+      # main did not, whatever it is: that is how sprintf wrote nothing from
+      # PR 229 to PR 239.
+      - name: Nothing newly stubbed
+        shell: bash
+        run: python -I port/tools/stub_diff.py --exact port/tools/stubs_win.txt build/pc-gfx-win/stubs.c
+
+      # What the game asks of the C library, the system and the port, with
+      # no disc image (docs/port/build.md, "The self-test").
+      - name: Self-test
+        shell: pwsh
+        run: |
+          cd build\pc-gfx-win\dist
+          $env:MKGP2PC_SELFTEST = '1'
+          $env:MKGP2PC_NO_SUPERVISOR = '1'
+          $p = Start-Process -FilePath .\mkgp2-gfx.exe -PassThru -NoNewWindow -RedirectStandardOutput selftest.log -RedirectStandardError selftest.err
+          $null = $p.Handle
+          $done = $p.WaitForExit(120000)
+          if (-not $done) { $p.Kill() }
+          Get-Content selftest.log, selftest.err -ErrorAction SilentlyContinue | Select-Object -First 200
+          if (-not $done) { Write-Host 'still running after 120 s'; exit 1 }
+          Write-Host ("exit code 0x{0:X8}" -f $p.ExitCode)
+          if ($p.ExitCode -ne 0) { exit 1 }
+          if (-not (Select-String -Path selftest.log, selftest.err -Pattern 'selftest: PASS' -Quiet)) { exit 1 }
 
       # No disc image here, so the game cannot start; this only shows whether
       # Windows loads the executable and its DLLs. Never fails the job.

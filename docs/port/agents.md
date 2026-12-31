@@ -142,6 +142,30 @@ system. naari3's own threads merge their PRs themselves once CI passes; an
 outside contributor's PR is merged by naari3 or as naari3 has arranged with
 that contributor.
 
+**Before the merge, the Windows build under Wine.** Every pull request that
+changes something under `port/` that goes into the executables (sources,
+patches, hooks, build scripts and settings) or merges upstream passes
+
+```
+python3 port/tools/windows_check.py --iso <image> --build
+```
+
+on the commit that is merged, and the pull request says so ("passed
+windows_check.py under Wine"), with what was left out and why. It starts the
+Windows executables without and with graphics: the self-test, one round of
+the attract loop, a solo race, a linked race of two copies, and 22
+pictures (texts included) compared with those of the Linux build; about five
+minutes after the build. CI cannot do this, as it has no disc image: from
+PR 229 to PR 239 every Windows build stopped in the attract loop while CI and
+all Linux checks were green. Documents, tests and tools that are not part of
+a build are exempt. Without a disc image at hand, say so in the pull request
+and ask a thread that has one. Passing under Wine is not passing on Windows.
+
+A function of the C library or the system that behaves differently on the
+two systems, or that a change starts to use, gets a line in the self-test
+(`port/platform/debug/selftest.c`, `port/selftest/game_side.cpp`;
+[`build.md`](build.md), "The self-test"): CI runs that on Windows itself.
+
 ## 6. Diagnosing
 
 - F9 in the running game writes a dump folder (frame picture, memory, stacks
