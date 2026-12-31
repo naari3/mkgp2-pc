@@ -205,8 +205,8 @@ int OSIsThreadTerminated(void* thread) {
   return over;
 }
 
-/* Thread queues: a sleeper records the queue it waits on; wake-up clears it. */
-static __thread void* s_sleepQueue;
+/* Thread queues: a wake-up raises the queue's number, a sleeper waits for
+ * another number than the one it saw when it went to sleep. */
 static struct {
   void* queue;
   unsigned generation;

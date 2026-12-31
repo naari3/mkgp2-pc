@@ -51,15 +51,15 @@ nothing in `src/triforce`. The game keeps almost all of its small numbers in
 
 | Function | What depends on the sign | Different on the PC? |
 |---|---|---|
-| `NamCam_GetImageHandle` | `end[-2] == -1 && end[-1] == -0x27`, the FF D9 end of the camera's JPEG | **Yes.** Never true with unsigned `char`: the picture was never accepted. The only line `--lines` reports. |
-| `TextManager::SetTextureW`, `TexMgr_SetTexture` (`LookupNarrow`) | a text byte compared with a 16-bit character code | No. Reached only for bytes below 0x80. |
+| `NamCam_PollImage` | `end[-2] == -1 && end[-1] == -0x27`, the FF D9 end of the camera's JPEG | **Yes.** Never true with unsigned `char`: the picture was never accepted. The only line `--lines` reports. |
+| `TextManager::SetTextW`, `TexMgr_SetTexture` (`LookupNarrow`) | a text byte compared with a 16-bit character code | No. Reached only for bytes below 0x80. |
 | `clCSPartsTARanking::Show` (`clCSPartsTARanking.cpp`) | a one-byte character widened to 16 bits | No. Same: only bytes below 0x80 take that path. |
 | `EndingText_Draw` (`resultscene.cpp`) | `*text + 0x1d60` for letters | No. Inside `'A'..'Z'` / `'a'..'z'` tests. |
 | `Sci2Card_BuildTestCardFaceLine`, `Sci2Card_BuildScoreCardFaceLine` | `digit - '0'` as an index | No. Characters out of `sprintf("%3d")`. |
 | `BootCheckManager::RenderOverlay`, `StrPcb_DrawErrorScreen`, `nsWakeup::clSteerChecker::Draw` | a `char` passed to a `%c` format | No. Spinner characters and the three letters of an error code. |
 | `ISESlot::SetItemLaunch` | a `char` argument handed on as `int` | No. Callers pass 1 or 2. |
 | `ServiceMenu_p34` constructor (`clTestMode.cpp`) | byte 0x20 of the settings block copied to an `int` | No, unless that setting is 128 or more; test-menu values are small. |
-| `view1::fn_8017D660`, `view8::fn_8017F538` (`mapobject/fn_8017CE1C.cpp`) | first letter of a file name compared with `(char)(n + 0x40)` | No. Letters. Debug viewers. |
+| `MapDebug_OnFileMenu`, `clMiyazaki_MenuCallback` (`mapobject/clMiyazaki.cpp`) | first letter of a file name compared with `(char)(n + 0x40)` | No. Letters. Debug viewers. |
 
 "No" means the two readings give the same result for every value the code
 can meet there, by reading the source; none of it was run with both.

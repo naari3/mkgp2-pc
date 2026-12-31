@@ -2,7 +2,7 @@
  * MKGP2PC_BOOT_SKIP=1: the start-up screens that only matter on the cabinet
  * are passed over (port/patches/src/game/BootDispatcher.cpp.patch).
  *
- *  - Device check (card reader, printer, camera; "CardTaskManager" in the
+ *  - Device check (card reader, printer, camera; BootCheckManager in the
  *    game): it still runs, because it is also what brings the card unit
  *    up, but without the frame limit and with most frames not drawn, as
  *    under F10. mkgp2pc_boot_fast is 1 while that is so; the video layer

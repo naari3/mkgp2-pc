@@ -6,7 +6,7 @@
 #       -x port/tools/force_cup.gdb build/pc-census/mkgp2-nogfx
 #
 # $cup: 1 is the Mario cup (tables `MRA_*`), 8 is the demo's own; the others
-# are the cases of clModelMgr's constructor (src/game/mapobject/fn_8017B1C0.cpp).
+# are the cases of clModelMgr's constructor (src/game/mapobject/).
 # $long: 0 short round, 1 long. $variant: the course of the cup, 0..3 where
 # the cup has several. $rev (optional, default 0): 1 loads the reverse
 # direction of the course, which the game uses for rounds 5 to 8 ("ura").

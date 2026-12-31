@@ -1,7 +1,7 @@
 /* Steering drive board ("STR PCB") on the baseboard's serial port 0.
  *
  * Minimal stand-in, written from the game's side of the protocol
- * (src/game/StrPcb_Tick.c): the game sends 10-byte packets (target position,
+ * (src/game/StrPcbDevice.cpp): the game sends 10-byte packets (target position,
  * motor strength, effect) and reads 3-byte messages:
  *   "C01"  ready (idle)          "C06"  initialising (busy)
  *   "Exx"  error code xx; "E00" is "no error"

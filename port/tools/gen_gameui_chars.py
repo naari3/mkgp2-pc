@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes port/platform/ui/gameui_chars.h: the Unicode code point of every
 entry of the game's character table (sGlyphTable in
-src/game/autodata/data_804E549C.c, which lists them as Shift-JIS codes), in
+include/game/GlyphTable.h, which lists them as Shift-JIS codes), in
 table order. port/platform/ui/gameui.c finds a character's glyph with it,
 so that port code can hand over UTF-8 text. Run again when the table in the
 source changes; the result is committed."""
@@ -9,7 +9,7 @@ import os
 import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-src = open(os.path.join(ROOT, "src", "game", "autodata", "data_804E549C.c"), encoding="utf-8").read()
+src = open(os.path.join(ROOT, "include", "game", "GlyphTable.h"), encoding="utf-8").read()
 body = src[src.index("sGlyphTable[739]"):]
 rows = re.findall(r"\{\s*(\w+),\s*(\w+),\s*\w+,\s*\w+,\s*\w+\s*\}", body)[:739]
 assert len(rows) == 739, len(rows)

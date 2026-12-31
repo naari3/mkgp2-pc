@@ -22,7 +22,7 @@ void mkgp2pc_debug_frame(void);
 /* The game's overlay page (0 = none, 1..13), forwards or backwards. */
 void mkgp2pc_debug_page(int step);
 
-/* OSReport and OSPanic of the game (src/game/Debug.c). */
+/* OSReport and OSPanic of the game (src/game/Debug.cpp). */
 void mkgp2pc_debug_vreport(const char* fmt, va_list args);
 void mkgp2pc_debug_vpanic(const char* file, int line, const char* fmt, va_list args);
 

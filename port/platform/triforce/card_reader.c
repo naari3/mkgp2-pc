@@ -2,7 +2,7 @@
  * one box) on the baseboard's serial port 1.
  *
  * Stand-in written from the game's side of the protocol
- * (src/game/Sci2Card*.c, card_send_track_data.c, card_eject.c; summary in
+ * (src/game/Sci2Card.cpp and Sci2CardRW.cpp; summary in
  * upstream's docs/wip/notes/card/card_feasibility.md). The unit is a Sanwa
  * CRP-1231LR-10NAB; that model name and the meaning of the command numbers
  * are public facts (the YACardEmu project lists them). No code was taken
@@ -51,7 +51,7 @@
 #include <mkgp2pc/save_file.h>
 #include <mkgp2pc/triforce.h>
 
-void CameraAvailable_Set__FUc(unsigned char enable); /* src/game/VBlank.c */
+void CameraAvailable_Set__FUc(unsigned char enable); /* src/game/BootDispatcher.cpp */
 
 enum { kTrack = 69, kFileMax = 3 * kTrack };
 

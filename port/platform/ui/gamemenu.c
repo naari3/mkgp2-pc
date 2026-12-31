@@ -3,7 +3,7 @@
  * The game stands still while the menu is open, so nothing of a scene runs
  * that could queue the menu's sprites. Instead the game's main loop calls
  * mkgp2pc_gamemenu_frame() at the top of every pass
- * (port/patches/src/game/MainGameLoop.cpp.patch) and stays there while it
+ * (port/patches/src/game/FlowDispatcher.cpp.patch) and stays there while it
  * returns nonzero. One such frame is: the game's own start of a frame, the
  * stopped game's last picture (the copy the game takes of every frame for
  * its screen transitions), the menu queued and drawn through the game's
