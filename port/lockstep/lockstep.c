@@ -432,7 +432,8 @@ static void gx_console(const char* name) {
       gx_put(&s_gx, v);
       continue;
     }
-    uint32_t v = gk_r[g++];
+    uint32_t v = g <= 10 ? gk_r[g] : gx_word(gk_r[1] + 8 + 4 * (g - 11), 4); /* (the ninth is on the stack) */
+    g++;
     int n = strtol(s, (char**)&s, 10);
     switch (type) {
     case 'h': gx_put(&s_gx, (uint16_t)v); break;

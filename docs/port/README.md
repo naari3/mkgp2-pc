@@ -41,6 +41,7 @@ build time; everything else is under `port/`. How to build and run:
 | [`debug.md`](debug.md) | The game's own debug output, overlay pages and developers' scene list, and the switches that bring them back |
 | [`internet_play.md`](internet_play.md) | Play between distant PCs without opening ports: room name, STUN, hole punching, the rendezvous Worker in `port/server/rendezvous`, what was tested |
 | [`gx_features.md`](gx_features.md) | Every feature of the graphics chip the game uses and whether the picture here is the console's; what was fixed, what stays different and why (`port/tools/gx_state_census.py`, `gx_play.py`) |
+| [`gx_check.md`](gx_check.md) | The drawing commands compared with main.dol: the calls of the game's functions (lockstep build) and the chip's commands its GX library makes of them (`port/tools/gx_check.py`) |
 | [`gfxtest.md`](gfxtest.md) | Made-up scenes drawn without the game (`port/tools/gfxtest.py`): Direct3D 12 in CI compared with Vulkan and with the console's formulas; what only a real PC can show |
 | [`interruptions.md`](interruptions.md) | What Windows does while the game runs: graphics device lost, sleep, windows and displays, sound devices and controllers coming and going; what the port does and how to try it |
 | [`threads.md`](threads.md) | Every thread beside the game, what it shares and what guards it; how to look for races (helgrind, without drawing) and how to leave the program at bad moments again and again |

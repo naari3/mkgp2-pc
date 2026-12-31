@@ -4,7 +4,7 @@
  * interpreter beside this file, and once from the port's, port/gfx/gx_shim.cpp
  * and Aurora's lib/dolphin/gx, which write the console's register format too.
  *
- *     gx_bytes main.dol addresses recorded out
+ *     gx_bytes main.dol addresses recorded out [part parts]
  *
  * addresses: "NAME hex" lines of the GX functions in main.dol. recorded: what
  * the lockstep build wrote with MKGP2PC_GX_RECORD (gx_log.c). out: for every
@@ -180,6 +180,7 @@ static void run(const Call& c, const char* args, const uint32_t* w, int n) {
   }
   if (c.console) {
     gk_r[1] = 0x817F0000u;
+    if (gpr > 11) wr(gk_r[1] + 8, 4, gk_r[11]); /* the ninth argument is on the stack */
     gekko_call(c.console);
   } else { /* the pipe itself */
     wr(0xCC008000u, args[0] == 'b' ? 1 : args[0] == 'h' ? 2 : 4, a[0]);
@@ -242,7 +243,7 @@ static void play(int k, const uint32_t* w, int n) {
 }
 
 int main(int argc, char** argv) {
-  if (argc != 5 || gekko_load(argv[1]) != 0) return 2;
+  if (argc < 5 || gekko_load(argv[1]) != 0) return 2;
   char name[128];
   uint32_t at;
   FILE* f = std::fopen(argv[2], "r");
@@ -268,7 +269,13 @@ int main(int argc, char** argv) {
 
   FILE *in = std::fopen(argv[3], "rb"), *out = std::fopen(argv[4], "wb");
   uint32_t head[3];
+  const int part = argc > 6 ? std::atoi(argv[5]) : 0, parts = argc > 6 ? std::atoi(argv[6]) : 1;
+  int index = 0;
   while (in && std::fread(head, 4, 3, in) == 3 && head[0] == 0x47584652) {
+    if (index++ % parts != part) { /* (every frame begins with all it needs) */
+      std::fseek(in, 4 * (long)head[2], SEEK_CUR);
+      continue;
+    }
     std::vector<uint32_t> w(head[2]), marks;
     if (std::fread(w.data(), 4, w.size(), in) != w.size()) break;
     bool open = false;

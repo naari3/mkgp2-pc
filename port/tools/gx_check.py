@@ -3,8 +3,8 @@
 own GX library makes of the game's calls, and what the port's (gx_shim.cpp and
 Aurora's GX functions) makes of the same calls (docs/port/gx_check.md).
 
-    gx_check.py --iso ISO recorded.bin ...       needs the builds of the drawing
-                                                 port (link_census.py --gfx --link
+    gx_check.py recorded.bin.* ...               needs the drawing port's build
+                                                 (link_census.py --gfx --link
                                                  and cmake) for its object files
     MKGP2PC_GX_RECORD=recorded.bin MKGP2PC_GX_EVERY=120 mkgp2-nogfx ...
                                                  (the lockstep build) records them
@@ -74,10 +74,12 @@ class Side:
 
     def __init__(self):
         self.reg = {}
+        self.xf, self.touched = {}, set()  # matrices, lights, colours; what changed since the last look
+        self.changed = True  # anything else
         self.mask = 0xFFFFFF
         self.extra = collections.Counter()
         self.last = {}  # Aurora's own commands: their latest data
-        self.tlut, self.map_tlut, self.map_format, self.tlut_format = {}, {}, {}, {}  # palettes: place -> address and size
+        self.tlut, self.map_tlut, self.map_format, self.tlut_format = {}, {}, {}, {}  # palettes: place -> address
         self.odd, self.fmts = [], set()
         self.lister = gx_fifo.Listing(argparse.Namespace(summary=True, draw=0, raw=True), None)
 
@@ -86,6 +88,8 @@ class Side:
         out = []  # what is not a register: draws, lists, cache
         while at < end:
             c = d[at]
+            if c in (0x61, 0x08, 0x50):
+                self.changed = True
             if c == 0x61:
                 r, v = d[at + 1], int.from_bytes(d[at + 2:at + 5], "big")
                 if r == 0xFE:
@@ -95,7 +99,7 @@ class Side:
                     reg[key] = reg.get(key, 0) & ~self.mask | v & self.mask
                     self.mask = 0xFFFFFF
                     if r == 0x65 and not port:
-                        self.tlut[v & 0x3FF] = reg["BP", 0x64], (v >> 10) * 16
+                        self.tlut[v & 0x3FF] = reg["BP", 0x64]
                 at += 5
             elif c == 0x08:
                 v = int.from_bytes(d[at + 2:at + 6], "big")
@@ -107,7 +111,8 @@ class Side:
             elif c == 0x10:
                 n, a = int.from_bytes(d[at + 1:at + 3], "big") + 1, int.from_bytes(d[at + 3:at + 5], "big")
                 for i, v in enumerate(struct.unpack_from(">%dI" % n, d, at + 5)):
-                    reg["XF", a + i] = v
+                    self.xf[a + i] = v
+                self.touched.update(range(a, a + n))
                 at += 5 + 4 * n
             elif c == 0:
                 at += 1
@@ -130,7 +135,7 @@ class Side:
                     self.map_format[m] = self.tlut_format.get(self.map_tlut[m])
                     at += 34
                 elif sub == 0x31:
-                    self.tlut[d[at]] = (int.from_bytes(d[at + 5:at + 9], "big") & 0x3FFFFFFF) >> 5, int.from_bytes(d[at + 13:at + 15], "big")
+                    self.tlut[d[at]] = (int.from_bytes(d[at + 5:at + 9], "big") & 0x3FFFFFFF) >> 5
                     self.tlut_format[d[at]] = int.from_bytes(d[at + 9:at + 13], "big")
                     at += 23
                 elif sub in AURORA_SIZE:
@@ -157,17 +162,23 @@ def f32(v):
     return struct.unpack(">f", struct.pack(">I", v))[0]
 
 
+def matrix_word(side, port, a):
+    """A word of the transform unit's memory, the same way for both sides."""
+    v = side.xf.get(a)
+    if a in VIEWPORT and v is not None:
+        # The offset into the processor's 2048x2048 plane: 342 in the console's
+        # library, 340 in Aurora's (its renderer takes 340 off again); and the
+        # largest depth: 2^24 there, 2^24-1 here
+        v = f32(v)
+        return v - (340 if port else 342) if a in (0x101D, 0x101E) else 16777215.0 if v == 16777216.0 else v
+    return v
+
+
 def drawn(side, port, fmts):
     """What a draw depends on, written the same way for both sides."""
     r = side.reg
     get = lambda n: r.get(("BP", n), 0)  # noqa: E731
-    out = {k: v for k, v in r.items() if k[0] == "XF" and not 0x1000 <= k[1] < 0x1007 or k[0] == "BP" and k[1] not in NOT_DRAWN}
-    # The offset into the processor's 2048x2048 plane: 342 in the console's
-    # library, 340 in Aurora's (its renderer takes 340 off again); and the
-    # largest depth: 2^24 there, 2^24-1 here
-    for a in VIEWPORT:
-        v = f32(r.get(("XF", a), 0))
-        out["XF", a] = v - (340 if port else 342) if a in (0x101D, 0x101E) else 16777215.0 if v == 16777216.0 else v
+    out = {k: v for k, v in r.items() if k[0] == "BP" and k[1] not in NOT_DRAWN}
     st = side.lister.st
     for a in range(21):
         out["attribute " + gx_fifo.ATTRS[a]] = gx_fifo.TYPES[st.vcd[a]] if st.vcd[a] else None
@@ -200,9 +211,9 @@ def drawn(side, port, fmts):
         out[name + "size, format"] = gx_regs.tex_image0(get(base + 8))
         out[name + "address"] = get(base + 0x14) & 0x1FFFFF
         if get(base + 8) >> 20 & 15 in (8, 9, 10):
-            # (the console always fetches 256 entries or more, the port what the game's object says)
-            at, entries = side.tlut.get(side.map_tlut.get(m) if port else get(base + 0x18) & 0x3FF, (None, 0))
-            out[name + "palette"] = at, entries >= (16 if get(base + 8) >> 20 & 15 == 8 else 256)
+            # its address; the console always fetches 256 colours or more, the port as many as the game's object
+            # says: gx_log.c looks at the image and prints TOO MANY when it uses more
+            out[name + "palette"] = side.tlut.get(side.map_tlut.get(m) if port else get(base + 0x18) & 0x3FF)
             out[name + "palette format"] = side.map_format.get(m) if port else get(base + 0x18) >> 10 & 3
         if not port:
             size = get(base + 8)
@@ -266,6 +277,7 @@ def compare(path, diffs, total, odd):
     points_begin = call.index("GXBegin")
     data = {i for i, n in enumerate(call) if n.startswith("GXParam")}
     sides = Side(), Side()
+    unequal, state = set(), (None,)
     at = 0
     while at < len(d):
         magic, frame, n, con, port = struct.unpack_from("<5I", d, at)
@@ -294,18 +306,29 @@ def compare(path, diffs, total, odd):
                     if call[k].startswith("GXCopy"):
                         x, y = (copied(sides[t], t, call[k] == "GXCopyDisp") for t in (0, 1))
                     else:
+                        for w in sides[0].touched | sides[1].touched:
+                            if not 0x1000 <= w < 0x1007 and matrix_word(sides[0], 0, w) != matrix_word(sides[1], 1, w):
+                                unequal.add(w)
+                            else:
+                                unequal.discard(w)
+                        sides[0].touched.clear(), sides[1].touched.clear()
+                        for w in unequal:
+                            diffs["XF", w].append((path, frame, i // 4, matrix_word(sides[0], 0, w), matrix_word(sides[1], 1, w)))
                         fmts = [a[-1][0] & 7] if k == points_begin else sorted(sides[1].fmts)
-                        x, y = (drawn(sides[t], t, fmts) for t in (0, 1))
+                        if sides[0].changed or sides[1].changed or fmts != state[0]:
+                            sides[0].odd.clear()
+                            state = fmts, drawn(sides[0], 0, fmts), drawn(sides[1], 1, fmts)
+                            sides[0].changed = sides[1].changed = False
+                        x, y = state[1:]
                         for o in sides[0].odd:
                             odd[o] += 1
-                        sides[0].odd.clear()
                     if x != y:
                         for key in x.keys() | y.keys():
                             if x.get(key) != y.get(key):
                                 diffs[key if isinstance(key, tuple) else ("copy: " if call[k][:6] == "GXCopy" else "draw: ") + key].append((path, frame, i // 4, x.get(key), y.get(key)))
             ca, pa = cb, pb
         total["bytes"] += con
-        total["registers"] = max(total["registers"], len(sides[0].reg))
+        total["registers"] = max(total["registers"], len(sides[0].reg) + len(sides[0].xf))
     for k, v in sides[1].extra.items():
         total["port's own " + k] += v
 
@@ -322,8 +345,12 @@ def main():
         for name, addr in re.findall(r"^((?:__)?GX[A-Z]\w*|__cvt_fp2unsigned) = \.text:0x(802\w+);", open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8").read(), re.M):
             f.write("%s %s\n" % (name, addr))
     diffs, total, odd = collections.defaultdict(list), collections.Counter(), collections.Counter()
+    jobs = []  # pieces of about 20 MB
+    for path in a.recorded:
+        parts = os.path.getsize(path) // 20000000 + 1
+        jobs += [(exe, a.dol, where, path, k, parts) for k in range(parts)]
     with multiprocessing.Pool() as pool:
-        for d, t, o in pool.imap(one, [(exe, a.dol, where, path) for path in a.recorded]):
+        for d, t, o in pool.imap(one, jobs):
             for k, v in d.items():
                 diffs[k] += v
             most = max(total["registers"], t["registers"])
@@ -332,7 +359,7 @@ def main():
             odd.update(o)
     print(", ".join("%s %d" % kv for kv in total.items()))
     for key, rows in sorted(diffs.items(), key=str):
-        path, frame, entry, x, y = rows[0]
+        path, frame, entry, x, y = min(rows, key=lambda r: r[:3])
         if isinstance(key, tuple):
             x, y, name = shown(key, x), shown(key, y), "%s %02x %s" % (key[0], key[1], reg_name(key))
         else:
@@ -345,12 +372,14 @@ def main():
 
 
 def one(job):
-    exe, dol, where, path = job
+    exe, dol, where, path, part, parts = job
     diffs, total, odd = collections.defaultdict(list), collections.Counter(), collections.Counter()
+    # the port shows the karts' shadows smoothly on purpose (gx_shim.cpp): not here
+    env = dict(os.environ, MKGP2PC_SHADOW_NEAREST="1", MKGP2PC_DUMP_GX="0")
     fd, out = tempfile.mkstemp(dir=OUT)
     os.close(fd)
     try:
-        subprocess.run([exe, dol, where, path, out], check=True)
+        subprocess.run([exe, dol, where, path, out, str(part), str(parts)], check=True, env=env)
         compare(out, diffs, total, odd)
     finally:
         os.unlink(out)
