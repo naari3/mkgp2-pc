@@ -69,6 +69,13 @@ call.
   which MWCC did not fuse, is split by a patch.
 - `mkgp2pc_fmadd` works on any x86, with no FMA instruction: Dekker's product
   and a sum rounded to odd (Boldo and Melquiond).
+- Where the processor has FMA and the system saves its vector registers
+  (cpuid and xgetbv, checked once at start), `mkgp2pc_fmadd`,
+  `mkgp2pc_fmaddf` and `PSMTXConcat` use the instruction instead: it rounds
+  once by IEEE 754, so the bits are the same, several times faster.
+  `MKGP2PC_SOFT_FMA=1` keeps the emulation. Compared with it on 10^8 random
+  operands each and on 2.8 x 10^8 operands of the game's own (two attract
+  races), with no difference; this check passes either way (census.md 87).
 - Float to integer (`port/tools/mwcc_fp_conv.py`): `fctiwz` gives 0x7FFFFFFF
   above the range and 0x80000000 below it and for a NaN; x86 gives 0x80000000
   for all of them. The 8 and 16 bit types keep the low bits of that. The

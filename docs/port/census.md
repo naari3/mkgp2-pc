@@ -3877,9 +3877,10 @@ to a timer tick late. A frame late by less than a period is made up by the
 next one, as before. A frame late by more than a period used to be followed
 by up to four frames started at once (the deadline was reset only after 4
 periods); the display shows only the last of such a burst, so frames went
-missing. Now whole missed periods are given up, as the cabinet's retraces
-that pass while a frame is still being made: at most one short frame
-follows a long one. Full speed (F10/Tab), `MKGP2PC_NOLIMIT` and the boot
+missing. PR 221 gave up whole missed periods instead, as the cabinet's
+retraces that pass while a frame is still being made; that slowed linked
+games down, and section 87 replaces it: up to 4 periods are made up, each
+frame half a period after the one before. Full speed (F10/Tab), `MKGP2PC_NOLIMIT` and the boot
 fast-forward do not sleep, as before.
 
 **The display.** Aurora's `vsync` is false (the AuroraConfig is zeroed), so
@@ -3977,3 +3978,52 @@ source (byte-identical; mkgp2-decomp 40cec5ca01), the sixth
 (`DrawEffectBurstFx.cpp`'s course smoke) is a port patch because the same
 form moves a constant in MWCC's `.sdata2`. [`float_math.md`](float_math.md),
 "Order of call arguments".
+
+## 87. Making up late frames in linked games; a faster frame (2026-12-31)
+
+**Late frames and the link.** Section 85 (PR 221) made a frame late by more
+than a period give up the missed periods instead of starting up to 4 frames
+at once. In a linked game the copy that falls behind holds the others back,
+so this was measured with `link_conditions.py` on the no-graphics build,
+whose real-time pace (`MKGP2PC_HZ=60`) now takes the same rules
+(`MKGP2PC_HZ_CATCHUP=gfx|221|old`, port/nogfx/video_min.c). The graphics
+build cannot be used for this in the cloud: its software renderer runs a
+race at 0.4 of real time.
+
+| stop of one copy (SIGSTOP) | 221: give up | old: up to 4 at once | now: up to 4, spread |
+|---|---|---|---|
+| once, 0.1 / 0.5 s, client, 2 and 4 copies | 1.00, agree | 1.00, agree | 1.00, agree (0.5 s, 4 copies) |
+| once, 0.3 s, host, 2 and 4 copies | 1.00, agree | 1.00, agree | |
+| 60 ms every 1.5 s, client, 2 copies | 0.97, 0.97 | 1.00, 1.00, 1.00 | 1.00 |
+| 60 ms every 1.5 s, host, 2 copies | | 0.98 | 0.97, 0.98 |
+
+(race clock of the copies in s/s; "agree": ranks and laps the same in
+every copy, race times within 0.015 s.) A single stop costs nothing either
+way, but short stops that repeat, as a busy PC makes them, cost a linked
+race 3 % of its speed when the lost periods are given up: every copy waits
+for the one that lost them. So late frames are made up again, up to 4
+periods (beyond that, a loading screen, the rest is given up), but not at
+once: each frame of the catching up starts half a period after the one
+before, so the game runs at twice its pace for a few frames instead of
+jumping. Stops of the host slow the race with the old rule as well (the
+host's clock is the race's); that is not changed.
+
+**Where a frame's time goes.** perf on the game's thread (graphics build,
+attract race, no frame limit, Linux): leaving out the waits for the
+software renderer, the console-exact floating point (port/compat/gekko_math.c
+and the game's fused operations) took about 17 % of the thread, the
+sysdolphin library 18 %, the game and the rest of the port 28 %, the C
+library 17 % (copies, locks), the GX calls 10 %, Aurora 3 %. The three
+largest single functions were `mkgp2pc_fmadd` (the game's fused double
+operations: Dekker's product and a sum rounded to odd, about 30 operations),
+`PSMTXConcat` and `mkgp2pc_fmaddf`. They now use the processor's FMA
+instruction when it has one (float_math.md): the same bits by IEEE 754.
+Checked: `gekko_math_check.py` against the console's code (0 of 20000
+differ for every function, with and without `MKGP2PC_SOFT_FMA`), 10^8
+random operands each against the emulation, and 2.8 x 10^8 operands of the
+game itself (two attract races, both ways computed and compared) with no
+difference. The pictures cannot differ when every value is the same; a
+comparison of dumps was not usable because runs at full speed are not
+frame-exact between themselves. Effect, no-graphics build, 6000 frames of
+the attract loop at full speed: 4.9 and 5.1 s of CPU against 5.6 and 5.4 s
+(about 8 % less for the whole process).

@@ -5,6 +5,7 @@
  */
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 /* port/platform/debug/debug.c */
@@ -51,14 +52,48 @@ void VIWaitForRetrace(void) {
     clock_gettime(CLOCK_MONOTONIC, &next);
   }
   if (hz > 0) {
+    /* MKGP2PC_HZ_CATCHUP=gfx: a late frame is made up as the rendering
+     * build does it (port/gfx/video_aurora.c frame_limit: up to 4 periods,
+     * each frame half a period after the one before); =221: only less than
+     * a period, the rest given up (mkgp2-pc PR 221); =old: up to 4 at once,
+     * all given up beyond (before PR 221). Unset: up to a second, at once.
+     * For census.md 87. */
+    static int mode = -1;
+    static long long lastStart;
+    long long period = 1000000000 / hz, nextNs, nowNs, target;
     struct timespec now;
+    if (mode < 0) {
+      const char* c = getenv("MKGP2PC_HZ_CATCHUP");
+      mode = c == NULL ? 0 : strcmp(c, "gfx") == 0 ? 1 : strcmp(c, "221") == 0 ? 2 : strcmp(c, "old") == 0 ? 3 : 0;
+    }
     next.tv_nsec += 1000000000 / hz;
     if (next.tv_nsec >= 1000000000) {
       next.tv_nsec -= 1000000000, next.tv_sec++;
     }
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    nextNs = (long long)next.tv_sec * 1000000000 + next.tv_nsec;
+    nowNs = (long long)now.tv_sec * 1000000000 + now.tv_nsec;
+    target = nextNs;
+    if (nowNs >= nextNs) {
+      long long late = nowNs - nextNs;
+      if (mode == 0 && late > 1000000000) {
+        nextNs = nowNs; /* fell far behind (loading): do not catch up */
+      } else if (mode == 1) {
+        if (late > 4 * period) {
+          nextNs += late / period * period - 4 * period;
+        }
+        target = lastStart + period / 2;
+      } else if (mode == 2 && late >= period) {
+        nextNs += late / period * period;
+      } else if (mode == 3 && late > 4 * period) {
+        nextNs = nowNs;
+      }
+      next.tv_sec = (time_t)(nextNs / 1000000000);
+      next.tv_nsec = (long)(nextNs % 1000000000);
+    }
     for (;;) {
       clock_gettime(CLOCK_MONOTONIC, &now);
-      if (now.tv_sec > next.tv_sec || (now.tv_sec == next.tv_sec && now.tv_nsec >= next.tv_nsec)) {
+      if ((long long)now.tv_sec * 1000000000 + now.tv_nsec >= target) {
         break;
       }
       nanosleep(&ts, 0);
@@ -66,9 +101,7 @@ void VIWaitForRetrace(void) {
       mkgp2pc_netlink_pump();
       OSRestoreInterrupts(level);
     }
-    if (now.tv_sec - next.tv_sec > 1) {
-      next = now; /* fell far behind (loading): do not catch up */
-    }
+    lastStart = (long long)now.tv_sec * 1000000000 + now.tv_nsec;
   } else {
     nanosleep(&ts, 0);
   }
