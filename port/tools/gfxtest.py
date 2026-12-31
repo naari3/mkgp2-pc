@@ -41,7 +41,8 @@ SETS = {
     "pipelines": {"MKGP2PC_GFXTEST_ONLY": NONE},
 }
 STEP = 3          # of 255 in a channel: rounding, not a difference
-FEW = 0.002       # part of the pixels that may differ by more: edges a pixel over
+STEPS = {"mips": 16}  # how two levels are mixed is the graphics driver's own
+FEW = 0.0005      # part of the pixels that may differ by more: edges a pixel over
 
 
 def read_png(path):
@@ -88,8 +89,19 @@ def save_png(path, w, h, rgb):
                 chunk(b"IDAT", min((zlib.compress(r, 9) for r in raw), key=len)) + chunk(b"IEND", b""))
 
 
-def differing(a, b):
-    """(largest step in a channel, pixels off by more than STEP, their box); None: another size."""
+def halved(p):
+    """Each pixel the mean of 2x2: what the window shows of a picture drawn twice as large."""
+    w, h, rgb = p
+    rows = []
+    for y in range(0, h, 2):
+        a, b = rgb[y * 3 * w:(y + 1) * 3 * w], rgb[(y + 1) * 3 * w:(y + 2) * 3 * w]
+        s = [p + q for p, q in zip(a, b)]
+        rows.append(bytes([(s[i + c] + s[i + c + 3] + 2) // 4 for i in range(0, len(s), 6) for c in range(3)]))
+    return w // 2, h // 2, b"".join(rows)
+
+
+def differing(a, b, step):
+    """(largest step in a channel, pixels off by more than `step`, their box); None: another size."""
     if a[:2] != b[:2]:
         return None
     w, h = a[:2]
@@ -101,8 +113,8 @@ def differing(a, b):
         d = [abs(p - q) for p, q in zip(ra, rb)]
         top = max(d)
         most = max(most, top)
-        if top > STEP:
-            xs = {i // 3 for i, v in enumerate(d) if v > STEP}
+        if top > step:
+            xs = {i // 3 for i, v in enumerate(d) if v > step}
             count += len(xs)
             box = [min(box[0], min(xs)), min(box[1], y), max(box[2], max(xs)), y]
     return most, count, box
@@ -165,6 +177,9 @@ def run(args, name, env, out):
 def judge(args, name, out):
     bad, shown = [], 0
     pictures = {f[:-4]: read_png(os.path.join(out, f)) for f in sorted(os.listdir(out)) if f.endswith(".png")}
+    if any(p.startswith("window_") for p in pictures) and "MKGP2PC_MSAA" in SETS[name]:
+        # Aurora cannot read that frame buffer: only the window's are what was drawn
+        pictures = {n: p for n, p in pictures.items() if n.startswith("window_")}
     points = 0
     with open(os.path.join(out, "expect.txt")) as f:
         for line in f:
@@ -186,6 +201,8 @@ def judge(args, name, out):
             ref_path = os.path.join(REFERENCE, "plain", pic[:-8] + ".png")
         if window:
             other = pictures.get(pic[7:])
+            if "MKGP2PC_SSAA" in SETS[name]:
+                other = halved(other)
         elif args.write_reference and not pic.endswith("_640x480"):
             os.makedirs(os.path.dirname(ref_path), exist_ok=True)
             save_png(ref_path, *mine)
@@ -195,13 +212,14 @@ def judge(args, name, out):
         if other is None:
             bad.append(f"{pic}: nothing to compare with")
             continue
-        d = differing(mine, other)
+        step = STEPS.get(pic, STEP)
+        d = differing(mine, other, step)
         shown += 1
         what = "the frame buffer" if window else "the reference"
         if d is None:
             bad.append(f"{pic}: {mine[0]}x{mine[1]}, {what} is {other[0]}x{other[1]}")
             continue
-        text = f"{pic}: at most {d[0]} of 255 from {what}, {d[1]} pixels by more than {STEP}" + (f" in {d[2]}" if d[1] else "")
+        text = f"{pic}: at most {d[0]} of 255 from {what}, {d[1]} pixels by more than {step}" + (f" in {d[2]}" if d[1] else "")
         if d[1] > FEW * mine[0] * mine[1]:
             bad.append(text)
         elif args.list:

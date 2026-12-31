@@ -516,7 +516,9 @@ static void scene_textures(void) {
     const float x = (float)(f % 4 * 160 + 4), y = (float)(f / 4 * 80 + 4);
     for (int linear = 0; linear < 2; linear++) {
       load(f, GX_CLAMP, false, linear ? GX_LINEAR : GX_NEAR, linear ? GX_LINEAR : GX_NEAR, 0, 0, GX_ANISO_1);
-      quad_st(x + linear * 78, y, 72, 72, 500, 0, 0, 1, 1, rgba(255, 255, 255, 255));
+      /* (moved by a tenth of a texel: no pixel's centre falls between two) */
+      const float d = 0.1f / TS;
+      quad_st(x + linear * 78, y, 72, 72, 500, d, d, 1 + d, 1 + d, rgba(255, 255, 255, 255));
       if (!linear && s_formats[f] != GX_TF_CMPR) {
         for (int k = 0; k < 4; k++) {
           const int tx = k & 1 ? 25 : 1, ty = k & 2 ? 30 : 6; /* (on the clear colour, 0, where alpha is below 1) */
@@ -927,6 +929,7 @@ static bool take(int scene, const char* dir, const char* name, int (*shot)(const
     frame(scene);
   }
   s_expect = expects;
+  SDL_Delay(150); /* the window's picture: until the last frame is on the screen */
   bool taken = shot_state() == 1; /* (not with MSAA: Aurora cannot read that frame buffer) */
   uint8_t* pixels = NULL;
   uint32_t w = 0, h = 0;
