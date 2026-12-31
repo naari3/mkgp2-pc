@@ -42,6 +42,7 @@ import argparse
 import concurrent.futures
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -71,7 +72,8 @@ PLAYS = {
     "hires": dict(input=screen_check.GP_INPUT, env={"MKGP2PC_ASPECT": "16:9", "MKGP2PC_SCALE": "1.25"}, shots=RACE, hires=True),
 }
 # disc files (parts of their names) whose textures the play "hires" has enlarged
-HIRES_FILES = "sprite,sp_sel,sp_title,mntitle,tachometer,mr_highway_short"
+HIRES_FILES = "sprite,sp_sel,sp_title,mntitle,tachometer,yi_land_short,yia_"
+HIRES_COURSE = 100   # at least this many are asked for at once when the course (Yoshi Park) loads: 186
 
 
 def say(*a):
@@ -186,6 +188,25 @@ def make_hires(args):
     return out
 
 
+def without_list(args, system, exe):
+    """The executable in a folder of its own without the list of pipelines
+    (they are then made when first drawn with). Compiled by the software
+    driver the list takes 2 GB of the 4 a 32-bit program has, and with the
+    enlarged textures, which that driver keeps there too, Wine ends the game
+    for lack of space (docs/port/antialiasing.md)."""
+    folder = os.path.join(args.work, "no_list_" + system)
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder)
+    for name in os.listdir(os.path.dirname(exe)):
+        f = os.path.join(os.path.dirname(exe), name)
+        if name == os.path.basename(exe) or name.endswith(".dll"):
+            try:
+                os.link(f, os.path.join(folder, name))
+            except OSError:   # another disk
+                shutil.copy2(f, folder)
+    return os.path.join(folder, os.path.basename(exe))
+
+
 def pictures(args):
     for f in (WIN_GFX, LINUX_GFX):
         if not os.path.exists(f):
@@ -194,11 +215,14 @@ def pictures(args):
     jobs = []
     for k, (name, play) in enumerate(PLAYS.items()):
         for n, (system, exe) in enumerate((("linux", LINUX_GFX), ("wine", WINE_GFX))):
+            game = without_list(args, system, WIN_GFX if system == "wine" else exe) if play.get("hires") else None
             env = dict(play.get("env", {}), MKGP2PC_ALLOW_CPU="1", MKGP2PC_BACKEND="vulkan", LP_NUM_THREADS="2")
             if system == "wine":
                 # a Wine folder for each: two displays in one do not go together
-                env.update(MKGP2PC_WINE_EXE=WIN_GFX, MKGP2PC_WINE_PREFIX=os.path.join(args.work, "wine_" + name),
+                env.update(MKGP2PC_WINE_EXE=game or WIN_GFX, MKGP2PC_WINE_PREFIX=os.path.join(args.work, "wine_" + name),
                            MKGP2PC_AUDIO_DUMP="NUL")
+            elif game:
+                exe = game
             a = argparse.Namespace(exe=exe, out=os.path.join(args.work, "pictures", system), iso=args.iso, aspect=None,
                                    hires=hires if play.get("hires") else None,
                                    burst=0, settle=0.7, limit=300, display=args.display, control=args.control + 50)
@@ -210,8 +234,9 @@ def pictures(args):
     for j in jobs:
         if j[2].get("hires"):
             log = open(os.path.join(j[0].out, ".run", j[1], "log.txt"), errors="replace").read()
-            if not re.search(r"hires: \d+ textures of the opened files ready .*race loading", log):
-                bad.append(f"{j[0].out.rsplit(os.sep, 1)[1]} {j[1]}: no enlarged textures for the course (its log.txt)")
+            asked = max([int(n) for n in re.findall(r"hires: (\d+) textures of the opened files", log)], default=0)
+            if asked < HIRES_COURSE:
+                bad.append(f"{j[0].out.rsplit(os.sep, 1)[1]} {j[1]}: no more than {asked} enlarged textures at once, so none for the course (its log.txt)")
     count = 0
     for name, play in PLAYS.items():
         for at, label in sorted(play["shots"].items()):

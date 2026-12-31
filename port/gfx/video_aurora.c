@@ -2045,7 +2045,10 @@ static void hires_wait(void) {
   }
   unsigned left = mkgp2pc_hires_pending();
   if ((live && s_hiresLiveFrames > 120) || left == 0 || mkgp2pc_netlink_enabled()) {
-    s_hiresAsked = 0; /* in the race: handed over as before, up to 12 MB a frame */
+    /* in the race, linked: handed over as before, up to 12 MB a frame */
+    fprintf(stderr, "hires: %u textures of the opened files asked for, %u left at retrace %u%s, not held\n", s_hiresAsked, left,
+            (unsigned)s_retrace, live ? " (race loading)" : "");
+    s_hiresAsked = 0;
     return;
   }
   Uint64 start = SDL_GetTicksNS(), moved = start, titled = 0;

@@ -75,11 +75,14 @@ end itself was most likely Wine's and llvmpipe's alone.
 after the list was made and fail when it is made twice; windows_check.py
 plays into a race with MSAA.
 
-Enlarged textures (x4 courses, 2.25 times the window) are the other thing
-that fills it under Wine, because a software driver keeps the textures in the
-process too: 3.8 to 3.9 GB in the first race, of which Windows itself counts
-1.4 GB. There a run with more of them can still end for lack of address
-space. On a graphics card the textures lie in its own memory: 719 MB were
+Enlarged textures are the other thing that fills it under Wine, because a
+software driver keeps the textures in the process too. Yoshi Park at x4 with
+some of the menu's textures, 16:9 at 2.25 times the window, went through the
+loading with 3.84 GB taken, of which Windows itself counts 1.4 GB; without the
+list of pipelines (then made when first drawn with) the same took 2.6 GB.
+With the whole texture folder the game ended at that place, three times out of
+three, with 4.17 GB taken on the Linux side. So windows_check.py plays its
+round with enlarged textures without the list. On a graphics card the textures lie in its own memory: 719 MB were
 measured at the most on the PC with x4 courses and anti-aliasing (2026-11).
 
 ## State
