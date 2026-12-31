@@ -147,6 +147,13 @@ scene message_popup
   end
   MsgPopup_Finish__Fv
   update__16clMnPopupManagerFv 0
+  MsgPopup_Open__Fi 28
+  rep 30
+    update__16clMnPopupManagerFv 0
+    draw__16clMnPopupManagerFv 0
+  end
+  MsgPopup_Finish__Fv
+  update__16clMnPopupManagerFv 0
 
 scene popup_texts
   # every message and line there is (the tables end at 24 and 3)
@@ -486,21 +493,33 @@ scene next_race
 scene coin_windows
   a = new __ct__7ItemWndFv
   p = new __ct__7ItemWndFv
-  w32 @0x100 0
   w32 command 0
-  rep 31
-    m = CoinMilestone_Get__Fi [@0x100]
-    Setup__7ItemWndFiP13CoinMilestone $p [$m+4] $m
-    w32 @0x100 [@0x100]+3
-    rep 60
+  # each kind of milestone, laid out here (coins, kind, number)
+  w32 @0x104 0
+  rep 2
+    w32 @0x100 0
+    rep 6
+      w32 g_coinMilestoneRewardPos 0
+      w32 g_coinMilestoneRewards 0x15
+      w32 @0x110 1200
+      w32 @0x114 [@0x100]
+      w32 @0x118 [@0x104]
+      Setup__7ItemWndFiP13CoinMilestone $p 1200 @0x110
+      rep 60
+        Update__7ItemWndFv $p
+      end
+      w32 command 1
       Update__7ItemWndFv $p
+      w32 command 0
+      rep 60
+        Update__7ItemWndFv $p
+      end
+      w32 @0x100 [@0x100]+1
     end
-    w32 command 1
-    rep 30
-      Update__7ItemWndFv $p
-    end
-    w32 command 0
+    w32 @0x104 [@0x104]+1
   end
+  m = CoinMilestone_Get__Fi 3
+  Setup__7ItemWndFiP13CoinMilestone $p 300 $m
 
 scene record_banner
   a = new __ct__12RecordBannerFv
@@ -556,6 +575,55 @@ scene dino_fire race
     end
     w32 g_reverseRoundFlag 1
   end
+
+# the dinosaur as the course runs it: wind up, breathe, recover
+scene dino_course race
+  w32 g_longRoundFlag 1
+  a = new __ct__9clDNBressFP8HSD_JObj 0
+  p = new __ct__9clDNBressFP8HSD_JObj 0
+  rep 700
+    Update__9clDNBressFv $p
+  end
+  Draw__9clDNBressFv $p
+  __dt__9clDNBressFv $p
+
+scene older_cards
+  load__16clMnPopupManagerFi 0 2
+  load__16clMnYesNoManagerFi 0 2
+  a = clMnCardT01_Create__Fi 0
+  p = clMnCardT01_Create__Fi 0
+  rep 80
+    run__11clMnCardT01Fv $p
+    Draw__11clMnCardT01Fv $p
+  end
+  w32 dir 1
+  run__11clMnCardT01Fv $p
+  w32 dir 0
+  w32 command 1
+  run__11clMnCardT01Fv $p
+  w32 command 0
+  rep 40
+    run__11clMnCardT01Fv $p
+    Draw__11clMnCardT01Fv $p
+  end
+  Select__11clMnCardT01Fv $p
+  ChooseNo__11clMnCardT01Fv $p
+  ChooseYes__11clMnCardT01Fv $p
+  Finish__11clMnCardT01Fv $p
+  b = clMnCardT00_Create__Fi 0
+  q = clMnCardT00_Create__Fi 0
+  rep 60
+    run__11clMnCardT00Fv $q
+    Draw__11clMnCardT00Fv $q
+  end
+  InsertCard__11clMnCardT00Fv $q
+  ReadCard__11clMnCardT00Fv $q
+  Finish__11clMnCardT00Fv $q
+  s = clMnSetting_GetInstance__Fv
+  SetCup__11clMnSettingFi $s 3
+  incCardCheckCount__12clMnCardInfoFv $s
+  CopyName__12clMnCardInfoFPv $s @0x300
+  MenuInput_GetDir__FP16clInputInterface 0
 
 scene card_functions
   Construct__10PlayerDataFiiiiUcUcUciiUc card 3 1 0 0 1 0 0 12 900 0
@@ -695,6 +763,23 @@ scene hit_postures race
     GetPush__13HitPostureMgrFv $p
     GetState__13HitPostureMgrFv $p
     w32 $p+0xC 0
+  end
+  # the questions the manager answers itself for some of them
+  rep 3
+    Start__16clEnemyHitNormalFi [$p+0xEC] 3
+    Update__16clEnemyHitNormalFv [$p+0xEC]
+    IsBlocking__16clEnemyHitNormalFv [$p+0xEC]
+    LocksSteering__16clEnemyHitNormalFv [$p+0xEC]
+    Start__13clEnemyHitAirFi [$p+0x108] 3
+    Update__13clEnemyHitAirFv [$p+0x108]
+    IsBlocking__13clEnemyHitAirFv [$p+0x108]
+    LocksSteering__13clEnemyHitAirFv [$p+0x108]
+    IsBlocking__14clEnemyHitJumpFv [$p+0x114]
+    LocksSteering__14clEnemyHitJumpFv [$p+0x114]
+    IsBlocking__16clEnemyHitGaragaFv [$p+0x100]
+    LocksSteering__16clEnemyHitGaragaFv [$p+0x100]
+    IsBlocking__17clEnemyHitTornadoFv [$p+0x110]
+    LocksSteering__17clEnemyHitTornadoFv [$p+0x110]
   end
   __dt__13HitPostureMgrFv $p
 
@@ -1109,6 +1194,13 @@ scene small_functions race
   m = new __ct__11TextManagerFv
   SetPosZ__11TextManagerFfff $m f:1.5 f:-2 f:0.25
   SetMode__11TextManagerFi $m 1
+  c = new __ct__14DisplayContextFv
+  __dt__14DisplayContextFv $c
+  FaceEffect_GetSlotRes__FPiPiPiii @0x300 @0x304 @0x308 0 2
+  FaceEffect_GetSlotRes__FPiPiPiii @0x300 @0x304 @0x308 5 2
+  RequestPath__12PathFollowerFi [[[g_enemyThinks]+0x20]+4] 2
+  ShowTimeUp__10HudManagerFv [g_raceHud]
+  clTitleDisp2_Unload__Fv
   DisplayBuffer_GetByIndex__Fi 0
   DisplayBuffer_GetByIndex__Fi 1
 
@@ -1167,6 +1259,13 @@ scene ez_menu race
     Update__8clEzMenuFv $p
     Draw__8clEzMenuFv $p
   end
+  w32 $p+0x24 4
+  Set__12clIntCounterFiis $c 0 255 22
+  rep 25
+    Update__8clEzMenuFv $p
+    Draw__8clEzMenuFv $p
+  end
+  w32 $p+0x24 1
   # each word: a button of the menu (cancel, accelerator, steering, button 2)
   w32 @0x180 0x400
   w32 @0x184 0x20
