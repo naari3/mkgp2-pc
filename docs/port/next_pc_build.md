@@ -33,12 +33,14 @@ Sources: the pull requests named in each line and the pages they link.
 
 1. **カードを入れてキャラクター選択に進めるか、1 レース走ってカードが書けるか**（PR 239、PR 207）：いつものカードで 1 レース遊び、`gfx.log` に `card: written to card.bin` があり `cannot write` がないこと、dist に `card.bin.new` が残っていないことを見てください。Windows でファイルを置き換える部分は Wine でしか試していません。
 2. **起動の `gfx.log`**：`shaders: N pipelines prepared before the game in X s` の行（何秒か）、`float mode: 9fc0, changed by others in 0 of 600 frames` の行（0 以外なら送ってください、float_math.md「The Windows build」）。
-3. **アンチエイリアスを MSAA にしたまま起動できるか**（PR 245）：いつもの設定（MSAA）で起動してタイトルまで進み、レースに入れれば大丈夫です。`shaders: N pipelines prepared` の N が、MSAA なしのときと同じくらい（1,300 前後）かも見てください。
-4. **hires オンでコースを読み込んでレースに入れるか**：最初のレースの読み込みで落ちたり止まったりしないか。`hires:` の行の `held N s`（読み込みで何秒待ったか）と、タイトルに戻るたびに出る `usage:` の行を送ってください。コースを開いた時点でそのコースの hires を全部読むようになったので、メモリの使い方が前と変わっています（census.md 76、soak.md）。
+3. **アンチエイリアスを MSAA 4x にしたまま起動し、レースに入れるか**（PR 245）：いつもの設定で起動してタイトルまで進み、最初のレースが始まれば大丈夫です。`shaders: N pipelines prepared` の N が、MSAA なしのときと同じくらい（1,300 前後）かも見てください。
+4. **いつもの hires（コース 4 倍）で最初のレースに入れるか**：最初のレースの読み込みで落ちたり止まったりしないか。`hires:` の行の `held N s`（読み込みで何秒待ったか）と、タイトルに戻るたびに出る `usage:` の行を送ってください。コースを開いた時点でそのコースの hires を全部読むようになったので、メモリの使い方が前と変わっています（census.md 76、soak.md）。
 5. **レースを 2〜3 回遊んだあとの `gfx.log`**（いつもの設定のまま）：
    - `race events:` の行の `running:` のあとの `pipelines +N` が 0 か。0 でなければ送ってください（census.md 67）。
    - `pace: display ...` の行と、レースごとの `pace: race: ...` の行（census.md 85）。
    - 走っていて引っかかりを感じたら、そのときの `spike:` と `stall:` の行。`spike:` で `disc` が 0.0 ms でないものがあれば、それも送ってください。
+
+ゲームが急に消えたときは、`gfx.log` の `ended:` の行と、`dumps` の `ended_` で始まるファイル（あれば `crash_` で始まるフォルダも）を送ってください（PR 245）。
 
 ### 遊ぶ順の確認
 
