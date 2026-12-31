@@ -4230,3 +4230,31 @@ Not changed, for the owner to decide: a Worker on the free plan answers
 somebody who floods the address can use the day up for everybody. A rate
 limiting rule in Cloudflare's dashboard (per IP, e.g. 60 requests in 10 s)
 would stop that; it is not in the code.
+
+## 91. A pie on Waluigi's or Mametchi's face (2026-12-31)
+
+Found by the sanitizer re-run after PRs 210 to 226: in a Grand Prix race
+(cup 8, rounds 4 and 5) a pie's position became NaN
+(`clDrawManager::Insert`, float to int of a NaN depth). The pie had hit a
+kart (`Item_Pie_SplatOnFace`). Its table of distances from the head has 11
+entries, but `KartDriver::GetCharaIndex` gives 11 and 12 for Waluigi and
+Mametchi (mkgp2-decomp docs/notes/original_bugs.md). The port's patch had
+made the two missing entries 0. The anchor then got a length of 0, and the
+next frame divided by that length: the pie's position became NaN for the
+rest of its time on the face.
+
+What the arcade program reads there, from main.dol: the table is at
+0x2C(r1) and the inverse matrix at 0x58(r1) of a 0x110-byte frame, so the
+two entries are `inverse.m[0][0]` and `[0][1]`. Only the first frame on the
+face (`ITEM_STEP_SETUP`) computes the inverse, so there the values are
+known. On later frames nothing in the function writes those words before
+they are read; they hold what was left there by the calls before this tick
+at the same depth: the ticks and animations of the items in lower slots
+(all called from `TickActiveItems`, `TickItem` is inline there), or before
+them the rest of the game's frame. That depends on which items are about
+and cannot be told from the code.
+
+The port now keeps the first frame's two values for each pie
+(`PieItem.cpp.patch`, a table of 16 pies) and uses them on every frame. This
+is a guess for the frames after the first. The two cups' rounds 4 and 5
+played again: no NaN.
