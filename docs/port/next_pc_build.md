@@ -1,10 +1,19 @@
 # 次の PC ビルドで変わること（12 月 22 日のビルドから）
 
 For naari3, in Japanese: what a player notices between the build on the
-Windows PC (main `e83af8e2`, 2026-12-22) and main of 2026-12-31
-(`5df146ea4`, PR 117 to 244), how the update itself went in a rehearsal, and
+Windows PC (main `e83af8e2`, 2026-12-22) and the candidate for the next
+build (`004ca540`, PR 117 to 260), how the update itself went in a rehearsal, and
 what only the Windows PC can check, in the order a normal session meets it.
 Sources: the pull requests named in each line and the pages they link.
+
+## 次のビルドの候補：main `004ca540`（12 月 31 日、PR 260 まで）
+
+次に PC でビルドするのは、このコミット（`004ca540fd70`）か、これより新しい main で下の「確かめ直す所」に当たる PR がないものです。クラウドの Linux（CPU 描画）と Wine で、naari3 さんの設定（16:9、1920x1080、MSAA 4x、hires コース 4 倍、カードあり）で通して遊び、落ちたものはありません。Windows の実機ではまだです（census.md 96）。
+
+- **遊んだもの**：起動、新しいカードを買う、そのカードでグランプリ（入るときとレース後にカードが書かれる）、レース中にウィンドウを閉じて再起動し同じカードでもう一度、タイムアタック（記録更新つき）、チャレンジ（ワリオとドンキー）、テストメニュー、選択画面や Esc からタイトルへ、P のポーズと Esc メニュー（デモ、エントリー、カード書き込み中、キャラ選択、コース読み込み中、レース中）、タイトルとレース中での終了。対戦（1 台 2 画面、ネット 2 台と 4 台）はレーン 2 が a74b071b3 で見て、順位と周回が一致しました。
+- **Wine**：`windows_check.py --build` がすべて通りました（1 人用、デモ、対戦、画像 28 枚、ポーズと Esc）。
+- **途中で入った PR**：PR 256（ファイルを開く所と保存）のあとは起動、カード、記録をやり直し、PR 257（パッチの整理）のあとは 1b9032d と画面を 1 コマずつ比べて、起動・メニュー・テスト・カード・グランプリ 1 レースの 49 枚が 1 画素も違いませんでした。
+- **このあとの PR で確かめ直す所**：ゲームの動きが変わる PR（`port/patches`、`src/`、`port/platform`、`port/gfx`、`port/nogfx` を変えるもの）が入ったら、`screen_check.py` で `004ca540` と画面を比べ、違いのある場面とカードの読み書きだけを遊び直してください。ドキュメントとツールだけの PR なら、遊び直しは要りません。
 
 前のビルドにあった機能で、なくなったものはありません。環境変数やランチャーの設定は、そのまま使えます。下の確認は、ほかのページに散っている手順を集め、ふだん遊ぶ順に並べたものです。どれも Linux か Wine では確かめましたが、Windows の実機ではまだです。
 
