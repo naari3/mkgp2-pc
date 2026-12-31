@@ -13,6 +13,7 @@
  * the x87 every intermediate would keep more digits than the console's.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <xmmintrin.h>
 
@@ -23,6 +24,34 @@ typedef float Row[4];
 typedef struct { float x, y, z; } V3;
 typedef struct { float x, y, z, w; } Q4;
 
+/* ---- the processor's own fused multiply-add ----
+ *
+ * madds and mkgp2pc_fmadd below give the console's single rounding with
+ * plain additions and multiplications. A processor with FMA (x86 since
+ * about 2013, and an operating system that saves its registers) has the
+ * same thing as one instruction, rounded once by IEEE 754: the same bits,
+ * several times faster. The busiest users (the game's fused operations and
+ * PSMTXConcat) take it when it is there; MKGP2PC_SOFT_FMA=1 keeps the
+ * emulation (for comparisons, docs/port/float_math.md). Compared bit for
+ * bit with the emulation on 10^8 random operands each, with the
+ * flush-to-zero mode on (census.md 87), and against the console's code by
+ * port/tools/gekko_math_check.py. */
+#include <cpuid.h>
+static int s_hwFma;
+__attribute__((constructor)) static void hw_fma_detect(void) {
+  unsigned a, b, c, d;
+  if (!__get_cpuid(1, &a, &b, &c, &d) || !(c & (1u << 12)) || !(c & (1u << 27))) {
+    return; /* no FMA, or the system does not save the vector registers */
+  }
+  unsigned lo, hi;
+  __asm__ volatile(".byte 0x0f, 0x01, 0xd0" : "=a"(lo), "=d"(hi) : "c"(0)); /* xgetbv */
+  (void)hi;
+  const char* soft = getenv("MKGP2PC_SOFT_FMA");
+  s_hwFma = (lo & 6) == 6 && !(soft != NULL && *soft != 0 && strcmp(soft, "0") != 0);
+}
+__attribute__((target("fma"))) static double hw_fmadd(double a, double c, double b) { return __builtin_fma(a, c, b); }
+__attribute__((target("fma"))) static float hw_madds(float a, float c, float b) { return flush(__builtin_fmaf(a, c, b)); }
+
 /* ---- matrices (3 rows of 4) ---- */
 
 void PSMTXIdentity(Row* m) {
@@ -32,7 +61,23 @@ void PSMTXIdentity(Row* m) {
 
 void PSMTXCopy(const Row* src, Row* dst) { memmove(dst, src, 3 * sizeof(Row)); }
 
+__attribute__((target("fma"))) static void concat_hw(const Row* a, const Row* b, Row* ab) {
+  Row out[3];
+  for (int i = 0; i < 3; i++) {
+    for (int j = 0; j < 4; j++) {
+      float v = hw_madds(b[2][j], a[i][2], hw_madds(b[1][j], a[i][1], muls(b[0][j], a[i][0])));
+      if (j >= 2) v = hw_madds(j == 3 ? 1.0f : 0.0f, a[i][3], v);
+      out[i][j] = v;
+    }
+  }
+  memcpy(ab, out, sizeof out);
+}
+
 void PSMTXConcat(const Row* a, const Row* b, Row* ab) {
+  if (s_hwFma) {
+    concat_hw(a, b, ab);
+    return;
+  }
   Row out[3];
   for (int i = 0; i < 3; i++) {
     for (int j = 0; j < 4; j++) {
@@ -374,6 +419,7 @@ void C_MTXLightOrtho(Row* m, float t, float b, float l, float r, float scaleS, f
 double mkgp2pc_fmadd(double a, double c, double b) {
   double p = a * c;
   if (!__builtin_isfinite(p + b) || p == 0.0 || __builtin_fabs(p) < 1e-270) return p + b;
+  if (s_hwFma) return hw_fmadd(a, c, b);
   double t = 134217729.0 * a, ah = t - (t - a), al = a - ah;
   t = 134217729.0 * c;
   double ch = t - (t - c), cl = c - ch;
@@ -408,7 +454,7 @@ float mkgp2pc_sqrtf(float x) {
 
 int mkgp2pc_msl_errno; /* set by src/MSL_C/math, read by nobody */
 
-float mkgp2pc_fmaddf(float a, float c, float b) { return madds(a, c, b); }
+float mkgp2pc_fmaddf(float a, float c, float b) { return s_hwFma ? hw_madds(a, c, b) : madds(a, c, b); }
 
 /* The CPU's non-IEEE mode, which OSInit sets on the console: results and
  * operands too small for a normal number count as zero. Per thread: before
