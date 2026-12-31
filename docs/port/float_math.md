@@ -290,6 +290,15 @@ unit in the last place, from products MWCC does not fuse:
   (port/patches), and a product handed to an inline function that subtracts
   it: `clLiveTest::Update` (port/patches).
 
+A linked race compared to its end showed one fault that was no rounding: a
+kart that is at the goal and runs into an item box leaves the direction for
+the box's pieces unwritten (`clCarObject::Respond`). On the arcade the words
+on the stack are old pointers and as good as 0; on a PC they are no numbers,
+and the pieces were gone. They start at 0 now (`clItemBoxManager.cpp.patch`).
+The build without graphics also keeps the projection and the viewport, so
+that `clCamera::ProjectPoint` and what stands on it (name plates, faces) are
+compared too.
+
 Still given up: what opens or reads files, talks to the boards or the sound
 library, allocates arrays of objects, waits for the retrace, or walks a
 display list.

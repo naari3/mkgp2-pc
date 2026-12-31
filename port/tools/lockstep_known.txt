@@ -40,8 +40,6 @@ __dt__9clCSPartsFv  # the class's table pointer stands behind its members in mai
 PollEntry__11clFlowTitleFv  # clFlowTitle.cpp.patch: the port asks for alone or network after the coin
 Update__6clFlowFv  # the frame in which PollEntry goes on (clFlowTitle.cpp.patch)
 AcLib_PollBoardCoins__Fii  # only the first call: the board's first answer comes in from the other thread between the two sides
-ProjectPoint__8clCameraFPfPfPfPffff  # without graphics GXGetProjectionv and GXGetViewportv are stubs: what the buffers held before
-Draw__12clGameSingleFv  # the marker over the players, placed by ProjectPoint (see there)
 Update__19clEnemyThinkManagerFv  # through DriveBehavior::QueueItemReaction: the port's own <deque>
 __ct__15clAreaDataExactFPC7ZoneSrc  # the class's table pointer stands behind its members in main.dol
 Update__8clYokomeFv  # the developers' job list times itself with OSGetTick, which stands still on the console's side
@@ -52,3 +50,15 @@ __ct__9HudResSetFiii  # res[] starts 2 bytes earlier on the host: in the tail pa
 RaceVoice_CheckGoalTrigger__Fv  # RaceVoice.cpp.patch: an empty place in the ranking points to a stand-in instead of nothing
 __dt__12clEnemyThinkFv  # the port's own <deque> in DriveBehavior
 TickActiveItems__17ItemObjectManagerFv  # Item_OjamaScreen_Render leaves its local matrix bound to the model; the next TickAnim reads the dead stack frame (docs/notes/original_bugs.md), Render binds again before drawing
+UpdateAll__11PathManagerFv  # PathManager.cpp.patch: the second cabinet of a linked race times its laps by the first one's clock
+Update__12clGameBattleFv  # clGameBattle.cpp.patch: the start signal, the pace and the own kart of a linked race
+acPollResponse  # the network: an answer comes in from the other thread between the two sides (g_amNetLog)
+NetSock_PollReply  # the network: an answer comes in from the other thread between the two sides (g_amNetLog)
+card_pack__FP10PlayerDataPUci  # returns a value nobody has written (declared int, no return at the end); no caller looks at it
+__dt__11clFlowEntryFv  # clFlowEntry.cpp.patch: the hint's sprites are given back too
+Draw__17clCSPartsGetTitleFv  # the first frames: the plate is not there yet, the text goes to a position nobody has written (nogfx: near 0)
+Draw__17clCSSceneGetTitleFv  # through clCSPartsGetTitle::Draw
+UpdateCredits__11ChoicePanelFv  # HudResSet's res[] 2 bytes earlier on the host (see __ct__9HudResSetFiii)
+ShowKart__7ItemWndFv  # HudResSet's res[] 2 bytes earlier on the host (see __ct__9HudResSetFiii)
+__ct__19clCSPartsResultRankFv  # the class's table pointer stands behind its members in main.dol
+__ct__9clEName3DFP10KartDriveri  # the name is Shift-JIS bytes read as 16-bit words: the console side finds no such glyph and loads no font (TextRenderer_Draw.cpp.patch)

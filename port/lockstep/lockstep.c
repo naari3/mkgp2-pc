@@ -158,7 +158,26 @@ static Fn* by_host(uint32_t a) {
   return lo < s_nfn && s_fn[s_byHost[lo]].host == a ? &s_fn[s_byHost[lo]] : NULL;
 }
 
-static void enter_cell(uint32_t a) {
+/* those on the port's stack: gone with the frame they stand in */
+static uint32_t s_onStack[64];
+static int s_nonStack;
+static void frames_left(uint32_t sp) {
+  int n = 0;
+  for (int i = 0; i < s_nonStack; i++) {
+    uint32_t a = s_onStack[i], h = (a >> 3) * 2654435761u >> 20;
+    if (a >= sp) { s_onStack[n++] = a; continue; }
+    while (s_cell[h].at && s_cell[h].at != a) h = (h + 1) & 4095;
+    if (s_cell[h].at) s_cell[h].seen = s_clock - ALIVE;
+  }
+  s_nonStack = n;
+}
+static void enter_cell(uint32_t a, uint32_t sp) {
+  if (a - sp < 0x800000u) {
+    int k = 0;
+    while (k < s_nonStack && s_onStack[k] != a) k++;
+    if (k == 64) return;
+    if (k == s_nonStack) s_onStack[s_nonStack++] = a;
+  }
   uint32_t h = (a >> 3) * 2654435761u >> 20;
   for (int k = 0; k < 4096; k++, h = (h + 1) & 4095)
     if (!s_cell[h].at || s_cell[h].at == a) {
@@ -189,6 +208,9 @@ static uint32_t s_behindLo = ~0u, s_behindHi, s_behindMost;
 static uint32_t members(uint32_t a, int n) {
   if (n > 4 || a - 0x80800000u >= 0x3800000u) return a; /* only the heap */
   for (uint32_t w = a & ~3u, off = 0; off <= s_behindMost; off += 4) {
+    /* (a block of the heap starts at 32 bytes; elsewhere it is what a freed
+     * object left in front of the heap's own words or of another object) */
+    if (w - off & 31) continue;
     uint32_t v = *(volatile uint32_t*)(uintptr_t)(w - off);
     if (v - s_behindLo >= s_behindHi - s_behindLo) continue;
     for (int i = 0; i < s_nbehind; i++)
@@ -475,6 +497,46 @@ static int64_t console_time(void) {
 static void console_step(uint32_t ppc);
 static int s_tracing;
 static uint32_t s_strcmp, s_strcpy, s_record;
+/* The console's projection and viewport, once its side has set them in this
+ * comparison (the port's own state must not see that): what is drawn does
+ * not matter, but some functions read them back. */
+static float s_proj[7], s_view[6];
+static int s_projSet, s_viewSet;
+static float real(uint32_t a) {
+  gk_float_load = 1;
+  uint32_t w = (uint32_t)env_read(a, 4);
+  gk_float_load = 0;
+  float f;
+  memcpy(&f, &w, 4);
+  return f;
+}
+static int transform(const char* name) {
+  uint32_t a = gk_r[3];
+  if (strcmp(name, "GXSetProjection") == 0) {
+    int side = gk_r[4] ? 12 : 8;
+    float p[7] = {gk_r[4] ? 1.0f : 0.0f, real(a), real(a + side), real(a + 20), real(a + 16 + side), real(a + 40), real(a + 44)};
+    memcpy(s_proj, p, sizeof p);
+    return s_projSet = 1;
+  }
+  if (strcmp(name, "GXSetProjectionv") == 0) {
+    for (int i = 0; i < 7; i++) s_proj[i] = real(a + 4 * i);
+    return s_projSet = 1;
+  }
+  if (strncmp(name, "GXSetViewport", 13) == 0) {
+    for (int i = 0; i < 6; i++) s_view[i] = (float)gk_f[1 + i][0];
+    if (name[13] && gk_r[3] == 0) s_view[1] -= 0.5f; /* GXSetViewportJitter */
+    return s_viewSet = 1;
+  }
+  int projection = s_projSet && strcmp(name, "GXGetProjectionv") == 0;
+  if (!projection && !(s_viewSet && strcmp(name, "GXGetViewportv") == 0)) return 0;
+  for (int i = 0; i < (projection ? 7 : 6); i++) {
+    uint32_t w;
+    memcpy(&w, projection ? &s_proj[i] : &s_view[i], 4);
+    env_write(a + 4 * i, 4, w);
+  }
+  return 1;
+}
+
 static int env_call(uint32_t* fn) {
   if (!STATIC(*fn)) { /* a pointer out of the port's memory */
     Fn* f = by_host(*fn);
@@ -503,7 +565,7 @@ static int env_call(uint32_t* fn) {
     if (strcmp(os, "OSGetTick") == 0) { gk_r[3] = (uint32_t)console_time(); return 1; }
     if (strcmp(os, "OSGetTime") == 0) { int64_t t = console_time(); gk_r[3] = t >> 32, gk_r[4] = (uint32_t)t; return 1; }
     if (strcmp(os, "DebugPrintf") == 0) return 1; /* a line on the console's debug output, nothing in memory */
-    if (gx_command(os)) return 1;
+    if (transform(os) || gx_command(os)) return 1;
     /* taken and given back within one function; the port's threads never
      * switch in the middle of the console's side */
     if (strcmp(os, "OSWaitSemaphore") == 0 || strcmp(os, "OSTryWaitSemaphore") == 0 || strcmp(os, "OSSignalSemaphore") == 0 ||
@@ -606,6 +668,7 @@ static void run_console(Call* c, uint32_t* sp) {
   memset(&gk_r[3], 0, 29 * 4);
   gk_r[0] = 0;
   memset(gk_f, 0, sizeof gk_f);
+  s_projSet = s_viewSet = 0;
   gk_r[1] = top;
   gk_r[2] = 0x806DA260;
   gk_r[13] = 0x806D6D20;
@@ -670,8 +733,9 @@ int lockstep_enter(uint32_t* sp) {
   }
   f->calls++;
   s_clock++;
+  if (s_nonStack) frames_left((uint32_t)(uintptr_t)sp);
   if (f->wide && sp[2])
-    for (int k = 0; k < s_nwide; k++) if (f->wide >> k & 1) enter_cell(sp[2] + s_wide[k].off);
+    for (int k = 0; k < s_nwide; k++) if (f->wide >> k & 1) enter_cell(sp[2] + s_wide[k].off, (uint32_t)(uintptr_t)sp);
   int inner = s_depth > 0;
   /* Not compared this time: (1) a display list, 3,000,000 steps each time;
    * (2) after a while a slow one (a whole scene's update or drawing) only now
@@ -931,7 +995,7 @@ __attribute__((constructor)) static void start(void) {
       s_nfn++;
     } else if (sscanf(line, "D %x %x %x %s", &x, &y, &z, a) == 4) {
       if (s_nobj % 4096 == 0) s_obj = realloc(s_obj, (s_nobj + 4096) * sizeof *s_obj);
-      s_obj[s_nobj++] = (Obj){x, y, z, strdup(a), strncmp(a, "__vt__", 6) == 0, 0, strcmp(a, "g_itemObjectManager") == 0};
+      s_obj[s_nobj++] = (Obj){x, y, z, strdup(a), strncmp(a, "__vt__", 6) == 0, strcmp(a, "g_itemObjectManager") == 0};
     } else if (sscanf(line, "V %x %x", &x, &y) == 2) {
       if (s_nvt % 1024 == 0) s_vt = realloc(s_vt, (s_nvt + 1024) * sizeof *s_vt);
       s_vt[s_nvt].host = x, s_vt[s_nvt++].size = y;

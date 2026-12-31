@@ -1793,7 +1793,7 @@ def main():
                         # (no red zones round the literals placed at the
                         # console's distances from each other)
                         placed = ["-mllvm", "-asan-globals=0"] if "address" in SAN and n == "exported_literals.c" else []
-                        if n == "gekko_math.c":
+                        if n in ("gekko_math.c", "gx_min.c"):
                             placed = SSE_MATH + ["-ffp-contract=off"]
                         if n == "lockstep.c":
                             placed = SSE_MATH + ["-frounding-math"]

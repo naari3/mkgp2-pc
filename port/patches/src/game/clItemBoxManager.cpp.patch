@@ -1,6 +1,6 @@
 --- a/src/game/clItemBoxManager.cpp
 +++ b/src/game/clItemBoxManager.cpp
-@@ -54,7 +54,9 @@ void clItemBoxManager::Update_Inner() {
+@@ -54,11 +54,22 @@ void clItemBoxManager::Update_Inner() {
              float *p = responder->GetPosition();
              Vec3c d(p[0], p[1], p[2]);
              d.Sub(box->position);
@@ -11,3 +11,16 @@
                  if (box->IsPickedUp() == 1) {
                      box->ResetTimer();
                  } else if (responder->IsReady() == 1) {
++#ifdef __MWERKS__
+                     float x, y, z;
++#else
++                    /* PC port: a kart that is at the goal leaves the direction
++                     * unwritten (clCarObject::Respond). On the arcade these
++                     * stack words are old pointers, 0x80xxxxxx, as good as 0
++                     * read as floats; here 0xFFxxxxxx, no number, and the
++                     * box's pieces were gone. */
++                    float x = 0.0f, y = 0.0f, z = 0.0f;
++#endif
+                     responder->PickUp(&x, &y, &z);
+                     box->TransitionToDebris(x, y, z);
+                 }

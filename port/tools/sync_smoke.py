@@ -292,9 +292,11 @@ def run(args, name, count, drive):
             if drive and not ended and all(s.get("flow") == "4" for s, _ in st):
                 # (for the report when the race is over without a goal: where
                 # the karts were and what the clock said, last seen)
-                last = ["%s time %s ended %s" % (" ".join(line for line in c.send("karts")[1] if "own" in line)[:100],
+                now = ["%s time %s ended %s" % (" ".join(line for line in c.send("karts")[1] if "own" in line)[:100],
                                                   s.get("time", "?"), s.get("race_ended", "?"))
                         for c, (s, _) in zip(copies.cs, st)]
+                if all("node" in line for line in now): # (none once a copy clears its race away)
+                    last = now
             if not ended and all(s.get("race_ended") == "1" for s, _ in st):
                 ended = True
                 ranks = [" ".join(line for line in c.send("karts")[1] if "own" in line)[:100] for c in copies.cs]
