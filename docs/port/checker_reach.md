@@ -67,8 +67,9 @@ with `main.dol`'s. It starts the game, lets it go to the title or into a race,
 copies it with `fork()` once per scene and gives the copy the steps through
 the control port's `call` (`port/platform/debug/control.c`); what one scene
 does to the game no other sees, and a crash or a hang names its place. The
-scenes of 0x801D0000 and above are in `port/lockstep/scenes_high.txt`; all of
-them take about two and a half minutes:
+scenes of 0x801D0000 and above are in `port/lockstep/scenes_high.txt` (about
+two and a half minutes), those of the developers' screens below it in
+`scenes_dev.txt` (about four minutes):
 
 ```
 python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --link --lockstep
@@ -94,14 +95,28 @@ What the scenes taught:
   above 0x9E, which `ItemObjectManager` turns into a lower one before anything
   asks `g_enemyItemTable`), from the checker, or from a wanted change of the
   port (`~clResultInterface` ends the scene in the middle).
-- `clGameOver::Draw` differed in one byte of its sprites in one copy of a
-  linked race, and in no other play (2026-12-31): the checker's fault. The
-  byte (`SpriteHandle::tlutName`, which nobody reads) comes from an array
-  that is not filled for textures without a palette, in a block where the
-  virtual table of a freed object still stood; `members` in `lockstep.c` took
-  the array for that object. With such a table planted in every new block the
-  same byte differed all through the attract loop, with the first word of
-  new blocks cleared (`__wrap_OSAllocFromHeap`) in none.
+- A freed object's table in memory that is used again (two differences on
+  2026-12-31, both the checker's fault). `members` in `lockstep.c` takes a
+  place in the heap for an object by the table in front of it, and reads and
+  writes four bytes further on where MWCC has the table behind the members.
+  1. `clGameOver::Draw`, one byte of each sprite, in one copy of a linked
+     race: `SpriteHandle::tlutName`, which nobody reads, from an array that
+     is not filled for textures without a palette.
+  2. `HSD_MtxAlloc`, call 983 of one play: `next` and `size` of the free
+     cell that `OSAllocFromHeap` cuts off stood four bytes further on.
+  Neither play came to it again. Shown instead: with such a table planted
+  in every freed block both kinds of difference appear in the attract loop,
+  word for word shifted in the same way. That the old difference had this
+  cause is an inference from its three words (the console's are the port's,
+  one place on, behind a 0 for `prev`); the word in front, which would have
+  to be the table, is not in the notes. The lockstep build now clears the
+  tables of a block when it is freed (`__wrap_OSFreeToHeap`), and compares
+  the call that freed it without that dead object. A block freed and used
+  again within one compared call can still show it.
+- A constructor of such a class used to differ in every member: while the
+  console's side ran, the new object had no table yet. The comparison now
+  looks for the member where the port's class has it as well, and nine lines
+  of `lockstep_known.txt` were no longer needed.
 - A constructor that loads files stops the console's side at `DVDOpen`, so the
   scenes make each class twice; when everything is still loaded the second one
   is compared. Functions it calls are compared one by one either way.
@@ -112,12 +127,51 @@ What the scenes taught:
 - `clEzMenu`'s constructor is not in `main.dol`. The scene lays the object out
   itself.
 - A copy has only the game's thread. What waits for another one (a file read
-  in the background, an answer of the network board) hangs there: the two
+  in the background, an answer of the network board) hangs there
+  (`scenes_dev.txt` switches the cabinet link off, `g_pcbCommEnabled`): the two
   challenge games (`clCGameYI`, `clCGameDN`) and the last steps of the result
   screens. Those are for the plays (`sanitize_play.py --only cup15 ch` and
   `cup16`): both ran under the checker too. The
   only differences there come up from functions in `lockstep_known.txt`
   (`RunCollisionSweep`'s `std::vector<bool>`, through the kart's update).
+
+### The developers' screens below 0x801D0000 (`scenes_dev.txt`)
+
+`port/lockstep/scenes_dev.txt` goes through the developers' own menus: the 14
+test scenes of "Hidaka" (`clHidaka`), "Miyazaki"'s console (`clMiyazaki`:
+sounds, voices, streams, the model viewer, every line of the "Console" menu
+and of its parts test), "Live Test", the button prompts and the pages of the
+debug overlay. Below 0x801D0000 only those screens lead to 126 functions
+that no play had called.
+
+Result (2026-12-31, 66 scenes, Linux): no fault of the port. Of the 126, 121
+are called and 113 compared, each call with the same result and the same
+memory. The other 13:
+
+- 8 stop the console's side at `DVDOpen` or at an array (`new[]`,
+  `delete[]`): the makers of the test scenes 00, 02, 09, 11 and 12, the card
+  browser's constructor and its maker, `~clHidaka_test02`. What they call is
+  compared by itself.
+- 4 are called by scene `small` but not watched, because the checker leaves
+  the disc and link code out (`DVDLoad_GetMaxReadSec`,
+  `DVDLoad_GetLastReadSec`, `PcbSyncTable_MyFlagIsSet`,
+  `PcbConnStateIdToName`).
+- `__sinit_DbgMenu_cpp` is the start-up code of the file; the port's compiler
+  has its own.
+
+Two of these screens go through a null pointer in `main.dol`'s own code (seen
+on the console's side of the checker). The PC version crashes there; the
+cabinet was not tried. Left as they are, because only the developers' menu
+leads to them:
+
+- "07:ScrEff Test" draws with the camera the scene before it left. With none
+  (straight after the start) `PSMTXConcat` reads at 0x54.
+- The console's "GetTitle" ends with `g_flashFx->Hide()`, and nothing there
+  made `g_flashFx`: a write to 0x10. The scenes make it first.
+
+`clTitleDisp2`'s constructor is in `lockstep_known.txt`: it counts the letters
+of a Shift-JIS name (`SJIS_WORD`), and the console's side reads the two bytes
+the other way round. The port counts right (five letters for five).
 
 ## Never called
 
