@@ -12,7 +12,9 @@ network is made worse inside each copy, where a datagram leaves
 MKGP2PC_LINK_LOSS; docs/port/cabinet_link.md): in a cloud container `tc
 netem` is not available. With MKGP2PC_LINK_PROBE every copy logs, once a
 second of the race, how fast its race clock ran, after how long a change of
-its own pedals or wheel reached its kart, and how many retraces had no step.
+its own pedals or wheel reached its kart, after how long a press of a button
+(the item button with --items) came back in the host's frame, and how many
+retraces had no step.
 
 --event does one thing to one copy, so many seconds after the start signal:
   K is a copy's number, or `host` (the copy that leads the race) or `client` (the last other one)
@@ -20,6 +22,11 @@ its own pedals or wheel reached its kart, and how many retraces had no step.
   stop K at S for D    copy K stands still for D seconds (SIGSTOP; a PC that hangs)
   pause K at S for D   the game's own pause (the P key) for D seconds; only the rendering build has it
   title K at S         copy K leaves the race for the title (the Esc menu's row)
+
+--entry-only stops once all copies are in the race and says whether they
+are in one race together. --press-once K lets only copy K press the entry
+screen's button, once, and says whether that closed the entry screen (a
+network game's entry screen waits for the button).
 
 At the end it prints, per copy, the race speed (median and worst second),
 the input delay, the retraces without a step, and what the copy holds as
@@ -30,7 +37,7 @@ and the copies agree.
 Made for the no-graphics executable (build/pc-census/mkgp2-nogfx); the
 rendering one works too (--exe build/pc-gfx/cmake/mkgp2-gfx, with DISPLAY set;
 all copies may share one X display). Written
-for docs/port/census.md, sections 72 and 74.
+for docs/port/census.md, sections 72, 74, 77 and 81.
 """
 import argparse
 import os
@@ -48,6 +55,7 @@ from mkgp2ctl import Control  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(HERE))
 PROBE = re.compile(r"probe: (host|client(?: \(drives its kart\))?) race clock (-?[\d.]+) s/s, (\d+) retraces, "
                    r"input comes back after (-?\d+) ms \(worst (\d+), (\d+) changes\), (\d+) retraces without a step")
+BUTTON = re.compile(r"probe: a button press comes back after (\d+) ms \(worst (\d+), (\d+) presses\)")
 KART = re.compile(r"kart (\d)( own)? .* node (-?\d+) lap (-?\d+) rank (-?\d+) time ([\d.]+)")
 
 
@@ -94,12 +102,20 @@ def main():
     ap.add_argument("--link-port", type=int, default=29400, help="MKGP2PC_LINK_PORT (another one per group running at once)")
     ap.add_argument("--control", type=int, default=29801, help="control port of the first copy; the others take the next ones")
     ap.add_argument("--entry-only", action="store_true", help="stop once all copies are in the race: did they enter it together?")
+    ap.add_argument("--press-once", type=int, metavar="K",
+                    help="only copy K presses the entry screen's button, once: does that one press close it? (implies --entry-only)")
+    ap.add_argument("--items", type=float, metavar="S",
+                    help="every S seconds of the race each copy presses the item button (for the item delay)")
     ap.add_argument("--limit", type=float, default=420, help="seconds the race may take after its start")
     args = ap.parse_args()
     if not args.iso:
         ap.error("no disc image: --iso or MKGP2_ISO")
     event = parse_event(args.event)
     n = args.copies
+    if args.press_once is not None:
+        if not 1 <= args.press_once <= n:
+            ap.error("--press-once: no such copy")
+        args.entry_only = True
 
     procs, logs = [], []
     for k in range(n):
@@ -134,7 +150,21 @@ def main():
         for c in cs:
             c.send("wait 600")  # every copy in the entry screen before any presses the button
         t0 = time.time()
+        if args.press_once is not None:
+            # a network game's entry screen (flow step 7) stays open until somebody presses the button
+            def past_entry():
+                return all(int((status(c) or {}).get("scene", 0)) > 7 for c in cs)
+            cs[args.press_once - 1].send("press item 4")
+            while time.time() - t0 < 60 and not past_entry():
+                time.sleep(0.25)
+            if not past_entry():
+                say(f"ONE PRESS LOST: copy {args.press_once} pressed once, the entry screen still open after 60 s:",
+                    [(status(c) or {}).get("scene") for c in cs])
+                return 1
+            say(f"one press of copy {args.press_once} closed the entry screen after {time.time() - t0:.1f} s")
         while time.time() - t0 < 240:
+            if all((status(c) or {}).get("flow") == "4" for c in cs):
+                break
             for c in cs:
                 c.send("press item 4")
             cs[0].send("wait 40")
@@ -173,6 +203,7 @@ def main():
         held = {}
         errored = {}
         settled = set()   # ended copies whose view of the karts is final (they left the race scene)
+        pressed_at = 0.0
         while time.time() - start < args.limit:
             time.sleep(1)
             now = time.time() - start
@@ -198,6 +229,11 @@ def main():
                 resumed = None
             if resumed:
                 continue
+            if args.items and now - pressed_at >= args.items:
+                pressed_at = now
+                for k in range(n):
+                    if k not in gone and k not in ended_at:
+                        cs[k].send("press item 4")
             for k in range(n):
                 if k in ended_at and k not in gone and k not in settled:
                     # race_ended is this copy's own goal; the karts behind it finish later
@@ -250,12 +286,17 @@ def main():
         worst = max([int(m.group(5)) for m in probes] or [0])
         still = sum(int(m.group(7)) for m in probes)
         role = probes[-1].group(1) if probes else "?"
+        buttons = [(int(m.group(1)), int(m.group(2)), int(m.group(3))) for m in BUTTON.finditer(text)]
         r = f"copy {k + 1} ({role})"
         if speeds:
             r += (f": race clock {statistics.median(speeds):.2f} s/s (worst second {min(speeds):.2f}, "
                   f"seconds under 0.95: {sum(s < 0.95 for s in speeds)} of {len(speeds)})")
         if delays:
             r += f", own input {statistics.mean(delays):.0f} ms (worst {worst})"
+        if buttons:
+            presses = sum(c for _, _, c in buttons)
+            r += (f", item button {sum(a * c for a, _, c in buttons) / presses:.0f} ms "
+                  f"(worst {max(w for _, w, _ in buttons)}, {presses} presses)")
         r += f", {still} retraces without a step"
         if k in ended_at:
             r += f", race over after {ended_at[k]:.0f} s"

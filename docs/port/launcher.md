@@ -74,14 +74,14 @@ window. Empty fields show their default as grey text.
 | 表示 | coin tally popups as on the disc (English) | `MKGP2PC_GOODS_DISC` |
 | 表示 | do not wait for pipelines | `MKGP2PC_ASYNC_PIPELINES` |
 | 表示 | resizable window (crashes are known, see build.md) | `MKGP2PC_RESIZABLE` |
-| 通信 | mode: solo (default; also sets `MKGP2PC_LINK=0`), network, ask, arcade. What each does is in cabinet_link.md | `MKGP2PC_LINK_MODE`, `MKGP2PC_LINK` |
+| 通信 | mode: ひとりで遊ぶ = `solo` (default; also sets `MKGP2PC_LINK=0`, the link is off), 通信対戦 = `network`, ゲーム内で選ぶ = `ask`, アーケード方式 = `arcade`. What each does is in cabinet_link.md | `MKGP2PC_LINK_MODE`, `MKGP2PC_LINK` |
 | 通信 | cabinet number 1-4; 自動 leaves the variable unset | `MKGP2PC_PCB_ID` |
 | 通信 | where the other cabinets are | `MKGP2PC_LINK_PEERS` |
 | 通信 | first port | `MKGP2PC_LINK_PORT` |
 | 通信 | room name and rendezvous server for play between distant PCs (internet_play.md) | `MKGP2PC_LINK_ROOM`, `MKGP2PC_LINK_SERVER` |
 | キー | two keys per action | `MKGP2PC_KEYS` |
-| コントローラ | game controller or wheel: on / off, which one, one source per action, steering dead zone and range (controller.md) | `MKGP2PC_PAD` |
-| その他 | free lines `NAME=VALUE` (applied last, so they win) | any |
+| コントローラ | game controller or wheel: on / off, which one, one source per action, steering dead zone and range, the curves of the wheel and the pedals (controller.md) | `MKGP2PC_PAD` |
+| その他 | free lines `NAME=VALUE` (applied last, so they win); ログを開く opens `gfx.log`, フォルダーを開く the program's folder | any |
 
 Variables for investigation (`MKGP2PC_TRACE_*`, `MKGP2PC_SCRIPT`,
 `MKGP2PC_FRAMES`, ...) have no control of their own; they go into the free

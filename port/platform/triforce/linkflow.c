@@ -43,9 +43,11 @@ int mkgp2pc_boot_check_frames(int arcade) {
 #include <stdio.h>
 
 #include "mkgp2pc/gameui.h"
+#include "netmeet.h"
 
 void mkgp2pc_netlink_set_active(int on);
 unsigned mkgp2pc_netlink_heard_mask(void);
+int mkgp2pc_netlink_mismatch(void);
 int mkgp2pc_netlink_address_ok(void);
 
 static int s_onDemand = -1;
@@ -193,13 +195,24 @@ int mkgp2pc_linkflow_choose(int left, int right, int decide) {
 
 /* Network versus was chosen: link on, and the cabinet number to take: the
  * lowest one not heard, starting after `taken` (0 for the first try; the
- * number just tried when mkgp2pc_netlink_address_ok() said no). 0: all four
- * are in use. */
+ * number just tried when mkgp2pc_netlink_address_ok() said no); with a room
+ * first the one its server gives. 0: all four are in use. */
 int mkgp2pc_linkflow_begin(int taken) {
   unsigned heard;
-  int id;
+  int id, room = 0;
   mkgp2pc_netlink_set_active(1);
   heard = mkgp2pc_netlink_heard_mask();
+  if (taken == 0 && mkgp2pc_meet_on()) {
+    /* With a room the players are not heard before the link is on, and all
+     * of them would take cabinet 1: the room's server says which number is
+     * free (the one it gave at boot if nobody took it since). It forgot this
+     * copy while the link slept, so ask again. Waits for the answer, five
+     * seconds at most (twice), as at boot. */
+    room = mkgp2pc_meet_boot_id(mkgp2pc_meet_given());
+    if (room >= 1 && room <= 4 && (heard & (1u << (room - 1))) == 0) {
+      taken = room - 1;
+    }
+  }
   for (id = taken + 1; id <= 4; id++) {
     if ((heard & (1u << (id - 1))) == 0) {
       s_network = 1;
@@ -259,6 +272,53 @@ int mkgp2pc_linkflow_lobby_button(void) { return !s_network || s_frames > 90; }
  * counts the timer for the others. */
 void mkgp2pc_linkflow_lobby_empty(void) { s_go = 0; }
 
+/* Another player's build or disc image differs (netlink.c, census.md 80);
+ * or with a room (MKGP2PC_LINK_ROOM, netmeet.c), why nobody else may come:
+ * one line above the hint, only while it says something. Otherwise a wrong
+ * room name, a server that does not answer or a full room all look like
+ * an empty entry screen, and the race is played alone. The 16 pixel font
+ * draws the long vowel mark as a dash, so the lines do without it
+ * (census.md 79). */
+static void lobby_room_line(void) {
+  int others, english = mkgp2pc_gameui_english();
+  const char* line = NULL;
+  const char* stun = english ? "NO ANSWER FROM THE STUN SERVER" : "STUNに つながりません";
+  unsigned heard = mkgp2pc_netlink_heard_mask();
+  int count = 0;
+  for (int k = 0; k < 4; k++) {
+    count += (heard >> k) & 1;
+  }
+  int other = mkgp2pc_netlink_mismatch();
+  if (other & 1) { /* netlink.c VERSION_BUILD: the race may go apart */
+    line = english ? "ANOTHER PLAYER RUNS ANOTHER BUILD" : "相手と プログラムの版が違います";
+  } else if (other & 2) { /* VERSION_DISC */
+    line = english ? "ANOTHER PLAYER HAS ANOTHER DISC IMAGE" : "相手と ディスクが違います";
+  } else switch (mkgp2pc_meet_state(&others)) {
+  case MEET_NO_SERVER:
+    line = english ? "NO ANSWER FROM THE ROOM SERVER" : "へやに つながりません";
+    break;
+  case MEET_NO_STUN:
+    line = stun;
+    break;
+  case MEET_FULL:
+    line = english ? "THE ROOM IS FULL" : "へやは満員です";
+    break;
+  case MEET_REFUSED:
+    line = english ? "THE ROOM SERVER REFUSED THIS PLAYER" : "へやに入れません";
+    break;
+  case MEET_OK:
+    if (others == 0) {
+      line = english ? "NOBODY ELSE IN THIS ROOM" : "このへやには ほかの人がいません";
+    } else if (count == 0) { /* heard: the others, not this one */
+      line = english ? "CANNOT REACH THE OTHERS IN THE ROOM" : "へやの ほかの人に つながりません";
+    }
+    break;
+  }
+  if (line != NULL && s_frames > (line == stun ? 600 : 120)) { /* the first answers take a moment */
+    mkgp2pc_gameui_text(GAMEUI_FONT_16, GAMEUI_CENTER, 320.0f, 404.0f, 1.0f, 0xFFE040FF, line);
+  }
+}
+
 /* clFlowEntry::Draw, every frame. The entry screen of a network game stays
  * open until somebody presses the button; the hint for that, in the game's
  * own text, under the game's "please wait". It goes away once the timer is
@@ -274,6 +334,7 @@ void mkgp2pc_linkflow_lobby_draw(void) {
   if (!s_counting || s_timer >= 10.0f) {
     mkgp2pc_gameui_hint_button(320.0f, 436.0f, s_frames, mkgp2pc_gameui_english() ? "START" : "スタート");
   }
+  lobby_room_line();
 }
 
 /* clFlowEntry's destructor. */

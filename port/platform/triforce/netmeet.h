@@ -10,6 +10,8 @@ int mkgp2pc_meet_on(void);
  * (1-4, 0 any) is given when nobody in the room has it, else the first
  * free one. Waits for the answer, five seconds at most (twice). */
 int mkgp2pc_meet_boot_id(int wanted);
+/* The number it gave last, 0 none. */
+int mkgp2pc_meet_given(void);
 /* Every retrace. `socket_` is this cabinet's UDP socket, `index` its number
  * minus one or -1 while it has none. Asks the STUN server through the
  * socket and hands the room's members to mkgp2pc_netlink_room_peer(). */
@@ -25,6 +27,11 @@ int mkgp2pc_meet_send(uintptr_t socket_, const uint8_t* d, int n, const void* to
 /* With a room: 0 for a sender (address in network order) that is neither a
  * member of the room nor on this PC or LAN. Without a room always 1. */
 int mkgp2pc_meet_allows(uint32_t host);
+
+/* What the room looks like, for the game's screens; *others: the other
+ * members the server listed last. */
+enum { MEET_OFF, MEET_ASKING, MEET_OK, MEET_NO_SERVER, MEET_FULL, MEET_REFUSED, MEET_NO_STUN };
+int mkgp2pc_meet_state(int* others);
 
 /* In netlink.c: cabinet `index` is at this address (network order). */
 void mkgp2pc_netlink_room_peer(int index, uint32_t host, uint16_t port);

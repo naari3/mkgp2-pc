@@ -108,6 +108,7 @@ enum { E_BADF = 9, E_INVAL = 22, E_NFILE = 23, E_WOULDBLOCK = 35, E_NETDOWN = 50
 #define MAX_SOCKETS 64
 #define MAX_CABINETS 4
 #define ANNOUNCE_SIZE 12
+#define VERSION_SIZE 32 /* the version datagram after each announcement (version_build) */
 
 typedef enum { FREE, FRESH, LISTENING, CONNECTING, CONNECTED, CAMERA } Kind;
 
@@ -238,6 +239,9 @@ static int configured(void) {
 }
 
 static int enabled(void) { return configured() && s_active; }
+/* For port/gfx/video_aurora.c (hires_wait): a hold of the game longer than
+ * the link's patience would cut linked copies off. */
+int mkgp2pc_netlink_enabled(void) { return enabled(); }
 
 /* 192.168.29.150 is cabinet index 0. -1: not a cabinet address. */
 static int cabinet_index(const uint8_t* a) {
@@ -710,6 +714,8 @@ static void chan_timers(uint64_t now) {
 static void announce_input(const uint8_t* msg, const struct sockaddr_in* from, uint64_t now);
 
 /* Everything that has arrived at one of the two ports. */
+static void version_input(const uint8_t* v, uint64_t now);
+
 static void wire_input(HostSocket source, uint64_t now) {
   uint8_t d[HEADER + MSS + 64]; /* room for a relay's framing */
   struct sockaddr_in from;
@@ -732,6 +738,8 @@ static void wire_input(HostSocket source, uint64_t now) {
     }
     if (n == ANNOUNCE_SIZE && memcmp(d, "MKGP2PC1", 8) == 0) {
       announce_input(d, &from, now);
+    } else if (n == VERSION_SIZE && memcmp(d, "MKGP2PCV", 8) == 0) {
+      version_input(d, now);
     } else if (n >= 4 && memcmp(d, "MKL2", 4) == 0 && source == s_announce && s_active) {
       chan_input(d, n, &from, now);
     } else {
@@ -904,6 +912,142 @@ static void announce_input(const uint8_t* msg, const struct sockaddr_in* from, u
   s_peer[index].port = from->sin_port; /* every announcement leaves from the cabinet's own port */
 }
 
+/* The version datagram: "MKGP2PCV", the sender's game address, its build
+ * (the commit it was built from, link_census.py writes it) and a hash of
+ * its disc image's file table. Sent after every announcement. Two copies of
+ * different builds, or with different disc images, can link and then go
+ * apart without a word: the game's own messages are the same, what the
+ * port does around them may not be. Builds before this one send no such
+ * datagram (and drop it). A difference is logged and shown in the network
+ * entry screen (linkflow.c); the link is made all the same (census.md 80). */
+extern const char mkgp2pc_build_id[];
+void* DVDGetFSTLocation(void);
+static uint8_t s_versionOther[MAX_CABINETS]; /* VERSION_* differences of each cabinet, as last heard */
+static uint64_t s_versionAt[MAX_CABINETS];   /* when its version datagram came last; 0 never */
+enum { VERSION_BUILD = 1, VERSION_DISC = 2 };
+
+static uint32_t disc_hash(void) {
+  static uint32_t hash;
+  const uint8_t* fst;
+  if (hash == 0 && (fst = (const uint8_t*)DVDGetFSTLocation()) != NULL) {
+    uint32_t entries = (uint32_t)fst[8] << 24 | (uint32_t)fst[9] << 16 | (uint32_t)fst[10] << 8 | fst[11];
+    hash = 2166136261u; /* FNV-1a over the entries: every file's place and size */
+    for (uint32_t i = 0; i < entries * 12 && i < (1u << 20); i++) {
+      hash = (hash ^ fst[i]) * 16777619u;
+    }
+    hash |= 1;
+  }
+  return hash;
+}
+
+static void version_build(uint8_t* v) {
+  uint32_t disc = disc_hash();
+  memset(v, 0, VERSION_SIZE);
+  memcpy(v, "MKGP2PCV", 8);
+  memcpy(v + 8, s_address, 4);
+  strncpy((char*)v + 12, mkgp2pc_build_id, 16);
+  memcpy(v + 28, &disc, 4);
+}
+
+static void version_input(const uint8_t* v, uint64_t now) {
+  uint8_t mine[VERSION_SIZE];
+  int index = cabinet_index(v + 8), other = 0;
+  uint32_t disc, ours;
+  char build[17];
+  if (index < 0 || index == s_announceIndex) {
+    return;
+  }
+  version_build(mine);
+  memcpy(build, v + 12, 16);
+  build[16] = 0;
+  if (strcmp(build, "unknown") != 0 && strcmp(mkgp2pc_build_id, "unknown") != 0 && memcmp(v + 12, mine + 12, 16) != 0) {
+    other |= VERSION_BUILD;
+  }
+  memcpy(&disc, v + 28, 4);
+  memcpy(&ours, mine + 28, 4);
+  if (disc != 0 && ours != 0 && disc != ours) {
+    other |= VERSION_DISC;
+  }
+  if (other != s_versionOther[index] || s_versionAt[index] == 0) {
+    if (other & VERSION_BUILD) {
+      fprintf(stderr, "link: cabinet %d runs another build (%s; this one %s)\n", index + 1, build, mkgp2pc_build_id);
+    }
+    if (other & VERSION_DISC) {
+      fprintf(stderr, "link: cabinet %d has another disc image (file table %08x; this one %08x)\n", index + 1,
+              (unsigned)disc, (unsigned)ours);
+    }
+  }
+  s_versionOther[index] = (uint8_t)other;
+  s_versionAt[index] = now;
+}
+
+/* For the network entry screen: VERSION_BUILD when a cabinet heard now
+ * runs another build, or one so old that it says nothing about it (heard
+ * for 5 s without a version datagram); VERSION_DISC for another disc
+ * image. */
+int mkgp2pc_netlink_mismatch(void) {
+  int other = 0;
+  uint64_t now = now_ms();
+  if (!configured()) {
+    return 0;
+  }
+  for (int k = 0; k < MAX_CABINETS; k++) {
+    static uint64_t firstHeard[MAX_CABINETS];
+    static uint8_t saidOld[MAX_CABINETS];
+    int heard = k != s_announceIndex && s_heard[k] != 0 && now - s_heard[k] < 3000;
+    if (!heard) {
+      firstHeard[k] = 0;
+      saidOld[k] = 0;
+      continue;
+    }
+    if (firstHeard[k] == 0) {
+      firstHeard[k] = now;
+    }
+    if (s_versionAt[k] != 0 && now - s_versionAt[k] < 5000) {
+      other |= s_versionOther[k];
+    } else if (now - firstHeard[k] > 5000) {
+      other |= VERSION_BUILD;
+      if (!saidOld[k]) {
+        saidOld[k] = 1;
+        fprintf(stderr, "link: cabinet %d says nothing of its build: an older one\n", k + 1);
+      }
+    }
+  }
+  return other;
+}
+
+/* An announcement, or the version datagram after it, to every place one
+ * goes: the broadcast address and this PC, at each cabinet's port, and the
+ * cabinets named by hand or by the room. */
+static void announce_send(const uint8_t* msg, int size) {
+  static const uint32_t targets[2] = {INADDR_BROADCAST, INADDR_LOOPBACK};
+  for (int t = 0; t < 2; t++) {
+    for (int k = 0; k <= MAX_CABINETS; k++) { /* the last one is the port everybody listens on */
+      struct sockaddr_in to;
+      if (k == s_announceIndex || (k == MAX_CABINETS && t == 1)) {
+        continue;
+      }
+      memset(&to, 0, sizeof(to));
+      to.sin_family = AF_INET;
+      to.sin_addr.s_addr = htonl(targets[t]);
+      to.sin_port = htons((uint16_t)(s_base + 64 + k));
+      sendto(s_announce, (const char*)msg, size, 0, (struct sockaddr*)&to, sizeof(to));
+    }
+  }
+  for (int k = 0; k < MAX_CABINETS; k++) { /* the ones named by hand may be out of reach of a broadcast */
+    if (s_peer[k].fixed && k != s_announceIndex) {
+      struct sockaddr_in to;
+      memset(&to, 0, sizeof(to));
+      to.sin_family = AF_INET;
+      to.sin_addr = s_peer[k].host;
+      to.sin_port = s_peer[k].port;
+      if (!mkgp2pc_meet_send((uintptr_t)s_announce, msg, size, &to)) {
+        sendto(s_announce, (const char*)msg, size, 0, (struct sockaddr*)&to, sizeof(to));
+      }
+    }
+  }
+}
+
 static void announce_tick(uint64_t now) {
   uint8_t msg[ANNOUNCE_SIZE];
   observe_open();
@@ -917,35 +1061,13 @@ static void announce_tick(uint64_t now) {
   }
   wire_input(s_announce, now);
   if (s_announced == 0 || now - s_announced >= 1000) {
-    static const uint32_t targets[2] = {INADDR_BROADCAST, INADDR_LOOPBACK};
+    uint8_t version[VERSION_SIZE];
     s_announced = now;
     memcpy(msg, "MKGP2PC1", 8);
     memcpy(msg + 8, s_address, 4);
-    for (int t = 0; t < 2; t++) {
-      for (int k = 0; k <= MAX_CABINETS; k++) { /* the last one is the port everybody listens on */
-        struct sockaddr_in to;
-        if (k == s_announceIndex || (k == MAX_CABINETS && t == 1)) {
-          continue;
-        }
-        memset(&to, 0, sizeof(to));
-        to.sin_family = AF_INET;
-        to.sin_addr.s_addr = htonl(targets[t]);
-        to.sin_port = htons((uint16_t)(s_base + 64 + k));
-        sendto(s_announce, (const char*)msg, sizeof(msg), 0, (struct sockaddr*)&to, sizeof(to));
-      }
-    }
-    for (int k = 0; k < MAX_CABINETS; k++) { /* the ones named by hand may be out of reach of a broadcast */
-      if (s_peer[k].fixed && k != s_announceIndex) {
-        struct sockaddr_in to;
-        memset(&to, 0, sizeof(to));
-        to.sin_family = AF_INET;
-        to.sin_addr = s_peer[k].host;
-        to.sin_port = s_peer[k].port;
-        if (!mkgp2pc_meet_send((uintptr_t)s_announce, msg, sizeof(msg), &to)) {
-          sendto(s_announce, (const char*)msg, sizeof(msg), 0, (struct sockaddr*)&to, sizeof(to));
-        }
-      }
-    }
+    announce_send(msg, sizeof(msg));
+    version_build(version);
+    announce_send(version, sizeof(version));
   }
 }
 
@@ -1618,6 +1740,11 @@ static float s_placedAt[MAX_CABINETS][3];
 static float s_probeLocal[3];
 static uint64_t s_probeChanged, s_probeSum;
 static int s_probeWaiting, s_probeCount, s_probeWorst;
+/* The same for a button being pressed (an item): buttons always go through
+ * the host's frame, also for a kart driven here. */
+static uint32_t s_probeButtons, s_probePressed;
+static uint64_t s_probePressedAt, s_probeButtonSum;
+static int s_probeButtonCount, s_probeButtonWorst;
 
 static void probe_used(const void* used, uint64_t now) {
   if (s_probeWaiting && memcmp(s_probeLocal, used, sizeof(s_probeLocal)) == 0) {
@@ -1904,6 +2031,25 @@ static void probe_tick(uint64_t now) {
     if (back != NULL && !s_driving) { /* a kart driven here says so itself (mkgp2pc_link_kart) */
       probe_used(back, now);
     }
+    uint32_t buttons, held;
+    memcpy(&buttons, mine + 3, sizeof(buttons));
+    if (buttons & ~s_probeButtons) {
+      s_probePressed = buttons & ~s_probeButtons;
+      s_probePressedAt = now;
+    }
+    s_probeButtons = buttons;
+    if (back != NULL && s_probePressed) {
+      memcpy(&held, back + 3, sizeof(held));
+      if ((held & s_probePressed) == s_probePressed) {
+        int ms = (int)(now - s_probePressedAt);
+        s_probePressed = 0;
+        s_probeButtonSum += (uint64_t)ms;
+        s_probeButtonCount++;
+        if (ms > s_probeButtonWorst) {
+          s_probeButtonWorst = ms;
+        }
+      }
+    }
   }
   if (now - second >= 1000) {
     if (second != 0 && g_syncTarget == 0x2C) {
@@ -1913,11 +2059,17 @@ static void probe_tick(uint64_t now) {
               g_isCommHost ? "host" : s_driving ? "client (drives its kart)" : "client",
               (double)(clockThen - g_raceTimeRemaining) * 1000.0 / (double)(now - second), retraces,
               s_probeCount ? (int)(s_probeSum / (uint64_t)s_probeCount) : -1, s_probeWorst, s_probeCount, still);
+      if (s_probeButtonCount) {
+        fprintf(stderr, "probe: a button press comes back after %d ms (worst %d, %d presses)\n",
+                (int)(s_probeButtonSum / (uint64_t)s_probeButtonCount), s_probeButtonWorst, s_probeButtonCount);
+      }
     }
     second = now;
     clockThen = g_raceTimeRemaining;
     retraces = still = s_probeCount = s_probeWorst = 0;
     s_probeSum = 0;
+    s_probeButtonCount = s_probeButtonWorst = 0;
+    s_probeButtonSum = 0;
   }
 }
 

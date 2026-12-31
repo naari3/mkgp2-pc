@@ -38,6 +38,9 @@
  */
 #include <dolphin/gx.h>
 #include <aurora/texture.hpp>
+#include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_process.h>
+#include <SDL3/SDL_properties.h>
 
 #include <cmath>
 #include <cstdarg>
@@ -47,7 +50,11 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <set>
+#include <string>
 #include <tuple>
 #include <vector>
 
@@ -2422,7 +2429,148 @@ void wide_list_after(void) { send_projection(true); }
  * under the launch folder otherwise). The key action "hires" (F8) switches
  * while the game runs, for comparing.
  */
+/*
+ * Loading a file's textures when the file is opened. Aurora loads the
+ * image of a replaced texture on its own threads and hands it to the GPU in
+ * the frame after (at most 12 MB a frame), but only once the texture is
+ * first drawn, which for a course is in the race: frames of 20 to 700 ms
+ * in the cloud, several times a race (census.md 76). mkgp2-hires writes
+ * sources.txt into the folder, which textures each disc file holds; when
+ * the game opens such a file (dvd_min.c tells), all its textures are asked
+ * for at once, and while the game is not racing yet (not in a race, or in
+ * its first two seconds, which is the course loading) the game is held
+ * until they are all on the GPU (video_aurora.c, hires_wait). A folder
+ * without sources.txt (made before it existed) works as before until the
+ * game has had it made in the background (hires_make_sources).
+ */
+struct GXTexObj_;
+namespace aurora::gfx {
+struct TextureRef;
+namespace texture_replacement { /* Aurora lib/gfx/texture_replacement.hpp */
+struct ReplacementResult {
+  std::shared_ptr<TextureRef> handle;
+  uint64_t id = 0;
+};
+std::optional<ReplacementResult> find_source_replacement(const GXTexObj_& obj,
+                                                         const aurora::texture::TextureSourceKey& sourceKey) noexcept;
+} // namespace texture_replacement
+} // namespace aurora::gfx
+namespace aurora::gx { /* Aurora lib/gx/texture.hpp */
+struct TextureStats {
+  uint64_t uploadBytes = 0, hashedBytes = 0, objectHits = 0, contentHits = 0, replacementHits = 0, misses = 0;
+  uint64_t evictions = 0, contentCacheBytes = 0, contentCacheEntries = 0, copyCacheBytes = 0, copyCacheEntries = 0;
+  uint64_t copyCacheHits = 0, copyCacheMisses = 0, copyCacheEvictions = 0, currentCopyBytes = 0, pendingLoads = 0;
+  uint64_t publishes = 0, publishBytes = 0;
+};
+const TextureStats& texture_stats() noexcept;
+} // namespace aurora::gx
+extern "C" void (*mkgp2pc_dvd_open_hook)(const char* name); /* port/nogfx/dvd_min.c */
+
 namespace {
+std::map<std::string, std::vector<aurora::texture::TextureSourceKey>> sHiresSources; /* lower-case file name */
+std::mutex sOpenedLock;
+std::vector<std::string> sOpened; /* files opened since the last frame */
+uint64_t sHiresAsked;             /* textures asked for ahead */
+
+void hires_file_opened(const char* name) {
+  std::string n(name);
+  for (char& c : n) {
+    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+  }
+  std::lock_guard<std::mutex> g(sOpenedLock);
+  sOpened.push_back(std::move(n));
+}
+
+/* Reads sources.txt. False when it is missing or of another format (the
+ * first line names it; a folder made before PR 209 has none). */
+const char SOURCES_HEADER[] = "# mkgp2-hires sources 1";
+bool hires_read_sources(const char* dir, bool quiet) {
+  sHiresSources.clear();
+  std::error_code ec;
+  const std::filesystem::path path = std::filesystem::u8path(dir) / "sources.txt";
+  FILE* f = std::filesystem::exists(path, ec) ? fopen(path.string().c_str(), "rb") : nullptr;
+  char line[256];
+  if (f != nullptr && (fgets(line, sizeof(line), f) == nullptr || strncmp(line, SOURCES_HEADER, strlen(SOURCES_HEADER)) != 0)) {
+    fclose(f);
+    f = nullptr;
+  }
+  if (f == nullptr) {
+    if (!quiet) {
+      fprintf(stderr, "hires: no current sources.txt in '%s'; textures load when first drawn until it is made\n", dir);
+    }
+    return false;
+  }
+  size_t n = 0;
+  while (fgets(line, sizeof(line), f) != nullptr) {
+    char file[128], stem[128];
+    if (line[0] == '#' || sscanf(line, "%127s %127s", file, stem) != 2) {
+      continue;
+    }
+    const auto key = aurora::texture::parse_replacement_filename(std::string(stem) + ".png");
+    if (key.has_value()) {
+      sHiresSources[file].push_back(*key);
+      n++;
+    }
+  }
+  fclose(f);
+  fprintf(stderr, "hires: %u textures of %u files are loaded when their file is opened\n", static_cast<unsigned>(n),
+          static_cast<unsigned>(sHiresSources.size()));
+  return true;
+}
+
+/* A folder without a current sources.txt: mkgp2-hires next to the game
+ * (the settings program hands it out) is started in the background with
+ * --index-only, which reads the disc image and writes only sources.txt
+ * (2 s; the pictures are not touched). The game does not wait for it: until
+ * the file is there textures load when first drawn, as before, and every
+ * 60 frames the game looks whether it has come. Nothing changes when the
+ * program or the disc image is missing or the run fails. */
+SDL_Process* sSourcesMaker;
+unsigned sSourcesWait; /* frames since it was started; 0 = not waiting */
+void hires_make_sources(const char* dir) {
+  const char* iso = getenv("MKGP2_ISO");
+  const char* base = SDL_GetBasePath();
+  if (iso == nullptr || *iso == 0 || base == nullptr) {
+    return;
+  }
+#ifdef _WIN32
+  const std::string exe = std::string(base) + "mkgp2-hires.exe";
+#else
+  const std::string exe = std::string(base) + "mkgp2-hires";
+#endif
+  std::error_code ec;
+  if (!std::filesystem::exists(std::filesystem::u8path(exe), ec)) {
+    fprintf(stderr, "hires: no %s to make sources.txt with\n", exe.c_str());
+    return;
+  }
+  const char* args[] = {exe.c_str(), "--iso", iso, "--out", dir, "--index-only", nullptr};
+  SDL_PropertiesID props = SDL_CreateProperties();
+  SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void*)args);
+  SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true); /* no console window, no output */
+  if (sSourcesMaker != nullptr) {
+    SDL_DestroyProcess(sSourcesMaker);
+  }
+  sSourcesMaker = SDL_CreateProcessWithProperties(props);
+  SDL_DestroyProperties(props);
+  if (sSourcesMaker == nullptr) {
+    fprintf(stderr, "hires: could not start %s: %s\n", exe.c_str(), SDL_GetError());
+    return;
+  }
+  sSourcesWait = 1;
+  fprintf(stderr, "hires: making sources.txt with %s --index-only in the background\n", exe.c_str());
+}
+void hires_sources_poll(const char* dir) {
+  if (sSourcesWait == 0 || ++sSourcesWait % 60 != 0) {
+    return;
+  }
+  if (hires_read_sources(dir, true)) {
+    sSourcesWait = 0;
+  } else if (sSourcesWait > 60 * 120) {
+    fprintf(stderr, "hires: sources.txt did not come in 2 minutes; textures load when first drawn\n");
+    sSourcesWait = 0;
+  }
+}
+
 aurora::texture::ReplacementGroup sHiresGroup;
 bool sHiresOn;
 const char* hires_dir() {
@@ -2444,9 +2592,16 @@ void hires_set(bool on) {
     sHiresGroup = aurora::texture::load_replacement_directory(hires_dir());
     fprintf(stderr, "hires: on, %u textures from '%s'\n", static_cast<unsigned>(sHiresGroup.registrations.size()),
             hires_dir());
+    if (!hires_read_sources(hires_dir(), false)) {
+      hires_make_sources(hires_dir());
+    }
+    mkgp2pc_dvd_open_hook = hires_file_opened;
   } else {
+    mkgp2pc_dvd_open_hook = nullptr;
     aurora::texture::unregister_replacements(sHiresGroup);
     sHiresGroup.registrations.clear();
+    sHiresSources.clear();
+    sSourcesWait = 0;
     fprintf(stderr, "hires: off\n");
   }
 }
@@ -2489,6 +2644,39 @@ void mkgp2pc_hires_flow_changed(void) {
 /* the menu's setting (port_settings.h) */
 int mkgp2pc_hires_on(void) { return sHiresOn; }
 void mkgp2pc_hires_set(int on) { hires_set(on != 0); }
+
+/* In a frame (video_aurora.c): asks Aurora for the textures of the files
+ * opened since the last call. Returns how many it asked for. */
+unsigned mkgp2pc_hires_ask(void) {
+  std::vector<std::string> opened;
+  {
+    std::lock_guard<std::mutex> g(sOpenedLock);
+    opened.swap(sOpened);
+  }
+  unsigned asked = 0;
+  if (!sHiresOn) {
+    return 0;
+  }
+  hires_sources_poll(hires_dir());
+  alignas(8) static const unsigned char noObject[64] = {}; /* only read for a texture without a file */
+  for (const std::string& name : opened) {
+    const auto it = sHiresSources.find(name);
+    if (it == sHiresSources.end()) {
+      continue;
+    }
+    for (const auto& key : it->second) {
+      (void)aurora::gfx::texture_replacement::find_source_replacement(*reinterpret_cast<const GXTexObj_*>(noObject),
+                                                                      key);
+      asked++;
+    }
+  }
+  sHiresAsked += asked;
+  return asked;
+}
+
+/* How many textures Aurora's threads are still loading or have not handed
+ * to the GPU yet (as of the end of the last frame). */
+unsigned mkgp2pc_hires_pending(void) { return static_cast<unsigned>(aurora::gx::texture_stats().pendingLoads); }
 }
 
 /* Texture objects made for Aurora, for the race event count (video_aurora.c,

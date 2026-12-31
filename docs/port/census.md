@@ -3525,3 +3525,230 @@ again. `mkgp2-pc.ini` was written in place like the card and now is not.
 | the notice in the window's title | Linux, graphics | shown |
 
 Not in it: a real Windows.
+
+## 76. High-resolution textures handed to the GPU in the race (2026-12-30)
+
+Asked for: with the high-resolution textures on (the user plays with them,
+course textures at four times), no frame of a race should be long because
+a texture is seen for the first time. Measured in the cloud (Linux, 32-bit
+graphics build, lavapipe, so GPU memory is in the process and the times
+are those of a software renderer): a pack made with the built-in filter,
+`--models --scale-courses 4` (2.6 GB, 8,942 textures, the same size as the
+user's AI pack), GP cup 5 round 5 with `sanitize_play.py`, the time of
+`aurora_end_frame` written for every frame.
+
+| | longest end of frame | frames over 16 ms in the race | GPU upload in the race (start / running) | peak resident memory |
+|---|---|---|---|---|
+| hires off | 6 ms | 0 | 11 / 13 MB | 1.60 GB |
+| hires on, before | 708 ms | 27 (6 in the first 2 s) | 176 / 162 MB | 2.39 GB |
+| hires on, loading ahead | under 16 ms | 0 | 13 / 2 MB | 2.41 GB |
+
+Where the time went: all of it in Aurora's `gx::texture::end_frame`, which
+hands pictures its worker threads have read and converted
+(`texture_replacement::process_streaming`) to the GPU, up to 12 MB a frame;
+reading the fifo took nothing. So the work was already off the game thread
+and already cut into pieces; what was left is the hand-over itself, in the
+race, where the course's textures are first drawn (3 to 20 MB a frame;
+time not in proportion to size: 64 KB once took 35 ms). Cutting it finer is
+not possible from outside Aurora (one 2048 x 2048 picture with its levels
+is 21 MB, more than a frame's 12), so the hand-over is moved before the
+race instead.
+
+How (hires_textures.md "Loading ahead"): `mkgp2-hires` writes
+`sources.txt`, every disc file with the textures it holds (13,752 lines;
+`--index-only` makes it alone in 2 s). `DVDFastOpen` tells the graphics
+side every file opened; in the next frame Aurora is asked for all its
+textures (`find_source_replacement`, which queues the file reads on its
+threads). Outside a race and in a race's first 120 frames the game is then
+held between two frames until Aurora has nothing left to load
+(`texture_stats().pendingLoads`), making frames that show the last picture
+again. A first try handed the pictures over between frames and crashed:
+Aurora records an upload into the current frame (`queue_texture_upload_data`
+needs a frame), so the hold makes frames.
+
+In the race above: holds of 0.01 to 0.13 s at each loading (the course:
+375 textures, 0.06 s, 7 frames; the next race's 552 + 270 textures 1.2 s),
+then 2 MB handed over in the running race, once, near the goal (a file
+opened then). Peak memory is the same. Not measured: Windows and D3D12,
+where the hand-over costs differently and the holds may be longer or
+shorter; whether the GPU's memory suffices when the courses add up (Aurora
+keeps replacements up to 4 GB, as before).
+
+Later the same day: a folder without `sources.txt` gets it without the
+user typing anything. The game starts `mkgp2-hires --index-only` next to
+itself in the background when hires is on and the file is missing or of
+an older format, and reads it once it is there (checked every 60 frames).
+Tried on Linux with the file removed: made and read before the first file
+with high-resolution textures was opened (retrace 608), then everything as
+above.
+
+Lane 1 pointed out (reading the diff) that the hold also stops the link:
+linked copies give up on one that sends nothing for 180 polls, 3 s
+(section 72), and a hold may last up to 20 s. In a linked play
+(`mkgp2pc_netlink_enabled`) the hold now ends after 1 s.
+
+## 77. A single press in the network entry screen got lost (2026-12-30)
+
+What else besides the entry's roles (section 74) the link hands over in a
+way that a batch of late datagrams can spoil, read in `PCBCheck.cpp`. The
+connections deliver every message, in order (`netlink.c`); what
+`PCBCheck_HandleMessages` does with a batch is to copy each message over
+the one before, so only values that are a state survive it unharmed:
+
+- the host's snapshot (`PCBMSG_HOST_SNAPSHOT`, `PcbSyncSnapshot`): the
+  scene everybody waits at, the class, course and reverse votes, the random
+  seed, the common item, start positions, the two random characters,
+  `start.ready` and the music phase. Each is set and then kept until the
+  next screen or race (`ready` goes 0 at the load of a race and 1 once the
+  start voice is over; the snapshot is cleared when the menu flow starts),
+  so the newest one carries all of them. Course vote, item choice, results
+  and the next race wait for the scene in it, and that is a state too.
+- the sync table (`PCBMSG_SYNC_TABLE`): targets, roles and timers, states
+  (the roles were section 74).
+- race frames (`PCBMSG_RACE_FRAME`) go into a ring and are all used; the
+  display blocks and cards go to places of their own.
+- the four header bytes of every cabinet's broadcast (`PCBMSG_BROADCAST`):
+  states, but for two bits that are set for one broadcast only and cleared
+  once it is sent (`PCBComm_Process`): `entryPressed`, the button in the
+  entry screen (`PCBComm_SetEntryPressed`), and `creditChanged`, a coin
+  that did not start a play. The cabinet that runs the sync table takes
+  them in `TakeTimerEvents`: a press cuts the shared entry timer to whole
+  seconds and a coin starts it again. When the broadcast with the bit and
+  a later one without it came in one batch, the bit was gone.
+
+On the cabinets' cable that cost at most a fraction of a second of timer.
+On the PC a network game's entry screen stays open until somebody presses
+the button (`linkflow.c`, the press arrives there as that cut of the
+timer), so a press on any other cabinet than the one with the table did
+nothing when it came in a batch: the player had to press again.
+
+Made to happen with `link_conditions.py --press-once 2` (only copy 2
+presses, once, and it says whether the entry screen closed) at 100 ms,
+120 ms jitter and 3 % loss: on main the screen stayed open in
+6 of 10 entries; in the other four copy 2 itself ran the table (once) or
+the press came in a frame of its own.
+
+Fixed in `port/patches/src/game/PCBCheck.cpp.patch`:
+`PCBCheck_HandleMessages` keeps the two bits of every broadcast of a batch,
+so the cabinet that runs the table sees them once, as it does when one
+broadcast comes per frame. After the fix: 10 of 10 entries closed with the
+one press. The coin bit is kept the same way; no test puts a coin in
+during the entry. Linux, no-graphics build.
+
+## 78. Room play through the launcher's network versus never met (2026-12-30)
+
+The room (`MKGP2PC_LINK_ROOM`, internet_play.md) had been checked with the
+link on from boot (`MKGP2PC_LINK_MODE=arcade`). Through the launcher a
+player picks network versus at the title (`MKGP2PC_LINK_MODE=network`,
+`linkflow.c`), and the link sleeps until then. Two copies behind the test
+rig's two routers (`port/server/rendezvous/test/net.sh`, local STUN and
+rendezvous server), each with a coin and the button:
+
+- at boot the server gave them cabinets 1 and 2 (`mkgp2pc_boot_cabinet`);
+- with the link asleep the copies stopped asking, and the server dropped
+  them after 15 s;
+- at the choice `mkgp2pc_linkflow_begin` took the lowest number it did not
+  hear. Behind routers nobody is heard before the link is on, so both took
+  1. The second one's server answer was "cabinet number 1 is another
+  player's", nobody learned where the other was, and each raced alone. On
+  one PC or one LAN the announcements are heard first, so it worked there.
+
+Fixed in `linkflow.c`: with a room the choice asks the server for a number
+again (`mkgp2pc_meet_boot_id`, the one it gave at boot if still free;
+waits like the boot's request, five seconds at most, twice, when the server
+does not answer). After the fix, same rig: numbers 1 and 2 and one race of
+two karts, also with 50 ms, 60 ms jitter and 3 % loss on both, and with the
+second player starting 50 s after the first was in the entry screen.
+Before the fix: 2 of 2 tries raced alone. Linux, no-graphics build.
+
+## 79. Why nobody comes: a line in the network entry screen (2026-12-30)
+
+With a room, a wrong room name, a room server that does not answer, a full
+room or players who cannot reach each other all looked the same in the
+game: the entry screen with one participant, and after the button a race
+alone; the reason was only in the log (`link: room: ...`). Tried behind
+the test rig's routers (section 78) and on one PC: nothing hung, each copy
+raced alone after its button. On one PC or LAN two copies with different
+room names still meet, by the LAN announcements (internet_play.md).
+
+The network entry screen now says why, in the game's 16 pixel font above
+the button hint (`lobby_room_line` in `linkflow.c`, from
+`mkgp2pc_meet_state` in `netmeet.c`):
+
+| state | line (Japanese / English) |
+|---|---|
+| no answer from the room server | へやに つながりません / NO ANSWER FROM THE ROOM SERVER |
+| no answer from the STUN server (after 10 s) | STUNに つながりません / NO ANSWER FROM THE STUN SERVER |
+| the server says the room has four players | へやは満員です / THE ROOM IS FULL |
+| the server refuses otherwise | へやに入れません / THE ROOM SERVER REFUSED THIS PLAYER |
+| nobody else in the room | このへやには ほかの人がいません / NOBODY ELSE IN THIS ROOM |
+| others in the room, none heard | へやの ほかの人に つながりません / CANNOT REACH THE OTHERS IN THE ROOM |
+
+Nothing is shown without a room, or once someone is heard. The 16 pixel
+font draws the long vowel mark as a dash ("サ-バ-"), so the lines do
+without it. Seen in the rendering build (one copy, local servers): the
+"nobody else" line, and "へやに つながりません" after the server was
+stopped. Pictures are kept out of the repository. Linux only.
+
+## 80. Copies of other builds or disc images linked without a word (2026-12-30)
+
+Nothing checked that two linked copies run the same program or the same
+disc image: the announcement (`MKGP2PC1` and the game address) and the
+game's own messages are the same in every build. A copy of an older build
+linked with a newer one and raced; what the port changes around the game
+(census sections 72, 74, 77, 78 alone this week) could then go apart
+without anybody seeing why. The operator settings (test menu) are not part
+of this: the game expects each cabinet to have its own, sends the ones
+that matter to the others in its broadcast header (VS bonus, card, camera)
+and uses the rest only for itself (steering power, region texts, sound).
+
+Now (`netlink.c`): after every announcement a copy sends a version
+datagram, `MKGP2PCV`, its game address, its build (the commit it was built
+from, 12 hex digits; `link_census.py` reads it from `.git` without the git
+program, because the build container may have none, and writes
+`build_id.c`; `MKGP2PC_BUILD_ID` overrides it, `unknown` without either)
+and an FNV-1a hash of the disc image's file table (every file's place and
+size). A difference is logged once per cabinet (`link: cabinet 2 runs
+another build (otherbuild1; this one 940932c43959)`, `... has another disc
+image`), and a cabinet heard for 5 s without any version datagram is an
+older build (`... says nothing of its build: an older one`). The network
+entry screen shows it in the line of section 79: 相手と プログラムの版が違います /
+ANOTHER PLAYER RUNS ANOTHER BUILD, or 相手と ディスクが違います / ANOTHER
+PLAYER HAS ANOTHER DISC IMAGE. The link is still made: whether copies of
+different builds should refuse each other is the players' call. A build
+`unknown` on either side is not compared. Older builds drop the new
+datagram (`not understood` in the traffic line) and are unchanged.
+
+Checked with two no-graphics copies in one room on one PC: this build with
+itself, nothing said; with a copy built with `MKGP2PC_BUILD_ID=otherbuild1`,
+both logged the other's build; with the build before this change, the new
+copy logged "an older one". All three linked and raced. Not tried: two
+different disc images. Linux only.
+
+## 81. How late the item button is over the network (2026-12-30)
+
+A client drives its own kart (`netlink.c`, wheel and pedals act within a
+frame), but its buttons still go to the host and come back in the host's
+race frame before the kart uses them: the host decides which item a kart
+holds. `MKGP2PC_LINK_PROBE` now also logs, per second, how long a newly
+pressed button took to show up in this cabinet's entry of the race frame
+it steps with (`probe: a button press comes back after N ms`), and
+`link_conditions.py --items S` presses the item button on every copy
+every S seconds of the race and prints the mean and worst per copy.
+
+One race each, two copies (four in the last row), with `--items 2`:
+
+| round trip, jitter, loss | host | client |
+|---|---|---|
+| 0 | 17 ms (worst 19) | 83 ms (worst 84) |
+| 50 ms, 10 ms, 1 % | 17 ms | 163 ms (worst 184) |
+| 100 ms, 20 ms, 2 % | 17 ms | 225 ms (worst 250) |
+| 150 ms, 30 ms, 3 % | 17 ms | 290 ms (worst 301) |
+| 100 ms, 20 ms, 2 %, four copies | 17 ms | 215, 222, 227 ms (worst 249) |
+
+So a client's item button is late by the round trip plus about 80 ms:
+the frames the client keeps in hand behind the host so that its race does
+not stand still when a frame is late. Making it shorter would change how
+the race runs (the client would step ahead of the host's word on items),
+so it is left as it is and reported. All races ran at full speed and the
+copies agreed on ranks and laps. Linux, no-graphics build.
