@@ -3753,7 +3753,45 @@ the race runs (the client would step ahead of the host's word on items),
 so it is left as it is and reported. All races ran at full speed and the
 copies agreed on ranks and laps. Linux, no-graphics build.
 
-## 82. Playing on and on (2026-12-31)
+## 82. A relayed player could not come back for the next game (2026-12-31)
+
+Two to four players in different homes, set up as the launcher sets up
+network versus with a room name, some behind symmetric routers and so
+going through the TURN relay (PR 178), some connected directly. The new
+`port/server/rendezvous/test/homes.py` plays games in a row in the rig
+(`HOMES=4 net.sh`, which now builds up to four homes): a coin, the entry
+screen, the race on the automatic driver, the results, the attract loop,
+and again.
+
+The first game always linked. In the second, every relayed copy stayed
+out: three copies held 2, 1 and 2 karts, four copies 2, 1, 2 and 1. When
+the link goes off after a game, the relay client forgets its allocation
+(`mkgp2pc_relay_reset`); the next game asks for a new one from the same
+port, and the TURN server answers 437 (allocation mismatch), since the
+old one is still there. The client then deletes the old one (Refresh with
+lifetime 0) and asks again at once. coturn keeps the address pair taken
+for a moment after the delete and answers 437 again, and every delete
+starts that over: the copy sent an Allocate and a Refresh every frame
+(about 60 of each a second) until it was closed, and never got an
+address.
+
+`netrelay.c` now waits after such a delete before the next Allocate, 2 s
+and then twice as long each time up to 32 s, and logs `relay: an earlier
+allocation of this cabinet was in the way; asking again in N s`. In the
+rig the second Allocate, 2 s later, is answered.
+
+| players | routers | before | after |
+|---|---|---|---|
+| 3 | 2 symmetric (relay), 1 and 3 keep ports | game 1 linked, game 2 not | 3 of 3 games linked and finished |
+| 4 | 2 and 4 symmetric (relay), 1 and 3 keep ports | game 1 linked, game 2 not | with 80 ms round trip, 40 ms jitter, 2 % loss: 2 of 2 games linked and finished |
+
+Not changed: the rendezvous Worker (it only hands out the relay; PR 211's
+second number request needs nothing new from it either: a copy of today's
+build and the Worker deployed on 2026-11-12, run as `src/local.js` from
+that commit, got numbers 1 and 2 and raced together). Linux, no-graphics
+build, coturn as the relay; Cloudflare's relay not tried.
+
+## 83. Playing on and on (2026-12-31)
 
 `port/tools/soak.py` plays races, versus, card, test menu and ways back to
 the title in one running copy, or two linked ones, and asks after each what
