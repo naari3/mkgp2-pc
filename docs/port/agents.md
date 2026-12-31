@@ -155,8 +155,9 @@ windows_check.py under Wine"), with what was left out and why. It starts the
 Windows executables without and with graphics: the self-test, one round of
 the attract loop, a solo race, a linked race of two copies, and 28
 pictures (texts included; the last plays with MSAA 4x and with enlarged
-textures at 16:9) compared with those of the Linux build; about seven
-minutes after the build. CI cannot do this, as it has no disc image: from
+textures at 16:9) compared with those of the Linux build, and the pause
+and the Esc menu opened and closed where the game is busy (stop_check.py);
+about ten minutes after the build. CI cannot do this, as it has no disc image: from
 PR 229 to PR 239 every Windows build stopped in the attract loop while CI and
 all Linux checks were green. Documents, tests and tools that are not part of
 a build are exempt. Without a disc image at hand, say so in the pull request

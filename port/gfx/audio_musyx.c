@@ -123,6 +123,42 @@ void mkgp2pc_audio_frame(void) {
   }
 }
 
+/*
+ * Which device: the system's default one, also when it changes. SDL moves the
+ * stream over by itself when another device becomes the default or the one in
+ * use goes away; without any it goes on pulling in time, unheard, so the
+ * music and the voices go on, and plays on the next one that comes. Only a
+ * start without any device is left to do here (mkgp2pc_audio_event).
+ */
+static bool s_wanted;
+static bool open_device(void) {
+  const SDL_AudioSpec spec = {SDL_AUDIO_S16, CHANNELS, MIX_RATE};
+  s_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, audio_callback, NULL);
+  if (s_stream == NULL) {
+    return false;
+  }
+  if (!s_held) {
+    SDL_ResumeAudioStreamDevice(s_stream);
+  }
+  fprintf(stderr, "audio: %d Hz, %d channels\n", MIX_RATE, CHANNELS);
+  return true;
+}
+/* Devices coming and going: into the log, and the first one there is. */
+void mkgp2pc_audio_event(const SDL_Event* e) {
+  if (e->type == SDL_EVENT_AUDIO_DEVICE_ADDED && !e->adevice.recording) {
+    if (s_wanted && s_stream == NULL && open_device()) {
+      fprintf(stderr, "audio: there is a playback device now\n");
+    } else if (s_stream != NULL) {
+      const char* name = SDL_GetAudioDeviceName(e->adevice.which);
+      fprintf(stderr, "audio: device added: %s\n", name != NULL ? name : "?");
+    }
+  } else if (e->type == SDL_EVENT_AUDIO_DEVICE_REMOVED && !e->adevice.recording && s_stream != NULL) {
+    int left = 0;
+    SDL_free(SDL_GetAudioPlaybackDevices(&left));
+    fprintf(stderr, "audio: device removed, %d left\n", left);
+  }
+}
+
 int32_t __real_sndInit(uint8_t voices, uint8_t music, uint8_t sfx, uint8_t studios, uint32_t flags, uint32_t aramSize);
 int32_t __wrap_sndInit(uint8_t voices, uint8_t music, uint8_t sfx, uint8_t studios, uint32_t flags, uint32_t aramSize) {
   const SND_PC_CONFIG config = {MIX_RATE, CHANNELS};
@@ -143,15 +179,9 @@ int32_t __wrap_sndInit(uint8_t voices, uint8_t music, uint8_t sfx, uint8_t studi
     fprintf(stderr, "audio: no audio subsystem (%s); the game runs silent\n", SDL_GetError());
     return result;
   }
-  const SDL_AudioSpec spec = {SDL_AUDIO_S16, CHANNELS, MIX_RATE};
-  s_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, audio_callback, NULL);
-  if (s_stream == NULL) {
-    fprintf(stderr, "audio: no playback device (%s); the game runs silent\n", SDL_GetError());
-    return result;
+  s_wanted = true;
+  if (!open_device()) {
+    fprintf(stderr, "audio: no playback device (%s); the game runs silent until there is one\n", SDL_GetError());
   }
-  if (!s_held) {
-    SDL_ResumeAudioStreamDevice(s_stream);
-  }
-  fprintf(stderr, "audio: %d Hz, %d channels\n", MIX_RATE, CHANNELS);
   return result;
 }

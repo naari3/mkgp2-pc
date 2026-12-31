@@ -97,6 +97,7 @@ static void wide_text(void) {
 /* ---- the clock ------------------------------------------------------------ */
 #define TICKS 40500000ll
 int64_t OSGetTime(void);
+void mkgp2pc_os_time_hold(int hold);
 typedef struct {
   int sec, min, hour, mday, mon, year, wday, yday, msec, usec;
 } Calendar;
@@ -149,6 +150,27 @@ static void clocks(void) {
     last = t;
   }
   NUMBER(0, back);
+
+  /* While the game stands still (mkgp2pc_os_time_hold, the P pause and the
+   * Esc menu) the clock stands nearly still: the time spent is taken out
+   * of it. A wait that spins on the clock still ends (DVDLoad.cpp waits
+   * 66 us between reads of one page, and the menu loads its font), and the
+   * clock never goes back across the hold. */
+  int64_t before = OSGetTime();
+  mkgp2pc_os_time_hold(1);
+  int64_t held = OSGetTime();
+  sleep_ms(30);
+  int64_t spin = OSGetTime(), reads = 0;
+  while (OSGetTime() - spin < TICKS * 66 / 1000000 && reads < 100000000) {
+    reads++;
+  }
+  BETWEEN(TICKS * 66 / 1000000 - 1, (double)(OSGetTime() - spin), TICKS * 66 / 1000000 + 2);
+  int64_t last_held = OSGetTime();
+  BETWEEN(0, (double)(last_held - held) / TICKS, 0.01); /* not the 30 ms slept */
+  mkgp2pc_os_time_hold(0);
+  int64_t after = OSGetTime();
+  NUMBER(1, after >= last_held);
+  BETWEEN(0, (double)(after - before) / TICKS, 0.02);
 }
 
 /* ---- threads, semaphores, messages, alarms -------------------------------- */

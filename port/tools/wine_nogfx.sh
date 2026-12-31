@@ -20,6 +20,12 @@ if [ -n "$MKGP2PC_WINE_GFX" ]; then # wine_gfx.sh
   pass+=("DISPLAY=$DISPLAY" "XAUTHORITY=$XAUTHORITY" "LP_NUM_THREADS=${LP_NUM_THREADS:-2}"
          "WINEDLLOVERRIDES=mscoree,mshtml=;msvcp140=n,b")
 fi
+# Once the Windows build with graphics is there, link_census.py links this
+# one with its zlib, a DLL (libzlib1.dll) that does not lie next to it
+zdir=$root/build/pc-gfx-win/cmake/_deps/zlib-build
+if [ -e "$zdir/libzlib1.dll" ] && [ ! -e "$(dirname "$exe")/libzlib1.dll" ]; then
+  pass+=("WINEPATH=Z:${zdir//\//\\}")
+fi
 while IFS= read -r -d '' v; do
   case $v in MKGP2*|SDL_*) pass+=("$v");; esac
 done < <(env -0)
