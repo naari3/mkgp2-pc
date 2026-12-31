@@ -41,6 +41,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+from extra_plays import blank_card  # noqa: E402
 from mkgp2ctl import Control, ControlError  # noqa: E402
 
 WRITE_LOST = 6   # write commands the card unit lets go unanswered
@@ -48,17 +49,6 @@ WRITE_LOST = 6   # write commands the card unit lets go unanswered
 
 def say(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
-
-
-def gp1_card(path):
-    """A card of the first game (version 1): the header and zeros
-    (extra_plays.blank_card)."""
-    data = bytearray(69)
-    data[0:3] = b"MKA"
-    data[4] = 1 << 5
-    data[3] = sum(data) & 0xFF
-    with open(path, "wb") as f:
-        f.write(data)
 
 
 class Failed(Exception):
@@ -71,7 +61,7 @@ class Copy:
         shutil.rmtree(self.work, ignore_errors=True)
         os.makedirs(self.work)
         self.card = os.path.join(self.work, "card.bin")
-        gp1_card(self.card)
+        blank_card(self.card, 1)  # of the first game
         self.x = None
         env = dict(os.environ, MKGP2_ISO=os.path.abspath(args.iso), MKGP2PC_CONTROL=str(args.control),
                    MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=self.card, MKGP2PC_LINK_MODE="network",

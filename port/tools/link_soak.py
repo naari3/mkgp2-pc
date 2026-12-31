@@ -59,6 +59,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from extra_plays import blank_card  # noqa: E402
 from mkgp2ctl import Control  # noqa: E402
 from link_conditions import BUTTON, PROBE, karts, status  # noqa: E402
 
@@ -80,16 +81,6 @@ def kill_group(p):
     except Exception:
         pass
     p.wait()
-
-
-def first_game_card(path):
-    """An empty card of the first game (version 1; extra_plays.blank_card)."""
-    data = bytearray(69)
-    data[0:3] = b"MKA"
-    data[4] = 1 << 5
-    data[3] = sum(data) & 0xFF
-    with open(path, "wb") as f:
-        f.write(data)
 
 
 def usage(c):
@@ -128,7 +119,7 @@ class Soak:
         # (the first is locked by the first game), and so on (card_reader.c)
         mine = os.path.join(d, "card.bin.%d" % (k + 1)) if self.args.same_folder and k else card
         if self.args.card and not os.path.exists(mine):
-            first_game_card(mine)
+            blank_card(mine, 1)  # an empty card of the first game
         for _ in range(60):  # a copy just ended under Wine lets its port go a little later
             with socket.socket() as probe:
                 if probe.connect_ex(("127.0.0.1", self.args.control + k)) != 0:
