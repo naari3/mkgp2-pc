@@ -193,7 +193,7 @@ def held(c):
     b = c.run("backup-get")
     c.want("problem" in a and "backup 3" in b, a, b)
 
-    # A scanner opens every new file for a moment, as fast as it can see it
+    # A scanner opens every new file once, as fast as it can see it
     for kind, name in (("card", "card.bin"), ("backup", BAK)):
         c.fresh("%s: a scanner opens each new file for 60 ms: every save arrives" % kind)
         c.run(kind + "-new" if kind == "card" else "backup-put", 1)
@@ -206,6 +206,8 @@ def held(c):
                     seen[0] += 1
                     time.sleep(0.06)
                     h.free()
+                    while os.path.exists(c.path(name + ".new")) and not stop.is_set():
+                        pass
         t = threading.Thread(target=scan)
         t.start()
         out = [c.run(kind + "-put", v) for v in range(2, 12)]

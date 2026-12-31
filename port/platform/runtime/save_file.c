@@ -35,6 +35,38 @@ static int read_only(const char* path) {
 }
 static int flush_file(FILE* f) { return _commit(_fileno(f)) == 0; }
 
+/* MoveFileEx does not replace a file another program has open, not even
+ * when that program allows it to be deleted, as backup programs, indexers and
+ * virus scanners do. The rename of Windows 10 1709 and later does: the other
+ * program keeps the old file until it closes it. (Not on FAT, where the call
+ * fails and MoveFileEx is asked.) */
+static int rename_open(const char* from, const char* to) {
+  struct { /* FILE_RENAME_INFO, with room for the name */
+    DWORD flags;
+    HANDLE root;
+    DWORD length;
+    WCHAR name[1100];
+  } info;
+  enum { REPLACE_IF_EXISTS = 1, POSIX_SEMANTICS = 2, FILE_RENAME_INFO_EX = 22 };
+  memset(&info, 0, sizeof(info));
+  WCHAR full[1100];
+  int n = MultiByteToWideChar(CP_ACP, 0, to, -1, full, 1100);
+  DWORD size = n > 0 ? GetFullPathNameW(full, 1100, info.name, NULL) : 0;
+  if (size == 0 || size >= 1100) {
+    return 0;
+  }
+  info.flags = REPLACE_IF_EXISTS | POSIX_SEMANTICS;
+  info.length = size * sizeof(WCHAR);
+  HANDLE h = CreateFileA(from, DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                         FILE_FLAG_WRITE_THROUGH, NULL);
+  if (h == INVALID_HANDLE_VALUE) {
+    return 0;
+  }
+  int ok = SetFileInformationByHandle(h, (FILE_INFO_BY_HANDLE_CLASS)FILE_RENAME_INFO_EX, &info, sizeof(info)) != 0;
+  CloseHandle(h);
+  return ok;
+}
+
 /* A virus scanner or an indexer may hold a new file for a moment. */
 static int rename_over(const char* from, const char* to) {
   for (int i = 0;; i++) {
@@ -42,6 +74,9 @@ static int rename_over(const char* from, const char* to) {
       return 1;
     }
     DWORD e = GetLastError();
+    if (rename_open(from, to)) {
+      return 1;
+    }
     if (i == 10 || (e != ERROR_SHARING_VIOLATION && e != ERROR_ACCESS_DENIED && e != ERROR_LOCK_VIOLATION)) {
       return 0;
     }

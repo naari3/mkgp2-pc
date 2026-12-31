@@ -143,7 +143,8 @@ def run(args, name, env, out):
     os.makedirs(out)
     full = dict(os.environ, MKGP2PC_GFXTEST=out, MKGP2PC_ALLOW_CPU="1", MKGP2PC_BACKEND=args.backend, MKGP2PC_NOLIMIT="1",
                 MKGP2PC_NO_SUPERVISOR="1", MKGP2PC_CARD="0", MKGP2PC_BACKUP="0", SDL_AUDIO_DRIVER="dummy", SDL_AUDIODRIVER="dummy",
-                XDG_DATA_HOME=os.path.join(out, "user"), **env)
+                XDG_DATA_HOME=os.path.join(out, "user"))
+    full.update(env)
     full = {k: v for k, v in full.items() if v is not None and k != "MKGP2_ISO"}
     if "pipelines" not in name:
         full["MKGP2PC_NO_SHADER_WAIT"] = "1"
