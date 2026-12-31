@@ -4187,3 +4187,46 @@ frame where the render thread made the course's textures and pipelines (151
 ms in Aurora's begin_frame). Disc reads are 0.6 ms for 1.9 MB since the disc
 image is read ahead at start (census 67). Nothing on the game's side is left
 to shorten there.
+
+## 90. The rendezvous server, gone over before an update (2026-12-31)
+
+The Worker on Cloudflare is still the version of 2026-11-12; nothing
+deploys it on a merge (no workflow runs `wrangler`). Before it is
+updated, perhaps together with the relay's secrets, its code was gone
+over, only here: `src/local.js` under Node and the Worker itself under
+`wrangler dev` (workerd, no Cloudflare), the game in the `net.sh` rig.
+
+| what | before | now |
+|---|---|---|
+| a member's address | any IPv4 address the member wrote: one could name somebody else's, and the others would send datagrams there | only the address the request came from (`CF-Connecting-IP`; in `local.js` the socket's), or with `relay=1` an address of the relay (`RELAY_ADDRESSES`, by default the two IPv4 addresses Cloudflare lists for Realtime TURN; `local.js`: its test relay's). Otherwise `403 bad address: not the one this request came from`, which games of every version log as `link: room: bad address: ...`. A request over IPv6 cannot be compared with the IPv4 address and is taken as before |
+| `local.js` and a request for `//x` | the test server ended (`new URL` threw) | answered 404 |
+| `local.js` and rooms | every room name ever asked stayed in memory | an empty room is dropped; at 10,000 rooms the silent ones are dropped, then `503 busy` |
+| logs | the Worker printed nothing, but Workers Logs could be switched on in the dashboard and would keep every request address (room name, token, addresses) | `[observability] enabled = false` in `wrangler.toml` |
+
+Members behind one router: both name that router's outside address, which
+is where both requests come from; the room hands both out, and they meet
+by their LAN announcements as before (unit test). IPv6: `wrangler dev`
+with `CF-Connecting-IP: 2001:db8::1` takes an IPv4 address that is not the
+sender's (this machine has no IPv6 to try a real one).
+
+`test/server_fuzz.py` (now in the linux CI job with the room tests): 3,000
+to 5,000 broken requests per seed (paths, room names, tokens, numbers and
+addresses broken, repeated or missing, other methods, 100 KB lines, 2,000
+headers, random bytes), then 4,000 rooms from 8 threads and 16 s of
+silence, after which every room is free again. `local.js` seeds 1-3 and
+the Worker under `wrangler dev` seed 4: nothing but the server's own
+answers, no crash. Memory of `local.js`: 58 MB to 65 MB with the 4,000
+rooms.
+
+Old and new together, in the rig: the new server with a build of
+2026-12-30 (before PR 211) in two homes, one behind a symmetric router:
+both got their numbers, the symmetric one a relay, connected both ways.
+With today's build in four homes (2 and 4 symmetric, relayed): 2 of 2
+games linked and finished. The game is not changed, so a new game with
+the old Worker is as today (checked on 2026-12-31 with the 2026-11-12 `local.js`: linked).
+
+Not changed, for the owner to decide: a Worker on the free plan answers
+100,000 requests a day; a player asks every 2 s (1,800 an hour), and
+somebody who floods the address can use the day up for everybody. A rate
+limiting rule in Cloudflare's dashboard (per IP, e.g. 60 requests in 10 s)
+would stop that; it is not in the code.
