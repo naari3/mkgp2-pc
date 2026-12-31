@@ -402,3 +402,15 @@ rest:
   - 48 with no object: classes made only by their screens (the start-up
     checks of `nsWakeup`, `AnimState` of a pump shot's model) with
     constructors that take objects.
+
+### On the day's never-called list (2026-12-31, 19:00)
+
+The plays of 2026-12-31 (145 plays' notes; Grand Prix to cup 4 and part of
+time attack, the rest of `dol_check.py --more` in full) leave 1,409 of 5,470
+game functions never called (399 "branch", 182 "virtual, class never used",
+372 of the developer screens, 298 not watched, ...). Below 0x801D0000, without
+the developer screens: 383 functions in "branch" and "virtual", 77 the
+checker does not compare, 37 left out by type, 38 with no object; of the 279
+called, 247 compared the same in some call and none differed apart from
+`KartFx_DriftBlur_Update`'s first call. The list and the run's record are in
+the project's files (port/lockstep/lane1-direct-2026-12-31/).
