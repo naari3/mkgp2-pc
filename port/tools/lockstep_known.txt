@@ -46,3 +46,9 @@ Collision_RegisterSpecialFaces__Fv  # new SpecialFaceNative and the faces vector
 NetSys_PollIpReply  # the network: the port's link layer answers, the console's side has none
 Update__10clLiveTestFv  # Float_StepDown(&length, 0.08f * (value - 0.1f)): MWCC fuses across the inline (fnmsubs), the port does not; developers' scene only
 KnockOffStuckOnTarget__10ItemObjectFP10KartDriver  # `this` is a slot inside g_itemObjectManager: the table turns only an object's start into its console address, so the console's `item != this` misses it and it knocks itself off
+__ct__22clCSPartsResultTimeNumFi  # the class's table pointer stands behind its members in main.dol (clCSPartsInerface)
+DList_CountFaces__FP8HSD_PObj  # display lists keep the console's byte order
+TickActiveItems__17ItemObjectManagerFv  # Item_KartPart_SpawnPieces's byte table pieceColors on the interpreter's stack (as Item_Tick_KartPart): the console's side picks smoke colour row 5 for row 0
+ItemEffectDesc_OnApply_MushroomBoost__FPC14ItemEffectDescP11clCarObjectPvPvP10ItemObjectUcUc  # returns a value nobody has written on the boost path (declared int, no return); the caller ignores it
+Update__8CardReadFv  # the panel's positions nobody has written (as ChoicePanel::PlaceTexts): each side copies its own stack garbage
+Item_Pie_SplatOnFace__FP10ItemObjectP14ItemWorkCommon  # reads past radius[] for the last two characters (docs/notes/original_bugs.md)
