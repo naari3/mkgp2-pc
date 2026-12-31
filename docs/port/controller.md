@@ -186,7 +186,7 @@ numbers belong to it.
 `MKGP2PC_PAD_TEST=wheel` (4 axes, 12 buttons, 1 hat, reported as a wheel) or
 `=gamepad` (standard layout) adds an SDL virtual joystick to the game; the
 script commands `vax<n>=<value>` (-32768 .. 32767), `vbt<n>=<0|1>` and
-`vhat<n>=<bits>` move it. Checked 2026-11-12 (Linux, `MKGP2PC_START_SCENE=4`):
+`vhat<n>=<bits>` move it, `vout` pulls it out and `vin` puts it back. Checked 2026-11-12 (Linux, `MKGP2PC_START_SCENE=4`):
 
 | setting | script | channels 0, 1, 2 | the game's floats |
 |---|---|---|---|

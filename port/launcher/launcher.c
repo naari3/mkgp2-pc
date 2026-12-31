@@ -388,6 +388,7 @@ static void apply_environment(const Settings* s) {
   env_flag(L"MKGP2PC_ASYNC_PIPELINES", s->asyncPipelines);
   env_flag(L"MKGP2PC_GOODS_DISC", s->goodsDisc);
   env_flag(L"MKGP2PC_HIRES", s->hires);
+  env_flag(L"MKGP2PC_END_WINDOW", 1); /* reset.c: says so when the game ends by itself */
   env_text(L"MKGP2PC_MSAA", (s->aa & 1) ? L"4" : NULL);
   env_text(L"MKGP2PC_SSAA", (s->aa & 2) ? L"2" : NULL);
   /* solo also switches the link off outright, which is what a game from

@@ -49,6 +49,9 @@ void mkgp2pc_usage_of(void* process, Mkgp2pcUsage* u);
 /* The program is dying and writes a report into the folder `dir`; done: it
  * is complete (port/gfx/diag.c tells runtime/reset.c). */
 void mkgp2pc_reset_report(const char* dir, int done);
+/* Before that: the graphics device is gone, nothing more can be drawn. The
+ * first process says so in a window and offers to start again. */
+void mkgp2pc_reset_device_lost(void);
 /* The program ends on purpose, without exit(). */
 void mkgp2pc_reset_leaving(void);
 /* From the sound output, any thread. */

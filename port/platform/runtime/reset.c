@@ -98,6 +98,7 @@ typedef struct ResetShare {
   uint32_t report;
   char reportDir[600];
   uint32_t left; /* the game ends on purpose (mkgp2pc_reset_leaving) */
+  uint32_t deviceLost; /* mkgp2pc_reset_device_lost */
 } ResetShare;
 static ResetShare* s_share;
 
@@ -113,6 +114,12 @@ void mkgp2pc_reset_report(const char* dir, int done) {
   if (s_share != NULL) {
     snprintf(s_share->reportDir, sizeof(s_share->reportDir), "%s", dir);
     s_share->report = done ? 2 : 1;
+  }
+}
+
+void mkgp2pc_reset_device_lost(void) {
+  if (s_share != NULL) {
+    s_share->deviceLost = 1;
   }
 }
 
@@ -233,6 +240,32 @@ static void game_ended(DWORD code, const Watch* w, const ResetShare* share) {
   fflush(stderr);
 }
 
+/* The game's window is gone, and the log is nothing a player looks at: says
+ * in a window what happened and asks whether to start again. Only when the
+ * launcher asks for it (MKGP2PC_END_WINDOW=1): tests and runs from a console
+ * must not wait for an answer. */
+static int start_again(const ResetShare* share) {
+  const char* wanted = getenv("MKGP2PC_END_WINDOW");
+  if (wanted == NULL || strcmp(wanted, "1") != 0) {
+    return 0;
+  }
+  typedef int(WINAPI * Box)(HWND, LPCWSTR, LPCWSTR, UINT);
+  HMODULE user = LoadLibraryA("user32.dll");
+  Box box = user != NULL ? (Box)(void*)GetProcAddress(user, "MessageBoxW") : NULL;
+  if (box == NULL) {
+    return 0;
+  }
+  const wchar_t* text =
+      share->deviceLost
+          ? L"グラフィックドライバーが止まったか、入れ替わったため、画面を描けなくなりました。ゲームを終わりました。\n\n"
+            L"カードと記録は、最後に保存したところまで残っています。途中だったレースは残りません。\n\nもう一度起動しますか？"
+          : L"ゲームが途中で止まりました。\n\n原因を調べるための記録が gfx.log と dumps フォルダに残っています。\n\nもう一度起動しますか？";
+  const int answer = box(NULL, text, L"mkgp2-pc", MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
+  fprintf(stderr, "ended: the window said so; start again: %s\n", answer == IDYES ? "yes" : "no");
+  fflush(stderr);
+  return answer == IDYES;
+}
+
 /* Returns only when no game process could be started. */
 static void supervise(void) {
   SECURITY_ATTRIBUTES sa = {sizeof(sa), NULL, TRUE};
@@ -276,7 +309,7 @@ static void supervise(void) {
     memcpy(command, GetCommandLineW(), chars * sizeof(wchar_t));
     /* Started without a console (the launcher): the game gets none either. */
     DWORD flags = GetConsoleWindow() != NULL ? 0 : CREATE_NO_WINDOW;
-    share->report = share->left = 0;
+    share->report = share->left = share->deviceLost = 0;
     BOOL ok = CreateProcessW(exe, command, NULL, NULL, TRUE, flags, NULL, NULL, &si, &pi);
     free(command);
     if (!ok) {
@@ -295,10 +328,18 @@ static void supervise(void) {
     watch_game(pi.hProcess, &watch);
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);
+    int again = 0;
     if (code != RESET_EXIT_CODE && (code != 0 || !share->left)) {
       game_ended(code, &watch, share);
+      if (!share->left) {
+        again = start_again(share);
+      }
     }
     CloseHandle(pi.hProcess);
+    if (again) {
+      share->size = 0; /* from the start, not into the test mode */
+      continue;
+    }
     if (code != RESET_EXIT_CODE) {
       ExitProcess(code);
     }
@@ -357,6 +398,7 @@ static void restart(void) {
 
 void mkgp2pc_reset_report(const char* dir, int done) { (void)dir, (void)done; }
 void mkgp2pc_reset_leaving(void) {}
+void mkgp2pc_reset_device_lost(void) {}
 
 __attribute__((constructor(101))) static void reset_start(void) {
   const char* text = getenv("MKGP2PC_SAVED_REGION");

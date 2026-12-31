@@ -69,7 +69,7 @@
  *
  * MKGP2PC_PAD_TEST=wheel|gamepad adds a controller made of nothing (an SDL
  * virtual joystick: wheel = 4 axes, 12 buttons, 1 hat) that the script
- * commands vax<n>=<value>, vbt<n>=<0|1> and vhat<n>=<bits> move: the only
+ * commands vax<n>=<value>, vbt<n>=<0|1> and vhat<n>=<bits> (vout, vin: pulled out, put back) move: the only
  * way to try this without hardware. A list (wheel,gamepad) adds several;
  * v2ax<n>=, v2bt<n>=, v2hat<n>= move the second, and so on.
  */
@@ -110,6 +110,14 @@ static float s_curve = 1.0f, s_pedalCurve = 1.0f;
 static SDL_Joystick* s_joy;
 static SDL_Gamepad* s_gamepad;
 static SDL_JoystickID s_id;
+/* A controller that was pulled out (or whose battery was changed) is taken
+ * again when it comes back, also when another one stood in for it: SDL
+ * lists it last then, so the default order alone would give it to nobody,
+ * or this copy the controller of a second one. */
+static SDL_GUID s_guid;    /* the kind in use */
+static SDL_GUID s_lostGuid;
+static bool s_lost;
+static SDL_JoystickID s_back; /* the one to take, whatever the order */
 #define VIRTUALS 4
 static SDL_Joystick* s_virtual[VIRTUALS];
 static int s_rumble = 100;
@@ -305,7 +313,44 @@ static bool name_has(const char* name, const char* part) {
   return false;
 }
 
+/* Two copies on one PC: each says which controller it drives, so that the
+ * other does not take it in place of one that was pulled out. */
+#ifdef _WIN32
+__declspec(dllimport) void* __stdcall CreateMutexA(void*, int, const char*);
+__declspec(dllimport) int __stdcall CloseHandle(void*);
+__declspec(dllimport) unsigned long __stdcall GetLastError(void);
+static void* s_claim;
+static void* claim(SDL_JoystickID id, bool* others) {
+  const char* path = SDL_GetJoystickPathForID(id);
+  char name[64];
+  Uint32 h = 2166136261u; /* FNV-1a */
+  *others = false;
+  if (path == NULL) {
+    return NULL;
+  }
+  for (const char* p = path; *p != 0; p++) {
+    h = (h ^ (unsigned char)*p) * 16777619u;
+  }
+  snprintf(name, sizeof(name), "Local\\mkgp2pc-pad-%08x", (unsigned)h);
+  void* m = CreateMutexA(NULL, 0, name);
+  *others = m != NULL && GetLastError() == 183; /* ERROR_ALREADY_EXISTS */
+  return m;
+}
+static bool taken_elsewhere(SDL_JoystickID id) {
+  bool others;
+  void* m = claim(id, &others);
+  if (m != NULL) CloseHandle(m);
+  return others;
+}
+#else
+static bool taken_elsewhere(SDL_JoystickID id) { return (void)id, false; }
+#endif
+
 static void close_device(void) {
+#ifdef _WIN32
+  if (s_claim != NULL) CloseHandle(s_claim);
+  s_claim = NULL;
+#endif
   for (int i = 0; i < s_actions; i++) {
     if (s_held[i]) {
       s_held[i] = false;
@@ -338,6 +383,9 @@ static void open_device(bool list) {
     } else if (s_wanted[0] != 0) {
       r = name_has(name, s_wanted) ? 3 : -1;
     }
+    if (s_lost && s_back == 0 && taken_elsewhere(ids[i])) {
+      r = -1;
+    }
     if (i < 64) {
       ranks[i] = r;
     }
@@ -362,6 +410,11 @@ static void open_device(bool list) {
               seen == 1 ? "" : "s");
     }
   }
+  for (int i = 0; s_back != 0 && ids != NULL && i < count; i++) {
+    if (ids[i] == s_back) {
+      pick = i;
+    }
+  }
   if (pick >= 0) {
     s_joy = SDL_OpenJoystick(ids[pick]);
     if (s_joy == NULL) {
@@ -369,6 +422,11 @@ static void open_device(bool list) {
     } else {
       bool wheel = SDL_GetJoystickType(s_joy) == SDL_JOYSTICK_TYPE_WHEEL;
       s_id = ids[pick];
+      s_guid = SDL_GetJoystickGUIDForID(s_id);
+#ifdef _WIN32
+      bool others;
+      s_claim = claim(s_id, &others);
+#endif
       s_gamepad = SDL_IsGamepad(s_id) ? SDL_OpenGamepad(s_id) : NULL;
       default_map(s_gamepad != NULL);
       char player[24] = "";
@@ -555,6 +613,23 @@ int mkgp2pc_pad_script(const char* cmd) {
     cmd = shifted;
   }
   SDL_Joystick* virt = s_virtual[slot];
+  static char kinds[VIRTUALS]; /* pulled out: what it was */
+  if (strcmp(cmd, "vout") == 0) { /* the test controller is pulled out */
+    if (virt != NULL) {
+      kinds[slot] = SDL_GetJoystickType(virt) == SDL_JOYSTICK_TYPE_GAMEPAD ? 'g' : 'w';
+      const SDL_JoystickID id = SDL_GetJoystickID(virt);
+      SDL_CloseJoystick(virt);
+      s_virtual[slot] = NULL;
+      SDL_DetachVirtualJoystick(id);
+    }
+    return 1;
+  }
+  if (strcmp(cmd, "vin") == 0) { /* and put back */
+    if (virt == NULL && kinds[slot] != 0) {
+      make_virtual(slot, kinds[slot] == 'g' ? "gamepad" : "wheel");
+    }
+    return 1;
+  }
   if (sscanf(cmd, "vax%u=%d", &n, &v) == 2) {
     if (virt != NULL) SDL_SetJoystickVirtualAxis(virt, (int)n, (Sint16)v);
   } else if (sscanf(cmd, "vbt%u=%d", &n, &v) == 2) {
@@ -616,8 +691,24 @@ void mkgp2pc_pad_event(const SDL_Event* e) {
   }
   if (e->type == SDL_EVENT_JOYSTICK_REMOVED && s_joy != NULL && e->jdevice.which == s_id) {
     fprintf(stderr, "pad: controller removed\n");
+    if (!s_lost) { /* (else: the one that stood in for it; the first is waited for) */
+      s_lost = true;
+      s_lostGuid = s_guid;
+    }
     close_device();
     open_device(false);
+  } else if (e->type == SDL_EVENT_JOYSTICK_ADDED && s_lost && e->jdevice.which != s_id) {
+    const SDL_GUID guid = SDL_GetJoystickGUIDForID(e->jdevice.which);
+    if (memcmp(&guid, &s_lostGuid, sizeof(guid)) == 0) {
+      fprintf(stderr, "pad: the controller is back\n");
+      close_device();
+      s_back = e->jdevice.which;
+      open_device(false);
+      s_lost = s_joy == NULL;
+      s_back = 0;
+    } else if (s_joy == NULL) {
+      open_device(false);
+    }
   } else if (e->type == SDL_EVENT_JOYSTICK_ADDED && s_joy == NULL) {
     open_device(false);
   }

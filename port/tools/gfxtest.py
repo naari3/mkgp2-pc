@@ -37,6 +37,10 @@ SETS = {
     "ssaa": {"MKGP2PC_SSAA": "2", "MKGP2PC_GFXTEST_ONLY": "edges,flare"},
     "scale": {"MKGP2PC_SCALE": "2.25", "MKGP2PC_GFXTEST_ONLY": "edges,copies,flare"},
     "sizes": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_SIZES": "800x600,640x480", "MKGP2PC_RESIZABLE": "1"},
+    # minimized, hidden, moved off the screen, the display's mode changed (docs/port/interruptions.md)
+    "window": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_WINDOW": "1"},
+    # the graphics device is taken away: the program ends and says why
+    "lost": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_LOSE": "1"},
     # every pipeline of the shipped list (GX states only, already public)
     "pipelines": {"MKGP2PC_GFXTEST_ONLY": NONE},
     # and no more than that: with MSAA Aurora made each twice (CMakeLists.txt of port/gfx)
@@ -164,12 +168,21 @@ def run(args, name, env, out):
         screen.wait()
     log = open(os.path.join(out, "log.txt"), encoding="utf-8", errors="replace").read()
     bad = []
-    if status != 0 or "gfxtest: done" not in log:
+    if name == "lost":
+        if status == 0 or "still running" in str(status) or "gfxtest: done" in log:
+            bad.append(f"ended with {status}")
+        for said in ("the graphics device is lost", "crash: "):
+            if said not in log:
+                bad.append(f"the log does not say '{said}'")
+        if not re.search("^crash: .* complete", log, re.M):
+            bad.append("the report was not completed")
+        bad += ["  " + l for l in log.splitlines()[-12:]] if bad else []
+    elif status != 0 or "gfxtest: done" not in log:
         bad.append(f"ended with {status}")
         tail = [l for l in log.splitlines() if re.search("FATAL|ERROR|WRONG|NOT WRITTEN|crash:|WARN", l)][:20] or log.splitlines()[-20:]
         bad += ["  " + l for l in tail]
     device = re.search(r"API: (\S+)\s+Device: (.*)", log)
-    said = [l for l in log.splitlines() if l.startswith(("gfxtest: window", "shaders:")) or "depth arrived" in l]
+    said = [l for l in log.splitlines() if l.startswith(("gfxtest: window", "shaders:", "test: ", "display: ")) or "depth arrived" in l]
     print(f"{name}: {time.time() - began:.0f} s, {device.group(1) + ', ' + device.group(2) if device else 'no device'}")
     for l in said:
         print("   ", l)
@@ -256,7 +269,7 @@ def main():
             # (on Windows the scenes of the sets before are in the user's list by now: 178 more)
             elif int(made.group(1)) > int(rows.group(1)) * 1.5:
                 bad.append("many more pipelines were made than the list has")
-        else:
+        elif name != "lost":
             bad += judge(args, name, out)
         for line in bad:
             print("  WRONG", line)
