@@ -73,7 +73,6 @@ typedef pthread_mutex_t Lock;
 
 #define MAX_CABINETS 4
 #define STUN_SERVERS 2
-#define STUN_COOKIE 0x2112A442u
 #define ASK_EVERY_MS 2000 /* the rendezvous server; it forgets a member after 15 s */
 
 static int s_state; /* 0 not looked at, 1 on, -1 off */
@@ -595,7 +594,7 @@ static void stun_ask(uintptr_t socket_, int server, const struct sockaddr_in* to
   uint32_t a = random32(), b = random32();
   memset(msg, 0, sizeof(msg));
   msg[1] = 1; /* Binding request, no attributes */
-  msg[4] = 0x21;
+  msg[4] = 0x21; /* the magic cookie of STUN (RFC 5389), 0x2112A442 */
   msg[5] = 0x12;
   msg[6] = 0xA4;
   msg[7] = 0x42;
