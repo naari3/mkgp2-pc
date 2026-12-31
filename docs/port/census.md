@@ -4393,3 +4393,49 @@ Checked with the graphics build (Xvfb, a solo race on autodrive, control
 port `pause`, 70 s, `resume`): `g_strPcbLastResponseTick` (the drive
 board's last answer, OSGetTick) moved by 70 s across the pause before, by
 76 ms (the frames around it) now. The race went on in both.
+
+## 95. Linked races for two hours: leaving, coming back, rooms, waits (2026-12-31)
+
+`port/tools/link_soak.py` (new): 2 to 4 copies of the no-graphics build in
+network mode at real time (`MKGP2PC_HZ=60`), each race on autodrive to the
+goal of all karts and back to the title. Between races, chosen from a seed:
+nothing; `drop` (in the next race one copy is killed 15 to 60 s after the
+start and started again afterwards); `rejoin` (one copy killed at the title
+and started again); `room` (all copies started again with a new room name,
+through `src/local.js` and `fakestun.py` on 127.0.0.1 with `--room`); `wait`
+(3 minutes in the attract loop). Each race: race clock, own input delay,
+item button delay and rank agreement from the link probe and `karts`; after
+it, `usage` of every copy. Copies on one machine also meet by their LAN
+announcement, so `room` checks leaving and making rooms on the server, not
+that only one room's players meet.
+
+Cloud Linux, 4 cores, the three runs at once:
+
+| run | races | drop, rejoin, room, wait | race clock | own input | item button | ranks and laps |
+|---|---|---|---|---|---|---|
+| Linux, 2 copies, seed 3 | 24 | 1, 3, 2, 2 | 1.00 every race (worst second 0.97) | 3 to 4 ms (worst 21) | 44 ms | agree in all 23 without a drop |
+| Linux, 4 copies, seed 4 | 24 | 3, 2, 1, 2 | 1.00 every race (worst second 0.97) | 1 to 2 ms (worst 34) | 43 ms | agree in all 21 without a drop |
+| Wine (`--os windows` build), 2 copies, seeds 27 and 14 | 5 + 12 | 2, 2, 1, 1 | 1.00 every race (worst second 0.97) | 3 to 4 ms (worst 21) | 43 to 46 ms | agree in all 15 without a drop |
+
+Every drop ended with all other copies on the game's link error screen
+(by design, section 72), and after `flow=3,0` they and the copy started
+again raced together in the next race. Every copy that came back (drop,
+rejoin, room) joined the next race; the host moved to another copy at times.
+
+What the copies use, after each race at the title, per run of a copy (the
+first race left out):
+
+- Linux: address space 100 to 101 MB, flat; 5 threads, 8 handles, game
+  heap 2,055 KB at the title, all flat over up to 14 races of one copy.
+  Private memory went up by 1 to 2 MB over a copy's run (16 to 18, 17 to 19
+  MB), with no step per race.
+- Wine: address space 1,138 MB, once 1,154 MB (one step of 16 MB in some
+  copies, then flat), private 56 to 58 MB, 6 threads, 43 to 44 handles.
+- Right after a drop race the copies that stayed hold 9.3 to 9.7 MB of game
+  heap at the title (the race left through the error screen); after the
+  next race it is 2,055 KB again.
+
+The Wine build was linked in the cloud with MinGW's win32-thread libstdc++
+(CI's Windows job builds natively); `wine_nogfx.sh` runs it. Under Wine a
+copy that was killed lets its control port go some time after it ended:
+`link_soak.py` waits up to 30 s for the port before starting the copy again.

@@ -21,6 +21,15 @@ the coin mileage on the class screen (11) unlocks the kart screen and the
 first-person view, the Koopa cup on the round screen (27) makes the round an
 item-select one (IsItemSelectAllowed: the item screen, clFlowItem).
 
+After the race, --more-races N inserts two coins and presses the item
+button, so the game continues: after a won Grand Prix race and the continue,
+a second won race goes straight on (clCSSceneNextRaceGP). --race-press
+cancel:20 toggles the first-person view during the race (with the mileage
+poke above), --wander steers off the driver's line now and then (the water,
+mud and grass effects). A time attack record is beaten with
+--poke 38:g_ccClass=2,_ZL15taNormalRecords+12=0x4479C000 (150 cc, the first
+cup's record 999 seconds: MarkCourseCompleted, PlayStats_IncTaBestRecord).
+
 ch plays the eight challenge games (cups 9 to 16): g_cupId on GP_PLEASE
 makes GameMode_DispatchSceneInit__Fv start the cup's demo, which leads to the
 game (flow 15, MiniGame_CreateByCupId). Those have no course path, so the
@@ -98,7 +107,7 @@ def play(args, k, spec):
     env["MKGP2PC_HZ" if mode == "ch" else "MKGP2PC_FAST"] = "60" if mode == "ch" else "1"
     if args.card:  # a card in the reader from the start (the card's screens, the time attack's password)
         shutil.copy(args.card, os.path.join(work, "card.bin"))
-        env.update(MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=os.path.join(work, "card.bin"))
+        env.update(MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=os.path.abspath(os.path.join(work, "card.bin")))
     log = open(os.path.join(work, "log.txt"), "w")
     p = subprocess.Popen([os.path.abspath(args.exe)], cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT,
                          start_new_session=True)
@@ -170,6 +179,8 @@ def play(args, k, spec):
             c.send("autodrive on")
             nodes = " ".join(c.send("path")[1])
         start, ended, back = time.time(), False, False
+        pressed = wandered = start
+        side, races, ended_now = 1, 0, False
         while time.time() - start < args.limit and p.poll() is None:
             time.sleep(0.1 if mode == "ch" else 2)
             d = st()
@@ -184,7 +195,25 @@ def play(args, k, spec):
                     assisted = goals.assist()
                 else:
                     goals.steer(player())
-            ended = ended or d.get("race_ended") == "1"
+            racing = mode != "ch" and d.get("flow") == "4" and d.get("race_ended") == "0"
+            if racing and args.race_press and time.time() - pressed > args.race_press[1]:
+                c.send(f"press {args.race_press[0]} 2")
+                pressed = time.time()
+            if racing and args.wander and time.time() - wandered > args.wander:
+                c.send("autodrive off")  # off the line the driver keeps to: grass, water, mud
+                c.send("accel 1")
+                c.send(f"steer {side}")
+                c.send("wait 50")
+                c.send("autodrive on")
+                side, wandered = -side, time.time()
+            if mode != "ch" and d.get("race_ended") == "1" and not ended_now:
+                races += 1
+            ended_now = d.get("race_ended") == "1"
+            if mode != "ch" and ended_now and races <= args.more_races:
+                c.send("coin")  # the credit the continue screen asks for, then yes on every screen
+                c.send("coin")
+                c.send("press item 4")
+            ended = ended or ended_now
             if d.get("flow") == "3" and d.get("scene") == "2":
                 back = True
                 c.send("wait 300")
@@ -193,6 +222,8 @@ def play(args, k, spec):
         if mode == "ch":
             nodes = "%s%s" % ("won" if won else "NOT WON" if won is not None else "win flag not read",
                               ", assisted: " + assisted if assisted else ", driven")
+        if races > 1:
+            nodes += ", %d races" % races
         result = "%s, %s, %s (%s)" % ("race ended" if ended else "RACE NOT ENDED",
                                       "back in the attract loop" if back else "NOT BACK in the attract loop",
                                       "alive" if alive else f"ENDED with status {p.returncode}", nodes)
@@ -270,6 +301,14 @@ def main():
                     help="write these into the game (w32) while that selection screen shows, e.g. "
                          "11:g_playerData+0x1B4=99999 (a card's coin mileage: the kart and view unlocks) or "
                          "27:g_cupId=5 (the round screen decides in the Koopa cup: an item-select round)")
+    ap.add_argument("--race-press", metavar="BUTTON:SECONDS", type=lambda v: (v.split(":")[0], float(v.split(":")[1])),
+                    help="press this button every so many seconds during the race (cancel: the first-person view, "
+                         "with a coin mileage of 4,000 or more)")
+    ap.add_argument("--wander", type=float, metavar="SECONDS",
+                    help="every so many seconds steer off the driver's line for a moment (water, mud, grass)")
+    ap.add_argument("--more-races", type=int, default=0, metavar="N",
+                    help="after a race, two coins and the item button: continue to the next race (a won Grand "
+                         "Prix race goes to the next round) up to N times")
     ap.add_argument("--report", metavar="WORK", help="only the report of an earlier run")
     args = ap.parse_args()
     if args.report:
