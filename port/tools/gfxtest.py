@@ -39,6 +39,8 @@ SETS = {
     "sizes": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_SIZES": "800x600,640x480", "MKGP2PC_RESIZABLE": "1"},
     # minimized, hidden, moved off the screen, the display's mode changed (docs/port/interruptions.md)
     "window": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_WINDOW": "1"},
+    # the game's own speed, as in play: 59.94 frames a second, the clocks
+    "pace": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_PACE": "600", "MKGP2PC_NOLIMIT": None},
     # the graphics device is taken away: the program ends and says why
     "lost": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_LOSE": "1"},
     # every pipeline of the shipped list (GX states only, already public)
@@ -141,8 +143,9 @@ def run(args, name, env, out):
     os.makedirs(out)
     full = dict(os.environ, MKGP2PC_GFXTEST=out, MKGP2PC_ALLOW_CPU="1", MKGP2PC_BACKEND=args.backend, MKGP2PC_NOLIMIT="1",
                 MKGP2PC_NO_SUPERVISOR="1", MKGP2PC_CARD="0", MKGP2PC_BACKUP="0", SDL_AUDIO_DRIVER="dummy", SDL_AUDIODRIVER="dummy",
-                XDG_DATA_HOME=os.path.join(out, "user"), **env)
-    full.pop("MKGP2_ISO", None)
+                XDG_DATA_HOME=os.path.join(out, "user"))
+    full.update(env)
+    full = {k: v for k, v in full.items() if v is not None and k != "MKGP2_ISO"}
     if "pipelines" not in name:
         full["MKGP2PC_NO_SHADER_WAIT"] = "1"
     screen = None
@@ -182,7 +185,7 @@ def run(args, name, env, out):
         tail = [l for l in log.splitlines() if re.search("FATAL|ERROR|WRONG|NOT WRITTEN|crash:|WARN", l)][:20] or log.splitlines()[-20:]
         bad += ["  " + l for l in tail]
     device = re.search(r"API: (\S+)\s+Device: (.*)", log)
-    said = [l for l in log.splitlines() if l.startswith(("gfxtest: window", "shaders:", "test: ", "display: ")) or "depth arrived" in l]
+    said = [l for l in log.splitlines() if l.startswith(("gfxtest: window", "gfxtest: pace", "shaders:", "test: ", "display: ")) or "depth arrived" in l]
     print(f"{name}: {time.time() - began:.0f} s, {device.group(1) + ', ' + device.group(2) if device else 'no device'}")
     for l in said:
         print("   ", l)

@@ -1027,6 +1027,60 @@ static void window_changes(SDL_Window* window) {
   some_frames(window, "back in place", done);
 }
 
+/* MKGP2PC_GFXTEST_PACE=<frames>: a light scene at the game's own speed. Its
+ * frames have to come 59.94 times a second by the system's clock, and the
+ * console's clock (OSGetTime) has to go with it. */
+int64_t OSGetTime(void);
+static int by_size(const void* a, const void* b) {
+  const double x = *(const double*)a, y = *(const double*)b;
+  return x < y ? -1 : x > y;
+}
+static bool pace(int frames) {
+  const double period = 1001.0 / 60.0;
+  double* ms = malloc((size_t)frames * sizeof(double));
+  for (int i = 0; i < 90; i++) { /* until the first pictures' pipelines are made */
+    frame(SCENES - 1);
+  }
+  const int64_t console = OSGetTime();
+  const Uint64 start = SDL_GetTicksNS();
+  Uint64 last = start;
+  for (int i = 0; i < frames; i++) {
+    frame(SCENES - 1);
+    const Uint64 now = SDL_GetTicksNS();
+    ms[i] = (double)(now - last) / 1e6;
+    last = now;
+  }
+  const double ticks = (double)(OSGetTime() - console) / 40500.0, whole = (double)(last - start) / 1e6;
+  int off = 0;
+  for (int i = 0; i < frames; i++) {
+    off += ms[i] > period + 2 || ms[i] < period - 2;
+  }
+  qsort(ms, (size_t)frames, sizeof(double), by_size);
+  /* how fine the clocks are, and how late the shortest sleep comes back */
+  int64_t step = 0;
+  for (int64_t a = OSGetTime(), b; step == 0;) {
+    b = OSGetTime();
+    step = b - a;
+  }
+  double nap = 0;
+  for (int i = 0; i < 50; i++) {
+    const Uint64 a = SDL_GetTicksNS();
+    SDL_DelayNS(1000000);
+    nap += (double)(SDL_GetTicksNS() - a) / 1e6 / 50;
+  }
+  const double rate = frames * 1000.0 / whole;
+  /* (a machine shared with others may stop the program for a moment: the
+   * rate has to hold, single frames may come late) */
+  const bool ok = rate > 59.94 * 0.995 && rate < 59.94 * 1.005 && ticks > whole * 0.999 && ticks < whole * 1.001 && off * 10 < frames &&
+                  step < 40500 / 10 && nap < 5;
+  printf("gfxtest: pace: %d frames, %.3f a second, half of them within %.2f to %.2f ms, longest %.1f, %d more than 2 ms off; "
+         "console clock %+.4f %%, its step %.2f us; a sleep of 1 ms takes %.2f ms%s\n",
+         frames, rate, ms[frames / 4], ms[frames * 3 / 4], ms[frames - 1], off, (ticks / whole - 1) * 100, (double)step / 40.5, nap,
+         ok ? "" : " WRONG");
+  free(ms);
+  return ok;
+}
+
 int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*), int (*shot_state)(void),
                     bool (*write)(const char*, const uint8_t*, uint32_t, uint32_t)) {
   char path[600];
@@ -1049,6 +1103,10 @@ int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*
     if (only == NULL || strstr(only, s_scenes[i].name) != NULL) {
       ok = take(i, dir, s_scenes[i].name, shot, shot_state, write, window) && ok;
     }
+  }
+  const char* paced = getenv("MKGP2PC_GFXTEST_PACE");
+  if (paced != NULL) {
+    ok = pace(atoi(paced)) && ok;
   }
   /* MKGP2PC_GFXTEST_SIZES=800x600,...: the window changes its size and the
    * same scenes go on */

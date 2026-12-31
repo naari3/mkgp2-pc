@@ -3,8 +3,9 @@
 its window, and settings files that are missing, damaged or full of nonsense.
 
     python3 port/tools/launcher_check.py [--out FILE]
+    python port\\tools\\launcher_check.py --real DIST     (Windows itself; CI runs it)
 
-Needs what port/tools/wine_nogfx.sh needs, and Xvfb. No disc image and no
+On Linux it needs what port/tools/wine_nogfx.sh needs, and Xvfb. No disc image and no
 game: port/tests/launcher/drive.c works the window and takes the place of
 mkgp2-gfx.exe, which writes the variables it got. Everything happens in new
 folders under build/launcher_check. About a minute.
@@ -15,7 +16,13 @@ folders under build/launcher_check. About a minute.
 2. `--run` with each file of BAD: the game must start (or a message must
    come up) with values it can read; then the window opens with that file,
    starts the game and closes.
-3. With --iso and --game (mkgp2-gfx or wine_gfx.sh): the game itself, started
+   The same in folders whose names have spaces and characters of several
+   languages (PLACES), the disc image in another such folder.
+3. With --real, a folder with the built mkgp2-gfx.exe and its DLLs: the
+   settings program starts that one in such a folder, with the self-test
+   switched on in the [env] part (docs/port/build.md): it has to find the
+   disc image named to it, pass, and its exit code has to be in gfx.log.
+4. With --iso and --game (mkgp2-gfx or wine_gfx.sh): the game itself, started
    with the variables of 2 and with every single value of 1 that is not
    plain text, must run 500 frames and end.
 """
@@ -33,6 +40,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 WORK = os.path.join(ROOT, "build", "launcher_check")
 WINE = os.path.join(HERE, "wine_nogfx.sh")
 CC = "i686-w64-mingw32-gcc"
+WINDOWS = os.name == "nt"
 
 
 def u16(text):
@@ -52,6 +60,12 @@ def every(value, but=()):
             "=" + value + "\n")
 
 
+# folders of the settings program and of the disc image
+PLACES = {
+    "place_spaces": ("a folder (1) & more", "disc images"),
+    "place_japanese": ("マリオ カート ソ表", "ディスク 能"),
+    "place_mixed": ("é ü 한국어 😀", "Ω диск"),
+}
 KEEP = ("close_on_start",)
 BAD = {   # what stands in mkgp2-pc.ini; None: no file
     "missing": None,
@@ -79,6 +93,16 @@ BAD = {   # what stands in mkgp2-pc.ini; None: no file
     "read_only": u16(GOOD),
     "folder": "folder",
 }
+
+
+def disc_name(name):
+    return PLACES.get(name, PLACES["place_mixed"])[1] + ".iso"
+
+
+def disc_of(d, name):
+    """The image's name as the settings program must hold it: a Windows path."""
+    path = os.path.join(os.path.dirname(d), PLACES.get(name, PLACES["place_mixed"])[1], disc_name(name))
+    return path if WINDOWS else "Z:" + path.replace("/", "\\")
 
 
 STARTS = {}   # the variables the settings program gave: for the game
@@ -116,11 +140,16 @@ def build():
     subprocess.run([sys.executable, os.path.join(HERE, "build_win32.py"), "--only", "launcher", WORK], check=True, stdout=subprocess.DEVNULL)
     src = os.path.join(ROOT, "port", "tests", "launcher", "drive.c")
     for out, flags in (("standin.exe", ["-DSTANDIN"]), ("drive.exe", [])):
-        subprocess.run([CC, "-O1", "-Wall", "-finput-charset=UTF-8", *flags, "-o", os.path.join(WORK, out), src, "-static"], check=True)
+        subprocess.run([shutil.which(CC) or "gcc", "-O1", "-Wall", "-finput-charset=UTF-8", *flags, "-o", os.path.join(WORK, out), src, "-static"], check=True)
 
 
 def folder(name, ini):
     d = os.path.join(WORK, name)
+    if name in PLACES or name == "real":
+        d, disc = (os.path.join(WORK, name, n) for n in PLACES.get(name, PLACES["place_mixed"]))
+        os.makedirs(disc)
+        with open(os.path.join(disc, disc_name(name)), "w") as f:
+            f.write("GNLJ82 made up")
     os.makedirs(d)
     shutil.copy(os.path.join(WORK, "mkgp2-launcher.exe"), d)
     shutil.copy(os.path.join(WORK, "standin.exe"), os.path.join(d, "mkgp2-gfx.exe"))
@@ -134,6 +163,69 @@ def folder(name, ini):
         if name == "read_only":
             os.chmod(path, 0o444)
     return d
+
+
+class Here:
+    """Windows itself: the windows come up on the desktop there is. Several
+    settings programs may be open; drive.exe is told which one is meant."""
+    def __init__(self, number):
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("MKGP2")}
+
+    def start(self, d, *args, out=subprocess.DEVNULL, env=None):
+        return subprocess.Popen(args, cwd=d, env=env or self.env, stdout=out, stderr=subprocess.STDOUT)
+
+    def drive(self, d, *args, of=None):
+        path = os.path.join(d, "drive.txt")
+        with open(path, "wb") as f:
+            code = self.start(d, os.path.join(WORK, "drive.exe"), *args, out=f, env={**self.env, "DRIVE_PID": str(of.pid) if of else "0"}).wait(timeout=200)
+        return open(path, encoding="utf-8", errors="replace").read(), code
+
+    def window(self, d, seconds):
+        p = self.start(d, os.path.join(d, "mkgp2-launcher.exe"))
+        try:
+            self.drive(d, "gfx.log", str(seconds), of=p)
+            code = p.wait(timeout=10)
+            end = ""
+        except subprocess.TimeoutExpired:
+            code, end = None, "FAIL no end"
+        finally:
+            if p.poll() is None:
+                p.kill()
+        return open(os.path.join(d, "drive.txt"), encoding="utf-8", errors="replace").read() + end, code
+
+    def run(self, d, seconds=10):
+        log = os.path.join(d, "gfx.log")
+        p = self.start(d, os.path.join(d, "mkgp2-launcher.exe"), "--run")
+        for _ in range(int(seconds * 10)):
+            if p.poll() == 0 and os.path.exists(log) and "\nend" in "\n" + open(log, encoding="utf-8", errors="replace").read():
+                return open(log, encoding="utf-8", errors="replace").read()
+            text, code = self.drive(d, of=p) if p.poll() is None else ("", 1)
+            if code == 0 and p.wait(timeout=10) == 1:
+                return "message: " + " ".join(text.split())
+            time.sleep(0.1)
+        p.kill()
+        return "FAIL neither the game nor a message " + text
+
+    def end(self):
+        pass
+
+
+def real(dist):
+    """The built game, started by its settings program."""
+    wine = Here(0)
+    d = folder("real", None)
+    for n in os.listdir(dist):
+        if n.lower().endswith((".dll", ".exe")):
+            shutil.copy(os.path.join(dist, n), d)
+    with open(os.path.join(d, "mkgp2-pc.ini"), "wb") as f:
+        f.write(u16(f"[settings]\niso={disc_of(d, 'real')}\n[env]\nMKGP2PC_SELFTEST=1\nMKGP2PC_NO_SUPERVISOR=1\n"))
+    began = time.monotonic()
+    out, code = wine.window(d, 0)
+    log = open(os.path.join(d, "gfx.log"), encoding="utf-8", errors="replace").read() if os.path.exists(os.path.join(d, "gfx.log")) else ""
+    good = "selftest: PASS" in log and "exit code 0" in log and out.rstrip().endswith("OK") and code == 0
+    print(f"the built game in {os.path.relpath(d, WORK)}: " + (f"PASS, started, ended and logged in {time.monotonic() - began:.0f} s" if good else
+          f"FAILED, exit code {code}\n  log:\n    " + "\n    ".join(log.splitlines()[-25:]) + "\n  window:\n    " + "\n    ".join(out.splitlines()[-10:])), flush=True)
+    return good
 
 
 class Wine:
@@ -221,7 +313,10 @@ def controls(wine):
 
 
 def bad(wine, name):
-    d = folder(name, BAD[name])
+    d = folder(name, BAD.get(name))
+    if name in PLACES:
+        with open(os.path.join(d, "mkgp2-pc.ini"), "wb") as f:
+            f.write(u16(f"[settings]\niso={disc_of(d, name)}\n"))
     log = wine.run(d)
     got = variables(log.splitlines())
     if os.path.exists(os.path.join(d, "gfx.log")):
@@ -231,6 +326,8 @@ def bad(wine, name):
         STARTS[name] = got
     if name == "close_after" and "closed" not in out:
         out += " the window stayed FAIL"
+    if name in PLACES and got.get("MKGP2_ISO") != disc_of(d, name):
+        out += " another disc image FAIL"
     good = "FAIL" not in log and out.rstrip().endswith("OK") and code == 0
     return good, f"{name}: {'PASS' if good else 'FAILED'}; " + (log if log.startswith("message") else ", ".join(
         f"{k[6:]}={v[:30]}" for k, v in sorted(got.items()))) + ("" if good else f" | {log[:200]} | window: {out[-300:]} exit code {code}")
@@ -242,18 +339,19 @@ def main():
     ap.add_argument("--out", help="write what each control changed into this file")
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--iso")
+    ap.add_argument("--real", help="a folder with the built game (Windows only)")
     ap.add_argument("--game", help="the game's executable")
     ap.add_argument("--starts", help="only 3, with the build/launcher_check/starts.json of an earlier run")
     ap.add_argument("--limit", type=float, default=300, help="seconds for one start of the game")
     args = ap.parse_args()
-    names = args.only.split(",") if args.only else ["controls", *BAD]
+    names = args.only.split(",") if args.only else ["controls", *BAD, *PLACES]
     if args.starts:
         names = []
     else:
         build()
 
     def lane(n):
-        wine = Wine(n)
+        wine = Here(n) if WINDOWS else Wine(n)
         out = []
         try:
             for name in ([x for x in names if x == "controls"] if n == 0 else [x for x in names if x != "controls"][n - 1::max(1, args.jobs - 1)]):
@@ -272,6 +370,8 @@ def main():
 
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         results = [g for r in pool.map(lane, range(max(2, args.jobs))) for g in r] if names else []
+    if args.real:
+        results.append(real(args.real))
     if args.game:
         if args.starts:
             STARTS.update(json.load(open(args.starts)))

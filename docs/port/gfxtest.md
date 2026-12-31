@@ -36,12 +36,16 @@ that card and its driver (`--backend vulkan` or `d3d11` for the others).
 | flare | `GXPeekZ` at four points and marks drawn where nothing is in front: the sun's lens flare |
 | edges | slanted edges and cut-out textures |
 
-`gfxtest.py` runs them in seven sets: `plain`, `msaa` (4 samples), `ssaa`
+`gfxtest.py` runs them in these sets: `plain`, `msaa` (4 samples), `ssaa`
 (2 x 2), `scale` (window 2.25 times as large, 1440x1080), `sizes` (the window
 changes to 800x600 and back while the scenes go on), `pipelines` (all
 1,267 entries of `initial_pipeline_cache.db`, which holds GX states only and
 is part of this repository, are compiled) and `msaa_pipelines` (the same with
-MSAA, and not twice: antialiasing.md).
+MSAA, and not twice: antialiasing.md), `window` and `lost`
+([`interruptions.md`](interruptions.md)), and `pace`: 600 frames with the
+frame limit on, where the rate has to be 59.94 within 0.5 %, the console
+clock that of Windows within 0.1 %, fewer than one frame in ten more than
+2 ms off, and a sleep of 1 ms shorter than 5 ms.
 
 ## How it is judged
 
