@@ -9,7 +9,9 @@ offsets each function uses. Then the lockstep build and six plays with
 it at the same time (a solo race, a race that ends without the goal, the
 attract loop, the test menu, one challenge game, and a race in which the
 items that stick to a kart are handed out, ITEM_JIGEN_BAKUDAN_SMALL to
-ITEM_MEMAI_KIN; about six minutes), and the report of lockstep_check.py.
+ITEM_MEMAI_KIN; about six minutes), the functions of
+port/lockstep/calls_low.txt that no play calls, each called once in a copy
+of a race (direct_call.py), and the report of lockstep_check.py.
 `--static` stops after the first part; `--versus` adds a linked race. The
 exit status is 0 when nothing new was found.
 
@@ -90,7 +92,9 @@ def main():
              ("attract", "extra_plays.py", ["--secs", "200", "attract"]),
              ("testmode", "extra_plays.py", ["--region", "1", "--rounds", "1", "--inner", "60", "testmode"]),
              ("challenge", "sanitize_play.py", ["--only", "cup11", "ch"]),
-             ("items", "extra_plays.py", ["--only", "0x2E-0x31", "--secs", "600", "giveitems"])]
+             ("items", "extra_plays.py", ["--only", "0x2E-0x31", "--secs", "600", "giveitems"]),
+             # functions no play calls, each called once in a copy of a race (direct_call.py)
+             ("direct_low", "direct_call.py", ["--names", os.path.join(ROOT, "port", "lockstep", "calls_low.txt"), "--calls", "1"])]
     if args.versus:
         plays.append(("versus", "sync_smoke.py", ["--limit", "500", "--link-port", "29840", "versus"]))
     if args.more:

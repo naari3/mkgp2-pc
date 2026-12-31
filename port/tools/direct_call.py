@@ -39,6 +39,8 @@ BUILD = os.path.join(ROOT, "build", "pc-census-lockstep")
 sys.path.insert(0, HERE)
 from mkgp2ctl import Control  # noqa: E402
 
+FULL = {}  # a class's description with its members, from whichever unit has them
+REF = re.compile(r'@("[^"]+"|[A-Za-z_][\w.$]*)')
 ATTR = re.compile(r'(\w+): ("(?:[^"\\]|\\.)*"|!\d+|[-\w|.]+)')
 
 
@@ -50,7 +52,7 @@ class Unit:
     """One .ll: its metadata and its function definitions."""
 
     def __init__(self, path):
-        self.md, self.defs, self.globals = {}, [], {}
+        self.md, self.defs, self.globals, self.refs = {}, [], {}, {}
         names = {}
         syms = path[:-3] + ".o.cxxsyms"
         if os.path.exists(syms):
@@ -59,7 +61,16 @@ class Unit:
                 if len(p) >= 2:
                     names[p[0]] = p[1]
         self.names = names
+        inside = None
         for line in open(path, encoding="utf-8", errors="replace"):
+            if inside is not None:
+                if line.startswith("}"):
+                    inside = None
+                else:
+                    for r in REF.findall(line):
+                        if r != inside:
+                            self.refs.setdefault(inside, set()).add(r.strip('"'))
+                continue
             if line.startswith("!"):
                 m = re.match(r"!(\d+) = (?:distinct )?(.*)$", line)
                 if m:
@@ -68,6 +79,10 @@ class Unit:
                 m = re.match(r'define (.*?)@("[^"]+"|[\w.$]+)\((.*)\)[^(]*!dbg !(\d+)', line)
                 if m:
                     self.defs.append((m.group(2).strip('"'), m.group(1), m.group(3), int(m.group(4))))
+                    inside = m.group(2).strip('"')
+                elif line.rstrip().endswith("{"):
+                    m = re.match(r'define .*?@("[^"]+"|[\w.$]+)\(', line)
+                    inside = m.group(1).strip('"') if m else None
             elif line.startswith("@"):
                 m = re.match(r'@("[^"]+"|[\w.$]+) = .*!dbg !(\d+)', line)
                 if m:
@@ -135,7 +150,10 @@ class Unit:
                 elif et.startswith("!DIDerivedType") and ea.get("tag") == "DW_TAG_inheritance":
                     b, _ = self.attrs(self.ref(ea.get("baseType")))
                     bases.append(b.get("identifier", "").strip('"') or b.get("name", "").strip('"'))
-            return ("struct", ident, size, name, fields, bases, self)
+            t = ("struct", ident, size, name, fields, bases, self)
+            if fields and ident not in FULL:
+                FULL[ident] = t
+            return FULL.get(ident, t) if not fields else t
         if t.startswith("!DISubroutineType"):
             return ("fnptr",)
         return ("other",)
@@ -143,7 +161,7 @@ class Unit:
 
 def scan(units_glob):
     """Every game function with its parameters; the global variables by type."""
-    funcs, gvars, derived = {}, [], {}
+    funcs, gvars, derived, callers = {}, [], {}, {}
     for path in sorted(glob.glob(units_glob)):
         if path.endswith(".host.ll"):
             continue
@@ -160,6 +178,9 @@ def scan(units_glob):
             if ty[0] == "struct":
                 for b in ty[5]:
                     derived.setdefault(b, set()).add(ty[1])
+        for caller, refs in u.refs.items():  # who calls or takes the address of whom
+            for r in refs:
+                callers.setdefault(u.names.get(r, r), set()).add(u.names.get(caller, caller))
         for name, head, irargs, dbg in u.defs:
             a, _ = u.attrs(dbg)
             sty = u.ref(a.get("type"))
@@ -182,7 +203,7 @@ def scan(units_glob):
                 if t[0] == "struct":
                     for b in t[5]:
                         derived.setdefault(b, set()).add(t[1])
-    return funcs, gvars, derived
+    return funcs, gvars, derived, callers
 
 
 # ---- arguments ----
@@ -262,6 +283,132 @@ def fill_for(t, rnd):
     return None
 
 
+def find_objects(g, gvars, wanted, derived, budget):
+    """The objects the running game holds: global objects and what global
+    pointers point at, and from there the objects their members point at or
+    hold (a few steps deep), by the types of the debug information. Reads go
+    to the game a few hundred at a time (it answers them all between two
+    frames)."""
+    objects, seen, queue = {}, set(), []
+    structs = [(sym, ty) for sym, ty in gvars if ty[0] == "struct"]
+    for (sym, ty), (ok, out, _) in zip(structs, g.batch(["sym %s" % sym for sym, _ in structs])):
+        if ok and out:
+            queue.append((int(out[0].split()[-1], 16), ty, 0))
+    queue += [(("*", sym), ty[1], 0) for sym, ty in gvars if ty[0] == "ptr" and ty[1][0] == "struct"]
+    reads = 0
+
+    def word_list(out):
+        return [int(x, 16) for line in out for x in line.split(":", 1)[1].split()]
+
+    while queue and reads < budget:
+        batch, queue = queue[:300], queue[300:]
+        ptrs = [k for k, it in enumerate(batch) if isinstance(it[0], tuple)]
+        for k, (ok, out, _) in zip(ptrs, g.batch(["u32 %s" % batch[k][0][1] for k in ptrs])):
+            v = int(out[0].split()[-1], 16) if ok and out else 0
+            batch[k] = (v, batch[k][1], batch[k][2]) if 0x08000000 <= v < 0xF0000000 else None
+        reads += len(ptrs)
+        todo = []
+        for it in batch:
+            if it is None:
+                continue
+            addr, ty, depth = it
+            if not ty[4]:
+                ty = FULL.get(ty[1], ty)
+            key = (addr, ty[1])
+            if key in seen:
+                continue
+            seen.add(key)
+            entry = ["0x%x" % addr, addr, True, set()]
+            objects.setdefault(ty[1], []).append(entry)
+            if depth < 4 and ty[4] and ty[2] >= 4:
+                todo.append((addr, ty, depth, entry))
+        answers = g.batch(["u32 0x%x %d" % (a, min(ty[2], 4096) // 4) for a, ty, _, _ in todo])
+        reads += len(todo)
+        for (addr, ty, depth, entry), (ok, out, _) in zip(todo, answers):
+            if not ok:
+                continue
+            mem = word_list(out)
+            unit = ty[6]
+            for fname, off, fid in ty[4]:  # a pool's free entry is not an object the game would pass
+                if LIVE.match(fname or "") and off + 1 <= len(mem) * 4:
+                    if (mem[off // 4] >> (8 * (off % 4))) & 0xFF == 0:
+                        entry[2] = False
+                    break
+            for fname, off, fid in ty[4]:
+                ft = unit.type(fid)
+                if off + 4 > len(mem) * 4:
+                    continue
+                if ft[0] == "ptr" and ft[1][0] == "fnptr" and off % 4 == 0 and mem[off // 4]:
+                    entry[3].add(mem[off // 4])  # what the object runs: its tick, update, callback
+                elif ft[0] == "struct" and ft[4]:
+                    queue.append((addr + off, ft, depth + (0 if ft[1] in wanted else 1)))
+                elif ft[0] == "ptr" and ft[1][0] == "struct" and off % 4 == 0:
+                    v = mem[off // 4]
+                    if 0x08000000 <= v < 0xF0000000:
+                        queue.append((v, ft[1], depth + 1))
+                elif ft[0] == "array" and ft[1][0] in ("struct", "ptr") and ft[2]:
+                    el = ft[1]
+                    size = el[2] if el[0] == "struct" else 4
+                    if not size:
+                        continue
+                    for k in range(min(ft[2] // size, 64)):
+                        at = off + k * size
+                        if el[0] == "struct" and el[4]:
+                            queue.append((addr + at, el, depth + 1))
+                        elif el[0] == "ptr" and el[1][0] == "struct" and at % 4 == 0 and at + 4 <= len(mem) * 4:
+                            v = mem[at // 4]
+                            if 0x08000000 <= v < 0xF0000000:
+                                queue.append((v, el[1], depth + 1))
+    say("%d memory reads, %d objects" % (reads, len(seen)))
+    return objects
+
+
+KNOWN = set()
+for _l in open(os.path.join(ROOT, "port", "tools", "lockstep_known.txt")):
+    if _l.strip() and not _l.startswith("#"):
+        KNOWN.add(_l.split()[0])
+
+
+def compared(name, answer):
+    """What the checker made of the call: the copy's own notes (lockstep_child).
+    A difference that comes only from functions of lockstep_known.txt (they
+    differ by themselves for a known reason) is told apart."""
+    m = re.search(r"pid (\d+)", answer)
+    if not m:
+        return ""
+    path = os.path.join(ROOT, "build", "lockstep", "notes.%s.sum" % m.group(1))
+    for _ in range(20):
+        if os.path.exists(path):
+            break
+        time.sleep(0.05)
+    try:
+        lines = open(path).read().splitlines()
+    except OSError:
+        return "[no notes]"
+    own, me = [], None
+    for l in lines:
+        q = l.split()
+        if len(q) >= 13 and q[0] == "F":
+            if int(q[9]):
+                own.append(q[1])
+            if q[1] == name:
+                me = q
+    if me is None:
+        return "[not compared: not in the table]"
+    checked, differ = int(me[5]), int(me[7])
+    if differ:
+        new = [x for x in own if x not in KNOWN]
+        if not new:
+            return "[same but known: %s]" % ",".join(sorted(set(own)))
+        return "[DIFFER %d of %d: %s]" % (differ, checked, ",".join(sorted(set(new))))
+    if checked:
+        return "[same]"
+    return "[not compared: %s]" % " ".join(me[12:])
+
+
+LIVE = re.compile(r"^(inUse|isInUse|used|active|isActive|alive|valid|enabled|exists)$")
+
+
 class Game:
     def __init__(self, args, port):
         self.args, self.port = args, port
@@ -271,7 +418,11 @@ class Game:
         table = os.path.join(ROOT, "build", "lockstep", "table")
         env = dict(os.environ, MKGP2_ISO=os.path.abspath(args.iso), MKGP2PC_CONTROL=str(port), MKGP2PC_CARD="0",
                    MKGP2PC_LINK="0", SDL_AUDIODRIVER="dummy", MKGP2PC_FAST="1", MKGP2PC_LOCKSTEP=table)
-        self.p = subprocess.Popen([os.path.join(BUILD, "mkgp2-nogfx")], cwd=work, env=env,
+        cmd = [args.exe or os.path.join(BUILD, "mkgp2-nogfx")]
+        if args.gdb:  # to see where a call crashes: with --nofork the game stops there and gdb prints the stack
+            cmd = ["gdb", "-q", "-batch", "-ex", "handle SIGPIPE nostop noprint", "-ex", "run", "-ex", "bt 30",
+                   "-ex", "info registers", "--args"] + cmd
+        self.p = subprocess.Popen(cmd, cwd=work, env=env,
                                   stdout=open(os.path.join(work, "log.txt"), "w"), stderr=subprocess.STDOUT,
                                   start_new_session=True)
         self.c = None
@@ -288,6 +439,24 @@ class Game:
 
     def send(self, cmd):
         return self.c.send(cmd)
+
+    def batch(self, cmds):
+        """Several commands at once; the game answers them in order. The
+        answers waiting for us must stay under the port's 64 KiB."""
+        out, k = [], 0
+        while k < len(cmds):
+            part, size = [], 0
+            while k < len(cmds) and len(part) < 200:
+                q = cmds[k].split()
+                cost = 120 + (90 * ((int(q[2]) + 7) // 8) if q[0] == "u32" and len(q) > 2 else 0)
+                if part and size + cost > 40000:
+                    break
+                part.append(cmds[k])
+                size += cost
+                k += 1
+            self.c.sock.sendall("".join(x + "\n" for x in part).encode())
+            out += [self.c._answer() for _ in part]
+        return out
 
     def status(self):
         return dict(re.findall(r"(\w+) (-?[\d.]+)", " ".join(self.send("status")[1])))
@@ -322,7 +491,9 @@ class Game:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--iso", default=os.environ.get("MKGP2_ISO"))
-    ap.add_argument("--list", required=True, help="never_called.py --out file")
+    ap.add_argument("--list", help="never_called.py --out file")
+    ap.add_argument("--names", help="a file of function names, one a line (port/lockstep/calls_low.txt): call these")
+    ap.add_argument("--exe", help="the lockstep build's mkgp2-nogfx (default: build/pc-census-lockstep)")
     ap.add_argument("--groups", default="branch", help="groups of the list to call (comma separated, prefix match)")
     ap.add_argument("--only", help="names matching this regular expression")
     ap.add_argument("--skip", help="names matching this are left out")
@@ -331,13 +502,23 @@ def main():
     ap.add_argument("--state", default="race", choices=["race", "attract"])
     ap.add_argument("--work", default=os.path.join(ROOT, "build", "direct_call"))
     ap.add_argument("--control", type=int, default=39700)
+    ap.add_argument("--budget", type=int, default=40000, help="memory reads to look for objects")
+    ap.add_argument("--gdb", action="store_true", help="run the game under gdb (with --nofork, a crash prints the stack)")
+    ap.add_argument("--nofork", action="store_true", help="call in the game itself, not in a copy")
     ap.add_argument("--dry", action="store_true", help="only say what would be called")
     args = ap.parse_args()
     groups = args.groups.split(",")
     targets = []
-    for l in open(args.list):
+    if not args.list and not args.names:
+        ap.error("--list or --names")
+    for l in (open(args.names) if args.names else []):
+        if l.strip() and not l.startswith("#"):
+            n = l.split()[0]
+            if (not args.only or re.search(args.only, n)) and not (args.skip and re.search(args.skip, n)):
+                targets.append(("", n, "listed"))
+    for l in (open(args.list) if args.list else []):
         p = l.rstrip("\n").split("\t")
-        if len(p) >= 3 and any(p[2].startswith(g) for g in groups):
+        if len(p) >= 3 and any(p[2].startswith(g) for g in groups) and args.list:
             if args.only and not re.search(args.only, p[1]):
                 continue
             if args.skip and re.search(args.skip, p[1]):
@@ -351,8 +532,17 @@ def main():
             if q and q[0] == "F" and len(q) >= 6:
                 addr[q[5]] = int(q[1], 16)
         targets = [t for t in targets if lo <= addr.get(t[1], -1) < hi]
+    checked = set()
+    for l in open(os.path.join(ROOT, "build", "lockstep", "table")):
+        q = l.split()
+        if q and q[0] == "F" and len(q) >= 6 and q[3] == "1":
+            checked.add(q[5])
+    skipped = [t for t in targets if t[1] not in checked]
+    targets = [t for t in targets if t[1] in checked]
+    if skipped:
+        say("%d left out: the checker does not compare them (the port has its own body)" % len(skipped))
     say("%d functions in the groups %s" % (len(targets), args.groups))
-    funcs, gvars, derived = scan(os.path.join(BUILD, "src__game__*.ll"))
+    funcs, gvars, derived, callers = scan(os.path.join(BUILD, "src__game__*.ll"))
     say("%d functions with types, %d global variables" % (len(funcs), len(gvars)))
 
     def kinds(ident):  # a class and every class made from it
@@ -392,26 +582,23 @@ def main():
         else:
             g.send("wait 1200")
         scratch = int(g.send("scratch")[1][0].split()[0], 16)
-        # the objects the game holds now: global pointers and global objects, by class
-        objects = {}
-        for sym, ty in gvars:
-            if ty[0] == "ptr" and ty[1][0] == "struct":
-                ok, out, _ = g.send("u32 %s" % sym)
-                if ok and out:
-                    v = int(out[0].split()[-1], 16)
-                    if v:
-                        objects.setdefault(ty[1][1], []).append((sym, v))
-            elif ty[0] == "struct":
-                ok, out, _ = g.send("sym %s" % sym)
-                if ok and out:
-                    objects.setdefault(ty[1], []).append((sym, int(out[0].split()[-1], 16)))
-        say("objects of %d classes in global variables" % len(objects))
+        objects = find_objects(g, gvars, set(c for _, _, f in plan for t in f["params"] if t[0] == "ptr" and t[1][0] == "struct"
+                                             for c in [t[1][1]]), derived, args.budget)
+        say("objects of %d classes found" % len(objects))
         rnd = random.Random(1)
         results = {}
+        host_names = {}
+        for l in open(os.path.join(ROOT, "build", "lockstep", "table")):
+            q = l.split()
+            if q and q[0] == "F" and len(q) >= 6:
+                host_names[int(q[2], 16)] = q[5]
         for name, group, f in plan:
+            family = {name}
+            for _ in range(2):
+                family |= {c for x in family for c in callers.get(x, ())}
             outcome = []
             for k in range(args.calls):
-                words, setup, at, missing = [], [], scratch, None
+                words, setup, at, missing, note = [], [], scratch, None, ""
                 for t, pname in zip(f["params"], f["names"]):
                     vals = scalars(t, pname)
                     if vals is not None:
@@ -421,6 +608,14 @@ def main():
                         to = t[1]
                         if to[0] == "struct" and not is_vec(to) and not is_mtx(to):
                             have = [o for cls in kinds(to[1]) for o in objects.get(cls, ())]
+                            have = [o for o in have if o[2]] or have  # objects in use first
+                            # an object whose callback is this function or one that calls it (its tick
+                            # and the tick's helpers): an item of the right kind, an effect of the right sort
+                            mine = [o for o in have if any(host_names.get(v) in family for v in o[3])]
+                            if mine:
+                                have = mine
+                            elif any(o[3] for o in have):
+                                note = " (no %s runs it: any)" % (to[3] or to[1])
                             if not have:
                                 missing = "no %s object" % (to[3] or to[1])
                                 break
@@ -444,8 +639,15 @@ def main():
                         if w:
                             g.send("w32 0x%x 0x%x" % (base + 4 * i, w))
                 kind = {"void": "v", "float": "f", "double": "d"}.get(f["ret"][0], "i")
-                ok, out, why = g.send("call fork %s %s %s" % (name, kind, " ".join("0x%x" % w for w in words)))
-                outcome.append(("ok " + out[0]) if ok else why)
+                line = "call %s%s %s %s" % ("" if args.nofork else "fork ", name, kind, " ".join("0x%x" % w for w in words))
+                with open(os.path.join(args.work, "calls.txt"), "a") as o:
+                    o.write("".join("w32 0x%x 0x%x\n" % (b + 4 * i, w) for b, ws in setup for i, w in enumerate(ws) if w))
+                    o.write(line + "\n")
+                try:
+                    ok, out, why = g.send(line)
+                except Exception as e:  # without fork a crash ends the game
+                    raise SystemExit("%s: %s (see %s)" % (name, e, os.path.join(args.work, "game", "log.txt")))
+                outcome.append((("ok " + out[0] + " " + compared(name, out[0])) if ok else why) + note)
                 if g.p.poll() is not None:
                     raise SystemExit("the game ended at %s" % name)
             results[name] = outcome
@@ -456,12 +658,16 @@ def main():
             for name, why in left.items():
                 o.write("%s\tleft out: %s\n" % (name, why))
         done = sum(1 for v in results.values() if any(str(x).startswith("ok") for x in v))
+        same = sum(1 for v in results.values() if any("[same]" in str(x) for x in v))
+        differ = [n for n, v in results.items() if any("[DIFFER" in str(x) for x in v)]
+        say("%d compared the same in some call; differ: %s" % (same, " ".join(differ) or "none"))
         crashed = sum(1 for v in results.values() if any("crashed" in str(x) for x in v))
         say("%d called, %d with a crash in some call, %d without an object, %d left out by type" % (
             done, crashed, sum(1 for v in results.values() if v and str(v[0]).startswith("no ")), len(left)))
+        return 1 if differ else 0
     finally:
         g.quit()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

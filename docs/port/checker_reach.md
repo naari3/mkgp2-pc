@@ -210,3 +210,79 @@ open work.
   `clInputJAMMA`); some of "virtual, class used" is of this kind.
 - The 298 "not watched" are no matter of reach: most of them run (clang
   expanded them into their callers, which are compared).
+
+## Direct calls
+
+A function that no play reaches can still be compared: call it on its own.
+`port/tools/direct_call.py` starts the lockstep build, drives it into a race
+(autodrive) and then calls each function through the control port's
+`call fork` (`port/platform/debug/control.c`): the call happens in a copy of
+the process (fork), so a crash, a hang or a changed state ends with the copy,
+and under the checker the copy writes notes of its own
+(`build/lockstep/notes.<pid>` and `.sum`, `lockstep_child` in
+`port/lockstep/lockstep.c`). Linux only (Windows has no fork).
+
+    python3 port/tools/never_called.py --notes DIR ... --out never.txt
+    python3 port/tools/direct_call.py --iso THE.iso --list never.txt --range 0-801D0000 [--calls 3] [--only RE]
+    python3 port/tools/direct_call.py --iso THE.iso --names port/lockstep/calls_low.txt --calls 1   # dol_check's part
+    python3 port/tools/direct_call.py ... --only NAME --gdb --nofork   # where a call crashes
+
+The arguments come from the debug information of the lockstep build's
+`.ll` files (`build/pc-census-lockstep/src__game__*.ll`): the function's
+parameter types and names, enums, and the members of classes.
+
+- Numbers: by type, with the name deciding the range (an index, a flag,
+  a time, an angle); the first call takes the plainest value.
+- A pointer to a vector, a matrix or a plain buffer: filled in the scratch
+  area (`scratch`, then `w32`).
+- A pointer to a class: an object the running race holds. Global objects
+  and global pointers, and from them the objects their members hold or point
+  to, a few steps deep (one batch of memory reads, under a minute). An object
+  whose "in use" member (`inUse`, `active`, ...) is 0 is a free pool entry
+  and is not taken while one in use exists. For an object that carries a
+  function pointer (an item's `tick`, an effect's `callback`), one that runs
+  the function, or a function that calls it, is taken first; with none, the
+  answer says `(no ... runs it: any)`.
+
+For each call the copy's notes say `[same]`, `[DIFFER n of m: functions]`,
+`[same but known: ...]` (only functions of `lockstep_known.txt` differ, for
+their known reason) or `[not compared: why]` (a file load or a hardware call
+stops the console's side, as in "Called but never compared").
+
+`port/lockstep/calls_low.txt` lists the functions below 0x801D0000 that
+compared the same, with arguments taken this way, in every call so far;
+`dol_check.py` calls each once in its daily plays (about five minutes, in
+parallel with the other plays). Lane 1 keeps it; `calls_high.txt` and the
+scenes of `direct_scene.py` cover 0x801D0000 and up.
+
+### First run (2026-12-31, below 0x801D0000)
+
+The "branch not taken" group of an early never-called list (six plays), 1,020
+functions: 73 the checker does not compare (the port has its own body:
+`Backup_*`, `DVDLoad_*`, `PcbIdToIp*`, ...), 125 left out by type (they return
+or take a structure by value, or have no type in the port's game units), 175
+with no object of the class in a race, and 647 called three times each.
+
+- 578 compared the same, with no difference, in at least one call; 339 of
+  them in every call and with an object of the right kind (calls_low.txt).
+- 4 differed; none is the port's error:
+  - `DList_CountFaces`, `DList_CountVertices`, `DList_GetWorldFaces`:
+    display lists keep the console's byte order in the port, the checker
+    reads memory by words (already known for the first two; the third added
+    to `lockstep_known.txt`).
+  - `ItemObject::PropagateHitToAllDrivers`: through
+    `DriveBehavior::QueueItemReaction`, the port's own `<deque>` (known).
+  - `Item_Tick_Bomb` with an item that is not a bomb: its model has no
+    `item_effect_joint`, so a local vector stays unwritten and the console
+    and the port keep different stack words. A tool error (the input), not
+    the port's.
+- The crashes looked at under gdb were the tool's too: an item or an effect
+  of another kind, or a free pool entry, whose pointer member is 0; the port
+  then reads near address 0, which the console's memory allows. Item ticks,
+  their helpers and effect updates need an object of their own kind: next,
+  they are to be made through the game's own functions
+  (`ItemObject_SpawnWithAlias`, `DrawEffect_SpawnDirect`) in the same copy
+  before the call.
+- `Game_Shutdown` and `Effect_ParticleBurst_Update` (with a random effect)
+  hang; a file load (`clNormal3D`, `clRom`) stops the console's side in
+  about 20 effect and model functions.
