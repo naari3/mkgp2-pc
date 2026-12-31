@@ -1052,7 +1052,8 @@ __attribute__((constructor)) static void start(void) {
       for (int k = 0; k < s_nwide; k++) if (strstr(b, s_wide[k].class)) s_fn[s_nfn].wide |= 1 << k;
       s_nfn++;
     } else if (sscanf(line, "D %x %x %x %s", &x, &y, &z, a) == 4) {
-      if (s_nrandom < 8 && y == 4 && (strcmp(a, "seed") == 0 || strstr(a, "RandSeed") && a[0] == 'g' || strcmp(a, "g_vsSharedSeed") == 0))
+      if (s_nrandom < 8 && (y == 4 && (strcmp(a, "seed") == 0 || strstr(a, "RandSeed") && a[0] == 'g' || strcmp(a, "g_vsSharedSeed") == 0) ||
+                            strcmp(a, "g_lcgState") == 0)) /* rand()'s state (8 bytes in symbols.txt, the word at +0) */
         s_random[s_nrandom++] = z;
       if (s_nobj % 4096 == 0) s_obj = realloc(s_obj, (s_nobj + 4096) * sizeof *s_obj);
       s_obj[s_nobj++] = (Obj){x, y, z, strdup(a), strncmp(a, "__vt__", 6) == 0, strcmp(a, "g_itemObjectManager") == 0};

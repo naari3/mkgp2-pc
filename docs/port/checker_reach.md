@@ -33,8 +33,8 @@ plays found on 2026-12-31 were of sanitizer builds without `address`.)
 | | functions |
 |---|---|
 | game functions in `main.dol` (units under `game/`) | 5,470 |
-| called by some play | 4,154 |
-| never called | 1,316 |
+| called by some play | 4,200 |
+| never called | 1,270 |
 | functions the checker watches that some play called | 3,147 |
 | of those, compared at least once | 2,854 |
 | called, never compared | 293 |
@@ -61,15 +61,15 @@ function the checker watches, the libraries included.)
 
 ## Never called
 
-`never_called.py` puts each of the 1,316 in one group:
+`never_called.py` puts each of the 1,270 in one group (2026-12-31, after the card plays with `--poke`):
 
 | Group | Functions | Meaning |
 |---|---|---|
-| developer screens | 374 | Every called function that leads to it belongs to the developers' screens (the debug scene list: `clYokome`, `clEzTop`, `clMiyazaki`, `clHidaka`, `DbgMenu`; [`debug.md`](debug.md)). A cabinet never shows them. |
-| branch | 331 | A function the plays called refers to it; the plays never took that path |
+| developer screens | 372 | Every called function that leads to it belongs to the developers' screens (the debug scene list: `clYokome`, `clEzTop`, `clMiyazaki`, `clHidaka`, `DbgMenu`; [`debug.md`](debug.md)). A cabinet never shows them. |
+| branch | 309 | A function the plays called refers to it; the plays never took that path |
 | not watched | 298 | The port has no body of its own for it (no line in the checker's table): expanded into its callers by clang (`auto_ptr` destructors, small accessors, `__sinit_*`), or replaced by the port (`OSReport`, `DebugPrintf`, `OSPanic`). Not countable. |
-| virtual, class never used | 165 | Only in a virtual table of a class no play used at all |
-| virtual, class used | 81 | Only in a virtual table; the class was used, that slot never called |
+| virtual, class never used | 141 | Only in a virtual table of a class no play used at all |
+| virtual, class used | 83 | Only in a virtual table; the class was used, that slot never called |
 | data only | 53 | Only in a table of the game's (a state machine, a list of callbacks) |
 | unwatched | 12 | Referred to only by functions the checker does not watch |
 | dead callers | 2 | Referred to only by functions that are themselves never called and that nothing called leads to (`Min<f>`, `Max<f>` of `clDNFlash`) |
@@ -167,7 +167,7 @@ open work.
 
 ### What a cabinet never reaches
 
-- The developers' screens (374, above), and the functions only they lead to
+- The developers' screens (372, above), and the functions only they lead to
   (`clCSScenePlayDemo` is made only from `clMiyazaki`'s menu, the attract
   loop has its own demo).
 - The 2 "dead callers".

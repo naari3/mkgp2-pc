@@ -75,3 +75,4 @@ run__18clRsContinueTaskBTFv  # the panel's positions nobody has written (as Choi
 Update__5clSeaFv  # vertex data keeps the console's byte order (GXDATA_F32 in WaveTex::UpdateUV), as display lists
 Update__8clRippleFv  # vertex data keeps the console's byte order (GXDATA_F32), as display lists
 BuildKeys__9NameEntryFv  # SJIS_WORD reads two bytes of a string in the port's memory as one halfword; the checker reads the port's memory by words
+__ct__Q223@unnamed@mapobject_cpp@8clModelMFP10clNormal3DP8ModelDef  # the class's table pointer stands behind its members in main.dol (clModel: next, def, jobj, frame, offset, then the virtuals)
