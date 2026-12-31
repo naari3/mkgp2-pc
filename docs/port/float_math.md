@@ -136,9 +136,33 @@ anything taken from it belongs in the repository.
 `main.dol` and in the port's build, without a play. A loop MWCC unrolled
 counts several times there, so another number is only a hint.
 
+Constructors and destructors are compared too: the table takes the port's
+own body (`mkgp2pc_ct__…`, `mkgp2pc_dt1__…`) instead of the bridge with MWCC's
+calling convention, and gives the console's destructor the flag -1 (destroy,
+no delete; a `K` in the signature is a constant argument for the console's
+side only). The table pointers a destructor writes on the way down are not
+compared: the object is dead after it and clang leaves those stores out. A
+virtual call that reaches clang's wrapper for a deleting destructor
+(`__mwdt._ZN…D0Ev`) or the bridge with MWCC's convention runs the console's
+destructor with the flag the console's code passed (`H` lines of the table).
+A word the console wrote into memory the port has given back meanwhile is
+skipped with a note. MWCC guards a function's static with a byte `init$N`;
+where the port has none (a constant start value) the guard reads as set.
+
+A GX call that only sends commands (`GXSet*`, `GXLoad*`, `GXBegin`, the vertex
+writes to the write-gather pipe, `GXCallDisplayList`, the copies and syncs)
+is passed over on the console's side, so that the drawing functions are
+compared up to what they hand to the graphics processor; what reaches the
+screen itself is not compared. `DebugPrintf` is passed over too. `rand` and
+`srand` run main.dol's code on the port's state (`mkgp2pc_rand_next` stands
+for `g_lcgState`), as do `__construct_array`, `__destroy_arr` and `GXProject`;
+`__ctype_map` and `Unit01` are read from main.dol. The `printf` family stops
+the comparison: MSL's formatter does not come through the interpreter whole.
+
 What the check cannot do:
 
-- A call that reaches the OS, GX, the disc, or a variable the port does not
+- A call that reaches the OS, the disc, a GX call that answers or fills an
+  object of the game (`GXGet*`, `GXInit*`), or a variable the port does not
   have is given up (`report --stopped` lists the reasons). `new` and `delete` are
   followed; the time they measure of themselves is not compared.
 - Differences that are none (`port/tools/lockstep_known.txt`; `report` leaves them out, `--all` shows them): display lists (`DObj_*`, `DList_*`: the port
@@ -150,10 +174,18 @@ What the check cannot do:
   link packets, whose bytes the port keeps in the console's order
   (`SyncSlot_ApplyCourseChoice`, `clCSPartsContPlayerBT::Update`,
   `clFlowCourse::Update` when it takes the vote), functions the port has patched (`clFlowEntry::Poll`, `Draw`), the
-  port's own `<deque>` (`DriveBehavior::QueueItemReaction`), row -1 of
+  port's own `<deque>` and `<vector>` (`DriveBehavior::QueueItemReaction`, the bits of `clCollPlayer::RunCollisionSweep`), row -1 of
   `g_itemClassTable` (`KartDriver::UseItem` without an item,
   `docs/notes/original_bugs.md`), and pointers to static functions
   (`CObjInfoInit`).
+- A byte table the console's code copies to its stack word by word and then
+  reads by bytes (`Item_Tick_KartPart`'s piece colours): the interpreter's
+  stack keeps the port's byte order, so those bytes come out in the wrong
+  order.
+- Where symbols.txt gives a constant object of main.dol a size that covers
+  the unnamed tables behind it (`g_dashSetsYI` covered `warpTable` and
+  `dashTable`), the table uses the size of the port's object, so that the
+  rest is read from main.dol.
 - 64-bit integers in structures have their two words the other way round. The
   table names them (`WIDE` in `lockstep_check.py`); a new one looks like two
   neighbouring words swapped.
@@ -170,6 +202,14 @@ difference left; every one that `report` still lists is of the kinds above.
 The same for the 32 time attack courses with the automatic driver and the
 ghost (1,130 functions compared in 49 million calls), the eight challenge
 games, the attract loop, the test menu and a continue.
+
+2026-12-31, the four plays of `dol_check.py` (solo race, continue, attract,
+test menu): with constructors, destructors, the GX commands and the rest
+above, 2,195 functions are compared instead of 1,785 (2,798 called instead of
+2,335). No new difference of the game's code; what came up was the tail
+padding of `clMenuNode`, `clFlowCCInterface` and `clGetCoinLine` (the derived
+classes' first members 2 or 3 bytes early on the host, named in the decomp
+since) and the kinds listed above.
 
 Time attack ghosts (`port/tools/ghost_check.py`): each of the 32 recordings
 on the disc drives its kart to the goal, and the goal time fits the record
