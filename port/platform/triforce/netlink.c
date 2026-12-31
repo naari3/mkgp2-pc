@@ -608,6 +608,13 @@ static void chan_input(const uint8_t* d, int size, const struct sockaddr_in* fro
     s_dropped++;
     return;
   }
+  if (s_peer[peer].fixed == 1 && s_peer[peer].host.s_addr != from->sin_addr.s_addr) {
+    /* That cabinet's address was given (MKGP2PC_LINK_PEERS): another
+     * sender only names it (census.md 88). In a room, mkgp2pc_meet_allows
+     * has already kept out what does not come from a member. */
+    s_dropped++;
+    return;
+  }
   if (!s_peer[peer].known) { /* it knows this cabinet from its MKGP2PC_LINK_PEERS and no announcement comes through */
     s_peer[peer].known = 1;
     s_peer[peer].host = from->sin_addr;
@@ -2146,6 +2153,28 @@ void mkgp2pc_netlink_room_peer(int index, uint32_t host, uint16_t port) {
   s_peer[index].host.s_addr = host;
   s_peer[index].port = port;
   s_peer[index].local = 0;
+}
+
+/* The game's receiving side (PcbConn.cpp, PCBCheck.cpp patches) found a
+ * message no copy of this game sends: why 0 a length that breaks the
+ * stream (the connection is cut), 1 another length than its kind has, 2 a
+ * display block outside the display context, 3 a number out of range (left
+ * out). Logged a few times per cabinet and kind (census.md 88). */
+void mkgp2pc_netlink_bad_message(int cabinet, int type, int length, int why) {
+  static const char* const what[] = {"a length that breaks the stream: connection cut",
+                                     "another length than such a message has: left out",
+                                     "a display block outside the display context: left out",
+                                     "a number out of range: left out"};
+  static unsigned count[MAX_CABINETS + 1][4];
+  unsigned* n;
+  if (cabinet < 0 || cabinet > MAX_CABINETS || why < 0 || why > 3) {
+    return;
+  }
+  n = &count[cabinet][why];
+  if (++*n <= 3 || (*n & (*n - 1)) == 0) {
+    fprintf(stderr, "link: cabinet %d sent a message of type %d, %d bytes, with %s (%u times)\n", cabinet, type, length,
+            what[why], *n);
+  }
 }
 
 /* ---- for the game flow (linkflow.c) ------------------------------------------ */

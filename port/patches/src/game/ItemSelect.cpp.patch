@@ -1,0 +1,26 @@
+--- a/src/game/ItemSelect.cpp
++++ b/src/game/ItemSelect.cpp
+@@ -261,7 +261,11 @@ inline void ItemSelect::StopSpin(unsigned int buttons) {
+             timer = 1;
+             spinning = 0;
+         }
++#ifdef __MWERKS__
+     } else if (result >= 0) {
++#else
++    } else if (result >= 0 && result < 10) { /* PC port: a slot of slots[10] (census.md 88) */
++#endif
+         lastSlot = result;
+         timer = 1;
+         spinning = 0;
+@@ -392,7 +396,11 @@ int ItemSelect::StartRouletteSpin(KartDriver *kart, int unused, int hostSlot) {
+     if (g_gameMode == GAMEMODE_VS) {
+         if (g_isCommHost == 1) {
+             RollSlot();
++#ifdef __MWERKS__
+         } else if (hostSlot > 0) {
++#else
++        } else if (hostSlot > 0 && hostSlot <= 10) { /* PC port: a slot of slots[10] from the host (census.md 88) */
++#endif
+             slot = hostSlot - 1;
+         } else {
+             return -1;
