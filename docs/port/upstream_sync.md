@@ -201,10 +201,12 @@ sync; the checks below do.
    python3 port/tools/dol_check.py --iso <image>
    ```
 
-   builds the lockstep executable and makes four plays with it at the same
+   builds the lockstep executable and makes six plays with it at the same
    time: a solo race, a race that runs out of time with a continue, the
-   attract loop and the test menu (`--versus` adds a linked race). About six
-   minutes with the build. It finds what the
+   attract loop, the test menu, one challenge game and a race in which the
+   items that stick to a kart are handed out (`--versus` adds a linked
+   race). About eight minutes with the build. `--more` (by hand, not on
+   every sync) adds the long plays. It finds what the
    comparison without a play cannot: a wrong operator or order of operands,
    two arguments swapped, another value in a table. Known differences are in
    `port/tools/lockstep_known.txt`, each with its reason; the report must
