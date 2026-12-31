@@ -56,7 +56,28 @@ keys, a controller drives its game also while another window has the focus
 (`background=0` turns that off): two cabinets on one PC are two windows, and
 only one of them can have the focus.
 
-Not done: force feedback (the cabinet's wheel motor, `StrPcb`).
+### Vibration
+
+What shakes the cabinet's wheel runs the controller's two motors: kerbs,
+bumps and splashing water, landing after a jump, the end of a long drift,
+karts bumping into each other (`clCarObject` in `car.cpp`). The game sends the wheel
+board one packet per frame with a level of -127..127, already scaled by the
+test menu's steering power (off, half, full; full is the default);
+`drive_board.c` keeps it and `input_pad.c` hands its size to
+`SDL_RumbleJoystick`, both motors alike. A shake swings to one side for two
+frames and rests for one; the controller holds a level three frames longer,
+so that it feels like one shake. When the game stops sending (pause), the
+motors stop after a fifth of a second. `rumble=<percent>` in `MKGP2PC_PAD`
+makes it weaker, `rumble=0` turns it off (the launcher's 縁石や衝突で振動させる).
+A controller without motors gives one line in the log.
+
+Checked 2026-12-31 (Linux, test gamepad, a race on autodrive): the packets
+have levels 88 and 127 in the rhythm the game's code gives them, the test
+gamepad receives strength 45410 of 65535 for level 88 and 0 after it, and
+nothing with `rumble=0`. **No real controller has vibrated yet.**
+
+Not done: the wheel's own motor (centring force and damping) on a racing
+wheel; why is in stand_ins.md.
 
 ### Two players on one PC
 
@@ -113,6 +134,7 @@ Entries separated by `;`; what is not named keeps its default.
 | `curve=<x>` | how the wheel follows the axis beyond the deadzone: position = travel ^ x (0.2 .. 5, default 1 = a straight line). 2 gives a stick finer control around the centre: at half its travel it turns a quarter, full travel is still full lock |
 | `pedalcurve=<x>` | the same for the accelerator and the brake (default 1) |
 | `player=<n>` | without `device=`: the n-th controller of the default order instead of the first (two players on one PC, below). Default `MKGP2PC_PAD_PLAYER`, else 1 |
+| `rumble=<n>` | percent of the vibration (default 100, 0 = none) |
 | `background=0` | the controller counts only while the game window has the focus (default 1: also without it) |
 
 Sources:
@@ -138,13 +160,14 @@ which is the way to find them without the settings page.
 | コントローラを使う (off) | `MKGP2PC_PAD=off` |
 | デバイス: 自動 or a name; 再検索 looks again | `device=` |
 | the list: one source per action. 変更 asks for it (turn the wheel to the right / press the pedal / press the button), 外す leaves the action without one, 既定に戻す gives the default back | `steer=`, `<action>=` |
+| 縁石や衝突で振動させる (off) | `rumble=0` |
 | ハンドルの遊び (%) | `deadzone=` |
 | ハンドルの切れ幅 (%) | `range=` |
 | ハンドルの曲線 | `curve=` |
 | ペダルの曲線 | `pedalcurve=` |
 
 Only what differs from the defaults is written; with nothing changed the
-variable is not set. Ini file: section `[pad]` (`on`, `device`, `deadzone`,
+variable is not set. Ini file: section `[pad]` (`on`, `rumble`, `device`, `deadzone`,
 `range`, `curve`, `pedalcurve`, `steer` and the action names; empty = default, `-` = none).
 
 The numbers have to be the game's, and the game gets them from SDL, so the

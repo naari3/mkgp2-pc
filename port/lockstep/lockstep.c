@@ -275,6 +275,10 @@ static int s_nrandom;
  * a colour built a byte at a time and copied by lwz/stw must keep the
  * port's order. */
 static uint8_t s_stackBytes[PSTACK / 8];
+/* The same for halfwords: a string of 16-bit characters copied there is
+ * read a byte at a time by sprintf (console_text, TextManager::SetTextW). */
+static uint8_t s_stackHalves[PSTACK / 8];
+#define STACK_HALF(a) (s_stackHalves[((a) - (uint32_t)(uintptr_t)s_stack) >> 3] >> (((a) - (uint32_t)(uintptr_t)s_stack) & 7) & 1)
 #define STACK_BYTE(a) (s_stackBytes[((a) - (uint32_t)(uintptr_t)s_stack) >> 3] >> (((a) - (uint32_t)(uintptr_t)s_stack) & 7) & 1)
 static uint64_t env_read(uint32_t a, int n) {
   uint64_t v = 0;
@@ -333,6 +337,8 @@ static void env_write(uint32_t a, int n, uint64_t v) {
       *(uint8_t*)(uintptr_t)(a + i) = v;
       if (n == 1) s_stackBytes[k >> 3] |= 1 << (k & 7);
       else s_stackBytes[k >> 3] &= ~(1 << (k & 7));
+      if (n == 2) s_stackHalves[k >> 3] |= 1 << (k & 7);
+      else s_stackHalves[k >> 3] &= ~(1 << (k & 7));
     }
     return;
   }
@@ -467,7 +473,11 @@ have:
 }
 static void console_text(uint32_t at, char* out, size_t n) {
   size_t i = 0;
-  while (i + 1 < n && (out[i] = env_read(at + i, 1))) i++;
+  for (; i + 1 < n; i++) {
+    uint32_t a = at + i;
+    if (a - (uint32_t)(uintptr_t)s_stack < PSTACK && STACK_HALF(a)) a ^= 1;
+    if (!(out[i] = env_read(a, 1))) break;
+  }
   out[i] = 0;
 }
 static int console_printf(const char* name) {
@@ -759,7 +769,14 @@ static void run_console(Call* c, uint32_t* sp) {
     }
     v = to_console(v, 1);
     if (gi <= 10) gk_r[gi++] = v;
-    else { env_write(out, 4, v); out += 4; }
+    else {
+      /* a narrow argument on the stack: the console's code reads the last
+       * byte or halfword of its word, which is the first in the port's order */
+      if (*s == 'b' || *s == 'B') v = (v & 0xFFFFFF) | v << 24;
+      else if (*s == 'h' || *s == 'H') v = (v & 0xFFFF) | v << 16;
+      env_write(out, 4, v);
+      out += 4;
+    }
   }
   c->args = (uint32_t)(uintptr_t)sp;
   c->argsEnd = (uint32_t)(uintptr_t)arg;

@@ -61,7 +61,7 @@ window. Empty fields show their default as grey text.
 | 基本 | card file (empty = `card.bin` in the folder) | `MKGP2PC_CARD_FILE` |
 | 基本 | skip the device check and the NOTICE at start-up (see below) | `MKGP2PC_BOOT_SKIP` |
 | 基本 | close this window after starting | (launcher only) |
-| 基本 | camera: なし, or one of the cameras connected when the list is opened (by name); [camera.md](camera.md) | `MKGP2PC_CAMERA` |
+| 基本 | camera: なし, or one of the cameras connected when the list is opened (by name); [camera.md](camera.md). なし is the default. With a camera, the photo goes to the opponents in a linked game; a line under the list says so | `MKGP2PC_CAMERA` |
 | 表示 | aspect 4:3 or 16:9 (4:3 = not set); what 16:9 does is in widescreen.md | `MKGP2PC_ASPECT` |
 | 表示 | 16:9 only (grey at 4:3): race HUD and the corner parts of menu screens (title bar, timer, CREDIT) where 4:3 has them (centre, not set) or at the edges (`edge`); shown as UI は中央 / UI は両端; ini `wide_hud=center|edge` (widescreen.md) | `MKGP2PC_WIDE_HUD` |
 | 表示 | window size: height 480 x factor, width from the aspect. 4:3 offers 1 to 6, 16:9 offers 1, 1.5 (1280x720), 2, 2.25 (1920x1080), 3, 4.5. | `MKGP2PC_SCALE` |
@@ -80,7 +80,7 @@ window. Empty fields show their default as grey text.
 | 通信 | first port | `MKGP2PC_LINK_PORT` |
 | 通信 | room name and rendezvous server for play between distant PCs (internet_play.md) | `MKGP2PC_LINK_ROOM`, `MKGP2PC_LINK_SERVER` |
 | キー | two keys per action | `MKGP2PC_KEYS` |
-| コントローラ | game controller or wheel: on / off, which one, one source per action, steering dead zone and range, the curves of the wheel and the pedals (controller.md) | `MKGP2PC_PAD` |
+| コントローラ | game controller or wheel: on / off, which one, one source per action, steering dead zone and range, the curves of the wheel and the pedals, vibration (controller.md) | `MKGP2PC_PAD` |
 | その他 | free lines `NAME=VALUE` (applied last, so they win); ログを開く opens `gfx.log`, フォルダーを開く the program's folder | any |
 
 Variables for investigation (`MKGP2PC_TRACE_*`, `MKGP2PC_SCRIPT`,

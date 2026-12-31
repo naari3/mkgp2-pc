@@ -44,6 +44,9 @@
  *   background=0    the controller counts only while the window has the
  *                   focus. Default 1: it drives its copy also when another
  *                   window has the focus, as each cabinet's wheel does
+ *   rumble=<n>      percent of the controller's vibration (default 100, 0 =
+ *                   none): what shakes the cabinet's wheel (kerbs,
+ *                   landings, bumps) runs the controller's motors instead
  * A source is
  *   a<n>            joystick axis n, its whole travel: lowest value =
  *                   released (pedal) or left (wheel)
@@ -79,6 +82,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <mkgp2pc/triforce.h>
+
 enum { SRC_NONE, SRC_AXIS, SRC_BUTTON, SRC_HAT, SRC_GP_AXIS, SRC_GP_BUTTON };
 enum { AX_WHOLE, AX_REVERSED, AX_UPPER, AX_LOWER };
 typedef struct {
@@ -107,6 +112,7 @@ static SDL_Gamepad* s_gamepad;
 static SDL_JoystickID s_id;
 #define VIRTUALS 4
 static SDL_Joystick* s_virtual[VIRTUALS];
+static int s_rumble = 100;
 static int s_player; /* player= (0: MKGP2PC_PAD_PLAYER, else 1) */
 static bool s_background = true;
 static float s_rest[3]; /* steer, accel, brake when the controller was opened */
@@ -227,6 +233,8 @@ static void parse_settings(void) {
       s_deadzone = atoi(eq) < 0 ? 0 : atoi(eq) > 90 ? 90 : atoi(eq);
     } else if (strcmp(item, "player") == 0) {
       s_player = atoi(eq) < 1 ? 1 : atoi(eq) > 8 ? 8 : atoi(eq);
+    } else if (strcmp(item, "rumble") == 0) {
+      s_rumble = atoi(eq) < 0 ? 0 : atoi(eq) > 100 ? 100 : atoi(eq);
     } else if (strcmp(item, "background") == 0) {
       s_background = atoi(eq) != 0;
     } else if (strcmp(item, "curve") == 0 || strcmp(item, "pedalcurve") == 0) {
@@ -505,6 +513,11 @@ static void log_changes(void) {
   }
 }
 
+static bool SDLCALL virtual_rumble(void* slot, Uint16 low, Uint16 high) {
+  fprintf(stderr, "pad: test controller %d rumble %u %u\n", (int)(intptr_t)slot + 1, low, high);
+  return true;
+}
+
 static void make_virtual(int slot, const char* kind) {
   SDL_VirtualJoystickDesc desc;
   SDL_INIT_INTERFACE(&desc);
@@ -520,6 +533,8 @@ static void make_virtual(int slot, const char* kind) {
     desc.nhats = 1;
     desc.name = "mkgp2pc test wheel";
   }
+  desc.userdata = (void*)(intptr_t)slot;
+  desc.Rumble = virtual_rumble;
   SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
   s_virtual[slot] = id != 0 ? SDL_OpenJoystick(id) : NULL;
   if (s_virtual[slot] == NULL) {
@@ -608,6 +623,50 @@ void mkgp2pc_pad_event(const SDL_Event* e) {
   }
 }
 
+/*
+ * The cabinet's wheel vibration on the controller's motors. The game sends
+ * the wheel board one command packet per frame; a shake swings to one side
+ * for two or three frames, rests for one and swings back. Only the strength
+ * means something to a rumble motor, and one frame's rest is shorter than
+ * its run-down, so a level is held for HOLD frames after its last packet.
+ * Each call to SDL lasts a fifth of a second at most and is renewed: when
+ * the game stops sending (pause, end), the motors stop by themselves.
+ */
+static void rumble(void) {
+  enum { HOLD = 3 };
+  static unsigned packets;
+  static int level, held, sent, age;
+  int now;
+  unsigned n = mkgp2pc_wheel_vibration(&now);
+  if (s_rumble == 0 || !s_used) {
+    return;
+  }
+  if (n == packets) {
+    now = 0;
+  }
+  packets = n;
+  if (now >= level) {
+    level = now;
+    held = HOLD;
+  } else if (held > 0) {
+    held--;
+  } else {
+    level = now;
+    held = HOLD;
+  }
+  if (level == sent && (level == 0 || ++age < 6)) {
+    return;
+  }
+  sent = level;
+  age = 0;
+  Uint16 strength = (Uint16)((level > 127 ? 127 : level) * s_rumble * 65535 / (127 * 100));
+  static bool told;
+  if (!SDL_RumbleJoystick(s_joy, strength, strength, 200) && !told) {
+    told = true;
+    fprintf(stderr, "pad: this controller does not vibrate: %s\n", SDL_GetError());
+  }
+}
+
 /* Once per pass over the window's events: buttons become actions. */
 void mkgp2pc_pad_poll(void) {
   if (s_joy == NULL) {
@@ -647,6 +706,7 @@ void mkgp2pc_pad_poll(void) {
       s_fire(action, down);
     }
   }
+  rumble();
 }
 
 /* The wheel (-1 left .. 1 right) and the pedals (0 .. 1). false: no

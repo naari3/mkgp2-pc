@@ -108,7 +108,7 @@ typedef struct {
   /* the controller (MKGP2PC_PAD): row 0 is the wheel, row i + 1 is kActions[i].
    * A row holds a source as the game reads it ("a2~", "b3"), "" for the
    * game's default and "-" for nothing. */
-  int padOn;
+  int padOn, padRumble;
   wchar_t padDevice[128]; /* "" = the game's own choice */
   wchar_t padDeadzone[8], padRange[8], padCurve[8], padPedalCurve[8];
   wchar_t pad[ACTIONS + 1][24];
@@ -134,6 +134,7 @@ static void defaults(Settings* s) {
   s->shadowSmooth = 1;
   s->pcbId = 1;
   s->padOn = 1;
+  s->padRumble = 1;
   defaults_keys(s);
 }
 
@@ -207,6 +208,7 @@ static void load_settings(Settings* s) {
     }
   }
   s->padOn = (int)GetPrivateProfileIntW(L"pad", L"on", 1, g_ini) != 0;
+  s->padRumble = (int)GetPrivateProfileIntW(L"pad", L"rumble", 1, g_ini) != 0;
   GetPrivateProfileStringW(L"pad", L"device", L"", s->padDevice, LEN(s->padDevice), g_ini);
   GetPrivateProfileStringW(L"pad", L"deadzone", L"", s->padDeadzone, LEN(s->padDeadzone), g_ini);
   GetPrivateProfileStringW(L"pad", L"range", L"", s->padRange, LEN(s->padRange), g_ini);
@@ -278,8 +280,9 @@ static int save_settings(const Settings* s) {
     swprintf(text, LEN(text), L"%d,%d", s->keys[i][0], s->keys[i][1]);
     WritePrivateProfileStringW(L"keys", kActions[i].id, text, g_ini);
   }
-  /* [pad] holds one more name than the actions: "on" */
+  /* [pad] holds more names than the actions: "on", "rumble", ... */
   WritePrivateProfileStringW(L"pad", L"on", s->padOn ? L"1" : L"0", g_ini);
+  WritePrivateProfileStringW(L"pad", L"rumble", s->padRumble ? L"1" : L"0", g_ini);
   WritePrivateProfileStringW(L"pad", L"device", s->padDevice, g_ini);
   WritePrivateProfileStringW(L"pad", L"deadzone", s->padDeadzone, g_ini);
   WritePrivateProfileStringW(L"pad", L"range", s->padRange, g_ini);
@@ -426,6 +429,7 @@ static void apply_environment(const Settings* s) {
     if (s->padCurve[0] != 0 && _wtof(s->padCurve) > 0) n += swprintf(text + n, LEN(text) - n, L"curve=%.2f;", _wtof(s->padCurve));
     if (s->padPedalCurve[0] != 0 && _wtof(s->padPedalCurve) > 0)
       n += swprintf(text + n, LEN(text) - n, L"pedalcurve=%.2f;", _wtof(s->padPedalCurve));
+    if (!s->padRumble) n += swprintf(text + n, LEN(text) - n, L"rumble=0;");
     for (int i = 0; i < PAD_ROWS; i++) {
       if (s->pad[i][0] != 0) {
         n += swprintf(text + n, LEN(text) - n, L"%ls=%ls;", pad_id(i), s->pad[i][0] == L'-' ? L"" : s->pad[i]);
@@ -556,7 +560,7 @@ enum {
   ID_LINK, ID_PCB, ID_PEERS, ID_PORT, ID_ROOM, ID_SERVER,
   ID_KEYS, ID_KEY_SET1, ID_KEY_SET2, ID_KEY_CLEAR1, ID_KEY_CLEAR2, ID_KEY_RESET,
   ID_EXTRA, ID_OPEN_LOG, ID_OPEN_FOLDER,
-  ID_PAD_ON, ID_PAD_DEVICE, ID_PAD_FIND, ID_PADS, ID_PAD_SET, ID_PAD_CLEAR, ID_PAD_DEFAULT, ID_PAD_RESET, ID_PAD_DEADZONE,
+  ID_PAD_ON, ID_PAD_RUMBLE, ID_PAD_DEVICE, ID_PAD_FIND, ID_PADS, ID_PAD_SET, ID_PAD_CLEAR, ID_PAD_DEFAULT, ID_PAD_RESET, ID_PAD_DEADZONE,
   ID_PAD_RANGE, ID_PAD_CURVE, ID_PAD_PEDAL_CURVE,
 };
 #define TIMER_GAME 1
@@ -701,6 +705,7 @@ static void create_controls(void) {
   y += 34;
   label(0, L"カメラ", X, y + 3, 110, 18);
   combo(0, X + 116, y, 300, ID_CAMERA);
+  label(0, L"カメラを選ぶと、通信対戦では撮った写真が相手にも送られます。", X + 116, y + 30, W - 116, 18);
 
   /* 表示 */
   y = 48;
@@ -802,7 +807,8 @@ static void create_controls(void) {
 
   /* コントローラ */
   y = 44;
-  check(5, L"コントローラを使う", X, y, W, ID_PAD_ON);
+  check(5, L"コントローラを使う", X, y, 200, ID_PAD_ON);
+  check(5, L"縁石や衝突で振動させる", X + 250, y, W - 250, ID_PAD_RUMBLE);
   y += 28;
   label(5, L"デバイス", X, y + 3, 70, 18);
   combo(5, X + 76, y, W - 76 - 88, ID_PAD_DEVICE);
@@ -971,6 +977,7 @@ static void settings_to_window(void) {
   SetDlgItemTextW(g_wnd, ID_PORT, g_set.port);
   SetDlgItemTextW(g_wnd, ID_EXTRA, g_set.extra);
   CheckDlgButton(g_wnd, ID_PAD_ON, g_set.padOn);
+  CheckDlgButton(g_wnd, ID_PAD_RUMBLE, g_set.padRumble);
   SetDlgItemTextW(g_wnd, ID_PAD_DEADZONE, g_set.padDeadzone);
   SetDlgItemTextW(g_wnd, ID_PAD_RANGE, g_set.padRange);
   SetDlgItemTextW(g_wnd, ID_PAD_CURVE, g_set.padCurve);
@@ -1009,6 +1016,7 @@ static void window_to_settings(void) {
   GetDlgItemTextW(g_wnd, ID_EXTRA, g_set.extra, LEN(g_set.extra));
   if (g_set.pcbId < 0) g_set.pcbId = 0;
   g_set.padOn = checked(ID_PAD_ON);
+  g_set.padRumble = checked(ID_PAD_RUMBLE);
   GetDlgItemTextW(g_wnd, ID_PAD_DEADZONE, g_set.padDeadzone, LEN(g_set.padDeadzone));
   GetDlgItemTextW(g_wnd, ID_PAD_RANGE, g_set.padRange, LEN(g_set.padRange));
   GetDlgItemTextW(g_wnd, ID_PAD_CURVE, g_set.padCurve, LEN(g_set.padCurve));

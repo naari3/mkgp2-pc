@@ -47,7 +47,7 @@ KEYS = "left right accel brake item cancel coin card test service pause step fas
 
 def every(value, but=()):
     return ("[settings]\niso=disc.iso\n" + "".join(f"{n}={value}\n" for n in NUMBERS if n not in but) + "[keys]\n" +
-            "".join(f"{n}={value}\n" for n in KEYS) + "[pad]\non=1\ndevice=" + value + "\ndeadzone=" + value + "\nrange=" + value +
+            "".join(f"{n}={value}\n" for n in KEYS) + "[pad]\non=1\nrumble=" + value + "\ndevice=" + value + "\ndeadzone=" + value + "\nrange=" + value +
             "\ncurve=" + value + "\npedalcurve=" + value + "\n" + "".join(f"{n}={value}\n" for n in ["steer"] + KEYS) + "[env]\n" + value +
             "=" + value + "\n")
 

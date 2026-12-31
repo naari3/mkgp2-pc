@@ -269,6 +269,10 @@ void mkgp2pc_data_loaded(int kind, void* data, uint32_t size) {
      * (only CourseBgm_Load.c and CourseBgm_Free.c name g_autoDrivePath). The
      * load site gives no size. Left as it is. */
     break;
+  case 10:
+    /* PORT_DATA_SOUND_FILE: MusyX's PC target reads the console's byte order
+     * itself (census.md section 69). */
+    break;
   case MKGP2PC_DATA_TPL:
     tpl((uint8_t*)data, size);
     break;

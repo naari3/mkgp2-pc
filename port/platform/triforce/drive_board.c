@@ -8,12 +8,25 @@
  *   'H' hi lo   current wheel position, 0..0x3FF, centre 0x1FF
  * It also gives up when nothing has arrived for a while.
  *
- * The game's power-on check (TimerTick__6StrPcbFv) raises output bit 0x80 of the
- * I/O board and waits for "C01", then ramps the strength down, drops the bit
- * and waits for "C06". This stand-in therefore answers every packet with
- * "C01" while the bit is high and "C06" while it is low. That is inferred
- * from the game's code alone, not from a real board; the wheel never moves
- * and force feedback output is dropped.
+ * Output bit 0x80 of the I/O board starts and stops the motor. The game
+ * raises it for a race (ForceRun), takes "C01" as "started" and only then
+ * lets the strength of its commands grow from 0; it lowers the strength to
+ * 0, drops the bit and takes "C06" as "stopped". This stand-in answers every
+ * packet with "C01" while the bit is high. While it is low it says "C06"
+ * once and then gives the wheel's position (the centre). It must not repeat
+ * "C06": the bit goes out over the JVS bus a frame or more after the packet
+ * that ForceRun causes, so the answer to that packet would still say
+ * "stopped", the game would drop the bit again, and the strength would stay
+ * at 1/60 for the whole race (as it did until 2026-12-31). All this is
+ * inferred from the game's code alone, not from a real board; the wheel
+ * never moves.
+ *
+ * A command packet: FF FF, position (14 bits, low byte first), motor
+ * strength, 0, damper, 0, vibration (signed, -127..127, already scaled by
+ * the test menu's steering power), 0. The vibration is kept for the
+ * controller's rumble motors (port/gfx/input_pad.c); position, strength and
+ * damper would need a wheel with a motor and are dropped
+ * (docs/port/stand_ins.md).
  */
 #include <stdint.h>
 #include <string.h>
@@ -22,10 +35,19 @@
 
 static uint8_t s_rx[64];
 static int s_rxLen;
+static uint8_t s_tx[10];
 static int s_txCount;
+static int s_vibration;
+static unsigned s_packets;
 static int s_enabled;
+static int s_stopped; /* "C06" was said since the bit went low */
 
-void mkgp2pc_jvs_outputs(uint8_t bits) { s_enabled = (bits & 0x80) != 0; }
+void mkgp2pc_jvs_outputs(uint8_t bits) {
+  s_enabled = (bits & 0x80) != 0;
+  if (s_enabled) {
+    s_stopped = 0;
+  }
+}
 
 void mkgp2pc_serial_write(int port, const uint8_t* data, int n) {
   if (port == 1) {
@@ -35,14 +57,30 @@ void mkgp2pc_serial_write(int port, const uint8_t* data, int n) {
   if (port != 0) {
     return;
   }
-  s_txCount += n;
-  while (s_txCount >= 10) {
-    s_txCount -= 10;
+  for (int i = 0; i < n; i++) {
+    if (s_txCount < 2 && data[i] != 0xFF) {
+      s_txCount = 0; /* not the start of a packet */
+      continue;
+    }
+    s_tx[s_txCount++] = data[i];
+    if (s_txCount < 10) {
+      continue;
+    }
+    s_txCount = 0;
+    s_vibration = (int8_t)s_tx[8];
+    s_packets++;
     if (s_rxLen + 3 <= (int)sizeof(s_rx)) {
-      memcpy(&s_rx[s_rxLen], s_enabled ? "C01" : "C06", 3);
+      static const uint8_t centre[3] = {'H', 0x01, 0xFF};
+      memcpy(&s_rx[s_rxLen], s_enabled ? (const uint8_t*)"C01" : s_stopped ? centre : (const uint8_t*)"C06", 3);
+      s_stopped = !s_enabled;
       s_rxLen += 3;
     }
   }
+}
+
+unsigned mkgp2pc_wheel_vibration(int* level) {
+  *level = s_vibration < 0 ? -s_vibration : s_vibration;
+  return s_packets;
 }
 
 int mkgp2pc_serial_read(int port, uint8_t* out, int max) {
