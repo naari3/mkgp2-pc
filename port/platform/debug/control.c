@@ -803,8 +803,10 @@ typedef uint32_t W;
 #include <signal.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
+#include <ucontext.h>
 /* port/lockstep/lockstep.c, when the checker is linked in */
-void lockstep_child(void) __attribute__((weak));
+void lockstep_child(void (*crash)(int, siginfo_t*, void*)) __attribute__((weak));
+const char* lockstep_where(uint32_t host, uint32_t* off) __attribute__((weak));
 void lockstep_child_done(void) __attribute__((weak));
 #endif
 #define MAX_CHAIN 96
@@ -827,6 +829,18 @@ typedef struct {
 static W call_now(uintptr_t fn, char kind, const W* w, char* out, size_t size);
 static int s_noStep;
 static volatile int* s_step = &s_noStep; /* the step running, also seen from outside the copy */
+#ifndef _WIN32
+/* the copy crashed: where, and which address it wanted, into the shared page
+ * behind the step (an address near 0: most likely an argument that no caller
+ * would pass) */
+static void child_crash(int sig, siginfo_t* si, void* ctx) {
+  uint32_t eip = (uint32_t)((ucontext_t*)ctx)->uc_mcontext.gregs[14 /* REG_EIP */], off = 0;
+  const char* name = lockstep_where ? lockstep_where(eip, &off) : NULL;
+  if (s_step != &s_noStep)
+    snprintf((char*)(uintptr_t)(s_step + 1), 300, " at %s+0x%x (0x%x) reading %p", name ? name : "?", (unsigned)off, (unsigned)eip, si->si_addr);
+  signal(sig, SIG_DFL);
+}
+#endif
 
 static W word_now(const CallWord* w, const W* res) {
   W v = w->v + (w->call ? res[w->call] : 0);
@@ -992,10 +1006,19 @@ static void cmd_call(Client* c, const char* arg) {
       void* m = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
       if (m != MAP_FAILED) s_step = m;
     }
+    if (s_step != &s_noStep) s_step[1] = 0;
     pid_t pid = fork();
     if (pid == 0) {
       close(fd[0]);
-      if (lockstep_child) lockstep_child();
+      struct sigaction sa;
+      memset(&sa, 0, sizeof sa);
+      sa.sa_sigaction = child_crash;
+      sa.sa_flags = SA_SIGINFO;
+      sigaction(SIGBUS, &sa, NULL);
+      sigaction(SIGFPE, &sa, NULL);
+      sigaction(SIGILL, &sa, NULL);
+      if (lockstep_where && lockstep_where(0xFFFFFFFFu, &(uint32_t){0})) lockstep_child(child_crash);
+      else sigaction(SIGSEGV, &sa, NULL);
       run_chain(step, count, out, sizeof out);
       if (lockstep_child_done) lockstep_child_done();
       if (write(fd[1], out, strlen(out) + 1) < 0) {
@@ -1011,10 +1034,13 @@ static void cmd_call(Client* c, const char* arg) {
     int status = 0, waited = 0;
     while (waitpid(pid, &status, WNOHANG) == 0) {
       if (++waited > seconds * 100) {
+        kill(pid, SIGILL); /* (child_crash says where it was) */
+        usleep(200000);
         kill(pid, SIGKILL);
         waitpid(pid, &status, 0);
         close(fd[0]);
-        say(c, "error hung in step %d (stopped after %d s), pid %d", *s_step, seconds, (int)pid);
+        say(c, "error hung in step %d (stopped after %d s)%s, pid %d", *s_step, seconds,
+            s_step != &s_noStep ? (const char*)(uintptr_t)(s_step + 1) : "", (int)pid);
         return;
       }
       usleep(10000);
@@ -1022,7 +1048,8 @@ static void cmd_call(Client* c, const char* arg) {
     ssize_t got = read(fd[0], out, sizeof out - 1);
     close(fd[0]);
     if (WIFSIGNALED(status) || got <= 0) {
-      say(c, "error crashed in step %d (signal %d), pid %d", *s_step, WIFSIGNALED(status) ? WTERMSIG(status) : 0, (int)pid);
+      say(c, "error crashed in step %d (signal %d)%s, pid %d", *s_step, WIFSIGNALED(status) ? WTERMSIG(status) : 0,
+          s_step != &s_noStep ? (const char*)(uintptr_t)(s_step + 1) : "", (int)pid);
       return;
     }
     out[got] = 0;

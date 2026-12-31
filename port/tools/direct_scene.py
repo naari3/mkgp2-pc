@@ -182,7 +182,7 @@ def main():
                         bad.append(name)
                     for k, v in rows.items():
                         t = total.setdefault(k, [0] * 5 + ["-"])
-                        total[k] = [a + b for a, b in zip(t, v)] + [v[5] if t[5] == "-" else t[5]]
+                        total[k] = [a + b for a, b in zip(t[:5], v)] + [v[5] if t[5] == "-" else t[5]]
         finally:
             g.quit()
 

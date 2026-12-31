@@ -1047,10 +1047,13 @@ static void report(void) {
 /* A copy made by fork() for one call (control.c's `call fork`): its own
  * notes and list, counted from nothing, so that they hold that call only. */
 static char s_base[2048];
-void lockstep_child(void) {
+void lockstep_child(void (*crash)(int, siginfo_t*, void*)) {
   char name[2100];
   if (!s_on || !s_base[0]) return;
   s_child = 1;
+  memset(&s_oldSegv, 0, sizeof s_oldSegv); /* what on_segv hands the port's own faults to */
+  s_oldSegv.sa_sigaction = crash;
+  s_oldSegv.sa_flags = SA_SIGINFO;
   snprintf(name, sizeof name, "%s.%d", s_base, (int)getpid());
   s_out = fopen(name, "w");
   if (!s_out) s_out = stderr;
@@ -1062,6 +1065,17 @@ void lockstep_child(void) {
     f->why[0] = 0;
     f->seconds = 0;
   }
+}
+/* the watched function an address of the port is in, or the next one below it */
+const char* lockstep_where(uint32_t host, uint32_t* off) {
+  int lo = 0, hi = s_nfn;
+  while (lo < hi) {
+    int m = (lo + hi) / 2;
+    if (s_fn[s_byHost[m]].host <= host) lo = m + 1; else hi = m;
+  }
+  if (!s_on || !lo) return NULL;
+  *off = host - s_fn[s_byHost[lo - 1]].host;
+  return s_fn[s_byHost[lo - 1]].name;
 }
 void lockstep_child_done(void) { report(); fflush(s_out); }
 

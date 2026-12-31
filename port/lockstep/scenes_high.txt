@@ -76,3 +76,201 @@ scene cardcheck_pages
   e = new __ct__12clFlowCCDateFv
   Unused14__12clFlowCCDateFv $e
   OnHidden__12clFlowCCDateFv $e
+
+# ---- the older menus, which no flow of this version opens ----
+scene yesno_window
+  load__16clMnYesNoManagerFi 0 2
+  YesNo_IsOpen__Fv
+  YesNo_Open__FiUc 0 1
+  YesNo_IsOpen__Fv
+  rep 40
+    update__16clMnYesNoManagerFv 0
+    draw__16clMnYesNoManagerFv 0
+  end
+  YesNo_SetPromptActive__FUc 1
+  YesNo_GetPromptActive__Fv
+  YesNo_ShowButtonText__Fb 1
+  rep 2
+    YesNo_SetChoice__Fi 1
+    rep 45
+      update__16clMnYesNoManagerFv 0
+      draw__16clMnYesNoManagerFv 0
+    end
+    YesNo_SetChoice__Fi 0
+    rep 45
+      update__16clMnYesNoManagerFv 0
+      draw__16clMnYesNoManagerFv 0
+    end
+  end
+  YesNo_Close__Fv
+  rep 60
+    update__16clMnYesNoManagerFv 0
+    draw__16clMnYesNoManagerFv 0
+  end
+  YesNo_Finish__Fv
+  update__16clMnYesNoManagerFv 0
+  YesNo_Open__FiUc 1 0
+  rep 20
+    update__16clMnYesNoManagerFv 0
+    draw__16clMnYesNoManagerFv 0
+  end
+  YesNo_Open__FiUc 2 0
+  rep 20
+    update__16clMnYesNoManagerFv 0
+    draw__16clMnYesNoManagerFv 0
+  end
+
+scene message_popup
+  load__16clMnPopupManagerFi 0 2
+  MsgPopup_Open__Fi 1
+  rep 60
+    update__16clMnPopupManagerFv 0
+    draw__16clMnPopupManagerFv 0
+  end
+  MsgPopup_GetCurrent__Fv
+  MsgPopup_Open__Fi 5
+  rep 90
+    update__16clMnPopupManagerFv 0
+    draw__16clMnPopupManagerFv 0
+  end
+  MsgPopup_Close__Fv
+  rep 60
+    update__16clMnPopupManagerFv 0
+    draw__16clMnPopupManagerFv 0
+  end
+  MsgPopup_Open__Fi 0
+  rep 30
+    update__16clMnPopupManagerFv 0
+    draw__16clMnPopupManagerFv 0
+  end
+  MsgPopup_Finish__Fv
+  update__16clMnPopupManagerFv 0
+
+scene popup_texts
+  # every message and line there is (the tables end at 24 and 3)
+  rep 24
+    MsgPopup_GetPicture__Fi [@0x100]
+    YesNo_GetNoButtonRes__Fi [@0x100]
+    YesNo_GetYesButtonRes__Fi [@0x100]
+    w32 @0x104 0
+    rep 3
+      MsgPopup_GetText__Fii [@0x100] [@0x104]
+      YesNo_GetNoText__Fii [@0x100] [@0x104]
+      YesNo_GetYesText__Fii [@0x100] [@0x104]
+      w32 @0x104 [@0x104]+1
+    end
+    w32 @0x100 [@0x100]+1
+  end
+
+scene labels
+  clMnLabelManager_Load__Fi 1
+  clMnLabel_Add__Fi 0
+  rep 40
+    clMnLabelManager_Update__Fv
+    clMnLabelManager_Draw__Fv
+  end
+  rep 6
+    w32 @0x100 [@0x100]+1
+    clMnLabel_Select__Fi [@0x100]
+    rep 40
+      clMnLabelManager_Update__Fv
+      clMnLabelManager_Draw__Fv
+    end
+  end
+
+scene menu_tasks
+  b = clMnBackTask_Create__Fi 0
+  c = clMnBackTask_Create__Fi 0
+  h = clMnHandleTask_Create__Fii 0 10
+  i = clMnHandleTask_Create__Fii 0 11
+  t = clMnTimeSprTask_Create__Fii 0 8
+  u = clMnTimeSprTask_Create__Fii 0 9
+  p = clMnPedalSprTask_Create__Fiii 0 0 9
+  q = clMnPedalSprTask_Create__Fiii 1 0 9
+  r = clMnPedalSprTask_Create__Fiii 2 0 9
+  SetPos__15clMnTimeSprTaskFff $u f:120 f:88
+  w32 @0x100 720
+  rep 80
+    SetTimer__15clMnTimeSprTaskFi $u [@0x100]
+    w32 @0x100 [@0x100]+-9
+    run__12clMnBackTaskFv $c
+    Draw__12clMnBackTaskFv $c
+    run__14clMnHandleTaskFv $i
+    Draw__14clMnHandleTaskFv $i
+    run__15clMnTimeSprTaskFv $u
+    Draw__15clMnTimeSprTaskFv $u
+    run__16clMnPedalSprTaskFv $p
+    Draw__16clMnPedalSprTaskFv $p
+    run__16clMnPedalSprTaskFv $q
+    Draw__16clMnPedalSprTaskFv $q
+    run__16clMnPedalSprTaskFv $r
+    Draw__16clMnPedalSprTaskFv $r
+  end
+  Close__14clMnHandleTaskFv $i
+  rep 60
+    run__14clMnHandleTaskFv $i
+    Draw__14clMnHandleTaskFv $i
+  end
+  Finish__14clMnHandleTaskFv $i
+  Finish__15clMnTimeSprTaskFv $u
+  Finish__12clMnBackTaskFv $c
+
+scene card_menu
+  a = clMnCard_Create__Fv
+  p = clMnCard_Create__Fv
+  rep 12
+    w32 pad+8 0
+    rep 25
+      Update__8clMnCardFv $p
+      Draw__8clMnCardFv $p
+    end
+    w32 dir 1
+    Update__8clMnCardFv $p
+    w32 dir 0
+    w32 pad+8 0x2100
+    Update__8clMnCardFv $p
+    Draw__8clMnCardFv $p
+  end
+  Destroy__8clMnCardFv $p
+
+scene menu_single
+  p = clMnSystem01Single_Create__Fv
+  rep 6
+    w32 pad+8 0
+    rep 25
+      Update__18clMnSystem01SingleFv $p
+      Draw__18clMnSystem01SingleFv $p
+    end
+    w32 pad+8 0x2100
+    Update__18clMnSystem01SingleFv $p
+  end
+  Destroy__18clMnSystem01SingleFv $p
+
+scene menu_battle
+  p = clMnSystem01Battle_Create__Fv
+  rep 6
+    w32 pad+8 0
+    rep 25
+      Update__18clMnSystem01BattleFv $p
+      Draw__18clMnSystem01BattleFv $p
+    end
+    w32 pad+8 0x2100
+    Update__18clMnSystem01BattleFv $p
+  end
+  Destroy__18clMnSystem01BattleFv $p
+
+scene menu_system
+  p = clMnSystem_Create__Fv
+  rep 30
+    Update__10clMnSystemFv $p
+    Draw__10clMnSystemFv $p
+  end
+  OnTaskDone__10clMnSystemFi $p 0
+  w32 $p+0x68 3
+  rep 60
+    Update__10clMnSystemFv $p
+    Draw__10clMnSystemFv $p
+  end
+  OnTaskDone__10clMnSystemFi $p 3
+  Update__10clMnSystemFv $p
+  Destroy__10clMnSystemFv $p
