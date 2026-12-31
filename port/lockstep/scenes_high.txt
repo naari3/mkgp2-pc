@@ -253,6 +253,11 @@ scene menu_single
     w32 pad+8 0x2100
     Update__18clMnSystem01SingleFv $p
   end
+  w32 @0x100 0
+  rep 6
+    OnTaskDone__18clMnSystem01SingleFi $p [@0x100]
+    w32 @0x100 [@0x100]+1
+  end
   Destroy__18clMnSystem01SingleFv $p
 
 scene menu_battle
@@ -265,6 +270,11 @@ scene menu_battle
     end
     w32 pad+8 0x2100
     Update__18clMnSystem01BattleFv $p
+  end
+  w32 @0x100 0
+  rep 6
+    OnTaskDone__18clMnSystem01BattleFi $p [@0x100]
+    w32 @0x100 [@0x100]+1
   end
   Destroy__18clMnSystem01BattleFv $p
 
@@ -518,6 +528,23 @@ scene coin_windows
     end
     w32 @0x104 [@0x104]+1
   end
+  # the line for a perfect race, which the scene makes in place
+  r = __nw__FUlPCci 960 @0x3FFC 0
+  w32 $r __vt__13clCoinPerfect
+  w32 $r+4 0  # no sprite of its own
+  w32 $r+0x20 0x3F800000  # fully shown
+  Init__11TextManagerFv $r+0x88
+  __ct__7ResCtrlFv $r+0x2B8
+  __ct__7ResCtrlFv $r+0x310
+  __ct__7ResCtrlFv $r+0x368
+  w32 $r+0x2B8 0x14BF
+  w32 $r+0x310 0x14BA
+  w32 $r+0x368 0x14C9
+  rep 3
+    Update__13clCoinPerfectFv $r
+    Draw__13clCoinPerfectFv $r
+  end
+  __dt__13clCoinPerfectFv $r
   m = CoinMilestone_Get__Fi 3
   Setup__7ItemWndFiP13CoinMilestone $p 300 $m
 
@@ -581,8 +608,12 @@ scene dino_course race
   w32 g_longRoundFlag 1
   a = new __ct__9clDNBressFP8HSD_JObj 0
   p = new __ct__9clDNBressFP8HSD_JObj 0
-  rep 700
-    Update__9clDNBressFv $p
+  rep 2
+    w32 $p+0x48 1  # wind up, as when a kart comes near
+    w32 $p+0x50 0
+    rep 700
+      Update__9clDNBressFv $p
+    end
   end
   Draw__9clDNBressFv $p
   __dt__9clDNBressFv $p
@@ -829,6 +860,12 @@ scene face_effects race
       Update__17clEFacePolyEffectFv [$p+0x2C]
     end
   end
+
+scene face_end race
+  k = RaceSlot_GetDriverPtr__Fi 1
+  p = new __ct__11clEFacePolyFP10KartDriveriii $k -1 -1 -1
+  w32 $p __vt__9clEFace3D  # the class a rival's face has; its constructor is written into clEnemyFace's
+  __dt__9clEFace3DFv $p
 
 scene enemy_faces race
   a = EnemyFace_Create__FP11PathManageri [g_pathManager] 0
