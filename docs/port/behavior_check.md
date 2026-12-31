@@ -97,3 +97,42 @@ mkgp2-decomp the same day; no fault of the port was found.
 - A linked client waits for the host only before the first frame comes;
   after that it runs the newest frame again when no new one has come (the
   read index never reaches the write index).
+
+## Original bugs
+
+`port/tools/bug_check.py` does the same for mkgp2-decomp's
+`docs/notes/original_bugs.md`: it makes a bug of the original game happen
+and measures it. It uses behavior_check's machinery (the no-graphics build
+under gdb, probes at source lines, the control port), sets the roulette's
+items for the race where an item is concerned, and prints "as written",
+"DIFFERS" or "not seen" per bug.
+
+    python3 -I port/tools/bug_check.py --iso ISO --list
+    python3 -I port/tools/bug_check.py --iso ISO cans mic --control 29960
+
+With `--gfx` it runs the graphics build on an Xvfb display (`--display`,
+default :140); `--shots DIR` keeps a picture a set number of frames after
+the probe first fires (the game is photographed every few frames while a
+picture is wanted, and the nearest one is kept). Run several checks at
+once on different `--control` ports and displays.
+
+| Check | Bug | Result (2026-12-31) |
+|---|---|---|
+| cans | The cans fall off 10 frames after they clamp on, not after 1200 | as written: held 11 frames, timer set to 1200 |
+| mic | A used microphone never fades and keeps rising | as written: 14-17 used per race, none faded, heights up to about 600000 |
+| tacks | The three tacks of a throw take the held item's pitch | as written: the three of each throw share one pitch |
+| firecrackers | Five pieces get bends 12, 8, 4, 0, -4 degrees | as written: mean 4 degrees to one side |
+| oil | The landed oil never makes its slippery pool | as written: child always 0, every hit is the blob's own kind |
+| boxes | A broken item box comes back after 2 frames, not 3 seconds | as written |
+| noko | Every Koopa of the DK challenge picks path point 0 | as written: 15 Koopas, point 0 each |
+| bag | The laughing bag does not swing while it only hangs | as written: angle still in animation 4 |
+| mushroom | The giant mushroom's first frame takes the largest stretch | as written: 1.80 tall on the first frame, about 1.1 on the next; phase stops at 101 |
+| banana-voice | A banana hit is followed by the held-item announcement | as written |
+| laid | Dropped items stay until more than 3 lie; the count can go below 0 | more than 3 stayed; the count did not go below 0 in the race measured |
+| cpu-timers | The think box's bonk and hit timers count down once per computer kart | as written: 5 karts, the timer drops 4 between the first kart's call and the last |
+
+No fault of the port was found: every result is the original game's.
+The pictures `--shots` keeps show the moment the probe first fires, which
+is often another kart's item out of view; the numbers are the evidence.
+Under gdb the graphics build gets real-time signals from the renderer's
+threads; behavior_gdb.py passes SIG32 to SIG50 on without stopping.
