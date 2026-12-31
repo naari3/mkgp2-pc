@@ -135,9 +135,38 @@ static int64_t days_from_civil(int64_t y, int m, int d) {
  * sets it from the real-time clock, so OSTicksToCalendarTime(OSGetTime())
  * is today's date (the graphics build's Aurora OSTime.cpp does the same).
  * Here: the local wall clock at the first call, then a steady clock. */
+uint32_t VIGetRetraceCount(void);
+
+/* MKGP2PC_FRAME_CLOCK=1 (port/tools/screen_check.py): the time base follows
+ * the frame counter instead of the wall clock, from 2026-01-01 00:00, one
+ * 59.94 Hz period a retrace, plus one tick for each call the thread makes
+ * within the retrace (so that a loop waiting for time still moves on). The
+ * game asks the time in many places (commentary choice, menus, battle
+ * timers); with the wall clock, a run at full speed depends on how fast the
+ * machine was, and two runs of one build drift apart. */
+static int frame_clock(void) {
+  static int on = -1;
+  if (on < 0) {
+    const char* e = getenv("MKGP2PC_FRAME_CLOCK");
+    on = e != NULL && e[0] != 0 && e[0] != '0';
+  }
+  return on;
+}
+
 int64_t OSGetTime(void) {
   static int64_t base;
   static int have;
+  if (frame_clock()) {
+    static __thread uint32_t seen;
+    static __thread int64_t calls;
+    uint32_t r = VIGetRetraceCount();
+    if (r != seen) {
+      seen = r;
+      calls = 0;
+    }
+    return (days_from_civil(2026, 1, 1) * 86400 - EPOCH_2000) * TICKS_PER_SEC + (int64_t)r * TICKS_PER_SEC * 1001 / 60000 +
+           ++calls;
+  }
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
   int64_t mono = (int64_t)ts.tv_sec * TICKS_PER_SEC + (int64_t)ts.tv_nsec * TICKS_PER_SEC / 1000000000ll;
