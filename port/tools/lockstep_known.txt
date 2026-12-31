@@ -68,3 +68,7 @@ DList_CountFaces__FP8HSD_PObj  # display lists keep the console's byte order
 ItemEffectDesc_OnApply_MushroomBoost__FPC14ItemEffectDescP11clCarObjectPvPvP10ItemObjectUcUc  # returns a value nobody has written on the boost path (declared int, no return); the caller ignores it
 Update__8CardReadFv  # the panel's positions nobody has written (as ChoicePanel::PlaceTexts): each side copies its own stack garbage
 Item_Pie_SplatOnFace__FP10ItemObjectP14ItemWorkCommon  # reads past radius[] for the last two characters (docs/notes/original_bugs.md)
+Update__12clEnemyThinkFv  # through DriveBehavior::QueueItemReaction: the port's own <deque>
+UpdateKart__24clEnemyThinkBoxGrandPrixFi  # through DriveBehavior::QueueItemReaction: the port's own <deque>
+TryReceiveAck__7TCPConnFv  # the network: an answer comes in from the other thread between the two sides (g_amNetLog)
+run__18clRsContinueTaskBTFv  # the panel's positions nobody has written (as ChoicePanel::PlaceTexts): each side copies its own stack garbage

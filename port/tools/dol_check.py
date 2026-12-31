@@ -13,17 +13,18 @@ ITEM_MEMAI_KIN; about six minutes), and the report of lockstep_check.py.
 `--static` stops after the first part; `--versus` adds a linked race. The
 exit status is 0 when nothing new was found.
 
-`--more` (by hand, not part of the daily sync: about two and a half hours on
+`--more` (by hand, not part of the daily sync: about three hours on
 four cores) plays the rest of what the play scripts reach, three at a time:
 the eight challenge games, every Grand Prix course (with its gimmicks) and
 every time attack course, every item handed to the player and to computer
 karts (sanitize_play.py, extra_plays.py giveitems), the developers' scenes,
-the test menu with its two hidden card pages, the card unit's faults with a
+the whole attract loop in parts (extra_plays.py attractparts), the test menu with its two hidden card pages, the card unit's faults with a
 new card, and with `--card FILE` (a card.bin the game wrote, for example
 build/dol_check/more_cardfaults/cardfault_new_ok/card.bin) the faults that need a card and
 races with the card (item choice, card update). `--more gp,ta` plays those
 groups only; MORE below lists them. The notes of all plays add up in one
-report.
+report; port/tools/never_called.py lists the game functions none of them
+called (docs/port/checker_reach.md).
 
 docs/port/upstream_sync.md step 6 says what to do with a finding.
 """
@@ -47,6 +48,8 @@ MORE = {
     "items": lambda a: [["extra_plays.py", "--only", "0x01-0x4F", "--secs", "3000", "giveitems"],
                         ["extra_plays.py", "--only", "0x50-0x9E", "--secs", "3000", "giveitems"]],
     "devflows": lambda a: [["extra_plays.py", "devflows"]],
+    # the whole attract loop: logos, ranking, sales pages, each play demo
+    "attract": lambda a: [["extra_plays.py", "--secs", "900", "attractparts"]],
     "testmode": lambda a: [["extra_plays.py", "--newcard", "--hidden", "--rounds", "1", "testmode"]],
     "cardfaults": lambda a: [["extra_plays.py", "--only", "new_empty,new_dispense_system,new_print_error,new_write_error,new_silent,new_ok,gp1_v0,gp1_v1", "cardfaults"]]
                             + ([["extra_plays.py", "--card", os.path.abspath(a.card), "cardfaults"],

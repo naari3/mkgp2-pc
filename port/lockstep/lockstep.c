@@ -579,6 +579,11 @@ static int env_call(uint32_t* fn) {
     if (strcmp(os, "OSWaitSemaphore") == 0 || strcmp(os, "OSTryWaitSemaphore") == 0 || strcmp(os, "OSSignalSemaphore") == 0 ||
         strncmp(os, "DCFlush", 7) == 0 || strncmp(os, "DCInvalidate", 12) == 0 || strncmp(os, "DCStore", 7) == 0) { gk_r[3] = 1; return 1; }
     if (strcmp(os, "OSInitSemaphore") == 0) { env_write(gk_r[3], 4, gk_r[4]); return 1; } /* (os_thread.c's) */
+    /* hardware waits the port answers at once (jvs_si.c, baseboard.c, video_min.c):
+     * the console's side does the same, nothing of the game's changes */
+    if (strcmp(os, "SIIsChanBusy") == 0) { gk_r[3] = 0; return 1; }
+    if (strcmp(os, "AmExi_WaitIdle") == 0 || strcmp(os, "VIWaitForRetrace") == 0) return 1;
+    if (strcmp(os, "DVDClose") == 0) { gk_r[3] = 1; return 1; } /* (dvd_min.c's: nothing to give back) */
     if (library(os)) return 1;
     if (strstr(os, "printf") && console_printf(os)) return 1;
     snprintf(s_why, sizeof s_why, "calls %s", s_foreignName[lo]);
@@ -685,7 +690,14 @@ static void run_console(Call* c, uint32_t* sp) {
     float fl;
     double db;
     switch (*s) {
-    case 'f': memcpy(&fl, arg++, 4); if (fi > 8) goto many; gk_f[fi][0] = gk_f[fi][1] = fl; fi++; continue;
+    /* past f8 a float goes to the stack as a single (MWCC; SprScene::Draw
+     * takes nine floats); a double there is given up, no function has one */
+    case 'f':
+      memcpy(&fl, arg++, 4);
+      if (fi > 8) { uint32_t w; memcpy(&w, &fl, 4); env_write(out, 4, w); out += 4; continue; }
+      gk_f[fi][0] = gk_f[fi][1] = fl;
+      fi++;
+      continue;
     case 'd': memcpy(&db, arg, 8); arg += 2; if (fi > 8) goto many; gk_f[fi++][0] = db; continue;
     case 'b': v = (uint8_t)v; arg++; break;
     case 'B': v = (int8_t)v; arg++; break;

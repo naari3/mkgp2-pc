@@ -122,10 +122,11 @@ was wrong because of them.
 short plays at once ([`upstream_sync.md`](upstream_sync.md) step 7);
 `--more` plays by hand what the play scripts reach besides (every course of
 the Grand Prix and the time attack, the challenge games, every item, the
-developers' scenes, the card unit's faults; about two and a half hours). Any play that takes `--exe` will do (`extra_plays.py giveitems`,
+developers' scenes, the whole attract loop, the card unit's faults; about three hours). Any play that takes `--exe` will do (`extra_plays.py giveitems`,
 `sync_smoke.py versus`, `ghost_check.py`). Each copy of the game writes its
 own `build/lockstep/notes.<pid>`; `report` adds them up and `table` removes
-them. Linux, no graphics.
+them. Linux, no graphics. What no play reaches, and what is called but cannot
+be compared, with the reasons: [`checker_reach.md`](checker_reach.md).
 
 In this build every game function starts with room for a hook
 (`-fpatchable-function-entry`). On a call the interpreter of the math check
