@@ -409,6 +409,36 @@ def compared(name, answer):
 LIVE = re.compile(r"^(inUse|isInUse|used|active|isActive|alive|valid|enabled|exists)$")
 
 
+SCRATCH = 16384
+WORK_OF = {"ItemObject": 0xEC, "DrawEffect": 0xCC}  # where the work union starts (include/game/types)
+
+
+def make_ctor(funcs, cls, k, rnd):
+    """A constructor of the class that takes only numbers: (its name after
+    __ct__, the words of its arguments), or None."""
+    name = cls[3] or ""
+    if not name or not cls[2] or cls[2] > SCRATCH // 2:
+        return None
+    prefixes = ("__ct__%d%sF" % (len(name), name), "mkgp2pc_ct____ct__%d%sF" % (len(name), name),
+                "mkgp2pc_ct2____ct__%d%sF" % (len(name), name))
+    for fn in sorted(funcs, key=len):  # the port's complete-object constructor has the second name
+        if not fn.startswith(prefixes):
+            continue
+        f = funcs[fn]
+        words = []
+        for t, pname in zip(f["params"][1:], f["names"][1:]):
+            vals = scalars(t, pname)
+            if vals is None:
+                break
+            words += words_of(t, vals[(k + rnd.randrange(len(vals))) % len(vals)] if k else vals[0])
+        else:
+            # clang defines the base-object constructor (ct2) and makes the complete one (ct) its
+            # alias, when it is emitted at all
+            names = [fn.replace("mkgp2pc_ct2_", "mkgp2pc_ct_"), fn] if "mkgp2pc_ct2_" in fn else [fn]
+            return names, " ".join("0x%x" % w for w in words)
+    return None
+
+
 class Game:
     def __init__(self, args, port):
         self.args, self.port = args, port
@@ -587,7 +617,7 @@ def main():
         say("objects of %d classes found" % len(objects))
         rnd = random.Random(1)
         results = {}
-        host_names = {}
+        host_names, symbols = {}, {}
         for l in open(os.path.join(ROOT, "build", "lockstep", "table")):
             q = l.split()
             if q and q[0] == "F" and len(q) >= 6:
@@ -599,6 +629,7 @@ def main():
             outcome = []
             for k in range(args.calls):
                 words, setup, at, missing, note = [], [], scratch, None, ""
+                pre, chosen = [], {}  # a constructor called first; the objects given so far
                 for t, pname in zip(f["params"], f["names"]):
                     vals = scalars(t, pname)
                     if vals is not None:
@@ -606,6 +637,11 @@ def main():
                         continue
                     if t[0] == "ptr":
                         to = t[1]
+                        owner = next((c for c in WORK_OF if c in chosen), None)
+                        if to[0] == "struct" and owner and (to[3] or "").endswith("Work"):
+                            # an item's or an effect's work area: the one of the object given before it
+                            words.append(chosen[owner] + WORK_OF[owner])
+                            continue
                         if to[0] == "struct" and not is_vec(to) and not is_mtx(to):
                             have = [o for cls in kinds(to[1]) for o in objects.get(cls, ())]
                             have = [o for o in have if o[2]] or have  # objects in use first
@@ -616,10 +652,28 @@ def main():
                                 have = mine
                             elif any(o[3] for o in have):
                                 note = " (no %s runs it: any)" % (to[3] or to[1])
+                            if not have and not pre:
+                                # none in the race: made by its constructor at the end of the scratch area
+                                ctor = make_ctor(funcs, to, k, rnd)
+                                if ctor:
+                                    for cand in ctor[0]:
+                                        if cand not in symbols:
+                                            symbols[cand] = g.send("sym %s" % cand)[0]
+                                    found = [c for c in ctor[0] if symbols[c]]
+                                    ctor = (found[0], ctor[1]) if found else None
+                                if ctor:
+                                    place = scratch + SCRATCH - (to[2] + 31 & ~31)
+                                    pre = ["%s i 0x%x %s" % (ctor[0], place, ctor[1])]
+                                    words.append(place)
+                                    chosen[to[3]] = place
+                                    note += " (made by %s)" % ctor[0]
+                                    continue
                             if not have:
                                 missing = "no %s object" % (to[3] or to[1])
                                 break
-                            words.append(have[k % len(have)][1])
+                            pick = have[k % len(have)][1]
+                            chosen.setdefault(to[3], pick)
+                            words.append(pick)
                             continue
                         fill = fill_for(to, rnd) if to[0] != "void" else [0] * 16
                         if fill is None:
@@ -639,7 +693,8 @@ def main():
                         if w:
                             g.send("w32 0x%x 0x%x" % (base + 4 * i, w))
                 kind = {"void": "v", "float": "f", "double": "d"}.get(f["ret"][0], "i")
-                line = "call %s%s %s %s" % ("" if args.nofork else "fork ", name, kind, " ".join("0x%x" % w for w in words))
+                line = "call %s%s%s %s %s" % ("" if args.nofork else "fork ", "".join(x + " ; " for x in pre), name, kind,
+                                              " ".join("0x%x" % w for w in words))
                 with open(os.path.join(args.work, "calls.txt"), "a") as o:
                     o.write("".join("w32 0x%x 0x%x\n" % (b + 4 * i, w) for b, ws in setup for i, w in enumerate(ws) if w))
                     o.write(line + "\n")
