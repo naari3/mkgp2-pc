@@ -13,9 +13,7 @@ GXClearVtxDesc
 GXCopyDisp
 GXCopyTex
 GXGetCullMode
-GXGetProjectionv
 GXGetScissor
-GXGetViewportv
 GXInitFogAdjTable
 GXInitLightAttn
 GXInitLightColor
@@ -38,7 +36,6 @@ GXLoadTlut
 GXNtsc480IntDf
 GXPeekZ
 GXPixModeSync
-GXProject
 GXSetAlphaCompare
 GXSetAlphaUpdate
 GXSetArray
@@ -65,8 +62,6 @@ GXSetNumChans
 GXSetNumTevStages
 GXSetNumTexGens
 GXSetPixelFmt
-GXSetProjection
-GXSetProjectionv
 GXSetScissor
 GXSetTevAlphaIn
 GXSetTevAlphaOp
@@ -84,8 +79,6 @@ GXSetTevSwapModeTable
 GXSetTexCoordGen2
 GXSetTexCopyDst
 GXSetTexCopySrc
-GXSetViewport
-GXSetViewportJitter
 GXSetVtxAttrFmt
 GXSetVtxAttrFmtv
 GXSetVtxDesc

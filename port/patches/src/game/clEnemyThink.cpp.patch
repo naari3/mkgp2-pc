@@ -1,0 +1,14 @@
+--- a/src/game/clEnemyThink.cpp
++++ b/src/game/clEnemyThink.cpp
+@@ -438,8 +438,9 @@ unsigned char clEnemyThink::ApplyIncomingItem(ItemObject *itemObj, int id) {
+     Vec3c velocity;
+     velocity.Set(itemObj->velocity.x, itemObj->velocity.y, itemObj->velocity.z);
+     Vec3c direction(velocity.x, velocity.y, velocity.z);
+-    float length = sqrtf((float)direction.x * (float)direction.x + (float)direction.y * (float)direction.y +
+-                   (float)direction.z * (float)direction.z);
++    /* (products of their own: MWCC does not fuse them behind the casts) */
++    float xx = direction.x * direction.x, yy = direction.y * direction.y, zz = direction.z * direction.z;
++    float length = sqrtf(xx + yy + zz);
+     if (length <= 0.0f) {
+         direction.z = 0.0f;
+         direction.y = 0.0f;

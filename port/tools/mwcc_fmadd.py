@@ -132,11 +132,12 @@ class _Function:
     def __init__(self, lines, args, inline, near=()):
         self.near, self.asked = near, set()
         self.defs, self.uses, self.stores, self.taken = {}, {}, {}, set()
-        self.args = args
+        self.args, self.order = args, {}
         for l in lines:
             m = _DEF.match(l)
             if m:
                 self.defs[m.group(1)] = m.group(2)
+                self.order[m.group(1)] = len(self.order)
             m = _STORE.match(l)
             if m:
                 self.stores.setdefault(m.group(3), []).append(m.group(2))
@@ -187,6 +188,20 @@ class _Function:
                 return self.key(s[0], depth + 1)
         return "(" + _NAME.sub(lambda m: self.key(m.group(), depth + 1), d) + ")"
 
+    def unsigned(self, res, a, b):
+        """the first factor as the source has it: for `c - a * b` clang puts
+        the sign on a, right before the fmuladd (on a constant: c comes before b)"""
+        m = re.search(r"fmuladd.*, \w+ (\S+)\)", self.defs[res])
+        if not m:
+            return a
+        order = self.order
+        n = re.match(r"fneg \w+ (\S+)$", self.defs.get(a, ""))
+        if n and order[a] == order[res] - 1:
+            return n.group(1)
+        if re.match(r"-|0x[89A-F]", a) and order.get(m.group(1), 0) < order.get(b, 0):
+            return a[1:] if a[0] == "-" else "0x%016X" % (int(a, 16) ^ 1 << 63)
+        return a
+
     def simple(self, p):
         return bool(re.match(r"alloca (float|double|ptr|i\d+)\b", self.defs.get(p, ""))) and p not in self.taken
 
@@ -195,6 +210,7 @@ class _Function:
         places or for all turns of a loop"""
         block, label, order, succ, text = {}, "entry", ["entry"], {}, {}
         found, clock = {}, 0
+        change = {}  # block -> the clock at each call and store in it
         turns = {}   # how often each local variable was set
         for l in lines:
             m = re.match(r"([\w.]+):", l)
@@ -209,12 +225,13 @@ class _Function:
                 turns[m.group(3)] = turns.get(m.group(3), 0) + 1
             elif " call " in l and "@llvm." not in l or l.lstrip().startswith("store "):
                 clock += 1
+                change.setdefault(label, []).append(clock)
             m = _DEF.match(l)
             if not m:
                 continue
             o = re.match(r"fmul \w+ ([^,]+), ([^,]+)$", m.group(2)) or re.match(r"call \w+ @llvm\.fmuladd\.f\d+\(\w+ ([^,]+), \w+ ([^,]+),", m.group(2))
             if o and not (_NUMBER.match(o.group(1)) and _NUMBER.match(o.group(2))):
-                k = [self.key(o.group(1)), self.key(o.group(2))]
+                k = [self.key(self.unsigned(m.group(1), *o.groups())), self.key(o.group(2))]
                 k += sorted((v, turns[v]) for v in set(_NAME.findall(k[0] + k[1])) if v in turns)
                 fixed = all(self.fixed(v) for v in o.groups())
                 whole = tuple(self.key(v) for v in re.findall(r"\w+ ([^,()]+)", m.group(2).split("(", 1)[-1])) if "fmuladd" in m.group(2) else ()
@@ -230,10 +247,24 @@ class _Function:
             """b2 comes behind b1, and no loop turns back to between them"""
             return b1 in dom[b2] and not any(at.get(t, 0) > at[b1] and at[t] <= at[b2] < at.get(b, 0) for b, to in succ.items() for t in to if t in at)
 
+        def unchanged(b1, c1, b2, c2):
+            """no call or store on a way from the first place to the second"""
+            if c1 == c2:
+                return True
+            if b1 == b2 or any(c > c1 for c in change.get(b1, ())) or any(c <= c2 for c in change.get(b2, ())):
+                return False
+            between, todo = set(), list(pred[b2])
+            while todo:
+                b = todo.pop()
+                if b not in between and b != b1:
+                    between.add(b)
+                    todo += pred.get(b, [])
+            return not any(change.get(b) for b in between)
+
         for places in found.values():
             for i, (r1, b1, c1, w1) in enumerate(places):
                 for r2, b2, c2, w2 in places[i + 1:]:
-                    if (w1 != w2 or w1 == ()) and (c1 == c2 and (b1 == b2 or straight(b1, b2)) or c1 == c2 == -1 and b1 in dom[b2]):
+                    if (w1 != w2 or w1 == ()) and (c1 == c2 == -1 and b1 in dom[b2] or -1 not in (c1, c2) and (b1 == b2 or straight(b1, b2)) and unchanged(b1, c1, b2, c2)):
                         out |= {r1, r2}
         return out
 

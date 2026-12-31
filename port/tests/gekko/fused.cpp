@@ -363,6 +363,13 @@ extern float G; float g(float);
 /* 1 */ float c6(const V*a,const V*b,float c,float d){ float s=a->x*b->y+c; if (s==0.0f) return 0.0f; return d*c-a->x*b->y; }
 /* 0 */ float c8(float a,float b,float c,float d){ float s=a*b+c; if (s==0.0f) g(s); return a*b-d; }
 /* 1 */ float c9(float m[3][4]){ float t=m[0][0]*m[1][1]*m[2][2]+m[1][0]*m[0][1]*m[2][2]; if (t==0.0f) return 0.0f; return (m[0][0]*m[1][1]-m[1][0]*m[0][1])*t; }
+/* 0 */ float c10(V*a,float c){ float s=a->x-3.0f*a->y; if (s<c) { a->x=c+3.0f*a->y; return 1.0f; } return 0.0f; }
+/* 0 */ float c11(float a,float b,float c,float d){ float s=c-a*b; if (s==0.0f) return 0.0f; return a*b+d; }
+/* 0 */ float c12(const V*a,const V*b,float c,float d){ float s=a->x*b->y+c; if (s==0.0f) return 0.0f; return d-a->x*b->y; }
+/* 2 */ float c13(const V*a,const V*b,float c,float d){ float s=c-a->x*b->y; if (s==0.0f) return 0.0f; return d+-a->x*b->y; }
+/* 2 */ float c14(const V*a,float c,float d){ float s=a->x*-3.0f+c; if (s==0.0f) return 0.0f; return a->x*3.0f+d; }
+/* 0 */ float c15(const V*a,float c,float d){ float s=c-a->x*3.0f; if (s==0.0f) return 0.0f; return a->x*3.0f-d; }
+/* 0 */ float c16(V*a,float c){ float s=a->x-0.7f*a->y; if (s<c) { a->x=c+0.7f*a->y; return 1.0f; } return 0.0f; }
 }
 
 /* calls in one of the two products of a sum */

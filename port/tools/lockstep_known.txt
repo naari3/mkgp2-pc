@@ -30,7 +30,6 @@ Update__20clKPCharaData_MKoopaFv  # the class's table pointer stands behind its 
 RunCollisionSweep__12clCollPlayerFv  # a std::vector<bool> on the heap for the call: the port's own <vector> keeps a byte per element, MSL's a bit
 __dt__13DriveBehaviorFv  # the port's own <deque>
 __ct__16clAreaDataSimpleFPC7ZoneSrc  # the class's table pointer stands behind its members in main.dol
-Item_Tick_KartPart__FP10ItemObject  # a byte table copied to the interpreter's stack by words and read by bytes (the stack keeps the port's byte order)
 __ct__11WarpDashMgrFiUcUcUc  # copies WarpZone::pad4C, which nobody writes
 __dt__8InputCmdFv  # delete[] of an array MWCC's new[] keeps a 16-byte header in front of; the port's has none
 Update__16clCSPartsNamcam2Fv  # bit fields of a link packet, kept in the console's byte order (PcbSync_AllKartsInValidSelectState)
@@ -38,17 +37,34 @@ PushTransform__9GXChannelFPA4_f  # returns a value nobody has written (declared 
 Item_Tarai_DropOnKart__FP10ItemObjectP14ItemWorkCommon  # reads past heights[] for the last two characters (docs/notes/original_bugs.md)
 __dt__17clCSPartsInerfaceFv  # the class's table pointer stands behind its members in main.dol
 __dt__9clCSPartsFv  # the class's table pointer stands behind its members in main.dol
+PollEntry__11clFlowTitleFv  # clFlowTitle.cpp.patch: the port asks for alone or network after the coin
+Update__6clFlowFv  # the frame in which PollEntry goes on (clFlowTitle.cpp.patch)
+AcLib_PollBoardCoins__Fii  # only the first call: the board's first answer comes in from the other thread between the two sides
+Update__19clEnemyThinkManagerFv  # through DriveBehavior::QueueItemReaction: the port's own <deque>
 __ct__15clAreaDataExactFPC7ZoneSrc  # the class's table pointer stands behind its members in main.dol
-Update__18clCSPartsChallengeFv  # writes clCSPartsInerface::finished, whose table pointer stands behind its members in main.dol
 Update__8clYokomeFv  # the developers' job list times itself with OSGetTick, which stands still on the console's side
 Update__12clFlowCCDateFv  # returns a value nobody has written (declared int, no return); clFlowCardCheck::Update ignores it
 Collision_RegisterSpecialFaces__Fv  # new SpecialFaceNative and the faces vector's storage: the two sides' heaps hand out other blocks
 NetSys_PollIpReply  # the network: the port's link layer answers, the console's side has none
-Update__10clLiveTestFv  # Float_StepDown(&length, 0.08f * (value - 0.1f)): MWCC fuses across the inline (fnmsubs), the port does not; developers' scene only
-KnockOffStuckOnTarget__10ItemObjectFP10KartDriver  # `this` is a slot inside g_itemObjectManager: the table turns only an object's start into its console address, so the console's `item != this` misses it and it knocks itself off
+__ct__9HudResSetFiii  # res[] starts 2 bytes earlier on the host: in the tail padding of HudResState, as the Itanium C++ ABI does
+RaceVoice_CheckGoalTrigger__Fv  # RaceVoice.cpp.patch: an empty place in the ranking points to a stand-in instead of nothing
+__dt__12clEnemyThinkFv  # the port's own <deque> in DriveBehavior
+TickActiveItems__17ItemObjectManagerFv  # Item_OjamaScreen_Render leaves its local matrix bound to the model; the next TickAnim reads the dead stack frame (docs/notes/original_bugs.md), Render binds again before drawing
+UpdateAll__11PathManagerFv  # PathManager.cpp.patch: the second cabinet of a linked race times its laps by the first one's clock
+Update__12clGameBattleFv  # clGameBattle.cpp.patch: the start signal, the pace and the own kart of a linked race
+acPollResponse  # the network: an answer comes in from the other thread between the two sides (g_amNetLog)
+NetSock_PollReply  # the network: an answer comes in from the other thread between the two sides (g_amNetLog)
+card_pack__FP10PlayerDataPUci  # returns a value nobody has written (declared int, no return at the end); no caller looks at it
+__dt__11clFlowEntryFv  # clFlowEntry.cpp.patch: the hint's sprites are given back too
+Draw__17clCSPartsGetTitleFv  # the first frames: the plate is not there yet, the text goes to a position nobody has written (nogfx: near 0)
+Draw__17clCSSceneGetTitleFv  # through clCSPartsGetTitle::Draw
+UpdateCredits__11ChoicePanelFv  # HudResSet's res[] 2 bytes earlier on the host (see __ct__9HudResSetFiii)
+ShowKart__7ItemWndFv  # HudResSet's res[] 2 bytes earlier on the host (see __ct__9HudResSetFiii)
+__ct__19clCSPartsResultRankFv  # the class's table pointer stands behind its members in main.dol
+__ct__9clEName3DFP10KartDriveri  # the name is Shift-JIS bytes read as 16-bit words: the console side finds no such glyph and loads no font (TextRenderer_Draw.cpp.patch)
+Item_Tick_Tarai__FP10ItemObject  # through Item_Tarai_DropOnKart (see there)
 __ct__22clCSPartsResultTimeNumFi  # the class's table pointer stands behind its members in main.dol (clCSPartsInerface)
 DList_CountFaces__FP8HSD_PObj  # display lists keep the console's byte order
-TickActiveItems__17ItemObjectManagerFv  # Item_KartPart_SpawnPieces's byte table pieceColors on the interpreter's stack (as Item_Tick_KartPart): the console's side picks smoke colour row 5 for row 0
 ItemEffectDesc_OnApply_MushroomBoost__FPC14ItemEffectDescP11clCarObjectPvPvP10ItemObjectUcUc  # returns a value nobody has written on the boost path (declared int, no return); the caller ignores it
 Update__8CardReadFv  # the panel's positions nobody has written (as ChoicePanel::PlaceTexts): each side copies its own stack garbage
 Item_Pie_SplatOnFace__FP10ItemObjectP14ItemWorkCommon  # reads past radius[] for the last two characters (docs/notes/original_bugs.md)

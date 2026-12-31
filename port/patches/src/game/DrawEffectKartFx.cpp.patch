@@ -1,6 +1,6 @@
 --- a/src/game/DrawEffectKartFx.cpp
 +++ b/src/game/DrawEffectKartFx.cpp
-@@ -3091,7 +3091,12 @@ void KartFx_Star_Update(DrawEffect *self) {
+@@ -3096,7 +3096,12 @@ void KartFx_Star_Update(DrawEffect *self) {
          float pitch[3] = { DEG_TO_RAD(-10.0f), 0.0f, DEG_TO_RAD(10.0f) };
          /* Per character; the last two have no entry
           * (docs/notes/original_bugs.md). */

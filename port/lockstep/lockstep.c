@@ -24,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "../tests/gekko/gekko.h"
@@ -38,8 +39,10 @@ typedef struct {
   int left;        /* outermost checks still to do */
   unsigned calls, checked, differ, own, stopped, notes;
   char why[96];
+  double seconds; /* spent on the console's side */
+  int endless;    /* given up for its length so often */
 } Fn;
-typedef struct { uint32_t ppc, size, host; char* name; } Obj;
+typedef struct { uint32_t ppc, size, host; char* name; int vt; /* a virtual table */ int slots; } Obj;
 
 static Fn* s_fn;
 static int s_nfn;
@@ -65,6 +68,7 @@ static char** s_foreignName;
 static int s_nforeign;
 static FILE* s_out;
 static int s_on, s_notes = 6, s_total;
+static int s_depth; /* calls being compared, one inside the other */
 static __thread int s_mine;
 static uint32_t s_end;
 static unsigned s_inner = 3000; /* checks of a function called from another checked one */
@@ -114,6 +118,7 @@ static Obj* object(uint32_t a) {
 #define STATIC(a) ((a) - 0x80003100u < 0x006DD000u - 0x3100u)
 #define WRITABLE_LO 0x80498000u
 
+#define ONLY_THERE 0x40000000u
 /* the host address of a, or 0: read main.dol's bytes */
 static uint32_t place(uint32_t a, int write) {
   if (!STATIC(a)) return a;
@@ -128,8 +133,11 @@ static uint32_t place(uint32_t a, int write) {
     if (write) return (uint32_t)(uintptr_t)scratch + (a - o->ppc) % 8;
     return (uint32_t)(uintptr_t)one + (a - o->ppc) % 8;
   }
+  if (o && o->vt && a - o->ppc < 8 && !write) return 0; /* the type information in front: MWCC's, for its __dynamic_cast */
   if (o && o->host) return a - o->ppc + o->host;
-  if (write) stop("write to an object without a counterpart", 0, a);
+  /* An object only main.dol has (a table under another name, a static the
+   * port's compiler took apart): what is written stays with this call. */
+  if (write) return a + ONLY_THERE;
   return 0;
 }
 
@@ -150,22 +158,72 @@ static Fn* by_host(uint32_t a) {
   return lo < s_nfn && s_fn[s_byHost[lo]].host == a ? &s_fn[s_byHost[lo]] : NULL;
 }
 
-static void enter_cell(uint32_t a) {
+/* those on the port's stack: gone with the frame they stand in */
+static uint32_t s_onStack[64];
+static int s_nonStack;
+static void frames_left(uint32_t sp) {
+  int n = 0;
+  for (int i = 0; i < s_nonStack; i++) {
+    uint32_t a = s_onStack[i], h = (a >> 3) * 2654435761u >> 20;
+    if (a >= sp) { s_onStack[n++] = a; continue; }
+    while (s_cell[h].at && s_cell[h].at != a) h = (h + 1) & 4095;
+    if (s_cell[h].at) s_cell[h].seen = s_clock - ALIVE;
+  }
+  s_nonStack = n;
+}
+static void enter_cell(uint32_t a, uint32_t sp) {
+  if (a - sp < 0x800000u) {
+    int k = 0;
+    while (k < s_nonStack && s_onStack[k] != a) k++;
+    if (k == 64) return;
+    if (k == s_nonStack) s_onStack[s_nonStack++] = a;
+  }
   uint32_t h = (a >> 3) * 2654435761u >> 20;
   for (int k = 0; k < 4096; k++, h = (h + 1) & 4095)
-    if (!s_cell[h].at || s_cell[h].at == a) { s_cell[h].at = a, s_cell[h].seen = s_clock; return; }
+    if (!s_cell[h].at || s_cell[h].at == a) {
+      s_cell[h].at = a;
+      if (s_cell[h].seen != ~0u) s_cell[h].seen = s_clock;
+      return;
+    }
+}
+static void enter_variable(uint32_t a) { /* one that is always there */
+  uint32_t h = (a >> 3) * 2654435761u >> 20;
+  while (s_cell[h].at) h = (h + 1) & 4095;
+  s_cell[h].at = a, s_cell[h].seen = ~0u;
 }
 static uint32_t halves(uint32_t a, int n) {
   if (n > 4) return a;
   uint32_t c = a & ~7u, h = (c >> 3) * 2654435761u >> 20;
   for (int k = 0; k < 4096 && s_cell[h].at; k++, h = (h + 1) & 4095)
-    if (s_cell[h].at == c) return s_clock - s_cell[h].seen < ALIVE ? a ^ 4 : a;
+    if (s_cell[h].at == c) return s_cell[h].seen == ~0u || s_clock - s_cell[h].seen < ALIVE ? a ^ 4 : a;
+  return a;
+}
+
+/* Classes with members in front of their first virtual function: MWCC puts
+ * the virtual table's address behind those members, the port's compiler puts
+ * it first and them behind it. An object is known by its table. */
+static struct { uint32_t at, size, members; } s_behind[128];
+static int s_nbehind;
+static uint32_t s_behindLo = ~0u, s_behindHi, s_behindMost;
+static uint32_t members(uint32_t a, int n) {
+  if (n > 4 || a - 0x80800000u >= 0x3800000u) return a; /* only the heap */
+  for (uint32_t w = a & ~3u, off = 0; off <= s_behindMost; off += 4) {
+    /* (a block of the heap starts at 32 bytes; elsewhere it is what a freed
+     * object left in front of the heap's own words or of another object) */
+    if (w - off & 31) continue;
+    uint32_t v = *(volatile uint32_t*)(uintptr_t)(w - off);
+    if (v - s_behindLo >= s_behindHi - s_behindLo) continue;
+    for (int i = 0; i < s_nbehind; i++)
+      if (v - s_behind[i].at < s_behind[i].size) return off < s_behind[i].members ? a + 4 : off == s_behind[i].members ? a - off : a;
+  }
   return a;
 }
 
 /* a pointer in the port's memory to a function or object main.dol has too:
  * the console's address of it, since the code compares it with that */
-static uint32_t to_console(uint32_t v) {
+/* (Inside an object: only for an argument, and for the item slots, which
+ * point to each other. A word in memory is more often a number.) */
+static uint32_t to_console(uint32_t v, int argument) {
   if (v - 0x08048000u >= s_end - 0x08048000u) return v;
   int lo = 0, hi = s_nobjByHost;
   while (lo < hi) {
@@ -174,10 +232,19 @@ static uint32_t to_console(uint32_t v) {
   }
   if (lo) {
     Obj* o = &s_obj[s_objByHost[lo - 1]];
-    if (v == o->host) return o->ppc; /* (inside it: a number that happens to be there, more often) */
+    if (v == o->host || !(v & 3) && v - o->host < o->size && (argument || o->slots)) return v - o->host + o->ppc;
   }
   Fn* f = by_host(v);
   return f ? f->ppc : v;
+}
+
+/* start values only main.dol has as data: arrays of bytes (1) or of 16-bit
+ * numbers (2), which MWCC copies to the stack by words */
+static struct { uint32_t at, size, kind; } s_small[256];
+static int s_nsmall;
+static int small_array(uint32_t a) {
+  for (int i = 0; i < s_nsmall; i++) if (a - s_small[i].at < s_small[i].size) return s_small[i].kind;
+  return 0;
 }
 
 static uint64_t env_read(uint32_t a, int n) {
@@ -190,7 +257,12 @@ static uint64_t env_read(uint32_t a, int n) {
     return v;
   }
   Obj* o = STATIC(a) ? object(a) : NULL;
-  if (o && !o->host && o->size <= 8 && (n == 2 || n == 4 && o->size % 4)) {
+  int part = o && !o->host && (n == 2 || n == 4) ? small_array(a) : 0;
+  if (part == 2 && n == 4) { /* a copy of two of them, on its way to the stack */
+    uint8_t* p = gekko_mem(a);
+    return (uint32_t)p[2] << 24 | p[3] << 16 | p[0] << 8 | p[1];
+  }
+  if (part == 1 || !part && o && !o->host && o->size <= 8 && (n == 2 || n == 4 && o->size % 4)) {
     /* the start values of a small array of bytes, on their way to the stack: a copy */
     uint8_t* p = gekko_mem(a);
     for (int i = n; i-- > 0;) v = v << 8 | p[i];
@@ -200,17 +272,22 @@ static uint64_t env_read(uint32_t a, int n) {
   if (h < 0x10000u && !STATIC(a)) stop("read of", 0, a);
   if (!h) {
     uint8_t* p = gekko_mem(a);
-    for (int i = 0; i < n; i++) v = v << 8 | p[i];
+    for (int i = 0; i < n; i++) {
+      uint32_t b = a + ONLY_THERE + i;
+      Word* w = s_nused ? word(b & ~3u, 0) : NULL;
+      /* (written a byte at a time: an array of bytes, not a number) */
+      v |= (uint64_t)(w && w->mask >> (b & 3) & 1 ? w->b[b & 3] : p[w && w->mask != 15 ? i : n - 1 - i]) << (8 * i);
+    }
     return v;
   }
-  h = halves(h, n);
+  h = members(halves(h, n), n);
   for (int i = 0; i < n; i++) {
     uint32_t b = h + i;
     Word* w = s_nused ? word(b & ~3u, 0) : NULL;
     uint8_t c = w && w->mask >> (b & 3) & 1 ? w->b[b & 3] : *(volatile uint8_t*)(uintptr_t)b;
     v |= (uint64_t)c << (8 * i);
   }
-  return n == 4 && !gk_float_load ? to_console(v) : v;
+  return n == 4 && !gk_float_load ? to_console(v, 0) : v;
 }
 #define GX_PIPE(a) ((a) - 0xCC008000u < 0x20u) /* the write-gather pipe: vertex data of an inline GXPosition*() */
 static void env_write(uint32_t a, int n, uint64_t v) {
@@ -222,7 +299,7 @@ static void env_write(uint32_t a, int n, uint64_t v) {
   }
   uint32_t h = place(a, 1);
   if (h < 0x10000u) stop("write to", 0, h);
-  h = halves(h, n);
+  h = members(halves(h, n), n);
   for (int i = 0; i < n; i++, v >>= 8) {
     Word* w = word((h + i) & ~3u, 1);
     w->mask |= 1 << ((h + i) & 3);
@@ -244,9 +321,222 @@ static int gx_command(const char* name) {
     if (strncmp(name, prefix[i], strlen(prefix[i])) == 0) return 1;
   return 0;
 }
+
+/* Functions of the port's own library that fill an object of the game, or
+ * only answer: the console's side calls the port's function too, on a copy
+ * of the object. Arguments: oN a copy of N bytes, given back; cN the same,
+ * only read; C a GXColor; i a word, h b (halves, bytes), l (two words), f. */
+typedef struct { const char* name; void* fn; const char* args; } Library;
+#define LIB(n, a) {#n, (void*)n, a}
+#define WEAK(n) extern void n(void) __attribute__((weak));
+WEAK(GXGetCullMode) WEAK(GXGetProjectionv) WEAK(GXGetViewportv) WEAK(GXGetScissor) WEAK(GXGetTexBufferSize)
+WEAK(GXInitTexObj) WEAK(GXInitTexObjCI) WEAK(GXInitTexObjLOD) WEAK(GXInitTlutObj) WEAK(GXInitTexObjTlut)
+WEAK(GXInitLightPos) WEAK(GXInitLightDir) WEAK(GXInitLightAttn) WEAK(GXInitLightAttnA) WEAK(GXInitLightAttnK)
+WEAK(GXInitLightColor) WEAK(GXInitLightSpot) WEAK(GXInitLightDistAttn) WEAK(GXInitSpecularDir) WEAK(GXInitSpecularDirHA)
+WEAK(OSGetFontEncode) WEAK(OSGetFontTexture) WEAK(OSGetFontWidth) WEAK(OSTicksToCalendarTime)
+WEAK(GXGetTexObjWidth) WEAK(GXGetTexObjHeight) WEAK(GXGetTexObjFmt) WEAK(GXGetTexObjData)
+static const Library kLibrary[] = {
+    LIB(GXGetCullMode, "o4"), LIB(GXGetProjectionv, "o28"), LIB(GXGetViewportv, "o24"), LIB(GXGetScissor, "o4o4o4o4"),
+    LIB(GXGetTexBufferSize, "hhibb"),
+    LIB(GXInitTexObj, "o32ihhiiib"), LIB(GXInitTexObjCI, "o32ihhiiibi"), LIB(GXInitTexObjLOD, "o32iifffbbi"),
+    LIB(GXInitTexObjTlut, "o32i"), LIB(GXInitTlutObj, "o12iih"),
+    LIB(GXInitLightPos, "o64fff"), LIB(GXInitLightDir, "o64fff"), LIB(GXInitLightAttn, "o64ffffff"),
+    LIB(GXInitLightAttnA, "o64fff"), LIB(GXInitLightAttnK, "o64fff"), LIB(GXInitLightSpot, "o64fi"),
+    LIB(GXInitLightDistAttn, "o64ffi"), LIB(GXInitLightColor, "o64C"), LIB(GXInitSpecularDir, "o64fff"), LIB(GXInitSpecularDirHA, "o64ffffff"),
+    LIB(OSGetFontEncode, ""), LIB(OSGetFontTexture, "io4o4o4o4"), LIB(OSGetFontWidth, "io4"),
+    LIB(OSTicksToCalendarTime, "lo40"),
+    LIB(GXGetTexObjWidth, "c32"), LIB(GXGetTexObjHeight, "c32"), LIB(GXGetTexObjFmt, "c32"), LIB(GXGetTexObjData, "c32"),
+};
+static uint32_t to_port(uint32_t v) { /* an argument that may point to an object of main.dol */
+  Obj* o = STATIC(v) ? object(v) : NULL;
+  return o && o->host > 2 ? v - o->ppc + o->host : v;
+}
+static int library(const char* name) {
+  const Library* l = NULL;
+  for (size_t i = 0; i < sizeof kLibrary / sizeof *kLibrary; i++) if (strcmp(kLibrary[i].name, name) == 0) l = &kLibrary[i];
+  if (!l || !l->fn) return 0;
+  static uint8_t copy[8][64] __attribute__((aligned(32)));
+  struct { uint32_t at; int size, back; uint8_t* p; } obj[8];
+  uint32_t a[16] = {0}, stack = gk_r[1] + 8;
+  int n = 0, objs = 0, g = 3, f = 1;
+  for (const char* s = l->args; *s;) {
+    char type = *s++;
+    if (type == 'f') { float x = (float)gk_f[f++][0]; memcpy(&a[n++], &x, 4); continue; }
+    uint32_t v;
+    if (type == 'l') { g += !(g & 1); a[n++] = gk_r[g + 1]; a[n++] = gk_r[g]; g += 2; continue; }
+    if (g <= 10) v = gk_r[g++]; else v = env_read(stack, 4), stack += 4;
+    if (type == 'C') { /* a colour: its address there, its four bytes here */
+      uint8_t c[4];
+      for (int i = 0; i < 4; i++) c[i] = (uint8_t)env_read(v + i, 1);
+      memcpy(&v, c, 4);
+    } else if (type == 'o' || type == 'c') {
+      int size = (int)strtol(s, (char**)&s, 10);
+      uint8_t* p = copy[objs];
+      for (int i = 0; i < size; i += 4) { gk_float_load = 1; uint32_t w = env_read(v + i, 4); gk_float_load = 0; memcpy(p + i, &w, 4); }
+      obj[objs].at = v, obj[objs].size = size, obj[objs].back = type == 'o', obj[objs++].p = p;
+      v = (uint32_t)(uintptr_t)p;
+    } else if (type == 'h') v = (uint16_t)v;
+    else if (type == 'b') v = (uint8_t)v;
+    else v = to_port(v);
+    a[n++] = v;
+  }
+  gk_r[3] = ((uint32_t(*)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t))l->fn)(
+      a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9]);
+  for (int k = 0; k < objs; k++)
+    for (int i = 0; obj[k].back && i < obj[k].size; i += 4) { uint32_t w; memcpy(&w, obj[k].p + i, 4); env_write(obj[k].at + i, 4, w); }
+  return 1;
+}
+
+/* sprintf and its relatives for the console's side: MSL's formatter does not
+ * come through the interpreter whole, so the C library formats, one
+ * conversion at a time, with the arguments where the console's code left
+ * them (registers and stack, or the va_list a caller filled). */
+typedef struct { int g, f; uint32_t list, over; } Args;
+static uint32_t next_word(Args* a) {
+  uint32_t v;
+  if (a->list) {
+    /* the two counts: va_start writes them as one word */
+    uint32_t w = env_read(a->list, 4), n = w >> 24;
+    if (n < 8) { v = env_read(env_read(a->list + 8, 4) + 4 * n, 4); env_write(a->list, 4, w + 0x01000000u); return v; }
+    v = env_read(a->list + 4, 4);
+    env_write(a->list + 4, 4, v + 4);
+    return env_read(v, 4);
+  }
+  if (a->g <= 10) return gk_r[a->g++];
+  v = env_read(a->over, 4);
+  a->over += 4;
+  return v;
+}
+static double next_double(Args* a) {
+  uint64_t bits;
+  double d;
+  uint32_t v;
+  if (!a->list && a->f <= 8) return gk_f[a->f++][0];
+  if (a->list) {
+    uint32_t w = env_read(a->list, 4), n = w >> 16 & 255;
+    if (n < 8) { bits = env_read(env_read(a->list + 8, 4) + 32 + 8 * n, 8); env_write(a->list, 4, w + 0x00010000u); goto have; }
+    v = (env_read(a->list + 4, 4) + 7) & ~7u;
+    env_write(a->list + 4, 4, v + 8);
+  } else {
+    v = (a->over + 7) & ~7u;
+    a->over = v + 8;
+  }
+  bits = env_read(v, 8);
+have:
+  memcpy(&d, &bits, 8);
+  return d;
+}
+static void console_text(uint32_t at, char* out, size_t n) {
+  size_t i = 0;
+  while (i + 1 < n && (out[i] = env_read(at + i, 1))) i++;
+  out[i] = 0;
+}
+static int console_printf(const char* name) {
+  static char fmt[2048], out[8192], text[4096];
+  int v = name[0] == 'v', n = strstr(name, "snprintf") != NULL;
+  size_t len = 0, room = n ? gk_r[4] : sizeof out;
+  Args a = {5 + n, 1, 0, gk_r[1] + 8};
+  if (strcmp(name + v, "sprintf") != 0 && !n) return 0;
+  if (v) a.list = gk_r[5 + n];
+  console_text(gk_r[4 + n], fmt, sizeof fmt);
+  for (const char* p = fmt; *p && len < sizeof out - 1;) {
+    char one[64], type;
+    size_t k = 0;
+    int stars = 0, star[2] = {0, 0}, wide = 0, put;
+    if (*p != '%') { out[len++] = *p++; continue; }
+    while (*p && k < sizeof one - 4 && (k == 0 || !strchr("%diouxXcsfFeEgGpn", *p))) {
+      if (*p == '*' && stars < 2) star[stars++] = (int)next_word(&a);
+      if (*p == 'l') wide++;
+      one[k++] = *p++;
+    }
+    type = one[k++] = *p ? *p++ : '%';
+    one[k] = 0;
+    char* to = out + len;
+    size_t left = sizeof out - len;
+#define PUT(x) (stars == 2 ? snprintf(to, left, one, star[0], star[1], x) : stars ? snprintf(to, left, one, star[0], x) : snprintf(to, left, one, x))
+    if (type == '%') put = snprintf(to, left, "%%");
+    else if (type == 'n' || wide > 1) { stop("printf format", 0, 0); return 0; }
+    else if (type == 's') { uint32_t from = next_word(&a); console_text(from, text, sizeof text); put = PUT(text); }
+    else if (strchr("fFeEgG", type)) { double d = next_double(&a); put = PUT(d); }
+    else { uint32_t w = next_word(&a); put = PUT(w); }
+    if (put > 0) len += (size_t)put < left ? (size_t)put : left - 1;
+  }
+  uint32_t dst = gk_r[3];
+  if (room) {
+    size_t m = len < room ? len : room - 1;
+    for (size_t i = 0; i < m; i++) env_write(dst + i, 1, (uint8_t)out[i]);
+    env_write(dst + m, 1, 0);
+  }
+  gk_r[3] = len;
+  return 1;
+}
+
+/* The clock stands still from the first look the console's side takes at it
+ * to the end of that comparison, so that both sides see the same time. */
+static int64_t s_clockBase, s_frozen;
+static int s_froze; /* the depth of the call it stands still for, + 1 */
+static unsigned s_looks; /* the port's at it meanwhile */
+static int64_t clock_now(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (int64_t)ts.tv_sec * 40500000ll + (int64_t)ts.tv_nsec * 40500000ll / 1000000000ll;
+}
+int64_t OSGetTime(void);
+uint32_t OSGetTick(void);
+static int64_t lockstep_time(void) {
+  if (!s_froze || !s_mine) return s_clockBase + clock_now();
+  if (++s_looks > 1000) s_frozen += 405; /* it waits for time to pass (DVDLoad_ReadFileTimed): 10 us a look */
+  return s_frozen;
+}
+static uint32_t lockstep_tick(void) { return (uint32_t)lockstep_time(); }
+static int64_t console_time(void) {
+  if (!s_froze) s_frozen = s_clockBase + clock_now(), s_froze = s_depth + 1, s_looks = 0;
+  return s_frozen;
+}
+
 static void console_step(uint32_t ppc);
 static int s_tracing;
 static uint32_t s_strcmp, s_strcpy, s_record;
+/* The console's projection and viewport, once its side has set them in this
+ * comparison (the port's own state must not see that): what is drawn does
+ * not matter, but some functions read them back. */
+static float s_proj[7], s_view[6];
+static int s_projSet, s_viewSet;
+static float real(uint32_t a) {
+  gk_float_load = 1;
+  uint32_t w = (uint32_t)env_read(a, 4);
+  gk_float_load = 0;
+  float f;
+  memcpy(&f, &w, 4);
+  return f;
+}
+static int transform(const char* name) {
+  uint32_t a = gk_r[3];
+  if (strcmp(name, "GXSetProjection") == 0) {
+    int side = gk_r[4] ? 12 : 8;
+    float p[7] = {gk_r[4] ? 1.0f : 0.0f, real(a), real(a + side), real(a + 20), real(a + 16 + side), real(a + 40), real(a + 44)};
+    memcpy(s_proj, p, sizeof p);
+    return s_projSet = 1;
+  }
+  if (strcmp(name, "GXSetProjectionv") == 0) {
+    for (int i = 0; i < 7; i++) s_proj[i] = real(a + 4 * i);
+    return s_projSet = 1;
+  }
+  if (strncmp(name, "GXSetViewport", 13) == 0) {
+    for (int i = 0; i < 6; i++) s_view[i] = (float)gk_f[1 + i][0];
+    if (name[13] && gk_r[3] == 0) s_view[1] -= 0.5f; /* GXSetViewportJitter */
+    return s_viewSet = 1;
+  }
+  int projection = s_projSet && strcmp(name, "GXGetProjectionv") == 0;
+  if (!projection && !(s_viewSet && strcmp(name, "GXGetViewportv") == 0)) return 0;
+  for (int i = 0; i < (projection ? 7 : 6); i++) {
+    uint32_t w;
+    memcpy(&w, projection ? &s_proj[i] : &s_view[i], 4);
+    env_write(a + 4 * i, 4, w);
+  }
+  return 1;
+}
+
 static int env_call(uint32_t* fn) {
   if (!STATIC(*fn)) { /* a pointer out of the port's memory */
     Fn* f = by_host(*fn);
@@ -271,9 +561,18 @@ static int env_call(uint32_t* fn) {
     /* what every `new` and `delete` calls: they time themselves */
     const char* os = s_foreignName[lo];
     if (strcmp(os, "OSRestoreInterrupts") == 0 || strcmp(os, "__dt__11ScopedTimerFv") == 0) return 1;
-    if (strcmp(os, "OSDisableInterrupts") == 0 || strcmp(os, "OSGetTick") == 0) { gk_r[3] = 1; return 1; }
+    if (strcmp(os, "OSDisableInterrupts") == 0) { gk_r[3] = 1; return 1; }
+    if (strcmp(os, "OSGetTick") == 0) { gk_r[3] = (uint32_t)console_time(); return 1; }
+    if (strcmp(os, "OSGetTime") == 0) { int64_t t = console_time(); gk_r[3] = t >> 32, gk_r[4] = (uint32_t)t; return 1; }
     if (strcmp(os, "DebugPrintf") == 0) return 1; /* a line on the console's debug output, nothing in memory */
-    if (gx_command(os)) return 1;
+    if (transform(os) || gx_command(os)) return 1;
+    /* taken and given back within one function; the port's threads never
+     * switch in the middle of the console's side */
+    if (strcmp(os, "OSWaitSemaphore") == 0 || strcmp(os, "OSTryWaitSemaphore") == 0 || strcmp(os, "OSSignalSemaphore") == 0 ||
+        strncmp(os, "DCFlush", 7) == 0 || strncmp(os, "DCInvalidate", 12) == 0 || strncmp(os, "DCStore", 7) == 0) { gk_r[3] = 1; return 1; }
+    if (strcmp(os, "OSInitSemaphore") == 0) { env_write(gk_r[3], 4, gk_r[4]); return 1; } /* (os_thread.c's) */
+    if (library(os)) return 1;
+    if (strstr(os, "printf") && console_printf(os)) return 1;
     snprintf(s_why, sizeof s_why, "calls %s", s_foreignName[lo]);
     siglongjmp(s_stop, 1);
   }
@@ -356,7 +655,6 @@ typedef struct {
   Writes w;
 } Call;
 static Call s_call[512];
-static int s_depth;
 
 void lockstep_hook(void);
 void lockstep_exit(void);
@@ -370,6 +668,7 @@ static void run_console(Call* c, uint32_t* sp) {
   memset(&gk_r[3], 0, 29 * 4);
   gk_r[0] = 0;
   memset(gk_f, 0, sizeof gk_f);
+  s_projSet = s_viewSet = 0;
   gk_r[1] = top;
   gk_r[2] = 0x806DA260;
   gk_r[13] = 0x806D6D20;
@@ -405,7 +704,7 @@ static void run_console(Call* c, uint32_t* sp) {
       break;
     }
     }
-    v = to_console(v);
+    v = to_console(v, 1);
     if (gi <= 10) gk_r[gi++] = v;
     else { env_write(out, 4, v); out += 4; }
   }
@@ -434,10 +733,21 @@ int lockstep_enter(uint32_t* sp) {
   }
   f->calls++;
   s_clock++;
+  if (s_nonStack) frames_left((uint32_t)(uintptr_t)sp);
   if (f->wide && sp[2])
-    for (int k = 0; k < s_nwide; k++) if (f->wide >> k & 1) enter_cell(sp[2] + s_wide[k].off);
+    for (int k = 0; k < s_nwide; k++) if (f->wide >> k & 1) enter_cell(sp[2] + s_wide[k].off, (uint32_t)(uintptr_t)sp);
   int inner = s_depth > 0;
-  if (s_depth >= 500 || (!inner && f->left <= 0) || (inner && f->checked + f->stopped > s_inner)) return 0;
+  /* Not compared this time: (1) a display list, 3,000,000 steps each time;
+   * (2) after a while a slow one (a whole scene's update or drawing) only now
+   * and then; (3) called often enough. One that has differed before may do so
+   * now: what its caller then shows is not the caller's own. */
+  int endless = f->endless >= 3 && !f->checked;
+  if (endless || (f->seconds > 1 && f->checked >= 100 && f->calls % 16) || s_depth >= 500 || (!inner && f->left <= 0) ||
+      (inner && f->checked + f->stopped > s_inner)) {
+    if (endless) f->stopped++;
+    if (inner && f->differ) s_call[s_depth - 1].childDiffers = 1;
+    return 0;
+  }
   if (!inner) f->left--;
   Call* c = &s_call[s_depth];
   memset(c, 0, sizeof *c);
@@ -446,6 +756,8 @@ int lockstep_enter(uint32_t* sp) {
   s_inside = 1;
   if (s_tracing > 0) port_step(f, sp + 2);
   if (f->trace && !s_tracing) s_tracing = -1, s_ncon = s_nport = 0;
+  struct timespec from, to;
+  clock_gettime(CLOCK_MONOTONIC, &from);
   if (sigsetjmp(s_stop, 1) == 0) {
     run_console(c, sp);
     c->compare = 1;
@@ -455,7 +767,11 @@ int lockstep_enter(uint32_t* sp) {
   } else {
     f->stopped++;
     if (!f->why[0]) strcpy(f->why, s_why);
+    if (strncmp(s_why, "steps", 5) == 0) f->endless++;
+    if (s_froze == s_depth + 1) s_froze = 0;
   }
+  clock_gettime(CLOCK_MONOTONIC, &to);
+  f->seconds += (to.tv_sec - from.tv_sec) + (to.tv_nsec - from.tv_nsec) / 1e9;
   forget();
   s_inside = 0;
   s_depth++;
@@ -484,7 +800,7 @@ static void report(void);
 static int s_next;
 static int vtable(uint32_t v) {
   Obj* o = object(v);
-  return o && o->ppc == v && strncmp(o->name, "__vt__", 6) == 0;
+  return o && o->ppc == v && o->vt;
 }
 static int vtable_host(uint32_t h) { /* inside one of the port's virtual tables */
   int lo = 0, hi = s_nvt;
@@ -539,6 +855,7 @@ uint32_t lockstep_leave(uint32_t eax, uint32_t edx, uint8_t* fpu, uint32_t esp) 
     s_page = 1;
     for (int i = 0; i < c->w.n; i++) {
       Word* w = &c->w.w[i];
+      if (STATIC(w->at - ONLY_THERE)) continue;
       if (w->at >= c->args - 0x10000 && w->at < c->argsEnd) continue;
       uint32_t v = 0, h = 0, m = 0;
       memcpy(&v, w->b, 4);
@@ -592,6 +909,7 @@ uint32_t lockstep_leave(uint32_t eax, uint32_t edx, uint8_t* fpu, uint32_t esp) 
   if (n) f->differ++;
   if (n && !c->childDiffers) f->own++;
   if ((n || c->childDiffers) && s_depth) s_call[s_depth - 1].childDiffers = 1;
+  if (s_froze > s_depth) s_froze = 0;
   s_inside = 0;
   if (s_total >= s_next) s_next = s_total + 3000, report();
   (void)esp;
@@ -617,6 +935,7 @@ static void report(void) {
   for (int i = 0; i < s_nfn; i++) {
     Fn* f = &s_fn[i];
     if (f->calls) fprintf(o, "F %s calls %u checked %u differ %u own %u stopped %u %s\n", f->name, f->calls, f->checked, f->differ, f->own, f->stopped, f->why[0] ? f->why : "-");
+    if (f->seconds >= 0.1) fprintf(o, "T %s %.1f\n", f->name, f->seconds);
   }
   fclose(o);
   fflush(s_out);
@@ -652,6 +971,14 @@ __attribute__((constructor)) static void start(void) {
     else if (sscanf(line, "EACH %d", &each) == 1) ;
     else if (sscanf(line, "END %x", &s_end) == 1) ;
     else if (s_nwide < 16 && sscanf(line, "W %s %x", a, &x) == 2) s_wide[s_nwide++] = (Wide){strdup(a), x};
+    else if (sscanf(line, "L %x", &x) == 1) enter_variable(x);
+    else if (s_nsmall < 256 && sscanf(line, "S %x %x %x", &s_small[s_nsmall].at, &s_small[s_nsmall].size, &s_small[s_nsmall].kind) == 3) s_nsmall++;
+    else if (s_nbehind < 128 && sscanf(line, "B %x %x %x", &s_behind[s_nbehind].at, &s_behind[s_nbehind].size, &s_behind[s_nbehind].members) == 3) {
+      uint32_t at = s_behind[s_nbehind].at, end = at + s_behind[s_nbehind].size, m = s_behind[s_nbehind++].members;
+      if (at < s_behindLo) s_behindLo = at;
+      if (end > s_behindHi) s_behindHi = end;
+      if (m > s_behindMost) s_behindMost = m;
+    }
     else if (sscanf(line, "TRACE %s", a) == 1) {
       for (int k = 0; k < s_nfn; k++) if (strcmp(s_fn[k].name, a) == 0) s_fn[k].trace = 1;
     }
@@ -668,7 +995,7 @@ __attribute__((constructor)) static void start(void) {
       s_nfn++;
     } else if (sscanf(line, "D %x %x %x %s", &x, &y, &z, a) == 4) {
       if (s_nobj % 4096 == 0) s_obj = realloc(s_obj, (s_nobj + 4096) * sizeof *s_obj);
-      s_obj[s_nobj++] = (Obj){x, y, z, strdup(a)};
+      s_obj[s_nobj++] = (Obj){x, y, z, strdup(a), strncmp(a, "__vt__", 6) == 0, strcmp(a, "g_itemObjectManager") == 0};
     } else if (sscanf(line, "V %x %x", &x, &y) == 2) {
       if (s_nvt % 1024 == 0) s_vt = realloc(s_vt, (s_nvt + 1024) * sizeof *s_vt);
       s_vt[s_nvt].host = x, s_vt[s_nvt++].size = y;
@@ -697,6 +1024,17 @@ __attribute__((constructor)) static void start(void) {
   sa.sa_flags = SA_SIGINFO | SA_NODEFER;
   sigaction(SIGSEGV, &sa, &s_oldSegv);
   int hooked = 0, bad = 0;
+  { /* the port's clock through lockstep_time() */
+    uint8_t* from[2] = {(uint8_t*)(uintptr_t)OSGetTime, (uint8_t*)(uintptr_t)OSGetTick};
+    s_clockBase = OSGetTime() - clock_now();
+    for (int k = 0; k < 2; k++) {
+      uint8_t* p = from[k];
+      mprotect((void*)((uintptr_t)p & ~4095u), 8192, PROT_READ | PROT_WRITE | PROT_EXEC);
+      int32_t rel = (int32_t)((k ? (uint8_t*)lockstep_tick : (uint8_t*)lockstep_time) - (p + 5));
+      p[0] = 0xE9;
+      memcpy(p + 1, &rel, 4);
+    }
+  }
   for (int i = 0; i < s_nfn; i++) {
     uint8_t* p = (uint8_t*)(uintptr_t)s_fn[i].host;
     if (!s_fn[i].check) continue;

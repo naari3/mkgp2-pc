@@ -1,0 +1,14 @@
+--- a/src/game/resultscene/resultscene_nm1.cpp
++++ b/src/game/resultscene/resultscene_nm1.cpp
+@@ -367,7 +367,11 @@ void clCSPartsGetTitle::Draw() {
+         prompt->Draw();
+     }
+     if (anims[0]) {
++#ifdef __MWERKS__
+         SpriteAnimSample pos;
++#else
++        SpriteAnimSample pos = {}; /* PC port: not written in the first frames */
++#endif
+         anims[0]->sprite->Sample(0x23e5, &pos);
+         texts[0]->SetPos(pos.x, 12.0f + pos.y);
+         TextRenderer *mgr = TextRenderer::GetInstance();
