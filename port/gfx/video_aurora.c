@@ -1424,6 +1424,12 @@ int __wrap_main(int argc, char** argv) {
 
 void mkgp2pc_audio_frame(void); /* audio_musyx.c */
 void mkgp2pc_audio_hold(bool hold);
+void mkgp2pc_os_time_hold(int hold); /* os_min.c */
+/* The game stands still (or goes on): its sound and its clock with it. */
+static void stand_still(bool hold) {
+  mkgp2pc_audio_hold(hold);
+  mkgp2pc_os_time_hold(hold);
+}
 
 /* The game counts on 59.94 retraces a second: its logic advances once per
  * frame. The display's own rate may be anything (or the presentation may not
@@ -2030,7 +2036,7 @@ static void hires_wait(void) {
   Uint64 start = SDL_GetTicksNS(), moved = start, titled = 0;
   unsigned last = left, frames = 0;
   char* title = NULL;
-  mkgp2pc_audio_hold(true);
+  stand_still(true);
   while (left != 0) {
     Uint64 now = SDL_GetTicksNS();
     if (left != last) {
@@ -2071,9 +2077,9 @@ static void hires_wait(void) {
 /* The game stands still while it is paused (P, the control port) or the
  * port's menu is open without the game's own frames (MKGP2PC_MENU=plain):
  * the window, the menu and the control port are served here. The sound
- * stands still with the game (audio_musyx.c). */
+ * and the clock stand still with the game (audio_musyx.c, os_min.c). */
 static void hold_while_stopped(bool menuFrame) {
-  mkgp2pc_audio_hold(menuFrame || (s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame));
+  stand_still(menuFrame || (s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame));
   while ((s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame)) {
     if (mkgp2pc_menu_is_open()) {
       /* The game's last picture stays (it is the copy the game made of its
@@ -2150,7 +2156,7 @@ void VIWaitForRetrace(void) {
   mkgp2pc_control_tick(s_retrace + 1, !menuFrame);
   skip |= s_paused;
   hold_while_stopped(menuFrame);
-  mkgp2pc_audio_hold(menuFrame);
+  stand_still(menuFrame);
   mkgp2pc_audio_frame();
   t[3] = SDL_GetTicksNS();
   frame_limit();
@@ -2166,7 +2172,7 @@ void VIWaitForRetrace(void) {
        * from the first pass does, not one frame later */
       skip = true;
       hold_while_stopped(false);
-      mkgp2pc_audio_hold(false);
+      stand_still(false);
     }
   }
   if (menuFrame) {

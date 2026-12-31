@@ -4351,3 +4351,45 @@ A build from before the frame clock needs it copied in for such a
 comparison: insert at the top of OSGetTime in port/nogfx/os_min.c the
 `MKGP2PC_FRAME_CLOCK` block of today's file (with the 2026-01-01 start
 written as `820540800ll * 40500000ll`), and build.
+
+## 94. The game's clock while the game stands still (2026-12-31)
+
+The game measures some waits in time (OSGetTime), not in frames. On the
+PC the game can stand still while the wall clock runs on: the P pause, the
+port's Esc menu, the wait for hi-res textures (`video_aurora.c`). The
+console has no such stops. Places that read the clock (`src/game`):
+
+| where | what is measured |
+|---|---|
+| clGameSingle.cpp, clGameTimeAttack.cpp, clGameBattle.cpp | both pedals up for 4 s after the start: the automatic accelerator (below 150cc); idle karts in versus |
+| voice/RaceVoice.cpp | when the commentary may speak again, how long a line has played, the goal fanfare |
+| clFlowFigure.cpp, clFlowFigureBT.cpp | the "challenger wanted" sound every 4 s |
+| clCSSceneNextRaceBT.cpp, RsContinueTaskBT.cpp, clFlowEntryBT.cpp | 0.5 s and 0.6 s before a choice is taken |
+| PCBCheck.cpp | the second before a linked entry's 20 s timer starts |
+| StrPcbDevice.cpp, BootDispatcher.cpp | 60 s without an answer from the drive board; the boot state refresh |
+| Backup.cpp, OperationClockState.cpp, RankLog, clTestMode.cpp | the date (records, operation hours, the test menu's clock) |
+| clCGameRB.cpp, clCGameKP.cpp, NokoNoko.cpp, clFlowRoulette.cpp, TaPassword.cpp | random choices and seeds |
+
+With the wall clock, a stop used up these waits. Example: a race, the
+pedals let go, P pressed for 5 s, P again: the kart drove off at once with
+the automatic accelerator, where the console waits the 4 s from the moment
+the pedals were let go. The commentary likewise took the pause as silence.
+
+Now `os_min.c` takes the time the game stands still out of its clock
+(`mkgp2pc_os_time_hold`, called with the sound's hold through
+`stand_still` in `video_aurora.c`). While held, every thread reads the time
+at which the hold began; afterwards the clock goes on from there. The
+date the game reads is therefore behind the wall clock by the time paused
+since the start. Normal play does not stop, so nothing changes there; the
+no-graphics build has no stops. `MKGP2PC_FRAME_CLOCK` (section 93) is not
+affected.
+
+Full speed (F10/Tab) keeps the wall clock: the sound plays at real speed
+there, and the commentary's waits are about the sound. Waits in time then
+take the same seconds as at normal speed, so more frames; nothing stops or
+runs out early because of it.
+
+Checked with the graphics build (Xvfb, a solo race on autodrive, control
+port `pause`, 70 s, `resume`): `g_strPcbLastResponseTick` (the drive
+board's last answer, OSGetTick) moved by 70 s across the pause before, by
+76 ms (the frames around it) now. The race went on in both.
