@@ -21,7 +21,7 @@ FILE (default port/lockstep/scenes_*.txt) holds scenes:
 The steps of a scene called `setup` go in front of every later scene of the
 file. `let NAME WORD` gives a word a short name for the rest of the file. The other
 steps and the words are those of the control port's `call`
-(port/platform/debug/control.c). `new:SIZE` for more than 0x1000 bytes, `x =`
+(port/platform/debug/control.c). `new:SIZE` for more than 0x4000 bytes, `x =`
 in front of a call names what it returns. STATE is what the game does when
 the scene starts: title (default), race. Every scene runs in a copy of the
 game made by fork(), so that none sees what another did. Linux only.
@@ -94,7 +94,7 @@ def command(steps, table):
             name, s = s[0], s[2:]
         try:
             if s[0].split(":")[0] == "new":
-                out.append("0x%s i %s @16380 0" % (table.host["__nw__FUlPCci"], s[0].split(":")[1] if ":" in s[0] else "0x1000"))
+                out.append("0x%s i %s @16380 0" % (table.host["__nw__FUlPCci"], s[0].split(":")[1] if ":" in s[0] else "0x4000"))
                 said.append(line + " (new)")
                 calls += 1
                 names[name or "it"] = calls
