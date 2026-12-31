@@ -1,12 +1,16 @@
 #!/bin/sh
 # inet (203.0.113.1: STUN + rendezvous) -- r1 (203.0.113.11) -- h1 (192.168.1.2)
 #                                       \_ r2 (203.0.113.12) -- h2 (192.168.2.2)
-# NAT=masq (port kept, like most home routers) or NAT=random (another outside port per destination)
-for n in inet r1 r2 h1 h2; do ip netns del $n 2>/dev/null; done
+#                                       \_ ... up to HOMES (default 2, at most 4)
+# NAT1..NAT4=masq (port kept, like most home routers) or random (another outside port per destination)
+HOMES=${HOMES:-2}
+for n in inet r1 r2 r3 r4 h1 h2 h3 h4; do ip netns del $n 2>/dev/null; done
 set -e
-for n in inet r1 r2 h1 h2; do ip netns add $n; ip -n $n link set lo up; done
+names=inet
+for i in $(seq 1 "$HOMES"); do names="$names r$i h$i"; done
+for n in $names; do ip netns add $n; ip -n $n link set lo up; done
 ip -n inet link add br0 type bridge; ip -n inet addr add 203.0.113.1/24 dev br0; ip -n inet link set br0 up
-for i in 1 2; do
+for i in $(seq 1 "$HOMES"); do
   ip link add w$i netns r$i type veth peer name p$i netns inet
   ip -n inet link set p$i master br0; ip -n inet link set p$i up
   ip -n r$i addr add 203.0.113.1$i/24 dev w$i; ip -n r$i link set w$i up
