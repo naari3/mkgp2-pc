@@ -15,7 +15,7 @@
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 exe=${MKGP2PC_WINE_EXE:-$root/build/pc-census-win/mkgp2-nogfx.exe}
 prefix=${MKGP2PC_WINE_PREFIX:-$root/build/wine}
-pass=(PATH=/usr/local/bin:/usr/bin:/bin "HOME=${HOME:-/tmp}" "WINEPREFIX=$prefix" WINEARCH=win32 WINEDEBUG=fixme-all WINEDLLOVERRIDES=mscoree,mshtml=)
+pass=(PATH=/usr/local/bin:/usr/bin:/bin "HOME=${HOME:-/tmp}" "WINEPREFIX=$prefix" WINEARCH=win32 LC_ALL=C.UTF-8 WINEDEBUG=fixme-all WINEDLLOVERRIDES=mscoree,mshtml=)
 if [ -n "$MKGP2PC_WINE_GFX" ]; then # wine_gfx.sh
   pass+=("DISPLAY=$DISPLAY" "XAUTHORITY=$XAUTHORITY" "LP_NUM_THREADS=${LP_NUM_THREADS:-2}"
          "WINEDLLOVERRIDES=mscoree,mshtml=;msvcp140=n,b")

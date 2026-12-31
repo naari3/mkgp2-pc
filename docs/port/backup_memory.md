@@ -82,6 +82,7 @@ without the game; CI runs it.
 | No room on the disk, read-only file or folder | the unit reports a write error: the game shows its card error screen ("係員を呼んでください", E52) and waits for TEST, see below; the card stays as it was | tried again every 5 s and at the end; the file stays as it was |
 | The file is empty or too short (card: also longer than 207 bytes) | not used, not touched; the game takes it as no card | set aside as `.broken` (then `.broken2`, ...), `.bak` is used |
 | A changed byte | the game finds the card's sum wrong and gives it back | the same as above |
+| Another program has the file open | allowing it to be deleted, as backup programs and scanners do: saved, that program keeps the old file until it closes it. Not allowing it: tried again for a tenth of a second, then as with no room | the same |
 | The file is there but cannot be read | not used, not touched | the memory starts empty and is **not saved** in this run |
 | A new card is bought | the file there, whatever is in it, is kept as `.bak<n>` | |
 | A second copy of the game | a card in one copy (at the slot or in the unit) cannot be used by another; that one goes on with `card.bin.2`, `.3`, `.4` | `backup_ram.bin.2`, ... |
@@ -96,6 +97,12 @@ operator. The port leaves it so. TEST opens the test menu, the Esc menu's
 While something cannot be saved, the window's title says so ("THE CARD CANNOT BE
 SAVED", "RECORDS AND SETTINGS CANNOT BE SAVED", with Japanese). The log has
 the reason in lines starting `card:` and `backup:`.
+
+The line "open" was wrong until 2026-12-31, and only on Windows itself: Wine
+replaces such a file with `MoveFileEx`, Windows refuses, so a scanner that
+looked at each new file made 9 of 10 card saves fail in the test. The rename
+is now asked for in the way of Windows 10 1709 as well
+(`rename_open` in `save_file.c`).
 
 Not covered: a disk that loses what it reported as written, and two copies on
 two computers that share a folder.

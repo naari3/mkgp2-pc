@@ -527,6 +527,28 @@ written in the test, not taken from the other system.
 `port/tools/windows_check.py` runs it under Wine together with what does need
 the disc image ([`agents.md`](agents.md), "Landing").
 
+### What CI runs on Windows
+
+The job `windows` runs on GitHub's Windows itself (Server 2022): no disc
+image, no graphics card, no sound device, no controller. After the build:
+
+| Step | Tool | What it answers |
+|---|---|---|
+| self-test | `MKGP2PC_SELFTEST=1` | above; also opens a made-up disc image in a folder with a name in several languages |
+| pictures | `port/tools/gfxtest.py` | Direct3D 12 in software, the window, a lost device, frame pace ([`gfxtest.md`](gfxtest.md)) |
+| saves | `port/tools/save_check.py` | card and backup memory: killed while writing, damaged files, open in another program, a full disk ([`backup_memory.md`](backup_memory.md), "What can go wrong") |
+| link | `port/tools/net_check.py` | two processes with the port's link code and, for rooms, the rendezvous server of `port/rendezvous` started on the same machine: they find each other, every byte arrives in order over a delayed line that loses 8 %, one is killed and started again, a room with a Japanese name, no server at all |
+| settings program | `port/tools/launcher_check.py --real` | starts, messages, every control, damaged settings files, folders with spaces and Japanese, and the built game started from it and ended |
+| devices | `port/tools/device_check.py` | the sound code without a sound device and with one that comes and goes, the controller code with none and with made-up ones |
+
+The last four are one step, `port/tools/windows_ci.py`, which runs them side
+by side; it works on a PC too, after `port\windows\build.ps1`. The link
+check speaks only to its own server, never to the public one. Nothing of the
+game's is needed or used.
+
+What this cannot show: a race, real graphics cards and sound devices, real
+controllers, two computers, sleep.
+
 ## Offline or restricted networks
 
 Each fetched dependency can be pointed at a local checkout with

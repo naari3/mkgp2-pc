@@ -352,6 +352,9 @@ def table(args):
             if rest:
                 fn = rest.group(2)[:int(rest.group(1))] if rest.group(1) else "__dt" if rest.group(3) else "__ct"
                 unnamed[(m.group(2)[:k], fn)] |= hs
+    numbered = {}  # (unit, 1234): name, of the functions' statics
+    for m in re.finditer(r"^(\w+)\$(\d+) = \.\w+:0x(\w+);", open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8").read(), re.M):
+        numbered[(unit_of(int(m.group(3), 16)), int(m.group(2)))] = m.group(1)
     for line in open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8"):
         m = re.match(r"(\S+) = (\.\w+):0x(\w+); // type:(\w+)(?: size:0x(\w+))?", line)
         if not m:
@@ -414,7 +417,12 @@ def table(args):
             elif not named and name not in mentioned and re.sub(r"\$\d+$", "", name) not in mentioned and not name.startswith("__vt__"):
                 host = 0  # (a place the linker script keeps; the source has another name)
             if not host and re.match(r"init\$\d+$", name):
-                host = 2  # MWCC's guard of a function's static: the port has none for a constant start value; reads as 1
+                # MWCC's guard of a function's static, whose number is the one before.
+                # The port has one too (its first byte is the flag there as well) unless
+                # the start value is a constant for clang: then it reads as 1.
+                static = numbered.get((unit_of(addr), int(name[5:]) - 1), "?")
+                own_guard = {h for (f, n), hs in own.items() if n.startswith("_ZGVZ") and n.endswith(f"E{len(static)}{static}") for h in hs}
+                host = own_guard.pop() if len(own_guard) == 1 else 2
             elif not host and sect in (".bss", ".sbss"):
                 host = 1  # its value is the port's to know: a function that reads it is given up
             if host > 1 and sect in (".rodata", ".sdata2") and 0 < sizes.get(host, size) < size:

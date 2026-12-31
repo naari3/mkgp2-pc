@@ -218,6 +218,16 @@ def write_link_inputs(link, text):
     print(f"link inputs for CMake: {os.path.relpath(link, ROOT)}" + (" (unchanged: nothing to link again)" if same else ""))
 
 
+def win_manifest():
+    """The object with port/windows/game.manifest: the program's text of the
+    `A` functions, fopen and getenv is UTF-8 whatever the system's code page
+    is, so a disc image or a folder may have any name (docs/port/launcher.md,
+    "Names of files and folders")."""
+    src, out = os.path.join(ROOT, "port", "windows"), os.path.join(OUT, "game_manifest.o")
+    subprocess.run([tc.tool("windres"), "game.rc", "-O", "coff", "-o", os.path.abspath(out)], cwd=src, check=True)
+    return out
+
+
 def link_gfx_windows(stubs, thunks, cxxrt, replaced, aurora_fns, aurora_data, port_objs, objs, defsyms, script, bss_ld, game_defined):
     """Objects and link inputs of the rendering executable for 32-bit
     Windows. The game's and the port's objects have plain names; Aurora's
@@ -321,7 +331,7 @@ def link_gfx_windows(stubs, thunks, cxxrt, replaced, aurora_fns, aurora_data, po
             jump("___real_" + n, real)
         jump("_main", "___wrap_main")
         jump("___real_main", "main")
-    gen = list(glue_objs)
+    gen = list(glue_objs) + [win_manifest()]
     for src in (stubs, thunks):
         o = src[:-2] + ".o"
         r = cached_cc(["clang", "-target", WIN_TARGET, "-femulated-tls", "-O0", "-g", "-fcommon", "-c", src, "-o", o], src, o)
@@ -778,7 +788,7 @@ def compile_unit(path, target, obj, dep, generated):
     if source_patches.patched_source(path, patched):
         src_abs = c_in = patched
         generated.append(patched)
-        cmd += ["-I", os.path.dirname(os.path.join(ROOT, path))]
+        cmd += ["-I", os.path.dirname(os.path.join(ROOT, path)), "-I", ROOT]  # (ROOT: "port/patches/parts/...")
     # Shift-JIS literals (port/tools/sjis_literals.py): the matching build
     # converts each file to Shift-JIS before MWCC sees it; here the text of
     # the literals is converted, after the patches, into one more copy
@@ -2214,7 +2224,7 @@ def main():
                     f.write(f'__asm__(".text\\n.globl {n}\\n{n}: jmp _{n}\\n");\n')
                 # and the C runtime starts the program at its own spelling of main
                 f.write('__asm__(".text\\n.globl _main\\n_main: jmp main\\n");\n')
-            gen = []
+            gen = [win_manifest()]
             for src in (stubs, thunks):
                 o = src[:-2] + ".o"
                 r = cached_cc(["clang", "-target", WIN_TARGET, "-femulated-tls", "-O0", "-g", "-fcommon", "-c", src, "-o", o], src, o)
@@ -2230,7 +2240,7 @@ def main():
                    "-o", exe] + gen + port_objs + ["@" + rsp] + defsyms + ([win_zlib()] if os.path.exists(win_zlib()) else []) + ["-lstdc++", "-lwinpthread", "-lws2_32", "-lwinhttp", "-Wl,--allow-multiple-definition"]
         else:
           cmd = ["clang", "-m32", "-O0", "-g", "-fcommon", "-no-pie"] + (["-fsanitize=" + SAN] if SAN else []) + (
-                 ["-Wl,--wrap=" + n for n in SAN_WRAPPED] if "address" in SAN else ["-Wl,--wrap=OSAllocFromHeap"] if VALGRIND else []) + ["-Wl,--version-script=" + private, "-Wl,-T," + script, "-Wl,-T," + bss_ld, "-o", exe, stubs, thunks] + port_objs + [
+                 ["-Wl,--wrap=" + n for n in SAN_WRAPPED] if "address" in SAN else ["-Wl,--wrap=OSAllocFromHeap"] if VALGRIND or LOCKSTEP else []) + ["-Wl,--version-script=" + private, "-Wl,-T," + script, "-Wl,-T," + bss_ld, "-o", exe, stubs, thunks] + port_objs + [
                  "@" + rsp] + defsyms + ["-lm", "-lpthread", "-lstdc++"] + (["-lz"] if os.path.exists("/usr/lib32/libz.so") else []) + [ "-Wl,--allow-multiple-definition", "-Wl,--no-warn-rwx-segments"]
         r = subprocess.run(cmd, capture_output=True, text=True)
         if WIN and r.returncode == 0 and win_zlib().endswith(".dll.a") and win_zlib_dll():

@@ -150,6 +150,21 @@ intact). Sections: `[settings]`, `[keys]` (`action=usage1,usage2`, 0 = none),
 `[pad]` (controller.md), `[env]` (the free lines). Deleting the file gives the defaults back. The
 build never writes it, so it survives rebuilding into the same folder.
 
+### Names of files and folders
+
+The settings program works with UTF-16 and gives the game its settings in
+the environment. The game reads them, and opens files, with the functions of
+the C library that take bytes, which Windows converts to the system's code
+page. Until 2026-12-31 a disc image whose path had a character outside that
+code page (Japanese on an English Windows, Korean on a Japanese one) could
+not be opened. Both executables of the game now carry
+`port/windows/game.manifest`, which makes UTF-8 their code page: any name
+works. That needs Windows 10 1903; an older Windows ignores the line and
+works as before.
+
+`port/tools/launcher_check.py` tries folders and disc images with spaces,
+with Japanese and with several languages in one name.
+
 ## Building
 
     port/launcher/build.sh [output directory]

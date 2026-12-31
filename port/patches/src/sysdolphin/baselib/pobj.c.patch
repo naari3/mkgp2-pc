@@ -1,34 +1,10 @@
 --- a/src/sysdolphin/baselib/pobj.c
 +++ b/src/sysdolphin/baselib/pobj.c
-@@ -569,12 +569,41 @@ static inline void decode_s16_xyz(void* src_base, f32 dst[3], int scale)
+@@ -569,12 +569,17 @@ static inline void decode_s16_xyz(void* src_base, f32 dst[3], int scale)
      dst[2] = (f32) src[2] / scale;
  }
  
-+#ifndef __MWERKS__
-+/* mkgp2-pc: the vertex arrays stay big-endian for the GX layer, and the
-+ * shape blend is the one place that reads them on the CPU: hand the readers
-+ * below a copy of the entry in the host's order. */
-+static void* shape_entry_native(const void* src, u32 comp_type, int count,
-+                                f32* copy)
-+{
-+    int i;
-+    switch (comp_type) {
-+    case GX_F32:
-+        for (i = 0; i < count; i++) {
-+            copy[i] = GXDATA_F32((const u8*) src + i * 4);
-+        }
-+        return copy;
-+    case GX_U16:
-+    case GX_S16:
-+        for (i = 0; i < count; i++) {
-+            ((u16*) copy)[i] = GXDATA_U16((const u8*) src + i * 2);
-+        }
-+        return copy;
-+    default:
-+        return (void*) src;
-+    }
-+}
-+#endif
++#include "port/patches/parts/pobj.inc"
 +
  static void get_shape_vertex_xyz(HSD_ShapeSet* shape_set, int shape_id,
                                   int arrayidx, f32 dst[3])
@@ -42,7 +18,7 @@
  
      if (shape_set->vertex_desc->attr_type == GX_INDEX16) {
          idx = index_array[arrayidx * 2];
-@@ -586,6 +615,10 @@ static void get_shape_vertex_xyz(HSD_ShapeSet* shape_set, int shape_id,
+@@ -586,6 +591,10 @@ static void get_shape_vertex_xyz(HSD_ShapeSet* shape_set, int shape_id,
      HSD_ASSERT(1082, shape_set->vertex_desc->comp_cnt == GX_POS_XYZ);
      src_base = ((u8*) shape_set->vertex_desc->vertex) +
                 idx * shape_set->vertex_desc->stride;
@@ -53,7 +29,7 @@
  
      if (shape_set->vertex_desc->comp_type == GX_F32) {
          memcpy(dst, src_base, sizeof(f32[3]));
-@@ -620,6 +653,9 @@ static void get_shape_normal_xyz(HSD_ShapeSet* shape_set, int shape_id,
+@@ -620,6 +629,9 @@ static void get_shape_normal_xyz(HSD_ShapeSet* shape_set, int shape_id,
      u8* index_array = shape_set->normal_idx_list[shape_id];
      int idx;
      void* src_base;
@@ -63,7 +39,7 @@
  
      if (shape_set->normal_desc->attr_type == GX_INDEX16) {
          idx = index_array[arrayidx * 2];
-@@ -631,6 +667,10 @@ static void get_shape_normal_xyz(HSD_ShapeSet* shape_set, int shape_id,
+@@ -631,6 +643,10 @@ static void get_shape_normal_xyz(HSD_ShapeSet* shape_set, int shape_id,
      HSD_ASSERT(1145, shape_set->normal_desc->comp_cnt == GX_NRM_XYZ);
      src_base = ((u8*) shape_set->normal_desc->vertex) +
                 idx * shape_set->normal_desc->stride;
@@ -74,7 +50,7 @@
  
      if (shape_set->normal_desc->comp_type == GX_F32) {
          memcpy(dst, src_base, sizeof(f32[3]));
-@@ -661,6 +701,9 @@ static void get_shape_nbt_xyz(HSD_ShapeSet* shape_set, int shape_id,
+@@ -661,6 +677,9 @@ static void get_shape_nbt_xyz(HSD_ShapeSet* shape_set, int shape_id,
      u8* index_array = shape_set->normal_idx_list[shape_id];
      int i, idx;
      void* src_base;
@@ -84,7 +60,7 @@
  
      HSD_ASSERT(1201, shape_set->normal_desc->attr == GX_VA_NBT);
  
-@@ -675,6 +718,10 @@ static void get_shape_nbt_xyz(HSD_ShapeSet* shape_set, int shape_id,
+@@ -675,6 +694,10 @@ static void get_shape_nbt_xyz(HSD_ShapeSet* shape_set, int shape_id,
  
      src_base = ((u8*) shape_set->normal_desc->vertex) +
                 idx * shape_set->normal_desc->stride;

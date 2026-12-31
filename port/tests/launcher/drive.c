@@ -43,6 +43,15 @@ int main(void) {
 
 static HWND g_main;
 static DWORD g_pid;
+static DWORD g_of; /* DRIVE_PID: the settings program meant, when several are open; 0 any */
+static HWND find(const wchar_t* cls) {
+  for (HWND w = NULL; (w = FindWindowExW(NULL, w, cls, NULL)) != NULL;) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    if (g_of == 0 || pid == g_of) return w;
+  }
+  return NULL;
+}
 static const char* g_log;
 
 static void fail(const char* what) {
@@ -72,14 +81,23 @@ static BOOL CALLBACK other(HWND w, LPARAM lp) {
   }
   return TRUE;
 }
-static int close_others(void) {
+/* What a click on its "cancel" does, or on its only button: a message with
+ * OK alone has that one under IDCANCEL on Windows and under IDOK on Wine. */
+static void press(HWND box) {
+  HWND b = GetDlgItem(box, IDCANCEL);
+  if (b == NULL) b = GetDlgItem(box, IDOK);
+  if (b != NULL) PostMessageW(box, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(b), BN_CLICKED), (LPARAM)b);
+}
+/* `wait`: how long one may take to come up, in steps of 50 ms. */
+static int close_others(int wait) {
   int seen = 0;
-  for (int i = 0; i < 40; i++) {
+  for (int i = 0; i < wait + 100; i++) {
     wchar_t title[128] = L"";
     g_other = NULL;
     EnumWindows(other, 0);
     if (g_other == NULL) {
-      if (seen || i > 4) break;
+      /* a window that is about to open has disabled the main one already */
+      if ((seen || i > wait) && IsWindowEnabled(g_main)) break;
       Sleep(50);
       continue;
     }
@@ -90,11 +108,18 @@ static int close_others(void) {
       fputs("\n", stdout);
     }
     seen = 1;
-    PostMessageW(g_other, WM_COMMAND, IDCANCEL, 0);
+    press(g_other);
     PostMessageW(g_other, WM_CLOSE, 0, 0);
     Sleep(100);
   }
-  if (g_other != NULL) fail("a window stays open");
+  if (g_other != NULL) {
+    wchar_t cls[64] = L"";
+    DWORD_PTR none;
+    GetClassNameW(g_other, cls, 64);
+    printf("window %p, class %ls, answers %d, enabled %d, main enabled %d\n", (void*)g_other, cls,
+           SendMessageTimeoutW(g_other, WM_NULL, 0, 0, SMTO_NORMAL, 1000, &none) != 0, IsWindowEnabled(g_other), IsWindowEnabled(g_main));
+    fail("a window stays open");
+  }
   return seen;
 }
 
@@ -103,9 +128,21 @@ static HWND g_start, g_save;
 static void start(const char* what, int n) {
   char line[4096];
   printf("== %s %d\n", what, n);
+  for (int i = 0; i < 200 && IsWindow(g_main) && !(IsWindowEnabled(g_main) && IsWindowEnabled(g_start)); i++) Sleep(50);
+  remove(g_log);
   PostMessageW(g_start, BM_CLICK, 0, 0);
-  Sleep(150);
-  if (close_others()) return; /* it said why it does not start */
+  /* until the game has a log or a message is up; the first message of a run
+   * takes Windows a while */
+  for (int i = 0; i < 200 && IsWindow(g_main) && IsWindowEnabled(g_main); i++) {
+    FILE* f = fopen(g_log, "r");
+    if (f != NULL) {
+      fclose(f);
+      break;
+    }
+    Sleep(25);
+  }
+  Sleep(50);
+  if (close_others(4)) return; /* it said why it does not start */
   for (int i = 0; !IsWindowEnabled(g_start); i++) {
     if (!IsWindow(g_main)) break;
     if (i > 200) fail("the game does not end");
@@ -144,31 +181,37 @@ int main(int argc, char** argv) {
   double limit = argc > 2 ? atof(argv[2]) : 60;
   DWORD began = GetTickCount();
   g_log = argc > 1 ? argv[1] : "";
+  if (getenv("DRIVE_PID") != NULL) g_of = (DWORD)strtoul(getenv("DRIVE_PID"), NULL, 10);
   setvbuf(stdout, NULL, _IOFBF, 65536);
   if (argc == 1) { /* the message of --run: read it, close it */
     HWND box;
-    if ((box = FindWindowW(L"#32770", NULL)) == NULL) return 2;
+    if ((box = find(L"#32770")) == NULL) return 2;
     wchar_t text[600] = L"";
     GetDlgItemTextW(box, 0xFFFF, text, 600);
     utf8(text);
-    PostMessageW(box, WM_COMMAND, IDOK, 0);
+    press(box);
     for (int i = 0; i < 100 && IsWindow(box); i++) Sleep(30);
     return IsWindow(box);
   }
   for (int i = 0; i < 400 && g_main == NULL; i++) {
     Sleep(50);
-    g_main = FindWindowW(L"Mkgp2Launcher", NULL);
+    g_main = find(L"Mkgp2Launcher");
   }
   if (g_main == NULL) fail("no window");
   GetWindowThreadProcessId(g_main, &g_pid);
-  Sleep(300);
-  EnumChildWindows(g_main, child, 0);
-  for (int i = 0; i < g_n; i++) {
-    wchar_t text[64] = L"";
-    GetWindowTextW(g_ctl[i], text, 64);
-    if (wcscmp(text, L"ゲームを起動") == 0) g_start = g_ctl[i];
-    if (wcscmp(text, L"保存") == 0) g_save = g_ctl[i];
+  /* found while it is still being made on a busy computer: until it is shown */
+  for (int t = 0; t < 200 && (g_start == NULL || g_save == NULL || !IsWindowVisible(g_main)); t++) {
+    Sleep(100);
+    g_n = 0;
+    EnumChildWindows(g_main, child, 0);
+    for (int i = 0; i < g_n; i++) {
+      wchar_t text[64] = L"";
+      GetWindowTextW(g_ctl[i], text, 64);
+      if (wcscmp(text, L"ゲームを起動") == 0) g_start = g_ctl[i];
+      if (wcscmp(text, L"保存") == 0) g_save = g_ctl[i];
+    }
   }
+  Sleep(200);
   if (g_start == NULL || g_save == NULL) fail("no start button");
   start("as it opens", 0);
   if (limit > 0) {
@@ -211,7 +254,9 @@ int main(int argc, char** argv) {
           utf8(text);
           fputs("\n", stdout);
           PostMessageW(g_ctl[i], BM_CLICK, 0, 0);
-          close_others();
+          /* Windows takes its time over the first window to choose a file */
+          int opens = wcsstr(text, L"選ぶ") != NULL;
+          if (!close_others(opens ? 400 : 20) && opens) fail("no window to choose a file");
           ask(g_main, WM_NULL, 0, 0);
           start("button", GetDlgCtrlID(g_ctl[i]));
         }

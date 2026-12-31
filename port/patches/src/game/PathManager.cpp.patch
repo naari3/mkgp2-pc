@@ -1,32 +1,22 @@
 --- a/src/game/PathManager.cpp
 +++ b/src/game/PathManager.cpp
-@@ -70,6 +70,25 @@ int PathManager::RegisterCarObject(float *px, float *py, float *pz, clCarObject
+@@ -24,6 +24,7 @@ static int FindNode(PathCursor &cursor, PathEntry *e, int start, int from, int t
+ 
+ /* One sixtieth of a second: the time a frame adds to a lap. */
+ #define FRAME_TIME (1.0f / 60.0f)
++#include "port/patches/parts/PathManager.inc"
+ 
+ /* Defined below. */
+ unsigned char Math_Segment2DIntersect(float ax, float ay, float bx, float by, float cx, float cy,
+@@ -70,6 +71,7 @@ int PathManager::RegisterCarObject(float *px, float *py, float *pz, clCarObject
      PathEntry *e = &entries[slot];
      bonusLap = 0;
      e->node = cursor.FindBestAhead(0, 0, 3, *px, *py, *pz, &e->distance);
-+#ifndef __MWERKS__
-+    /* PC port: the search above covers the first pieces of the path only.
-+     * The normal game starts six karts; the developers' set-up page starts
-+     * up to eight, and on some courses grid places 7 and 8 lie behind the
-+     * path's first node. Such a kart kept node -1, which is also the mark of
-+     * a free entry: the next kart took its entry, the course map found no
-+     * kart of the player and read through a null pointer
-+     * (clCrsDisp::UpdateMarkers). The pieces before the first node are tried
-+     * as well, and failing that the kart stands at node 0. */
-+    if (e->node < 0) {
-+        e->node = cursor.FindBestAhead(0, -8, -1, *px, *py, *pz, &e->distance);
-+        OSPanic(__FILE__, __LINE__, "port: kart entry %d starts at (%.0f, %.0f), outside the path's first pieces; node %d used",
-+                slot, *px, *pz, e->node < 0 ? 0 : e->node);
-+        if (e->node < 0) {
-+            e->node = 0;
-+            e->distance = 0.0f;
-+        }
-+    }
-+#endif
++    PortStartNode(cursor, e, slot, px, py, pz); /* PC port */
      e->unused08 = 0;
      e->px = px;
      e->py = py;
-@@ -218,10 +237,35 @@ int PathManager::UpdateAll()
+@@ -218,10 +220,18 @@ int PathManager::UpdateAll()
      int count;
      int i;
      PathEntry *own;
@@ -41,28 +31,11 @@
  
      Vec *finish = GetFinishLineSegment();
      if (!cursor.HasPathLoaded()) return -1;
-+#ifndef __MWERKS__
-+    /* PC port: a client of a linked race times the laps in the host's
-+     * frames, not in its own. Its race clock is the host's, copied from each
-+     * frame it steps, and it moves only in a frame the host has stepped. On
-+     * the cabinet the two are the same frames. Over a longer way they are
-+     * not: the client starts its countdown before the host does (the port
-+     * evens out the start, netlink.c mkgp2pc_link_start_due), and it steps
-+     * the last frame again when the next one is late. Every such frame went
-+     * into its lap times, so a client's result came out later than the
-+     * host's (0.1 s at 50 ms there and back, up to 1.5 s with four copies and
-+     * lost datagrams; docs/port/census.md 72). */
-+    static float s_lapClock;
-+    int lapClockMoved = 1;
-+    if (g_gameMode == GAMEMODE_VS && !g_isCommHost) {
-+        lapClockMoved = g_raceTimeRemaining != s_lapClock;
-+        s_lapClock = g_raceTimeRemaining;
-+    }
-+#endif
++    int lapClockMoved = PortLapClockMoved(); /* PC port */
      if (g_gameMode == GAMEMODE_VS) {
          for (count = 0; count < PATH_KARTS; count++) {
              own = &entries[count];
-@@ -339,7 +383,11 @@ int PathManager::UpdateAll()
+@@ -339,7 +349,11 @@ int PathManager::UpdateAll()
              }
              e->crossedEnd = 0;
          }

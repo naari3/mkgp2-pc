@@ -1,6 +1,6 @@
 --- a/src/game/StrPcbDevice.cpp
 +++ b/src/game/StrPcbDevice.cpp
-@@ -148,10 +148,18 @@
+@@ -148,10 +148,18 @@ StrPcb::StrPcb(int target) : buffer(new int) {
      AmUart_Open0(g_strPcbUartRxBuf, 0x200, g_strPcbUartTxBuf, 0x200,
                   (u8 *)&flags); /* Open0 copies its 3 settings bytes from flags */
      {
