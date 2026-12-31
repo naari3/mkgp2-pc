@@ -196,7 +196,7 @@ def scan(units_glob):
             params = [u.type(x) for x in types[1:]]
             ret = u.type(types[0])
             mw = u.names.get(name, name)
-            funcs[mw] = dict(unit=unit, ret=ret, params=params, names=[argnames.get(k + 1, "") for k in range(len(params))],
+            funcs[mw] = dict(ir=name, unit=unit, ret=ret, params=params, names=[argnames.get(k + 1, "") for k in range(len(params))],
                              sret="sret" in irargs, byval="byval" in irargs or re.search(r"%[\w.]+\.1\b", irargs) is not None,
                              variadic="..." in irargs)
             for t in params:
@@ -260,7 +260,7 @@ def is_vec(t):
 
 def is_mtx(t):
     return (t[0] == "struct" and t[2] in (48, 64) and re.search(r"Mtx|Matrix", t[3] or "")) or (
-        t[0] == "array" and t[2] in (48, 64))
+        t[0] == "array" and t[2] in (48, 64)) or (t[0] == "array" and t[2] == 16 and t[1][0] == "float")  # float (*)[4]
 
 
 def fill_for(t, rnd):
@@ -273,7 +273,7 @@ def fill_for(t, rnd):
     if is_mtx(t):
         c, s = rnd.choice([(1.0, 0.0), (0.0, 1.0), (0.70710677, 0.70710677)])
         m = [c, 0.0, -s, 10.0, 0.0, 1.0, 0.0, 5.0, s, 0.0, c, -20.0]
-        if t[2] == 64:
+        if t[2] in (16, 64):  # a row pointer: a 4x4 to be safe
             m += [0.0, 0.0, 0.0, 1.0]
         return [f(x) for x in m]
     if t[0] == "int" and t[1] == 8:
@@ -420,22 +420,28 @@ def make_ctor(funcs, cls, k, rnd):
     if not name or not cls[2] or cls[2] > SCRATCH // 2:
         return None
     prefixes = ("__ct__%d%sF" % (len(name), name), "mkgp2pc_ct____ct__%d%sF" % (len(name), name),
-                "mkgp2pc_ct2____ct__%d%sF" % (len(name), name))
+                "mkgp2pc_ct2____ct__%d%sF" % (len(name), name), "_ZN%d%sC2E" % (len(name), name),
+                "_ZN%d%sC1E" % (len(name), name))  # the last two: inline ones, under the C++ name
     for fn in sorted(funcs, key=len):  # the port's complete-object constructor has the second name
         if not fn.startswith(prefixes):
             continue
         f = funcs[fn]
-        words = []
+        words, spare = [], []
         for t, pname in zip(f["params"][1:], f["names"][1:]):
             vals = scalars(t, pname)
             if vals is None:
+                if t[0] == "ptr" and (is_vec(t[1]) or is_mtx(t[1])):  # a matrix or a vector it keeps or reads
+                    spare.append(fill_for(t[1], rnd) or [0] * 16)
+                    words.append(("spare", len(spare) - 1))
+                    continue
                 break
             words += words_of(t, vals[(k + rnd.randrange(len(vals))) % len(vals)] if k else vals[0])
         else:
             # clang defines the base-object constructor (ct2) and makes the complete one (ct) its
             # alias, when it is emitted at all
             names = [fn.replace("mkgp2pc_ct2_", "mkgp2pc_ct_"), fn] if "mkgp2pc_ct2_" in fn else [fn]
-            return names, " ".join("0x%x" % w for w in words)
+            names.append(f["ir"])  # an inline one keeps the C++ name
+            return names, words, spare
     return None
 
 
@@ -740,10 +746,19 @@ def main():
                                         if cand not in symbols:
                                             symbols[cand] = g.send("sym %s" % cand)[0]
                                     found = [c for c in ctor[0] if symbols[c]]
-                                    ctor = (found[0], ctor[1]) if found else None
+                                    ctor = (found[0], ctor[1], ctor[2]) if found else None
                                 if ctor:
                                     place = scratch + SCRATCH - (to[2] + 31 & ~31)
-                                    pre = ["%s i 0x%x %s" % (ctor[0], place, ctor[1])]
+                                    spare_at, cw = place, []
+                                    for w in ctor[1]:
+                                        if isinstance(w, tuple):  # its matrix or vector, below the object
+                                            fill = ctor[2][w[1]]
+                                            spare_at -= 4 * len(fill) + 31 & ~31
+                                            setup.append((spare_at, fill))
+                                            cw.append(spare_at)
+                                        else:
+                                            cw.append(w)
+                                    pre = ["%s i 0x%x %s" % (ctor[0], place, " ".join("0x%x" % w for w in cw))]
                                     words.append(place)
                                     chosen[to[3]] = place
                                     note += " (made by %s)" % ctor[0]
