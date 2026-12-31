@@ -183,14 +183,15 @@ class Here:
     def window(self, d, seconds):
         p = self.start(d, os.path.join(d, "mkgp2-launcher.exe"))
         try:
-            out = self.drive(d, "gfx.log", str(seconds), of=p)[0]
+            self.drive(d, "gfx.log", str(seconds), of=p)
             code = p.wait(timeout=10)
+            end = ""
         except subprocess.TimeoutExpired:
-            out, code = "FAIL no end", None
+            code, end = None, "FAIL no end"
         finally:
             if p.poll() is None:
                 p.kill()
-        return out, code
+        return open(os.path.join(d, "drive.txt"), encoding="utf-8", errors="replace").read() + end, code
 
     def run(self, d, seconds=10):
         log = os.path.join(d, "gfx.log")
@@ -203,7 +204,7 @@ class Here:
                 return "message: " + " ".join(text.split())
             time.sleep(0.1)
         p.kill()
-        return "FAIL neither the game nor a message"
+        return "FAIL neither the game nor a message " + text
 
     def end(self):
         pass

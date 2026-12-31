@@ -1,0 +1,16 @@
+name: tmp
+on:
+  pull_request:
+jobs:
+  w:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python port\tools\windows_ci.py --only save,net
+          python port\tools\launcher_check.py --only missing,place_mixed,good,huge --jobs 2
+          exit 0

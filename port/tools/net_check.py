@@ -78,7 +78,7 @@ class Check:
         os.makedirs(self.work)
         windows = args.wine or WINDOWS
         exe = os.path.join(self.work, "drive.exe" if windows else "drive")
-        subprocess.check_call([tc.tool("gcc") if windows else "cc", "-O1", "-w", "-D_GNU_SOURCE", "-I" + os.path.join(ROOT, "port", "platform", "include")]
+        subprocess.check_call([tc.tool("gcc") if windows else "cc", "-O1", "-w", "-D_GNU_SOURCE", "-D_WIN32_WINNT=0x0A00", "-I" + os.path.join(ROOT, "port", "platform", "include")]
                               + [os.path.join(ROOT, *p.split("/")) for p in PARTS]
                               + (["-static", "-lws2_32", "-lwinhttp"] if windows else ["-lpthread", "-lm"]) + ["-o", exe])
         self.cmd = [exe]

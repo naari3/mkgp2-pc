@@ -103,7 +103,14 @@ static int close_others(void) {
     PostMessageW(g_other, WM_CLOSE, 0, 0);
     Sleep(100);
   }
-  if (g_other != NULL) fail("a window stays open");
+  if (g_other != NULL) {
+    wchar_t cls[64] = L"";
+    DWORD_PTR none;
+    GetClassNameW(g_other, cls, 64);
+    printf("window %p, class %ls, answers %d, enabled %d, main enabled %d\n", (void*)g_other, cls,
+           SendMessageTimeoutW(g_other, WM_NULL, 0, 0, SMTO_NORMAL, 1000, &none) != 0, IsWindowEnabled(g_other), IsWindowEnabled(g_main));
+    fail("a window stays open");
+  }
   return seen;
 }
 

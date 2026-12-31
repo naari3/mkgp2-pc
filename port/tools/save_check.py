@@ -46,14 +46,14 @@ class Check:
         src = [os.path.join(ROOT, s) for s in SRC]
         if args.wine:
             self.exe = os.path.join(self.work, "drive.exe")
-            subprocess.check_call(["i686-w64-mingw32-gcc", "-O1", "-static", inc] + src + ["-o", self.exe])
+            subprocess.check_call(["i686-w64-mingw32-gcc", "-O1", "-D_WIN32_WINNT=0x0A00", "-static", inc] + src + ["-o", self.exe])
             self.env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME")}
             self.env.update(WINEDEBUG="-all", WINEPREFIX=os.path.join(self.work, "wine"), WINEDLLOVERRIDES="mscoree,mshtml=")
             self.cmd = [args.wine_bin, self.exe]
             subprocess.call([args.wine_bin, "wineboot", "-i"], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         elif WINDOWS:
             self.exe = os.path.join(self.work, "drive.exe")
-            subprocess.check_call([shutil.which("i686-w64-mingw32-gcc") or "gcc", "-O1", "-static", inc] + src + ["-o", self.exe])
+            subprocess.check_call([shutil.which("i686-w64-mingw32-gcc") or "gcc", "-O1", "-D_WIN32_WINNT=0x0A00", "-static", inc] + src + ["-o", self.exe])
             self.env, self.cmd = dict(os.environ), [self.exe]
         else:
             self.exe = os.path.join(self.work, "drive")
