@@ -40,7 +40,7 @@ measured on a real Windows PC or its graphics driver.
 | Linux, with graphics, the 55 courses in turn, hires off | 77 | 1759 to 2316 MB in the first round, 2316 to 2330 in the second | 15 threads, flat |
 | Linux, with graphics, the courses in turn, hires on, before the fix | 17 | 1984 to 3898 MB, then a crash | flat |
 | the same after the fix | 70 | between 1.7 and 3.2 GB; the largest free piece stays at 487 MB in the second round | 17 threads, 21 handles, flat |
-| Linux, with graphics, the courses in turn, the whole hires folder (17,971 files, x4 courses) | 6 | 2765 to 2773 MB at the title, flat; 875 MB free at the least, nothing refused | flat |
+| Linux, with graphics, the courses in turn, the whole hires folder (17,971 files, x4 courses) | 6 | 2765 to 2918 MB at the title, 2797 at the end; 875 MB free at the least, nothing refused | flat |
 
 The game's own heap comes back to the same few values in all of them, and
 the rendered sound keeps up with the clock.
