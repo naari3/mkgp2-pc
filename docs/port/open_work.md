@@ -69,7 +69,6 @@ the new one wrote.
 | Exit code 0xC0000005 after `MKGP2PC_FRAMES` | seen 2026-11-11, shutdown path; the game now ends without Aurora's shutdown | build.md |
 | Thin red horizontal quads at the grid on the night Mario course | seen on Linux; whether the cabinet shows them is not known | census.md 38 family |
 | "Coins until next prize" popup: the cabinet's release | needs the cabinet's test menu system information page (VER line) against this dump's `MK2100-1-NA-MPR0-A36`, `Feb  6 2007 08:25:20` | census.md 31 |
-| Visual Studio generator, clang-cl | build.md "Not tried" | `port/CMakeLists.txt` |
 
 ## C. Waits for naari3's answer
 
@@ -105,9 +104,7 @@ the new one wrote.
 
 - Upstream work that arrived by merge: every hand-written vtable is a real
   class (427 of 427), no game function is inline asm any more, and every
-  address-named object of upstream request 10 has one name (the port's
-  `STATIC_ALIASES` table is empty: jvsio.c's `tx` and `cmd` are
-  `g_jvsTx` / `g_jvsCmd` upstream).
+  address-named object of upstream request 10 has one name.
 - Following upstream is a daily scheduled run ([`upstream_sync.md`](upstream_sync.md)).
 - Looked for again and not found on 2026-12-24 (census.md 50): white smoke
   quads, cut-out edges, road colour blow-out. Open a row again only with a

@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """MWCC C++ symbol names, enough of them to pair with the host compiler's.
 
-The matching build renames C++ symbols per unit (tools/extab_user_renames.json:
-`__ct__11InputObjectFi` -> `InputObj_Ctor_Internal`), because a constructor,
-destructor or method written as C++ in one unit is an `extern "C"` function in
-another. The PC link has to apply the same renames to objects made by a
-compiler with Itanium names. `canon_mwcc` and `canon_itanium` turn both
+symbols.txt and the port's C code know the game's functions by MWCC's names;
+the host compiler gives its objects Itanium ones. link_census.py
+(mwcc_symbol_names) renames them after the compile. `canon_mwcc` and `canon_itanium` turn both
 spellings into one comparable string; anything this does not understand
 returns None and is reported by the caller.
 """

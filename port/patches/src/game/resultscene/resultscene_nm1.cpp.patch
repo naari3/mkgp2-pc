@@ -1,5 +1,23 @@
 --- a/src/game/resultscene/resultscene_nm1.cpp
 +++ b/src/game/resultscene/resultscene_nm1.cpp
+@@ -251,7 +251,7 @@ void clCSPartsGetTitle::run() {
+         alpha = timer / 20.0f;
+         if (timer >= 20.0f) {
+             state = STATE_SAVE;
+-            g_flashFx->Hide();
++            if (g_flashFx) g_flashFx->Hide(); /* PC port: Miyazaki's console has none */
+         }
+         break;
+     case STATE_SAVE:
+@@ -316,7 +316,7 @@ void clCSPartsGetTitle::run() {
+             SpriteHandle_SetVisible(sprite, 0);
+             state = STATE_DONE;
+             timer = 0.0f;
+-            g_flashFx->Hide();
++            if (g_flashFx) g_flashFx->Hide(); /* PC port: Miyazaki's console has none */
+             DeletePrompt();
+             countdown = -1.0f;
+         }
 @@ -367,7 +367,11 @@ void clCSPartsGetTitle::Draw() {
          prompt->Draw();
      }

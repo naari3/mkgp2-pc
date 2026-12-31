@@ -20,7 +20,7 @@ Strike an item out when it has been merged from upstream.
 
 Items 1 to 9 were all merged on 2026-11-10 (upstream `da0081e`); the text is
 kept for reference. Item 10 is done too (2026-12-30: every such object has
-one name upstream, and `STATIC_ALIASES` is empty).
+one name upstream, and the port's hand table is gone).
 
 1. Absolute-address variables written `T name : 0xCC008000;`
    (`CardCreate_Page.cpp`, `ConfettiField.c`, `SpriteHandlePool.c`,
@@ -89,7 +89,7 @@ one name upstream, and `STATIC_ALIASES` is empty).
     snippet in `docs/port/census.md` section 11. Each needs one real
     definition with one name (non-static, declared in a header) or, for
     string and constant pools, a named array that both units use. Until then
-    the port keeps a hand table (`STATIC_ALIASES` in `link_census.py`).
+    the port keeps a hand table (gone since).
     The other 705 stubbed objects are `.bss` / `.sbss` that no C file
     defines at all; zero-filled storage of the `symbols.txt` size is the
     right definition for those, so they are not a problem for now.

@@ -122,20 +122,20 @@ Found the same day from a dump of the Windows build (72a0266f): on the
 and its bytes were right. The literals had nothing to do with it.
 
 The game has two functions that set a text: `TexMgr_SetTexture` takes a
-Shift-JIS char string, `TextManager::SetTextureW` takes a string of 16-bit codes (card
+Shift-JIS char string, `TextManager::SetTextW` takes a string of 16-bit codes (card
 names: `wcscpy`, then the same decoding). On the console a 16-bit code in
 memory is the two Shift-JIS bytes in order, so the game hands char strings
-to `TextManager::SetTextureW` freely:
+to `TextManager::SetTextW` freely:
 
-- `CoinContinue` (anon_8021BC44_nm1.cpp): the password prompt, message 0x75;
-- `TextNode` in fn_801BAA88.cpp: messages 0x87 to 0x89;
-- `RankingText` in ranking_display.cpp: the course name;
-- the ranking rows (anon_801D286C.cpp): one call site gets a character's
+- `CoinContinue`: the password prompt, message 0x75;
+- `TextNode` in clFlowCard.cpp: messages 0x87 to 0x89;
+- the time attack ranking (clCSPartsTARanking.cpp): the course name;
+- the ranking rows: one call site gets a character's
   name (char string) or the player's card name (16-bit codes), and the
   title line.
 
 On the PC the 16-bit codes are native words, low byte first, and
-`TextManager::SetTextureW` reads words (upstream left it that way on purpose, for the
+`TextManager::SetTextW` reads words (upstream left it that way on purpose, for the
 card names). A char string read like that pairs every second byte with the
 first byte of the next character. The test program above, with
 `TextRenderer_Draw.cpp` as it is upstream, prints exactly the line of the dump.

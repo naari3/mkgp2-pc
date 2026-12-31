@@ -2,10 +2,10 @@
  * Cabinet link: the network board's socket commands on the host's network.
  *
  * The game talks to the other cabinets through the ac* socket library
- * (src/triforce/acsocket*.c), which turns every call into a media board
+ * (src/triforce/acsocket.c), which turns every call into a media board
  * command (src/triforce/amsock.c). mediaboard.c hands those commands to
  * mkgp2pc_netlink_command() below. What the game does on top of them
- * (src/game/TCPConn*.c, TCPListen_Poll.c, PCBCheck*.c) is unchanged; the
+ * (src/game/PcbConn.cpp, PCBCheck.cpp) is unchanged; the
  * protocol is written up in docs/port/cabinet_link.md.
  *
  * The game's network is fixed: cabinet N (1-4, the "PCB ID" of the test
@@ -101,7 +101,7 @@ static void no_reset_reports(HostSocket s) { (void)s; }
 #include "mkgp2pc/triforce.h"
 #include "netmeet.h"
 
-/* Error numbers as the game's log names them (src/game/AcError_LogIfError.c
+/* Error numbers as the game's log names them (AcError_LogIfError in src/game/NamCam.cpp
  * knows 9, 23, 24, 50, 55): the BSD ones. */
 enum { E_BADF = 9, E_INVAL = 22, E_NFILE = 23, E_WOULDBLOCK = 35, E_NETDOWN = 50, E_NOTCONN = 57, E_TIMEDOUT = 60, E_CONNREFUSED = 61 };
 
@@ -1146,7 +1146,7 @@ static int32_t fail(Sock* k, int error) {
  * The cabinet's camera is a web server at 192.168.29.(103 + cabinet), port
  * 80. The game connects, sends "GET /img.jpg HTTP/1.0" and an empty line,
  * reads until the camera closes, and starts over for the next picture
- * (src/game/NamCam_GetImageHandle.c). With a picture source set
+ * (NamCam_PollImage in src/game/NamCam.cpp). With a picture source set
  * (MKGP2PC_CAMERA, port/platform/camera/camera.c) a connection to such an
  * address is answered here, without any host socket: the connect succeeds at
  * once, the request is counted until its empty line, and the answer becomes
@@ -1300,7 +1300,7 @@ static int32_t accept_finish(Sock* k, int chan, uint32_t addressAt, uint32_t len
   c->owned = 1;
   if (addressAt != 0) {
     uint8_t raw[16];
-    uint8_t length[4] = {0, 0, 0, 16}; /* the game reads the length byte-swapped (acsocket_m8.c) */
+    uint8_t length[4] = {0, 0, 0, 16}; /* the game reads the length byte-swapped (acsocket.c) */
     memset(raw, 0, sizeof(raw));
     raw[0] = 16;
     raw[1] = 2;
@@ -1316,7 +1316,7 @@ static int32_t accept_finish(Sock* k, int chan, uint32_t addressAt, uint32_t len
 }
 
 /* The game's descriptor sets: 8 words, each stored byte-swapped
- * (src/game/TCPConnSend.c TCPConn_SendMask). */
+ * (src/game/PcbConn.cpp). */
 static uint32_t swap32(uint32_t v) { return (v << 24) | ((v << 8) & 0xFF0000) | ((v >> 8) & 0xFF00) | (v >> 24); }
 
 static int chan_readable(const Chan* c) {
@@ -1695,7 +1695,7 @@ int mkgp2pc_link_backlog(int kart, int queued) {
  * give it back for a moment.
  *
  * The 18 bytes of the input sample between the buttons and "queued" are
- * unused on the way to the host (src/game/PCBCommBroadcast.c, pad3C) and
+ * unused on the way to the host (src/game/PCBCheck.cpp, PCBComm_BuildBroadcastSlot) and
  * are copied by the host as they come:
  *   +0x10  3 floats: the kart's position after its last step
  *   +0x1C  float: the value the host sends at +0x1C of a kart's entry
@@ -1724,7 +1724,7 @@ int mkgp2pc_link_backlog(int kart, int queued) {
  *   +0x23  u8: 0xB0 + the number (0 or 1); anything else: not said (an
  *          older build), the host's own count stands as before
  * (first of the five unused bytes after "queued", `tail` in
- * PCBCommBroadcast.c; the host overwrites it with its answer, above).
+ * PCBCheck.cpp; the host overwrites it with its answer, above).
  *
  * Called from port/patches/src/game/clGameBattle.cpp.patch. */
 extern int g_syncTarget;
@@ -2007,7 +2007,7 @@ static void own_kart_tick(void) {
 /* ---- MKGP2PC_LINK_PROBE=1: what a race over the link feels like -------------
  *
  * Once a second, from the game's own variables (src/game/clGameBattle.cpp,
- * PCBCheckRecv.c): how fast the race runs (seconds of race clock per second),
+ * PCBCheck.cpp): how fast the race runs (seconds of race clock per second),
  * how many retraces passed, and how long this cabinet's pedals and wheel take
  * to reach the step of its kart (through the host's frame and back, unless
  * the kart is driven here), and in how many retraces the race clock stood still. The
@@ -2121,7 +2121,7 @@ void mkgp2pc_netlink_tick(void) {
   }
 }
 
-/* Called from GameBoot_Init (port/patches/src/game/GameBoot_Init.cpp.patch)
+/* Called from GameBoot_Init (port/patches/src/game/Backup.cpp.patch)
  * with the cabinet number of the settings just loaded. A backup memory
  * that starts empty (first run, or the second copy on one PC with a file of
  * its own: baseboard.c) makes the copy cabinet 1;

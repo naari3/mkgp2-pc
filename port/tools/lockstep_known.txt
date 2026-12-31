@@ -3,9 +3,6 @@ DObj_GetBoundingSphere__FP8HSD_JObjP8HSD_DObjP3VecPf  # display lists keep the c
 DObj_ExtendBounds__FP8HSD_JObjP8HSD_DObjP3VecP3Vec  # display lists keep the console's byte order
 DList_GetWorldQuad__FP8HSD_JObjP8HSD_PObjP3VecP3VecP3VecP3Vec  # display lists keep the console's byte order
 DList_GetPObjWorldQuads__FP8HSD_JObjP8HSD_PObjP9DListQuad  # display lists keep the console's byte order
-Draw__9clCSPartsFv  # the class's table pointer stands behind its members in main.dol
-Update__9clCSPartsFv  # the class's table pointer stands behind its members in main.dol
-Append__10clAreaDataFP10clAreaData  # the class's table pointer stands behind its members in main.dol
 Update__21clCSPartsContPlayerBTFv  # bit fields of a link packet, kept in the console's byte order
 SyncSlot_ApplyCourseChoice__Fv  # bit fields of a link packet, kept in the console's byte order
 Update__12clFlowCourseFv  # bit fields of a link packet, kept in the console's byte order
@@ -29,19 +26,15 @@ Update__22clKPCharaData_NokoPataFv  # the class's table pointer stands behind it
 Update__20clKPCharaData_MKoopaFv  # the class's table pointer stands behind its members in main.dol
 RunCollisionSweep__12clCollPlayerFv  # a std::vector<bool> on the heap for the call: the port's own <vector> keeps a byte per element, MSL's a bit
 __dt__13DriveBehaviorFv  # the port's own <deque>
-__ct__16clAreaDataSimpleFPC7ZoneSrc  # the class's table pointer stands behind its members in main.dol
 __ct__11WarpDashMgrFiUcUcUc  # copies WarpZone::pad4C, which nobody writes
 __dt__8InputCmdFv  # delete[] of an array MWCC's new[] keeps a 16-byte header in front of; the port's has none
 Update__16clCSPartsNamcam2Fv  # bit fields of a link packet, kept in the console's byte order (PcbSync_AllKartsInValidSelectState)
 PushTransform__9GXChannelFPA4_f  # returns a value nobody has written (declared int, no return)
 Item_Tarai_DropOnKart__FP10ItemObjectP14ItemWorkCommon  # reads past heights[] for the last two characters (docs/notes/original_bugs.md)
-__dt__17clCSPartsInerfaceFv  # the class's table pointer stands behind its members in main.dol
-__dt__9clCSPartsFv  # the class's table pointer stands behind its members in main.dol
 PollEntry__11clFlowTitleFv  # clFlowTitle.cpp.patch: the port asks for alone or network after the coin
 Update__6clFlowFv  # the frame in which PollEntry goes on (clFlowTitle.cpp.patch)
 AcLib_PollBoardCoins__Fii  # only the first call: the board's first answer comes in from the other thread between the two sides
 Update__19clEnemyThinkManagerFv  # through DriveBehavior::QueueItemReaction: the port's own <deque>
-__ct__15clAreaDataExactFPC7ZoneSrc  # the class's table pointer stands behind its members in main.dol
 Update__8clYokomeFv  # the developers' job list times itself with OSGetTick, which stands still on the console's side
 Collision_RegisterSpecialFaces__Fv  # new SpecialFaceNative and the faces vector's storage: the two sides' heaps hand out other blocks
 NetSys_PollIpReply  # the network: the port's link layer answers, the console's side has none
@@ -62,7 +55,6 @@ ShowKart__7ItemWndFv  # HudResSet's res[] 2 bytes earlier on the host (see __ct_
 __ct__19clCSPartsResultRankFv  # the class's table pointer stands behind its members in main.dol
 __ct__9clEName3DFP10KartDriveri  # the name is Shift-JIS bytes read as 16-bit words: the console side finds no such glyph and loads no font (TextRenderer_Draw.cpp.patch)
 Item_Tick_Tarai__FP10ItemObject  # through Item_Tarai_DropOnKart (see there)
-__ct__22clCSPartsResultTimeNumFi  # the class's table pointer stands behind its members in main.dol (clCSPartsInerface)
 DList_CountFaces__FP8HSD_PObj  # display lists keep the console's byte order
 ItemEffectDesc_OnApply_MushroomBoost__FPC14ItemEffectDescP11clCarObjectPvPvP10ItemObjectUcUc  # returns a value nobody has written on the boost path (declared int, no return); the caller ignores it
 Update__8CardReadFv  # the panel's positions nobody has written (as ChoicePanel::PlaceTexts): each side copies its own stack garbage
@@ -74,9 +66,10 @@ run__18clRsContinueTaskBTFv  # the panel's positions nobody has written (as Choi
 Update__5clSeaFv  # vertex data keeps the console's byte order (GXDATA_F32 in WaveTex::UpdateUV), as display lists
 Update__8clRippleFv  # vertex data keeps the console's byte order (GXDATA_F32), as display lists
 BuildKeys__9NameEntryFv  # SJIS_WORD reads two bytes of a string in the port's memory as one halfword; the checker reads the port's memory by words
-__ct__Q223@unnamed@mapobject_cpp@8clModelMFP10clNormal3DP8ModelDef  # the class's table pointer stands behind its members in main.dol (clModel: next, def, jobj, frame, offset, then the virtuals)
 Update__16clItemBoxManagerFv  # clItemBoxManager.cpp.patch: a kart past its goal that takes a box leaves the pieces' direction unwritten; the console uses old stack words, the port 0 (census, PR 223)
 __dt__17clResultInterfaceFv  # port/patches: the scene in the middle is ended too
 DList_GetWorldFaces__FP8HSD_JObjP8HSD_PObjP17SpecialFaceSourcei  # display lists keep the console's byte order (direct call, lane 1)
+__ct__12clTitleDisp2Fi  # the title is Shift-JIS bytes read as 16-bit words: the console side reads the two bytes the other way round and counts other letters (SJIS_WORD in the port; see __ct__9clEName3DFP10KartDriveri)
 Update__7clCGameFv  # an int function with no return statement (the original's empty base Update; every game class replaces it): what comes back is whatever the register holds (direct call, lane 1)
 Update__11clCGameDemoFv  # as Update__7clCGameFv: no return statement (direct call, lane 1)
+DList_GetWorldQuads__FP8HSD_JObjP8HSD_PObjP13DListQuadInfoi  # display lists keep the console's byte order, as DList_GetWorldFaces (direct call, lane 1)

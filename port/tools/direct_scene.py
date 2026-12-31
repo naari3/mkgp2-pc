@@ -19,7 +19,9 @@ FILE (default port/lockstep/scenes_*.txt) holds scenes:
       __dt__10clFlowCCGPFv $p
 
 The steps of a scene called `setup` go in front of every later scene of the
-file. `let NAME WORD` gives a word a short name for the rest of the file. The other
+file. `let NAME WORD` gives a word a short name for the rest of the file;
+`def NAME`, steps, `enddef` gives steps one (%1 to %9 are the words behind the
+name where it is used; `def` stands in front of the first scene). The other
 steps and the words are those of the control port's `call`
 (port/platform/debug/control.c). `new:SIZE` for more than 0x4000 bytes, `x =`
 in front of a call names what it returns. STATE is what the game does when
@@ -40,17 +42,28 @@ sys.path.insert(0, HERE)
 def read_scenes(paths):
     out = []
     for path in paths:
-        short, first = {}, []
+        short, first, macros, macro = {}, [], {}, None
 
         def full(w):
             head, plus, off = w.partition("+")
             return short.get(head, head) + plus + off
 
+        def expand(line):
+            if line[0] not in macros:
+                return [line]
+            return [[re.sub(r"%(\d)", lambda m: line[int(m.group(1))], w) for w in l] for l in macros[line[0]]]
+
         for no, line in enumerate(open(path, encoding="utf-8"), 1):
             line = line.partition("#")[0].split()
             if not line:
                 continue
-            if line[0] == "let":
+            if line[0] == "def":
+                macro = macros[line[1]] = []
+            elif line[0] == "enddef":
+                macro = None
+            elif macro is not None:
+                macro += expand(line)
+            elif line[0] == "let":
                 short[line[1]] = full(line[2])
             elif line[0] == "scene":
                 steps = list(first)
@@ -60,7 +73,7 @@ def read_scenes(paths):
             elif not out:
                 raise SystemExit("%s:%d: a step before the first scene" % (path, no))
             else:
-                out[-1][2].append(("%s:%d" % (os.path.basename(path), no), line[:1] + [full(w) for w in line[1:]]))
+                out[-1][2].extend(("%s:%d" % (os.path.basename(path), no), l[:1] + [full(w) for w in l[1:]]) for l in expand(line))
     return [s for s in out if s[0] != "setup"]
 
 
@@ -149,7 +162,7 @@ def main():
 
     def play(no, state, todo):
         """One game, which runs scenes of `todo` until there is none left."""
-        mine = argparse.Namespace(**dict(vars(args), work=os.path.join(args.work, "%s%d" % (state, no))))
+        mine = argparse.Namespace(**dict(vars(args), exe=None, gdb=False, work=os.path.join(args.work, "%s%d" % (state, no))))
         g = direct_call.Game(mine, args.control + no)
         g.c.sock.settimeout(args.seconds + 60)
         try:
@@ -162,9 +175,17 @@ def main():
                     if not todo:
                         return
                     name, _, line, said = todo.pop(0)
-                g.send("scratch")
                 start = time.time()
-                ok, out, why = g.send("call fork=%d %s" % (args.seconds, line))
+                for again in (1, 0):
+                    g.send("scratch")
+                    ok, out, why = g.send("call fork=%d %s" % (args.seconds, line))
+                    # (now and then a copy is made while another thread of the
+                    # game holds a lock, and waits for it: once more, later)
+                    if ok or not again or "hung in" not in str(why):
+                        break
+                    with lock:
+                        print("     %-28s hung, once more" % name, flush=True)
+                    g.send("wait 30")
                 pid = re.search(r"pid (\d+)", " ".join(out) if ok else str(why))
                 notes = os.path.join(WORK, "notes.%s" % (pid.group(1) if pid else "none"))
                 rows = read_sum(notes + ".sum")

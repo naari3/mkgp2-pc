@@ -21,8 +21,8 @@ ResourceTable.cpp:15889
 ResourceTable.cpp:15896
 SpriteAnimData.cpp:206
 SpriteAnimData.cpp:207
-StrPcbDevice.cpp:502
-TextRenderer_Draw.cpp:1187
+StrPcbDevice.cpp:510
+TextRenderer_Draw.cpp:1135
 stack-use-after-return in mkgp2pc_PSMTXCopy
 # Seen 2026-12-31 in games with nothing spoilt: the continue screen after
 # the results (ChoicePanel animation, its sine), the rank faces, the streams.
@@ -33,3 +33,5 @@ LUT_Trig.cpp:4115
 ClStream.cpp:270
 # The game's own (sanitize.md, fuzz_known.txt): a hit by Waluigi or Mametchi.
 HitMessageOverlay.cpp:249
+# The game's own: the item screen hides sprites it never made (docs/notes/original_bugs.md).
+SpriteHandle.cpp:733

@@ -18,8 +18,7 @@ This lists such readers from the LLVM IR of a finished link:
 For every constant offset from a named data object that leaves the object
 it says where the address lands in the image and whether the object there
 is defined in this build. Lines marked MISSING are faults: give the target
-a named definition (a port patch that names the literal, or a line in
-port/platform/runtime/exported_literals.c) or patch the reader.
+a named definition (a port patch that names the literal) or patch the reader.
 
 It follows the shapes unoptimised code has: a constant offset or index
 applied to the object itself, and a local pointer that is set from an object
@@ -94,9 +93,7 @@ def main():
                 if m.group(2) in loads:
                     found.append((loads[m.group(2)], int(m.group(3)) * SIZE[m.group(1)]))
         mine = ranges.get(unit, ())
-        renames = mwcc_data_layout.unit_renames(ROOT, unit)
         for name, off in found:
-            name = renames.get(name, name)
             # a name symbols.txt has more than once: the unit's own object
             os_ = by_name.get(name, [])
             if len(os_) > 1:

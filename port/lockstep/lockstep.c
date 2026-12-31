@@ -121,7 +121,6 @@ static Obj* object(uint32_t a) {
   return o && a - o->ppc < o->size ? o : NULL;
 }
 #define STATIC(a) ((a) - 0x80003100u < 0x006DD000u - 0x3100u)
-#define WRITABLE_LO 0x80498000u
 
 #define ONLY_THERE 0x40000000u
 /* the host address of a, or 0: read main.dol's bytes */
@@ -239,13 +238,38 @@ static uint32_t members(uint32_t a, int n) {
   return a;
 }
 
-/* A new block still has what the last object there left, also its table: an
- * array of bytes that is read before it is written (ResourceSlot::tlutNames,
- * 2026-12-31) was taken for that object, and read four bytes further on. */
+static int is_behind(uint32_t v) {
+  if (v - s_behindLo < s_behindHi - s_behindLo)
+    for (int i = 0; i < s_nbehind; i++) if (v - s_behind[i].at < s_behind[i].size) return 1;
+  return 0;
+}
+
+/* A freed block keeps what the object there left, also its table, and what
+ * comes next in that place was taken for that object, and read or written
+ * four bytes further on: an array of bytes read before it was written
+ * (ResourceSlot::tlutNames), the heap's own words where OSAllocFromHeap cuts
+ * a block in two (under HSD_MtxAlloc). So the tables go with the object;
+ * objects and the heap's words start at 32 bytes. The call that freed it is
+ * compared without those dead objects (s_dead, until the place is used
+ * again). */
+static uint32_t s_dead[256];
+static unsigned s_ndead;
+static int dead(uint32_t a) {
+  for (int i = 0; i < 256; i++) if (s_dead[i] && a - s_dead[i] < s_behindMost + 4) return 1;
+  return 0;
+}
+void __real_OSFreeToHeap(int heap, void* ptr);
+void __wrap_OSFreeToHeap(int heap, void* ptr) {
+  uint32_t size = ptr ? ((uint32_t*)ptr)[-6] : 0; /* of the block with its 32 bytes in front */
+  for (uint32_t* p = ptr; size > 32; size -= 32, p += 8) {
+    if (is_behind(*p)) *p = 0, s_dead[s_ndead++ & 255] = (uint32_t)(uintptr_t)p;
+  }
+  __real_OSFreeToHeap(heap, ptr);
+}
 void* __real_OSAllocFromHeap(int heap, unsigned long size);
 void* __wrap_OSAllocFromHeap(int heap, unsigned long size) {
-  uint32_t* p = __real_OSAllocFromHeap(heap, size);
-  if (p && *p - s_behindLo < s_behindHi - s_behindLo) *p = 0;
+  void* p = __real_OSAllocFromHeap(heap, size);
+  for (int i = 0; p && i < 256; i++) if (s_dead[i] - (uint32_t)(uintptr_t)p < size) s_dead[i] = 0;
   return p;
 }
 
@@ -998,6 +1022,15 @@ uint32_t lockstep_leave(uint32_t eax, uint32_t edx, uint8_t* fpu, uint32_t esp) 
       }
       for (int k = 0; k < 4; k++) if (w->mask >> k & 1) m |= 0xFFu << (8 * k);
       if (w->mask == 15 ? same(v, h) : ((v ^ h) & m) == 0) continue;
+      if (dead(w->at)) continue;
+      /* an object this call made: its table was not there yet when the console's
+       * side wrote its members */
+      uint32_t there = members(w->at, 4);
+      if (there != w->at) {
+        uint32_t o;
+        memcpy(&o, (void*)(uintptr_t)there, 4);
+        if (w->mask == 15 ? same(v, o) : ((v ^ o) & m) == 0) continue;
+      }
       uint32_t* arg = (uint32_t*)(uintptr_t)c->args + 2;
       const char* name = NULL;
       uint32_t off = 0;

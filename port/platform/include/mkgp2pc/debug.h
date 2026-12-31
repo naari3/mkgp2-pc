@@ -6,7 +6,8 @@
  * docs/port/debug.md). The arcade program still calls them everywhere, but
  * the retail build emptied the functions at the end of each path: OSReport,
  * OSPanic and the drawing behind OverlayText. Game sources reach this file
- * through the patches of Debug.c, DebugTextOutput.c and main.c.
+ * through the patches of Profiler.cpp and main.cpp, and OSReport / OSPanic replaced
+ * (port/patches/replaced.txt).
  */
 #include <stdarg.h>
 
@@ -22,7 +23,7 @@ void mkgp2pc_debug_frame(void);
 /* The game's overlay page (0 = none, 1..13), forwards or backwards. */
 void mkgp2pc_debug_page(int step);
 
-/* OSReport and OSPanic of the game (src/game/Debug.c). */
+/* OSReport and OSPanic of the game (src/game/Debug.cpp). */
 void mkgp2pc_debug_vreport(const char* fmt, va_list args);
 void mkgp2pc_debug_vpanic(const char* file, int line, const char* fmt, va_list args);
 

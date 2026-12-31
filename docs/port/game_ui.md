@@ -27,7 +27,7 @@ Found in the decompiled sources and on the disc (resource numbers index
 | 24 pixel text font | `tpl2_sysFONT_24_*`, same table | the keys of the name entry screen, the captions of the card questions |
 | 64 pixel font | `tpl2_sysFONT_64_*`, third column of the table | white with a black outline; the name being typed on the name entry screen. Kana, Latin letters, digits and signs only (252 characters), no kanji |
 | character set | `sGlyphTable`, 739 entries | 654 full-width (kana, Latin, signs, about 450 kanji) and 85 ASCII. The ASCII entries name the same textures as the full-width ones |
-| text object | `TextManager` (`TexMgr_Init`, `TexMgr_SetTexture`, `TexMgr_Apply`, `TextRenderer_Draw`) | holds up to 255 character numbers, position, scale, colour; drawing queues one sprite per character |
+| text object | `TextManager` (`TextManager::Init`, `TexMgr_SetTexture`, `TexMgr_Apply`, `TextRenderer::Draw`) | holds up to 255 character numbers, position, scale, colour; drawing queues one sprite per character |
 | blue panel | 0x6F0, 588x212, `sprite_sel_2_1.tpl` | the key field of the name entry screen; see-through |
 | dark caption bubble | 0x72D, 296x80, `sprite_sel_3_1.tpl` | dark dotted sheet with a white edge and a tail at the right; the game writes on it in white. **The sheet of the port's screens** (without the tail) |
 | white windows | 0x72E (248x304, upright), 0x8CC (268x240), 0x731 (472x168); shadow 0x72F | white dotted sheets with a blue edge; the game puts pictures and picture labels on them ("はい" 0x8C3, "いいえ" 0x8C4 are black pictures) |
@@ -42,8 +42,7 @@ Found in the decompiled sources and on the disc (resource numbers index
 How the game's sprite system takes them (`src/game/SpriteHandle.cpp`):
 
 - A scene fills in a `ResCtrl` (resource number, centre position, scale,
-  four corner colours 0xRRGGBBAA) and queues it with `fn_8011FAFC(ctrl,
-  layer)`, every frame. There are eight layers, 0 to 7; **after the scene's
+  four corner colours 0xRRGGBBAA) and queues it with `ResCtrl::DrawOnce(layer)`, every frame. There are eight layers, 0 to 7; **after the scene's
   own Draw the game draws all queued layers in order**, so what is queued in
   layer 7 during Update or Draw lies on top. (Drawing a layer oneself with
   `SpriteHandle_DrawSingleLayer` uses the queue up before the scene's background is drawn and
@@ -182,7 +181,7 @@ the menu is drawn".
   settings changes and paused overlay, see [menu.md](menu.md).
 - The entry screen of a network game: button and "スタート"
   (`mkgp2pc_linkflow_lobby_draw`, from `clFlowEntry::Draw`,
-  `fn_801BA318.cpp.patch`). The count of players and "しばらくお待ちください"
+  `clFlowEntry.cpp.patch`). The count of players and "しばらくお待ちください"
   on that screen are the game's own.
 
 ## Found on the way
@@ -196,6 +195,5 @@ the menu is drawn".
   matching build converts them to Shift-JIS with sjiswrap). The game's text
   drawing looks characters up by Shift-JIS code, so every Japanese text the
   game sets from a literal (`TexMgr_SetTexture(..., "...")`, the message
-  window texts of `clMnPopupText.cpp`) would not be found on the PC.
-  Seen in the compiled unit (`lbl_803C0390` is 13 bytes of UTF-8, 9 in the
-  original); not looked at on a screen and not fixed here.
+  window texts of `clMnPopupText.cpp`) was not found on the PC. The port's
+  build converts them too since then ([text_encoding.md](text_encoding.md)).

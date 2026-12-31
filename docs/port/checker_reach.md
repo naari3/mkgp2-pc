@@ -67,8 +67,9 @@ with `main.dol`'s. It starts the game, lets it go to the title or into a race,
 copies it with `fork()` once per scene and gives the copy the steps through
 the control port's `call` (`port/platform/debug/control.c`); what one scene
 does to the game no other sees, and a crash or a hang names its place. The
-scenes of 0x801D0000 and above are in `port/lockstep/scenes_high.txt`; all of
-them take about two and a half minutes:
+scenes of 0x801D0000 and above are in `port/lockstep/scenes_high.txt` (about
+two and a half minutes), those of the developers' screens below it in
+`scenes_dev.txt` (about four minutes):
 
 ```
 python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --link --lockstep
@@ -94,14 +95,28 @@ What the scenes taught:
   above 0x9E, which `ItemObjectManager` turns into a lower one before anything
   asks `g_enemyItemTable`), from the checker, or from a wanted change of the
   port (`~clResultInterface` ends the scene in the middle).
-- `clGameOver::Draw` differed in one byte of its sprites in one copy of a
-  linked race, and in no other play (2026-12-31): the checker's fault. The
-  byte (`SpriteHandle::tlutName`, which nobody reads) comes from an array
-  that is not filled for textures without a palette, in a block where the
-  virtual table of a freed object still stood; `members` in `lockstep.c` took
-  the array for that object. With such a table planted in every new block the
-  same byte differed all through the attract loop, with the first word of
-  new blocks cleared (`__wrap_OSAllocFromHeap`) in none.
+- A freed object's table in memory that is used again (two differences on
+  2026-12-31, both the checker's fault). `members` in `lockstep.c` takes a
+  place in the heap for an object by the table in front of it, and reads and
+  writes four bytes further on where MWCC has the table behind the members.
+  1. `clGameOver::Draw`, one byte of each sprite, in one copy of a linked
+     race: `SpriteHandle::tlutName`, which nobody reads, from an array that
+     is not filled for textures without a palette.
+  2. `HSD_MtxAlloc`, call 983 of one play: `next` and `size` of the free
+     cell that `OSAllocFromHeap` cuts off stood four bytes further on.
+  Neither play came to it again. Shown instead: with such a table planted
+  in every freed block both kinds of difference appear in the attract loop,
+  word for word shifted in the same way. That the old difference had this
+  cause is an inference from its three words (the console's are the port's,
+  one place on, behind a 0 for `prev`); the word in front, which would have
+  to be the table, is not in the notes. The lockstep build now clears the
+  tables of a block when it is freed (`__wrap_OSFreeToHeap`), and compares
+  the call that freed it without that dead object. A block freed and used
+  again within one compared call can still show it.
+- A constructor of such a class used to differ in every member: while the
+  console's side ran, the new object had no table yet. The comparison now
+  looks for the member where the port's class has it as well, and nine lines
+  of `lockstep_known.txt` were no longer needed.
 - A constructor that loads files stops the console's side at `DVDOpen`, so the
   scenes make each class twice; when everything is still loaded the second one
   is compared. Functions it calls are compared one by one either way.
@@ -112,12 +127,52 @@ What the scenes taught:
 - `clEzMenu`'s constructor is not in `main.dol`. The scene lays the object out
   itself.
 - A copy has only the game's thread. What waits for another one (a file read
-  in the background, an answer of the network board) hangs there: the two
+  in the background, an answer of the network board) hangs there
+  (`scenes_dev.txt` switches the cabinet link off, `g_pcbCommEnabled`): the two
   challenge games (`clCGameYI`, `clCGameDN`) and the last steps of the result
   screens. Those are for the plays (`sanitize_play.py --only cup15 ch` and
   `cup16`): both ran under the checker too. The
   only differences there come up from functions in `lockstep_known.txt`
   (`RunCollisionSweep`'s `std::vector<bool>`, through the kart's update).
+
+### The developers' screens below 0x801D0000 (`scenes_dev.txt`)
+
+`port/lockstep/scenes_dev.txt` goes through the developers' own menus: the 14
+test scenes of "Hidaka" (`clHidaka`), "Miyazaki"'s console (`clMiyazaki`:
+sounds, voices, streams, the model viewer, every line of the "Console" menu
+and of its parts test), "Live Test", the button prompts and the pages of the
+debug overlay. Below 0x801D0000 only those screens lead to 126 functions
+that no play had called.
+
+Result (2026-12-31, 66 scenes, Linux): no fault of the port. Of the 126, 121
+are called and 113 compared, each call with the same result and the same
+memory. The other 13:
+
+- 8 stop the console's side at `DVDOpen` or at an array (`new[]`,
+  `delete[]`): the makers of the test scenes 00, 02, 09, 11 and 12, the card
+  browser's constructor and its maker, `~clHidaka_test02`. What they call is
+  compared by itself.
+- 4 are called by scene `small` but not watched, because the checker leaves
+  the disc and link code out (`DVDLoad_GetMaxReadSec`,
+  `DVDLoad_GetLastReadSec`, `PcbSyncTable_MyFlagIsSet`,
+  `PcbConnStateIdToName`).
+- `__sinit_DbgMenu_cpp` is the start-up code of the file; the port's compiler
+  has its own.
+
+Two of these screens go through a null pointer in `main.dol`'s own code (seen
+on the console's side of the checker; the cabinet was not tried). They ended
+the PC version, whose debug menu leads to them, so it asks first now
+(`port/patches/`):
+
+- "07:ScrEff Test" draws with the camera the scene before it left. With none
+  (straight after the start) `PSMTXConcat` reads at 0x54; the PC version
+  draws nothing (`DbgMenu.cpp.patch`).
+- The console's "GetTitle" ends with `g_flashFx->Hide()`, and nothing there
+  made `g_flashFx`: a write to 0x10 (`resultscene_nm1.cpp.patch`).
+
+`clTitleDisp2`'s constructor is in `lockstep_known.txt`: it counts the letters
+of a Shift-JIS name (`SJIS_WORD`), and the console's side reads the two bytes
+the other way round. The port counts right (five letters for five).
 
 ## Never called
 
@@ -325,7 +380,7 @@ stops the console's side, as in "Called but never compared").
 compared the same, with arguments taken this way, in every call so far;
 `dol_check.py` calls each once in its daily plays (574 functions, about six
 minutes, in parallel with the other plays). Lane 1 keeps it; `calls_high.txt` and the
-scenes of `direct_scene.py` cover 0x801D0000 and up.
+scenes of `direct_scene.py` cover 0x801D0000 and up, and the developers' screens.
 
 ### First run (2026-12-31, below 0x801D0000)
 
@@ -402,3 +457,77 @@ rest:
   - 48 with no object: classes made only by their screens (the start-up
     checks of `nsWakeup`, `AnimState` of a pump shot's model) with
     constructors that take objects.
+
+### On the day's never-called list (2026-12-31, 19:00)
+
+The plays of 2026-12-31 (145 plays' notes; Grand Prix to cup 4 and part of
+time attack, the rest of `dol_check.py --more` in full) leave 1,409 of 5,470
+game functions never called (399 "branch", 182 "virtual, class never used",
+372 of the developer screens, 298 not watched, ...). Below 0x801D0000, without
+the developer screens: 383 functions in "branch" and "virtual", 77 the
+checker does not compare, 37 left out by type, 38 with no object; of the 279
+called, 247 compared the same in some call and none differed apart from
+`KartFx_DriftBlur_Update`'s first call. The list and the run's record are in
+the project's files (port/lockstep/lane1-direct-2026-12-31/).
+
+### The functions with no object (2026-12-31, 20:00)
+
+38 functions below 0x801D0000 had no object in the race and no constructor.
+`direct_call.py` now also
+- finds an object held through a `std::auto_ptr` member at the depth of its
+  holder, and by its plain name when the function's unit only declares the
+  class (the car body's damage actions: kart -> item state -> damage actions);
+- passes a zeroed object when there is still none (a plain record, or a
+  class whose function reads no table of its own);
+- makes the card reader a legacy card parser takes (`bitpack_init` over the
+  card's bytes with the schema `LegacyCardData::Unpack` uses).
+
+35 of the 38 are called, 34 compared the same; 31 run in the daily check.
+Left:
+- `DList_GetWorldQuads`: display lists keep the console's byte order (as
+  `DList_GetWorldFaces`; known line).
+- `Rebind__15DebrisResponder`: a zeroed one has no debris to rebind (crash
+  in `DebrisBurst::Draw`); it only runs from a debris effect that no race
+  makes.
+- `DownloadWait` of the boot camera check: the camera's image buffer is
+  hardware (the port's `NamCam_PollImage` stand-in reads it); `Entry` calls
+  the DVD.
+- `Asset_LoadAndDecompressByType`: a disc loader (THP), not comparable.
+- `ItemEffectDesc_OnApply_Dossun`: same in 2 of 3 calls; the third gave a
+  kart slot with no speed effect.
+
+### The card flow's steps (2026-12-31, 20:10)
+
+`direct_call.py` made the card flow's steps (`CardRenew`, `OldCardRewrite`,
+`NewCardBuy`) by their constructors, which crashed: they switch the menu
+input off, and the menu input singleton only exists while the card flow
+runs (the console writes to address 4 and goes on). `port/lockstep/scenes_low.txt`
+gives `direct_scene.py` the same steps with a zeroed stand-in for that
+singleton, each started in each of its states: 41 scenes, 0 differ. Of the
+card flow's never-called functions, the drawing, the updates, the choices and
+the panel openings are compared; the constructors, `Finish`, the ejects and
+the card writes load textures from the disc (`DVDOpen`), which the checker
+does not compare.
+
+### The calls that crashed (2026-12-31, 20:30)
+
+The item functions that take the item's work area (`ItemWorkCommon *`) were
+given some other object: `direct_call.py` only recognized work types whose
+name ends in `Work`. With the item's own work area, `Item_MameBlock_HitKart`,
+`Item_PetitMonster_HitRebound` and `Item_BossGaraga_CaptureKart` run and
+compare the same (daily check: 611 functions). Of the 42 functions with a
+crash in some call, these still crash in every call, for a reason in the
+caller's state, not in the port:
+- `NamCam_LoadImage`, `NamCam_PollImage`: the camera's image buffer
+  (hardware).
+- `Effect_DebrisArray_DrawForward`, `Rebind__15DebrisResponder`,
+  `Effect_ParticleBurst_Draw`: effect draws given effects of another kind
+  (no race makes debris or particle bursts).
+- `WhirlInTornado__10ItemObject`, `Item_BananaTrainWhirl_Update`: need a
+  tornado item in the work area.
+- `Item_Tick_HonooNoMotoFlame`: the flame follows a kart model matrix that
+  the item only gets from the item that drops it.
+- `Close__9clCSParts`: the base parts have no animation (`clCSAnim`) until a
+  scene loads one.
+The card flow's steps crash because the menu input singleton is missing;
+they are `scenes_low.txt` scenes now.

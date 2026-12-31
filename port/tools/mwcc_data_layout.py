@@ -104,27 +104,6 @@ def unit_ranges(root):
     return _UNIT_RANGES[root]
 
 
-_UNIT_RENAMES = {}
-
-
-def unit_renames(root, path):
-    """name in the unit's source -> name in symbols.txt, for the data the
-    matching build renames after the compile (tools/extab_user_renames.json:
-    `"cameraOrigin": "global:clCamera_rodata_802E96B8"`).
-    link_census.py renames the symbol in the object file later; the section
-    that places the object has to carry the final name."""
-    import json
-    import os
-    if root not in _UNIT_RENAMES:
-        with open(os.path.join(root, "tools", "extab_user_renames.json"), encoding="utf-8") as f:
-            _UNIT_RENAMES[root] = json.load(f)
-    table = _UNIT_RENAMES[root].get(path)
-    if not isinstance(table, dict):
-        return {}
-    return {k: v.replace("global:", "") for k, v in table.items()
-            if isinstance(v, str) and re.fullmatch(r"\w+", k) and re.fullmatch(r"(?:global:)?\w+", v)}
-
-
 def unit_objects(objects, ranges):
     """The table for one unit: the names symbols.txt has more than once
     stand for the object inside the unit's own address ranges."""
@@ -180,7 +159,7 @@ def bss_script(bss, host_sizes, notes, noload=True):
     return "\n".join(out)
 
 
-def rewrite(text, objects=None, ranges=(), renames=None):
+def rewrite(text, objects=None, ranges=()):
     """objects (from original_objects): every object of that table the unit
     defines goes into an input section of its own, `mw.<section>.<name>`, so
     that the link can put it at its original distance from the others (see
@@ -190,27 +169,16 @@ def rewrite(text, objects=None, ranges=(), renames=None):
     text = _LITERAL.sub(lambda m: m.group(1) + "4" + m.group(2), text)
     if objects:
         own = unit_objects(objects, ranges) if ranges else {}
-        renames = renames or {}
 
         def place(m):
             name = plain_name(m.group(2))
-            name = renames.get(name, name)
             key = own.get(name, name)
             o = objects.get(key)
             if o is None or "section " in m.group(0) or "comdat" in m.group(0) or "thread_local" in m.group(0):
                 return m.group(0)
             return '%sglobal %s, section "mw.%s.%s", align %s' % (m.group(1), m.group(4), o[0], key, m.group(5))
         text = _DEF.sub(place, text)
-
-        def place_local(m):
-            name = plain_name(m.group(2))
-            name = renames.get(name, name)
-            key = own.get(name, name)
-            o = objects.get(key)
-            if o is None or "section " in m.group(0) or "comdat" in m.group(0) or "thread_local" in m.group(0):
-                return m.group(0)
-            return '%sglobal %s, section "mw.%s.%s", align %s' % (m.group(1), m.group(4), o[0], key, m.group(5))
-        text = _DEF_LOCAL.sub(place_local, text)
+        text = _DEF_LOCAL.sub(place, text)
     return text, n
 
 

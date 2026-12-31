@@ -1,7 +1,6 @@
 /*
  * Dolphin OS threads, interrupts-as-a-lock, semaphores, message queues and
- * alarms on host threads. Bring-up version (pthreads); the shipped build
- * needs the same on SDL threads in port/sdk.
+ * alarms on host threads (pthreads, on Windows MinGW's winpthreads).
  *
  * Model. The console has one CPU: code protects shared state by disabling
  * interrupts, and waits for other threads or interrupt handlers in busy
@@ -205,8 +204,8 @@ int OSIsThreadTerminated(void* thread) {
   return over;
 }
 
-/* Thread queues: a sleeper records the queue it waits on; wake-up clears it. */
-static __thread void* s_sleepQueue;
+/* Thread queues: a wake-up raises the queue's number, a sleeper waits for
+ * another number than the one it saw when it went to sleep. */
 static struct {
   void* queue;
   unsigned generation;

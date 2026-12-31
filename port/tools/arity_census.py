@@ -74,17 +74,17 @@ def scan(path):
             m = re.search(r"@([A-Za-z_][\w.$]*)\(", line)
             if m and m.group(1) not in local:
                 n, va = count_args(line, m.end() - 1)
-                defs[lc.unsuffix(m.group(1))] = None if va else n
+                defs[m.group(1)] = None if va else n
         elif " call " in line or line.lstrip().startswith("call "):
             m = re.search(r"\bcall\b[^@]*?@([A-Za-z_][\w.$]*)\(", line)
             if m and m.group(1) in local:
                 continue
             if m and "(...)" not in line[:m.start(1)].replace("(...) ", "X"):
                 n, _ = count_args(line, m.end() - 1)
-                calls.append((lc.unsuffix(m.group(1)), n))
+                calls.append((m.group(1), n))
             elif m:
                 n, _ = count_args(line, m.end() - 1)
-                calls.append((lc.unsuffix(m.group(1)), n))
+                calls.append((m.group(1), n))
     return path, defs, calls
 
 

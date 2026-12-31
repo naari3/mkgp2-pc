@@ -392,7 +392,6 @@ void __wrap_GXSetChanMatColor(u32 id, GXColor color) { set_chan_color(sMat, id, 
  * instead gave Aurora a new texture id for every texture of every frame
  * (the kart shadow pass calls this once a frame, HSD_ShadowEndRender), each
  * kept in its caches for ten seconds. */
-void mkgp2pc_gx_forget_textures(void) { sTexEpoch++; }
 void __wrap_GXInvalidateTexAll(void) {
   sTexEpoch++;
   __real_GXInvalidateTexAll();
@@ -703,443 +702,79 @@ bool mkgp2pc_skip_draw = false;
 extern "C" bool mkgp2pc_wide_on, mkgp2pc_wide_capture;
 extern "C" bool mkgp2pc_wide_value(unsigned size, u32 bits);
 static inline u32 wide_bits(f32 v) { u32 b; std::memcpy(&b, &v, 4); return b; }
+static inline u32 wide_bits(u32 v) { return v; }
+static inline u32 wide_bits(s32 v) { return static_cast<u32>(v); }
+static inline u32 wide_bits(u16 v) { return v; }
+static inline u32 wide_bits(s16 v) { return static_cast<u16>(v); }
+static inline u32 wide_bits(u8 v) { return v; }
+static inline u32 wide_bits(s8 v) { return static_cast<u8>(v); }
+template <class T> static inline void send_vertex(void (*real)(T), T v) {
+  if (mkgp2pc_wide_on && mkgp2pc_wide_value(sizeof(T), wide_bits(v))) {
+    return;
+  }
+  if (!mkgp2pc_skip_draw) {
+    real(v);
+  }
+}
+/* Several values belong to a vertex: kept back or not is settled before the
+ * first (the last one may complete the primitive). */
+template <class T, class... More> static inline void send_vertex(void (*real)(T, More...), T v, More... more) {
+  if (mkgp2pc_wide_on) {
+    const bool kept = mkgp2pc_wide_capture;
+    mkgp2pc_wide_value(sizeof(T), wide_bits(v));
+    (mkgp2pc_wide_value(sizeof(More), wide_bits(more)), ...);
+    if (kept) {
+      return;
+    }
+  }
+  if (!mkgp2pc_skip_draw) {
+    real(v, more...);
+  }
+}
+#define VERTEX_CALL(name, params, ...) \
+  void __real_##name params; \
+  void __wrap_##name params { send_vertex(__real_##name, __VA_ARGS__); }
 extern "C" {
-void __real_GXPosition3f32(f32 x, f32 y, f32 z);
-void __wrap_GXPosition3f32(f32 x, f32 y, f32 z) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(4, wide_bits(x));
-    mkgp2pc_wide_value(4, wide_bits(y));
-    mkgp2pc_wide_value(4, wide_bits(z));
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXPosition3f32(x, y, z);
-  }
-}
-void __real_GXPosition3u16(u16 x, u16 y, u16 z);
-void __wrap_GXPosition3u16(u16 x, u16 y, u16 z) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(2, (u16)x);
-    mkgp2pc_wide_value(2, (u16)y);
-    mkgp2pc_wide_value(2, (u16)z);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXPosition3u16(x, y, z);
-  }
-}
-void __real_GXPosition3s16(s16 x, s16 y, s16 z);
-void __wrap_GXPosition3s16(s16 x, s16 y, s16 z) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(2, (u16)x);
-    mkgp2pc_wide_value(2, (u16)y);
-    mkgp2pc_wide_value(2, (u16)z);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXPosition3s16(x, y, z);
-  }
-}
-void __real_GXPosition3u8(u8 x, u8 y, u8 z);
-void __wrap_GXPosition3u8(u8 x, u8 y, u8 z) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(1, (u8)x);
-    mkgp2pc_wide_value(1, (u8)y);
-    mkgp2pc_wide_value(1, (u8)z);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXPosition3u8(x, y, z);
-  }
-}
-void __real_GXPosition3s8(s8 x, s8 y, s8 z);
-void __wrap_GXPosition3s8(s8 x, s8 y, s8 z) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(1, (u8)x);
-    mkgp2pc_wide_value(1, (u8)y);
-    mkgp2pc_wide_value(1, (u8)z);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXPosition3s8(x, y, z);
-  }
-}
-void __real_GXPosition2f32(f32 x, f32 y);
-void __wrap_GXPosition2f32(f32 x, f32 y) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(4, wide_bits(x));
-    mkgp2pc_wide_value(4, wide_bits(y));
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXPosition2f32(x, y);
-  }
-}
-void __real_GXPosition2u16(u16 x, u16 y);
-void __wrap_GXPosition2u16(u16 x, u16 y) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(2, (u16)x);
-    mkgp2pc_wide_value(2, (u16)y);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXPosition2u16(x, y);
-  }
-}
-void __real_GXPosition2s16(s16 x, s16 y);
-void __wrap_GXPosition2s16(s16 x, s16 y) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(2, (u16)x);
-    mkgp2pc_wide_value(2, (u16)y);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXPosition2s16(x, y);
-  }
-}
-void __real_GXPosition2u8(u8 x, u8 y);
-void __wrap_GXPosition2u8(u8 x, u8 y) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(1, (u8)x);
-    mkgp2pc_wide_value(1, (u8)y);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXPosition2u8(x, y);
-  }
-}
-void __real_GXPosition2s8(s8 x, s8 y);
-void __wrap_GXPosition2s8(s8 x, s8 y) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(1, (u8)x);
-    mkgp2pc_wide_value(1, (u8)y);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXPosition2s8(x, y);
-  }
-}
-void __real_GXPosition1x16(u16 index);
-void __wrap_GXPosition1x16(u16 index) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(2, (u16)index)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXPosition1x16(index);
-  }
-}
-void __real_GXPosition1x8(u8 index);
-void __wrap_GXPosition1x8(u8 index) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(1, (u8)index)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXPosition1x8(index);
-  }
-}
-void __real_GXNormal3f32(f32 x, f32 y, f32 z);
-void __wrap_GXNormal3f32(f32 x, f32 y, f32 z) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(4, wide_bits(x));
-    mkgp2pc_wide_value(4, wide_bits(y));
-    mkgp2pc_wide_value(4, wide_bits(z));
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXNormal3f32(x, y, z);
-  }
-}
-void __real_GXNormal3s16(s16 x, s16 y, s16 z);
-void __wrap_GXNormal3s16(s16 x, s16 y, s16 z) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(2, (u16)x);
-    mkgp2pc_wide_value(2, (u16)y);
-    mkgp2pc_wide_value(2, (u16)z);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXNormal3s16(x, y, z);
-  }
-}
-void __real_GXNormal3s8(s8 x, s8 y, s8 z);
-void __wrap_GXNormal3s8(s8 x, s8 y, s8 z) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(1, (u8)x);
-    mkgp2pc_wide_value(1, (u8)y);
-    mkgp2pc_wide_value(1, (u8)z);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXNormal3s8(x, y, z);
-  }
-}
-void __real_GXNormal1x16(u16 index);
-void __wrap_GXNormal1x16(u16 index) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(2, (u16)index)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXNormal1x16(index);
-  }
-}
-void __real_GXNormal1x8(u8 index);
-void __wrap_GXNormal1x8(u8 index) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(1, (u8)index)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXNormal1x8(index);
-  }
-}
-void __real_GXColor4u8(u8 r, u8 g, u8 b, u8 a);
-void __wrap_GXColor4u8(u8 r, u8 g, u8 b, u8 a) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(1, (u8)r);
-    mkgp2pc_wide_value(1, (u8)g);
-    mkgp2pc_wide_value(1, (u8)b);
-    mkgp2pc_wide_value(1, (u8)a);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXColor4u8(r, g, b, a);
-  }
-}
-void __real_GXColor3u8(u8 r, u8 g, u8 b);
-void __wrap_GXColor3u8(u8 r, u8 g, u8 b) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(1, (u8)r);
-    mkgp2pc_wide_value(1, (u8)g);
-    mkgp2pc_wide_value(1, (u8)b);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXColor3u8(r, g, b);
-  }
-}
-void __real_GXColor1u32(u32 clr);
-void __wrap_GXColor1u32(u32 clr) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(4, (u32)clr)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXColor1u32(clr);
-  }
-}
-void __real_GXColor1u16(u16 clr);
-void __wrap_GXColor1u16(u16 clr) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(2, (u16)clr)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXColor1u16(clr);
-  }
-}
-void __real_GXColor1x16(u16 index);
-void __wrap_GXColor1x16(u16 index) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(2, (u16)index)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXColor1x16(index);
-  }
-}
-void __real_GXColor1x8(u8 index);
-void __wrap_GXColor1x8(u8 index) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(1, (u8)index)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXColor1x8(index);
-  }
-}
-void __real_GXTexCoord2f32(f32 s, f32 t);
-void __wrap_GXTexCoord2f32(f32 s, f32 t) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(4, wide_bits(s));
-    mkgp2pc_wide_value(4, wide_bits(t));
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXTexCoord2f32(s, t);
-  }
-}
-void __real_GXTexCoord2u16(u16 s, u16 t);
-void __wrap_GXTexCoord2u16(u16 s, u16 t) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(2, (u16)s);
-    mkgp2pc_wide_value(2, (u16)t);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXTexCoord2u16(s, t);
-  }
-}
-void __real_GXTexCoord2s16(s16 s, s16 t);
-void __wrap_GXTexCoord2s16(s16 s, s16 t) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(2, (u16)s);
-    mkgp2pc_wide_value(2, (u16)t);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXTexCoord2s16(s, t);
-  }
-}
-void __real_GXTexCoord2u8(u8 s, u8 t);
-void __wrap_GXTexCoord2u8(u8 s, u8 t) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(1, (u8)s);
-    mkgp2pc_wide_value(1, (u8)t);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXTexCoord2u8(s, t);
-  }
-}
-void __real_GXTexCoord2s8(s8 s, s8 t);
-void __wrap_GXTexCoord2s8(s8 s, s8 t) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(1, (u8)s);
-    mkgp2pc_wide_value(1, (u8)t);
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXTexCoord2s8(s, t);
-  }
-}
-void __real_GXTexCoord1f32(f32 s);
-void __wrap_GXTexCoord1f32(f32 s) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(4, wide_bits(s))) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXTexCoord1f32(s);
-  }
-}
-void __real_GXTexCoord1u16(u16 s);
-void __wrap_GXTexCoord1u16(u16 s) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(2, (u16)s)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXTexCoord1u16(s);
-  }
-}
-void __real_GXTexCoord1s16(s16 s);
-void __wrap_GXTexCoord1s16(s16 s) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(2, (u16)s)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXTexCoord1s16(s);
-  }
-}
-void __real_GXTexCoord1u8(u8 s);
-void __wrap_GXTexCoord1u8(u8 s) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(1, (u8)s)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXTexCoord1u8(s);
-  }
-}
-void __real_GXTexCoord1s8(s8 s);
-void __wrap_GXTexCoord1s8(s8 s) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(1, (u8)s)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXTexCoord1s8(s);
-  }
-}
-void __real_GXTexCoord1x16(u16 index);
-void __wrap_GXTexCoord1x16(u16 index) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(2, (u16)index)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXTexCoord1x16(index);
-  }
-}
-void __real_GXTexCoord1x8(u8 index);
-void __wrap_GXTexCoord1x8(u8 index) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(1, (u8)index)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXTexCoord1x8(index);
-  }
-}
+VERTEX_CALL(GXPosition3f32, (f32 x, f32 y, f32 z), x, y, z)
+VERTEX_CALL(GXPosition3u16, (u16 x, u16 y, u16 z), x, y, z)
+VERTEX_CALL(GXPosition3s16, (s16 x, s16 y, s16 z), x, y, z)
+VERTEX_CALL(GXPosition3u8, (u8 x, u8 y, u8 z), x, y, z)
+VERTEX_CALL(GXPosition3s8, (s8 x, s8 y, s8 z), x, y, z)
+VERTEX_CALL(GXPosition2f32, (f32 x, f32 y), x, y)
+VERTEX_CALL(GXPosition2u16, (u16 x, u16 y), x, y)
+VERTEX_CALL(GXPosition2s16, (s16 x, s16 y), x, y)
+VERTEX_CALL(GXPosition2u8, (u8 x, u8 y), x, y)
+VERTEX_CALL(GXPosition2s8, (s8 x, s8 y), x, y)
+VERTEX_CALL(GXPosition1x16, (u16 index), index)
+VERTEX_CALL(GXPosition1x8, (u8 index), index)
+VERTEX_CALL(GXNormal3f32, (f32 x, f32 y, f32 z), x, y, z)
+VERTEX_CALL(GXNormal3s16, (s16 x, s16 y, s16 z), x, y, z)
+VERTEX_CALL(GXNormal3s8, (s8 x, s8 y, s8 z), x, y, z)
+VERTEX_CALL(GXNormal1x16, (u16 index), index)
+VERTEX_CALL(GXNormal1x8, (u8 index), index)
+VERTEX_CALL(GXColor4u8, (u8 r, u8 g, u8 b, u8 a), r, g, b, a)
+VERTEX_CALL(GXColor3u8, (u8 r, u8 g, u8 b), r, g, b)
+VERTEX_CALL(GXColor1u32, (u32 clr), clr)
+VERTEX_CALL(GXColor1u16, (u16 clr), clr)
+VERTEX_CALL(GXColor1x16, (u16 index), index)
+VERTEX_CALL(GXColor1x8, (u8 index), index)
+VERTEX_CALL(GXTexCoord2f32, (f32 s, f32 t), s, t)
+VERTEX_CALL(GXTexCoord2u16, (u16 s, u16 t), s, t)
+VERTEX_CALL(GXTexCoord2s16, (s16 s, s16 t), s, t)
+VERTEX_CALL(GXTexCoord2u8, (u8 s, u8 t), s, t)
+VERTEX_CALL(GXTexCoord2s8, (s8 s, s8 t), s, t)
+VERTEX_CALL(GXTexCoord1f32, (f32 s), s)
+VERTEX_CALL(GXTexCoord1u16, (u16 s), s)
+VERTEX_CALL(GXTexCoord1s16, (s16 s), s)
+VERTEX_CALL(GXTexCoord1u8, (u8 s), s)
+VERTEX_CALL(GXTexCoord1s8, (s8 s), s)
+VERTEX_CALL(GXTexCoord1x16, (u16 index), index)
+VERTEX_CALL(GXTexCoord1x8, (u8 index), index)
 void __real_GXEnd(void);
 bool mkgp2pc_wide_begin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts);
-void mkgp2pc_wide_end(void);
 void __wrap_GXEnd(void) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    
-    if (kept) {
-      return;
-    }
+  if (mkgp2pc_wide_on && mkgp2pc_wide_capture) {
+    return;
   }
   if (!mkgp2pc_skip_draw) {
     __real_GXEnd();
@@ -1297,33 +932,9 @@ void __wrap_GXCopyDisp(void* dest, GXBool clear) {
 }
 
 extern "C" {
-void __real_GXCmd1u8(const u8 x);
-void __wrap_GXCmd1u8(const u8 x) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(1, (u8)x)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXCmd1u8(x);
-  }
-}
-void __real_GXCmd1u16(const u16 x);
-void __wrap_GXCmd1u16(const u16 x) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(2, (u16)x)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXCmd1u16(x);
-  }
-}
-void __real_GXCmd1u32(const u32 x);
-void __wrap_GXCmd1u32(const u32 x) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(4, (u32)x)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXCmd1u32(x);
-  }
-}
+VERTEX_CALL(GXCmd1u8, (u8 x), x)
+VERTEX_CALL(GXCmd1u16, (u16 x), x)
+VERTEX_CALL(GXCmd1u32, (u32 x), x)
 void __real_GXCmd1u64(const u64 x);
 void __wrap_GXCmd1u64(const u64 x) {
   if (mkgp2pc_wide_on) {
@@ -1338,100 +949,15 @@ void __wrap_GXCmd1u64(const u64 x) {
     __real_GXCmd1u64(x);
   }
 }
-void __real_GXParam1u8(const u8 x);
-void __wrap_GXParam1u8(const u8 x) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(1, (u8)x)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXParam1u8(x);
-  }
-}
-void __real_GXParam1u16(const u16 x);
-void __wrap_GXParam1u16(const u16 x) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(2, (u16)x)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXParam1u16(x);
-  }
-}
-void __real_GXParam1u32(const u32 x);
-void __wrap_GXParam1u32(const u32 x) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(4, (u32)x)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXParam1u32(x);
-  }
-}
-void __real_GXParam1s8(const s8 x);
-void __wrap_GXParam1s8(const s8 x) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(1, (u8)x)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXParam1s8(x);
-  }
-}
-void __real_GXParam1s16(const s16 x);
-void __wrap_GXParam1s16(const s16 x) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(2, (u16)x)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXParam1s16(x);
-  }
-}
-void __real_GXParam1s32(const s32 x);
-void __wrap_GXParam1s32(const s32 x) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(4, (u32)x)) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXParam1s32(x);
-  }
-}
-void __real_GXParam1f32(const f32 x);
-void __wrap_GXParam1f32(const f32 x) {
-  if (mkgp2pc_wide_on && mkgp2pc_wide_value(4, wide_bits(x))) {
-    return;
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXParam1f32(x);
-  }
-}
-void __real_GXParam3f32(const f32 x, const f32 y, const f32 z);
-void __wrap_GXParam3f32(const f32 x, const f32 y, const f32 z) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(4, wide_bits(x));
-    mkgp2pc_wide_value(4, wide_bits(y));
-    mkgp2pc_wide_value(4, wide_bits(z));
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXParam3f32(x, y, z);
-  }
-}
-void __real_GXParam4f32(const f32 x, const f32 y, const f32 z, const f32 w);
-void __wrap_GXParam4f32(const f32 x, const f32 y, const f32 z, const f32 w) {
-  if (mkgp2pc_wide_on) {
-    const bool kept = mkgp2pc_wide_capture;
-    mkgp2pc_wide_value(4, wide_bits(x));
-    mkgp2pc_wide_value(4, wide_bits(y));
-    mkgp2pc_wide_value(4, wide_bits(z));
-    mkgp2pc_wide_value(4, wide_bits(w));
-    if (kept) {
-      return;
-    }
-  }
-  if (!mkgp2pc_skip_draw) {
-    __real_GXParam4f32(x, y, z, w);
-  }
-}
+VERTEX_CALL(GXParam1u8, (u8 x), x)
+VERTEX_CALL(GXParam1u16, (u16 x), x)
+VERTEX_CALL(GXParam1u32, (u32 x), x)
+VERTEX_CALL(GXParam1s8, (s8 x), x)
+VERTEX_CALL(GXParam1s16, (s16 x), x)
+VERTEX_CALL(GXParam1s32, (s32 x), x)
+VERTEX_CALL(GXParam1f32, (f32 x), x)
+VERTEX_CALL(GXParam3f32, (f32 x, f32 y, f32 z), x, y, z)
+VERTEX_CALL(GXParam4f32, (f32 x, f32 y, f32 z, f32 w), x, y, z, w)
 }
 
 /*
@@ -1936,13 +1462,13 @@ static bool wide_trace() {
 #include <execinfo.h>
 #endif
 /*
- * Sprites (SpriteHandlePool.c, patched to say which one it is about to
+ * Sprites (src/game/SpriteHandle.cpp, patched to say which one it is about to
  * draw): the pool index and the resource id, which names the picture a
  * sprite shows and is the same in every run. It belongs to the next
  * primitive begun only.
  */
 extern "C" {
-extern int mkgp2pc_wide_sprite, mkgp2pc_wide_sprite_res; /* port/platform/platform.c */
+extern int mkgp2pc_wide_sprite, mkgp2pc_wide_sprite_res; /* port/platform/runtime/wide_sprite.c */
 }
 static int sWideRes = -1; /* resource id of the sprite the primitive being kept is, or -1 */
 /*

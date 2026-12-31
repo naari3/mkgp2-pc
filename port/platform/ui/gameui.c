@@ -46,7 +46,7 @@ typedef struct Sprite {
   int tail[4];
 } Sprite;
 
-/* TextManager (include/game/TextDraw801F.h). */
+/* TextManager (include/game/types/TextManager.h). */
 typedef struct Text {
   float x, y, cursorX, scaleX, scaleY, angle;
   int font; /* 0: 16 pixel, 1: 24 pixel */
@@ -59,7 +59,7 @@ typedef struct Text {
   int spare[4];
 } Text;
 
-/* sGlyphTable (include/game/types/CardCharEntry.h). */
+/* sGlyphTable (CharEntry). */
 typedef struct Glyph {
   unsigned short card, code;
   int res16, res24, res64;
@@ -234,7 +234,7 @@ void mkgp2pc_gameui_glow(float x, float y, float width, float height, unsigned i
   mkgp2pc_gameui_sprite(0x715, x, y, width / 64.0f, height / 64.0f, rgba);
 }
 
-/* SpriteHandle (include/game/types/SpriteHandle.h): a queued sprite. Only
+/* SpriteHandle (include/game/SpriteHandle.h): a queued sprite. Only
  * what a piece of a picture needs: the four corners on the screen (bottom
  * left, top left, top right, bottom right) and the two texture corners. */
 typedef struct Handle {

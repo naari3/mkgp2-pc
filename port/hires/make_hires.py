@@ -23,11 +23,9 @@ and is never committed.
 Needs Python 3 with numpy and Pillow; the xxhash module makes it faster.
 """
 import argparse
-import hashlib
 import math
 import os
 import struct
-import sys
 import time
 import zlib
 from concurrent.futures import ProcessPoolExecutor

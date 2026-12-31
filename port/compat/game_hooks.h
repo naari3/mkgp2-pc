@@ -78,7 +78,7 @@ void mkgp2pc_nav_refused_empty(int flow);
 /* port/platform/ui/gamemenu.c */
 int mkgp2pc_gamemenu_frame(void);
 
-/* port/platform/platform.c: pool index and resource of the sprite being
+/* port/platform/runtime/wide_sprite.c: pool index and resource of the sprite being
  * drawn (wide picture), set by SpriteHandle::DrawDefault */
 extern int mkgp2pc_wide_sprite, mkgp2pc_wide_sprite_res;
 

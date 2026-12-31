@@ -1,0 +1,1379 @@
+# Scenes for port/tools/direct_scene.py: main.dol below 0x801D0000, what only
+# the developers' screens call (port/tools/never_called.py, "developer
+# screens"). The scenes go through the screens' own menus: the debug scene
+# list's "Hidaka" (clHidaka, 14 test scenes) and "Miyazaki" (clMiyazaki, the
+# console).
+
+let command @0x3018
+# the player's clInputJAMMA: mPressed +8, mHeld +0xC, steering +0x1C,
+# accelerator +0x20, brake +0x24
+let pad [[g_inputManager]]
+
+# one frame of clHidaka / clMiyazaki $p with the buttons %1 pressed
+def hidaka
+  w32 pad+8 %1
+  Update__8clHidakaFv $p
+  Draw__8clHidakaFv $p
+  w32 pad+8 0
+enddef
+def hidaka_run
+  rep %1
+    Update__8clHidakaFv $p
+    Draw__8clHidakaFv $p
+  end
+enddef
+def console
+  w32 pad+8 %1
+  Update__10clMiyazakiFv $p
+  Draw__10clMiyazakiFv $p
+  w32 pad+8 0
+enddef
+def console_run
+  rep %1
+    Update__10clMiyazakiFv $p
+    Draw__10clMiyazakiFv $p
+  end
+enddef
+# line %1 of the top menu, of the popup
+def line
+  w32 [g_dbgMenuTop]+0x3C %1
+  console 1
+enddef
+def popup
+  w32 [g_dbgMenuPopup]+0x3C %1
+  console 1
+enddef
+def steer
+  w32 pad+0x1C f:%1
+enddef
+def accel
+  w32 pad+0x20 f:%1
+enddef
+def brake
+  w32 pad+0x24 f:%1
+enddef
+
+scene setup
+  # the cabinet link's threads are not in the copy that runs the scene
+  w32 g_pcbCommEnabled 0
+
+# the list itself: up, down, out
+scene hidaka_list
+  p = clHidaka_Create__Fv
+  hidaka 0x40
+  hidaka 0x80
+  hidaka 0x80
+  hidaka 0x400
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_00  # "Spr Viewer"
+  p = clHidaka_Create__Fv
+  w32 $p+4 0
+  hidaka 1
+  hidaka_run 2
+  hidaka 0x400
+  hidaka 1
+  hidaka 0x20
+  hidaka 0x10
+  hidaka 4
+  hidaka 2
+  w32 pad+0xC 0x21
+  hidaka_run 20
+  w32 pad+0xC 0x11
+  hidaka_run 20
+  w32 pad+0xC 0
+  w32 g_sprViewerResId 0
+  hidaka 0x10
+  hidaka 0x20
+  hidaka 0x400
+  hidaka 1
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_01  # "SprMng2 Test"
+  p = clHidaka_Create__Fv
+  w32 $p+4 1
+  hidaka 1
+  hidaka_run 2
+  hidaka 0x400
+  hidaka 1
+  hidaka_run 30
+  hidaka 0x400
+  hidaka 1
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_03  # "TPL Test"
+  p = clHidaka_Create__Fv
+  w32 $p+4 3
+  hidaka 1
+  hidaka_run 2
+  hidaka 0x400
+  hidaka 1
+  hidaka_run 30
+  hidaka 0x400
+  hidaka 1
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_04  # "Anm Test"
+  p = clHidaka_Create__Fv
+  w32 $p+4 4
+  hidaka 1
+  hidaka_run 2
+  hidaka 0x400
+  hidaka 1
+  hidaka_run 200
+  hidaka 0x400
+  hidaka 1
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_05  # "TPL Test2"
+  p = clHidaka_Create__Fv
+  w32 $p+4 5
+  hidaka 1
+  hidaka_run 2
+  hidaka 0x400
+  hidaka 1
+  hidaka_run 30
+  hidaka 0x400
+  hidaka 1
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_06  # "SprMng2 Test"
+  p = clHidaka_Create__Fv
+  w32 $p+4 6
+  hidaka 1
+  hidaka_run 2
+  hidaka 0x400
+  hidaka 1
+  hidaka_run 30
+  hidaka 0x400
+  hidaka 1
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_07  # "ScrEff Test"
+  p = clHidaka_Create__Fv
+  w32 $p+4 7
+  # it draws with the camera of the scene before it
+  k = GetKartModelNameEntry__Fii 0 0
+  c = new __ct__8clCameraFPCc [$k]
+  Ready__8clCameraFv $c
+  hidaka 1
+  hidaka_run 2
+  hidaka 0x400
+  hidaka 1
+  hidaka_run 30
+  # and with none, as right after the start: nothing is drawn
+  # (DbgMenu.cpp.patch; main.dol's code reads through the null pointer)
+  w32 cobj_current 0
+  hidaka_run 5
+  hidaka 0x400
+  hidaka 1
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_09  # "Flash"
+  p = clHidaka_Create__Fv
+  w32 $p+4 9
+  hidaka 1
+  hidaka_run 2
+  hidaka 0x400
+  hidaka 1
+  hidaka_run 200
+  hidaka 0x400
+  hidaka 1
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_10  # "---"
+  p = clHidaka_Create__Fv
+  w32 $p+4 10
+  hidaka 1
+  hidaka_run 2
+  hidaka 0x400
+  hidaka 1
+  hidaka_run 30
+  hidaka 0x400
+  hidaka 1
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_11  # "Ttl Test"
+  p = clHidaka_Create__Fv
+  w32 $p+4 11
+  hidaka 1
+  hidaka_run 2
+  hidaka 0x400
+  hidaka 1
+  hidaka_run 20
+  w32 pad+0xC 1
+  hidaka_run 20
+  w32 pad+0xC 0
+  hidaka_run 200
+  hidaka 0x400
+  hidaka 1
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_12  # "Prz Test"
+  p = clHidaka_Create__Fv
+  w32 $p+4 12
+  hidaka 1
+  hidaka_run 2
+  hidaka 1
+  hidaka 1
+  hidaka_run 30
+  hidaka 1
+  hidaka 1
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_13  # "Prx Test2"
+  p = clHidaka_Create__Fv
+  w32 $p+4 13
+  hidaka 1
+  hidaka_run 2
+  hidaka 1
+  hidaka 1
+  hidaka_run 400
+  hidaka 1
+  hidaka 1
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_02_select  # "Map Viewer": every line of its page
+  p = clHidaka_Create__Fv
+  w32 $p+4 2
+  hidaka 1
+  rep 4
+    rep 9
+      hidaka 0x20
+    end
+    rep 9
+      hidaka 0x10
+    end
+    hidaka 0x2000
+  end
+  hidaka 0x400
+  hidaka_run 30
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_02_view1
+  p = clHidaka_Create__Fv
+  w32 $p+4 2
+  hidaka 1
+  w32 [$p+8]+0x34 1
+  w32 [$p+8]+0x3C 0
+  hidaka 0x400
+  hidaka_run 2
+  steer 0.9
+  rep 2
+    hidaka_run 2
+    accel 1.0
+    hidaka_run 2
+    accel 0.0
+    brake 1.0
+    steer -0.8
+    hidaka_run 2
+    brake 0.0
+    hidaka 0x2000
+  end
+  accel 1.0
+  hidaka_run 2
+  accel 0.0
+  steer 0.0
+  w32 pad+0xC 0x300
+  hidaka 0x2000
+  w32 pad+0xC 0
+  hidaka_run 40
+  hidaka 0x800
+  hidaka 0x400
+  hidaka 0x2000
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_02_view8
+  p = clHidaka_Create__Fv
+  w32 $p+4 2
+  hidaka 1
+  w32 [$p+8]+0x34 8
+  w32 [$p+8]+0x3C 1
+  hidaka 0x400
+  hidaka_run 2
+  steer 0.9
+  rep 2
+    hidaka_run 2
+    accel 1.0
+    hidaka_run 2
+    accel 0.0
+    brake 1.0
+    steer -0.8
+    hidaka_run 2
+    brake 0.0
+    hidaka 0x2000
+  end
+  accel 1.0
+  hidaka_run 2
+  accel 0.0
+  steer 0.0
+  w32 pad+0xC 0x300
+  hidaka 0x2000
+  w32 pad+0xC 0
+  hidaka_run 40
+  hidaka 0x800
+  hidaka 0x400
+  hidaka 0x2000
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_08_00  # "Atr Test", line 0
+  p = clHidaka_Create__Fv
+  w32 $p+4 8
+  hidaka 1
+  hidaka 2
+  hidaka 4
+  hidaka 0x80
+  w32 [$p+8]+8 0
+  hidaka 1
+  hidaka_run 30
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_08_01  # "Atr Test", line 1
+  p = clHidaka_Create__Fv
+  w32 $p+4 8
+  hidaka 1
+  hidaka 2
+  hidaka 4
+  hidaka 0x80
+  w32 [$p+8]+8 1
+  hidaka 1
+  hidaka_run 120
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_08_02  # "Atr Test", line 2
+  p = clHidaka_Create__Fv
+  w32 $p+4 8
+  hidaka 1
+  hidaka 2
+  hidaka 4
+  hidaka 0x80
+  w32 [$p+8]+8 2
+  hidaka 1
+  hidaka_run 120
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_08_12  # "Atr Test", line 12
+  p = clHidaka_Create__Fv
+  w32 $p+4 8
+  hidaka 1
+  hidaka 2
+  hidaka 4
+  hidaka 0x80
+  w32 [$p+8]+8 12
+  hidaka 1
+  hidaka_run 120
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_08_23  # "Atr Test", line 23
+  p = clHidaka_Create__Fv
+  w32 $p+4 8
+  hidaka 1
+  hidaka 2
+  hidaka 4
+  hidaka 0x80
+  w32 [$p+8]+8 23
+  hidaka 1
+  hidaka_run 120
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_08_24  # "Atr Test", line 24
+  p = clHidaka_Create__Fv
+  w32 $p+4 8
+  hidaka 1
+  hidaka 2
+  hidaka 4
+  hidaka 0x80
+  w32 [$p+8]+8 24
+  hidaka 1
+  hidaka_run 120
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_08_25  # "Atr Test", line 25
+  p = clHidaka_Create__Fv
+  w32 $p+4 8
+  hidaka 1
+  hidaka 2
+  hidaka 4
+  hidaka 0x80
+  w32 [$p+8]+8 25
+  hidaka 1
+  hidaka_run 120
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_08_26  # "Atr Test", line 26
+  p = clHidaka_Create__Fv
+  w32 $p+4 8
+  hidaka 1
+  hidaka 2
+  hidaka 4
+  hidaka 0x80
+  w32 [$p+8]+8 26
+  hidaka 1
+  hidaka_run 120
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_08_27  # "Atr Test", line 27
+  p = clHidaka_Create__Fv
+  w32 $p+4 8
+  hidaka 1
+  hidaka 2
+  hidaka 4
+  hidaka 0x80
+  w32 [$p+8]+8 27
+  hidaka 1
+  hidaka_run 120
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_08_28  # "Atr Test", line 28
+  p = clHidaka_Create__Fv
+  w32 $p+4 8
+  hidaka 1
+  hidaka 2
+  hidaka 4
+  hidaka 0x80
+  w32 [$p+8]+8 28
+  hidaka 1
+  hidaka_run 120
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_08_29  # "Atr Test", line 29
+  p = clHidaka_Create__Fv
+  w32 $p+4 8
+  hidaka 1
+  hidaka 2
+  hidaka 4
+  hidaka 0x80
+  w32 [$p+8]+8 29
+  hidaka 1
+  hidaka_run 4
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_08_32  # "Atr Test", line 32
+  p = clHidaka_Create__Fv
+  w32 $p+4 8
+  hidaka 1
+  hidaka 2
+  hidaka 4
+  hidaka 0x80
+  w32 [$p+8]+8 32
+  hidaka 1
+  hidaka_run 4
+  __dt__8clHidakaFv $p 1
+
+scene hidaka_08_33  # "Atr Test", line 33
+  p = clHidaka_Create__Fv
+  w32 $p+4 8
+  hidaka 1
+  hidaka 2
+  hidaka 4
+  hidaka 0x80
+  w32 [$p+8]+8 33
+  hidaka 1
+  hidaka_run 120
+  __dt__8clHidakaFv $p 1
+
+# ---- the console ----
+scene console_menu
+  p = clMiyazaki_Create__Fv
+  rep 7
+    console 0x80
+    console 0x40
+    console 0x80
+  end
+  w32 pad+0xC 0x80
+  console_run 40
+  w32 pad+0xC 0x40
+  console_run 40
+  w32 pad+0xC 0x10
+  console_run 30
+  w32 pad+0xC 0x20
+  console_run 30
+  w32 pad+0xC 0
+  console 0x100
+  console 0x200
+  console 2
+  console 4
+  console 8
+  line 5
+  __dt__10clMiyazakiFv $p 1
+  DbgMenu_CloseAll__Fv
+  DbgMenu_Update__Fv
+  DbgMenu_DrawAll__Fv
+
+scene console_fx
+  p = clMiyazaki_Create__Fv
+  w32 @0x100 0
+  rep 9
+    line 0
+    console 0x80
+    popup [@0x100]
+    console_run 2
+    console 0x100
+    console_run 5
+    rep 2
+      console 0x10
+      console 0x20
+      console 0x20
+      console 1
+    end
+    console 0x100
+    console 0x80
+    console 0x40
+    console 0x400
+    w32 @0x100 [@0x100]+1
+  end
+  line 0
+  console 0x400
+  __dt__10clMiyazakiFv $p 1
+
+scene console_voice
+  p = clMiyazaki_Create__Fv
+  w32 @0x100 0
+  rep 11
+    line 1
+    popup [@0x100]
+    console_run 2
+    console 0x100
+    console_run 5
+    rep 2
+      console 0x10
+      console 0x20
+      console 0x20
+      console 1
+    end
+    console 0x80
+    console 0x100
+    console 0x40
+    console 0x400
+    w32 @0x100 [@0x100]+1
+  end
+  MiyazakiConsole_OpenVoicePlayer__FUi 11
+  console_run 1
+  MiyazakiConsole_OpenVoicePlayer__FUi 12
+  console_run 1
+  __dt__10clMiyazakiFv $p 1
+
+scene console_stream
+  p = clMiyazaki_Create__Fv
+  line 2
+  console 0x100
+  console_run 20
+  console 0x200
+  console 0x80
+  console 0x100
+  console_run 20
+  rep 17
+    console 0x80
+  end
+  console 0x400
+  __dt__10clMiyazakiFv $p 1
+
+scene console_viewer_camera_0  # the model viewer from the front
+  p = clMiyazaki_Create__Fv
+  line 3
+  popup 0
+  console 8  # the file filter
+  popup 11
+  console_run 2
+  line 0
+  console 0x100
+  console_run 5
+  console 4  # the part of the model
+  popup 1
+  console_run 2
+  console 4
+  popup 0
+  w32 g_miyazakiViewerTool 1
+  steer 0.9
+  accel 1.0
+  console_run 5
+  accel 0.0
+  brake 1.0
+  steer -0.9
+  console_run 5
+  brake 0.0
+  console 8
+  console_run 5
+  console 0x400
+  __dt__10clMiyazakiFv $p 1
+
+scene console_viewer_areas_0  # the model viewer from the front
+  p = clMiyazaki_Create__Fv
+  line 3
+  popup 0
+  console 0x100
+  w32 g_miyazakiViewerTool 2
+  steer 0.9
+  rep 3
+    console 8  # one more area; the menu also opens its popup
+    console 0x400
+    console_run 3
+    console 2
+    w32 pad+0xC 1
+    console_run 3
+    w32 pad+0xC 0
+    accel 1.0
+    console_run 2
+    accel 0.0
+    brake 1.0
+    console_run 2
+    brake 0.0
+  end
+  # again with a model that is loaded already, so that the call is compared
+  k = GetKartModelNameEntry__Fii 0 0
+  c = new __ct__8clCameraFPCc [$k]
+  m = new __ct__10clNormal3DFPCcUc [$k] 0
+  rep 2
+    MiyazakiConsole_LoadModel__FPCc [$k]
+    console_run 2
+  end
+  MiyazakiConsole_LoadModel__FPCc 0
+  __dt__10clMiyazakiFv $p 1
+
+scene console_viewer_camera_1  # the model viewer from the top
+  p = clMiyazaki_Create__Fv
+  line 3
+  popup 1
+  console 8  # the file filter
+  popup 11
+  console_run 2
+  line 0
+  console 0x100
+  console_run 5
+  console 4  # the part of the model
+  popup 1
+  console_run 2
+  console 4
+  popup 0
+  w32 g_miyazakiViewerTool 1
+  steer 0.9
+  accel 1.0
+  console_run 5
+  accel 0.0
+  brake 1.0
+  steer -0.9
+  console_run 5
+  brake 0.0
+  console 8
+  console_run 5
+  console 0x400
+  __dt__10clMiyazakiFv $p 1
+
+scene console_viewer_areas_1  # the model viewer from the top
+  p = clMiyazaki_Create__Fv
+  line 3
+  popup 1
+  console 0x100
+  w32 g_miyazakiViewerTool 2
+  steer 0.9
+  rep 3
+    console 8  # one more area; the menu also opens its popup
+    console 0x400
+    console_run 3
+    console 2
+    w32 pad+0xC 1
+    console_run 3
+    w32 pad+0xC 0
+    accel 1.0
+    console_run 2
+    accel 0.0
+    brake 1.0
+    console_run 2
+    brake 0.0
+  end
+  # again with a model that is loaded already, so that the call is compared
+  k = GetKartModelNameEntry__Fii 0 0
+  c = new __ct__8clCameraFPCc [$k]
+  m = new __ct__10clNormal3DFPCcUc [$k] 0
+  rep 2
+    MiyazakiConsole_LoadModel__FPCc [$k]
+    console_run 2
+  end
+  MiyazakiConsole_LoadModel__FPCc 0
+  __dt__10clMiyazakiFv $p 1
+
+scene console_accolade
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 0
+  line 0
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 0
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 5
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 5
+  brake 0.0
+  console 0x2003
+  console_run 15
+  __dt__10clMiyazakiFv $p 1
+
+scene console_cardbrowse
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 3
+  line 1
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 1
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_attract
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 6
+  line 2
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 2
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_ending1
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 9
+  line 3
+  popup 0
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 3
+  popup 0
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_ending4
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 1
+  line 3
+  popup 3
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 3
+  popup 3
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_playdemo
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 2
+  line 4
+  popup 1
+  popup 0
+  console_run 3
+  w32 g_miyazakiCloseHoldFrames 57
+  w32 pad+0xC 0x400
+  console_run 4
+  w32 pad+0xC 0
+  line 4
+  popup 1
+  popup 0
+  console_run 3
+  accel 1.0
+  console 0x20
+  console_run 1
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 1
+  brake 0.0
+  console 0x2003
+  console_run 2
+  __dt__10clMiyazakiFv $p 1
+
+scene console_gettitle
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 4
+  line 5
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 5
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_nextrace
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 7
+  line 6
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 6
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_courseadj
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 10
+  line 7
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 7
+  console_run 40
+  console 0x2003
+  console_run 15
+  __dt__10clMiyazakiFv $p 1
+
+scene console_itemsel
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 2
+  line 8
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  w32 g_dbgMenuActive 1
+  line 8
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_tawait
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 6
+  line 9
+  popup 1
+  popup 1
+  popup 2
+  popup 1
+  console_run 20
+  console 0x400
+  __dt__10clMiyazakiFv $p 1
+
+scene console_battlewait
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 10
+  line 10
+  popup 2
+  popup 0
+  popup 1
+  popup 0
+  console_run 20
+  console 0x400
+  __dt__10clMiyazakiFv $p 1
+
+scene console_parts_gp
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 0
+  line 11
+  popup 0
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 11
+  popup 0
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_parts_ta
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 1
+  line 11
+  popup 1
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 11
+  popup 1
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_parts_chal0
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 2
+  line 11
+  popup 2
+  popup 0
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 11
+  popup 2
+  popup 0
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_parts_chal3
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 2
+  line 11
+  popup 2
+  popup 3
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 11
+  popup 2
+  popup 3
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_parts_sprite
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 3
+  line 11
+  popup 3
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 11
+  popup 3
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_parts_title
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 4
+  line 11
+  popup 4
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 11
+  popup 4
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_parts_getitem
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 5
+  line 11
+  popup 5
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 11
+  popup 5
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_parts_rank
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 6
+  line 11
+  popup 6
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 11
+  popup 6
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_parts_next
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 7
+  line 11
+  popup 7
+  popup 2
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 11
+  popup 7
+  popup 2
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_parts_yn
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 8
+  line 11
+  popup 8
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 11
+  popup 8
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_parts_msg
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 9
+  line 11
+  popup 9
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 11
+  popup 9
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_parts_ranking
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 10
+  line 11
+  popup 10
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 11
+  popup 10
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+scene console_parts_loop
+  p = clMiyazaki_Create__Fv
+  line 4
+  popup 0
+  line 11
+  popup 11
+  console_run 20
+  w32 pad+0xC 0x400
+  console_run 62
+  w32 pad+0xC 0
+  line 11
+  popup 11
+  console_run 40
+  accel 1.0
+  console 0x20
+  console_run 25
+  accel 0.0
+  brake 1.0
+  console 0x10
+  console_run 25
+  brake 0.0
+  console 0x2003
+  console_run 100
+  __dt__10clMiyazakiFv $p 1
+
+# ---- "Live Test": the race voices ----
+scene livetest
+  a = clLiveTest_Create__Fv
+  __dt__10clLiveTestFv $a 1
+  p = clLiveTest_Create__Fv
+  steer 0.9
+  accel 1.0
+  rep 30
+    Update__10clLiveTestFv $p
+    Draw__10clLiveTestFv $p
+  end
+  steer -0.3
+  accel 0.0
+  brake 1.0
+  rep 60
+    Update__10clLiveTestFv $p
+    Draw__10clLiveTestFv $p
+  end
+  brake 0.0
+  steer -0.9
+  rep 3
+    w32 pad+8 0x2800
+    Update__10clLiveTestFv $p
+    w32 pad+8 0x400
+    Update__10clLiveTestFv $p
+    w32 pad+8 0
+    rep 30
+      Update__10clLiveTestFv $p
+      Draw__10clLiveTestFv $p
+    end
+  end
+  __dt__10clLiveTestFv $p 1
+
+# ---- the button prompts of the card browser ----
+scene prompts
+  a = new __ct__14clCSPartsPedalFv
+  b = new __ct__15clCSPartsHandleFi 0
+  c = new __ct__15clCSPartsHandleFi 1
+  d = new __ct__19clCSPartsPageChangeFv
+  rep 130
+    Update__14clCSPartsPedalFv $a
+    Draw__14clCSPartsPedalFv $a
+    Update__15clCSPartsHandleFv $b
+    Draw__15clCSPartsHandleFv $b
+    Update__15clCSPartsHandleFv $c
+    Draw__15clCSPartsHandleFv $c
+    Update__19clCSPartsPageChangeFv $d
+    Draw__19clCSPartsPageChangeFv $d
+  end
+  __dt__14clCSPartsPedalFv $a 1
+  __dt__15clCSPartsHandleFv $b 1
+  __dt__15clCSPartsHandleFv $c 1
+  __dt__19clCSPartsPageChangeFv $d 1
+  # its Update hands over to the scene's vtable (no object of the base is made)
+  e = new __ct__19clCSSceneCardBrowseFv
+  f = new __ct__19clCSSceneCardBrowseFv
+
+# ---- the debug overlay's pages, and small functions ----
+scene overlay_pages race
+  w32 [g_flowDispatcher]+0x14 0
+  rep 14
+    DrawDebugOverlay__14FlowDispatcherFv [g_flowDispatcher]
+    w32 [g_flowDispatcher]+0x14 [[g_flowDispatcher]+0x14]+1
+  end
+  DebugOverlay_KartPhysicsForLocalPlayer__Fv
+  clRom_DumpListOverlay__Fv
+
+scene small
+  DVDLoad_GetMaxReadSec__Fv
+  DVDLoad_GetLastReadSec__Fv
+  PcbSyncTable_MyFlagIsSet__Fv
+  Sci2Card_GetCommandRunning__Fv
+  DemoFlow_ResetTwoFlags__Fv
+  w32 @0x100 0
+  rep 24
+    PcbConnStateIdToName__Fi [@0x100]
+    OverlayText_SetColor__FUi [@0x100]
+    MetricsTable_Get__Fi [@0x100]
+    PlayerData_GetUnlockedItemIdByIndex_U8__Fi [@0x100]
+    ItemClass_IsSelectable__Fi [@0x100]
+    Terrain_FlagsToDebugString__FUi [@0x100]
+    w32 @0x100 [@0x100]+1
+  end
+  w32 @0x100 24
+  rep 90
+    ItemClass_IsSelectable__Fi [@0x100]
+    w32 @0x100 [@0x100]+1
+  end
+  Terrain_FlagsToDebugString__FUi 0x12345678
+  Terrain_FlagsToDebugString__FUi -1
+  Terrain_FlagsToDebugString__FUi 0x800
+  Update__13clHidaka_baseFv @0x100
+  Draw__13clHidaka_baseFv @0x100
+  a = new __ct__7TCPConnFv
+  GetStateName__7TCPConnFv $a
+  GetStateName__11PcbListenerFv [g_pcbListener]
