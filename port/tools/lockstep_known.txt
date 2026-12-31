@@ -49,3 +49,5 @@ Update__12clFlowCCDateFv  # returns a value nobody has written (declared int, no
 Collision_RegisterSpecialFaces__Fv  # new SpecialFaceNative and the faces vector's storage: the two sides' heaps hand out other blocks
 NetSys_PollIpReply  # the network: the port's link layer answers, the console's side has none
 __ct__9HudResSetFiii  # res[] starts 2 bytes earlier on the host: in the tail padding of HudResState, as the Itanium C++ ABI does
+RaceVoice_CheckGoalTrigger__Fv  # RaceVoice.cpp.patch: an empty place in the ranking points to a stand-in instead of nothing
+__dt__12clEnemyThinkFv  # the port's own <deque> in DriveBehavior

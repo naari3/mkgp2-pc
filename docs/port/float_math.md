@@ -264,7 +264,9 @@ classes' first members 2 or 3 bytes early on the host, named in the decomp
 since) and the kinds listed above.
 
 Later the same day the check was taught static names, library objects, the
-clock, `sprintf` and the classes above (@N@). Two mistakes of the tool
+clock, `sprintf` and the classes above. In the daily plays and a linked
+race 2,515 of the 2,753 functions called are compared now, and of about 600
+that were given up in the four plays about 200 are left. Two mistakes of the tool
 itself came up on the way: the interpreter's `subfe.` and `adde.` did not set
 the condition register, so every 64-bit division of the console's side was
 wrong, and a pointer into the middle of the item slots was not taken for the

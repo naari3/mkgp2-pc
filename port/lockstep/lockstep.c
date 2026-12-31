@@ -668,11 +668,17 @@ int lockstep_enter(uint32_t* sp) {
   if (f->wide && sp[2])
     for (int k = 0; k < s_nwide; k++) if (f->wide >> k & 1) enter_cell(sp[2] + s_wide[k].off);
   int inner = s_depth > 0;
-  if (f->endless >= 3 && !f->checked) { f->stopped++; return 0; } /* (a display list: 3,000,000 steps each time) */
-  /* a slow one (a whole scene's update or drawing) after a while only now and
-   * then: what it calls is compared by itself all the same */
-  if (f->seconds > 1 && f->checked >= 100 && f->calls % 16) return 0;
-  if (s_depth >= 500 || (!inner && f->left <= 0) || (inner && f->checked + f->stopped > s_inner)) return 0;
+  /* Not compared this time: (1) a display list, 3,000,000 steps each time;
+   * (2) after a while a slow one (a whole scene's update or drawing) only now
+   * and then; (3) called often enough. One that has differed before may do so
+   * now: what its caller then shows is not the caller's own. */
+  int endless = f->endless >= 3 && !f->checked;
+  if (endless || (f->seconds > 1 && f->checked >= 100 && f->calls % 16) || s_depth >= 500 || (!inner && f->left <= 0) ||
+      (inner && f->checked + f->stopped > s_inner)) {
+    if (endless) f->stopped++;
+    if (inner && f->differ) s_call[s_depth - 1].childDiffers = 1;
+    return 0;
+  }
   if (!inner) f->left--;
   Call* c = &s_call[s_depth];
   memset(c, 0, sizeof *c);
