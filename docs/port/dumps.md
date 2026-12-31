@@ -68,6 +68,25 @@ Not caught: an `abort()` inside a DLL with its own C runtime unless it ends
 in a breakpoint or an access violation, a fast-fail (`__fastfail`, heap
 corruption detected by Windows), and a kill from outside.
 
+On Windows these leave a trace too, but no folder. The process that watches
+the game for resets (`port/platform/runtime/reset.c`) writes how it ended
+whenever the game did not leave by itself:
+
+```
+ended: the game ended with code C0000409 (ended by a library: damaged stack or its own abort) after 312 s; it wrote no report itself
+ended: 3 s before the end: address space 1298 MB taken, 2793 MB free, 1168 MB in one piece; private 1282 MB; 14 threads. Of the whole run: at most ...
+ended: this log is kept as dumps/ended_20261231_125306_280.log
+```
+
+The log is copied because the next start empties `gfx.log`. After a crash
+with a folder the first line names the folder and nothing is copied. The
+address space is looked at every 5 s from the other process, so it costs the
+game nothing; a 32-bit program has 4 GB of it. Under Wine the count leaves
+out what the Linux side of the graphics driver took, which can be more than
+the game (antialiasing.md), and a game that died there ends with code 0:
+what counts as "by itself" is therefore not the code but
+`mkgp2pc_reset_leaving`, which every intended way out goes through.
+
 The system's own handling follows as before (Windows' error report, the
 core dump on Linux). The handler runs in the dying thread and uses the C
 library; if the crash was inside the C library's own locks the folder may

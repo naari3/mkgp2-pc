@@ -47,6 +47,8 @@
 #include <string.h>
 #include <time.h>
 
+#include <mkgp2pc/usage.h>
+
 #ifdef _WIN32
 #include <windows.h>
 #include <tlhelp32.h>
@@ -1230,6 +1232,7 @@ static void crash_write(const char* why, const Shot* t, void* osInfo) {
   fflush(stderr);
   crash_dir(dir, sizeof(dir));
   fprintf(stderr, "crash: writing %s\n", dir);
+  mkgp2pc_reset_report(dir, 0);
   write_stacks(dir, why, t);
 #ifdef _WIN32
   fprintf(stderr, "crash: crash.dmp %s\n", write_minidump(dir, (EXCEPTION_POINTERS*)osInfo) ? "written" : "not written");
@@ -1241,6 +1244,7 @@ static void crash_write(const char* why, const Shot* t, void* osInfo) {
   }
   write_images(dir);
   fprintf(stderr, "crash: %s complete\n", dir);
+  mkgp2pc_reset_report(dir, 1);
   fflush(stderr);
 }
 
