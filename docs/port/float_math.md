@@ -236,6 +236,9 @@ What the check cannot do:
   generators (`seed`, `g_raceRandSeed`, ...) are exempt: `0x08f60c20` is a
   state like any other, and all numbers after it would differ
   (`clItemBox::TransitionToDebris`).
+- The table pointer of a freed object can lie in a block that is in use again;
+  it no longer counts as one once the call has written over it (`MObjMakeTExp`,
+  once in about 10,000 calls).
 - A function that runs past 3,000,000 steps gets 60,000,000 the next time
   it is called, then it is given up.
 

@@ -213,6 +213,7 @@ static uint32_t halves(uint32_t a, int n) {
 static struct { uint32_t at, size, members; } s_behind[128];
 static int s_nbehind;
 static uint32_t s_behindLo = ~0u, s_behindHi, s_behindMost;
+static int vtable(uint32_t v);
 static uint32_t members(uint32_t a, int n) {
   if (n > 4 || a - 0x80800000u >= 0x3800000u) return a; /* only the heap */
   for (uint32_t w = a & ~3u, off = 0; off <= s_behindMost; off += 4) {
@@ -221,6 +222,13 @@ static uint32_t members(uint32_t a, int n) {
     if (w - off & 31) continue;
     uint32_t v = *(volatile uint32_t*)(uintptr_t)(w - off);
     if (v - s_behindLo >= s_behindHi - s_behindLo) continue;
+    /* a table a freed object left, which this call has written over since */
+    Word* o = s_nused ? word(w - off, 0) : NULL;
+    if (o && o->mask == 15) {
+      memcpy(&v, o->b, 4);
+      if (!STATIC(v) || !vtable(v)) continue;
+      v = *(volatile uint32_t*)(uintptr_t)(w - off);
+    }
     for (int i = 0; i < s_nbehind; i++)
       if (v - s_behind[i].at < s_behind[i].size) return off < s_behind[i].members ? a + 4 : off == s_behind[i].members ? a - off : a;
   }
