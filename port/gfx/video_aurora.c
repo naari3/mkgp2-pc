@@ -1652,6 +1652,7 @@ RetraceCallback VISetPostRetraceCallback(RetraceCallback cb) {
   s_post = cb;
   return old;
 }
+extern volatile uint32_t mkgp2pc_os_retrace; /* os_min.c: MKGP2PC_FRAME_CLOCK */
 uint32_t VIGetRetraceCount(void) { return s_retrace; }
 
 /* The window's title says when the card or the records cannot be saved: the
@@ -2179,6 +2180,7 @@ void VIWaitForRetrace(void) {
   }
   int level = OSDisableInterrupts();
   s_retrace++;
+  mkgp2pc_os_retrace = s_retrace;
   window_size_check();
   mkgp2pc_script_tick(s_retrace);
   mkgp2pc_mediaboard_tick();

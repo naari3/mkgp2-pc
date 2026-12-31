@@ -135,7 +135,9 @@ static int64_t days_from_civil(int64_t y, int m, int d) {
  * sets it from the real-time clock, so OSTicksToCalendarTime(OSGetTime())
  * is today's date (the graphics build's Aurora OSTime.cpp does the same).
  * Here: the local wall clock at the first call, then a steady clock. */
-uint32_t VIGetRetraceCount(void);
+/* the retrace count, kept by video_min.c / video_aurora.c (port/platform code
+ * must not call into the video files: the Windows link fails) */
+volatile uint32_t mkgp2pc_os_retrace;
 
 /* MKGP2PC_FRAME_CLOCK=1 (port/tools/screen_check.py): the time base follows
  * the frame counter instead of the wall clock, from 2026-01-01 00:00, one
@@ -159,7 +161,7 @@ int64_t OSGetTime(void) {
   if (frame_clock()) {
     static __thread uint32_t seen;
     static __thread int64_t calls;
-    uint32_t r = VIGetRetraceCount();
+    uint32_t r = mkgp2pc_os_retrace;
     if (r != seen) {
       seen = r;
       calls = 0;
