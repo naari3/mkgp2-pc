@@ -4401,6 +4401,34 @@ port `pause`, 70 s, `resume`): `g_strPcbLastResponseTick` (the drive
 board's last answer, OSGetTick) moved by 70 s across the pause before, by
 76 ms (the frames around it) now. The race went on in both.
 
+Later the same day, every wait on the clock was looked up (`src/game`,
+`src/triforce`, `src/sysdolphin`, the port, MusyX). Only one spins on it:
+`WaitIfSamePage` (66 us, above). `dvdlow.c` waits 12 us and sets a timeout
+alarm, but the port does not call it (`mediaboard.c` stands in for the
+media board); the alarm thread (`os_thread.c`) serves only the self-test.
+The rest compare a time taken earlier with the time now, once a frame,
+and nothing of the game's flow runs while it is held. Holding the clock for
+the game's thread only and letting other threads see it run was weighed
+and left: a time taken by one thread and compared by another would then
+come out negative, and a wait on that difference would hang. The count of
+reads while held stops at its top instead of turning round (which would
+have turned the clock back after some 106 s of spinning).
+
+Sleep: Linux's `CLOCK_MONOTONIC` leaves the time the computer sleeps out;
+MinGW's counts it (the performance counter), so after a night's sleep on
+Windows every wait in time would be over at once, and the drive board's 60
+s without an answer would mark it broken (`StrPcb::InputTick`). Windows now
+uses `QueryUnbiasedInterruptTimePrecise` (Windows 10, 100 ns), which leaves
+the sleep out, and the performance counter where that is missing.
+
+Checks: the self-test (`MKGP2PC_SELFTEST=1`, also in CI) holds the clock,
+spins 66 us on it and lets go; `port/tools/stop_check.py` opens and closes
+the pause and the Esc menu in the attract loop, at the linked entry, while
+a card is written (its write commands left unanswered a few times), at the
+character selection, while the course loads and in the race, about 2
+minutes; `windows_check.py` runs it on the Windows build ("stops"). With
+the clock of PR 240 both fail (the menu at the linked entry hung).
+
 ## 95. Linked races for two hours: leaving, coming back, rooms, waits (2026-12-31)
 
 `port/tools/link_soak.py` (new): 2 to 4 copies of the no-graphics build in

@@ -179,6 +179,15 @@ static int s_holding;
 static uint32_t s_holdReads; /* reads while held: ticks given out */
 static unsigned s_holdSeq;   /* odd while the main thread changes the four above */
 
+/* One more read while held; the count stops at its top (some 106 s of
+ * ticks) instead of starting again from 0, which would turn the clock back. */
+static uint32_t hold_read(void) {
+  uint32_t n = __atomic_load_n(&s_holdReads, __ATOMIC_RELAXED);
+  while (n != UINT32_MAX && !__atomic_compare_exchange_n(&s_holdReads, &n, n + 1, 1, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+  }
+  return n == UINT32_MAX ? n : n + 1;
+}
+
 /* Ticks a hold has given out by now, at most the time it has lasted. */
 static int64_t hold_moved(int64_t raw, uint32_t reads) {
   int64_t lasted = raw - s_holdStart;
@@ -191,7 +200,7 @@ static int64_t held_clock(int64_t raw) {
     if (seq & 1) {
       continue;
     }
-    int64_t t = s_holding ? s_holdStart - s_heldTicks + hold_moved(raw, __atomic_add_fetch(&s_holdReads, 1, __ATOMIC_RELAXED))
+    int64_t t = s_holding ? s_holdStart - s_heldTicks + hold_moved(raw, hold_read())
                           : raw - s_heldTicks;
     __atomic_thread_fence(__ATOMIC_ACQUIRE);
     if (__atomic_load_n(&s_holdSeq, __ATOMIC_RELAXED) == seq) {
@@ -234,13 +243,43 @@ int64_t OSGetTime(void) {
   return held_clock(raw_clock());
 }
 
+/* A steady clock that does not count the time the computer sleeps. Linux's
+ * CLOCK_MONOTONIC does not. On Windows, MinGW's CLOCK_MONOTONIC is the
+ * performance counter, which does: after a night of sleep every wait the
+ * game measures in time would be over at once (the drive board's 60 s
+ * without an answer, StrPcbDevice.cpp, then counts as a broken board).
+ * QueryUnbiasedInterruptTimePrecise (Windows 10, 100 ns units) leaves the
+ * sleep out; without it, the performance counter as before. */
+static int64_t steady_ticks(void) {
+#ifdef _WIN32
+  typedef void(WINAPI * Unbiased)(PULONGLONG);
+  static Unbiased unbiased;
+  static int looked;
+  if (!looked) {
+    HMODULE k = GetModuleHandleA("kernelbase.dll");
+    FARPROC f = k != NULL ? GetProcAddress(k, "QueryUnbiasedInterruptTimePrecise") : NULL;
+    if (f == NULL && (k = GetModuleHandleA("kernel32.dll")) != NULL) {
+      f = GetProcAddress(k, "QueryUnbiasedInterruptTimePrecise");
+    }
+    unbiased = (Unbiased)(void (*)(void))f;
+    looked = 1;
+  }
+  if (unbiased != NULL) {
+    ULONGLONG t100;
+    unbiased(&t100);
+    return (int64_t)(t100 / 10000000ull) * TICKS_PER_SEC + (int64_t)(t100 % 10000000ull) * TICKS_PER_SEC / 10000000ll;
+  }
+#endif
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (int64_t)ts.tv_sec * TICKS_PER_SEC + (int64_t)ts.tv_nsec * TICKS_PER_SEC / 1000000000ll;
+}
+
 /* The wall clock: the local time at the first call, then a steady clock. */
 static int64_t raw_clock(void) {
   static int64_t base;
   static int have;
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  int64_t mono = (int64_t)ts.tv_sec * TICKS_PER_SEC + (int64_t)ts.tv_nsec * TICKS_PER_SEC / 1000000000ll;
+  int64_t mono = steady_ticks();
   if (!have) {
     struct timespec rt;
     struct tm tm;

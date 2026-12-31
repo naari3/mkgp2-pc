@@ -29,6 +29,12 @@ and nothing said so.
             the first course at x4). Both fill much of the 4 GB a 32-bit
             program has, which is what went wrong with them on 2026-12-31
 
+  stops     stop_check.py on the executable with graphics: the P pause and
+            the Esc menu opened and closed in the attract loop, at the
+            linked entry, while a card is written, at the character
+            selection, while the course loads and in the race; the game has
+            to go on after each
+
 --build links the four executables first (docs/port/build.md): the two
 without graphics, build-linux32.sh and build-win32.sh. The graphics ones need
 more packages (and MKGP2PC_DAWN_URL unset: both read it, for two different
@@ -54,7 +60,7 @@ import screen_check  # noqa: E402
 import stub_diff  # noqa: E402
 from mkgp2ctl import Control  # noqa: E402
 
-CHECKS = ["stubs", "selftest", "attract", "solo", "versus", "pictures"]
+CHECKS = ["stubs", "selftest", "attract", "solo", "versus", "pictures", "stops"]
 DIRS = "game sound ui util resource triforce sysdolphin".split()
 WINE = os.path.join(HERE, "wine_nogfx.sh")
 WINE_GFX = os.path.join(HERE, "wine_gfx.sh")
@@ -250,6 +256,18 @@ def pictures(args):
     return not bad, "\n    ".join(bad) if bad else f"{count} pictures are the same"
 
 
+def stops(args):
+    if not os.path.exists(WIN_GFX):
+        return False, f"no {os.path.relpath(WIN_GFX, ROOT)}: --build, or leave `stops` out (--only) and say so"
+    env = dict(os.environ, MKGP2PC_WINE_EXE=WIN_GFX)
+    r = subprocess.run([sys.executable, os.path.join(HERE, "stop_check.py"), "--iso", args.iso, "--exe", WINE_GFX,
+                        "--work", os.path.join(args.work, "stops"), "--control", str(args.control - 40),
+                        "--link-port", str(args.control - 440), "--display", str(args.display + 20)],
+                       env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    last = r.stdout.strip().splitlines()
+    return r.returncode == 0, (last[-1][9:] if r.returncode == 0 and last else "\n    ".join(last[-15:]))
+
+
 def differing(a, b):
     """Pixels that differ inside the game's window. Under Wine a window
     manager puts it a pixel or two away from where it is without one."""
@@ -308,6 +326,8 @@ def main():
                 pool.submit(report, name, smoke, name, k)
     if "pictures" in args.only:
         report("pictures", pictures)
+    if "stops" in args.only:
+        report("stops", stops)
     left = [n for n in CHECKS if n not in args.only]
     say(f"{'PASS' if ok else 'FAIL'} under Wine after {time.time() - began:.0f} s" + (f"; left out: {', '.join(left)}" if left else ""))
     return 0 if ok else 1
