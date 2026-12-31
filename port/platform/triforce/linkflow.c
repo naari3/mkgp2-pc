@@ -3,7 +3,7 @@
  * sockets are in netlink.c; this file only answers the game's flow. */
 #include <stdlib.h>
 
-/* Called from BootPCBCheck_Init (port/patches/src/game/PCBCheckRecv.c.patch)
+/* Called from BootPCBCheck_Init (port/patches/src/game/PCBCheck.cpp.patch)
  * with the arcade program's length of the "PCB ID : n CHECKING..." screen
  * in frames (0xE10, 60 seconds). The screen only shows which boards have
  * connected; the link is kept up by PCBComm_Process on every frame of the
@@ -122,7 +122,6 @@ void mkgp2pc_linkflow_idle(void) {
 
 int mkgp2pc_linkflow_network(void) { return s_network; }
 int mkgp2pc_linkflow_choosing(void) { return s_choosing; }
-int mkgp2pc_linkflow_cursor(void) { return s_cursor; }
 
 /* The coin was confirmed: put the question up. */
 void mkgp2pc_linkflow_ask(void) {

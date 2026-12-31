@@ -406,7 +406,7 @@ The game culls with its own view frustum, four side planes built from
 (`Cull_SphereInFrustum.cpp`), called from `Scene3D_Init`,
 `clCamera::SetPerspective` and `clCamera::SetFarClip`, all with
 `HSD_CObjGetAspect(cobj)`. Course objects, karts (`KartDriver::Render`),
-effects (`DrawEffect_TickAndCull`) and the occluder tests all use this one
+effects (`DrawEffectPool_Draw`) and the occluder tests all use this one
 frustum (`SphereInViewFrustum`).
 
 Consequence: if only the projection matrix is widened (what an emulator

@@ -323,11 +323,11 @@ select only switches between Grand Prix and time attack.
 The port (decisions in `port/platform/triforce/linkflow.c`, game side in
 patches):
 
-- `GameBoot_Init.cpp.patch`: the link is switched off at start
+- `Backup.cpp.patch` (`GameBoot_Init`): the link is switched off at start
   (`mkgp2pc_netlink_set_active(0)`); the game's link objects run as on a
   cabinet nobody answers.
-- `fn_801B76C8.cpp.patch`: the confirmed coin puts up the question instead
-  of deciding by the connected cabinets; `clFlowTitle.cpp.patch` has it
+- `clFlowTitle.cpp.patch` (`PollEntry`): the confirmed coin puts up the question instead
+  of deciding by the connected cabinets, and the title has it
   drawn every frame (`mkgp2pc_linkflow_draw`, with the game's fonts and
   sprites through `port/platform/ui/gameui.c`; until 2026-11-12 it was the
   boot screens' `DrawText`, ASCII only). The pedal's state is what the game
@@ -342,13 +342,13 @@ patches):
   and does what the arcade program does around its test menu:
   `PcbIdToIpAndModify`, `PcbComm_Shutdown`, `PCBComm_Init`. Then the entry
   screen.
-- `fn_801BA1A4.cpp.patch` and `PCBCheck.cpp.patch`: in a network game the
+- `clFlowEntry.cpp.patch` and `PCBCheck.cpp.patch`: in a network game the
   entry screen does not close because everybody connected has entered, and
   the shared timer is held at 10 s until a cabinet in the entry screen sends
   the arcade program's "hurry" flag (its button, `g_pcbEntryPressed`),
   then runs out from 3 s. The button is not taken during the first second
   and a half, and an empty timer table right after the restart of the link
-  objects does not count as run out. `fn_801BA318.cpp.patch` draws the
+  objects does not count as run out. The same patch draws the
   number of players and the hint.
 - The link is switched off again when the entry screen ends with nobody
   else, and when the attract loop starts (`clFlowTitle`).
@@ -365,7 +365,7 @@ second network game after the first one has ended (that one failed, see "A
 second network game in the same run" below).
 
 `MKGP2PC_LINK_MODE` (`mkgp2pc_linkflow_preset`) answers in place of the
-question for `solo` and `network`; `fn_801B76C8.cpp.patch` then goes the
+question for `solo` and `network`; `clFlowTitle.cpp.patch` then goes the
 same way as after the answer. Checked 2026-11-12 on the same build: two
 copies with `network` take cabinets 1 and 2 at their coins, wait in the
 entry screen and become one group on a button press; a copy without the

@@ -4,9 +4,9 @@
  * On the cabinet the camera is a small web server on the cabinet's own
  * network: cabinet N asks 192.168.29.(103+N), port 80, with
  * "GET /img.jpg HTTP/1.0" for one JPEG picture at a time
- * (src/game/NamCam_GetImageHandle.c), decodes it with the THP library's
+ * (NamCam_PollImage in src/game/NamCam.cpp), decodes it with the THP library's
  * still-picture functions into a 320x240 RGBA8 texture
- * (src/game/Asset_LoadAndDecompressByType.c) and draws from that. Nothing of
+ * (Asset_LoadAndDecompressByType in src/game/NamCam.cpp) and draws from that. Nothing of
  * the game is changed here. The pieces on the PC:
  *
  *  - triforce/netlink.c answers the game's connection to that address and

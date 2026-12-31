@@ -136,7 +136,7 @@ are globals. Going back is therefore the same operation with the number of
 the screen before, and needs nothing from the screens themselves.
 
 `port/platform/nav/nav.c` keeps the numbers that went by on a stack;
-`port/patches/src/game/clFlow.cpp.patch` (`fn_801B7EF8.c.patch` before the upstream unit merges) passes the dispatcher's value
+`port/patches/src/game/clFlow.cpp.patch` passes the dispatcher's value
 through `mkgp2pc_nav_scene_hook()` and tells from the flow's constructor
 which screen the flow begins with (`mkgp2pc_nav_scene_begin()`).
 
@@ -185,7 +185,7 @@ mode (12).
 `mkgp2pc_nav_flow_hook()` at the top of every frame whether another flow is
 wanted and, if so, calls `FlowDispatcher::TransitionTo` itself. The menu flow's
 constructor chooses its first screen from three flags that the game sets
-before a "continue" (`lbl_806D17F0..2`); the patch sets them from the
+before a "continue" (`g_continueChosen` and the two after it); the patch sets them from the
 request:
 
 | menu choice | request | flags F0 F1 F2 | first screen |

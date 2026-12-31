@@ -234,11 +234,5 @@ service off, and looked at after about 40 seconds at full speed:
 
 Overlay pages 1, 2, 7 and 12 were looked at during a race.
 
-Scene 11 crashed before this work for a reason of the port's link:
-`src/game/mapobject/clMiyazaki.cpp` declares the same data labels inside
-eleven namespaces (`view9::lbl_806D15FC` ...), one per type, and every such
-name had become a stub. `link_census.py` now wires a data name inside a
-namespace to the plain name (133 names, all of that unit).
-
 Not tried: the sub-scenes of scenes 9, 10 and 11 one by one, the Windows
 build.

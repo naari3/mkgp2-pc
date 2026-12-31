@@ -121,7 +121,6 @@ static Obj* object(uint32_t a) {
   return o && a - o->ppc < o->size ? o : NULL;
 }
 #define STATIC(a) ((a) - 0x80003100u < 0x006DD000u - 0x3100u)
-#define WRITABLE_LO 0x80498000u
 
 #define ONLY_THERE 0x40000000u
 /* the host address of a, or 0: read main.dol's bytes */

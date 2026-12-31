@@ -23,7 +23,7 @@
 
 #include <mkgp2pc/data.h>
 
-/* The game's Archive (src/game/DVDLoad_OpenAllocReadRelocSync.c). */
+/* The game's Archive (src/game/DVDLoad.cpp). */
 typedef struct {
   uint32_t file_size, data_size, nb_reloc, nb_public, nb_extern, pad[3];
   uint8_t* data;
