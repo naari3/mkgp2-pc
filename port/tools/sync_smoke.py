@@ -114,6 +114,26 @@ class Copies:
     def states(self):
         return [status(c) for c in self.cs]
 
+    def met(self, st):
+        """st (from states()): may the button be pressed, as far as the
+        network entry screen goes? There it starts the game with those who
+        are connected, so not before every copy is on that screen and
+        counts all of them (the number it shows). The connections take real
+        time, the ports one after the other; without the frame limit the
+        screens come so quickly that a press every 40 frames closed each
+        copy's entry screen for itself, and each raced alone."""
+        scenes = [int(s.get("scene", "0")) if s.get("flow") == "3" else -1 for s, _ in st]
+        if FLOW_ENTRY not in scenes:
+            return True
+        if min(scenes) < FLOW_ENTRY:
+            return False
+        for c, scene in zip(self.cs, scenes):
+            if scene == FLOW_ENTRY:
+                roles = " ".join(c.send("u32 " + ENTRY_ROLES)[1]).split()[-1]
+                if [roles[i:i + 2] for i in range(0, 8, 2)].count("01") < len(self.cs):
+                    return False
+        return True
+
     def close(self):
         # The whole process group, and not politely for long: under xvfb-run
         # the game is a grandchild, and the full executable takes SIGTERM as
@@ -195,6 +215,9 @@ def out_of_time(last):
 # selecting, and the next press of the item button decides as if chosen.
 FLOW_COURSE_BT = "25"
 FLOW_ENTRY = 7  # the first screen after the coin
+# PcbSyncTable::roles, a byte for each cabinet: 1 (PCBROLE_ENTRY) while it
+# waits on the entry screen (include/game/types/PcbSyncTable.h, clGame.h)
+ENTRY_ROLES = "g_pcbSyncTable+4"
 # g_flowDispatcher->current (clFlow) ->child (clFlowCourse): selection,
 # state, reverse (include/game/types/FlowDispatcher.h, src/game/clFlow.cpp,
 # include/game/clFlowCourse.h; the PC build keeps the layout)
@@ -250,8 +273,7 @@ def run(args, name, count, drive):
         while True:
             if selecting or entering:
                 # no press while a copy's cursor is still to be set, nor
-                # while one copy is on the entry screen before the others
-                # have come to it (its press would close it for that copy alone)
+                # on the entry screen before the copies have met there
                 copies.cs[0].send("wait 10")
             else:
                 copies.all("press item 4")
@@ -267,8 +289,7 @@ def run(args, name, count, drive):
             for k, (s, _) in enumerate(st):
                 if s.get("flow") == "3" and int(s.get("scene", "0")) >= FLOW_ENTRY:
                     in_menus.add(k)
-            scenes = [int(s.get("scene", "0")) if s.get("flow") == "3" else -1 for s, _ in st]
-            entering = linked and FLOW_ENTRY in scenes and min(scenes) < FLOW_ENTRY
+            entering = linked and not copies.met(st)
             if len(in_menus) == count and all(s.get("flow") == "4" and s.get("race_started", "1") != "0" for s, _ in st):
                 break
             if time.time() - start > args.limit:
