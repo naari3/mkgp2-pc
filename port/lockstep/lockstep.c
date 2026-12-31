@@ -453,6 +453,7 @@ static int console_printf(const char* name) {
  * to the end of that comparison, so that both sides see the same time. */
 static int64_t s_clockBase, s_frozen;
 static int s_froze; /* the depth of the call it stands still for, + 1 */
+static unsigned s_looks; /* the port's at it meanwhile */
 static int64_t clock_now(void) {
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -460,10 +461,14 @@ static int64_t clock_now(void) {
 }
 int64_t OSGetTime(void);
 uint32_t OSGetTick(void);
-static int64_t lockstep_time(void) { return s_froze && s_mine ? s_frozen : s_clockBase + clock_now(); }
+static int64_t lockstep_time(void) {
+  if (!s_froze || !s_mine) return s_clockBase + clock_now();
+  if (++s_looks > 1000) s_frozen += 405; /* it waits for time to pass (DVDLoad_ReadFileTimed): 10 us a look */
+  return s_frozen;
+}
 static uint32_t lockstep_tick(void) { return (uint32_t)lockstep_time(); }
 static int64_t console_time(void) {
-  if (!s_froze) s_frozen = s_clockBase + clock_now(), s_froze = s_depth + 1;
+  if (!s_froze) s_frozen = s_clockBase + clock_now(), s_froze = s_depth + 1, s_looks = 0;
   return s_frozen;
 }
 

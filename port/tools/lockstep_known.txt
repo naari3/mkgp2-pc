@@ -51,3 +51,4 @@ NetSys_PollIpReply  # the network: the port's link layer answers, the console's 
 __ct__9HudResSetFiii  # res[] starts 2 bytes earlier on the host: in the tail padding of HudResState, as the Itanium C++ ABI does
 RaceVoice_CheckGoalTrigger__Fv  # RaceVoice.cpp.patch: an empty place in the ranking points to a stand-in instead of nothing
 __dt__12clEnemyThinkFv  # the port's own <deque> in DriveBehavior
+TickActiveItems__17ItemObjectManagerFv  # Item_OjamaScreen_Render leaves its local matrix bound to the model; the next TickAnim reads the dead stack frame (docs/notes/original_bugs.md), Render binds again before drawing
