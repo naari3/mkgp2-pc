@@ -22,7 +22,12 @@ and nothing said so.
             menus up to a race and the test menu, drawn by the same software
             driver on Linux and under Wine and compared picture by picture
             (screen_check.py). Texts, numbers and models have to be the same
-            to the pixel; the mouse pointer (about 200) is all that may differ
+            to the pixel; the mouse pointer (about 200) is all that may differ.
+            Two more plays go from the menus into a race with what a player
+            may switch on: MSAA 4x, and 16:9, a larger window and enlarged
+            textures (made here by mkgp2-hires.exe, some of the menu's and
+            the first course at x4). Both fill much of the 4 GB a 32-bit
+            program has, which is what went wrong with them on 2026-12-31
 
 --build links the four executables first (docs/port/build.md): the two
 without graphics, build-linux32.sh and build-win32.sh. The graphics ones need
@@ -37,6 +42,7 @@ import argparse
 import concurrent.futures
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -57,11 +63,17 @@ WIN_GFX = os.path.join(ROOT, "build", "pc-gfx-win", "dist", "mkgp2-gfx.exe")
 LINUX_GFX = os.path.join(ROOT, "build", "pc-gfx", "cmake", "mkgp2-gfx")
 ATTRACT_ROUND = 17000   # retraces until the first demo race comes again (16,583) and a little
 POINTER = 600           # pixels: more than the mouse pointer
+RACE = {1200: "chara", 1620: "cup", 2300: "intro"}   # the course and its textures are loaded by then
 PLAYS = {
     "boot": dict(shots={60: "notice", 700: "logo", 900: "attract1", 1100: "attract2", 1300: "attract3", 1500: "demo1"}),
     "menus": dict(input=screen_check.GP_INPUT, shots=screen_check.GP_SHOTS),
     "test": screen_check.PLAYS["test"],
+    "msaa": dict(input=screen_check.GP_INPUT, env={"MKGP2PC_MSAA": "4"}, shots=RACE),
+    "hires": dict(input=screen_check.GP_INPUT, env={"MKGP2PC_ASPECT": "16:9", "MKGP2PC_SCALE": "1.25"}, shots=RACE, hires=True),
 }
+# disc files (parts of their names) whose textures the play "hires" has enlarged
+HIRES_FILES = "sprite,sp_sel,sp_title,mntitle,tachometer,yi_land_short,yia_"
+HIRES_COURSE = 100   # at least this many are asked for at once when the course (Yoshi Park) loads: 186
 
 
 def say(*a):
@@ -159,24 +171,72 @@ def smoke(args, name, k):
     return r.returncode == 0, "\n    ".join(l[9:] for l in r.stdout.strip().splitlines()[-1:]) if r.returncode == 0 else r.stdout
 
 
+def make_hires(args):
+    """The folder for the play "hires", made once in the work folder."""
+    out = os.path.join(args.work, "hires")
+    tool = os.path.join(os.path.dirname(WIN_GFX), "mkgp2-hires.exe")
+    if not os.path.exists(tool):
+        raise RuntimeError(f"no {os.path.relpath(tool, ROOT)}: --build")
+    if os.path.exists(os.path.join(out, "sources.txt")) and os.path.getmtime(out) > os.path.getmtime(tool):
+        return out
+    env = dict(os.environ, DISPLAY="", XAUTHORITY="", MKGP2PC_WINE_GFX="1")
+    r = subprocess.run([WINE, tool, "--iso", os.path.abspath(args.iso), "--out", "hires", "--models", "--scale-courses", "4",
+                        "--only", HIRES_FILES], cwd=args.work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                       errors="replace")
+    if r.returncode != 0 or not os.path.exists(os.path.join(out, "sources.txt")):
+        raise RuntimeError("mkgp2-hires.exe: " + "\n    ".join(r.stdout.splitlines()[-10:]))
+    return out
+
+
+def without_list(args, system, exe):
+    """The executable in a folder of its own without the list of pipelines
+    (they are then made when first drawn with). Compiled by the software
+    driver the list takes 2 GB of the 4 a 32-bit program has, and with the
+    enlarged textures, which that driver keeps there too, Wine ends the game
+    for lack of space (docs/port/antialiasing.md)."""
+    folder = os.path.join(args.work, "no_list_" + system)
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder)
+    for name in os.listdir(os.path.dirname(exe)):
+        f = os.path.join(os.path.dirname(exe), name)
+        if name == os.path.basename(exe) or name.endswith(".dll"):
+            try:
+                os.link(f, os.path.join(folder, name))
+            except OSError:   # another disk
+                shutil.copy2(f, folder)
+    return os.path.join(folder, os.path.basename(exe))
+
+
 def pictures(args):
     for f in (WIN_GFX, LINUX_GFX):
         if not os.path.exists(f):
             return False, f"no {os.path.relpath(f, ROOT)}: --build, or leave `pictures` out (--only) and say so"
+    hires = make_hires(args)
     jobs = []
     for k, (name, play) in enumerate(PLAYS.items()):
         for n, (system, exe) in enumerate((("linux", LINUX_GFX), ("wine", WINE_GFX))):
+            game = without_list(args, system, WIN_GFX if system == "wine" else exe) if play.get("hires") else None
             env = dict(play.get("env", {}), MKGP2PC_ALLOW_CPU="1", MKGP2PC_BACKEND="vulkan", LP_NUM_THREADS="2")
             if system == "wine":
                 # a Wine folder for each: two displays in one do not go together
-                env.update(MKGP2PC_WINE_EXE=WIN_GFX, MKGP2PC_WINE_PREFIX=os.path.join(args.work, "wine_" + name),
+                env.update(MKGP2PC_WINE_EXE=game or WIN_GFX, MKGP2PC_WINE_PREFIX=os.path.join(args.work, "wine_" + name),
                            MKGP2PC_AUDIO_DUMP="NUL")
-            a = argparse.Namespace(exe=exe, out=os.path.join(args.work, "pictures", system), iso=args.iso, aspect=None, hires=None,
+            elif game:
+                exe = game
+            a = argparse.Namespace(exe=exe, out=os.path.join(args.work, "pictures", system), iso=args.iso, aspect=None,
+                                   hires=hires if play.get("hires") else None,
                                    burst=0, settle=0.7, limit=300, display=args.display, control=args.control + 50)
             jobs.append((a, name, dict(play, env=env), 2 * k + n, None))
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         results = list(pool.map(lambda j: screen_check.run_play(*j), jobs))
     bad = [f"{j[0].out.rsplit(os.sep, 1)[1]} {name}: {note}" for j, (name, taken, note) in zip(jobs, results) if taken != len(j[2]["shots"])]
+    # (a play without the enlarged textures, or with others, looks right too)
+    for j in jobs:
+        if j[2].get("hires"):
+            log = open(os.path.join(j[0].out, ".run", j[1], "log.txt"), errors="replace").read()
+            asked = max([int(n) for n in re.findall(r"hires: (\d+) textures of the opened files", log)], default=0)
+            if asked < HIRES_COURSE:
+                bad.append(f"{j[0].out.rsplit(os.sep, 1)[1]} {j[1]}: no more than {asked} enlarged textures at once, so none for the course (its log.txt)")
     count = 0
     for name, play in PLAYS.items():
         for at, label in sorted(play["shots"].items()):
@@ -213,7 +273,7 @@ def main():
     ap.add_argument("--only", default=",".join(CHECKS), help="some of: " + ", ".join(CHECKS))
     ap.add_argument("--work", default=os.path.join(ROOT, "build", "windows_check"))
     ap.add_argument("--control", type=int, default=30300, help="first of about 60 control ports")
-    ap.add_argument("--display", type=int, default=160, help="first of 6 Xvfb displays")
+    ap.add_argument("--display", type=int, default=160, help="first of 10 Xvfb displays")
     ap.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4)), help="copies with graphics side by side")
     args = ap.parse_args()
     args.only = args.only.split(",")

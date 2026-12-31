@@ -29,6 +29,9 @@
  *            run-gfx.cmd) sees one process from the first start to the last
  *            exit. MKGP2PC_NO_SUPERVISOR=1 runs the game in the first
  *            process as before; a reset then just ends it.
+ *            It also writes down how the game ended when that was not by
+ *            itself (game_ended): what a crash inside a driver leaves, or
+ *            one that ends the process without telling it.
  *
  * Scripted inputs (MKGP2PC_SCRIPT, MKGP2PC_SCRIPT_FILE) count retraces from
  * the start of the process and would press the same buttons again, so they
@@ -45,6 +48,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <mkgp2pc/usage.h>
 #else
 #ifdef MKGP2PC_SANITIZE
 #include <sanitizer/coverage_interface.h>
@@ -90,6 +94,10 @@ static uint32_t next_size(void) {
 typedef struct ResetShare {
   uint32_t size;
   uint8_t bytes[REGION_MAX];
+  /* the report of a dying game (port/gfx/diag.c): 0 none, 1 begun, 2 complete */
+  uint32_t report;
+  char reportDir[600];
+  uint32_t left; /* the game ends on purpose (mkgp2pc_reset_leaving) */
 } ResetShare;
 static ResetShare* s_share;
 
@@ -99,6 +107,130 @@ static void next_script(void) {
   SetEnvironmentVariableW(L"MKGP2PC_SCRIPT", NULL);
   SetEnvironmentVariableW(L"MKGP2PC_SCRIPT_FILE", n > 0 && n < 1024 ? path : NULL);
   SetEnvironmentVariableW(L"MKGP2PC_RESET_SCRIPT_FILE", NULL);
+}
+
+void mkgp2pc_reset_report(const char* dir, int done) {
+  if (s_share != NULL) {
+    snprintf(s_share->reportDir, sizeof(s_share->reportDir), "%s", dir);
+    s_share->report = done ? 2 : 1;
+  }
+}
+
+/* Every way out that the program takes itself comes through here: exit()
+ * through the destructor, the window's close button (video_aurora.c,
+ * quit_now) directly. An end without it is one to write down, whatever its
+ * code: a process killed from the Linux side under Wine ends with 0. */
+__attribute__((destructor)) void mkgp2pc_reset_leaving(void) {
+  if (s_share != NULL) {
+    s_share->left = 1;
+  }
+}
+
+/* ---- how the game ended -------------------------------------------------
+ * The game writes a report when it crashes (port/gfx/diag.c), but only when
+ * Windows tells it: not when a driver ends the process (__fastfail, its own
+ * abort), and under Wine not when the Linux side of a driver dies. Then the
+ * log just stopped, with nothing about the end (2026-12-31, the rehearsal of
+ * the update). This process is still there, so it writes the end: the code,
+ * how long the game ran and what it last used of the address space, which is
+ * 4 GB for a 32-bit program; the log is kept in the dumps folder, because the
+ * next start empties it. */
+enum { WATCH_MS = 5000 };
+typedef struct Watch {
+  ULONGLONG start, last;
+  Mkgp2pcUsage now;
+  unsigned long long mostTaken, leastPiece, mostPrivate;
+} Watch;
+static void watch_game(HANDLE game, Watch* w) {
+  memset(w, 0, sizeof(*w));
+  w->start = GetTickCount64();
+  w->leastPiece = ~0ull;
+  while (WaitForSingleObject(game, WATCH_MS) == WAIT_TIMEOUT) {
+    Mkgp2pcUsage u;
+    mkgp2pc_usage_of(game, &u);
+    if (u.regions == 0 || WaitForSingleObject(game, 0) != WAIT_TIMEOUT) {
+      continue; /* it ended meanwhile */
+    }
+    w->now = u;
+    w->last = GetTickCount64();
+    w->mostTaken = u.spaceUsed > w->mostTaken ? u.spaceUsed : w->mostTaken;
+    w->mostPrivate = u.privateBytes > w->mostPrivate ? u.privateBytes : w->mostPrivate;
+    w->leastPiece = u.spaceLargest < w->leastPiece ? u.spaceLargest : w->leastPiece;
+  }
+}
+static const char* code_name(DWORD code) {
+  switch (code) {
+    case 0: return "ended from outside or by a library";
+    case 3: return "abort or a failed assertion";
+    case 0x80000003u: return "breakpoint";
+    case 0xC0000005u: return "access violation";
+    case 0xC0000017u: return "out of memory";
+    case 0xC000001Du: return "illegal instruction";
+    case 0xC0000094u: return "division by zero";
+    case 0xC00000FDu: return "stack overflow";
+    case 0xC0000374u: return "damaged heap";
+    case 0xC0000409u: return "ended by a library: damaged stack or its own abort";
+    case 0xE06D7363u: return "C++ exception";
+    default: return NULL;
+  }
+}
+/* the log so far (stderr, when that is a file) as dumps/ended_<time>.log */
+static void keep_log(void) {
+  static wchar_t from[32768];
+  HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
+  DWORD n = GetFileType(err) == FILE_TYPE_DISK ? GetFinalPathNameByHandleW(err, from, 32768, 0) : 0;
+  if (n == 0 || n >= 32768) {
+    return;
+  }
+  HANDLE in = CreateFileW(from, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+  if (in == INVALID_HANDLE_VALUE) {
+    return;
+  }
+  const char* base = getenv("MKGP2PC_DUMP_DIR");
+  if (base == NULL || *base == 0) {
+    base = "dumps";
+  }
+  CreateDirectoryA(base, NULL);
+  SYSTEMTIME st;
+  GetLocalTime(&st);
+  char to[700];
+  snprintf(to, sizeof(to), "%s/ended_%04u%02u%02u_%02u%02u%02u_%lu.log", base, (unsigned)st.wYear, (unsigned)st.wMonth,
+           (unsigned)st.wDay, (unsigned)st.wHour, (unsigned)st.wMinute, (unsigned)st.wSecond, (unsigned long)GetCurrentProcessId());
+  HANDLE out = CreateFileA(to, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (out != INVALID_HANDLE_VALUE) {
+    static char block[65536];
+    DWORD got, put;
+    while (ReadFile(in, block, sizeof(block), &got, NULL) && got > 0 && WriteFile(out, block, got, &put, NULL)) {
+    }
+    CloseHandle(out);
+    fprintf(stderr, "ended: this log is kept as %s\n", to);
+  }
+  CloseHandle(in);
+}
+static void game_ended(DWORD code, const Watch* w, const ResetShare* share) {
+  const ULONGLONG end = GetTickCount64();
+  const char* name = code_name(code);
+  fprintf(stderr, "ended: the game ended with code %08lX%s%s%s after %llu s; ", (unsigned long)code, name != NULL ? " (" : "",
+          name != NULL ? name : "", name != NULL ? ")" : "", (end - w->start) / 1000);
+  if (share->report != 0) {
+    fprintf(stderr, "its report is %s%s\n", share->reportDir, share->report == 1 ? ", not complete" : "");
+  } else {
+    fprintf(stderr, "it wrote no report itself\n");
+  }
+  if (w->last != 0) {
+    fprintf(stderr,
+            "ended: %llu s before the end: address space %llu MB taken, %llu MB free, %llu MB in one piece; private %llu MB; "
+            "%d threads. Of the whole run: at most %llu MB taken, at least %llu MB in one piece, private at most %llu MB\n",
+            (end - w->last) / 1000, w->now.spaceUsed >> 20, w->now.spaceFree >> 20, w->now.spaceLargest >> 20,
+            w->now.privateBytes >> 20, w->now.threads, w->mostTaken >> 20, w->leastPiece >> 20,
+            w->mostPrivate >> 20);
+  }
+  /* (left: the program gave up by itself and said why) */
+  if (share->report != 2 && !share->left) {
+    fflush(stderr);
+    keep_log();
+  }
+  fflush(stderr);
 }
 
 /* Returns only when no game process could be started. */
@@ -144,6 +276,7 @@ static void supervise(void) {
     memcpy(command, GetCommandLineW(), chars * sizeof(wchar_t));
     /* Started without a console (the launcher): the game gets none either. */
     DWORD flags = GetConsoleWindow() != NULL ? 0 : CREATE_NO_WINDOW;
+    share->report = share->left = 0;
     BOOL ok = CreateProcessW(exe, command, NULL, NULL, TRUE, flags, NULL, NULL, &si, &pi);
     free(command);
     if (!ok) {
@@ -158,9 +291,13 @@ static void supervise(void) {
       AssignProcessToJobObject(job, pi.hProcess);
     }
     CloseHandle(pi.hThread);
-    WaitForSingleObject(pi.hProcess, INFINITE);
+    Watch watch;
+    watch_game(pi.hProcess, &watch);
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);
+    if (code != RESET_EXIT_CODE && (code != 0 || !share->left)) {
+      game_ended(code, &watch, share);
+    }
     CloseHandle(pi.hProcess);
     if (code != RESET_EXIT_CODE) {
       ExitProcess(code);
@@ -217,6 +354,9 @@ static void restart(void) {
 }
 
 #else
+
+void mkgp2pc_reset_report(const char* dir, int done) { (void)dir, (void)done; }
+void mkgp2pc_reset_leaving(void) {}
 
 __attribute__((constructor(101))) static void reset_start(void) {
   const char* text = getenv("MKGP2PC_SAVED_REGION");
