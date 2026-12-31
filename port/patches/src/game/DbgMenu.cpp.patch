@@ -1,0 +1,19 @@
+--- a/src/game/DbgMenu.cpp
++++ b/src/game/DbgMenu.cpp
+@@ -62,6 +62,7 @@
+ #include "game/SafeDelete.h"
+ #include <dolphin/gx/GXEnum.h>
+ #include "game/TlutNames.h"
++#include "sysdolphin/baselib/cobj.h"
+ typedef clInputInterface InputPlayer;
+ 
+ /* The debug scenes derive from clHidaka_base (all inline, in its own header:
+@@ -1377,6 +1378,8 @@ unsigned char clHidaka_test07::Update() {
+ }
+ 
+ void clHidaka_test07::Draw() {
++    /* PC port: the model needs the camera an earlier scene left */
++    if (HSD_CObjGetCurrent() == 0) return;
+     DbgScene_Setup2D();
+     obj->SetColorRGBA(0, 1.0f, 1.0f, 1.0f, 1.0f);
+     obj->SetJObjPositionXYZ(100.0f, 100.0f, 0.0f);

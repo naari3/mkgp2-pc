@@ -160,14 +160,15 @@ memory. The other 13:
   has its own.
 
 Two of these screens go through a null pointer in `main.dol`'s own code (seen
-on the console's side of the checker). The PC version crashes there; the
-cabinet was not tried. Left as they are, because only the developers' menu
-leads to them:
+on the console's side of the checker; the cabinet was not tried). They ended
+the PC version, whose debug menu leads to them, so it asks first now
+(`port/patches/`):
 
 - "07:ScrEff Test" draws with the camera the scene before it left. With none
-  (straight after the start) `PSMTXConcat` reads at 0x54.
+  (straight after the start) `PSMTXConcat` reads at 0x54; the PC version
+  draws nothing (`DbgMenu.cpp.patch`).
 - The console's "GetTitle" ends with `g_flashFx->Hide()`, and nothing there
-  made `g_flashFx`: a write to 0x10. The scenes make it first.
+  made `g_flashFx`: a write to 0x10 (`resultscene_nm1.cpp.patch`).
 
 `clTitleDisp2`'s constructor is in `lockstep_known.txt`: it counts the letters
 of a Shift-JIS name (`SJIS_WORD`), and the console's side reads the two bytes
