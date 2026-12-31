@@ -4643,3 +4643,27 @@ the sound hardware.
   knob and speakers, and the PC's.
 
 Linux only. The sound code is the same C on Windows.
+
+## 100. The candidate moved to 8af9022c9; the game has no video (2026-12-31)
+
+**Candidate.** Between `f8dc2413b` and `8af9022c9` only PR 281 changes the
+executables: `port/gfx/sound_console.c` and the wrapped
+`sndSetAuxProcessingCallbacks` (section 99). PR 278 to 280 are tools and
+documents. Checked on the same tree:
+
+- `screen_check.py` boot, menus, card, test and a GP race to its goal: 49
+  pictures, 0 pixels differ from `f8dc2413b` (Linux).
+- A solo race with graphics, its sound recorded: PASS (Linux).
+- `windows_check.py` on a fresh build: PASS under Wine.
+
+**Video.** There is nothing to compare: the game plays none.
+
+- None of the disc's files begins with `THP`, or with the marks of MPEG, AVI
+  (`RIFF`) or HVQM, and none is named so.
+- Of the THP library main.dol holds only `THPDec.c`, the decoder of single
+  pictures. The player and the sound decoder (`THPAudioDecode`) are not in it.
+- Its one user is the camera's still (`Asset_LoadAndDecompressByType` in
+  NamCam.cpp). On the PC `camera.c` passes the picture on uncompressed, so
+  no JPEG is decoded there either (camera.md). The disc's three
+  `camtest0N.jpg` are not opened by anything (docs/unused_content.md).
+- The attract mode's race is not a film but a race run by the game.
