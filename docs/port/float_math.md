@@ -111,8 +111,11 @@ was wrong because of them.
         --iso /path/to/the.iso --exe build/pc-census-lockstep/mkgp2-nogfx solo
     python3 port/tools/lockstep_check.py report
 
-`port/tools/dol_check.py --iso /path/to/the.iso` does all of this with four
-short plays at once ([`upstream_sync.md`](upstream_sync.md) step 7). Any play that takes `--exe` will do (`extra_plays.py giveitems`,
+`port/tools/dol_check.py --iso /path/to/the.iso` does all of this with six
+short plays at once ([`upstream_sync.md`](upstream_sync.md) step 7);
+`--more` plays by hand what the play scripts reach besides (every course of
+the Grand Prix and the time attack, the challenge games, every item, the
+developers' scenes, the card unit's faults; about two and a half hours). Any play that takes `--exe` will do (`extra_plays.py giveitems`,
 `sync_smoke.py versus`, `ghost_check.py`). Each copy of the game writes its
 own `build/lockstep/notes.<pid>`; `report` adds them up and `table` removes
 them. Linux, no graphics.
@@ -189,6 +192,27 @@ What the check cannot do:
 - 64-bit integers in structures have their two words the other way round. The
   table names them (`WIDE` in `lockstep_check.py`); a new one looks like two
   neighbouring words swapped.
+
+## Order of call arguments
+
+MWCC works out the arguments of a call from the last to the first; clang,
+for the port's targets, from the first to the last. Where two arguments
+change state the other one sees, the port draws another result:
+`Vec3_Set(&offset, Rand_RangeFloat(0.8f, 1.2f), Rand_RangeFloat(0.8f, 1.2f),
+Rand_RangeFloat(0.8f, 1.2f))` took z from the first random number on the
+console and x on the PC, so the sparks of a hit, the stars of the star item,
+the electric sparks, the item smoke and the course smoke sat elsewhere and
+the random numbers after them went to other things. The game's source now
+draws the later arguments into locals first where MWCC compiles that to the
+same code (mkgp2-decomp 40cec5ca01, `docs/thread_tips.md` there); the course
+smoke of `DrawEffectBurstFx.cpp`, where the locals move a float constant in
+`.sdata2`, is a port patch.
+
+`port/tools/arg_effect_census.py` lists every call and every binary operator
+of the game's sources (after the port's patches) whose arguments or operands
+draw random numbers in more than one place, or where one changes a variable
+another one reads (`f(i++, i)`). It reads the sources with libclang (`pip
+install libclang==18.1.1`, about four minutes) and finds none now.
 
 ## Results (2026-12-30, Linux, without graphics)
 

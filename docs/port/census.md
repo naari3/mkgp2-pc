@@ -3961,3 +3961,19 @@ races 2 of 603 frames off (the start-up frame of 1.1 s and the one after);
 in the attract race 1,814 of 2,826, because the software renderer needs
 20 to 55 ms for a race frame (`begin` waits); on the PC the race line
 should read near 0.
+
+## 86. Random numbers drawn in another order by call arguments (2026-12-31)
+
+The lockstep check (`dol_check.py`, plays added for the challenge games,
+every item and every course) put the stars of the star item, the sparks of a
+hit and the electric sparks of a kart elsewhere than `main.dol` did, with
+the x and z of each offset swapped. MWCC works out a call's arguments from
+the last to the first, clang from the first: in `Vec3_Set(&v, Rand(..),
+Rand(..), Rand(..))` the console draws z first. `port/tools/arg_effect_census.py`
+(libclang) found six such calls in the game, all with random numbers, and no
+call or operator where one argument changes a variable another one reads.
+Five are now written with the later arguments in locals first in the game's
+source (byte-identical; mkgp2-decomp 40cec5ca01), the sixth
+(`DrawEffectBurstFx.cpp`'s course smoke) is a port patch because the same
+form moves a constant in MWCC's `.sdata2`. [`float_math.md`](float_math.md),
+"Order of call arguments".

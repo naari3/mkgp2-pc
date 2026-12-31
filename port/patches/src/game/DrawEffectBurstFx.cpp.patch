@@ -1,0 +1,21 @@
+--- a/src/game/DrawEffectBurstFx.cpp
++++ b/src/game/DrawEffectBurstFx.cpp
+@@ -290,7 +290,18 @@
+     if (self->variant == COURSESMOKE_SMALL) {
+         Vec3_Set(&self->slot.color, 0.6f, 0.6f, 0.7f);
+         self->work.courseSmoke.base = Rand_RangeFloat(1.5f, 2.5f);
++#ifndef __MWERKS__
++        /* PC port: MWCC works out call arguments from the last to the first,
++         * clang from the first: z is drawn before y here as on the console.
++         * The game's source keeps the call as it is, because written this
++         * way MWCC orders the float constants differently. */
++        {
++            float z = Rand_RangeFloat(0.05f, 0.15f);
++            Vec3_Set(&self->vel, 0.0f, Rand_RangeFloat(0.15f, 0.25f), z);
++        }
++#else
+         Vec3_Set(&self->vel, 0.0f, Rand_RangeFloat(0.15f, 0.25f), Rand_RangeFloat(0.05f, 0.15f));
++#endif
+         Vec2_RotateY(&self->vel, &self->vel, DEG_TO_RAD(180.0f));
+         self->work.timers[0] = 600;
+         self->work.courseSmoke.fadeStep = 0.02f;

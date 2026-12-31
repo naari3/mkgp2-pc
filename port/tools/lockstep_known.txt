@@ -38,3 +38,11 @@ PushTransform__9GXChannelFPA4_f  # returns a value nobody has written (declared 
 Item_Tarai_DropOnKart__FP10ItemObjectP14ItemWorkCommon  # reads past heights[] for the last two characters (docs/notes/original_bugs.md)
 __dt__17clCSPartsInerfaceFv  # the class's table pointer stands behind its members in main.dol
 __dt__9clCSPartsFv  # the class's table pointer stands behind its members in main.dol
+__ct__15clAreaDataExactFPC7ZoneSrc  # the class's table pointer stands behind its members in main.dol
+Update__18clCSPartsChallengeFv  # writes clCSPartsInerface::finished, whose table pointer stands behind its members in main.dol
+Update__8clYokomeFv  # the developers' job list times itself with OSGetTick, which stands still on the console's side
+Update__12clFlowCCDateFv  # returns a value nobody has written (declared int, no return); clFlowCardCheck::Update ignores it
+Collision_RegisterSpecialFaces__Fv  # new SpecialFaceNative and the faces vector's storage: the two sides' heaps hand out other blocks
+NetSys_PollIpReply  # the network: the port's link layer answers, the console's side has none
+Update__10clLiveTestFv  # Float_StepDown(&length, 0.08f * (value - 0.1f)): MWCC fuses across the inline (fnmsubs), the port does not; developers' scene only
+KnockOffStuckOnTarget__10ItemObjectFP10KartDriver  # `this` is a slot inside g_itemObjectManager: the table turns only an object's start into its console address, so the console's `item != this` misses it and it knocks itself off
