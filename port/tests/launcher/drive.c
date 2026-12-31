@@ -81,14 +81,22 @@ static BOOL CALLBACK other(HWND w, LPARAM lp) {
   }
   return TRUE;
 }
+/* What a click on its "cancel" does, or on its only button: a message with
+ * OK alone has that one under IDCANCEL on Windows and under IDOK on Wine. */
+static void press(HWND box) {
+  HWND b = GetDlgItem(box, IDCANCEL);
+  if (b == NULL) b = GetDlgItem(box, IDOK);
+  if (b != NULL) PostMessageW(box, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(b), BN_CLICKED), (LPARAM)b);
+}
 static int close_others(void) {
   int seen = 0;
-  for (int i = 0; i < 40; i++) {
+  for (int i = 0; i < 100; i++) {
     wchar_t title[128] = L"";
     g_other = NULL;
     EnumWindows(other, 0);
     if (g_other == NULL) {
-      if (seen || i > 4) break;
+      /* a window that is about to open has disabled the main one already */
+      if ((seen || i > 4) && IsWindowEnabled(g_main)) break;
       Sleep(50);
       continue;
     }
@@ -99,7 +107,7 @@ static int close_others(void) {
       fputs("\n", stdout);
     }
     seen = 1;
-    PostMessageW(g_other, WM_COMMAND, IDCANCEL, 0);
+    press(g_other);
     PostMessageW(g_other, WM_CLOSE, 0, 0);
     Sleep(100);
   }
@@ -119,8 +127,19 @@ static HWND g_start, g_save;
 static void start(const char* what, int n) {
   char line[4096];
   printf("== %s %d\n", what, n);
+  remove(g_log);
   PostMessageW(g_start, BM_CLICK, 0, 0);
-  Sleep(150);
+  /* until the game has a log or a message is up; the first message of a run
+   * takes Windows a while */
+  for (int i = 0; i < 200 && IsWindow(g_main) && IsWindowEnabled(g_main); i++) {
+    FILE* f = fopen(g_log, "r");
+    if (f != NULL) {
+      fclose(f);
+      break;
+    }
+    Sleep(25);
+  }
+  Sleep(50);
   if (close_others()) return; /* it said why it does not start */
   for (int i = 0; !IsWindowEnabled(g_start); i++) {
     if (!IsWindow(g_main)) break;
@@ -168,7 +187,7 @@ int main(int argc, char** argv) {
     wchar_t text[600] = L"";
     GetDlgItemTextW(box, 0xFFFF, text, 600);
     utf8(text);
-    PostMessageW(box, WM_COMMAND, IDOK, 0);
+    press(box);
     for (int i = 0; i < 100 && IsWindow(box); i++) Sleep(30);
     return IsWindow(box);
   }
