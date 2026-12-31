@@ -75,6 +75,11 @@ jobs:
       - name: Card and backup memory files under rough treatment
         run: python3 port/tools/save_check.py
 
+      - name: Rendezvous server (room logic, broken and many requests)
+        run: |
+          node --test port/server/rendezvous/src/room.test.js
+          python3 -I port/server/rendezvous/test/server_fuzz.py --seed 1
+
 
   # The whole game without graphics, compiled and linked on Linux the way
   # sync_smoke.py and the sanitizer build use it (docs/port/build.md, "The

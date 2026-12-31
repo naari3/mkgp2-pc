@@ -13,3 +13,15 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+# The request addresses carry room names (the password), tokens and the
+# players' addresses: no logs of them are kept at Cloudflare. The Worker
+# itself prints nothing. (docs/port/internet_play.md, updating the server)
+[observability]
+enabled = false
+
+# RELAY_ADDRESSES: the IPv4 addresses relayed players may name, comma-
+# separated. Not set: the two addresses Cloudflare lists for Realtime TURN
+# (src/index.js). Set it only if relayed players get "room: bad address".
+# [vars]
+# RELAY_ADDRESSES = "141.101.90.1,162.159.207.1"
