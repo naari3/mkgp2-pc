@@ -994,6 +994,7 @@ scene continue_menus
   Finish__16clRsContinueTaskFv $q
 
 scene continue_flows race
+  FlashFx_GetInstance__Fv
   a = clRsContinueBT_Create__Fv
   p = clRsContinueBT_Create__Fv
   rep 100
@@ -1002,7 +1003,14 @@ scene continue_flows race
   end
   Start__14clRsContinueBTFi $p 0
   Finish__14clRsContinueBTFi $p 0
+  w8 g_continueAfterGpClear 1
   Destroy__14clRsContinueBTFv $p
+  c = clRsContinueBT_Create__Fv
+  rep 40
+    Update__12clRsContinueFv $c
+  end
+  Destroy__14clRsContinueBTFv $c
+  w8 g_continueAfterGpClear 0
   b = clRsContinueTA_Create__Fv
   q = clRsContinueTA_Create__Fv
   rep 100
@@ -1010,6 +1018,26 @@ scene continue_flows race
     Draw__12clRsContinueFv $q
   end
   Destroy__14clRsContinueTAFv $q
+
+# (the next steps ask a server something, which a copy without the other
+# threads gets no answer from)
+scene results race
+  FlashFx_GetInstance__Fv
+  p = new __ct__14clResultType02Fv
+  rep 20
+    Update__17clResultInterfaceFv $p
+    Draw__17clResultInterfaceFv $p
+  end
+  Destroy__14clResultType02Fv $p
+
+scene results_ta race
+  FlashFx_GetInstance__Fv
+  p = new __ct__14clResultType01Fv
+  rep 20
+    Update__17clResultInterfaceFv $p
+    Draw__17clResultInterfaceFv $p
+  end
+  Destroy__14clResultType01Fv $p
 
 scene small_functions race
   AIItemSlot_ResetAll__Fv
@@ -1046,10 +1074,10 @@ scene small_functions race
     w32 @0x100 [@0x100]+1
   end
   t = GetInstance__13CupRoundTableFv
-  w32 @0x100 0
-  rep 16
+  w32 @0x100 1
+  rep 8
     w32 @0x104 0
-    rep 6
+    rep 4
       GetReverse__13CupRoundTableFii $t [@0x100] [@0x104]
       GetVariant__13CupRoundTableFii $t [@0x100] [@0x104]
       GetLongRound__13CupRoundTableFii $t [@0x100] [@0x104]
@@ -1113,15 +1141,31 @@ scene ez_menu race
     InitSprite__9TPLHolderFP9G2DSprite $v [@0x100]
     w32 @0x100 [@0x100]+148
   end
+  # the five ways to draw
+  G2D_Begin__FUi 0
+  w32 @0x100 0
+  rep 5
+    w32 $s+0x2C [@0x100]
+    Draw__9TPLHolderFP9G2DSprite $v $s
+    w32 @0x100 [@0x100]+1
+  end
+  G2D_End__Fv
+  w32 $s+0x2C 0
   c = new __ct__12clIntCounterFv
   Set__12clIntCounterFiis $c 0 255 22
-  w32 @0x140 __vt__8clEzMenu
-  w32 @0x148 $v
-  w32 @0x14C $s
-  w32 @0x150 $c
+  p = __nw__FUlPCci 40 @0x3FFC 0
+  w32 $p __vt__8clEzMenu
+  w32 $p+4 0
+  w32 $p+0x18 0
+  w32 $p+0x1C 0
+  w32 $p+0x20 0
+  w32 $p+0x24 0
+  w32 $p+8 $v
+  w32 $p+0xC $s
+  w32 $p+0x10 $c
   rep 25
-    Update__8clEzMenuFv @0x140
-    Draw__8clEzMenuFv @0x140
+    Update__8clEzMenuFv $p
+    Draw__8clEzMenuFv $p
   end
   # each word: a button of the menu (cancel, accelerator, steering, button 2)
   w32 @0x180 0x400
@@ -1141,11 +1185,130 @@ scene ez_menu race
   rep 13
     w32 pad+8 [[@0x200]]
     w32 @0x200 [@0x200]+4
-    Update__8clEzMenuFv @0x140
+    Update__8clEzMenuFv $p
     w32 pad+8 0
     rep 25
-      Draw__8clEzMenuFv @0x140
-      Update__8clEzMenuFv @0x140
+      Draw__8clEzMenuFv $p
+      Update__8clEzMenuFv $p
     end
   end
-  Destroy__8clEzMenuFv @0x140
+  w32 $p+0xC 0
+  Destroy__8clEzMenuFv $p
+
+# the computer karts' driving in versus, as the host and as a guest
+scene versus_think race
+  ResetTarget__15clEnemyItemDeguFv [[g_enemyThinks]+0x24]
+  w32 g_gameMode 1
+  w8 g_isCommHost 1
+  p = ThinkBox_Create__Fv
+  w32 $p+4 [g_carObjects]
+  w32 $p+8 [g_carObjects]
+  w8 g_isCommHost 0
+  q = ThinkBox_Create__Fv
+  w32 $q+4 [g_carObjects]
+  w32 $q+8 [g_carObjects]
+  rep 20
+    w8 g_isCommHost 1
+    Update__20clEnemyThinkBoxVSsvrFv $p
+    w8 g_isCommHost 0
+    Update__20clEnemyThinkBoxVScliFv $q
+    w32 @0x100 0
+    rep 3
+      w8 g_isCommHost 1
+      UpdateKart__20clEnemyThinkBoxVSsvrFi $p [@0x100]
+      CalcTargetSpeed__20clEnemyThinkBoxVSsvrFi $p [@0x100]
+      DecideAndUseItem__24clEnemyThinkBoxInterfaceFi $p [@0x100]
+      w8 g_isCommHost 0
+      UpdateKart__20clEnemyThinkBoxVScliFi $q [@0x100]
+      CalcTargetSpeed__20clEnemyThinkBoxVScliFi $q [@0x100]
+      w32 @0x100 [@0x100]+1
+    end
+  end
+
+scene monitor_test
+  a = new __ct__12clAdjustmentFi 0
+  p = new __ct__12clAdjustmentFi 0
+  w32 @0x100 0
+  rep 4
+    Select__12clAdjustmentFi $p [@0x100]
+    w32 @0x100 [@0x100]+1
+    Update__12clAdjustmentFv $p
+    Draw__12clAdjustmentFv $p
+  end
+  __dt__12clAdjustmentFv $p
+
+# the parts of the challenge games and of the linked continue
+scene game_parts race
+  a = new __ct__12TimerDisplayFi 754
+  p = new __ct__12TimerDisplayFi 754
+  b = new __ct__9CoinIconsFi 5
+  q = new __ct__9CoinIconsFi 5
+  c = new __ct__21clCSPartsContPlayerBTFv
+  r = new __ct__21clCSPartsContPlayerBTFv
+  SetLayer__21clCSPartsContPlayerBTFi $r 3
+  rep 40
+    Update__21clCSPartsContPlayerBTFv $r
+    Draw__21clCSPartsContPlayerBTFv $r
+    CountPreparing__21clCSPartsContPlayerBTFv $r
+  end
+  BeginClose__21clCSPartsContPlayerBTFv $r
+  rep 40
+    Update__21clCSPartsContPlayerBTFv $r
+  end
+  __dt__21clCSPartsContPlayerBTFv $r
+  d = new __ct__12NetJoinPopupFv
+  s = new __ct__12NetJoinPopupFv
+  rep 120
+    Update__12NetJoinPopupFv $s
+    Draw__12NetJoinPopupFv $s
+  end
+  __dt__12NetJoinPopupFv $s
+  e = new __ct__11clMnCardErrFi 0
+  t = new __ct__11clMnCardErrFi 0
+  rep 20
+    run__11clMnCardErrFv $t
+    Draw__11clMnCardErrFv $t
+  end
+  Finish__11clMnCardErrFv $t
+  g = new __ct__11CoinCounterFi 2
+  u = new __ct__11CoinCounterFi 2
+  Show__11CoinCounterFv $u
+  rep 40
+    Update__11CoinCounterFv $u
+    Draw__11CoinCounterFv $u
+  end
+  __dt__11CoinCounterFv $u
+  k = RaceSlot_GetDriverPtr__Fi 0
+  h = new __ct__12clFaceEffectFP10KartDriveri $k 1
+  v = new __ct__12clFaceEffectFP10KartDriveri $k 1
+  w32 @0x100 0
+  rep 12
+    Request__12clFaceEffectFi $v [@0x100]
+    w32 @0x100 [@0x100]+1
+    rep 40
+      Update__12clFaceEffectFUc $v 1
+    end
+    FadeOut__12clFaceEffectFv $v
+    rep 40
+      Update__12clFaceEffectFUc $v 1
+    end
+    Hide__12clFaceEffectFv $v
+    Update__12clFaceEffectFUc $v 1
+  end
+  m = new __ct__12KartMovementFRC12KartMovement [[g_carObjects]+0x28]
+
+scene demo_dn
+  w32 g_cupId 16
+  p = ChallengeDemo_Create__Fv
+  rep 60
+    Update__13clCGameDemoDNFv $p
+    Draw__13clCGameDemoDNFv $p
+  end
+
+scene demo_yi
+  w32 g_cupId 15
+  p = ChallengeDemo_Create__Fv
+  rep 60
+    Update__13clCGameDemoYIFv $p
+    Draw__13clCGameDemoYIFv $p
+  end

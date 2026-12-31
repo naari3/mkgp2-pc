@@ -899,6 +899,8 @@ static int same(uint32_t v, uint32_t h) {
   if ((v & 0x7FFFFFFF) == 0 && (h & 0x7FFFFFFF) == 0) return 1; /* 0 and -0 */
   if ((v & 0x7FFFFFFF) > 0x7F800000 && (h & 0x7FFFFFFF) > 0x7F800000) return 1; /* NaN */
   if (v - (uint32_t)(uintptr_t)s_stack < PSTACK) return 1;
+  Fn* f = by_ppc(v);
+  if (f && f->host == h) return 1; /* (also a number that looks like a function of the port: flags 0x08002A00) */
   if (STATIC(v)) {
     Obj* o = object(v);
     if (o && o->host > 2 && v - o->ppc + o->host == h) return 1;
