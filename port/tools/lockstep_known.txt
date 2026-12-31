@@ -38,3 +38,7 @@ PushTransform__9GXChannelFPA4_f  # returns a value nobody has written (declared 
 Item_Tarai_DropOnKart__FP10ItemObjectP14ItemWorkCommon  # reads past heights[] for the last two characters (docs/notes/original_bugs.md)
 __dt__17clCSPartsInerfaceFv  # the class's table pointer stands behind its members in main.dol
 __dt__9clCSPartsFv  # the class's table pointer stands behind its members in main.dol
+PollEntry__11clFlowTitleFv  # clFlowTitle.cpp.patch: the port asks for alone or network after the coin
+Update__6clFlowFv  # the frame in which PollEntry goes on (clFlowTitle.cpp.patch)
+AcLib_PollBoardCoins__Fii  # only the first call: the board's first answer comes in from the other thread between the two sides
+ProjectPoint__8clCameraFPfPfPfPffff  # without graphics GXGetProjectionv and GXGetViewportv are stubs: what the buffers held before

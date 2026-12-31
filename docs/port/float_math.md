@@ -156,20 +156,47 @@ compared up to what they hand to the graphics processor; what reaches the
 screen itself is not compared. `DebugPrintf` is passed over too. `rand` and
 `srand` run main.dol's code on the port's state (`mkgp2pc_rand_next` stands
 for `g_lcgState`), as do `__construct_array`, `__destroy_arr` and `GXProject`;
-`__ctype_map` and `Unit01` are read from main.dol. The `printf` family stops
-the comparison: MSL's formatter does not come through the interpreter whole.
+`__ctype_map` and `Unit01` are read from main.dol.
+
+Static variables and functions of the same name in several files (`mem_cb`,
+`default_class`, `current_jobj` of the HSD library, a C function's own
+statics, classes in an unnamed namespace) are told apart by the source file:
+`config/GNLJ82/splits.txt` says which file an address of main.dol belongs to,
+the executable's symbol table which file a static symbol came from. A game
+function the port has no single copy of (inlined, or static in several files)
+runs on the console's side as part of its caller. An initialised object the
+port does not have is read from main.dol, and what the console's code writes
+there stays with that call.
+
+What the console's side does instead of a library function:
+
+- `OSGetTime`, `OSGetTick`: the clock stands still from the first look at it
+  to the end of the comparison, for the port's side too.
+- `sprintf`, `vsprintf`, `snprintf`: the C library formats one conversion at a
+  time, with the arguments taken from the console's registers and stack.
+- Semaphores and the cache functions (`DCFlushRange`, ...): passed over.
+- `GXInitTexObj*`, `GXInitTlutObj`, `GXInitLight*`,
+  `GXGet*`, the font functions, `OSTicksToCalendarTime`: the port's own
+  function runs on a copy of the object (`kLibrary` in `lockstep.c`).
+- `__dynamic_cast`: main.dol's code, with main.dol's type information in front
+  of the virtual tables.
+- `clAreaData` and its two derived classes: MWCC puts the virtual table's
+  address behind the first member, clang in front of it; the interpreter
+  exchanges the two words when it sees such an object (`BEHIND` in
+  `lockstep_check.py`).
 
 What the check cannot do:
 
-- A call that reaches the OS, the disc, a GX call that answers or fills an
-  object of the game (`GXGet*`, `GXInit*`), or a variable the port does not
+- A call that reaches the disc, the cabinet's boards, the sound library or
+  the next retrace, `new[]` of a class with a destructor (MWCC keeps 16 bytes in front
+  of the array, clang fewer), or an uninitialised variable the port does not
   have is given up (`report --stopped` lists the reasons). `new` and `delete` are
   followed; the time they measure of themselves is not compared.
 - Differences that are none (`port/tools/lockstep_known.txt`; `report` leaves them out, `--all` shows them): display lists (`DObj_*`, `DList_*`: the port
   keeps their bytes in the console's order and the console's code reads them
   as the port's), values nobody has written (`PlaceTexts`, the return value of
   `CalcEarnedCoins`), classes whose first virtual function
-  comes after members (`clAreaData`, `clCSParts`: MWCC puts the virtual table
+  comes after members (`clCSParts`: MWCC puts the virtual table
   pointer behind those members, clang first), the bit fields of
   link packets, whose bytes the port keeps in the console's order
   (`SyncSlot_ApplyCourseChoice`, `clCSPartsContPlayerBT::Update`,
@@ -186,9 +213,10 @@ What the check cannot do:
   the unnamed tables behind it (`g_dashSetsYI` covered `warpTable` and
   `dashTable`), the table uses the size of the port's object, so that the
   rest is read from main.dol.
-- 64-bit integers in structures have their two words the other way round. The
-  table names them (`WIDE` in `lockstep_check.py`); a new one looks like two
-  neighbouring words swapped.
+- 64-bit integers have their two words the other way round. Those in
+  variables are found by their type in the build's LLVM IR; those in objects
+  on the heap the table names (`WIDE` in `lockstep_check.py`). A new one looks
+  like two neighbouring words swapped.
 
 ## Results (2026-12-30, Linux, without graphics)
 
@@ -210,6 +238,28 @@ above, 2,195 functions are compared instead of 1,785 (2,798 called instead of
 padding of `clMenuNode`, `clFlowCCInterface` and `clGetCoinLine` (the derived
 classes' first members 2 or 3 bytes early on the host, named in the decomp
 since) and the kinds listed above.
+
+Later the same day the check was taught static names, library objects, the
+clock, `sprintf` and the classes above (@N@). Two mistakes of the tool
+itself came up on the way: the interpreter's `subfe.` and `adde.` did not set
+the condition register, so every 64-bit division of the console's side was
+wrong, and a pointer into the middle of the item slots was not taken for the
+console's address. What the longer reach found in the game, all of it one
+unit in the last place, from products MWCC does not fuse:
+
+- `c - k * x` and `c + k * x` share the product (clang keeps the sign on the
+  factor, so `mwcc_fmadd.py` saw two): `Item_UsaMimi_DropAndFade`,
+  `ItemObject::AdvanceWhirl`, `WhirlInTornado`, the yes/no window.
+- the second use stands in the other branch of an `if` whose first branch
+  writes to memory: `SuikaBallObj::UpdatePhysics`.
+- products behind `(float)` casts of floats and of a vector just changed:
+  `clEnemyThink::ApplyIncomingItem`, `clItemBoxManager::Update_Inner`
+  (port/patches), and a product handed to an inline function that subtracts
+  it: `clLiveTest::Update` (port/patches).
+
+Still given up: what opens or reads files, talks to the boards or the sound
+library, allocates arrays of objects, waits for the retrace, or walks a
+display list.
 
 Time attack ghosts (`port/tools/ghost_check.py`): each of the 32 recordings
 on the disc drives its kart to the goal, and the goal time fits the record
