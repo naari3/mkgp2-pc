@@ -225,7 +225,8 @@ def locals_by_file(exe):
 # variables main.dol has under such names never change
 
 # 64-bit integers in the game's classes: a piece of a method's name, the offset
-WIDE = [("__13ItemEffectBusF", 0x10), ("__13ItemEffectBusF", 0x18)]
+WIDE = [("__13ItemEffectBusF", 0x10), ("__13ItemEffectBusF", 0x18), ("__13clFlowEntryBTF", 0x10), ("__14clFlowFigureBTF", 0x18),
+        ("__12clFlowFigureF", 0x18), ("__18clRsContinueTaskBTF", 0x48), ("__19clCSSceneNextRaceBTF", 0x30)]
 
 
 def table(args):

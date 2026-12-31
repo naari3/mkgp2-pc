@@ -297,6 +297,7 @@ scene card_renew
     run__13clMnCardRenewFv $p
   end
   w32 command 0
+  w32 $p+0x18 3
   rep 120
     run__13clMnCardRenewFv $p
     Draw__13clMnCardRenewFv $p
@@ -480,3 +481,205 @@ scene next_race
     Draw__12NetJoinPopupFv $m
   end
   __dt__12NetJoinPopupFv $m
+
+# ---- coins, records, small parts ----
+scene coin_windows
+  a = new __ct__7ItemWndFv
+  p = new __ct__7ItemWndFv
+  w32 @0x100 0
+  w32 command 0
+  rep 31
+    m = CoinMilestone_Get__Fi [@0x100]
+    Setup__7ItemWndFiP13CoinMilestone $p [$m+4] $m
+    w32 @0x100 [@0x100]+3
+    rep 60
+      Update__7ItemWndFv $p
+    end
+    w32 command 1
+    rep 30
+      Update__7ItemWndFv $p
+    end
+    w32 command 0
+  end
+  w32 $p+0xC 0
+  rep 80
+    ShowViewUnlock__7ItemWndFv $p
+  end
+  w32 command 1
+  rep 40
+    ShowViewUnlock__7ItemWndFv $p
+  end
+
+scene record_banner
+  a = new __ct__12RecordBannerFv
+  p = new __ct__12RecordBannerFv
+  rep 330
+    Update__12RecordBannerFv $p
+  end
+
+scene text_row
+  w32 @0x100 0x64636261
+  w32 @0x104 0x00313230
+  w32 @0x200 0xA282A082  # two kana
+  p = new __ct__7TextRowFv
+  AddText__7TextRowFPCcUcUcUcf $p @0x100 255 32 32 f:-2
+  AddText__7TextRowFPCcUcUcUcf $p @0x200 0 255 32 f:1.5
+  Layout__7TextRowFv $p
+  Draw__7TextRowFv $p
+  SetAlpha__7TextRowFUc $p 77
+  Draw__7TextRowFv $p
+  __dt__7TextRowFv $p
+
+scene challenge_words
+  rep 2
+    p = new __ct__13clCpopSuccessFii 5 [@0x100]
+    rep 160
+      run__13clCpopSuccessFv $p
+      Draw__13clCpopSuccessFv $p
+    end
+    Finish__13clCpopSuccessFv $p
+    w32 @0x100 1
+  end
+
+scene dino_fire race
+  w32 g_longRoundFlag 1
+  a = new __ct__9clDNBressFP8HSD_JObj 0
+  rep 2
+    p = new __ct__9clDNBressFP8HSD_JObj 0
+    rep 100
+      Tick__9clDNBressFv $p
+    end
+    rep 60
+      Breathe__9clDNBressFv $p
+    end
+    w8 $p+0x40 1
+    w32 $p+0x44 0
+    rep 60
+      w32 $p+0x72C $p+0x6C
+      SpawnFire1__9clDNBressFv $p
+      UpdFire1__9clDNBressFP13BressParticle $p $p+0x6C
+      w32 $p+0x72C $p+0xB4
+      SpawnFire2__9clDNBressFv $p
+      UpdFire2__9clDNBressFP13BressParticle $p $p+0xB4
+    end
+    w32 g_reverseRoundFlag 1
+  end
+
+scene card_functions
+  Construct__10PlayerDataFiiiiUcUcUciiUc card 3 1 0 0 1 0 0 12 900 0
+  w32 card+0x1C 2
+  MarkCourseCompleted__10PlayerDataFv card
+  MarkCourseVisited__10PlayerDataFv card
+  w32 card+0x18 3
+  MarkCourseCompleted__10PlayerDataFv card
+  MarkCourseVisited__10PlayerDataFv card
+  Construct__10PlayerDataFiiiiUcUcUciiUc card 5 0 0 0 0 1 1 0 0 0
+  Construct__10PlayerDataFiiiiUcUcUciiUc card 12 0 0 0 0 1 0 0 0 1
+  # an older card with nothing on it
+  FromLegacyCard__10PlayerDataFP14LegacyCardData card @0x1000
+
+# ---- the developers' screens ----
+scene sprite_viewer
+  p = clSpriteViewer_Create__Fv
+  rep 4
+    rep 5
+      Update__14clSpriteViewerFv $p
+      Draw__14clSpriteViewerFv $p
+    end
+    w32 pad+8 0x2000
+    Update__14clSpriteViewerFv $p
+    w32 pad+8 0x400
+    Update__14clSpriteViewerFv $p
+    w32 pad+8 0x2000
+    Update__14clSpriteViewerFv $p
+    w32 pad+8 0x800
+    Update__14clSpriteViewerFv $p
+    w32 pad+8 0
+  end
+  __dt__14clSpriteViewerFv $p
+
+scene flash_viewer
+  p = clFlashViewer_Create__Fv
+  rep 4
+    rep 5
+      Update__13clFlashViewerFv $p
+      Draw__13clFlashViewerFv $p
+    end
+    w32 pad+8 0x2000
+    Update__13clFlashViewerFv $p
+    w32 pad+8 0x400
+    Update__13clFlashViewerFv $p
+    w32 pad+8 0x2000
+    Update__13clFlashViewerFv $p
+    w32 pad+8 0x800
+    Update__13clFlashViewerFv $p
+    w32 pad+8 0
+  end
+  __dt__13clFlashViewerFv $p
+
+scene item_viewer
+  p = clItemViewer_Create__Fv
+  rep 4
+    rep 8
+      Update__12clItemViewerFv $p
+      Draw__12clItemViewerFv $p
+    end
+    w32 pad+8 0x2000
+    Update__12clItemViewerFv $p
+    w32 pad+8 0x400
+    Update__12clItemViewerFv $p
+    w32 pad+8 0x800
+    w32 pad+0x1C f:0.5
+    Update__12clItemViewerFv $p
+    w32 pad+8 0
+  end
+  Destroy__12clItemViewerFv $p
+
+scene debug_top
+  p = clEzTop_Create__Fv
+  rep 18
+    w32 pad+8 0
+    rep 3
+      Update__7clEzTopFv $p
+      Draw__7clEzTopFv $p
+    end
+    w32 pad+8 1
+    w32 pad+0xC 1
+    Update__7clEzTopFv $p
+    w32 pad+8 0x80
+    w32 pad+0xC 0
+    Update__7clEzTopFv $p
+  end
+  __dt__7clEzTopFv $p
+
+scene test_list
+  p = clYokome_Create__Fv
+  rep 12
+    w32 pad+8 0
+    rep 3
+      Update__8clYokomeFv $p
+      Draw__8clYokomeFv $p
+    end
+    w32 pad+8 0x80
+    Update__8clYokomeFv $p
+  end
+  w32 pad+8 0x40
+  Update__8clYokomeFv $p
+  __dt__8clYokomeFv $p
+
+scene camera_photo
+  a = clEzNamCam2_Create__Fii 3 1
+  p = clEzNamCam2_Create__Fii 3 1
+  w32 @0x100 0
+  rep 7
+    w32 $p+0x20 [@0x100]
+    w32 @0x100 [@0x100]+1
+    rep 30
+      Update__11clEzNamCam2Fv $p
+      Draw__11clEzNamCam2Fv $p
+    end
+    TickCountdown__11clEzNamCam2Fv $p
+    DrawLabels__11clEzNamCam2Fv $p
+    DrawPrompt__11clEzNamCam2Fv $p
+  end
+  Destroy__11clEzNamCam2Fv $p
