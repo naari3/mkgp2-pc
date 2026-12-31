@@ -51,7 +51,7 @@ only when neither Direct3D nor Vulkan works).
 **The other players' photos in a linked game.** With a camera the game takes
 the player's photo, draws the framed part and copies it from the frame buffer
 into memory (`DrawNamCamImage`); in a linked game it sends those bytes to the
-other cabinets, which show the photo under the player's name. Aurora keeps
+other cabinets, which show the photo in that player's icon. Aurora keeps
 such a copy as a texture on the graphics card, so this copy of the game
 showed its own photo, but the memory it sent from was never written. The
 photo is now also worked out in memory (`port/platform/camera/photo.c`).
@@ -87,7 +87,7 @@ used).
 | Registers past 0..255 | 551 stages do not clamp; in 20 states (fog on, two alphas added) the last alpha can pass 255 | Same: wraps round as on the chip |
 | A stage reading a texture that is switched off | 64 states | same (white) |
 | Lighting | colour: up to 7 lights, diffuse clamped, spot and distance attenuation; second channel: specular; alpha lights without attenuation; ambient from register or vertex | same formulas, worked in floating point |
-| Texture coordinates | from texture coordinates, normals (normalised) and positions, 2x4 and 3x4 matrices, second matrix | Same. Aurora leaves out the division by the third coordinate for 2x4 matrices with a second matrix; in every recorded draw that coordinate is 1 |
+| Texture coordinates | from texture coordinates, normals (normalised) and positions, 2x4 and 3x4 matrices (once, in the dash's screen blur, 3x4 from a texture coordinate: the divisor is 1), second matrix | Same. Aurora leaves out the division by the third coordinate for 2x4 matrices with a second matrix; in every recorded draw that coordinate is 1 |
 | Bump mapping, indirect textures, Z textures | not used | - |
 | Alpha test | `> 0` (twice, with and / or), a few states "always" | Same: the alpha is rounded to 8 bits first |
 | Place of the depth test | after texturing whenever the alpha test is on, before it otherwise | Aurora ignores the setting and always behaves as "after"; with the settings above there is no difference |
@@ -97,7 +97,7 @@ used).
 | Fog | linear, perspective; range adjustment off | same |
 | Culling | back faces, none | same |
 | Texture formats | CMPR, RGBA8, RGB5A3, RGB565, IA4, IA8, I4, C4 and C8 with palettes | Same decoding, CMPR with the chip's own blend weights and its half-tone transparent colour |
-| Texture filters | linear everywhere; mip levels with bias -4 to +3.97, 4x anisotropy | Same settings. At a higher resolution than the console's a smaller mip level is chosen, as it should be. Anisotropic filtering is the PC driver's, not the chip's |
+| Texture filters | linear, but for two textures drawn without mip levels (one of them the dash's screen blur); mip levels with bias -4 to +3.97, 4x anisotropy | Same settings. At a higher resolution than the console's a smaller mip level is chosen, as it should be. Anisotropic filtering is the PC driver's, not the chip's |
 | Frame buffer format | RGB8 with 24-bit Z in every frame, so alpha is not stored and dithering does nothing | same (8 bits a channel) |
 | Copies to textures | RGB565 640x480 (still picture), a 4-bit one for the shadow, 480x480 here instead of 512x512 (see the head of `gx_shim.cpp`) | Shadow: cut to 4 bits as on the chip. Still picture: kept at 8 bits a channel instead of 5/6/5, so slightly smoother than the console |
 | Copy to the display | vertical filter `0 0 21 22 21 0 0`, gamma 1.0, one line to one line | Aurora ignores filter and gamma. This filter mixes only samples of the same line, all equal without anti-aliasing, so it changes nothing, and gamma 1.0 is none |

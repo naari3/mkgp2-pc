@@ -123,8 +123,8 @@ Pictures stay in the process: they are not written to disk, not put into
 dumps apart from what is visible in `frame.png`, and the port sends them
 nowhere itself. The game does: in a linked game each cabinet sends its
 player's framed photo (128x128 pixels, taken at the shutter) to the other
-cabinets of the link, which show it under the player's name, as in the
-arcade. Until 2026-12-31 the bytes it sent were empty in the port
+cabinets of the link, which show it in that
+player's icon during the race, as in the arcade. Until 2026-12-31 the bytes it sent were empty in the port
 (gx_features.md). In a network game over the internet the photo therefore
 goes to the people one plays with; whoever does not want that leaves the
 camera off. Camera pictures do not
@@ -165,7 +165,8 @@ Not checked:
 
 Checked later (2026-12-31, 32-bit Linux, `port/tools/photo_check.py`): two
 linked copies, one with `test` and one with `file:`, through the photo into
-the race; both hold the same two photos.
+the race; both hold the same two photos, and each shows the other's in the
+rival's icon (`--watch 24` takes pictures of the race).
 
 Known: at full speed (F10, Tab, `MKGP2PC_FAST=1`) frames that are not shown
 are not drawn, and the copy the game makes of the framed photo at the

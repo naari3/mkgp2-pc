@@ -52,6 +52,7 @@ def main():
     ap.add_argument("--link-port", type=int, default=29560)
     ap.add_argument("--control", type=int, default=29740)
     ap.add_argument("--display", type=int, default=140)
+    ap.add_argument("--watch", type=int, default=0, help="also drive on and take this many pictures of the race on each copy")
     ap.add_argument("--limit", type=float, default=200)
     args = ap.parse_args()
     os.makedirs(args.work, exist_ok=True)
@@ -113,6 +114,13 @@ def main():
                     data += bytes.fromhex("".join(l.split(":", 1)[-1] for l in lines).replace(" ", ""))
                 photos.append(data[:SIZE])
                 save(photos[-1], os.path.join(args.work, f"copy{k + 1}_photo{i + 1}.png"))
+        if args.watch:  # the race itself, to look at: a hit or a rival's icon shows the photo
+            for c in cs:
+                c.send("autodrive on")
+            for n in range(args.watch):
+                for k, c in enumerate(cs):
+                    c.send("wait 90")
+                    c.send("shot %s" % os.path.abspath(os.path.join(args.work, f"watch{n:02}_{k + 1}.png")))
         bad = 0
         for i in range(2):
             a, b = photos[i], photos[2 + i]
