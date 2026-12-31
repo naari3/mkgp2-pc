@@ -4027,3 +4027,163 @@ comparison of dumps was not usable because runs at full speed are not
 frame-exact between themselves. Effect, no-graphics build, 6000 frames of
 the attract loop at full speed: 4.9 and 5.1 s of CPU against 5.6 and 5.4 s
 (about 8 % less for the whole process).
+
+## 88. Broken and foreign datagrams on the receiving side (2026-12-31)
+
+Over the internet a datagram can come from anybody, and the other cabinet
+can be a broken or a foreign program. What the receiving side was given, all
+of it with the sanitizer build ([sanitize.md](sanitize.md)), only against
+copies, the rendezvous server and relays on this machine:
+
+- `port/tools/link_garble.py`: two copies in network versus that reach each
+  other through a port of the script, which spoils a share of the datagrams
+  on the way: bytes flipped, numbers set to 0, -1, the ends of their type,
+  fields of the game's messages set just out of their range (cabinet,
+  course, class, character, item, roulette slot, lap, rank, position,
+  voice, the display block's index, floats to NaN and huge numbers), the
+  messages' lengths broken, the 32-byte header's fields changed, datagrams
+  cut short or made longer, held back, sent twice, and datagrams of its own
+  (announcements, version datagrams, STUN answers, relay frames, random
+  bytes), also from 127.0.0.2, an address the copies were never told about.
+  Games in a row on the automatic driver; reports a run with nothing
+  spoilt also has are listed in `port/tools/link_garble_known.txt`.
+- `port/server/rendezvous/test/stranger.py` (in the `HOMES=3 net.sh` rig):
+  one copy in a room alone on its public address, and from a third home
+  that is not in the room every kind of datagram for every cabinet:
+  announcements, version datagrams, stream datagrams of each kind, STUN
+  answers, relay channel frames, random bytes.
+- `src/local.js` (the rendezvous server run here, not the Worker) with
+  3,000 broken requests.
+
+Found and changed:
+
+| what | before | now |
+|---|---|---|
+| a message whose length is less than its 4-byte header | the reader took the same message again every frame: the link hung until it timed out | `TCPConn` (PcbConn.cpp patch) cuts the connection, as one that went silent; the game resets the link as on any loss |
+| a length larger than the receive buffer, or a backlog that fills it | `PollRecvComplete` wrote the empty header after the bytes 4 bytes past the end of the buffer (ASan: use-after-poison, seeds 1 and 2) | a receive leaves those 4 bytes free; such a length cuts the connection |
+| a message of a known kind with another length than the game sends | taken anyway: the copies below take `sizeof` bytes whatever came | left out, logged |
+| a display block (message 3) with an index outside the 32 KB display context | copied there | left out, logged |
+| the host's snapshot with a voice number out of the 642 clips | read past `g_voiceClipTable` and crashed in `DVDConvertPathToEntrynum` (seed 3) | numbers the game uses as indexes or keeps in a range (class, item, voice, start positions, random characters; NaN or huge floats in inputs, positions, timers) are checked: a message with one out of range is left out, logged |
+| a race frame with a roulette slot out of the 10 | `ItemSelect::Update` read `slots[23039]` (seed 8) | `ItemSelect` takes the host's slot and result only within `slots[10]` (ItemSelect.cpp patch). Not checked in the message: in the entries of some karts the game itself sends other bytes there (0x1DA5 and the like, four copies) |
+| the cabinet's course, class or character out of range | counted into `votes[16]`, `votes[3]`, `used[13]` past their end | not counted; checked where counted, since a cabinet that has not chosen yet sends course 127 |
+| a broadcast that gives another role, so that there are 3 CPU karts | `randomCharacter[2]` read past the array (the console read the next byte of the snapshot) | the same byte read as a byte; `RaceSlot_InitSlot` refuses characters out of range as before |
+| with `MKGP2PC_LINK_PEERS`, a stream datagram from another address naming that cabinet | taken in | dropped and counted as not understood (in a room, `mkgp2pc_meet_allows` already kept them out) |
+
+The log line is `link: cabinet N sent a message of type T, L bytes, with
+<what>: left out` (or `connection cut`), the first three times and then at
+powers of two. The values the checks allow come from what the game sends:
+`link_garble.py --rate 0 --values` printed every field of three linked games;
+none of them is outside. With 2 and with 4 copies over 60 ms round trip,
+20 ms jitter and 2 % loss, the item button pressed every 3 s
+(`link_conditions.py --items 3`), no message was left out and the copies
+agreed on ranks, laps and times (to 0.016 s). A first check of the
+roulette slot in the message did leave out race frames with 4 copies; it
+is in `ItemSelect` now (table).
+
+Results (Linux, sanitizer build, two copies):
+| seed, modes, rate | build | games | what came out |
+|---|---|---|---|
+| 1, 2: all, 2 % | before | a few | use-after-poison in `PollRecvComplete` (the 4 bytes past the buffer) |
+| 3: field, 5 % | before | 3 | the voice number (crash), NaN and huge floats into ints (kart movement, sines, terrain, sound, drawing) |
+| 8: all, 0.3 % | with the checks | 5 | `slots[23039]` in `ItemSelect::Update` |
+| 9: all, 0.5 % | with the checks | 10 | `randomCharacter[2]` |
+| 10: field, frame, value, 1 % | with the checks | 45, each ending on the link error screen | nothing |
+| 11: field, 0.3 % | with the checks | 4, all raced to the end, 313 datagrams spoilt | only the game's own `HitMessageOverlay.cpp:249` (sanitize.md) |
+| 12: all, 0.5 % | with the checks | 17, 983 datagrams spoilt | nothing |
+| 13: field, 0.3 % | final | 5, all raced to the end, 297 datagrams spoilt | nothing |
+
+Not found: no crash and nothing taken in from outside the room (stranger.py:
+920 datagrams, 880 counted as not understood, the 40 STUN answers ignored by
+their transaction id); the rendezvous server gave no answer with lines it
+should not have, refused names and addresses with line breaks, and kept a
+room at 4. To note, not changed: a member reports its own address to the
+server, so it could name somebody else's; the Worker is not changed here.
+
+A stream that breaks (a length one more or less, a header changed) ends in
+the link error screen, as a cable pulled out does: the game has no way to
+find the next message again. That is on purpose: TCP-like streams over UDP
+are not spoilt on the way by the internet (UDP's checksum), only by a broken
+or hostile sender.
+
+## 89. Where the drawing build's CPU time goes; start-up time (2026-12-31)
+
+Measured on the cloud Linux machine only (Xvfb, Mesa llvmpipe: the "GPU" is
+four more CPU threads there, left out below).
+
+**Same frame every run.** At full speed (`MKGP2PC_NOLIMIT=1`) the game's
+memory is the same from run to run: dumps of the 48 MB of main memory at
+retraces 1800 to 4100 differed in one word only (0x80858fe0), with and
+without the FMA of census 87. What differed between runs was only which
+frame got drawn when frames are skipped (`MKGP2PC_FAST`). Without skipping,
+the picture of a retrace is the same every run: `port/tools/frame_shots.py`
+pauses the game at given retraces through the control port (`MKGP2PC_SCRIPT`
+"N pause"), reads the screen from Xvfb's `-fbdir` file and compares two
+folders pixel by pixel. Two runs of one build: 0 pixels differ in all five
+frames (300 to 3600, title, attract race). Linux readback of the picture
+(`shot`, F9's frame.png) does not work: Aurora logs "Asynchronous readback is
+unavailable without core WebGPU features" on OpenGL ES, hence the screen file.
+
+**CPU time per thread**, attract race, retraces 1700 to 2900 (1200 frames),
+from /proc between two pauses:
+
+| thread | ms per frame |
+|---|---|
+| llvmpipe (software GPU, 4 threads) | 41 |
+| Aurora render worker (Dawn's OpenGL backend and the Mesa driver it calls) | 9.6 |
+| game threads ("Main thread": the game and its OS threads) | 3.5 |
+| Aurora FIFO (GX command stream to draws) | 2.0 |
+
+perf (`-t` per thread): of the render worker's time 19 % is in libgallium and
+10 % in llvmpipe's generated code, 28 % in the kernel (waits on llvmpipe),
+about 9 % in Dawn and Aurora. About half of the game thread's time is the
+kernel: Aurora's `wait_for_gpu_progress` polling with nanosleep for the
+software GPU, and futex wakes of the FIFO thread at each display list
+(`fifo::publish`). The game's own work is spread thin: HSD 9 %, float and
+matrix code 8 %, GX calls 7 %, imgui 1 %. Not one function stands out.
+
+**The largest single item: textures hashed again every frame.** Counted with
+a temporary counter in Aurora: in the race 2.6 MB of texture data (about 100
+textures) are hashed per frame, and all of them are found unchanged (content
+cache hits, about 25 uploads in 300 frames). Cause: the game calls
+GXInvalidateTexAll every frame (BootDispatcher's PostDrawOverlay and
+HSD_ShadowEndRender), the GX layer (gx_shim.cpp) then raises every texture's
+data version, and Aurora hashes each texture again at its next use. That
+costs about 0.3 ms of the FIFO thread's 2 ms (XXH3 is 20 % of its samples).
+Left as it is: to skip the hash safely the port would have to know every
+write to texture memory (file reads, decompression, palette and camera
+writes, the game's cache flushes); a write it missed would show an old
+picture. Palettes (GXLoadTlut makes a new Aurora object each time) were
+tried as well: keeping them changed nothing, the attract and race scenes
+load no palettes.
+
+**Start-up**, second start (caches warm), shipped pipeline list next to the
+program:
+
+| from | to | time |
+|---|---|---|
+| start | pipeline list merged into the user's list (Aurora) | 0.4 s |
+| | `shaders: N pipelines prepared before the game` | 3.3 s (8.2 s on the first start) |
+| game starts | StrPcb constructor | 1.0 s, busy loop |
+| | NOTICE screen with its 10 s countdown | 10 s |
+| | title | 14.9 s in all |
+
+The drive board's constructor (StrPcbDevice.cpp) waits one second after
+opening the board's serial port. The PC's stand-in board
+(port/platform/triforce/drive_board.c) only answers packets the game sends,
+and none has been sent then, so the patch
+`port/patches/src/game/StrPcbDevice.cpp.patch` leaves the wait out: the
+title comes 1.0 s sooner (audio starts 0.04 s after the first frame instead
+of 1.04 s). frame_shots at retraces 60 (NOTICE), 300, 700 (logo), 1500,
+2400, 3600 (attract race): 0 pixels differ from the build without it. The
+NOTICE and its countdown are what the cabinet shows and stay. The shader
+preparation is Aurora's and Dawn's work (on OpenGL its cache does not keep
+the compiled programs); on Windows the `shaders:` line of gfx.log tells how
+long it takes there.
+
+**Loading a course** (GP from the title at normal speed, menu presses through
+the control port): the menus run on the 16.68 ms beat; from the last menu
+to the race, frames took 0.3 s longer than the beat in all, most of it one
+frame where the render thread made the course's textures and pipelines (151
+ms in Aurora's begin_frame). Disc reads are 0.6 ms for 1.9 MB since the disc
+image is read ahead at start (census 67). Nothing on the game's side is left
+to shorten there.

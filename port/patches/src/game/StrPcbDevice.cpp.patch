@@ -1,0 +1,21 @@
+--- a/src/game/StrPcbDevice.cpp
++++ b/src/game/StrPcbDevice.cpp
+@@ -148,10 +148,18 @@
+     AmUart_Open0(g_strPcbUartRxBuf, 0x200, g_strPcbUartTxBuf, 0x200,
+                  (u8 *)&flags); /* Open0 copies its 3 settings bytes from flags */
+     {
++#ifdef __MWERKS__
+         Stopwatch sw;
+         sw.Start();
+         while ((sw.ElapsedSeconds() >= 1.0f) == 0) {
+         }
++#else
++        /* PC port: the cabinet gives the drive board a second after opening
++         * its serial port. The PC's stand-in (port/platform/triforce/
++         * drive_board.c) answers only packets the game sends, and none has
++         * been sent yet, so the wait (a busy loop, a second of every start)
++         * is left out: the drain below finds the port empty either way. */
++#endif
+     }
+     DrainUart();
+ }
