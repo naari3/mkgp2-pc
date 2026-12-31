@@ -94,6 +94,14 @@ What the scenes taught:
   above 0x9E, which `ItemObjectManager` turns into a lower one before anything
   asks `g_enemyItemTable`), from the checker, or from a wanted change of the
   port (`~clResultInterface` ends the scene in the middle).
+- `clGameOver::Draw` differed in one byte of its sprites in one copy of a
+  linked race, and in no other play (2026-12-31): the checker's fault. The
+  byte (`SpriteHandle::tlutName`, which nobody reads) comes from an array
+  that is not filled for textures without a palette, in a block where the
+  virtual table of a freed object still stood; `members` in `lockstep.c` took
+  the array for that object. With such a table planted in every new block the
+  same byte differed all through the attract loop, with the first word of
+  new blocks cleared (`__wrap_OSAllocFromHeap`) in none.
 - A constructor that loads files stops the console's side at `DVDOpen`, so the
   scenes make each class twice; when everything is still loaded the second one
   is compared. Functions it calls are compared one by one either way.

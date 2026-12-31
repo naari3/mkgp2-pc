@@ -239,6 +239,16 @@ static uint32_t members(uint32_t a, int n) {
   return a;
 }
 
+/* A new block still has what the last object there left, also its table: an
+ * array of bytes that is read before it is written (ResourceSlot::tlutNames,
+ * 2026-12-31) was taken for that object, and read four bytes further on. */
+void* __real_OSAllocFromHeap(int heap, unsigned long size);
+void* __wrap_OSAllocFromHeap(int heap, unsigned long size) {
+  uint32_t* p = __real_OSAllocFromHeap(heap, size);
+  if (p && *p - s_behindLo < s_behindHi - s_behindLo) *p = 0;
+  return p;
+}
+
 /* a pointer in the port's memory to a function or object main.dol has too:
  * the console's address of it, since the code compares it with that */
 /* (Inside an object: only for an argument, and for the item slots, which
