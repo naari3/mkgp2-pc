@@ -38,12 +38,6 @@ and nothing said so.
             selection, while the course loads and in the race; the game has
             to go on after each
 
-  stops     stop_check.py on the executable with graphics: the P pause and
-            the Esc menu opened and closed in the attract loop, at the
-            linked entry, while a card is written, at the character
-            selection, while the course loads and in the race; the game has
-            to go on after each
-
 --build links the four executables first (docs/port/build.md): the two
 without graphics, build-linux32.sh and build-win32.sh. The graphics ones need
 more packages (and MKGP2PC_DAWN_URL unset: both read it, for two different
