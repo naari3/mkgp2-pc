@@ -52,8 +52,9 @@ report, and UndefinedBehaviorSanitizer reports each place once.
   of a freed JObj or the like is not found.
 - **UndefinedBehaviorSanitizer**: `array-bounds` (an index outside an array
   of known size, also when only the address is taken: many reports are a
-  pointer that is formed and not used), `shift-exponent` (x86 shifts by the
-  count modulo 32, the PowerPC gives 0 from 32 on), `integer-divide-by-zero`,
+  pointer that is formed and not used), `shift-exponent` (a count
+  of 32 or more; since 2026-12-31 the port gives the console's result there,
+  [`undefined.md`](undefined.md)), `integer-divide-by-zero`,
   `float-cast-overflow` (a float outside the range of the integer type it is
   converted to: MWCC converts to `unsigned int` with `__cvt_fp2unsigned`,
   which gives 0 for a negative value, the PC gives the two's complement of

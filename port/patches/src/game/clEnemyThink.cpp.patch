@@ -1,5 +1,14 @@
 --- a/src/game/clEnemyThink.cpp
 +++ b/src/game/clEnemyThink.cpp
+@@ -280,7 +280,7 @@ void clEnemyThink::Update() {
+         float speed = run->GetSpeed() / 1000.0f / 10.0f;
+         int path = run->GetPath();
+         int waypoint = run->GetWaypointIndex();
+-        OverlayText(1, 1, row, "GRID %d: speed %6.2f(km/h) line %d-%d", kartId, path, waypoint, speed);
++        OverlayText(1, 1, row, "GRID %d: speed %6.2f(km/h) line %d-%d", kartId, speed, path, waypoint); /* PC: in the format's order (varargs_census.py) */
+     }
+ }
+ 
 @@ -438,8 +438,9 @@ unsigned char clEnemyThink::ApplyIncomingItem(ItemObject *itemObj, int id) {
      Vec3c velocity;
      velocity.Set(itemObj->velocity.x, itemObj->velocity.y, itemObj->velocity.z);

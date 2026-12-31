@@ -35,10 +35,12 @@ import sjis_literals  # noqa: E402
 import mwcc_cxx_abi
 import mwcc_byvalue
 import mwcc_data_layout  # noqa: E402
+import mwcc_bool  # noqa: E402
 import mwcc_int_div  # noqa: E402
 import mwcc_fmadd  # noqa: E402
 import mwcc_fp_conv  # noqa: E402
 import mwcc_memcpy  # noqa: E402
+import mwcc_shift  # noqa: E402
 import mwcc_struct_return  # noqa: E402
 import mwcc_fifo  # noqa: E402
 import win_toolchain as tc  # noqa: E402
@@ -390,8 +392,11 @@ _WIN_LINKAGE = re.compile(r"^((?:define|@[\w.$\"]+ =) [^\n]*?)\b(?:linkonce_odr|
 _WIN_COMDAT = re.compile(r"^\$[^\n]* = comdat [a-z]+\n|,? comdat(?:\(\$[^)\n]*\))?(?=[ ,\n{])", re.M)
 
 
+_WIN_PRINTF = re.compile(r"@(v?sn?printf)\(")
+
+
 def win_ir(text):
-    """Two differences of 32-bit Windows objects taken out again:
+    """Three differences of 32-bit Windows objects taken out again:
 
     Member functions take `this` in ecx there; the decompiled code calls many
     of them through plain C declarations, so every function uses the C
@@ -403,8 +408,13 @@ def win_ir(text):
     one unit and keeps its C++ name in the next), so one copy would survive
     under one of the names only. They become ordinary definitions; the link
     takes the first of each name (--allow-multiple-definition), which is how
-    the weak symbols of the ELF build behave."""
+    the weak symbols of the ELF build behave.
+
+    sprintf and its family come from msvcrt.dll, which rounds a number that
+    ends in an exact 5 away from zero ("%05.1f" of 6.25: 006.3). MSL and the
+    Linux C library round it to even (006.2), and so do MinGW's own."""
     text = text.replace(" x86_thiscallcc ", " ")
+    text = _WIN_PRINTF.sub(r"@__mingw_\1(", text)
     text = _WIN_COMDAT.sub("", text)
     return _WIN_LINKAGE.sub(r"\1", text)
 
@@ -464,10 +474,10 @@ def tools_key(target):
         for part in (CACHE_FORMAT, version, tools, repr(k), cc.COMPAT, OUT, file_hash(SYMBOLS) or "",
                      file_hash(os.path.join(ROOT, "config", "GNLJ82", "splits.txt")) or "",
                      file_hash(os.path.join(ROOT, "tools", "extab_user_renames.json")) or "",
-                     _WIN_LINKAGE.pattern, _WIN_COMDAT.pattern):
+                     _WIN_LINKAGE.pattern, _WIN_COMDAT.pattern, _WIN_PRINTF.pattern):
             h.update(part.encode() + b"\0")
         for mod in (cc, source_patches, sjis_literals, mwcc_cxx_abi, mwcc_byvalue, mwcc_data_layout,
-                    mwcc_int_div, mwcc_fmadd, mwcc_fp_conv, mwcc_struct_return, mwcc_fifo, mwcc_memcpy, tc):
+                    mwcc_int_div, mwcc_shift, mwcc_bool, mwcc_fmadd, mwcc_fp_conv, mwcc_struct_return, mwcc_fifo, mwcc_memcpy, tc):
             h.update((file_hash(mod.__file__) or "").encode() + b"\0")
         for fn in (compile_unit, win_ir, win_plain_names, asm_name):
             h.update(inspect.getsource(fn).encode() + b"\0")
@@ -835,6 +845,8 @@ def compile_unit(path, target, obj, dep, generated):
         text, _ = mwcc_data_layout.rewrite(text, DATA_OBJECTS, mwcc_data_layout.unit_ranges(ROOT).get(path.replace(os.sep, "/"), ()),
                                         mwcc_data_layout.unit_renames(ROOT, path.replace(os.sep, "/")))
         text, _ = mwcc_int_div.rewrite(text)
+        text, _ = mwcc_shift.rewrite(text)
+        text, _ = mwcc_bool.rewrite(text)
         text, _ = mwcc_fp_conv.rewrite(text)
         text, _ = mwcc_fmadd.rewrite(text, path)
         text, _ = mwcc_struct_return.rewrite(text)
@@ -870,6 +882,8 @@ def compile_unit(path, target, obj, dep, generated):
                                         mwcc_data_layout.unit_ranges(ROOT).get(path.replace(os.sep, "/"), ()),
                                         mwcc_data_layout.unit_renames(ROOT, path.replace(os.sep, "/")))
     text, _ = mwcc_int_div.rewrite(text)
+    text, _ = mwcc_shift.rewrite(text)
+    text, _ = mwcc_bool.rewrite(text)
     text, _ = mwcc_fp_conv.rewrite(text)
     text, _ = mwcc_fmadd.rewrite(text, path)
     text, _ = mwcc_struct_return.rewrite(text)
