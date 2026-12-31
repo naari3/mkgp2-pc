@@ -104,9 +104,7 @@ the new one wrote.
 
 - Upstream work that arrived by merge: every hand-written vtable is a real
   class (427 of 427), no game function is inline asm any more, and every
-  address-named object of upstream request 10 has one name (the port's
-  `STATIC_ALIASES` table is empty: jvsio.c's `tx` and `cmd` are
-  `g_jvsTx` / `g_jvsCmd` upstream).
+  address-named object of upstream request 10 has one name.
 - Following upstream is a daily scheduled run ([`upstream_sync.md`](upstream_sync.md)).
 - Looked for again and not found on 2026-12-24 (census.md 50): white smoke
   quads, cut-out edges, road colour blow-out. Open a row again only with a

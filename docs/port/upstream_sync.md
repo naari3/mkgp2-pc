@@ -130,13 +130,13 @@ sync; the checks below do.
      in the same pull request:
      `python3 port/tools/stub_diff.py --list build/pc-census/stubs.c > port/tools/stubs_nogfx.txt`.
    - `stub_diff.py`: LOST DATA and LOST CODE must be empty. Lost data is
-     usually a compiler literal the matching build exports under a name;
-     write it into `port/platform/runtime/exported_literals.c` with the
-     image's value.
+     usually a compiler literal another unit refers to by its label. Better
+     upstream: a named object that both units use. Until then define the
+     label, with the image's value, in a C file of `port/platform/runtime`.
    - `anchor_census.py`: readers that go from one data object to its
      neighbours ("the string 0x1298 bytes after this table"). Lines marked
-     MISSING are neighbours this build does not define; `PLACED(...)` lines
-     in `exported_literals.c` put them there.
+     MISSING are neighbours this build does not define; the reader has to
+     name its object instead (upstream, or by a patch).
    - `arity_census.py`: calls with fewer arguments than the definition
      takes. New entries are mostly a struct passed by value on one side and
      by address on the other (the same call under MWCC, two different ones
