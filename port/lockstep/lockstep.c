@@ -1041,6 +1041,25 @@ static void report(void) {
   fflush(s_out);
 }
 
+/* A copy made by fork() for one call (control.c's `call fork`): its own
+ * notes and list, counted from nothing, so that they hold that call only. */
+static char s_base[2048];
+void lockstep_child(void) {
+  char name[2100];
+  if (!s_on || !s_base[0]) return;
+  snprintf(name, sizeof name, "%s.%d", s_base, (int)getpid());
+  s_out = fopen(name, "w");
+  if (!s_out) s_out = stderr;
+  snprintf(s_sum, sizeof s_sum, "%s.sum", name);
+  for (int i = 0; i < s_nfn; i++) {
+    Fn* f = &s_fn[i];
+    f->calls = f->checked = f->differ = f->own = f->stopped = f->notes = 0;
+    f->why[0] = 0;
+    f->seconds = 0;
+  }
+}
+void lockstep_child_done(void) { report(); fflush(s_out); }
+
 static int cmp_host(const void* a, const void* b) {
   uint32_t x = s_fn[*(const int*)a].host, y = s_fn[*(const int*)b].host;
   return x < y ? -1 : x > y;
@@ -1064,6 +1083,7 @@ __attribute__((constructor)) static void start(void) {
     else if (sscanf(line, "OUT %2000[^\n]", a) == 1) {
       /* one pair of files for each copy that plays */
       char name[2100];
+      snprintf(s_base, sizeof s_base, "%s", a);
       snprintf(name, sizeof name, "%s.%d", a, (int)getpid());
       s_out = fopen(name, "w");
       snprintf(s_sum, sizeof s_sum, "%s.sum", name);

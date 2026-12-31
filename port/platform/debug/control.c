@@ -771,6 +771,151 @@ static void cmd_read(Client* c, const char* where, unsigned count, int kind) {
   say(c, "ok");
 }
 
+/* "call [fork] <name|addr> <v|i|f|d> [word ...]": calls a function of the game on
+ * the game's thread, between two frames, with the given 32-bit words as its
+ * stack arguments (i386 cdecl: an int or a pointer is one word, a float one
+ * word of its bits, a double two words, low first), for tests that reach a
+ * function no play calls (port/tools/direct_call.py; under the lockstep
+ * checker the call is compared with main.dol's like any other). A word is a
+ * number, a symbol[+off], or f:<float> for a float's bits. The second field
+ * says what comes back. Not for functions that return a structure. With
+ * "fork" (not on Windows) the call happens in a copy of the process, which
+ * then ends: the game itself is not changed by it. */
+static uint32_t s_scratch[4096] __attribute__((aligned(32)));
+typedef uint32_t W;
+#ifndef _WIN32
+#include <signal.h>
+#include <sys/wait.h>
+/* port/lockstep/lockstep.c, when the checker is linked in */
+void lockstep_child(void) __attribute__((weak));
+void lockstep_child_done(void) __attribute__((weak));
+#endif
+static void call_now(Client* c, uintptr_t fn, char kind, const uint32_t* w, char* out, size_t size);
+static void cmd_call(Client* c, const char* arg) {
+  char name[160], kind[8];
+  int at = 0, fork_it = 0;
+  if (strncmp(arg, "fork ", 5) == 0) {
+    fork_it = 1;
+    arg += 5;
+  }
+  uintptr_t fn;
+  W w[24] = {0};
+  int n = 0;
+  if (sscanf(arg, "%159s %7s %n", name, kind, &at) < 2 || strchr("vifd", kind[0]) == NULL || kind[1] != 0) {
+    say(c, "error call <name|addr> <v|i|f|d> [word ...]");
+    return;
+  }
+  if (!address_of(name, &fn)) {
+    say(c, "error no such symbol: %s", name);
+    return;
+  }
+  const char* p = arg + at;
+  char tok[160];
+  int used;
+  while (n < 24 && sscanf(p, "%159s%n", tok, &used) == 1) {
+    p += used;
+    uintptr_t a;
+    if (strncmp(tok, "f:", 2) == 0) {
+      float f = strtof(tok + 2, NULL);
+      memcpy(&w[n++], &f, 4);
+    } else if (strncmp(tok, "d:", 2) == 0) {
+      double d = strtod(tok + 2, NULL);
+      if (n > 22) break;
+      memcpy(&w[n], &d, 8);
+      n += 2;
+    } else if ((tok[0] >= '0' && tok[0] <= '9') || tok[0] == '-') {
+      w[n++] = (W)strtoll(tok, NULL, 0);
+    } else if (address_of(tok, &a)) {
+      w[n++] = (W)a;
+    } else {
+      say(c, "error not a word: %s", tok);
+      return;
+    }
+  }
+  char out[64];
+#ifndef _WIN32
+  if (fork_it) {
+    /* in a copy of the process: a crash or a hang ends the copy only, and
+     * under the checker the copy writes notes of its own (lockstep_child) */
+    int fd[2];
+    fflush(NULL);
+    if (pipe(fd) != 0) {
+      say(c, "error pipe");
+      return;
+    }
+    pid_t pid = fork();
+    if (pid == 0) {
+      close(fd[0]);
+      if (lockstep_child) lockstep_child();
+      call_now(NULL, fn, kind[0], w, out, sizeof out);
+      if (lockstep_child_done) lockstep_child_done();
+      if (write(fd[1], out, strlen(out) + 1) < 0) {
+      }
+      _exit(0);
+    }
+    close(fd[1]);
+    if (pid < 0) {
+      close(fd[0]);
+      say(c, "error fork");
+      return;
+    }
+    int status = 0, waited = 0;
+    while (waitpid(pid, &status, WNOHANG) == 0) {
+      if (++waited > 3000) { /* 30 seconds */
+        kill(pid, SIGKILL);
+        waitpid(pid, &status, 0);
+        close(fd[0]);
+        say(c, "error hung (stopped after 30 s), pid %d", (int)pid);
+        return;
+      }
+      usleep(10000);
+    }
+    ssize_t got = read(fd[0], out, sizeof out - 1);
+    close(fd[0]);
+    if (WIFSIGNALED(status) || got <= 0) {
+      say(c, "error crashed (signal %d), pid %d", WIFSIGNALED(status) ? WTERMSIG(status) : 0, (int)pid);
+      return;
+    }
+    out[got] = 0;
+    if (out[0]) say(c, "= %s pid %d", out, (int)pid);
+    else say(c, "= pid %d", (int)pid);
+    say(c, "ok");
+    return;
+  }
+#endif
+  call_now(c, fn, kind[0], w, out, sizeof out);
+  if (out[0]) say(c, "= %s", out);
+  say(c, "ok");
+}
+
+static void call_now(Client* c, uintptr_t fn, char kind, const uint32_t* w, char* out, size_t size) {
+  (void)c;
+  out[0] = 0;
+#define ARGS w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], \
+             w[16], w[17], w[18], w[19], w[20], w[21], w[22], w[23]
+#define PARAMS W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W
+  switch (kind) {
+  case 'v':
+    ((void (*)(PARAMS))fn)(ARGS);
+    break;
+  case 'i':
+    snprintf(out, size, "0x%08lx", (unsigned long)((W(*)(PARAMS))fn)(ARGS));
+    break;
+  case 'f': {
+    float r = ((float (*)(PARAMS))fn)(ARGS);
+    W b;
+    memcpy(&b, &r, 4);
+    snprintf(out, size, "0x%08lx %.9g", (unsigned long)b, (double)r);
+    break;
+  }
+  case 'd':
+    snprintf(out, size, "%.17g", ((double (*)(PARAMS))fn)(ARGS));
+    break;
+  }
+#undef ARGS
+#undef PARAMS
+}
+
 static void command(Client* c, char* line) {
   char word[64] = "", arg[512] = "";
   double value = 0;
@@ -1031,6 +1176,14 @@ static void command(Client* c, char* line) {
       memcpy((void*)addr, &v, 4);
       say(c, "ok");
     }
+  } else if (strcmp(word, "scratch") == 0) {
+    /* a buffer for the arguments of `call` that are pointers: in the
+     * executable's own memory, zeroed on each request */
+    say(c, "= 0x%08lx %u", (unsigned long)(uintptr_t)s_scratch, (unsigned)sizeof s_scratch);
+    memset(s_scratch, 0, sizeof s_scratch);
+    say(c, "ok");
+  } else if (strcmp(word, "call") == 0) {
+    cmd_call(c, arg);
   } else if (strcmp(word, "usage") == 0) {
     Mkgp2pcUsage u;
     mkgp2pc_usage(&u);
@@ -1046,6 +1199,7 @@ static void command(Client* c, char* line) {
     say(c, "= autodrive on|off: this copy's kart follows the course by itself");
     say(c, "= cardfault <cmd hex|any> <status chars|mute> [times] | off: the card unit answers with an error");
     say(c, "= usage | sym <name> read|u32|u16|f32 <name[+off]|addr> [count] | w32 <name[+off]|addr> <value> | quit");
+    say(c, "= scratch | call [fork] <name|addr> <v|i|f|d> [word|sym|f:x|d:x ...]: a game function on the game's thread");
     say(c, "= and the script commands: coin card back flow=<n>,<e> menu dump debug debugpage sw= an<ch>= op=");
     say(c, "ok");
   } else if (arg[0] == 0 && mkgp2pc_script_try(word, s_at)) {
