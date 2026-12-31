@@ -471,11 +471,25 @@ static HANDLE start_game(const Settings* s, wchar_t* error, int errorSize) {
   dir_path(exe, GAME_EXE);
   dir_path(log, LOG_NAME);
   if (!file_exists(exe)) {
-    swprintf(error, errorSize, L"ゲーム本体が見つかりません。\n%ls", exe);
+    swprintf(error, errorSize,
+             L"ゲーム本体が見つかりません。\n%ls\n\n"
+             L"このプログラムは、ビルドでできたほかのファイル（mkgp2-gfx.exe と .dll）と"
+             L"同じフォルダに置いたまま起動してください。",
+             exe);
     return NULL;
   }
-  if (s->iso[0] == 0 || !file_exists(s->iso)) {
-    swprintf(error, errorSize, L"ISO ファイルが見つかりません。\n%ls", s->iso);
+  if (s->iso[0] == 0) {
+    swprintf(error, errorSize,
+             L"ISO ファイルがまだ選ばれていません。\n\n"
+             L"「基本」のページの「ISO\u00A0を選ぶ」で、ゲームのディスクイメージ（.iso）を選んでから、"
+             L"もう一度「ゲームを起動」を押してください。");
+    return NULL;
+  }
+  if (!file_exists(s->iso)) {
+    swprintf(error, errorSize,
+             L"ISO ファイルが見つかりません。\n%ls\n\n"
+             L"ファイルを動かしたか名前を変えたときは、「基本」のページの「ISO\u00A0を選ぶ」で選び直してください。",
+             s->iso);
     return NULL;
   }
   apply_environment(s);
@@ -508,7 +522,11 @@ static HANDLE start_game(const Settings* s, wchar_t* error, int errorSize) {
   HANDLE in = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL);
   if (out == INVALID_HANDLE_VALUE) {
     if (in != INVALID_HANDLE_VALUE) CloseHandle(in);
-    swprintf(error, errorSize, L"ログを書けません。\n%ls", log);
+    swprintf(error, errorSize,
+             L"このフォルダにログ（gfx.log）を書けません。\n%ls\n\n"
+             L"ゲームはこのフォルダにカード、記録、ログを書きます。読み取り専用のフォルダや"
+             L"Program Files の下なら、ドキュメントの下など書き込めるフォルダへ、フォルダごと移してください。",
+             log);
     return NULL;
   }
   STARTUPINFOW si;
@@ -1033,7 +1051,12 @@ static void window_to_settings(void) {
 static int save_from_window(void) {
   window_to_settings();
   if (!save_settings(&g_set)) {
-    MessageBoxW(g_wnd, L"設定を保存できませんでした。\n" INI_NAME, L"mkgp2-pc 設定", MB_ICONWARNING);
+    MessageBoxW(g_wnd,
+                L"設定を保存できませんでした（" INI_NAME L"）。\n\n"
+                L"このフォルダに書き込めないようです。ゲームはこのフォルダに設定、カード、記録、ログを書きます。"
+                L"読み取り専用のフォルダや Program Files の下なら、ドキュメントの下など書き込めるフォルダへ、"
+                L"フォルダごと移してください。",
+                L"mkgp2-pc 設定", MB_ICONWARNING);
     return 0;
   }
   set_status(L"保存しました");
