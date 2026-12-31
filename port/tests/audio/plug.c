@@ -1,0 +1,65 @@
+/* For port/tools/audio_plug.py: port/gfx/audio_musyx.c alone, with a tone in
+ * place of the game's sound (level 1000 while it runs), for so many seconds. */
+#include <SDL3/SDL.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <mkgp2pc/usage.h>
+
+void mkgp2pc_audio_event(const SDL_Event* e);
+int32_t __wrap_sndInit(uint8_t, uint8_t, uint8_t, uint8_t, uint32_t, uint32_t);
+
+typedef struct SND_PC_CONFIG SND_PC_CONFIG;
+static _Atomic unsigned s_rendered;
+unsigned long sndPCConfigure(const SND_PC_CONFIG* c) { return (void)c, 1; }
+unsigned long sndPCSetSynchronization(void (*enter)(void), void (*leave)(void)) { return (void)enter, (void)leave, 1; }
+unsigned long sndPCRender(int16_t* out, size_t frames) {
+  for (size_t i = 0; i < frames; i++) {
+    out[2 * i] = out[2 * i + 1] = (s_rendered + i) / 32 % 2 ? 1000 : -1000;
+  }
+  s_rendered += (unsigned)frames;
+  return 1;
+}
+int32_t __real_sndInit(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint32_t e, uint32_t f) {
+  return (void)a, (void)b, (void)c, (void)d, (void)e, (void)f, 0;
+}
+int OSDisableInterrupts(void) { return 1; }
+int OSRestoreInterrupts(int level) { return level; }
+void mkgp2pc_usage_audio(int frames) { (void)frames; }
+
+/* No device can be opened in the first 3 s. (Not by a server without any
+ * sink: SDL's PulseAudio driver of 3.2 ends the process there.) */
+SDL_AudioStream* __real_SDL_OpenAudioDeviceStream(SDL_AudioDeviceID, const SDL_AudioSpec*, SDL_AudioStreamCallback, void*);
+SDL_AudioStream* __wrap_SDL_OpenAudioDeviceStream(SDL_AudioDeviceID id, const SDL_AudioSpec* spec, SDL_AudioStreamCallback f, void* data) {
+  if (SDL_GetTicks() < 3000) {
+    SDL_SetError("none yet");
+    return NULL;
+  }
+  return __real_SDL_OpenAudioDeviceStream(id, spec, f, data);
+}
+
+int main(int argc, char** argv) {
+  const Uint64 end = (Uint64)atoi(argc > 1 ? argv[1] : "10") * 1000;
+  setvbuf(stdout, NULL, _IONBF, 0);
+  setvbuf(stderr, NULL, _IONBF, 0);
+  SDL_Init(SDL_INIT_EVENTS);
+  __wrap_sndInit(0, 0, 0, 0, 0, 0);
+  unsigned said = 0;
+  while (SDL_GetTicks() < end) {
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+      mkgp2pc_audio_event(&e);
+    }
+    SDL_Delay(10);
+    if (SDL_GetTicks() / 1000 != said) { /* a second's worth is 32000 */
+      static unsigned before;
+      const unsigned now = s_rendered;
+      said = (unsigned)(SDL_GetTicks() / 1000);
+      printf("pulled %u\n", now - before);
+      before = now;
+    }
+  }
+  return 0;
+}

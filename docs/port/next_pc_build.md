@@ -73,6 +73,11 @@ Sources: the pull requests named in each line and the pages they link.
 18. **Python が PC にあれば**（遊ばずに済む確認）
     - `python port\tools\gfxtest.py --exe build\pc-gfx-win\dist\mkgp2-gfx.exe`：最後の行が `gfxtest: PASS` か。FAIL なら表示された行を全部送ってください（gfxtest.md、1〜2 分）。余裕があれば `set MKGP2PC_RESIZABLE=1` で起動し、窓の端をドラッグしても落ちないか（前の版では必ず落ちていました）。
     - `python port\tools\ghost_check.py --iso <iso> --exe build\pc-gfx-win\dist\mkgp2-gfx.exe --jobs 1 --only ta_cup1`：4 行とも PASS か。
+19. **遊んでいる途中で PC 側が変わったとき**（[interruptions.md](interruptions.md)、PR 252）。ついでのときに、できるものだけで大丈夫です。
+   - ヘッドホンやスピーカーを切り替える、抜き差しする：音が新しい出力先から続けて鳴るか。
+   - レース中にコントローラーを抜いて、また挿す：そのまま同じコントローラーで走れるか。
+   - PC をスリープして戻す、窓を最小化して戻す、画面をロックして戻す：続きから遊べるか。スリープのあとの `gfx.log` には `standstill:` の行が出ます。
+   - ゲームが止まって「もう一度起動しますか？」という窓が出たら（新しい窓です）、`gfx.log` と `dumps` の中身を送ってください。
 
 筐体でだけ見られること：テストメニューのシステム情報のページにある品番とビルド日時です（VER の行とその下）。この吸い出しは `MK2100-1-NA-MPR0-A36`、`Feb  6 2007 08:25:20` です。違っていれば、コイン案内が英語の画像を指す理由がそれで説明できます（census.md 31）。
 

@@ -1877,7 +1877,17 @@ static int SDLCALL stall_thread(void* arg) {
   (void)arg;
   mkgp2pc_diag_prepare();
   while (true) {
+    const Uint64 before = SDL_GetTicks();
     SDL_Delay(20);
+    const Uint64 slept = SDL_GetTicks() - before;
+    if (slept > 3000) {
+      /* not the game's thread alone but the whole program stood still: the
+       * computer slept, or something stopped it. No stall of the game's. */
+      fprintf(stderr, "standstill: nothing of the program ran for %.1f s after retrace %d (the computer slept?)\n",
+              (double)slept / 1000.0, SDL_GetAtomicInt(&s_stallRetrace));
+      reported = SDL_GetAtomicInt(&s_stallBeat);
+      continue;
+    }
     if (rounds++ % 250 == 0) { /* every 5 s: the lowest point of the address space */
       unsigned long long left, largest;
       mkgp2pc_space(&left, &largest);
