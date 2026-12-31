@@ -21,6 +21,13 @@ the title and coming back, rooms made anew and waits at the title, and the
 race speed, input delay and rank agreement of each race:
 `port/tools/link_soak.py` ([census.md](census.md) section 95).
 
+The `card` plays start from an empty card slot: the first one buys the card
+in the game (a second coin), and every card play after it has to write the
+card with one play less left. Before 2026-12-31 the card was a blank one
+with no plays left, which the game gave back unread, so no card was written.
+One card through its whole life, every write compared with the play:
+`port/tools/card_life.py` ([census.md](census.md) section 97).
+
 `audio_frames` counts what was rendered for the sound device (32,000 a
 second). The device asks and the mixer answers in the same call; there is no
 queue between them that could grow.

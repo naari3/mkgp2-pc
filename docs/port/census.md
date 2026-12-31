@@ -4506,3 +4506,51 @@ MKGP2PC_MSAA=4 MKGP2PC_HIRES=1` and a hires folder made by
   these runs merged into the shipped list: 1,267 -> 1,282 rows.
 - `windows_check.py --build` on 1b9032d under Wine: PASS (stubs, selftest,
   solo, attract, versus, 28 pictures the same, stops).
+
+## 97. One card from purchase to renewal, every write checked (2026-12-31)
+
+Until now no long check wrote a card: soak.py's "card" plays used a blank
+version-2 card with no plays left, which the game gives back unread
+(section 96). soak.py now starts with an empty slot, buys the card in the
+game in its first card play (a second coin) and, after every card play,
+needs a `card: written` line and one play less on the card. Plain no-graphics
+builds now link the control port's memory commands (`sym`, `u32`, `w32`...;
+port/sanitize/control_host.c), so a tool can read the game's own numbers.
+
+`port/tools/card_life.py` plays one card through its life in one folder and
+compares every write with what the game did in that play: plays left, play
+count, coin mileage (race by race, from the game's `g_earnedCoins` and the
+mileage at race start), cup ranks (no fall, a rise only from a GP win, at
+least the round reached), items (never lost), the time attack record (the
+last run's time, course and class) and title, and reads the same values back
+from `g_playerDataAtRaceStart` in the next race. The plays go round GP, time
+attack, continue for coins after the race, restart the game, end the game
+in a race (Esc menu "quit") and kill it in a race. The card file stays in the
+work folder; nothing of it goes into a repository.
+
+Results, Linux only, build `f313aa8` plus this change:
+- No graphics, 62 plays (`--games 62`, about 40 minutes): bought in play 1,
+  plays left 50 -> 0 in play 50, the card refused at 0 and renewed for two
+  coins in play 51 (old card written once more with `update` set and kept as
+  `card.bin.bak1`, new card with everything and 50 plays), 11 more plays on
+  the new card; 19 starts of the game, 6 games ended in a race. 0 problems:
+  every write matched its play, the card was unchanged after each game
+  ended in a race, and the game read back what it wrote.
+- An earlier 56-play run and a renewal run with the first version of the
+  tool: the same, plus two challenge games (the race before shows no coins;
+  the challenge's result adds both).
+- Graphics with naari3's settings (16:9, scale 2.25, MSAA 4, hires x4
+  courses), from a card with 0 plays left: renewal, then GP, time attack, GP:
+  0 problems.
+
+Original game behaviour seen on the way, written in
+docs/behavior/card_and_unlocks.md (mkgp2-decomp): a continued race takes a
+play, the challenge game and the time attack's second pass do not; the play
+count stops at 50; the time attack record is the last run, not the best;
+renewal is offered at the card screen. No PC-only fault was found, and
+nothing for original_bugs.md.
+
+```
+python3 port/tools/card_life.py --iso ISO --games 62                 # no graphics, ~40 min
+python3 port/tools/card_life.py --iso ISO --exe WRAPPER --games 4 --card OLD.bin
+```

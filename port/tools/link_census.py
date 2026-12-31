@@ -1345,10 +1345,10 @@ def main():
         if SAN:
             HOSTCC += ["-fsanitize=" + SAN, "-fsanitize-recover=all", "-DMKGP2PC_SANITIZE"]
         port_objs, port_jobs = [], []
-        for sub in ("platform", "compat", "nogfx") + (("sanitize",) if "address" in SAN else ()) + (("sanitize", "valgrind") if VALGRIND else ()) + (("sanitize", "lockstep") if LOCKSTEP else ()) + (("sanitize",) if WIN and not GFX else ()):
+        for sub in ("platform", "compat", "nogfx") + (("sanitize",) if "address" in SAN else ()) + (("sanitize", "valgrind") if VALGRIND else ()) + (("sanitize", "lockstep") if LOCKSTEP else ()) + (("sanitize",) if not GFX and not SAN and not VALGRIND and not LOCKSTEP else ()):
             for base, _, names in os.walk(os.path.join(ROOT, "port", sub)):
                 for n in sorted(names):
-                    if (VALGRIND or LOCKSTEP or WIN) and sub == "sanitize" and n != "control_host.c":
+                    if "address" not in SAN and sub == "sanitize" and n != "control_host.c":
                         continue  # the control port's w32 yes, the red zones no
                     if GFX and sub == "nogfx" and n in GFX_REPLACED:
                         continue
