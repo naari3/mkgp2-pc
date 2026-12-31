@@ -110,6 +110,16 @@ items for the race where an item is concerned, and prints "as written",
     python3 -I port/tools/bug_check.py --iso ISO --list
     python3 -I port/tools/bug_check.py --iso ISO cans mic --control 29960
 
+The versus checks run two linked copies under gdb (the first up is the host);
+`last-items` needs `--card FILE`, a card the game wrote (`card_life.py
+--games 2` makes one; card files stay out of the repository).
+
+Probes name lines as the build's debug information numbers them: a patched
+unit's copy in `build/pc-census` starts with `#line 1`, so its line N is
+line N - 1 there (`line_of`, `line_after` in behavior_check.py; before
+2027-01-01 they were one line late for patched units; the checks that used
+one, roulette, flow, testmode and link, were run again and still agree).
+
 With `--gfx` it runs the graphics build on an Xvfb display (`--display`,
 default :140); `--shots DIR` keeps a picture a set number of frames after
 the probe first fires (the game is photographed every few frames while a
@@ -130,6 +140,9 @@ once on different `--control` ports and displays.
 | banana-voice | A banana hit is followed by the held-item announcement | as written |
 | laid | Dropped items stay until more than 3 lie; the count can go below 0 | more than 3 stayed; the count did not go below 0 in the race measured |
 | cpu-timers | The think box's bonk and hit timers count down once per computer kart | as written: 5 karts, the timer drops 4 between the first kart's call and the last |
+| vs-cpu | Versus host: every computer kart draws from kart 0's item list; the computer-DK test never holds | as written, two linked copies; but every computer kart is given the same list in versus (the frame's shared seed), so the first changes nothing |
+| vs-course | Versus course screen: with course 8 agreed and chosen the row starts from its first-page place | as written: x 742 instead of 102 |
+| last-items | With a card: the three "owns the last items" checks all look at the first; the answers do not fade | as written: item ids 61, 61, 61 for last items 6, 2, 1; alpha 0 until frame 5, then 1 |
 
 No fault of the port was found: every result is the original game's.
 The pictures `--shots` keeps show the moment the probe first fires, which
