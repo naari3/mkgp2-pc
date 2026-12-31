@@ -103,32 +103,41 @@ The "branch", "virtual" and "data only" groups, by what leads to them:
   Rainbow cup; `--poke 27:g_cupId=5`). Both compared with no difference.
 - The time attack's results, which the card play reaches since 2026-12-31
   (the password, `TaPassword_Build`, and the coin continue, `CoinContinue`).
-  Still not: the banner of a first clear (`RecordBanner`, only when
-  `RoundResult::firstClear` is set), a best record at 150 cc without the
-  ghost (`MarkCourseCompleted`, `PlayStats_IncTaBestRecord`: the time must
-  beat the course's record), first place against the ghost
-  (`MarkCourseVisited`), the result screen read back from a password still
-  held from an earlier time attack (`TaPassword_Get*` in
-  `clCSSceneAccoladeTA`'s constructor, only while `g_taPasswordValid` is
-  set), the ranking row (`TextRow`).
-- The Grand Prix with a card after a win: `clCSSceneAccolade` sets
-  `g_continueAfterGpClear` only when the local kart won the race, and
-  `clRsContinueGP` goes to the next race (`clCSSceneNextRaceGP`) only when
-  the player then chose to continue. The automatic driver does not win.
-  All cups cleared: `PlayStats_IncAllCupsClearedFinalMilestone`.
+  A best record at 150 cc without the ghost (`MarkCourseCompleted`,
+  `PlayStats_IncTaBestRecord`) and the banner of a first clear
+  (`RecordBanner`) since the same day, with
+  `--poke 38:g_ccClass=2,_ZL15taNormalRecords+12=0x4479C000` (the first
+  cup's record time 999 s): compared, no difference. Still not: first
+  place against the ghost (`MarkCourseVisited`, only at 150 cc after the
+  course was completed, so a second time attack on the same card), the
+  result screen read back from a password still held from an earlier time
+  attack (`TaPassword_Get*` in `clCSSceneAccoladeTA`'s constructor, only
+  while `g_taPasswordValid` is set), the ranking row (`TextRow`).
+- The Grand Prix after a win: since 2026-12-31 `--more-races 3` plays
+  five races in a row on one card (two coins and the item button after each;
+  the automatic driver wins them): the reward item
+  (`PlayerData_ApplyItemUnlockById`), the continue screen
+  (`clRsContinue00`), the round screen of the same cup
+  (`clFlow`'s `g_continueAfterGpClear` branch) and the fourth round's item
+  screen are compared, no difference. All cups cleared
+  (`PlayStats_IncAllCupsClearedFinalMilestone`) is not reached.
 - The first-person view (`ToggleFirstPersonView`, `SetFirstPersonView`,
   `IsIntroPlaying`): the cancel button during a race, with a coin mileage of
-  4,000 or more (`COINS_VIEW_UNLOCK`). The plays never press cancel in a
-  race.
+  4,000 or more (`COINS_VIEW_UNLOCK`). Since 2026-12-31 with
+  `--race-press cancel:20` and the mileage poke: compared, no difference.
 - Linked cabinets: the faces over the other cabinets' karts react to items
   (`clEFacePoly`, `clEFacePolyEffect`: `clEnemyFace` makes faces only for
   karts of other cabinets, and `KartDriver::RecordItemHit` asks for the
-  reaction when an item hits one); the battle's entry and next race
+  reaction when an item hits one; reached on 2026-12-31 by
+  `extra_plays.py giveversus`, two linked copies, no difference); the battle's entry and next race
   (`clFlowEntryBT`, `clFlowFigureBT`, `clCSSceneNextRaceBT`,
   `clRsContinueTaskBT`'s choices).
 - Effects that need a terrain or a hit: water, mud and splashes
   (`Effect_Water*`, `KartFx_Mud`, `KartFx_Water*`, `Effect_MudOrWater*`: a
-  kart driving into water or mud, or an item landing in it), items hitting
+  kart driving into water or mud, or an item landing in it; the kart's
+  water ring and splash, `KartFx_WaterRing`, `KartFx_WaterTip`, are reached
+  since 2026-12-31 with `--wander 15`, which steers off the driver's line
+  now and then; the mud ones never run, see below), items hitting
   a kart or held by one (`Item_Dossun_Drop` and its press effects,
   `Item_BossGaraga_CaptureKart`, the rebounds of `Item_PetitMonster` and
   `Item_TibikkoGusuri`, `Item_MameBlock_HitKart`, `Item_DeflectFromKart`,
@@ -176,6 +185,26 @@ open work.
   and nothing sets it (the constructor clears it, no other code writes it).
   So `clCSKartModel`'s scale, colour, rotation and win/placing animations
   are dead code in the original.
+- The Grand Prix's "next race" scene (`clCSSceneNextRaceGP`,
+  `clCSSceneNextRaceGP_Create`): `clRsContinueGP` goes there only when
+  `g_continueAfterGpClear` and `g_continueChosen` are both set when it is
+  made. In a Grand Prix `clResult` clears both, `clCSSceneAccolade` sets
+  only the first (on a win; it sets both only in its versus branch, the VS
+  bonus, whose results go to `clRsContinueBT` instead), and the continue
+  choice sets `g_continueChosen` after the route was chosen, while every
+  `clFlow` clears it again. Five won races in a row on a card never went
+  there.
+- Mud splashes (`KartFx_Mud_Update`, and the mud kind of
+  `KartFx_MudOrWaterTip` and of the item splashes): they need a ground
+  triangle with the mud-splash attribute (`TERRAINF_MUD_SPLASH`, 0x80).
+  Counting the attributes of every triangle of each Grand Prix course's
+  collision grid (2026-12-31, gdb at the first `Terrain_GetGroundHeight` of
+  a race, all 55 GP plays) found 0x80 only on the DK cup's short course
+  (118 of 4249 triangles), and on the DK cup
+  `Terrain_ApplyCup2FlagPatch` turns it into water (0x40) before anything
+  reads it. No other course has it (the battle stages were not counted).
+  Driving off the line on all 55 courses with a breakpoint on
+  `KartFx_Mud_Update` never stopped either.
 - A base class's virtual function that every class made from it replaces
   (`clInputInterface`'s input functions: the game makes only
   `clInputJAMMA`); some of "virtual, class used" is of this kind.
