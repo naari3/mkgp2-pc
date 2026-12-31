@@ -172,7 +172,7 @@ def out_of_time(last):
     the winner finished. Returns the note for the report, or None."""
     karts = []
     for line in last:
-        m = re.search(r"node (-?\d+) lap (-?\d+) rank (\d+) time ([\d.]+) ended (\d)", line)
+        m = re.search(r"node (-?\d+) lap (-?\d+) rank (\d+)\b.* time ([\d.]+) ended (\d)", line)
         if m is None:
             return None
         karts.append((int(m.group(1)), int(m.group(2)), float(m.group(4)), m.group(5) == "1"))
