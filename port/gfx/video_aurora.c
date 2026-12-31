@@ -10,6 +10,7 @@
 #include <SDL3/SDL.h>
 #include <dolphin/gx.h>
 #include <dolphin/vi.h>
+#include <math.h>
 
 #include "port_settings.h"
 #include "mkgp2pc/control.h"
@@ -1330,6 +1331,11 @@ int __wrap_main(int argc, char** argv) {
    * otherwise, and then nothing is drawn at all. For tests on machines
    * without a graphics card (port/tools/wine_gfx.sh). */
   config.allowCpuAdapter = getenv("MKGP2PC_ALLOW_CPU") != NULL;
+  {
+    /* MKGP2PC_VSYNC=1: present in step with the display (display_check) */
+    const char* v = getenv("MKGP2PC_VSYNC");
+    config.vsync = v != NULL && strcmp(v, "0") != 0;
+  }
   const char* msaaText = getenv("MKGP2PC_MSAA");
   if (msaaText != NULL && msaaText[0] != 0 && strcmp(msaaText, "0") != 0 && strcmp(msaaText, "1") != 0) {
     /* WebGPU knows one and four samples only */
@@ -1449,6 +1455,7 @@ static void quit_now(void) {
 void mkgp2pc_video_quit(void) { quit_now(); }
 
 static Uint64 s_limitWanted; /* how long the last frame_limit meant to sleep */
+static bool s_limitOn;       /* the clock paced the last frame (normal speed) */
 static void frame_limit(void) {
   static Uint64 next;
   static int off = -1;
@@ -1457,19 +1464,135 @@ static void frame_limit(void) {
     off = getenv("MKGP2PC_NOLIMIT") != NULL;
   }
   s_limitWanted = 0;
-  if (off || s_fast || s_fastHeld || mkgp2pc_boot_fast) {
+  s_limitOn = !(off || s_fast || s_fastHeld || mkgp2pc_boot_fast);
+  if (!s_limitOn) {
     next = 0; /* the pace starts afresh when the limit comes back */
     return;
   }
   Uint64 now = SDL_GetTicksNS();
-  if (next == 0 || now > next + 4 * period) {
-    next = now; /* first frame, or too far behind to catch up */
+  if (next == 0) {
+    next = now;
+  } else if (now >= next + period) {
+    /* A frame later than one whole period: the beats it missed are given
+     * up, like the cabinet's retraces that pass while a frame is still
+     * being made. Catching all of them up would start several frames at
+     * once, and the display would show only the last of them. A frame late
+     * by less than a period is still caught up by the next one, which keeps
+     * small irregularities from adding up. */
+    next += (now - next) / period * period;
   }
   if (now < next) {
     s_limitWanted = next - now;
-    SDL_DelayNS(next - now);
+    /* sleeps in steps of 1 ms and waits out the last part, so that the
+     * frame does not start a timer tick late (SDL_DelayNS alone is late by
+     * up to the timer's resolution, which differs from machine to machine) */
+    SDL_DelayPrecise(next - now);
   }
   next += period;
+}
+
+/*
+ * Frame pacing and what the display makes of it (docs/port/census.md 85).
+ *
+ * The game's frames are paced above, by the clock, at 59.94 a second like
+ * the cabinet's video signal. The window is presented without waiting for
+ * the display (AuroraConfig.vsync is false: Aurora takes the "mailbox" mode,
+ * else "immediate"): each refresh of the display shows the newest finished
+ * frame. A display that refreshes 60.00 times a second therefore shows one
+ * frame twice about every 16.7 s (1 / (60.00 - 59.94)), and while a frame
+ * finishes close to a refresh, timing noise can make one frame show twice
+ * and the next not at all. A display of 120 or 144 Hz shows each frame for
+ * 2 or 3 refreshes. None of this is visible to the program; the line
+ * "pace: display ..." in the log says which case the window is in.
+ * MKGP2PC_VSYNC=1 presents in step with the display instead ("fifo": no
+ * frame is left out, none is torn); the game keeps its own 59.94 pace.
+ *
+ * What the program does see is the start of each of its frames: pace_note
+ * counts the frames whose start is more than 2 ms away from where the clock
+ * would put it, at normal speed, and pace_report writes "pace:" lines with
+ * the count and the largest deviation (at each race end and on the way back
+ * to the title).
+ */
+typedef struct {
+  unsigned frames, off, late;
+  double longest, shortest, lateMax;
+} Pace;
+static Pace s_pace[2]; /* 0 a race after its first 120 frames, 1 the rest */
+static void pace_note(int k, Uint64 interval, Uint64 slept) {
+  const double period = 1001.0 / 60.0;
+  Pace* p = &s_pace[k];
+  double ms = (double)interval / 1e6;
+  p->frames++;
+  if (ms > period + 2.0 || ms < period - 2.0) {
+    p->off++;
+  }
+  if (ms > p->longest) {
+    p->longest = ms;
+  }
+  if (p->shortest == 0.0 || ms < p->shortest) {
+    p->shortest = ms;
+  }
+  if (s_limitWanted != 0) {
+    double late = ((double)slept - (double)s_limitWanted) / 1e6;
+    if (late > 1.0) {
+      p->late++;
+    }
+    if (late > p->lateMax) {
+      p->lateMax = late;
+    }
+  }
+}
+static void pace_report(int k, const char* what) {
+  Pace* p = &s_pace[k];
+  if (p->frames != 0) {
+    fprintf(stderr,
+            "pace: %s: %u frames at normal speed, %u started more than 2 ms off the 16.68 ms beat "
+            "(longest %.1f ms, shortest %.1f ms); sleep more than 1 ms late %u times (most %.1f ms)\n",
+            what, p->frames, p->off, p->longest, p->shortest, p->late, p->lateMax);
+  }
+  memset(p, 0, sizeof(*p));
+}
+/* The display the window is on, looked at two seconds in and then every
+ * five seconds; a line when its rate changes (another display, another
+ * mode). */
+static void display_check(void) {
+  static float shown = -1.0f;
+  if (s_window == NULL || s_retrace < 120 || s_retrace % 300 != 120) {
+    return;
+  }
+  SDL_DisplayID id = SDL_GetDisplayForWindow(s_window);
+  const SDL_DisplayMode* mode = id != 0 ? SDL_GetCurrentDisplayMode(id) : NULL;
+  float hz = 0.0f;
+  if (mode != NULL) {
+    hz = mode->refresh_rate_numerator > 0 && mode->refresh_rate_denominator > 0
+             ? (float)mode->refresh_rate_numerator / (float)mode->refresh_rate_denominator
+             : mode->refresh_rate;
+  }
+  if (hz == shown) {
+    return;
+  }
+  shown = hz;
+  const double game = 60000.0 / 1001.0;
+  const char* name = id != 0 ? SDL_GetDisplayName(id) : NULL;
+  bool vsync = getenv("MKGP2PC_VSYNC") != NULL && strcmp(getenv("MKGP2PC_VSYNC"), "0") != 0;
+  char what[160];
+  if (hz <= 0.0f) {
+    snprintf(what, sizeof(what), "rate unknown");
+  } else if (hz < game - 0.3) {
+    snprintf(what, sizeof(what), "slower than the game: about %.0f frames a second are never shown", game - hz);
+  } else if (hz < game + 0.3) {
+    double beat = fabs(hz - game) > 1e-4 ? 1.0 / fabs(hz - game) : 0.0;
+    if (beat > 0.0) {
+      snprintf(what, sizeof(what), "one frame %s about every %.1f s%s", hz > game ? "shows twice" : "is left out", beat,
+               vsync ? "" : ", more while frames finish close to a refresh");
+    } else {
+      snprintf(what, sizeof(what), "in step with the game%s", vsync ? "" : ", frames finish close to a refresh at times");
+    }
+  } else {
+    snprintf(what, sizeof(what), "each frame shows for %.0f or %.0f refreshes", floor(hz / game), ceil(hz / game));
+  }
+  fprintf(stderr, "pace: display %.3f Hz (%s), game %.3f Hz, %s: %s\n", hz, name != NULL ? name : "?", game,
+          vsync ? "presented in step with the display (MKGP2PC_VSYNC)" : "presented without waiting for the display", what);
 }
 
 /* Full speed (F10/Tab): the game's frames come as fast as the machine makes
@@ -1972,6 +2095,7 @@ void VIWaitForRetrace(void) {
   if (flow != s_flow && !s_inFrame) {
     s_flow = flow;
     if (flow == MKGP2PC_FLOW_MENU) { /* what grows from game to game, docs/port/soak.md */
+      pace_report(1, "outside races");
       Mkgp2pcUsage u;
       mkgp2pc_usage(&u);
       fprintf(stderr, "usage: address space %llu MB taken, %llu MB free, %llu MB in one piece; private %llu MB; %d threads, %d handles\n",
@@ -2013,6 +2137,13 @@ void VIWaitForRetrace(void) {
   t[3] = SDL_GetTicksNS();
   frame_limit();
   t[4] = SDL_GetTicksNS();
+  if (s_limitWanted != 0 && !menuFrame) {
+    /* The window's events once more after the sleep: a key, button, wheel
+     * or pedal change that came during it reaches the game in this frame
+     * (keyboard_tick below), not one frame later. The cabinet's I/O board
+     * likewise samples its inputs when the game asks, after the retrace. */
+    pump_events();
+  }
   if (menuFrame) {
     /* A frame of the stopped game: no retrace is counted and the inputs
      * are not read, so that a recording of the inputs does not see the time
@@ -2073,6 +2204,18 @@ void VIWaitForRetrace(void) {
   hires_ask();
   mkgp2pc_skip_draw = s_inFrame && !show_next_frame();
   t[6] = lastReturn = SDL_GetTicksNS();
+  {
+    static unsigned raceFrames;
+    bool live = g_frameHooks.begin != NULL;
+    if (!live && raceFrames != 0) {
+      pace_report(0, "race");
+    }
+    raceFrames = live ? raceFrames + 1 : 0;
+    if (s_limitOn && !skip && t[0] != 0) {
+      pace_note(live && raceFrames > 120 ? 0 : 1, t[6] - t[0], t[4] - t[3]);
+    }
+  }
+  display_check();
   spike_log(t, skip);
   hitch_log();
   stall_beat(true);
