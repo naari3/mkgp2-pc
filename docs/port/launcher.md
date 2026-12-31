@@ -48,6 +48,15 @@ codes). `mkgp2-launcher.exe --run` starts the game with the saved settings
 without showing the window (for a shortcut); it does not wait, so no exit
 code is written then. `run-gfx.cmd` still works and ignores the ini file.
 
+When the game cannot be started the window says why and what to do (PR for
+the 12-22 upgrade rehearsal, next_pc_build.md): no ISO chosen yet (choose it
+with ISO を選ぶ on 基本), the chosen ISO is gone (choose it again), the game
+program is not next to the settings program, or the folder cannot be
+written (the settings file or `gfx.log` cannot be made: move the whole
+folder somewhere writable, for example under Documents, not Program Files).
+Checked under Wine with a Japanese locale, including a folder and an ISO
+path with Japanese letters and spaces.
+
 ## Pages and what they set
 
 The window carries labels and controls only, no explanatory sentences (the
