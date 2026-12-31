@@ -46,6 +46,10 @@ static int s_nfn;
 static Obj* s_obj;
 static int s_nobj;
 static int* s_byHost;  /* (indices of s_fn by host address) */
+static struct Alias { uint32_t host, ppc; } * s_alias; /* other host entries of a function (sorted by host) */
+static int s_nalias;
+static struct { uint32_t host, size; } * s_vt; /* the port's virtual tables (sorted) */
+static int s_nvt;
 static int* s_objByHost; /* (of the s_obj that have one, by it) */
 static int s_nobjByHost;
 /* 64-bit integers in objects of the game: the console has the high word
@@ -118,6 +122,12 @@ static uint32_t place(uint32_t a, int write) {
     snprintf(s_why, sizeof s_why, "uses %s", o->name);
     siglongjmp(s_stop, 1);
   }
+  if (o && o->host == 2) { /* a static's guard (lockstep_check.py): set */
+    static uint32_t one[2] = {0x01010101u, 0x01010101u};
+    static uint32_t scratch[2];
+    if (write) return (uint32_t)(uintptr_t)scratch + (a - o->ppc) % 8;
+    return (uint32_t)(uintptr_t)one + (a - o->ppc) % 8;
+  }
   if (o && o->host) return a - o->ppc + o->host;
   if (write) stop("write to an object without a counterpart", 0, a);
   return 0;
@@ -176,7 +186,7 @@ static uint64_t env_read(uint32_t a, int n) {
     if (n == 8) return env_read(a, 4) << 32 | env_read(a + 4, 4);
     for (int i = n; i-- > 0;) v = v << 8 | *(uint8_t*)(uintptr_t)(a + i);
     /* a float copied to the stack as a word, taken for a pointer on the way */
-    if (gk_float_load && STATIC(v)) { Obj* o = object(v); if (o && o->host > 1) v = v - o->ppc + o->host; }
+    if (gk_float_load && STATIC(v)) { Obj* o = object(v); if (o && o->host > 2) v = v - o->ppc + o->host; }
     return v;
   }
   Obj* o = STATIC(a) ? object(a) : NULL;
@@ -202,7 +212,9 @@ static uint64_t env_read(uint32_t a, int n) {
   }
   return n == 4 && !gk_float_load ? to_console(v) : v;
 }
+#define GX_PIPE(a) ((a) - 0xCC008000u < 0x20u) /* the write-gather pipe: vertex data of an inline GXPosition*() */
 static void env_write(uint32_t a, int n, uint64_t v) {
+  if (GX_PIPE(a)) return; /* what goes to the graphics processor */
   if (a - (uint32_t)(uintptr_t)s_stack < PSTACK) {
     if (n == 8) { env_write(a, 4, v >> 32); env_write(a + 4, 4, (uint32_t)v); return; }
     for (int i = 0; i < n; i++, v >>= 8) *(uint8_t*)(uintptr_t)(a + i) = v;
@@ -218,14 +230,36 @@ static void env_write(uint32_t a, int n, uint64_t v) {
   }
 }
 
+/* A GX call that only sends commands to the graphics processor and gives
+ * nothing back: the console's side goes on without it, the port's sends its
+ * own to the port's renderer. What reaches the screen is not compared, the
+ * rest of the function is. (GXInit* fill objects of the game, GXGet* answer:
+ * those still stop the comparison.) */
+static int gx_command(const char* name) {
+  static const char* const prefix[] = {"GXSet", "GXLoad", "GXInvalidate", "GXClear", "GXBegin", "GXCallDisplayList",
+                                       "GXDrawDone", "GXWaitDrawDone", "GXPixModeSync", "GXTexModeSync",
+                                       "GXCopyDisp", "GXCopyTex", "GXAbortFrame", "GXFlush"};
+  if (strncmp(name, "GX", 2) != 0 || strstr(name, "Callback") || strstr(name, "Fifo")) return 0;
+  for (size_t i = 0; i < sizeof prefix / sizeof *prefix; i++)
+    if (strncmp(name, prefix[i], strlen(prefix[i])) == 0) return 1;
+  return 0;
+}
 static void console_step(uint32_t ppc);
 static int s_tracing;
 static uint32_t s_strcmp, s_strcpy, s_record;
 static int env_call(uint32_t* fn) {
   if (!STATIC(*fn)) { /* a pointer out of the port's memory */
     Fn* f = by_host(*fn);
-    if (!f) stop("call through a pointer to", 0, *fn);
-    *fn = f->ppc;
+    if (f) *fn = f->ppc;
+    else {
+      int lo = 0, hi = s_nalias;
+      while (lo < hi) {
+        int m = (lo + hi) / 2;
+        if (s_alias[m].host < *fn) lo = m + 1; else hi = m;
+      }
+      if (lo == s_nalias || s_alias[lo].host != *fn) stop("call through a pointer to", 0, *fn);
+      *fn = s_alias[lo].ppc;
+    }
   }
   int lo = 0, hi = s_nforeign;
   while (lo < hi) {
@@ -238,6 +272,8 @@ static int env_call(uint32_t* fn) {
     const char* os = s_foreignName[lo];
     if (strcmp(os, "OSRestoreInterrupts") == 0 || strcmp(os, "__dt__11ScopedTimerFv") == 0) return 1;
     if (strcmp(os, "OSDisableInterrupts") == 0 || strcmp(os, "OSGetTick") == 0) { gk_r[3] = 1; return 1; }
+    if (strcmp(os, "DebugPrintf") == 0) return 1; /* a line on the console's debug output, nothing in memory */
+    if (gx_command(os)) return 1;
     snprintf(s_why, sizeof s_why, "calls %s", s_foreignName[lo]);
     siglongjmp(s_stop, 1);
   }
@@ -292,6 +328,7 @@ static void port_step(Fn* f, const uint32_t* arg) {
     if (*s == 'f') { if (n < 3) memcpy(&t->f[n++], arg, 4); arg++; }
     else if (*s == 'd') { double d; memcpy(&d, arg, 8); if (n < 3) t->f[n++] = d; arg += 2; }
     else if (*s == 'l') arg += 2;
+    else if (*s == 'K') { strtol(s + 1, (char**)&s, 10); s--; }
     else if (*s == 'V') { int size = strtol(s + 1, (char**)&s, 10); s--; if (g < 3) t->r[g++] = 0; arg += (size + 3) / 4; }
     else { if (g < 3) t->r[g++] = *arg; arg++; }
   }
@@ -354,6 +391,11 @@ static void run_console(Call* c, uint32_t* sp) {
       gk_r[gi++] = arg[1];
       gk_r[gi++] = arg[0];
       arg += 2;
+      continue;
+    case 'K': /* no argument on the port's side: a constant for the console (a destructor's flag) */
+      v = (uint32_t)strtol(s + 1, (char**)&s, 10);
+      s--;
+      if (gi <= 10) gk_r[gi++] = v;
       continue;
     case 'V': { /* a struct by value: the console gets its address */
       int size = strtol(s + 1, (char**)&s, 10);
@@ -430,16 +472,36 @@ static int same(uint32_t v, uint32_t h) {
   if (v - (uint32_t)(uintptr_t)s_stack < PSTACK) return 1;
   if (STATIC(v)) {
     Obj* o = object(v);
-    if (o && o->host > 1 && v - o->ppc + o->host == h) return 1;
+    if (o && o->host > 2 && v - o->ppc + o->host == h) return 1;
     Obj* next = object(v + 0x40); /* (row -1 of an array) */
-    if (next && next->host > 1 && v - next->ppc + next->host == h) return 1;
-    return !(o && o->host > 1) && h >= 0x08048000u && h < s_end; /* code, a string */
+    if (next && next->host > 2 && v - next->ppc + next->host == h) return 1;
+    return !(o && o->host > 2) && h >= 0x08048000u && h < s_end; /* code, a string */
   }
   return 0;
 }
 
 static void report(void);
 static int s_next;
+static int vtable(uint32_t v) {
+  Obj* o = object(v);
+  return o && o->ppc == v && strncmp(o->name, "__vt__", 6) == 0;
+}
+static int vtable_host(uint32_t h) { /* inside one of the port's virtual tables */
+  int lo = 0, hi = s_nvt;
+  while (lo < hi) {
+    int m = (lo + hi) / 2;
+    if (s_vt[m].host <= h) lo = m + 1; else hi = m;
+  }
+  return lo && h - s_vt[lo - 1].host < s_vt[lo - 1].size;
+}
+static uint32_t s_page = 1; /* a page found mapped during this comparison */
+static int mapped(uint32_t a) {
+  unsigned char in;
+  if ((a & ~4095u) == s_page) return 1;
+  if (mincore((void*)(uintptr_t)(a & ~4095u), 4096, &in) != 0) return 0;
+  s_page = a & ~4095u;
+  return 1;
+}
 
 static void note(Call* c, const char* where, uint32_t v, uint32_t h) {
   float a, b;
@@ -474,19 +536,31 @@ uint32_t lockstep_leave(uint32_t eax, uint32_t edx, uint8_t* fpu, uint32_t esp) 
     case 'i': if (!same(c->r3, eax)) { n++; note(c, "result", c->r3, eax); } break;
     case 'l': if (c->r4 != eax || c->r3 != edx) { n++; note(c, "result", c->r4, eax); } break;
     }
+    s_page = 1;
     for (int i = 0; i < c->w.n; i++) {
       Word* w = &c->w.w[i];
       if (w->at >= c->args - 0x10000 && w->at < c->argsEnd) continue;
       uint32_t v = 0, h = 0, m = 0;
       memcpy(&v, w->b, 4);
+      if (!mapped(w->at)) { /* the port has given the memory back meanwhile (a destructor's delete) */
+        if (f->notes++ < (unsigned)s_notes) fprintf(s_out, "  %s: wrote %08x, no longer the port's\n", f->name, w->at);
+        continue;
+      }
       memcpy(&h, (void*)(uintptr_t)w->at, 4);
+      if (w->mask == 15 && STATIC(v) && vtable(v) && vtable_host(h)) {
+        /* a destructor (this one or one it reached) sets each base's table
+         * pointer on the way down; the object is dead after it, and clang
+         * leaves out those stores. (A constructor's table pointer is the
+         * same one on both sides and passes above.) */
+        continue;
+      }
       for (int k = 0; k < 4; k++) if (w->mask >> k & 1) m |= 0xFFu << (8 * k);
       if (w->mask == 15 ? same(v, h) : ((v ^ h) & m) == 0) continue;
       uint32_t* arg = (uint32_t*)(uintptr_t)c->args + 2;
       const char* name = NULL;
       uint32_t off = 0;
       for (int k = 0; k < s_nobj; k++)
-        if (s_obj[k].host > 1 && w->at - s_obj[k].host < s_obj[k].size) { name = s_obj[k].name; off = w->at - s_obj[k].host; break; }
+        if (s_obj[k].host > 2 && w->at - s_obj[k].host < s_obj[k].size) { name = s_obj[k].name; off = w->at - s_obj[k].host; break; }
       if (name && (strcmp(name, "g_spriteProfileTimes") == 0 || strstr(name, "Tick"))) continue; /* measured times */
       n++;
       if (name) snprintf(buf, sizeof buf, "%.100s+%x", name, off);
@@ -595,6 +669,12 @@ __attribute__((constructor)) static void start(void) {
     } else if (sscanf(line, "D %x %x %x %s", &x, &y, &z, a) == 4) {
       if (s_nobj % 4096 == 0) s_obj = realloc(s_obj, (s_nobj + 4096) * sizeof *s_obj);
       s_obj[s_nobj++] = (Obj){x, y, z, strdup(a)};
+    } else if (sscanf(line, "V %x %x", &x, &y) == 2) {
+      if (s_nvt % 1024 == 0) s_vt = realloc(s_vt, (s_nvt + 1024) * sizeof *s_vt);
+      s_vt[s_nvt].host = x, s_vt[s_nvt++].size = y;
+    } else if (sscanf(line, "H %x %x", &x, &y) == 2) {
+      if (s_nalias % 1024 == 0) s_alias = realloc(s_alias, (s_nalias + 1024) * sizeof *s_alias);
+      s_alias[s_nalias].host = x, s_alias[s_nalias++].ppc = y;
     } else if (sscanf(line, "X %x %s", &x, a) == 2) {
       if (s_nforeign % 1024 == 0) {
         s_foreign = realloc(s_foreign, (s_nforeign + 1024) * 4);
@@ -608,7 +688,7 @@ __attribute__((constructor)) static void start(void) {
   for (int i = 0; i < s_nfn; i++) s_byHost[i] = i;
   qsort(s_byHost, s_nfn, sizeof(int), cmp_host);
   s_objByHost = malloc(s_nobj * sizeof(int));
-  for (int i = 0; i < s_nobj; i++) if (s_obj[i].host > 1) s_objByHost[s_nobjByHost++] = i;
+  for (int i = 0; i < s_nobj; i++) if (s_obj[i].host > 2) s_objByHost[s_nobjByHost++] = i;
   qsort(s_objByHost, s_nobjByHost, sizeof(int), cmp_objHost);
   s_stack = mmap(NULL, PSTACK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   struct sigaction sa;

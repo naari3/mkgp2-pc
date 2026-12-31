@@ -34,7 +34,10 @@ WORK = os.path.join(ROOT, "build", "lockstep")
 # can run under the interpreter
 PURE = re.compile(r"(PS|C_)(MTX|VEC|QUAT)|(__ieee754_|__kernel_)?(sin|cos|tan|asin|acos|atan2?|fmod|pow|exp|log|floor|ceil|"
                   r"ldexp|frexp|modf|copysign|sqrt|rem_pio2)f?$|mem(cpy|set|move|cmp)$|str(len|cmp|cpy|ncpy|ncmp|chr|cat)$|"
-                  r"abs$|__fill_mem$|__cvt_|__div2|__mod2|__sh[lr]2|_(save|rest)[gf]pr")
+                  r"abs$|__fill_mem$|__cvt_|__div2|__mod2|__sh[lr]2|_(save|rest)[gf]pr|s?rand$|__construct_array$|__destroy_arr$|GXProject$")
+
+# objects of main.dol that live under another name in the port's own code
+ALIAS = {"g_lcgState": "mkgp2pc_rand_next"}  # MSL's rand() state, port/compat/msl_rand.c
 
 
 def signatures():
@@ -102,7 +105,7 @@ def signatures():
 
 
 # variables main.dol has under such names never change
-CONSTANT = re.compile(r"lbl_|jumptable_|@|__vt__|__RTTI|str_|s_[A-Z]")
+CONSTANT = re.compile(r"lbl_|jumptable_|@|__vt__|__RTTI|str_|s_[A-Z]|__ctype_map$|Unit01$")
 
 # 64-bit integers in the game's classes: a piece of a method's name, the offset
 WIDE = [("__13ItemEffectBusF", 0x10), ("__13ItemEffectBusF", 0x18)]
@@ -119,8 +122,15 @@ def table(args):
     code, data = collections.defaultdict(set), collections.defaultdict(set)
     at = collections.defaultdict(set)
     end = 0
-    for line in subprocess.run(["nm", exe], capture_output=True, text=True).stdout.splitlines():
+    sizes = {}  # host address of an object -> its size
+    vtables = []  # the port's virtual tables (host address, size)
+    for line in subprocess.run(["nm", "-S", exe], capture_output=True, text=True).stdout.splitlines():
         p = line.split()
+        if len(p) == 4:
+            sizes[int(p[0], 16)] = int(p[1], 16)
+            if p[3].startswith("_ZTV"):
+                vtables.append((int(p[0], 16), int(p[1], 16)))
+            del p[1]
         if len(p) != 3:
             continue
         a, t, n = int(p[0], 16), p[1], p[2]
@@ -145,7 +155,23 @@ def table(args):
                 game.add(p[2])
     only = re.compile(args.only) if args.only else None
     skip = re.compile(args.skip) if args.skip else None
-    fns, objs, foreign, strings = [], [], [], []
+    fns, objs, foreign, strings, aliases = [], [], [], [], []
+    # The wrappers clang's virtual tables hold for a deleting destructor with
+    # MWCC's flag (`__mwdt._ZN…D0Ev`, link_census.py), by the MWCC name of the
+    # destructor: a virtual call through one runs the console's destructor
+    # with the flag the console's code passed.
+    renamed = {}
+    for path in glob.glob(os.path.join(BUILD, "*.cxxsyms")):
+        for line in open(path):
+            p = line.split()
+            if len(p) >= 2:
+                renamed[p[0]] = p[1]
+    wrapped = collections.defaultdict(set)
+    for n, hs in code.items():
+        if n.startswith("__mwdt."):
+            m = re.match(r"mkgp2pc_dt[012]__(.+)$", renamed.get(n[7:], ""))
+            if m:
+                wrapped[m.group(1)] |= hs
     for line in open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8"):
         m = re.match(r"(\S+) = (\.\w+):0x(\w+); // type:(\w+)(?: size:0x(\w+))?", line)
         if not m:
@@ -155,23 +181,45 @@ def table(args):
             strings.append((name.upper(), addr))
         if kind == "function":
             hosts = code.get(name) or set()
+            extra = ""
+            # A constructor or destructor: the port's own body, not the bridge
+            # with MWCC's calling convention (link_census.py cxx_thunks). The
+            # Itanium destructor has no flag; the console's gets -1 (destroy,
+            # no delete) or 0 (the base part).
+            for prefix, flag in (("mkgp2pc_ct__", ""), ("mkgp2pc_ct2__", ""), ("mkgp2pc_dt1__", "K-1"), ("mkgp2pc_dt2__", "K0")):
+                if name.startswith(prefix[8:10] == "ct" and "__ct__" or "__dt__") and len(code.get(prefix + name) or ()) == 1:
+                    hosts, extra = code[prefix + name], flag
+                    break
             if len(hosts) != 1:
                 if hosts:  # static functions of the same name
                     foreign.append((addr, "ambiguous:" + name))
+                elif re.match(r"v?s?n?printf$", name):
+                    foreign.append((addr, name))  # MSL's formatter does not come through the interpreter whole
                 continue
             h = next(iter(hosts))
             sig = next((sigs[n] for n in sorted(at[h]) if n in sigs), None)
             if sig and at[h] & game:
-                fns.append((addr, h, int(name == "main" or not (only and not only.search(name) or skip and skip.search(name))), sig, name))
+                for other in (wrapped.get(name, set()) | (code.get(name, set()) if extra or hosts is not code.get(name) else set())) - {h}:
+                    aliases.append((other, addr))  # (and the bridge with MWCC's convention)
+                fns.append((addr, h, int(name == "main" or not (only and not only.search(name) or skip and skip.search(name))), sig + extra, name))
             elif not PURE.match(name):
                 foreign.append((addr, name))
         elif kind == "object" and size:
-            hosts = data.get(name) or data.get(re.sub(r"\$\d+$", "", name)) or set()
+            hosts = data.get(ALIAS.get(name, name)) or data.get(re.sub(r"\$\d+$", "", name)) or set()
             host = next(iter(hosts)) if len(hosts) == 1 else 0
-            if name not in mentioned and re.sub(r"\$\d+$", "", name) not in mentioned and not name.startswith("__vt__"):
+            if name in ALIAS:
+                pass
+            elif name not in mentioned and re.sub(r"\$\d+$", "", name) not in mentioned and not name.startswith("__vt__"):
                 host = 0  # (a place the linker script keeps; the source has another name)
-            if not host and (sect in (".bss", ".sbss") or sect in (".data", ".sdata") and not CONSTANT.match(name)):
+            if not host and re.match(r"init\$\d+$", name):
+                host = 2  # MWCC's guard of a function's static: the port has none for a constant start value; reads as 1
+            elif not host and (sect in (".bss", ".sbss") or sect in (".data", ".sdata") and not CONSTANT.match(name)):
                 host = 1  # its value is the port's to know: a function that reads it is given up
+            if host > 1 and sect in (".rodata", ".sdata2") and 0 < sizes.get(host, size) < size:
+                # symbols.txt gives some constant objects a size that covers
+                # the unnamed tables behind them (g_dashSetsYI and
+                # WarpDashMgr.cpp's warpTable): those are read from main.dol
+                size = sizes[host]
             objs.append((addr, size, host, name))
     with open(os.path.join(WORK, "table"), "w") as f:
         f.write("DOL %s\nOUT %s\nEACH %d\nINNER %d\nNOTES %d\nEND %x\n" % (dol, os.path.join(WORK, "notes"), args.each, args.inner, args.notes, end))
@@ -188,6 +236,10 @@ def table(args):
             f.write("D %x %x %x %s\n" % x)
         for x in sorted(foreign):
             f.write("X %x %s\n" % x)
+        for x in sorted(set(aliases)):
+            f.write("H %x %x\n" % x)
+        for x in sorted(set(vtables)):
+            f.write("V %x %x\n" % x)
     print("%d functions, %d objects (%d of them only in main.dol), %d functions out of bounds" % (
         len(fns), len(objs), sum(1 for o in objs if o[2] < 2), len(foreign)))
 
