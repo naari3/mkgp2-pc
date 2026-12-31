@@ -439,6 +439,70 @@ def make_ctor(funcs, cls, k, rnd):
     return None
 
 
+def callback_like(f):
+    """A function with the shape of an item's tick or an effect's update."""
+    p = f["params"]
+    return (f["ret"][0] == "void" and len(p) == 1 and p[0][0] == "ptr" and p[0][1][0] == "struct"
+            and p[0][1][3] in ("ItemObject", "DrawEffect"))
+
+
+def item_ticks(g, gvars):
+    """The item kinds by their tick function (g_itemClassTable, read from
+    the running game): {tick address: kind}."""
+    for sym, ty in gvars:
+        if sym == "g_itemClassTable" and ty[0] == "array" and ty[1][0] == "struct":
+            row = ty[1][2]
+            tick = next((off for n, off, _ in ty[1][4] if n == "tick"), None)
+            ok, out, _ = g.send("sym g_itemClassTable")
+            if tick is None or not ok or not row:
+                return {}
+            base = int(out[0].split()[-1], 16)
+            words = []
+            for (ok, out, _) in g.batch(["u32 0x%x 1024" % (base + k) for k in range(0, ty[2], 4096)]):
+                words += [int(x, 16) for line in out for x in line.split(":", 1)[1].split()] if ok else []
+            kinds = {}
+            for kind in range(ty[2] // row):
+                at = (kind * row + tick) // 4
+                if at < len(words) and words[at]:
+                    kinds.setdefault(words[at], kind)
+            return kinds
+    return {}
+
+
+def make_runner(cls, name, family, tick_kind, host_names):
+    """When no item or effect in the race runs the function, one made the
+    game's way in the same copy: an item of the kind whose tick leads to it
+    (ItemObject_SpawnWithAlias, owned by the first kart, ticked for a while),
+    an effect with the function, or the update that leads to it, as its
+    callback (DrawEffect_SpawnDirect, following the first kart). Returns
+    (steps before the call, the object's word, a note) or None."""
+    if cls == "ItemObject":
+        # the kind whose tick is nearest: the function itself, then its callers, then theirs
+        for host, kind in sorted(tick_kind.items(), key=lambda x: (family.get(host_names.get(x[0]), 9), x[1])):
+            tick = host_names.get(host)
+            if tick in family:
+                steps = ["RaceSlot_GetDriverPtr__Fi i 0", "ItemObject_SpawnWithAlias__Fii i 0x%x 0" % kind,
+                         "ItemObject_SetOwner__FP10ItemObjectiP10KartDriver v $2 0 $1",
+                         "RaceSlot_GetDriverPtr__Fi i 1", "w32 $2+0x%x $4" % (0xEC + 0x9C)]  # common.target: the next kart
+                if tick != name:
+                    steps += ["rep 30", "%s v $2" % tick, "end"]
+                    return steps, "$2", "item 0x%x made, %s" % (kind, tick), []
+                return steps + ["rep 60"], "$2", "item 0x%x made, ticked 60 times" % kind, ["end"]
+        return None
+    known = set(host_names.values())
+    updates = sorted((x for x in family if x.endswith("__FP10DrawEffect") and x in known), key=lambda x: (family[x], x))
+    if name in updates:
+        updates = [name]
+    if not updates:
+        return None
+    steps = ["DrawEffect_SpawnDirect__FPFP10DrawEffect_v i %s" % updates[0], "RaceSlot_GetDriverPtr__Fi i 0",
+             "w32 $1+0x%x $2" % (0xCC + 0x50), "w32 $1+0xcc $2"]  # work.driver, work.target
+    if updates[0] != name:
+        steps += ["rep 10", "%s v $1" % updates[0], "end"]
+        return steps, "$1", "effect made, %s" % updates[0], []
+    return steps + ["rep 30"], "$1", "effect made, updated 30 times", ["end"]
+
+
 class Game:
     def __init__(self, args, port):
         self.args, self.port = args, port
@@ -615,6 +679,7 @@ def main():
         objects = find_objects(g, gvars, set(c for _, _, f in plan for t in f["params"] if t[0] == "ptr" and t[1][0] == "struct"
                                              for c in [t[1][1]]), derived, args.budget)
         say("objects of %d classes found" % len(objects))
+        tick_kind = item_ticks(g, gvars)
         rnd = random.Random(1)
         results = {}
         host_names, symbols = {}, {}
@@ -623,13 +688,15 @@ def main():
             if q and q[0] == "F" and len(q) >= 6:
                 host_names[int(q[2], 16)] = q[5]
         for name, group, f in plan:
-            family = {name}
-            for _ in range(2):
-                family |= {c for x in family for c in callers.get(x, ())}
+            family = {name: 0}  # the function and who calls it, by distance
+            for depth in (1, 2):
+                for x in [x for x, dd in family.items() if dd == depth - 1]:
+                    for c in callers.get(x, ()):
+                        family.setdefault(c, depth)
             outcome = []
             for k in range(args.calls):
                 words, setup, at, missing, note = [], [], scratch, None, ""
-                pre, chosen = [], {}  # a constructor called first; the objects given so far
+                pre, post, chosen = [], [], {}  # steps before and after the call; the objects given so far
                 for t, pname in zip(f["params"], f["names"]):
                     vals = scalars(t, pname)
                     if vals is not None:
@@ -640,16 +707,29 @@ def main():
                         owner = next((c for c in WORK_OF if c in chosen), None)
                         if to[0] == "struct" and owner and (to[3] or "").endswith("Work"):
                             # an item's or an effect's work area: the one of the object given before it
-                            words.append(chosen[owner] + WORK_OF[owner])
+                            base = chosen[owner]
+                            words.append(base + "+0x%x" % WORK_OF[owner] if isinstance(base, str) else base + WORK_OF[owner])
                             continue
                         if to[0] == "struct" and not is_vec(to) and not is_mtx(to):
                             have = [o for cls in kinds(to[1]) for o in objects.get(cls, ())]
                             have = [o for o in have if o[2]] or have  # objects in use first
                             # an object whose callback is this function or one that calls it (its tick
                             # and the tick's helpers): an item of the right kind, an effect of the right sort
-                            mine = [o for o in have if any(host_names.get(v) in family for v in o[3])]
+                            dist = lambda o: min([family.get(host_names.get(v), 9) for v in o[3]] or [9])
+                            mine = [o for o in have if dist(o) < 9]
+                            if mine and callback_like(f):  # an update or a tick runs on its own kind only
+                                mine = [o for o in mine if dist(o) == 0]
                             if mine:
                                 have = mine
+                            elif any(o[3] for o in have) and not pre and to[3] in ("ItemObject", "DrawEffect"):
+                                made = make_runner(to[3], name, family, tick_kind, host_names)
+                                if made:
+                                    pre, ref, why, post = made
+                                    words.append(ref)
+                                    chosen[to[3]] = ref
+                                    note += " (%s)" % why
+                                    continue
+                                note = " (no %s runs it: any)" % (to[3] or to[1])
                             elif any(o[3] for o in have):
                                 note = " (no %s runs it: any)" % (to[3] or to[1])
                             if not have and not pre:
@@ -694,7 +774,8 @@ def main():
                             g.send("w32 0x%x 0x%x" % (base + 4 * i, w))
                 kind = {"void": "v", "float": "f", "double": "d"}.get(f["ret"][0], "i")
                 line = "call %s%s%s %s %s" % ("" if args.nofork else "fork ", "".join(x + " ; " for x in pre), name, kind,
-                                              " ".join("0x%x" % w for w in words))
+                                              " ".join(w if isinstance(w, str) else "0x%x" % w for w in words)) + \
+                    "".join(" ; " + x for x in post)
                 with open(os.path.join(args.work, "calls.txt"), "a") as o:
                     o.write("".join("w32 0x%x 0x%x\n" % (b + 4 * i, w) for b, ws in setup for i, w in enumerate(ws) if w))
                     o.write(line + "\n")
