@@ -44,6 +44,10 @@ ALIAS = {
     "g_transparentDrawActive": "g_sceneLightsActive", "g_transparentDrawSlots": "g_sceneLightSlots",
     "g_transparentDrawHead": "g_sceneLightsHead", "g_sceneDrawListNextId": "g_sceneLightsNextId",
 }
+# declared int, but without a return statement (main.dol has none either) and
+# with callers that ignore it: whatever is in the register
+NO_RESULT = {"Update__12clFlowCCDateFv", "Update__12clFlowCCItemFv", "Update__17clFlowCCCharaItemFv",
+             "Update__10clFlowCCGPFv", "Update__14clFlowCCBattleFv"}
 # classes with members in front of the virtual table's address (their bytes),
 # which the port's compiler puts first (vptr_layout_census.py lists them)
 BEHIND = {"clAreaData": 4, "clCSPartsInerface": 20, "clKPCharaData": 16, "clModel": 28}
@@ -441,6 +445,8 @@ def table(args):
         for x in WIDE:
             f.write("W %s %x\n" % x)
         for x in sorted(fns):
+            if x[4] in NO_RESULT:
+                x = x[:3] + ("v" + x[3][1:], x[4])
             f.write("F %x %x %d %s %s\n" % x)
         for x in sorted(fns):
             if args.trace and re.search(args.trace, x[4]):

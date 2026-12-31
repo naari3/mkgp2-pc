@@ -18,7 +18,8 @@ FILE (default port/lockstep/scenes_*.txt) holds scenes:
       end
       __dt__10clFlowCCGPFv $p
 
-`let NAME WORD` gives a word a short name for the rest of the file. The other
+The steps of a scene called `setup` go in front of every later scene of the
+file. `let NAME WORD` gives a word a short name for the rest of the file. The other
 steps and the words are those of the control port's `call`
 (port/platform/debug/control.c). `new:SIZE` for more than 0x1000 bytes, `x =`
 in front of a call names what it returns. STATE is what the game does when
@@ -39,7 +40,7 @@ sys.path.insert(0, HERE)
 def read_scenes(paths):
     out = []
     for path in paths:
-        short = {}
+        short, first = {}, []
 
         def full(w):
             head, plus, off = w.partition("+")
@@ -52,12 +53,15 @@ def read_scenes(paths):
             if line[0] == "let":
                 short[line[1]] = full(line[2])
             elif line[0] == "scene":
-                out.append((line[1], line[2] if len(line) > 2 else "title", []))
+                steps = list(first)
+                if line[1] == "setup":
+                    steps = first = []
+                out.append((line[1], line[2] if len(line) > 2 else "title", steps))
             elif not out:
                 raise SystemExit("%s:%d: a step before the first scene" % (path, no))
             else:
                 out[-1][2].append(("%s:%d" % (os.path.basename(path), no), line[:1] + [full(w) for w in line[1:]]))
-    return out
+    return [s for s in out if s[0] != "setup"]
 
 
 class Table:

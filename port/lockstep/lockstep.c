@@ -1057,7 +1057,7 @@ void lockstep_child(void) {
   snprintf(s_sum, sizeof s_sum, "%s.sum", name);
   for (int i = 0; i < s_nfn; i++) {
     Fn* f = &s_fn[i];
-    f->left = 400; /* (a play's hundred frames; a scene is short) */
+    f->left = 60; /* (a scene is short and mostly new code) */
     f->calls = f->checked = f->differ = f->own = f->stopped = f->notes = 0;
     f->why[0] = 0;
     f->seconds = 0;

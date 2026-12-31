@@ -43,7 +43,6 @@ AcLib_PollBoardCoins__Fii  # only the first call: the board's first answer comes
 Update__19clEnemyThinkManagerFv  # through DriveBehavior::QueueItemReaction: the port's own <deque>
 __ct__15clAreaDataExactFPC7ZoneSrc  # the class's table pointer stands behind its members in main.dol
 Update__8clYokomeFv  # the developers' job list times itself with OSGetTick, which stands still on the console's side
-Update__12clFlowCCDateFv  # returns a value nobody has written (declared int, no return); clFlowCardCheck::Update ignores it
 Collision_RegisterSpecialFaces__Fv  # new SpecialFaceNative and the faces vector's storage: the two sides' heaps hand out other blocks
 NetSys_PollIpReply  # the network: the port's link layer answers, the console's side has none
 __ct__9HudResSetFiii  # res[] starts 2 bytes earlier on the host: in the tail padding of HudResState, as the Itanium C++ ABI does

@@ -1,0 +1,78 @@
+# Scenes for port/tools/direct_scene.py: main.dol from 0x801D0000 up.
+# (The interpreter gives up a constructor that loads files, so each class is
+# made twice: the second time everything is loaded and the call is compared.)
+
+let dir @0x3014
+let command @0x3018
+# the player's clInputJAMMA: mPressed +8, mHeld +0xC, steering +0x1C,
+# accelerator +0x20, brake +0x24
+let pad [[g_inputManager]]
+let card g_playerData
+
+scene setup
+  # the menu input of the flows, which the title has not
+  w32 @0x3000 __vt__11clMenuInput
+  w32 @0x3004 0x00010101
+  w32 ms_instance__26teSingleton<11clMenuInput> @0x3000
+
+# ---- the card check, paged through with a card that has done everything ----
+scene cardcheck_full
+  Construct__10PlayerDataFiiiiUcUcUciiUc card 3 2 2 1 0 0 0 57 4321 0
+  w32 card+0x14 74123
+  a = new __ct__15clFlowCardCheckFv
+  p = new __ct__15clFlowCardCheckFv
+  rep 9
+    w32 command 3
+    Update__15clFlowCardCheckFv $p
+    Draw__15clFlowCardCheckFv $p
+    w32 command 0
+    rep 24
+      Update__15clFlowCardCheckFv $p
+      Draw__15clFlowCardCheckFv $p
+    end
+    w32 dir 1
+    rep 7
+      Update__15clFlowCardCheckFv $p
+      Draw__15clFlowCardCheckFv $p
+    end
+    w32 dir -1
+    rep 3
+      Update__15clFlowCardCheckFv $p
+    end
+    w32 dir 0
+  end
+  __dt__15clFlowCardCheckFv $p
+
+scene cardcheck_pages
+  Construct__10PlayerDataFiiiiUcUcUciiUc card 8 1 1 0 0 0 0 100 60000 1
+  a = new __ct__12clFlowCCItemFv
+  p = new __ct__12clFlowCCItemFv
+  SlideOut__12clFlowCCItemFv $p
+  SlideIn__12clFlowCCItemFv $p
+  Unused14__12clFlowCCItemFv $p
+  OnHidden__12clFlowCCItemFv $p
+  __dt__12clFlowCCItemFv $p
+  b = new __ct__17clFlowCCCharaItemFi 0
+  q = new __ct__17clFlowCCCharaItemFi 1
+  SlideIn__17clFlowCCCharaItemFv $q
+  Unused14__17clFlowCCCharaItemFv $q
+  OnHidden__17clFlowCCCharaItemFv $q
+  __dt__17clFlowCCCharaItemFv $q
+  c = new __ct__10clFlowCCGPFi 1
+  r = new __ct__10clFlowCCGPFi 2
+  SlideIn__10clFlowCCGPFv $r
+  SlideOut__17clFlowCCInterfaceFv $r
+  Unused14__10clFlowCCGPFv $r
+  OnHidden__10clFlowCCGPFv $r
+  OnHidden__17clFlowCCInterfaceFv $r
+  SlideIn__17clFlowCCInterfaceFv $r
+  __dt__10clFlowCCGPFv $r
+  d = new __ct__14clFlowCCBattleFv
+  s = new __ct__14clFlowCCBattleFv
+  SlideIn__14clFlowCCBattleFv $s
+  Unused14__14clFlowCCBattleFv $s
+  OnHidden__14clFlowCCBattleFv $s
+  __dt__14clFlowCCBattleFv $s
+  e = new __ct__12clFlowCCDateFv
+  Unused14__12clFlowCCDateFv $e
+  OnHidden__12clFlowCCDateFv $e
