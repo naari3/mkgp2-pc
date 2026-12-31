@@ -63,8 +63,6 @@ ShowKart__7ItemWndFv  # HudResSet's res[] 2 bytes earlier on the host (see __ct_
 __ct__19clCSPartsResultRankFv  # the class's table pointer stands behind its members in main.dol
 __ct__9clEName3DFP10KartDriveri  # the name is Shift-JIS bytes read as 16-bit words: the console side finds no such glyph and loads no font (TextRenderer_Draw.cpp.patch)
 Item_Tick_Tarai__FP10ItemObject  # through Item_Tarai_DropOnKart (see there)
-Update__10clLiveTestFv  # Float_StepDown(&length, 0.08f * (value - 0.1f)): MWCC fuses across the inline (fnmsubs), the port does not; developers' scene only
-KnockOffStuckOnTarget__10ItemObjectFP10KartDriver  # `this` is a slot inside g_itemObjectManager: the table turns only an object's start into its console address, so the console's `item != this` misses it and it knocks itself off
 __ct__22clCSPartsResultTimeNumFi  # the class's table pointer stands behind its members in main.dol (clCSPartsInerface)
 DList_CountFaces__FP8HSD_PObj  # display lists keep the console's byte order
 ItemEffectDesc_OnApply_MushroomBoost__FPC14ItemEffectDescP11clCarObjectPvPvP10ItemObjectUcUc  # returns a value nobody has written on the boost path (declared int, no return); the caller ignores it
