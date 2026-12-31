@@ -1457,7 +1457,7 @@ void mkgp2pc_video_quit(void) { quit_now(); }
 static Uint64 s_limitWanted; /* how long the last frame_limit meant to sleep */
 static bool s_limitOn;       /* the clock paced the last frame (normal speed) */
 static void frame_limit(void) {
-  static Uint64 next;
+  static Uint64 next, lastStart;
   static int off = -1;
   const Uint64 period = 1001000000ull / 60;
   if (off < 0) {
@@ -1470,24 +1470,31 @@ static void frame_limit(void) {
     return;
   }
   Uint64 now = SDL_GetTicksNS();
+  Uint64 target = next;
   if (next == 0) {
-    next = now;
-  } else if (now >= next + period) {
-    /* A frame later than one whole period: the beats it missed are given
-     * up, like the cabinet's retraces that pass while a frame is still
-     * being made. Catching all of them up would start several frames at
-     * once, and the display would show only the last of them. A frame late
-     * by less than a period is still caught up by the next one, which keeps
-     * small irregularities from adding up. */
-    next += (now - next) / period * period;
+    target = next = now;
+  } else if (now >= next) {
+    /* Late. Up to 4 periods are made up, so that the game keeps the
+     * clock's time: a copy that fell behind in a linked game would hold
+     * the others back (census.md 87: with 60 ms stops every 1.5 s, giving
+     * them up slowed a linked race to 0.97 of real time). More than that
+     * (a loading screen) is given up. The frames that make it up do not
+     * start all at once, which the display would show as a jump: each
+     * starts half a period after the one before, so the game runs at twice
+     * the pace until it has caught up. */
+    if (now - next > 4 * period) {
+      next += (now - next) / period * period - 4 * period;
+    }
+    target = lastStart + period / 2;
   }
-  if (now < next) {
-    s_limitWanted = next - now;
+  if (now < target) {
+    s_limitWanted = target - now;
     /* sleeps in steps of 1 ms and waits out the last part, so that the
      * frame does not start a timer tick late (SDL_DelayNS alone is late by
      * up to the timer's resolution, which differs from machine to machine) */
-    SDL_DelayPrecise(next - now);
+    SDL_DelayPrecise(target - now);
   }
+  lastStart = SDL_GetTicksNS();
   next += period;
 }
 
