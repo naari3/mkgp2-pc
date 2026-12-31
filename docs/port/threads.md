@@ -115,7 +115,7 @@ Results of 2026-12-31, with the changes above:
 |---|---|---|
 | helgrind, no graphics: one of two linked copies leaves, at the selection and in the race | nothing left to explain | - |
 | helgrind, graphics and sound, nothing drawn: solo from the start into a race; the same with high-resolution textures, up to the selection | nothing left to explain | - |
-| `quit_check.py`, high-resolution textures on | 100 of 100, and 26 of 26 with restarts among them | 50 of 50 |
+| `quit_check.py`, high-resolution textures on | 100 of 100, and 26 of 26 with restarts among them | 30 of 30, restarts among them |
 | `esc_repeat.py`, nothing drawn, stall reports being written | 50 of 50 | 10 of 10 |
 | `esc_versus.py` | 4 moments, passed | 4 moments, passed |
 | `crash_together.sh` | complete every time | not made for Windows |
