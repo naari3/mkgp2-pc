@@ -168,12 +168,18 @@ def wide_variables():
     return out
 
 
-def short_arrays():
-    """the start values of the port's arrays of 16-bit numbers, as main.dol has them"""
-    out = set()
+def small_arrays():
+    """The start values of the port's arrays of 16-bit numbers and of bytes, as
+    main.dol has them -> 2 or 1. MWCC copies them to the stack word by word."""
+    out = {}
     for ll in glob.glob(os.path.join(BUILD, "src__*.ll")):
-        for m in re.findall(r"\[i16 -?\d+(?:, i16 -?\d+)+\]", open(ll, encoding="utf-8", errors="replace").read()):
-            out.add(b"".join((int(x) & 0xFFFF).to_bytes(2, "big") for x in re.findall(r"i16 (-?\d+)", m)))
+        text = open(ll, encoding="utf-8", errors="replace").read()
+        for m in re.findall(r"\[i16 -?\d+(?:, i16 -?\d+)+\]", text):
+            out[b"".join((int(x) & 0xFFFF).to_bytes(2, "big") for x in re.findall(r"i16 (-?\d+)", m))] = 2
+        for m in re.findall(r"^@__const\.\S+ = [^\[\n]*constant (?:\[\d+ x )+i8\]+ (.*), align \d+$", text, re.M):
+            if "zeroinitializer" not in m and "undef" not in m:
+                out[b"".join(re.sub(rb"\\([0-9A-F]{2})", lambda x: bytes([int(x.group(1), 16)]), c.encode("latin-1", "replace"))
+                             for c in re.findall(r'c"([^"]*)"', m))] = 1
     return out
 
 
@@ -396,15 +402,21 @@ def table(args):
                 size = sizes[host]
             objs.append((addr, size, host, name))
     wide = wide_variables()
-    shorts, sections = short_arrays(), open(dol, "rb").read()
-
-    def content(addr, size):
-        for k in range(18):
-            at, to, n = (int.from_bytes(sections[t + 4 * k:t + 4 * k + 4], "big") for t in (0, 0x48, 0x90))
-            if to <= addr < to + n:
-                return sections[at + addr - to:at + addr - to + size]
-        return b""
-
+    dol_bytes = open(dol, "rb").read()
+    parts = [[int.from_bytes(dol_bytes[t + 4 * k:t + 4 * k + 4], "big") for t in (0, 0x48, 0x90)] for k in range(18)]
+    there = sorted((x[0], x[1]) for x in objs if not x[2])  # what only main.dol has
+    small = set()
+    for value, kind in small_arrays().items():
+        k = dol_bytes.find(value) if len(value) > 2 else -1
+        while k >= 0:
+            for at, to, n in parts:
+                if at <= k < at + n:
+                    a = to + k - at
+                    q = bisect.bisect_right(there, (a, 1 << 32)) - 1
+                    # (a short one only where it is the whole object)
+                    if q >= 0 and a + len(value) <= sum(there[q]) and (len(value) > 8 or there[q] == (a, len(value))):
+                        small.add((a, len(value), kind))
+            k = dol_bytes.find(value, k + 1)
     with open(os.path.join(WORK, "table"), "w") as f:
         f.write("DOL %s\nOUT %s\nEACH %d\nINNER %d\nNOTES %d\nEND %x\n" % (dol, os.path.join(WORK, "notes"), args.each, args.inner, args.notes, end))
         for x in strings:
@@ -426,9 +438,8 @@ def table(args):
             f.write("X %x %s\n" % x)
         for x in sorted(set(aliases)):
             f.write("H %x %x\n" % x)
-        for x in objs:
-            if not x[2] and x[1] <= 256 and content(x[0], x[1]) in shorts:
-                f.write("S %x\n" % x[0])
+        for x in sorted(small):
+            f.write("S %x %x %x\n" % x)
         for b in sorted(set(behind)):
             f.write("B %x %x %x\n" % b)
         for x in sorted(set(vtables)):

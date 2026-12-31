@@ -178,6 +178,8 @@ What the console's side does instead of a library function:
 - `GXInitTexObj*`, `GXInitTlutObj`, `GXInitLight*`,
   `GXGet*`, the font functions, `OSTicksToCalendarTime`: the port's own
   function runs on a copy of the object (`kLibrary` in `lockstep.c`).
+- Tables of bytes or 16-bit numbers, which MWCC copies to the stack word by
+  word: known by their content (`small_arrays`), read in the port's order.
 - `__dynamic_cast`: main.dol's code, with main.dol's type information in front
   of the virtual tables.
 - `clAreaData` and its two derived classes: MWCC puts the virtual table's
@@ -205,10 +207,6 @@ What the check cannot do:
   `g_itemClassTable` (`KartDriver::UseItem` without an item,
   `docs/notes/original_bugs.md`), and pointers to static functions
   (`CObjInfoInit`).
-- A byte table the console's code copies to its stack word by word and then
-  reads by bytes (`Item_Tick_KartPart`'s piece colours): the interpreter's
-  stack keeps the port's byte order, so those bytes come out in the wrong
-  order.
 - Where symbols.txt gives a constant object of main.dol a size that covers
   the unnamed tables behind it (`g_dashSetsYI` covered `warpTable` and
   `dashTable`), the table uses the size of the port's object, so that the

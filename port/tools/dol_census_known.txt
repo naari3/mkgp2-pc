@@ -194,3 +194,7 @@ sin: calls __kernel_sin only in main.dol  # the console's mathematics, port/math
 tan: calls __ieee754_rem_pio2 only in main.dol  # the console's mathematics, port/mathlib
 tan: calls __kernel_tan only in main.dol  # the console's mathematics, port/mathlib
 __dt__8clResultFv: slot c only here  # port patch (PR 194): the destructor ends the scene itself when the port menu leaves the results midway
+TransitionTo__14FlowDispatcherFi: calls OSSignalSemaphore only here  # port patch (PR 218): the link is set up again after the test menu
+TransitionTo__14FlowDispatcherFi: calls OSWaitSemaphore only here  # port patch (PR 218): the link is set up again after the test menu
+TransitionTo__14FlowDispatcherFi: calls PCBComm_Init__Fv only here  # port patch (PR 218): the link is set up again after the test menu
+TransitionTo__14FlowDispatcherFi: calls PCBComm_Shutdown__Fv only here  # port patch (PR 218): the link is set up again after the test menu

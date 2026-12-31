@@ -40,7 +40,7 @@ typedef struct {
   unsigned calls, checked, differ, own, stopped, notes;
   char why[96];
 } Fn;
-typedef struct { uint32_t ppc, size, host; char* name; int vt; /* a virtual table */ int shorts; /* 16-bit numbers, read from main.dol */ int slots; } Obj;
+typedef struct { uint32_t ppc, size, host; char* name; int vt; /* a virtual table */ int slots; } Obj;
 
 static Fn* s_fn;
 static int s_nfn;
@@ -214,6 +214,15 @@ static uint32_t to_console(uint32_t v, int argument) {
   return f ? f->ppc : v;
 }
 
+/* start values only main.dol has as data: arrays of bytes (1) or of 16-bit
+ * numbers (2), which MWCC copies to the stack by words */
+static struct { uint32_t at, size, kind; } s_small[256];
+static int s_nsmall;
+static int small_array(uint32_t a) {
+  for (int i = 0; i < s_nsmall; i++) if (a - s_small[i].at < s_small[i].size) return s_small[i].kind;
+  return 0;
+}
+
 static uint64_t env_read(uint32_t a, int n) {
   uint64_t v = 0;
   if (a - (uint32_t)(uintptr_t)s_stack < PSTACK) {
@@ -224,11 +233,12 @@ static uint64_t env_read(uint32_t a, int n) {
     return v;
   }
   Obj* o = STATIC(a) ? object(a) : NULL;
-  if (o && !o->host && o->shorts && n == 4) { /* a copy of two of them, on its way to the stack */
+  int part = o && !o->host && (n == 2 || n == 4) ? small_array(a) : 0;
+  if (part == 2 && n == 4) { /* a copy of two of them, on its way to the stack */
     uint8_t* p = gekko_mem(a);
     return (uint32_t)p[2] << 24 | p[3] << 16 | p[0] << 8 | p[1];
   }
-  if (o && !o->host && !o->shorts && o->size <= 8 && (n == 2 || n == 4 && o->size % 4)) {
+  if (part == 1 || !part && o && !o->host && o->size <= 8 && (n == 2 || n == 4 && o->size % 4)) {
     /* the start values of a small array of bytes, on their way to the stack: a copy */
     uint8_t* p = gekko_mem(a);
     for (int i = n; i-- > 0;) v = v << 8 | p[i];
@@ -875,7 +885,7 @@ __attribute__((constructor)) static void start(void) {
     else if (sscanf(line, "END %x", &s_end) == 1) ;
     else if (s_nwide < 16 && sscanf(line, "W %s %x", a, &x) == 2) s_wide[s_nwide++] = (Wide){strdup(a), x};
     else if (sscanf(line, "L %x", &x) == 1) enter_variable(x);
-    else if (sscanf(line, "S %x", &x) == 1) { for (int k = 0; k < s_nobj; k++) if (s_obj[k].ppc == x) s_obj[k].shorts = 1; }
+    else if (s_nsmall < 256 && sscanf(line, "S %x %x %x", &s_small[s_nsmall].at, &s_small[s_nsmall].size, &s_small[s_nsmall].kind) == 3) s_nsmall++;
     else if (s_nbehind < 128 && sscanf(line, "B %x %x %x", &s_behind[s_nbehind].at, &s_behind[s_nbehind].size, &s_behind[s_nbehind].members) == 3) {
       uint32_t at = s_behind[s_nbehind].at, end = at + s_behind[s_nbehind].size, m = s_behind[s_nbehind++].members;
       if (at < s_behindLo) s_behindLo = at;

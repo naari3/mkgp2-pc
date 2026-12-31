@@ -30,7 +30,6 @@ Update__20clKPCharaData_MKoopaFv  # the class's table pointer stands behind its 
 RunCollisionSweep__12clCollPlayerFv  # a std::vector<bool> on the heap for the call: the port's own <vector> keeps a byte per element, MSL's a bit
 __dt__13DriveBehaviorFv  # the port's own <deque>
 __ct__16clAreaDataSimpleFPC7ZoneSrc  # the class's table pointer stands behind its members in main.dol
-Item_Tick_KartPart__FP10ItemObject  # a byte table copied to the interpreter's stack by words and read by bytes (the stack keeps the port's byte order)
 __ct__11WarpDashMgrFiUcUcUc  # copies WarpZone::pad4C, which nobody writes
 __dt__8InputCmdFv  # delete[] of an array MWCC's new[] keeps a 16-byte header in front of; the port's has none
 Update__16clCSPartsNamcam2Fv  # bit fields of a link packet, kept in the console's byte order (PcbSync_AllKartsInValidSelectState)
@@ -42,3 +41,5 @@ PollEntry__11clFlowTitleFv  # clFlowTitle.cpp.patch: the port asks for alone or 
 Update__6clFlowFv  # the frame in which PollEntry goes on (clFlowTitle.cpp.patch)
 AcLib_PollBoardCoins__Fii  # only the first call: the board's first answer comes in from the other thread between the two sides
 ProjectPoint__8clCameraFPfPfPfPffff  # without graphics GXGetProjectionv and GXGetViewportv are stubs: what the buffers held before
+Draw__12clGameSingleFv  # the marker over the players, placed by ProjectPoint (see there)
+Update__19clEnemyThinkManagerFv  # through DriveBehavior::QueueItemReaction: the port's own <deque>
