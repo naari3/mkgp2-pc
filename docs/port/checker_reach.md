@@ -59,6 +59,58 @@ function the checker watches, the libraries included.)
 | more arguments than the registers hold | 1 | `SprScene::Draw` (nine floats; over six thousand calls in a play) | Yes, since 2026-12-31: a float past `f8` goes to the stack as MWCC puts it (0 differences in the daily plays). |
 | calls through a pointer, steps to address 0 | 13 | Calls through a pointer the interpreter cannot follow yet | The HSD side's work (pointer calls). |
 
+## Made and run without a play (`direct_scene.py`)
+
+Since 2026-12-31 `port/tools/direct_scene.py` makes objects no play makes and
+runs them for hundreds of frames under the checker, so every call is compared
+with `main.dol`'s. It starts the game, lets it go to the title or into a race,
+copies it with `fork()` once per scene and gives the copy the steps through
+the control port's `call` (`port/platform/debug/control.c`); what one scene
+does to the game no other sees, and a crash or a hang names its place. The
+scenes of 0x801D0000 and above are in `port/lockstep/scenes_high.txt`; all of
+them take about two and a half minutes:
+
+```
+python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --link --lockstep
+python3 port/tools/lockstep_check.py table --iso THE.iso
+python3 port/tools/direct_scene.py --iso THE.iso            # --only REGEX, --jobs N
+python3 port/tools/direct_scene.py --iso THE.iso --list build/never_called.txt   # what is still left
+```
+
+Result (2026-12-31, 58 scenes, 0x801D0000 and above, Linux): no fault of the
+port. Of the 781 functions there that the solo plays and tests had not
+called, 113 have no body of their own in the port; of the other 668, 629 are
+called now and 541 compared, each call with the same result and the same
+memory (one known exception: `~clResultInterface`). The 88 called but not compared stop the console's side: they load files
+(`DVDOpen`) or make arrays (`__construct_new_array`, `__destroy_new_array`),
+and what they call is compared by itself. The rest was not run: the
+developers' screens (`clEzTop`, the viewers), the class for the card errors at
+boot, `AcLib_Shutdown` and a few helpers clang expands.
+
+What the scenes taught:
+
+- A difference in a scene is first of all a question to the scene. Every one
+  so far came from an input the game cannot give (a cup number 0, an item kind
+  above 0x9E, which `ItemObjectManager` turns into a lower one before anything
+  asks `g_enemyItemTable`), from the checker, or from a wanted change of the
+  port (`~clResultInterface` ends the scene in the middle).
+- A constructor that loads files stops the console's side at `DVDOpen`, so the
+  scenes make each class twice; when everything is still loaded the second one
+  is compared. Functions it calls are compared one by one either way.
+- `./item_box.dat`, which `ItemModelSet_GetInstance` loads, is not on this
+  disc: the call waits for ever, on the cabinet too. The older menus
+  (`clMnSystem01`) need it, so they cannot run in this version of the game;
+  the scenes give them an empty set.
+- `clEzMenu`'s constructor is not in `main.dol`. The scene lays the object out
+  itself.
+- A copy has only the game's thread. What waits for another one (a file read
+  in the background, an answer of the network board) hangs there: the two
+  challenge games (`clCGameYI`, `clCGameDN`) and the last steps of the result
+  screens. Those are for the plays (`sanitize_play.py --only cup15 ch` and
+  `cup16`): both ran under the checker too. The
+  only differences there come up from functions in `lockstep_known.txt`
+  (`RunCollisionSweep`'s `std::vector<bool>`, through the kart's update).
+
 ## Never called
 
 `never_called.py` puts each of the 1,270 in one group (2026-12-31, after the card plays with `--poke`):
