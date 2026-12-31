@@ -6,7 +6,8 @@
  * docs/port/debug.md). The arcade program still calls them everywhere, but
  * the retail build emptied the functions at the end of each path: OSReport,
  * OSPanic and the drawing behind OverlayText. Game sources reach this file
- * through the patches of Debug.c, DebugTextOutput.c and main.c.
+ * through the patches of Profiler.cpp and main.cpp, and OSReport / OSPanic replaced
+ * (port/patches/replaced.txt).
  */
 #include <stdarg.h>
 

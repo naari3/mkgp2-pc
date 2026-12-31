@@ -35,8 +35,7 @@ int mkgp2pc_boot_check_frames(int arcade) {
  * switched off again.
  *
  * This file holds the decisions only; what touches game data is in the
- * patches (clFlowTitle_PollEntry.cpp, Draw__11clFlowTitleFv.cpp, clFlowEntry.cpp, Draw__11clFlowEntryFv.cpp,
- * PCBCheckRecv.c, GameBoot_Init.cpp). MKGP2PC_LINK_MODE=arcade gives the
+ * patches (clFlowTitle.cpp, clFlowEntry.cpp, PCBCheck.cpp, Backup.cpp). MKGP2PC_LINK_MODE=arcade gives the
  * arcade behaviour: link always on with the cabinet number of MKGP2PC_PCB_ID,
  * no question. MKGP2PC_LINK=0: no link and no question. */
 #include <string.h>
