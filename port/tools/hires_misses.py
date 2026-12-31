@@ -15,9 +15,9 @@ replaced"). This reads the logs and sorts every key:
                    same texels at another size: a naming or matching fault of
                    the port or of mkgp2-hires
   not made         no picture for these texels, and the disc file that holds
-                   them (--iso: every file searched for them): mkgp2-hires
-                   left that file or texture out
-  made by the game no file of the disc holds these texels (only with --iso): a
+                   them (--iso: every file and main.dol searched for them):
+                   mkgp2-hires left that file or texture out
+  made by the game no file of the disc nor main.dol holds these texels (only with --iso): a
                    picture the game makes while it runs (shadow maps, frame
                    copies, the camera), which hires cannot replace
 
@@ -56,8 +56,8 @@ def folder_names(root):
 
 def disc_search(iso, keys):
     """{key: [disc file]} for the keys whose texels some file of the disc holds,
-    raw or after the 8-byte header of a zlib file, at any 32-byte boundary
-    (three processes, about three minutes for the whole disc)."""
+    raw or after the 8-byte header of a zlib file, or main.dol's data, at any
+    32-byte boundary (three processes, about three minutes for the whole disc)."""
     import multiprocessing
     sys.path.insert(0, os.path.join(ROOT, "port", "hires"))
     import make_hires
@@ -66,12 +66,23 @@ def disc_search(iso, keys):
     want = {}
     for k in keys:
         want.setdefault(make_hires.tex_size(k[0], k[1], k[4]), {})[k[2]] = k
+    found = collections.defaultdict(list)
+    for addr, data in disc.sections:  # main.dol's own data holds a few too
+        for size, hashes in want.items():
+            for at in range(0, len(data) - size + 1, 32):
+                key = hashes.get(xxhash_hex(data[at:at + size]))
+                if key:
+                    found[key].append("main.dol 0x%08X" % (addr + at))
     with multiprocessing.Pool(3, initializer=_search_init, initargs=(iso, want)) as pool:
-        found = collections.defaultdict(list)
         for hits in pool.imap_unordered(_search_file, names, chunksize=8):
             for key, name in hits:
                 found[key].append(name)
     return found
+
+
+def xxhash_hex(b):
+    import xxhash
+    return xxhash.xxh64(b).hexdigest()
 
 
 def _search_init(iso, want):
