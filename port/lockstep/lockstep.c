@@ -29,6 +29,10 @@
 
 #include "../tests/gekko/gekko.h"
 
+int OSDisableInterrupts(void);
+int OSRestoreInterrupts(int level);
+extern char __executable_start[]; /* (the linker: where the program begins) */
+
 typedef struct {
   uint32_t host, ppc;
   char* name;
@@ -240,7 +244,7 @@ static uint32_t members(uint32_t a, int n) {
 /* (Inside an object: only for an argument, and for the item slots, which
  * point to each other. A word in memory is more often a number.) */
 static uint32_t to_console(uint32_t v, int argument) {
-  if (v - 0x08048000u >= s_end - 0x08048000u) return v;
+  if (v - (uint32_t)(uintptr_t)__executable_start >= s_end - (uint32_t)(uintptr_t)__executable_start) return v;
   int lo = 0, hi = s_nobjByHost;
   while (lo < hi) {
     int m = (lo + hi) / 2;
@@ -634,7 +638,13 @@ static int env_call(uint32_t* fn) {
     /* what every `new` and `delete` calls: they time themselves */
     const char* os = s_foreignName[lo];
     if (strcmp(os, "OSRestoreInterrupts") == 0 || strcmp(os, "__dt__11ScopedTimerFv") == 0) return 1;
-    if (strcmp(os, "OSDisableInterrupts") == 0) { gk_r[3] = 1; return 1; }
+    if (strcmp(os, "OSDisableInterrupts") == 0) {
+      /* games keep the answer (g_ClStream_SavedInterruptLevel) */
+      int was = OSDisableInterrupts();
+      OSRestoreInterrupts(was);
+      gk_r[3] = (uint32_t)was;
+      return 1;
+    }
     if (strcmp(os, "OSGetTick") == 0) { gk_r[3] = (uint32_t)console_time(); return 1; }
     if (strcmp(os, "OSGetTime") == 0) { int64_t t = console_time(); gk_r[3] = t >> 32, gk_r[4] = (uint32_t)t; return 1; }
     if (strcmp(os, "DebugPrintf") == 0) return 1; /* a line on the console's debug output, nothing in memory */
@@ -676,11 +686,14 @@ static void stop(const char* why, uint32_t pc, uint32_t what) {
   siglongjmp(s_stop, 1);
 }
 static struct sigaction s_oldSegv;
+static int s_child; /* a copy made for one call, see lockstep_child() */
+static void report(void);
 static void on_segv(int sig, siginfo_t* si, void* ctx) {
   if (s_inside && s_mine) {
     snprintf(s_why, sizeof s_why, "reads %p", si->si_addr);
     siglongjmp(s_stop, 1);
   }
+  if (s_child) report(); /* (the port's side crashed: what was compared until then) */
   sigaction(SIGSEGV, &s_oldSegv, NULL);
   (void)sig, (void)ctx;
 }
@@ -886,12 +899,14 @@ static int same(uint32_t v, uint32_t h) {
   if ((v & 0x7FFFFFFF) == 0 && (h & 0x7FFFFFFF) == 0) return 1; /* 0 and -0 */
   if ((v & 0x7FFFFFFF) > 0x7F800000 && (h & 0x7FFFFFFF) > 0x7F800000) return 1; /* NaN */
   if (v - (uint32_t)(uintptr_t)s_stack < PSTACK) return 1;
+  Fn* f = by_ppc(v);
+  if (f && f->host == h) return 1; /* (also a number that looks like a function of the port: flags 0x08002A00) */
   if (STATIC(v)) {
     Obj* o = object(v);
     if (o && o->host > 2 && v - o->ppc + o->host == h) return 1;
     Obj* next = object(v + 0x40); /* (row -1 of an array) */
     if (next && next->host > 2 && v - next->ppc + next->host == h) return 1;
-    return !(o && o->host > 2) && h >= 0x08048000u && h < s_end; /* code, a string */
+    return !(o && o->host > 2) && h >= (uint32_t)(uintptr_t)__executable_start && h < s_end; /* code, a string */
   }
   return 0;
 }
@@ -1041,6 +1056,41 @@ static void report(void) {
   fflush(s_out);
 }
 
+/* A copy made by fork() for one call (control.c's `call fork`): its own
+ * notes and list, counted from nothing, so that they hold that call only. */
+static char s_base[2048];
+void lockstep_child(void (*crash)(int, siginfo_t*, void*)) {
+  char name[2100];
+  if (!s_on || !s_base[0]) return;
+  s_child = 1;
+  memset(&s_oldSegv, 0, sizeof s_oldSegv); /* what on_segv hands the port's own faults to */
+  s_oldSegv.sa_sigaction = crash;
+  s_oldSegv.sa_flags = SA_SIGINFO;
+  snprintf(name, sizeof name, "%s.%d", s_base, (int)getpid());
+  s_out = fopen(name, "w");
+  if (!s_out) s_out = stderr;
+  snprintf(s_sum, sizeof s_sum, "%s.sum", name);
+  for (int i = 0; i < s_nfn; i++) {
+    Fn* f = &s_fn[i];
+    f->left = 1000; /* (a scene is short and mostly new code) */
+    f->calls = f->checked = f->differ = f->own = f->stopped = f->notes = 0;
+    f->why[0] = 0;
+    f->seconds = 0;
+  }
+}
+/* the watched function an address of the port is in, or the next one below it */
+const char* lockstep_where(uint32_t host, uint32_t* off) {
+  int lo = 0, hi = s_nfn;
+  while (lo < hi) {
+    int m = (lo + hi) / 2;
+    if (s_fn[s_byHost[m]].host <= host) lo = m + 1; else hi = m;
+  }
+  if (!s_on || !lo) return NULL;
+  *off = host - s_fn[s_byHost[lo - 1]].host;
+  return s_fn[s_byHost[lo - 1]].name;
+}
+void lockstep_child_done(void) { report(); fflush(s_out); }
+
 static int cmp_host(const void* a, const void* b) {
   uint32_t x = s_fn[*(const int*)a].host, y = s_fn[*(const int*)b].host;
   return x < y ? -1 : x > y;
@@ -1064,6 +1114,7 @@ __attribute__((constructor)) static void start(void) {
     else if (sscanf(line, "OUT %2000[^\n]", a) == 1) {
       /* one pair of files for each copy that plays */
       char name[2100];
+      snprintf(s_base, sizeof s_base, "%s", a);
       snprintf(name, sizeof name, "%s.%d", a, (int)getpid());
       s_out = fopen(name, "w");
       snprintf(s_sum, sizeof s_sum, "%s.sum", name);
@@ -1114,6 +1165,8 @@ __attribute__((constructor)) static void start(void) {
       s_foreign[s_nforeign] = x, s_foreignName[s_nforeign++] = strdup(a);
     }
   }
+  /* only the copies compare (port/tools/direct_scene.py): the way there is short */
+  if (getenv("MKGP2PC_LOCKSTEP_COPIES")) for (int i = 0; i < s_nfn; i++) s_fn[i].left = 0;
   fclose(t);
   s_byHost = malloc(s_nfn * sizeof(int));
   for (int i = 0; i < s_nfn; i++) s_byHost[i] = i;
