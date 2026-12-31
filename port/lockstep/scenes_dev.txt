@@ -152,8 +152,7 @@ scene hidaka_06  # "SprMng2 Test"
 scene hidaka_07  # "ScrEff Test"
   p = clHidaka_Create__Fv
   w32 $p+4 7
-  # it draws with the camera of the scene before it, and the original stops
-  # when there was none
+  # it draws with the camera of the scene before it
   k = GetKartModelNameEntry__Fii 0 0
   c = new __ct__8clCameraFPCc [$k]
   Ready__8clCameraFv $c
@@ -162,6 +161,10 @@ scene hidaka_07  # "ScrEff Test"
   hidaka 0x400
   hidaka 1
   hidaka_run 30
+  # and with none, as right after the start: nothing is drawn
+  # (DbgMenu.cpp.patch; main.dol's code reads through the null pointer)
+  w32 cobj_current 0
+  hidaka_run 5
   hidaka 0x400
   hidaka 1
   __dt__8clHidakaFv $p 1
@@ -840,7 +843,6 @@ scene console_gettitle
   p = clMiyazaki_Create__Fv
   line 4
   popup 4
-  FlashFx_GetInstance__Fv  # this screen does not make it (the original stops there)
   line 5
   console_run 20
   w32 pad+0xC 0x400
