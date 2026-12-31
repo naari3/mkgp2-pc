@@ -2756,7 +2756,6 @@ void mkgp2pc_hires_toggle(void) { hires_set(!sHiresOn); }
  * short; what comes next is loaded anew. */
 void mkgp2pc_hires_flow_changed(void) {
   constexpr unsigned long long kMb = 1024 * 1024;
-  static unsigned long long s_before; /* free when they were given up last */
   if (!sHiresOn) {
     return;
   }
@@ -2764,14 +2763,14 @@ void mkgp2pc_hires_flow_changed(void) {
   mkgp2pc_usage(&u);
   const bool low = u.spaceFree < 1200 * kMb || u.spaceLargest < 400 * kMb;
   if (!low) {
-    s_before = 0;
     aurora::gfx::texture_replacement::mkgp2pc_hires_retry(); /* there is room again */
     return;
   }
-  if (s_before != 0 && u.spaceFree < s_before + 100 * kMb) {
-    return; /* it did not help: something else has the space */
+  uint64_t held[3];
+  aurora::gfx::texture_replacement::mkgp2pc_hires_held(held);
+  if (held[1] < 100 * kMb) {
+    return; /* it would not help: something else has the space */
   }
-  s_before = u.spaceFree;
   fprintf(stderr, "hires: %llu MB of address space left, %llu in one piece: the textures loaded so far are given up\n",
           u.spaceFree / kMb, u.spaceLargest / kMb);
   aurora::gfx::texture_replacement::mkgp2pc_hires_retry(); /* forgets them */

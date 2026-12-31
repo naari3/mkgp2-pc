@@ -250,11 +250,11 @@ def main():
     p = c.start("backup-loop")
     while not os.path.exists(c.path(BAK)):
         time.sleep(0.02)
-    a = c.run("backup-put", 6)
+    a = c.run("backup-put", 251)   # backup-loop puts 1 to 250
     p.kill()
     p.communicate()
     b = c.run("backup-get")
-    c.want("error" not in a and os.path.exists(c.path(BAK + ".2")) and "backup 6" not in b, a, b)
+    c.want("error" not in a and os.path.exists(c.path(BAK + ".2")) and "backup 251" not in b, a, b)
     print("FAILED: %d" % c.failed if c.failed else "PASS")
     return 1 if c.failed else 0
 
