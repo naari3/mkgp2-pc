@@ -4554,3 +4554,24 @@ nothing for original_bugs.md.
 python3 port/tools/card_life.py --iso ISO --games 62                 # no graphics, ~40 min
 python3 port/tools/card_life.py --iso ISO --exe WRAPPER --games 4 --card OLD.bin
 ```
+
+## 98. The next PC build's candidate moved to f8dc2413b (2026-12-31)
+
+What changed after `004ca540` (PR 261 to 277) and could change the game:
+the decomp merge of PR 273 (decomp `52368ebe1`: `KartMovement`'s ground
+contact through `TransformCorner`, the shield effect's child loop,
+`TextRenderer::Draw`, the socket staging buffer), the one template for the
+gx_shim wrappers (PR 267), the removed bring-up skeleton and build steps
+(PR 270, 272), renames (PR 268, 275) and two developer-screen patches
+(PR 265). The rest is tools, lists and documents. Checked on `f8dc2413b`
+(the same tree as main plus PR 273 and 275 merged locally, where the checks
+started), Linux only unless said:
+
+- `screen_check.py` boot, menus, card, test and a GP race to its goal: 49
+  pictures, 0 pixels differ from `004ca540`.
+- `dol_check.py --versus`: 8 plays, 41 known differences, nothing new.
+- `sync_smoke.py` solo, timeout, versus, versus4: PASS.
+- `card_life.py --games 12`: 0 problems.
+- `windows_check.py --build` under Wine: PASS (stubs, selftest, attract, solo, versus, 28 pictures the same, stops).
+
+`next_pc_build.md` names `f8dc2413b` as the candidate.
