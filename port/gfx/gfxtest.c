@@ -510,6 +510,35 @@ static void scene_fog(void) {
   }
 }
 
+/* The fog of the DK courses: near plane 0.1, far plane 32000, end at 3000 and
+ * at 10000. There 1 - depth is a few millionths, and the 30 that the SDK adds
+ * to the constant B shows: on the console the fog at 10000 is 72 %, not full
+ * (docs/port/tev_check.md). Expected is the chip's calculation in whole
+ * numbers: amount = A * 2^24 / (B - (depth >> shift)). */
+static void scene_fogfar(void) {
+  const double near = 0.1, far = 32000;
+  const int B = (int)(8388638.0f * (0.5f * (float)(far / (far - near))));
+  perspective((float)near, (float)far);
+  for (int row = 0; row < 2; row++) {
+    const double end = row ? 10000 : 3000, A = far * near / ((far - near) * end) / 4;
+    GXSetFog(GX_FOG_PERSP_LIN, 0, (float)end, (float)near, (float)far, rgba(192, 192, 192, 0));
+    for (int k = 0; k < 8; k++) {
+      static const float dist[8] = {100, 300, 1000, 2000, 3000, 5000, 10000, 20000};
+      const float d = dist[k], u = d * 0.5773503f / 240, x = (float)(k * 80 + 40), y = (float)(row * 240 + 120); /* u: one pixel */
+      GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+      for (int c = 0; c < 4; c++) {
+        GXPosition3f32((x - 320 + (c == 1 || c == 2 ? 30 : -30)) * u, (240 - y + (c < 2 ? 90 : -90)) * u, -d);
+        GXColor4u8(20, 60, 230, 255);
+      }
+      GXEnd();
+      const int depth = (int)(16777215.0 * (far / (far - near) - far * near / ((far - near) * d)));
+      double amount = A * 16777216.0 / (B - (depth >> 2));
+      amount = amount > 1 ? 1 : amount;
+      expect(x, y, (int)(20 + 172 * amount + 0.5), (int)(60 + 132 * amount + 0.5), (int)(230 - 38 * amount + 0.5), 3);
+    }
+  }
+}
+
 /* Every texture format magnified: nearest, linear; then with a palette. */
 static void scene_textures(void) {
   vertex_textured();
@@ -866,7 +895,7 @@ static void scene_edges(void) {
 
 static const struct { const char* name; void (*draw)(void); } s_scenes[] = {
     {"tev", scene_tev},           {"blend", scene_blend},   {"alpha", scene_alpha},   {"depth", scene_depth},
-    {"fog", scene_fog},           {"textures", scene_textures}, {"mips", scene_mips},  {"copies", scene_copies},
+    {"fog", scene_fog},           {"fogfar", scene_fogfar},   {"textures", scene_textures}, {"mips", scene_mips},  {"copies", scene_copies},
     {"lights", scene_lights},     {"vertices", scene_vertices}, {"flare", scene_flare}, {"edges", scene_edges},
 };
 enum { SCENES = sizeof(s_scenes) / sizeof(s_scenes[0]) };

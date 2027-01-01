@@ -6,7 +6,7 @@ commands (registers, matrices, vertices). Both are in main.dol, so both can be
 run and compared with the port, command by command. How the port's renderer
 (Aurora's shaders and the PC's graphics card) then turns those commands into a
 picture has no counterpart in main.dol; for that see
-[`gx_features.md`](gx_features.md) and [`gfxtest.md`](gfxtest.md).
+[`tev_check.md`](tev_check.md), [`gx_features.md`](gx_features.md) and [`gfxtest.md`](gfxtest.md).
 
 | | from the game's data to the calls | from the calls to the commands |
 |---|---|---|

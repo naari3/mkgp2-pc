@@ -4800,3 +4800,22 @@ case of 200 s of silence after a reverberated effect: all 18 cases give the
 same samples as before the change, byte for byte.
 
 Linux only.
+
+## 105. The colour of a pixel compared with the chip's calculation (2027-01-01)
+
+Section 103 ended at the chip's commands. `port/tools/tev_check.py` takes the
+next step: for every state of the pipeline list (778 ways to a pixel's colour,
+402 shaders) it runs the pixel shader Aurora writes beside a calculation in
+whole numbers written from the chip's documented behaviour. Method, numbers
+and limits: [`tev_check.md`](tev_check.md).
+
+**One difference, repaired: fog in the distance was too dense.** The SDK
+writes the fog constant B with 30 more than 2^23, the chip uses it as written,
+Aurora took the 30 out again. With the far plane of 32000 in Donkey Kong's cup
+(the only cup with fog in the recorded frames) fog that should end at 3000 is
+90 % there on the console and was 100 % here; at the distances seen from the
+start line it is 2 to 3 of 255. `port/gfx/CMakeLists.txt` changes the number in
+a copy of `regs.cpp`, and gfxtest has a scene for it (`fogfar`).
+
+Everything else is rounding, 1 to 3 of 255 (4 or 5 in fog): wrapping,
+clamping, the alpha test, blending and the two kinds of lighting agree.

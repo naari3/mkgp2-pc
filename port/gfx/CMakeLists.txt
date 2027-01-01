@@ -41,10 +41,11 @@ add_subdirectory(../extern/aurora aurora EXCLUDE_FROM_ALL)
 # (docs/port/antialiasing.md). One of them would still be made when first
 # drawn with. The submodule stays as it is: a copy without the second list is
 # compiled in its place.
-function (mkgp2_aurora_changed target source) # then pairs: text, its replacement
+function (mkgp2_aurora_changed target source) # a path under lib/, then pairs: text, its replacement
   get_target_property(_dir ${target} SOURCE_DIR)
   get_filename_component(_name "${source}" NAME)
-  set(_from "${_dir}/lib/gfx/${_name}")
+  get_filename_component(_part "${source}" DIRECTORY)
+  set(_from "${_dir}/lib/${source}")
   set(_to "${CMAKE_CURRENT_BINARY_DIR}/aurora_changed/${_name}")
   file(READ "${_from}" _text)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_from}")
@@ -62,20 +63,29 @@ function (mkgp2_aurora_changed target source) # then pairs: text, its replacemen
   string(REPLACE "#include \"../" "#include \"${_dir}/lib/" _text "${_text}")
   file(CONFIGURE OUTPUT "${_to}" CONTENT "${_text}" @ONLY)
   get_target_property(_sources ${target} SOURCES)
-  string(REPLACE "." "\\." _pattern "${_name}")
-  list(FILTER _sources EXCLUDE REGEX "(^|/)lib/gfx/${_pattern}$")
+  string(REPLACE "." "\\." _pattern "${source}")
+  list(FILTER _sources EXCLUDE REGEX "(^|/)lib/${_pattern}$")
   set_target_properties(${target} PROPERTIES SOURCES "${_sources}")
   target_sources(${target} PRIVATE "${_to}")
-  target_include_directories(${target} PRIVATE "${_dir}/lib/gfx" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
+  # for this file only: lib/gfx and lib/gx hold files of the same name
+  set_source_files_properties("${_to}" TARGET_DIRECTORY ${target} PROPERTIES
+    INCLUDE_DIRECTORIES "${_dir}/lib/${_part};${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
 endfunction ()
-mkgp2_aurora_changed(aurora_gx pipeline_cache.cpp [=[if (offscreen.key != scene.key) {]=] [=[if (false) {]=])
+mkgp2_aurora_changed(aurora_gx gfx/pipeline_cache.cpp [=[if (offscreen.key != scene.key) {]=] [=[if (false) {]=])
+
+# Fog in the distance (docs/port/tev_check.md). The SDK's GXSetFog writes the
+# constant B as B * 8388638, 30 more than 2^23; the chip takes the register as
+# it is, so fog in the distance is a little thinner than start and end say.
+# Aurora divides by the same 8388638 and draws the fog the
+# arguments ask for.
+mkgp2_aurora_changed(aurora_gx gx/regs.cpp [=[8388638.0f]=] [=[8388608.0f]=])
 
 # High-resolution pictures only while the address space has room for them
 # (docs/port/hires_textures.md "When the address space gets short"): Aurora's
 # threads ask hires_room.h before they load a picture and stop while many
 # loaded ones wait for the GPU; a picture without room counts as failed (the
 # game's own texture is shown) until mkgp2pc_hires_retry.
-mkgp2_aurora_changed(aurora_gx texture_replacement.cpp
+mkgp2_aurora_changed(aurora_gx gfx/texture_replacement.cpp
   [=[#include "texture_convert.hpp"
 ]=] [=[#include "texture_convert.hpp"
 #include "hires_room.h"
