@@ -18,7 +18,8 @@
                  }
              } else {
                  sem = &g_amNet.sem;
-@@ -292,7 +301,15 @@ void Net_OnExiIrq(void) {
+@@ -292,7 +301,18 @@ void Net_OnExiIrq(void) {
++int mkgp2pc_trail_reply(int has, const volatile u16* flags); /* port: os_min.c */
  BOOL NetChan_HasReply(u8 id) {
      NetChan* c = FindChan(id);
      if (c != NULL) {
@@ -27,8 +28,10 @@
 +         * turns of an empty loop, 0x01000000 of them. Measured on Linux
 +         * that is under half a second, which a busy machine can take to
 +         * get to the thread that fetches the answer; with the yield it is
-+         * about 7 s, and that thread gets the processor meanwhile. */
-+        if (__atomic_load_n(&c->rx.flags, __ATOMIC_ACQUIRE) != 0) {
++         * about 7 s, and that thread gets the processor meanwhile.
++         * The real-time trail keeps which questions of the main thread saw
++         * the answer, and a playback sees it at the same ones (os_min.c). */
++        if (mkgp2pc_trail_reply(__atomic_load_n(&c->rx.flags, __ATOMIC_ACQUIRE) != 0, &c->rx.flags)) {
 +            return TRUE;
 +        }
 +        OSYieldThread();

@@ -177,23 +177,47 @@ all of them; a Grand Prix whose race was followed by two coins and the
 continue into a second race, driven the same way, 17 000 retraces, the same
 trace on all of them.
 
-Not yet: plays with the card, and now and then the start. The game talks
-to the media board (the card reader's commands among them) through two
-threads of its own, `AmSys_IrqThread` and `AmSys_SendThread`
-(`src/triforce/amsys.c`, `amnet.c`), which hand the replies over under a
-semaphore; the game's thread then sees a reply sooner or later depending
-on how the threads were scheduled, which neither the clock nor the sound
-steps say. A five-play recording of `card_life.py` (a card bought in the
-game, a time attack, a continue) went out of step at retrace 1064, where
-the card is dispensed. The wait for the media board at the start
-(`BootDispatcher` waits until `AmSys_IsStarted`) goes through the same
-threads, and is likely why a playback of that recording without two of
-its settings (`MKGP2PC_STALL_MS=0`, `MKGP2PC_SPIKE_MS=0`) took one round
-of waiting fewer and went out of step at retrace 3, twice; with all of the
-recording's settings it went on to retrace 1064. Making those come
-back needs the order in which the game's thread and those two threads take
-their semaphores and queues kept and enforced as well, a recorder of
-thread order beside the trail; that was left for now.
+Plays with the card come back too. The card unit is not on another
+thread: the game's thread talks to it through the serial port of the
+steering board (`jvs_si.c` to `drive_board.c` to `card_reader.c`), in
+the same call, so the card's answers are fixed by the inputs. What was
+not fixed is the media board: its answers reach the game on the board's
+own thread (`AmSys_IrqThread`, `src/triforce/amnet.c`), and the game's
+thread asks for them in a loop or once a frame (`NetChan_HasReply`). At
+the start the game waits for the board's address this way (`BootDispatcher`
+until `AmSys_IsStarted`), and on the title and card screens it asks once
+a frame, so a playback went out of step now and then: at retrace 3 (one
+round of the start's wait more or fewer), and most likely also where the
+card screen began to load in one recording (retrace 1064; that recording
+was made before this change and cannot be played with it). The trail
+now keeps which of the main thread's questions saw an answer; a playback
+answers "not yet" to the others, and at those waits for the answer to
+come (at most 10 s, then the log says `trail: out of step ... the media
+board's answer did not come in 10 s`). A normal run only counts its
+questions and waits for nothing new.
+
+The card a playback starts with matters as well: a folder whose run read
+a card has `card_start.bin`, and a playback without it (an empty card
+file) went out of step where the card was put in (retrace 1150 of a
+renewal), the game having read another card.
+
+Measured on Linux (2027-01-01), recorded with `card_life.py` at normal
+speed (dumps every 5000 retraces) and the last dump played back as fast
+as possible, with `card_start.bin` as the card where the folder has one:
+
+- eight short recordings to retrace 1500 (the start, the title, a card
+  bought), each played back twice: the same trace on all 16. Before this
+  change, 3 of the first 6 such playbacks went out of step at retrace 3.
+- five plays: a card bought (a Grand Prix), a Grand Prix and a time
+  attack with it (read and written), a Grand Prix, and a continue into a
+  second race; played back to retrace 99 999, after the second race of the
+  continue: the same trace on all 99 998 retraces (the trail 4.6 MB).
+- a card whose plays had run out, renewed in the game (a Grand Prix of
+  two races), then another play with it: 50 000 retraces, the same trace
+  on all of them.
+
+Under Wine (Windows build), a recording of the start to retrace 1500,
+played back twice: the same trace both times.
 
 Play back with the settings of `state.txt`'s `env` lines. Graphics
 settings that change what the port does while loading change the callers
@@ -258,9 +282,13 @@ whole run:
   after how many of the main thread's takings of the "interrupts" lock
   (`OSDisableInterrupts`, `port/nogfx/os_thread.c`), the lock those steps
   run under.
+- which of the main thread's questions for an answer of the media board
+  (`NetChan_HasReply`, `port/patches/src/triforce/amnet.c.patch`) found
+  one.
 
 A playback hands the same times back to the main thread, caller by caller,
-and runs the sound steps on the main thread at the same lock count. If the
+and runs the sound steps on the main thread at the same lock count, and
+gives the media board's answers at the same questions. If the
 game asks from another caller than in the recording, or the trail runs out,
 the log says `trail: out of step at retrace <r>: ...` and the clock is the
 wall clock from there on. A normal run only records: it reads the same
