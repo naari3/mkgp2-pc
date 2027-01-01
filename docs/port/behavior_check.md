@@ -81,13 +81,14 @@ is control.c's frame counter.
 mkgp2-decomp guessed from the code. The results are in
 `docs/notes/guessed_names.md` of mkgp2-decomp.
 
-    python3 -I port/tools/name_check.py --iso ISO sync syncsolo synclink
+    python3 -I port/tools/name_check.py --iso ISO sync syncsolo synclink synccoin synccard
     python3 -I port/tools/name_check.py --iso ISO items --only 0x35-0x40
 
 - `sync`, `syncsolo`, `synclink`: every value written to `g_syncTarget`, with
   its name in `GameIds.h` and the function that set it: in the attract loop
   and the test menu, in a solo race up to the game over, and in two linked
-  copies.
+  copies. `synccoin` and `synccard` are `synclink` with a coin at the continue
+  screen and with the card reader on.
 - `items`: hands items to the player and two computer karts, and lists which
   function makes each item object, how often it hits a kart, and per
   `ItemCategory` whether the items stay at the kart, go ahead or are left

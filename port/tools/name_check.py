@@ -71,17 +71,25 @@ def check_sync(args):
     return rep
 
 
-def after_race(runs, rep, secs):
-    """Autodrive to the goal, then the item button (the default answer) until every copy is back at the title."""
+def after_race(runs, rep, secs, coins=False):
+    """Autodrive to the goal, then the item button (the default answer) until every copy is back at the
+    title. With coins, each copy gets two at the continue screen and the run ends at SYNC_NEXT_RACE."""
     for r in runs:
         r.send("autodrive on")
-    end, raced = time.time() + secs, set()
+    end, raced, paid = time.time() + secs, set(), set()
     while time.time() < end and len(raced) < len(runs):
         for r in runs:
             d = r.status()
+            if coins and r.name not in raced:
+                sync = [s["v"] for s in r.records("sync", race_only=False)]
+                if 0x32 in sync:
+                    raced.add(r.name)
+                elif sync and sync[-1] == 0x31 and r.name not in paid:
+                    paid.add(r.name)
+                    r.send("coin", "coin")
             if d.get("flow") != "4":
                 r.send("press item 4")
-                if d.get("flow") == "3" and d.get("scene") == "2":
+                if not coins and d.get("flow") == "3" and d.get("scene") == "2":
                     raced.add(r.name)
         time.sleep(0.5)
     for r in runs:
@@ -106,6 +114,21 @@ def check_synclink(args):
     """As sync: two linked copies through the menus, their race and the screens behind it."""
     rep = B.Report("GameIds.h")
     B.link_race(args, "synclink", (60, 60), [B.MENU_PROBE, SYNC_PROBE], lambda runs: after_race(runs, rep, 900))
+    return rep
+
+
+def check_synccoin(args):
+    """As synclink, and a coin in each copy at the continue screen."""
+    rep = B.Report("GameIds.h")
+    B.link_race(args, "synccoin", (60, 60), [B.MENU_PROBE, SYNC_PROBE], lambda runs: after_race(runs, rep, 900, True))
+    return rep
+
+
+def check_synccard(args):
+    """As synclink, with the card reader on and no card: declining the continue leads to the card screen."""
+    rep = B.Report("GameIds.h")
+    B.link_race(args, "synccard", (60, 60), [B.MENU_PROBE, SYNC_PROBE], lambda runs: after_race(runs, rep, 900),
+                {"MKGP2PC_CARD": "1", "MKGP2PC_CARD_FILE": os.path.join(args.work, "no_card.bin")})
     return rep
 
 
@@ -191,7 +214,8 @@ def check_items(args):
     return rep
 
 
-CHECKS = {"sync": check_sync, "syncsolo": check_syncsolo, "synclink": check_synclink, "items": check_items}
+CHECKS = {"sync": check_sync, "syncsolo": check_syncsolo, "synclink": check_synclink, "synccoin": check_synccoin,
+          "synccard": check_synccard, "items": check_items}
 
 
 def main():
