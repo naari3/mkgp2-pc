@@ -24,6 +24,9 @@ int mkgp2pc_save_read(const char* path, uint8_t* buf, int max);
  * file marked read-only is left alone (0). `keep` (NULL: none): the old file
  * is not replaced but renamed to that. */
 int mkgp2pc_save_write(const char* path, const uint8_t* data, int n, const char* keep);
+/* Why the last mkgp2pc_save_write of `path` failed, in words for the log
+ * (read-only file, full disk, or the system's reason). */
+const char* mkgp2pc_save_reason(const char* path);
 
 /* <path>.lock, for one running copy of the game at a time. The system gives
  * it back when the process ends, however it ends. */
@@ -32,8 +35,9 @@ enum { SAVE_LOCK_FAILED = 0, SAVE_LOCK_TAKEN = 1, SAVE_LOCK_IN_USE = 2 };
 int mkgp2pc_save_lock(const char* path, SaveLock* lock);
 void mkgp2pc_save_unlock(SaveLock* lock);
 
-/* What cannot be saved now, for the window's title. NULL: all is well. */
-enum { SAVE_CARD, SAVE_BACKUP };
+/* What cannot be saved now, for the window's title. NULL: all is well.
+ * SAVE_SETTINGS: mkgp2-pc.ini, written by the menu's settings. */
+enum { SAVE_CARD, SAVE_BACKUP, SAVE_SETTINGS };
 void mkgp2pc_save_set_problem(int which, int on);
 const char* mkgp2pc_save_problem(void);
 

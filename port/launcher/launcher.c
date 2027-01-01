@@ -120,6 +120,9 @@ typedef struct {
 
 static Settings g_set;
 static wchar_t g_dir[MAX_PATH]; /* where this program is, with the last backslash */
+/* the longest name the game reads or writes inside its folder:
+ * hires\models\tex1_1024x1024_<16>_<16>_14_mip10.png (75), dumps\crash_...\gx_fifo_prev.bin.gz (50) */
+#define DEEPEST_FILE 80
 static wchar_t g_ini[MAX_PATH];
 
 static void defaults_keys(Settings* s) {
@@ -233,7 +236,107 @@ static void load_settings(Settings* s) {
   }
 }
 
-static void put_str(const wchar_t* key, const wchar_t* value) { WritePrivateProfileStringW(L"settings", key, value, g_ini); }
+/* Saving: the settings go into mkgp2-pc.ini.new (a copy of the file, so
+ * that lines of others stay), which is flushed to the disk and then put in
+ * the file's place whole. A program killed or a power cut in between leaves
+ * the old file or the new one, never a part; a write that fails (no room, a
+ * read-only file, another program holding it) leaves the old file and says
+ * why (save_problem). Until 2027-01-01 every line was written into the file
+ * itself and only the first write was looked at. */
+static wchar_t g_iniNew[MAX_PATH + 8];
+static const wchar_t* g_iniOut = g_ini;
+static DWORD g_iniErr; /* the first failure of this save; 0 none */
+enum { INI_READ_ONLY = 0x20000001u };
+static void ini_put(const wchar_t* section, const wchar_t* key, const wchar_t* value) {
+  if (!WritePrivateProfileStringW(section, key, value, g_iniOut) && g_iniErr == 0) {
+    g_iniErr = GetLastError() != 0 ? GetLastError() : ERROR_WRITE_FAULT;
+  }
+}
+static void ini_section(const wchar_t* section, const wchar_t* lines) {
+  if (!WritePrivateProfileSectionW(section, lines, g_iniOut) && g_iniErr == 0) {
+    g_iniErr = GetLastError() != 0 ? GetLastError() : ERROR_WRITE_FAULT;
+  }
+}
+static int ini_begin(void) {
+  static const wchar_t head[] = L"\xFEFF; mkgp2-launcher.exe の設定 (このプログラムが書き換えます)\r\n";
+  g_iniErr = 0;
+  swprintf(g_iniNew, LEN(g_iniNew), L"%ls.new", g_ini);
+  const DWORD attr = GetFileAttributesW(g_ini);
+  if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_READONLY) != 0) {
+    g_iniErr = INI_READ_ONLY;
+    return 0;
+  }
+  if (attr != INVALID_FILE_ATTRIBUTES) {
+    if (!CopyFileW(g_ini, g_iniNew, FALSE)) {
+      g_iniErr = GetLastError();
+      DeleteFileW(g_iniNew); /* a copy cut short by a full disk */
+      return 0;
+    }
+    SetFileAttributesW(g_iniNew, FILE_ATTRIBUTE_NORMAL);
+  } else {
+    /* A file that starts with the UTF-16 mark is kept in UTF-16 by the
+     * profile functions; otherwise paths outside the ANSI code page are lost. */
+    HANDLE f = CreateFileW(g_iniNew, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    DWORD done = 0;
+    const DWORD size = (DWORD)(wcslen(head) * sizeof(wchar_t));
+    if (f == INVALID_HANDLE_VALUE) {
+      g_iniErr = GetLastError();
+      return 0;
+    }
+    if (!WriteFile(f, head, size, &done, NULL) || done != size) {
+      g_iniErr = GetLastError() != 0 ? GetLastError() : ERROR_DISK_FULL;
+    }
+    CloseHandle(f);
+    if (g_iniErr != 0) {
+      DeleteFileW(g_iniNew);
+      return 0;
+    }
+  }
+  g_iniOut = g_iniNew;
+  return 1;
+}
+static int ini_end(void) {
+  g_iniOut = g_ini;
+  WritePrivateProfileStringW(NULL, NULL, NULL, g_iniNew); /* flush; always answers FALSE */
+  if (g_iniErr == 0) {
+    HANDLE f = CreateFileW(g_iniNew, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE || !FlushFileBuffers(f)) {
+      g_iniErr = GetLastError() != 0 ? GetLastError() : ERROR_WRITE_FAULT;
+    }
+    if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+  }
+  if (g_iniErr == 0 && !MoveFileExW(g_iniNew, g_ini, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    g_iniErr = GetLastError() != 0 ? GetLastError() : ERROR_WRITE_FAULT;
+  }
+  if (g_iniErr != 0) {
+    DeleteFileW(g_iniNew);
+    return 0;
+  }
+  return 1;
+}
+/* Why the settings could not be saved, for a message. */
+static void ini_problem(wchar_t* out, size_t size) {
+  ULARGE_INTEGER room;
+  const int full = GetDiskFreeSpaceExW(g_dir, &room, NULL, NULL) && room.QuadPart < 256 * 1024;
+  if (g_iniErr == INI_READ_ONLY) {
+    swprintf(out, size, L"%ls が読み取り専用になっています。\n\nエクスプローラーでこのファイルを右クリックし、"
+                         L"「プロパティ」の「読み取り専用」のチェックを外してから、もう一度押してください。\n%ls",
+             INI_NAME, g_ini);
+  } else if (full || g_iniErr == ERROR_DISK_FULL || g_iniErr == ERROR_HANDLE_DISK_FULL) {
+    swprintf(out, size, L"ディスクの空きがありません。\n\nゲームはこのフォルダに設定、カード、記録、ログを書きます。"
+                         L"空きを作ってから、もう一度押してください。\n%ls", g_dir);
+  } else if (g_iniErr == ERROR_SHARING_VIOLATION || g_iniErr == ERROR_LOCK_VIOLATION) {
+    swprintf(out, size, L"ほかのプログラム（エディターなど）が %ls を開いています。\n\n閉じてから、もう一度押してください。\n%ls",
+             INI_NAME, g_ini);
+  } else {
+    swprintf(out, size, L"このフォルダに書き込めないようです（エラー %lu）。\n\nゲームはこのフォルダに設定、カード、記録、ログを書きます。"
+                         L"読み取り専用のフォルダや Program Files の下なら、ドキュメントの下など書き込めるフォルダへ、"
+                         L"フォルダごと移してください。\n%ls",
+             (unsigned long)g_iniErr, g_dir);
+  }
+}
+
+static void put_str(const wchar_t* key, const wchar_t* value) { ini_put(L"settings", key, value); }
 static void put_int(const wchar_t* key, int value) {
   wchar_t text[16];
   swprintf(text, LEN(text), L"%d", value);
@@ -241,18 +344,8 @@ static void put_int(const wchar_t* key, int value) {
 }
 
 static int save_settings(const Settings* s) {
-  /* A file that starts with the UTF-16 mark is kept in UTF-16 by the
-   * profile functions; otherwise paths outside the ANSI code page are lost. */
-  if (GetFileAttributesW(g_ini) == INVALID_FILE_ATTRIBUTES) {
-    HANDLE f = CreateFileW(g_ini, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (f != INVALID_HANDLE_VALUE) {
-      static const wchar_t head[] = L"\xFEFF; mkgp2-launcher.exe の設定 (このプログラムが書き換えます)\r\n";
-      DWORD done;
-      WriteFile(f, head, (DWORD)(wcslen(head) * sizeof(wchar_t)), &done, NULL);
-      CloseHandle(f);
-    }
-  }
-  if (!WritePrivateProfileStringW(L"settings", L"iso", s->iso, g_ini)) return 0;
+  if (!ini_begin()) return 0;
+  put_str(L"iso", s->iso);
   put_int(L"card", s->card);
   put_str(L"card_file", s->cardFile);
   put_int(L"close_on_start", s->closeOnStart);
@@ -282,19 +375,19 @@ static int save_settings(const Settings* s) {
   for (int i = 0; i < ACTIONS; i++) {
     wchar_t text[32];
     swprintf(text, LEN(text), L"%d,%d", s->keys[i][0], s->keys[i][1]);
-    WritePrivateProfileStringW(L"keys", kActions[i].id, text, g_ini);
+    ini_put(L"keys", kActions[i].id, text);
   }
   /* [pad] holds more names than the actions: "on", "rumble", ... */
-  WritePrivateProfileStringW(L"pad", L"on", s->padOn ? L"1" : L"0", g_ini);
-  WritePrivateProfileStringW(L"pad", L"rumble", s->padRumble ? L"1" : L"0", g_ini);
-  WritePrivateProfileStringW(L"pad", L"device", s->padDevice, g_ini);
-  WritePrivateProfileStringW(L"pad", L"deadzone", s->padDeadzone, g_ini);
-  WritePrivateProfileStringW(L"pad", L"range", s->padRange, g_ini);
-  WritePrivateProfileStringW(L"pad", L"curve", s->padCurve, g_ini);
-  WritePrivateProfileStringW(L"pad", L"pedalrange", s->padPedalRange, g_ini);
-  WritePrivateProfileStringW(L"pad", L"pedalcurve", s->padPedalCurve, g_ini);
+  ini_put(L"pad", L"on", s->padOn ? L"1" : L"0");
+  ini_put(L"pad", L"rumble", s->padRumble ? L"1" : L"0");
+  ini_put(L"pad", L"device", s->padDevice);
+  ini_put(L"pad", L"deadzone", s->padDeadzone);
+  ini_put(L"pad", L"range", s->padRange);
+  ini_put(L"pad", L"curve", s->padCurve);
+  ini_put(L"pad", L"pedalrange", s->padPedalRange);
+  ini_put(L"pad", L"pedalcurve", s->padPedalCurve);
   for (int i = 0; i < PAD_ROWS; i++) {
-    WritePrivateProfileStringW(L"pad", pad_id(i), s->pad[i], g_ini);
+    ini_put(L"pad", pad_id(i), s->pad[i]);
   }
   static wchar_t section[4096];
   int n = 0;
@@ -310,9 +403,8 @@ static int save_settings(const Settings* s) {
   }
   section[n] = 0;
   section[n + 1] = 0;
-  WritePrivateProfileSectionW(L"env", section, g_ini);
-  WritePrivateProfileStringW(NULL, NULL, NULL, g_ini); /* flush */
-  return 1;
+  ini_section(L"env", section);
+  return ini_end();
 }
 
 /* ---- keys -------------------------------------------------------------- */
@@ -558,7 +650,10 @@ static int files_ok(wchar_t* error, int errorSize) {
   if (MessageBoxW(g_wnd, ask, L"mkgp2-pc 設定", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) {
     return 0;
   }
-  WritePrivateProfileStringW(L"settings", L"files_accepted", mark, g_ini);
+  if (ini_begin()) { /* if it cannot be kept, the question comes again next time */
+    ini_put(L"settings", L"files_accepted", mark);
+    ini_end();
+  }
   return 1;
 }
 
@@ -660,6 +755,24 @@ static int disc_ok(const wchar_t* iso, int* other, wchar_t* error, int errorSize
 
 /* Starts the game. Returns the process handle, or NULL with a message for
  * the user in `error`. */
+/* Room on the folder's disk. With almost none the card, the records and a
+ * crash folder cannot be written (the game says so where it can, but a crash
+ * folder cut short says nothing): asked before the start. */
+#define ROOM_WANTED_MB 64
+static int room_ok(void) {
+  ULARGE_INTEGER room;
+  if (!GetDiskFreeSpaceExW(g_dir, &room, NULL, NULL) || room.QuadPart >= (ULONGLONG)ROOM_WANTED_MB << 20) {
+    return 1;
+  }
+  wchar_t ask[800];
+  swprintf(ask, LEN(ask),
+           L"このフォルダのディスクの空きが少なくなっています（%.1f MB）。\n%ls\n\n"
+           L"空きがなくなると、カード、記録、設定を保存できず、落ちたときの記録も残りません。"
+           L"%u MB 以上の空きを作ってから起動するのがおすすめです。\n\nそれでも起動しますか？",
+           (double)room.QuadPart / 1048576.0, g_dir, (unsigned)ROOM_WANTED_MB);
+  return MessageBoxW(g_wnd, ask, L"mkgp2-pc 設定", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES;
+}
+
 static HANDLE start_game(const Settings* s, wchar_t* error, int errorSize) {
   wchar_t exe[MAX_PATH], log[MAX_PATH], command[MAX_PATH + 8];
   dir_path(exe, GAME_EXE);
@@ -679,6 +792,14 @@ static HANDLE start_game(const Settings* s, wchar_t* error, int errorSize) {
              L"もう一度「ゲームを起動」を押してください。");
     return NULL;
   }
+  if (wcslen(s->iso) >= MAX_PATH - 1) {
+    swprintf(error, errorSize,
+             L"ISO ファイルの場所が長すぎます（%u 文字）。\n%ls\n\n"
+             L"Windows は 260 文字を超える場所のファイルを開けません。短い場所へ移してから、"
+             L"「基本」のページの「ISO\u00A0を選ぶ」で選び直してください。",
+             (unsigned)wcslen(s->iso), s->iso);
+    return NULL;
+  }
   if (!file_exists(s->iso)) {
     swprintf(error, errorSize,
              L"ISO ファイルが見つかりません。\n%ls\n\n"
@@ -694,6 +815,10 @@ static HANDLE start_game(const Settings* s, wchar_t* error, int errorSize) {
     return NULL;
   }
   if (!hires_ok(s)) {
+    error[0] = 0;
+    return NULL;
+  }
+  if (!room_ok()) {
     error[0] = 0;
     return NULL;
   }
@@ -1263,12 +1388,11 @@ static void window_to_settings(void) {
 static int save_from_window(void) {
   window_to_settings();
   if (!save_settings(&g_set)) {
-    MessageBoxW(g_wnd,
-                L"設定を保存できませんでした（" INI_NAME L"）。\n\n"
-                L"このフォルダに書き込めないようです。ゲームはこのフォルダに設定、カード、記録、ログを書きます。"
-                L"読み取り専用のフォルダや Program Files の下なら、ドキュメントの下など書き込めるフォルダへ、"
-                L"フォルダごと移してください。",
-                L"mkgp2-pc 設定", MB_ICONWARNING);
+    wchar_t why[900], box[1000];
+    ini_problem(why, LEN(why));
+    swprintf(box, LEN(box), L"設定を保存できませんでした（" INI_NAME L"）。前の設定のまま残っています。\n\n%ls", why);
+    MessageBoxW(g_wnd, box, L"mkgp2-pc 設定", MB_ICONWARNING);
+    set_status(L"保存できませんでした");
     return 0;
   }
   set_status(L"保存しました");
@@ -2117,14 +2241,54 @@ static void share_pick(void) {
 
 /* After the game: a crash or hang folder it wrote is named, with what it
  * holds and the offer of a copy to hand on. */
-static void dump_notice(void) {
-  wchar_t name[MAX_PATH], box[1600], folder[MAX_PATH];
+/* Whether the end of the game's log holds `word` (the game's lines are
+ * ASCII): "INCOMPLETE" or "NOT written" after a crash folder that was cut
+ * short or could not be made (diag.c, mkgp2pc_dump_verify). */
+static int log_has(const char* word) {
+  wchar_t path[MAX_PATH];
+  static char tail[65536 + 1];
+  dir_path(path, g_logName);
+  HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+  if (f == INVALID_HANDLE_VALUE) return 0;
+  LARGE_INTEGER size, at;
+  DWORD got = 0;
+  GetFileSizeEx(f, &size);
+  at.QuadPart = size.QuadPart > 65536 ? size.QuadPart - 65536 : 0;
+  SetFilePointerEx(f, at, NULL, FILE_BEGIN);
+  ReadFile(f, tail, 65536, &got, NULL);
+  CloseHandle(f);
+  tail[got] = 0;
+  for (DWORD i = 0; i < got; i++) {
+    if (tail[i] == 0) tail[i] = ' ';
+  }
+  return strstr(tail, word) != NULL;
+}
+static int disk_full(void) {
+  ULARGE_INTEGER room;
+  return GetDiskFreeSpaceExW(g_dir, &room, NULL, NULL) && room.QuadPart < (1u << 20);
+}
+
+static void dump_notice(DWORD code) {
+  wchar_t name[MAX_PATH], box[1800], folder[MAX_PATH];
   newest_dump(name, LEN(name));
-  if (name[0] == 0 || wcscmp(name, g_newestDump) == 0) return;
+  if (name[0] == 0 || wcscmp(name, g_newestDump) == 0) {
+    /* a crash, and no folder: say why there is none */
+    if (code >= 0x80000000u && (disk_full() || log_has("NOT written"))) {
+      swprintf(box, LEN(box),
+               L"ゲームが落ちましたが、記録のフォルダ（dumps）を残せませんでした。\n%ls\n\n%ls\n\n"
+               L"gfx.log には、落ちた場所が書いてあります。",
+               g_dir,
+               disk_full() ? L"ディスクの空きがありません。空きを作ってください。カード、記録、設定も保存できていないかもしれません。"
+                           : L"このフォルダ（または dumps）に書き込めませんでした。ドキュメントの下など、書き込めるフォルダへ、フォルダごと移してください。");
+      MessageBoxW(g_wnd, box, L"mkgp2-pc 設定", MB_OK | MB_ICONWARNING);
+    }
+    return;
+  }
   wcscpy(g_newestDump, name);
   swprintf(folder, LEN(folder), L"dumps\\%ls", name);
+  const int cut = disk_full() || log_has("INCOMPLETE");
   swprintf(box, LEN(box),
-           L"ゲームが%lsときの記録を残しました。\n%ls%ls\n\n"
+           L"%lsゲームが%lsときの記録を残しました。\n%ls%ls\n\n"
            L"原因を調べるには、このフォルダと gfx.log を開発者に渡してください。\n\n"
            L"このフォルダには、ゲームのメモリと画面、カードと筐体の記録（名前やタイムアタックの記録）、"
            L"操作の記録が入っています。通信対戦では、相手から届いたもの"
@@ -2132,6 +2296,7 @@ static void dump_notice(void) {
            L"知らない人に渡すときは、写真と名前を抜いた「控え」を作れます。控えでも、どこで止まったかと、"
            L"一人プレイの流し直しはできます。通信対戦の流し直しはできません。\n\n"
            L"はい: 控えを作って開く　　いいえ: 記録のフォルダを開く　　キャンセル: 閉じる",
+           cut ? L"（ディスクの空きがないか書き込めなかったため、記録は途中までしか書けていません。）\n\n" : L"",
            wcsncmp(name, L"hang_", 5) == 0 ? L"止まった" : L"落ちた", g_dir, folder);
   switch (MessageBoxW(g_wnd, box, L"mkgp2-pc 設定", MB_YESNOCANCEL | MB_ICONINFORMATION | MB_DEFBUTTON3)) {
   case IDYES: share_folder(folder); break;
@@ -2227,7 +2392,7 @@ static void game_poll(void) {
              (unsigned long)code, why, g_dir);
     MessageBoxW(g_wnd, box, L"mkgp2-pc 設定", MB_OK | MB_ICONERROR);
   } else {
-    dump_notice();
+    dump_notice(code);
   }
 }
 
@@ -2374,7 +2539,29 @@ static LRESULT CALLBACK main_proc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp) {
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
   (void)prev;
   g_inst = inst;
-  GetModuleFileNameW(NULL, g_dir, LEN(g_dir));
+  /* Windows finds no file under a path of 260 characters or more (unless
+   * long paths are switched on for the whole system), and the game writes
+   * files up to about 80 characters deep into its folder (hires\models\..., dumps\crash_...\).
+   * A folder deeper than that is refused with the reason, not with "the game
+   * program is missing" as before 2027-01-01. */
+  {
+    static wchar_t full[32768];
+    DWORD n = GetModuleFileNameW(NULL, full, LEN(full));
+    wchar_t* cut = wcsrchr(full, L'\\');
+    size_t dirLen = cut != NULL ? (size_t)(cut - full) + 1 : n;
+    if (n == 0 || n >= LEN(full) || dirLen + DEEPEST_FILE >= MAX_PATH) {
+      wchar_t box[1400];
+      if (cut != NULL) cut[1] = 0;
+      swprintf(box, LEN(box),
+               L"このフォルダの場所が長すぎます（%u 文字）。\n%ls\n\n"
+               L"Windows は 260 文字を超える場所のファイルを開けません。ゲームはこのフォルダの中にさらに深くファイルを書くので、"
+               L"フォルダの場所は %u 文字までにしてください。C:\\Games のような短い場所へ、フォルダごと移してください。",
+               (unsigned)dirLen, full, (unsigned)(MAX_PATH - 1 - DEEPEST_FILE));
+      MessageBoxW(NULL, box, L"mkgp2-pc 設定", MB_ICONWARNING);
+      return 1;
+    }
+    wcscpy(g_dir, full);
+  }
   wchar_t* slash = wcsrchr(g_dir, L'\\');
   if (slash != NULL) slash[1] = 0;
   dir_path(g_ini, INI_NAME);

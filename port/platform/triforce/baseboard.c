@@ -161,7 +161,8 @@ static void save_if_changed(int settled) {
       mkgp2pc_save_set_problem(SAVE_BACKUP, 0);
     } else {
       if (!s_writeFailed) { /* said once */
-        fprintf(stderr, "backup: cannot write %s (tried again every %u s); it is as it was\n", s_path, RETRY_MS / 1000u);
+        fprintf(stderr, "backup: cannot write %s (%s; tried again every %u s); it is as it was\n", s_path,
+                mkgp2pc_save_reason(s_path), RETRY_MS / 1000u);
       }
       s_writeFailed = 1;
       s_retryAt = now_ms() + RETRY_MS;

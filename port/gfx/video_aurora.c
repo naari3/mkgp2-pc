@@ -233,9 +233,13 @@ static bool png_write(const char* path, const uint8_t* rgba, uint32_t w, uint32_
   png_chunk(f, "IHDR", ihdr, 13);
   png_chunk(f, "IDAT", z, (uint32_t)zlen);
   png_chunk(f, "IEND", ihdr, 0);
-  fclose(f);
+  const bool ok = fflush(f) == 0 && !ferror(f); /* a full disk */
   free(z);
   free(scan);
+  if (fclose(f) != 0 || !ok) {
+    remove(path);
+    return false;
+  }
   return true;
 }
 
@@ -397,6 +401,7 @@ static void shot_begin(void) {
  * that the frame's command list holds the display copy too. */
 static char s_dumpDir[512];
 static bool s_dumpFilesDue;
+int mkgp2pc_dump_verify(const char* dir, const char* tag); /* diag.c */
 static void dump_capture(void) {
   const char* base = getenv("MKGP2PC_DUMP_DIR");
   if (base == NULL || *base == 0) {
@@ -420,7 +425,9 @@ static void dump_files(void) {
   dump_text(s_dumpDir);
   mkgp2pc_gxlog_write(s_dumpDir, 0);
   mkgp2pc_diag_dump(s_dumpDir);
-  fprintf(stderr, "dump: %s (inputs, state, stacks and memory written)\n", s_dumpDir);
+  if (mkgp2pc_dump_verify(s_dumpDir, "dump")) {
+    fprintf(stderr, "dump: %s (inputs, state, stacks and memory written)\n", s_dumpDir);
+  }
 }
 
 /* The picture arrives when the GPU has finished with that frame. Where
@@ -2290,6 +2297,7 @@ static int SDLCALL stall_thread(void* arg) {
       mkgp2pc_where(where, sizeof(where), retrace);
       fprintf(stderr, "hang: after retrace %u the game is stuck for %d s, stacks, inputs and settings in %s; where: %s\n",
               retrace, since / 1000, dir, where);
+      mkgp2pc_dump_verify(dir, "hang");
       fflush(stderr);
       hung = true;
       last = SDL_GetTicks(); /* writing takes a while */

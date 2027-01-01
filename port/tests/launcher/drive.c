@@ -36,6 +36,10 @@ int main(void) {
     }
   }
   fputs("end\n", stdout);
+  fflush(stdout);
+  wchar_t wait[16] = L"0"; /* STANDIN_SLEEP: milliseconds to stay, as a game would (place_check.py) */
+  GetEnvironmentVariableW(L"STANDIN_SLEEP", wait, 16);
+  Sleep((DWORD)wcstoul(wait, NULL, 0));
   GetEnvironmentVariableW(L"STANDIN_EXIT", code, 16);
   return (int)wcstoul(code, NULL, 0);
 }

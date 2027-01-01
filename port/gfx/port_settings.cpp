@@ -130,6 +130,7 @@ bool put_lines(const char* section, const char* const* keys, const char* const* 
   std::uint8_t first;
   if (!exists && mkgp2pc_save_read(path, &first, 1) != SAVE_MISSING) {
     std::fprintf(stderr, "settings: cannot read %s, not written\n", path);
+    mkgp2pc_save_set_problem(SAVE_SETTINGS, 1);
     return false;
   }
   const bool utf16 = !exists || raw.empty() || (raw.size() >= 2 && raw.compare(0, 2, "\xFF\xFE", 2) == 0);
@@ -198,9 +199,11 @@ bool put_lines(const char* section, const char* const* keys, const char* const* 
     out = utf8_to_utf16(out);
   }
   if (!mkgp2pc_save_write(path, reinterpret_cast<const std::uint8_t*>(out.data()), static_cast<int>(out.size()), nullptr)) {
-    std::fprintf(stderr, "settings: cannot write %s\n", path);
+    std::fprintf(stderr, "settings: cannot write %s (%s)\n", path, mkgp2pc_save_reason(path));
+    mkgp2pc_save_set_problem(SAVE_SETTINGS, 1); /* the window's title says so until a write succeeds */
     return false;
   }
+  mkgp2pc_save_set_problem(SAVE_SETTINGS, 0);
   return true;
 }
 

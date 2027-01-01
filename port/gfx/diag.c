@@ -54,6 +54,7 @@
 #include <tlhelp32.h>
 #include <direct.h>
 #include <signal.h>
+#include <sys/stat.h>
 #else
 #include <dirent.h>
 #include <elf.h>
@@ -63,6 +64,7 @@
 #include <semaphore.h>
 #include <signal.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
 #include <ucontext.h>
@@ -1240,6 +1242,105 @@ static void crash_dir(char* dir, size_t size) {
   }
 }
 
+/* Whether a dump, crash or hang folder was really written: the folder, its
+ * stacks.txt and state.txt, no empty file, and room left on the disk (a file
+ * cut short by a full disk is not empty). Writes one line for the log and
+ * returns 0 when something is missing; `tag` begins the line. A folder
+ * under a path the game cannot write (a read-only folder, Program Files) or
+ * on a full disk said "written" until 2027-01-01. */
+static unsigned long long free_bytes(const char* dir) {
+#ifdef _WIN32
+  ULARGE_INTEGER avail;
+  return GetDiskFreeSpaceExA(dir, &avail, NULL, NULL) ? avail.QuadPart : ~0ull;
+#else
+  struct statvfs v;
+  return statvfs(dir, &v) == 0 ? (unsigned long long)v.f_bavail * v.f_frsize : ~0ull;
+#endif
+}
+int mkgp2pc_dump_verify(const char* dir, const char* tag) {
+  char path[700], missing[300] = "";
+  struct stat st;
+  if (stat(dir, &st) != 0) {
+    /* the reason: made again (and taken away if that works now) */
+    int why = errno;
+    char parent[600];
+    snprintf(parent, sizeof(parent), "%s", dir);
+    char* cut = strrchr(parent, '/');
+    const char* tries[2] = {cut != NULL ? parent : NULL, dir};
+    if (cut != NULL) {
+      *cut = 0;
+    }
+    for (int i = 0; i < 2; i++) {
+      if (tries[i] == NULL) {
+        continue;
+      }
+#ifdef _WIN32
+      const int made = _mkdir(tries[i]) == 0;
+#else
+      const int made = mkdir(tries[i], 0777) == 0;
+#endif
+      if (!made && errno != EEXIST) {
+        why = errno;
+        break;
+      }
+      if (made && i == 1) {
+#ifdef _WIN32
+        _rmdir(dir);
+#else
+        rmdir(dir);
+#endif
+      }
+    }
+    if (stat(".", &st) == 0 && free_bytes(".") < 64 * 1024) {
+      why = ENOSPC;
+    }
+    fprintf(stderr, "%s: %s NOT written: the folder could not be made (%s); nothing of it is kept\n", tag, dir, strerror(why));
+    return 0;
+  }
+  static const char* const needed[] = {"stacks.txt", "state.txt"};
+  for (unsigned i = 0; i < sizeof(needed) / sizeof(needed[0]); i++) {
+    snprintf(path, sizeof(path), "%s/%s", dir, needed[i]);
+    if (stat(path, &st) != 0 || st.st_size == 0) {
+      snprintf(missing + strlen(missing), sizeof(missing) - strlen(missing), " %s", needed[i]);
+    }
+  }
+  /* An empty input.txt is normal (nothing pressed yet); other empty files
+   * are only named when the disk is full and they are likely cut short. */
+  const unsigned long long room = free_bytes(dir);
+  const bool full = room < 256 * 1024;
+#ifdef _WIN32
+  WIN32_FIND_DATAA fd;
+  snprintf(path, sizeof(path), "%s/*", dir);
+  HANDLE h = full ? FindFirstFileA(path, &fd) : INVALID_HANDLE_VALUE;
+  for (BOOL more = h != INVALID_HANDLE_VALUE; more; more = FindNextFileA(h, &fd)) {
+    if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 && fd.nFileSizeLow == 0 && fd.nFileSizeHigh == 0 &&
+        strstr(missing, fd.cFileName) == NULL) {
+      snprintf(missing + strlen(missing), sizeof(missing) - strlen(missing), " %s", fd.cFileName);
+    }
+  }
+  if (h != INVALID_HANDLE_VALUE) {
+    FindClose(h);
+  }
+#else
+  DIR* d = full ? opendir(dir) : NULL;
+  for (struct dirent* e; d != NULL && (e = readdir(d)) != NULL;) {
+    snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+    if (e->d_name[0] != '.' && stat(path, &st) == 0 && S_ISREG(st.st_mode) && st.st_size == 0 && strstr(missing, e->d_name) == NULL) {
+      snprintf(missing + strlen(missing), sizeof(missing) - strlen(missing), " %s", e->d_name);
+    }
+  }
+  if (d != NULL) {
+    closedir(d);
+  }
+#endif
+  if (missing[0] == 0 && !full) {
+    return 1;
+  }
+  fprintf(stderr, "%s: %s INCOMPLETE:%s%s%s\n", tag, dir, missing[0] != 0 ? " missing or empty:" : "", missing,
+          full ? "; the disk is full, files may be cut short" : "");
+  return 0;
+}
+
 /* The lines for the log first, then the folder. `t` holds the dying thread
  * with its stack already copied; `osInfo` is the EXCEPTION_POINTERS on
  * Windows. */
@@ -1265,7 +1366,9 @@ static void crash_write(const char* why, const Shot* t, void* osInfo) {
     mkgp2pc_diag_extra(dir);
   }
   write_images(dir);
-  fprintf(stderr, "crash: %s complete\n", dir);
+  if (mkgp2pc_dump_verify(dir, "crash")) {
+    fprintf(stderr, "crash: %s complete\n", dir);
+  }
   mkgp2pc_reset_report(dir, 1);
   fflush(stderr);
 }

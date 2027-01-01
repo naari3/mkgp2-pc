@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """What only Windows itself can answer and needs no disc image, in one go.
 
-    python port\\tools\\windows_ci.py [--dist build\\pc-gfx-win\\dist] [--only save,net,launcher,devices]
+    python port\\tools\\windows_ci.py [--dist build\\pc-gfx-win\\dist] [--only save,save_place,place,net,launcher,devices]
 
 After port\\windows\\build.ps1 (its toolchain is used, and SDL from its tree).
 Side by side: save_check.py (with a full disk where a small one can be made,
 which takes an administrator), net_check.py (with Node), launcher_check.py
-(with the built game) and device_check.py. Two minutes. Runs in CI
+(with the built game), device_check.py, place_check.py (the settings
+program in awkward places) and save_check.py once more in a long folder
+with Japanese, spaces and emoji. Two minutes. Runs in CI
 (.github/workflows/port.yml; docs/port/build.md, "What CI runs on Windows").
 Nothing of the game's, and nothing leaves the computer.
 """
@@ -45,10 +47,17 @@ class SmallDisk:
         self.diskpart(f'select vdisk file="{self.file}"\ndetach vdisk\n')
 
 
+def long_folder(length):
+    d = os.path.join(ROOT, "build", "save_place")
+    while len(d) < length - 24:
+        d = os.path.join(d, "セーブ 😀 é")
+    return os.path.join(d, "x" * max(1, length - len(d) - 1))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dist", default=os.path.join(ROOT, "build", "pc-gfx-win", "dist"))
-    ap.add_argument("--only", default="save,net,launcher,devices")
+    ap.add_argument("--only", default="save,save_place,place,net,launcher,devices")
     ap.add_argument("--limit", type=int, default=400, help="seconds for each")
     args = ap.parse_args()
     only = args.only.split(",")
@@ -59,6 +68,9 @@ def main():
     disk = SmallDisk() if "save" in only else None
     parts = {
         "save": ["save_check.py", "--kills", "25"] + (["--small-disk", disk.at] if disk and disk.ok else []),
+        # the card and the backup memory in a folder of 170 characters with Japanese, spaces and emoji
+        "save_place": ["save_check.py", "--kills", "5", "--work", long_folder(170)],
+        "place": ["place_check.py"],
         "net": ["net_check.py"],
         "launcher": ["launcher_check.py", "--real", args.dist, "--jobs", "4"],
         "devices": ["device_check.py", "--sdl", os.path.join(ROOT, "build", "pc-gfx-win", "cmake", "_deps"), "--sdl", args.dist],

@@ -99,8 +99,19 @@ operator. The port leaves it so. TEST opens the test menu, the Esc menu's
 "Title" goes on without it. Seen with graphics, 2026-12-30.
 
 While something cannot be saved, the window's title says so ("THE CARD CANNOT BE
-SAVED", "RECORDS AND SETTINGS CANNOT BE SAVED", with Japanese). The log has
-the reason in lines starting `card:` and `backup:`.
+SAVED", "RECORDS AND SETTINGS CANNOT BE SAVED", "THE MENU'S SETTINGS CANNOT
+BE SAVED (mkgp2-pc.ini)", with Japanese, and together when more than one).
+The log has the reason in lines starting `card:`, `backup:` and
+`settings:`: "the file is marked read-only", "the disk is full" (less than
+64 KB free in the file's folder) or the system's own words
+(`mkgp2pc_save_reason`).
+
+A power cut while writing: the new file is written as `<name>.new`, flushed
+to the disk (`_commit`, `fsync`) and then put in place with a write-through
+rename, so that after the cut the file is the old one or the new one, as
+when the game is killed (checked 25 to 40 times in each run of
+save_check.py). A real power cut, where a disk may lose what it reported as
+written, is not checked (next_pc_build.md).
 
 The line "open" was wrong until 2026-12-31, and only on Windows itself: Wine
 replaces such a file with `MoveFileEx`, Windows refuses, so a scanner that
@@ -110,6 +121,11 @@ is now asked for in the way of Windows 10 1709 as well
 
 Not covered: a disk that loses what it reported as written, and two copies on
 two computers that share a folder.
+
+The same table in a long folder (170 characters, Japanese, spaces and
+emoji): `save_check.py --work <folder>`, in Windows CI (`save_place` in
+windows_ci.py) and under Wine (2027-01-01, all pass). The launcher and the
+game in awkward places: launcher.md, "Awkward places".
 
 ## Dumps and playing them back
 
