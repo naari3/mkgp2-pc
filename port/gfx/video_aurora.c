@@ -103,8 +103,12 @@ static int s_wheel; /* the keys' wheel, -KEY_LOCK .. KEY_LOCK */
  */
 static bool s_paused, s_step, s_dumpWanted, s_hangWanted;
 static unsigned s_standWanted; /* ms: "stand=" in a script */
-static char* s_rec;
-static size_t s_recLen, s_recCap;
+/* input.txt grows for the whole run (10 MB an hour with a wheel): blocks that
+ * never move. One piece grown by doubling was copied in the middle of a race
+ * and asked for ever larger holes in the 32-bit address space. */
+#define REC_BLOCK 0x10000u
+static char* s_recBlocks[16384]; /* 1 GB: never full */
+static size_t s_recLen;
 static uint32_t s_retrace;
 
 /* at: the retrace whose script tick has to apply the entry on playback */
@@ -113,13 +117,14 @@ static void rec(uint32_t at, const char* fmt, unsigned a, unsigned b) {
   int n = snprintf(line, sizeof(line), "%u ", (unsigned)at);
   n += snprintf(line + n, sizeof(line) - (size_t)n, fmt, a, b);
   line[n++] = '\n';
-  if (s_recLen + (size_t)n > s_recCap) {
-    s_recCap = s_recCap ? s_recCap * 2 : 1 << 16;
-    s_rec = (char*)realloc(s_rec, s_recCap);
-  }
-  if (s_rec != NULL) {
-    memcpy(s_rec + s_recLen, line, (size_t)n);
-    s_recLen += (size_t)n;
+  for (int i = 0; i < n; i++) {
+    const size_t block = s_recLen / REC_BLOCK;
+    if (block >= SDL_arraysize(s_recBlocks) ||
+        (s_recBlocks[block] == NULL && (s_recBlocks[block] = (char*)malloc(REC_BLOCK)) == NULL)) {
+      return;
+    }
+    s_recBlocks[block][s_recLen % REC_BLOCK] = line[i];
+    s_recLen++;
   }
 }
 
@@ -281,8 +286,8 @@ static void dump_text(const char* dir) {
   snprintf(path, sizeof(path), "%s/input.txt", dir);
   FILE* f = fopen(path, "wb");
   if (f != NULL) {
-    if (s_rec != NULL) {
-      fwrite(s_rec, 1, s_recLen, f);
+    for (size_t at = 0; at < s_recLen; at += REC_BLOCK) {
+      fwrite(s_recBlocks[at / REC_BLOCK], 1, s_recLen - at < REC_BLOCK ? s_recLen - at : REC_BLOCK, f);
     }
     fclose(f);
   }
