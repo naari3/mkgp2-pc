@@ -64,10 +64,11 @@ says:
   (`clCSSceneAttract`).
 - ENG: no card badge, no card screens, no CARD TEST, CARD COST SETTING and
   CLOSE SETTING in the test menu (the reader is absent); speed shown in
-  MPH; no item prize after the round (no card).
-- The ENG plays run about 200 frames behind the others from the entry on
-  (the card screens are left out, so the play's timed presses fall
-  elsewhere); the chosen kart differs for that reason (not checked further).
+  MPH; no new item or title after the round (no card play).
+- ENG offers the kart select after the character (without card play every
+  character has its first kart variant, `clFlowChara`, where JPN and ENG(A)
+  without a card go by the card's coin mileage). So the ENG plays run about
+  200 frames behind the others from there on, and drive another kart.
 
 ## Compared with main.dol
 
@@ -76,4 +77,16 @@ once per region: GP cup 1 round 3, cup 5 round 1, cup 3 last round, time
 attack cup 2, a continue, the test menu pages, the attract loop for 15
 minutes, the challenge games, and for ENG(A) a GP race with a card.
 
-The results are added here when the plays have run.
+With the checker built just before PR 317 (Linux; the change there only
+touches the power-on check with the reader on, which these plays leave off): every play got round to the attract loop in both
+regions (the ENG jump challenge was not won by the driver once, the game
+went on as usual). The checker, over these 45 copies: 3,522 functions
+called, 3,194 compared in 86 million calls, nothing beyond the known
+differences (`lockstep_known.txt`). The region's own code was among them:
+`IsCardPlayAvailable`, `DetermineTitle`, `PlayerData::RecordRoundClear`.
+
+Not reached: the challenge invitation's rule card (`clCSPartsChallenge::
+DrawCaption`, where the English rules with their filled-in numbers are
+drawn) comes only within a GP when the invitation arrives, which these
+plays do not reach; the challenge plays start the games directly. The
+English staff roll needs a cup won to its end.
