@@ -284,7 +284,7 @@ static ssize_t disc_trouble(void* addr, size_t n, long long off, const char* nam
   char text[1024];
   snprintf(text, sizeof(text),
            "ディスクイメージが読めなくなりました（%s）。\n%s\n\n"
-           "外付けのドライブやネットワークのフォルダーにあるときは、つながっているか確かめてください。",
+           "外付けのドライブやネットワークのフォルダにあるときは、つながっているか確かめてください。",
            name, s_path != NULL ? s_path : "");
   for (int tries = 0;; tries++) {
     got = disc_pread(addr, n, off); /* another thread may have got it back */
@@ -337,7 +337,7 @@ static int disc(void) {
   if (!path || !*path) {
     fprintf(stderr, "nogfx: MKGP2_ISO is not set; there is no disc\n");
     if (mkgp2pc_disc_box_hook != NULL) {
-      mkgp2pc_disc_box_hook("ディスクイメージが選ばれていません。設定の「基本」のページで ISO を選んでください。", 0);
+      mkgp2pc_disc_box_hook("ディスクイメージが選ばれていません。ランチャー（mkgp2-launcher.exe）の「基本」のページの「ISO を選ぶ」で選んでください。", 0);
     }
     disc_end(2);
   }

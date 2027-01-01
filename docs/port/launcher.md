@@ -90,7 +90,7 @@ window. Empty fields show their default as grey text.
 | 通信 | room name and rendezvous server for play between distant PCs (internet_play.md) | `MKGP2PC_LINK_ROOM`, `MKGP2PC_LINK_SERVER` |
 | キー | two keys per action | `MKGP2PC_KEYS` |
 | コントローラ | game controller or wheel: on / off, which one, one source per action, steering dead zone and range, the curves of the wheel and the pedals, vibration (controller.md) | `MKGP2PC_PAD` |
-| その他 | free lines `NAME=VALUE` (applied last, so they win); ログを開く opens `gfx.log`, フォルダーを開く the program's folder | any |
+| その他 | free lines `NAME=VALUE` (applied last, so they win); ログを開く opens `gfx.log`, フォルダを開く the program's folder | any |
 
 Variables for investigation (`MKGP2PC_TRACE_*`, `MKGP2PC_SCRIPT`,
 `MKGP2PC_FRAMES`, ...) have no control of their own; they go into the free

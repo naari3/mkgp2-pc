@@ -13,3 +13,6 @@ std::uint64_t mkgp2pc_hires_admit(const std::filesystem::path& png) noexcept;
 bool mkgp2pc_hires_queue_free() noexcept;
 // The picture is on the GPU or dropped (UINT64_MAX: all are).
 void mkgp2pc_hires_release(std::uint64_t room) noexcept;
+// A picture that could not be read (broken, cut off, or gone from the
+// folder): counted for the menu, the log and the settings program.
+void mkgp2pc_hires_unreadable(const std::filesystem::path& png) noexcept;

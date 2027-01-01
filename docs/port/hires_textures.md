@@ -419,6 +419,15 @@ original size when there is no room for its picture (`not loaded for lack
 of room` in the `space:` line, see above), or before its picture has
 arrived.
 
+## Pictures that cannot be read
+
+A picture that is broken, cut off or gone (the folder deleted while the game
+runs) leaves the game's own texture in its place. Each is named once in the
+log, the note of 高解像度のテクスチャ in the game's menu counts them, and the
+settings program says how many in its status line after the game
+([`dist_files.md`](dist_files.md)). Making the folder again (作成...) puts
+them right.
+
 ## Known limits
 
 - The boot and test-mode text (the console ROM font, for which the port has

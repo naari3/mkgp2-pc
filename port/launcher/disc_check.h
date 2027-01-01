@@ -165,8 +165,8 @@ static inline const char* disc_problem(int code) {
   case DISC_EMPTY:
     return "ディスクイメージが空か、短すぎます。";
   case DISC_COMPRESSED:
-    return "圧縮されたディスクイメージは読めません。Dolphin で右クリックの「変換」から"
-           "「ISO」を選んで、元の大きさの ISO に戻してから選んでください。";
+    return "圧縮されたディスクイメージは読めません。Dolphin のゲーム一覧で右クリックして変換を選び、形式を "
+           "ISO にして元の大きさに戻してから選んでください。";
   case DISC_WII:
     return "Wii のディスクイメージです。マリオカート アーケードグランプリ2 のディスクイメージを選んでください。";
   case DISC_NOT_IMAGE:

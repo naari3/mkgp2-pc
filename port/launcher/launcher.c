@@ -468,6 +468,85 @@ static int file_exists(const wchar_t* path) {
   return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+/* The game's files, before it is started (docs/port/dist_files.md). The
+ * build writes mkgp2-files.txt with the size of each file the game needs;
+ * a file that is missing, or of another size (left from another build, or
+ * broken while copied), is named here instead of the game failing to load it.
+ * A folder without the list (a build from before it) is not checked, and
+ * MKGP2PC_FILES_CHECK=0 skips it. Only the sizes are read: no time. */
+static int files_ok(wchar_t* error, int errorSize) {
+  wchar_t list[MAX_PATH], skip[4];
+  char buf[4096];
+  DWORD got = 0;
+  if (GetEnvironmentVariableW(L"MKGP2PC_FILES_CHECK", skip, LEN(skip)) == 1 && skip[0] == L'0') {
+    return 1;
+  }
+  dir_path(list, L"mkgp2-files.txt");
+  HANDLE f = CreateFileW(list, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+  if (f == INVALID_HANDLE_VALUE) {
+    return 1;
+  }
+  int read = ReadFile(f, buf, sizeof(buf) - 1, &got, NULL);
+  CloseHandle(f);
+  if (!read) {
+    return 1;
+  }
+  buf[got] = 0;
+  wchar_t missing[600] = L"", other[600] = L"";
+  for (char* line = strtok(buf, "\r\n"); line != NULL; line = strtok(NULL, "\r\n")) {
+    char* name = strchr(line, ' ');
+    if (line[0] == '#' || name == NULL) continue;
+    unsigned long long want = _strtoui64(line, NULL, 10);
+    wchar_t wname[MAX_PATH], path[MAX_PATH];
+    if (MultiByteToWideChar(CP_UTF8, 0, name + 1, -1, wname, MAX_PATH) == 0) continue;
+    dir_path(path, wname);
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    wchar_t* to = NULL;
+    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &data) || (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+      to = missing;
+    } else if (((unsigned long long)data.nFileSizeHigh << 32 | data.nFileSizeLow) != want) {
+      to = other;
+    }
+    if (to != NULL && wcslen(to) + wcslen(wname) + 4 < 600) {
+      if (to[0] != 0) wcscat(to, L"、");
+      wcscat(to, wname);
+    }
+  }
+  if (missing[0] == 0 && other[0] == 0) {
+    return 1;
+  }
+  wchar_t lines[1400] = L"";
+  if (missing[0] != 0) {
+    swprintf(lines, LEN(lines), L"ゲームに要るファイルがありません: %ls\n", missing);
+  }
+  if (other[0] != 0) {
+    size_t n = wcslen(lines);
+    swprintf(lines + n, LEN(lines) - n, L"ほかのビルドのものか、壊れたファイルがあります: %ls\n", other);
+  }
+  swprintf(error, errorSize,
+           L"%ls\nビルドでできたフォルダ（dist）の中身を、まとめてもう一度このフォルダにコピーしてください。\n%ls", lines, g_dir);
+  return 0;
+}
+
+/* The folder hires when the setting 高解像度のテクスチャ is on. Without it
+ * the game runs with the original textures and says so only in its log.
+ * 1: start; 0: the player chose not to. */
+static int hires_ok(const Settings* s) {
+  wchar_t dir[MAX_PATH];
+  if (!s->hires) {
+    return 1;
+  }
+  dir_path(dir, L"hires");
+  DWORD a = GetFileAttributesW(dir);
+  if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) {
+    return 1;
+  }
+  return MessageBoxW(g_wnd,
+                     L"「高解像度のテクスチャ」がオンですが、hires フォルダがありません。\n"
+                     L"「表示」のページの「作成...」で作れます。\n\n元のテクスチャのまま起動しますか？",
+                     L"mkgp2-pc 設定", MB_YESNO | MB_ICONWARNING) == IDYES;
+}
+
 /* The disc image, before the game is started (disc_check.h): the header,
  * the file table and the head of main.dol, three small reads. 1: start,
  * with *other set when the player said yes to another version of the game;
@@ -491,7 +570,9 @@ static int disc_ok(const wchar_t* iso, int* other, wchar_t* error, int errorSize
   LARGE_INTEGER size;
   if (f == INVALID_HANDLE_VALUE || !GetFileSizeEx(f, &size)) {
     if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
-    swprintf(error, errorSize, L"ISO ファイルを開けません（エラー %lu）。\n%ls", (unsigned long)GetLastError(), iso);
+    swprintf(error, errorSize, L"ディスクイメージ（ISO ファイル）を開けません（エラー %lu）。\n%ls\n\n"
+             L"外付けのドライブやネットワークのフォルダにあるときは、つながっているか確かめてください。",
+             (unsigned long)GetLastError(), iso);
     return 0;
   }
   unsigned char head[DISC_HEAD], dol[DISC_DOL_HEAD];
@@ -571,8 +652,15 @@ static HANDLE start_game(const Settings* s, wchar_t* error, int errorSize) {
              s->iso);
     return NULL;
   }
+  if (!files_ok(error, errorSize)) {
+    return NULL;
+  }
   int otherVersion;
   if (!disc_ok(s->iso, &otherVersion, error, errorSize)) {
+    return NULL;
+  }
+  if (!hires_ok(s)) {
+    error[0] = 0;
     return NULL;
   }
   apply_environment(s);
@@ -630,7 +718,7 @@ static HANDLE start_game(const Settings* s, wchar_t* error, int errorSize) {
   CloseHandle(out);
   if (in != INVALID_HANDLE_VALUE) CloseHandle(in);
   if (!ok) {
-    swprintf(error, errorSize, L"ゲームを起動できませんでした (エラー %lu)。\n%ls", (unsigned long)code, exe);
+    swprintf(error, errorSize, L"ゲームを起動できませんでした（エラー %lu）。\n%ls", (unsigned long)code, exe);
     return NULL;
   }
   CloseHandle(pi.hThread);
@@ -837,7 +925,7 @@ static void create_controls(void) {
   y += 40;
   check(1, L"影をなめらかにする", X, y, W, ID_SHADOW);
   y += 28;
-  check(1, L"高解像度の 2D テクスチャ", X, y, 240, ID_HIRES);
+  check(1, L"高解像度のテクスチャ", X, y, 240, ID_HIRES);
   button(1, L"作成...", X + 248, y - 3, 88, ID_HIRES_MAKE);
   y += 28;
   check(1, L"全速で開始", X, y, W, ID_FAST);
@@ -962,7 +1050,7 @@ static void create_controls(void) {
   mk(4, L"EDIT", L"", ES_MULTILINE | ES_AUTOVSCROLL | ES_AUTOHSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, X, y + 22,
      W, 200, ID_EXTRA);
   button(4, L"ログを開く", X, y + 262, 120, ID_OPEN_LOG);
-  button(4, L"フォルダーを開く", X + 128, y + 262, 140, ID_OPEN_FOLDER);
+  button(4, L"フォルダを開く", X + 128, y + 262, 140, ID_OPEN_FOLDER);
 
   /* below the tabs */
   mk(-1, L"STATIC", L"", SS_LEFT | SS_ENDELLIPSIS | WS_VISIBLE, 0, 12, 426, 300, 20, ID_STATUS);
@@ -1753,7 +1841,7 @@ static void hires_start(void) {
                L"AI 拡大には Real-ESRGAN (realesrgan-ncnn-vulkan) が必要です。\n"
                L"次の場所からダウンロードして %ls に置きます。\n\n"
                L"https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0\n\n"
-               L"ダウンロードしますか?",
+               L"ダウンロードしますか？",
                tool);
       if (MessageBoxW(g_hr, ask, L"高解像度テクスチャの作成", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
     }
@@ -1903,6 +1991,48 @@ static void game_started(void) {
 }
 
 
+/* Codes with which Windows ends a program whose DLLs it could not load,
+ * before any of the game has run: Windows' own window (if any) names the
+ * file, in words the player may not connect with this folder. */
+static const wchar_t* load_failure(DWORD code) {
+  switch (code) {
+  case 0xC0000135: return L"ゲームに要る .dll ファイルが見つかりませんでした。";
+  case 0xC0000138:
+  case 0xC0000139: return L"ゲームの .dll ファイルが、ゲーム本体（mkgp2-gfx.exe）とは別のビルドのものです。";
+  case 0xC000007B: return L"ゲームの .dll ファイルが壊れているか、別の種類（64 ビット用など）のものです。";
+  case 0xC0000142: return L"ゲームの .dll ファイルを読み込めませんでした。";
+  default: return NULL;
+  }
+}
+
+/* The number of high-resolution pictures the game could not read, from the
+ * last such line in its log (gx_shim.cpp, mkgp2pc_space_report); 0 if none. */
+static unsigned hires_unread(void) {
+  wchar_t log[MAX_PATH];
+  static char tail[65536];
+  const char* key = " pictures could not be read";
+  unsigned n = 0;
+  dir_path(log, g_logName);
+  HANDLE f = CreateFileW(log, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+  if (f == INVALID_HANDLE_VALUE) return 0;
+  LARGE_INTEGER size;
+  DWORD got = 0;
+  if (GetFileSizeEx(f, &size)) {
+    LARGE_INTEGER at;
+    at.QuadPart = size.QuadPart > (LONGLONG)sizeof(tail) - 1 ? size.QuadPart - (LONGLONG)sizeof(tail) + 1 : 0;
+    SetFilePointerEx(f, at, NULL, FILE_BEGIN);
+    if (!ReadFile(f, tail, sizeof(tail) - 1, &got, NULL)) got = 0;
+  }
+  CloseHandle(f);
+  tail[got] = 0;
+  for (char* p = tail; (p = strstr(p, key)) != NULL; p += strlen(key)) {
+    char* q = p;
+    while (q > tail && q[-1] >= '0' && q[-1] <= '9') q--;
+    if (q != p && q - tail >= 7 && memcmp(q - 7, "hires: ", 7) == 0) n = (unsigned)strtoul(q, NULL, 10);
+  }
+  return n;
+}
+
 static void game_poll(void) {
   DWORD code = 0;
   if (g_game == NULL || WaitForSingleObject(g_game, 0) != WAIT_OBJECT_0) return;
@@ -1911,11 +2041,16 @@ static void game_poll(void) {
   g_game = NULL;
   KillTimer(g_wnd, TIMER_GAME);
   log_exit_code(code);
-  wchar_t text[96];
+  wchar_t text[160];
   if (code >= 0x80000000u) {
     swprintf(text, LEN(text), L"異常終了 (0x%08lX)", (unsigned long)code);
   } else {
     swprintf(text, LEN(text), L"終了 (コード %lu)", (unsigned long)code);
+  }
+  unsigned unread = hires_unread();
+  if (unread > 0) {
+    size_t n = wcslen(text);
+    swprintf(text + n, LEN(text) - n, L"。hires の画像 %u 枚が読めず、元のテクスチャでした", unread);
   }
   FILETIME now = ini_time();
   if (CompareFileTime(&now, &g_iniTime) != 0) {
@@ -1924,6 +2059,15 @@ static void game_poll(void) {
   }
   set_status(text);
   EnableWindow(GetDlgItem(g_wnd, ID_START), TRUE);
+  const wchar_t* why = load_failure(code);
+  if (why != NULL) {
+    wchar_t box[900];
+    swprintf(box, LEN(box),
+             L"ゲームを始められませんでした（0x%08lX）。\n%ls\n\n"
+             L"ビルドでできたフォルダ（dist）の中身を、まとめてもう一度このフォルダにコピーしてください。\n%ls",
+             (unsigned long)code, why, g_dir);
+    MessageBoxW(g_wnd, box, L"mkgp2-pc 設定", MB_OK | MB_ICONERROR);
+  }
 }
 
 static void open_path(const wchar_t* name) {

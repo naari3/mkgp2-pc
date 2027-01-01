@@ -81,11 +81,12 @@ static BOOL CALLBACK other(HWND w, LPARAM lp) {
   }
   return TRUE;
 }
-/* What a click on its "cancel" does, or on its only button: a message with
+/* What a click on its "cancel" does, or on its only button, or on "no": a message with
  * OK alone has that one under IDCANCEL on Windows and under IDOK on Wine. */
 static void press(HWND box) {
   HWND b = GetDlgItem(box, IDCANCEL);
   if (b == NULL) b = GetDlgItem(box, IDOK);
+  if (b == NULL) b = GetDlgItem(box, IDNO); /* a question: no */
   if (b != NULL) PostMessageW(box, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(b), BN_CLICKED), (LPARAM)b);
 }
 /* `wait`: how long one may take to come up, in steps of 50 ms. */
@@ -102,9 +103,18 @@ static int close_others(int wait) {
       continue;
     }
     if (!seen) {
+      wchar_t text[600] = L"";
       GetWindowTextW(g_other, title, 128);
+      GetDlgItemTextW(g_other, 0xFFFF, text, 600);
+      for (wchar_t* c = text; *c != 0; c++) {
+        if (*c == L'\r' || *c == L'\n') *c = L' ';
+      }
       fputs("  window: ", stdout);
       utf8(title);
+      if (text[0] != 0) {
+        fputs(": ", stdout);
+        utf8(text);
+      }
       fputs("\n", stdout);
     }
     seen = 1;
@@ -157,6 +167,7 @@ static void start(const char* what, int n) {
   if (f == NULL) fail("no log");
   while (fgets(line, sizeof(line), f) != NULL) fputs(line, stdout);
   fclose(f);
+  close_others(2); /* what it says after the game (a DLL that could not be loaded) */
   fflush(stdout);
 }
 
