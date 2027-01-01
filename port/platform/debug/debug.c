@@ -273,7 +273,7 @@ int mkgp2pc_debug_start_scene(int mode) {
 
 /* The game's per-race counters (clRankLog, RankLog.cpp's patch) of every
  * kart, where the game keeps only the driven kart's. Kinds: game_hooks.h. */
-#define TALLY_KINDS 7
+#define TALLY_KINDS MKGP2PC_TALLY_KINDS
 static int s_tally[4][TALLY_KINDS];
 
 void mkgp2pc_race_tally(int slot, int what) {
