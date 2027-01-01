@@ -154,10 +154,52 @@ and the results):
   playback at normal speed, 110.80 in one as fast as possible; 194 000
   bytes of the memory differed).
 
-What the trail does not cover: the control port's `press` and `autodrive`
-(not in `input.txt`), other threads' use of the clock (the network, the
-media board), and a trail past 64 MB (some 8 hours of play: the rest is not
-kept, and the playback says where it ran out).
+What goes into `input.txt` and so comes back: the keys, a controller, the
+script's lines and the control port's buttons, wheel, pedals and
+`autodrive` (they reach the game through the same switches and pedals and
+are written down there), its `coin` and `card`. What does not: the control
+port's memory writes and calls (`w32`, `call`), and the other copies of a
+linked race (below).
+
+A trail stops at 64 MB (some 8 hours of play), between two entries; the log
+says `trail: <n> KB kept, the limit; ... after retrace <r>`, and a playback
+goes by the wall clock from that retrace (`trail: out of step at retrace
+<r>: the recorded times are used up`). `MKGP2PC_TRAIL_KB=<n>` sets a lower
+limit, for trying this out: with 100 KB a Grand Prix with steering stopped
+being kept at retrace 3050; its playback had the same trace to 3050, then
+went on by the wall clock to the end (retrace 6000).
+
+More plays, recorded at normal speed on Linux and played back as fast as
+possible (2027-01-01): a time attack driven through the control port
+(scene by scene: the cancel button held on the class screen, the
+accelerator and the wheel from the port), 9000 retraces, the same trace on
+all of them; a Grand Prix whose race was followed by two coins and the
+continue into a second race, driven the same way, 17 000 retraces, the same
+trace on all of them.
+
+Not yet: plays with the card, and now and then the start. The game talks
+to the media board (the card reader's commands among them) through two
+threads of its own, `AmSys_IrqThread` and `AmSys_SendThread`
+(`src/triforce/amsys.c`, `amnet.c`), which hand the replies over under a
+semaphore; the game's thread then sees a reply sooner or later depending
+on how the threads were scheduled, which neither the clock nor the sound
+steps say. A five-play recording of `card_life.py` (a card bought in the
+game, a time attack, a continue) went out of step at retrace 1064, where
+the card is dispensed. The wait for the media board at the start
+(`BootDispatcher` waits until `AmSys_IsStarted`) goes through the same
+threads, and is likely why a playback of that recording without two of
+its settings (`MKGP2PC_STALL_MS=0`, `MKGP2PC_SPIKE_MS=0`) took one round
+of waiting fewer and went out of step at retrace 3, twice; with all of the
+recording's settings it went on to retrace 1064. Making those come
+back needs the order in which the game's thread and those two threads take
+their semaphores and queues kept and enforced as well, a recorder of
+thread order beside the trail; that was left for now.
+
+Play back with the settings of `state.txt`'s `env` lines. Graphics
+settings that change what the port does while loading change the callers
+of the clock: a run recorded with enlarged textures (`MKGP2PC_HIRES=1`,
+16:9, scale 1.25) came back on all 7000 retraces with the same settings,
+and went out of step at retrace 3 without them.
 
 The trail names its callers by their addresses in the executable, so it
 plays back only on the same build for the same system: a Windows folder
@@ -167,6 +209,34 @@ played back as fast as possible had the same trace on all 6000 retraces;
 the same `trail.bin` on the Linux build went out of step at retrace 0
 (`trail: out of step at retrace 0: another caller ...`) and the run went on
 by the wall clock.
+
+### A linked race: not yet
+
+A copy in a linked race cannot be played back alone, and recording what it
+received is more than an addition to the trail, so it was left for now
+(2027-01-01). What it would take:
+
+- What the other copies sent reaches the game through the media board's
+  socket commands (`port/platform/triforce/mediaboard.c` hands them to
+  `netlink.c`): connect, accept, receive, select, with answers that come
+  some retraces later (`mkgp2pc_mediaboard_tick`). The link keeps its own
+  clock (`now_ms`, the host's monotonic clock, not `OSGetTime`) for its
+  time-outs and its resends, and reads real sockets.
+- `port/platform/triforce/linkflow.c` asks the link which cabinet numbers
+  are heard and taken (`mkgp2pc_netlink_heard_mask`, `_claim`, `_nonce`,
+  `_address_ok`, `_mismatch`) and chooses screens by the answers.
+- So a recording has to sit at the media board: every answer packet with
+  its result, the bytes each receive copies into the board's memory, and
+  when it was delivered (the main thread's lock count, as for the sound
+  steps), plus each answer of those `linkflow.c` questions. A playback would
+  then leave the network closed and hand the game the same answers at the
+  same places. That is a second recorder and player of its own, beside the
+  trail, with the camera's connection (the same commands) to keep apart,
+  and it has to be tried with two copies and with the link's loss and delay
+  options.
+
+Until then, a linked race is traced from the folders of both copies as in
+the rehearsal (below): the `where` lines, the stacks and the memory.
 
 ### Why the race drifted, and what the trail keeps
 
@@ -211,6 +281,50 @@ range (117.20 to 117.45).
 Two traces of the same inputs are equal up to the retrace the runs went
 apart (`S` may differ in a playback, which merges sound steps). `L` is the
 first to move when the game's thread took a different path.
+
+## The motion check
+
+`port/tools/motion_check.py` asks whether a change moved the karts. Run
+with the time base and the sound following the frame counter
+(`MKGP2PC_FRAME_CLOCK=1`, `MKGP2PC_AUDIO_DUMP` to nowhere), the game needs
+no trail: the same inputs give the same run on any machine, at any speed.
+Two runs on Linux and one of the Windows build under Wine gave the same
+trace on all 7000 retraces of a Grand Prix (2027-01-01).
+
+The check plays `port/tests/motion/gp.txt` (two coins, the menus, the
+accelerator from the countdown, the wheel turned every 45 retraces: our own
+inputs, no card, nothing of the disc) from a fresh cabinet to retrace 6000,
+some 50 s of the race, and compares the `MKGP2PC_FRAME_TRACE` lines (flow,
+screen, the random numbers, the race's TIME, every kart's position, without
+`L`, `T` and `S`) with `port/tests/motion/gp.ref`: a hash of every 60
+lines, so the repository holds no numbers of the game's. About two minutes
+on Linux, two and a half under Wine.
+
+```sh
+python3 port/tools/motion_check.py --iso <image>            # Linux build with graphics
+python3 port/tools/motion_check.py --iso <image> --wine     # Windows build under Wine
+```
+
+`windows_check.py` runs both as its check `motion`, so it runs before every
+merge of a change of `port/` and in the daily sync with upstream
+([upstream_sync.md](upstream_sync.md)). A change that should not alter what
+the game does (names, types, the port's own code, an upstream sync) must
+pass it. When it fails, the message names the first 60 retraces that
+differ and where the trace is; to find the retrace itself, run the tool
+with the build from before the change (`--exe <old build> --work <another
+folder>`) and compare the two `trace.txt`.
+
+A change that alters the game's motion on purpose (a fix of the game's
+behaviour, a compiler change that moves the random numbers) makes a new
+reference and says so in its pull request:
+
+```sh
+python3 port/tools/motion_check.py --iso <image> --update   # Linux build: writes gp.ref
+python3 port/tools/windows_check.py --iso <image> --only motion   # the Windows build must agree
+```
+
+and commits `port/tests/motion/gp.ref` with the change, with a line in the
+pull request on why the karts move differently now.
 
 ## The rehearsal of 2027-01-01
 
