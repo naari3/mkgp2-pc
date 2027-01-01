@@ -717,7 +717,10 @@ was started from (`MKGP2PC_DUMP_DIR` names another place; the folder is in
 
 Playing a dump back: `MKGP2PC_SCRIPT_FILE=<path to input.txt>` feeds the
 recorded inputs at the recorded frames; add a line `<frame> pause` (or
-`dump`) to stop where the dump was made. Checked on Linux: the same file
+`dump`) to stop where the dump was made, and `MKGP2PC_TRAIL_FILE=<path to
+the folder's trail.bin>` to hand the game the clock and the sound's
+progress of the recorded run: with it a race comes back exactly too
+([crash_trail.md](crash_trail.md), Step 3). Before the trail, checked on Linux: the same file
 played with and without the frame limiter gives the identical picture at
 frame 9000 (menus after a coin; a race has not been compared yet). What
 could break it: anything the game takes from the clock rather than the

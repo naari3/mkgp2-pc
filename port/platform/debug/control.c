@@ -705,6 +705,50 @@ void mkgp2pc_where(char* out, size_t size, unsigned retrace) {
            paused ? ", paused" : "");
 }
 
+/* MKGP2PC_FRAME_TRACE=<file>: one line a retrace with what tells two runs
+ * apart (docs/port/crash_trail.md, "Playing it back"): flow, screen, the
+ * game's random number state, the race's TIME and every kart's position,
+ * floats as their bits, then L (the main thread's takings of the
+ * "interrupts" lock), T and S (bytes of the real-time trail's times and
+ * sound steps so far). Two traces differ from the first retrace the runs
+ * went apart. */
+extern unsigned long mkgp2pc_rand_next;
+extern volatile uint64_t mkgp2pc_main_locks;                               /* os_thread.c */
+extern uint32_t mkgp2pc_trail_time_bytes(void), mkgp2pc_trail_sound_bytes(void); /* os_min.c */
+void mkgp2pc_frame_trace(uint32_t retrace) {
+  static FILE* f;
+  static int looked;
+  if (!looked) {
+    const char* path = getenv("MKGP2PC_FRAME_TRACE");
+    looked = 1;
+    f = path != NULL && path[0] != 0 ? fopen(path, "w") : NULL;
+  }
+  if (f == NULL) {
+    return;
+  }
+  union {
+    float f;
+    uint32_t u;
+  } t = {g_raceTimeRemaining};
+  fprintf(f, "%u %d %d %08lx %08x", (unsigned)retrace, mkgp2pc_nav_current_flow(), mkgp2pc_nav_current_scene(),
+          mkgp2pc_rand_next, t.u);
+  for (int i = 0; i < 4; i++) {
+    void* car = race_objects_live() ? g_carObjects[i] : NULL;
+    const float* m = car != NULL ? GetTransformMatrix__11clCarObjectFv(car) : NULL;
+    if (m != NULL) {
+      uint32_t b[3];
+      memcpy(b, m + 12, sizeof(b));
+      fprintf(f, " %08x,%08x,%08x", b[0], b[1], b[2]);
+    }
+  }
+  fprintf(f, " L%llu T%u S%u", (unsigned long long)mkgp2pc_main_locks, mkgp2pc_trail_time_bytes(),
+          mkgp2pc_trail_sound_bytes());
+  fputc('\n', f);
+  if (retrace % 600 == 0) {
+    fflush(f);
+  }
+}
+
 static void cmd_status(Client* c) {
   say(c, "= retrace %u", (unsigned)s_at - 1);
   say(c, "= paused %d", s_hooks != NULL && s_hooks->paused != NULL ? s_hooks->paused() : 0);

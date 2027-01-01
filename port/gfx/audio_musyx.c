@@ -52,6 +52,50 @@ static void sync_leave(void) {
   OSRestoreInterrupts(s_depth < 32 ? s_levels[s_depth] : 0);
 }
 
+/* include/musyx/pc.h: how far the renderer has got (the sound library's
+ * state moves only in its 5 ms control steps, controlTicks) */
+typedef struct SND_PC_RENDER_INFO {
+  uint64_t outputFrames;
+  uint64_t renderedFrames;
+  uint64_t controlTicks;
+  uint32_t mixRate;
+  uint32_t channels;
+} SND_PC_RENDER_INFO;
+SND_PC_RENDER_INFO sndPCGetRenderInfo(void);
+
+/* The real-time trail (port/nogfx/os_min.c, docs/port/crash_trail.md): the
+ * steps of the sound library each render ran, and after how many of the
+ * main thread's takings of the lock. The lock is held for the whole render,
+ * as the renderer itself does. */
+extern volatile uint64_t mkgp2pc_main_locks;
+void mkgp2pc_trail_sound(uint64_t mainLocks, uint32_t steps);
+int mkgp2pc_trail_playing(void);
+int mkgp2pc_trail_sound_over(void);
+extern void (*mkgp2pc_trail_sound_hook)(uint32_t steps);
+static bool render_kept(int16_t* buffer, size_t frames) {
+  const int level = OSDisableInterrupts();
+  const uint64_t before = sndPCGetRenderInfo().controlTicks;
+  const bool ok = sndPCRender(buffer, frames);
+  mkgp2pc_trail_sound(mkgp2pc_main_locks, (uint32_t)((sndPCGetRenderInfo().controlTicks - before) / 5));
+  OSRestoreInterrupts(level);
+  return ok;
+}
+/* Playback: run `steps` steps now, on the main thread, which holds the lock.
+ * A render runs a step when it starts on a new one: the rest of the current
+ * step's frames and one frame more each time. Nothing is heard. */
+static void trail_steps(uint32_t steps) {
+  int16_t scratch[1024 * CHANNELS];
+  for (uint32_t i = 0; i < steps; i++) {
+    const SND_PC_RENDER_INFO info = sndPCGetRenderInfo();
+    size_t frames = (size_t)(info.renderedFrames - info.outputFrames) + 1;
+    while (frames > 0) {
+      const size_t n = frames > 1024 ? 1024 : frames;
+      sndPCRender(scratch, n);
+      frames -= n;
+    }
+  }
+}
+
 static void SDLCALL audio_callback(void* userdata, SDL_AudioStream* stream, int additional, int total) {
   int16_t buffer[1024 * CHANNELS];
   (void)userdata, (void)total;
@@ -63,7 +107,7 @@ static void SDLCALL audio_callback(void* userdata, SDL_AudioStream* stream, int 
     if (frames <= 0) {
       break;
     }
-    if (!sndPCRender(buffer, (size_t)frames)) {
+    if (!render_kept(buffer, (size_t)frames)) {
       memset(buffer, 0, (size_t)frames * CHANNELS * sizeof(int16_t));
     }
     SDL_PutAudioStreamData(stream, buffer, frames * (int)(CHANNELS * sizeof(int16_t)));
@@ -83,6 +127,7 @@ static FILE* s_dump;
 static bool s_ready;
 static SDL_AudioStream* s_stream;
 static bool s_held;
+static bool s_trailPlay; /* MKGP2PC_TRAIL_FILE: the sound steps come from the trail */
 
 /*
  * While the game stands still (the P pause, the port's menu) no frame of it
@@ -109,6 +154,14 @@ void mkgp2pc_audio_hold(bool hold) {
 void mkgp2pc_audio_frame(void) {
   static double owed;
   int16_t buffer[1024 * CHANNELS];
+  if (s_trailPlay && s_ready && !s_held && mkgp2pc_trail_sound_over()) {
+    /* past the recorded run's end: a frame's worth a frame, unheard */
+    owed += MIX_RATE * 1001.0 / 60000.0;
+    for (; owed >= 1.0; owed -= owed > 1024.0 ? 1024 : (int)owed) {
+      render_kept(buffer, owed > 1024.0 ? 1024 : (size_t)owed);
+    }
+    return;
+  }
   if (s_dump == NULL || !s_ready || s_held) {
     return;
   }
@@ -166,6 +219,14 @@ int32_t __wrap_sndInit(uint8_t voices, uint8_t music, uint8_t sfx, uint8_t studi
   sndPCSetSynchronization(sync_enter, sync_leave);
   int32_t result = __real_sndInit(voices, music, sfx, studios, flags, aramSize);
   if (result != 0 || s_stream != NULL || s_ready) {
+    return result;
+  }
+  if (mkgp2pc_trail_playing()) {
+    /* a playback of a recorded run: the sound library moves on where it did
+     * in that run (os_thread.c calls trail_steps), no device */
+    s_trailPlay = s_ready = true;
+    mkgp2pc_trail_sound_hook = trail_steps;
+    fprintf(stderr, "audio: the sound steps come from the trail; nothing is heard\n");
     return result;
   }
   const char* dump = getenv("MKGP2PC_AUDIO_DUMP");

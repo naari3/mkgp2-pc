@@ -44,11 +44,27 @@ static void lock_timed(void) {
   s_lockWaitNs += (uint64_t)((int64_t)(b.tv_sec - a.tv_sec) * 1000000000ll + (b.tv_nsec - a.tv_nsec));
 }
 
+/* The main thread's takings of the lock, counted for the real-time trail
+ * (os_min.c): the sound steps the audio thread runs are placed by this
+ * count, and a playback runs them on the main thread when the count is
+ * reached (mkgp2pc_trail_sound_hook, set by the sound output). */
+int mkgp2pc_on_main_thread(void);
+uint32_t mkgp2pc_trail_sound_due(uint64_t mainLocks);
+volatile uint64_t mkgp2pc_main_locks;
+void (*mkgp2pc_trail_sound_hook)(uint32_t steps);
 int OSDisableInterrupts(void) {
   int was = s_depth == 0;
   if (was) {
     lock_timed();
     s_depth = 1;
+    if (mkgp2pc_on_main_thread()) {
+      const uint64_t before = mkgp2pc_main_locks;
+      uint32_t steps;
+      if (mkgp2pc_trail_sound_hook != NULL && (steps = mkgp2pc_trail_sound_due(before)) != 0) {
+        mkgp2pc_trail_sound_hook(steps);
+      }
+      mkgp2pc_main_locks = before + 1;
+    }
   }
   return was; /* "interrupts were enabled" */
 }

@@ -13,7 +13,7 @@
  * keeps the names out of the dynamic symbol table so that the host
  * libraries go on using their own (port/tools/link_census.py).
  */
-static unsigned long mkgp2pc_rand_next = 1;
+unsigned long mkgp2pc_rand_next = 1; /* also read by the frame trace (control.c) */
 
 int rand(void) {
   mkgp2pc_rand_next = (mkgp2pc_rand_next * 1103515245 + 12345) & 0xFFFFFFFFul;
