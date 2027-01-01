@@ -422,10 +422,12 @@ recorded with `card_life.py` (`MKGP2PC_FRAME_CLOCK=1`): the wheel of the
 autodrive is in it line by line, as `ctl:autodrive_on` in a script steers
 a little differently from the frame it starts (3 retraces later the karts
 were apart). Played back by script it had the same trace as the recorded
-play on all 20 640 retraces, and the same card.
+play on all 20 640 retraces, and the same card; the Windows build under
+Wine gave the same trace and card as the Linux build (2027-01-01).
 
-It takes some 6 minutes on Linux (three times the Grand Prix), so a pull
-request's `windows_check.py` leaves it out; the daily sync runs it
+It takes some 6 to 8 minutes, the Linux and the Windows build side by side
+(three times the Grand Prix; `windows_check.py` took 20 minutes with it,
+12 without), so a pull request's `windows_check.py` leaves it out; the daily sync runs it
 (`windows_check.py --with card`, both builds), and so can a change of the
 card's code (`--only card`). A new reference: `motion_check.py --play card
 --update`.

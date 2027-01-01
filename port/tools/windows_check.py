@@ -47,7 +47,8 @@ and nothing said so.
             and in the daily sync: motion_check.py --play card with both
             builds, a short play with the card (a card bought, a race to the
             goal, the card written); the trace and the card the game wrote
-            have to be the reference's. Some 6 minutes more
+            have to be the reference's. Some 8 minutes more (the
+            rest takes some 12)
 
 --build links the four executables first (docs/port/build.md): the two
 without graphics, build-linux32.sh and build-win32.sh. The graphics ones need

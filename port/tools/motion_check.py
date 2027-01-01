@@ -26,7 +26,7 @@ checked under Wine (windows_check.py --only motion), and says so in its pull
 request.
 
 --play card is a short play with the card instead (port/tests/motion/card.txt,
-some 20 700 retraces): two coins, a new card bought, the menus, a Grand Prix
+some 20 640 retraces): two coins, a new card bought, the menus, a Grand Prix
 race on the control port's autodrive to the goal, the results, the card
 written and taken out, back at the title. Besides the trace, the card the
 game wrote has to be the reference's (a hash of it in card.ref). About
