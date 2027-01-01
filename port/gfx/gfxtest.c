@@ -1033,8 +1033,127 @@ static bool other_mode(bool back) {
   }
   return false;
 }
+/* Windows keeps the thread in a loop of its own while the player holds the
+ * window by its title bar or has its system menu open; the game goes on
+ * meanwhile (video_aurora.c, modal_start). The loop is started as the
+ * keyboard starts it (no mouse needed), ended after 1.5 s by Esc; the frames
+ * must not stand in between. Where the system runs no such loop in the
+ * program (Wine, whose window manager moves the window), nothing to see. */
+typedef struct {
+  HWND wnd;
+  DWORD game;
+  WPARAM cmd;
+  LPARAM lp;
+  volatile LONG done, frames;
+  DWORD flags;
+} Held;
+#define HELD_FLAGS (GUI_INMOVESIZE | GUI_INMENUMODE | GUI_SYSTEMMENUMODE | GUI_POPUPMENUMODE)
+static DWORD held_flags(DWORD game) {
+  GUITHREADINFO g;
+  memset(&g, 0, sizeof(g));
+  g.cbSize = sizeof(g);
+  return GetGUIThreadInfo(game, &g) ? g.flags & HELD_FLAGS : 0;
+}
+static DWORD WINAPI held_helper(LPVOID arg) {
+  Held* h = (Held*)arg;
+  if (h->cmd != 0) {
+    PostMessageA(h->wnd, WM_SYSCOMMAND, h->cmd, h->lp);
+  } else { /* the button goes down on the title bar and stays down, the mouse moving a little */
+    RECT r;
+    POINT p = {0, 0};
+    GetWindowRect(h->wnd, &r);
+    ClientToScreen(h->wnd, &p);
+    SetForegroundWindow(h->wnd);
+    SetCursorPos((r.left + r.right) / 2, (r.top + p.y) / 2);
+    Sleep(100);
+    INPUT in;
+    memset(&in, 0, sizeof(in));
+    in.type = INPUT_MOUSE;
+    in.mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+    SendInput(1, &in, sizeof(in));
+  }
+  for (int i = 0; i < 15; i++) { /* what the loop was, once it runs */
+    Sleep(100);
+    if (h->cmd == 0) {
+      INPUT in;
+      memset(&in, 0, sizeof(in));
+      in.type = INPUT_MOUSE;
+      in.mi.dx = (i & 1) != 0 ? 2 : -2;
+      in.mi.dwFlags = MOUSEEVENTF_MOVE;
+      SendInput(1, &in, sizeof(in));
+    }
+    h->flags |= held_flags(h->game);
+  }
+  if (h->cmd == 0) {
+    INPUT in;
+    memset(&in, 0, sizeof(in));
+    in.type = INPUT_MOUSE;
+    in.mi.dwFlags = MOUSEEVENTF_LEFTUP;
+    SendInput(1, &in, sizeof(in));
+  }
+  /* Esc ends it; the ways the loop may not listen to that follow */
+  for (int i = 0; i < 100; i++) {
+    const LONG before = InterlockedCompareExchange(&h->frames, 0, 0);
+    if (i % 4 == 0) {
+      PostMessageA(h->wnd, WM_KEYDOWN, VK_ESCAPE, 0x00010001);
+      PostMessageA(h->wnd, WM_KEYUP, VK_ESCAPE, (LPARAM)0xC0010001u);
+    } else if (i % 4 == 1) {
+      PostMessageA(h->wnd, WM_CANCELMODE, 0, 0);
+    } else if (i % 4 == 2) {
+      INPUT in[2];
+      memset(in, 0, sizeof(in));
+      in[0].type = in[1].type = INPUT_KEYBOARD;
+      in[0].ki.wVk = in[1].ki.wVk = VK_ESCAPE;
+      in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+      SendInput(2, in, sizeof(INPUT));
+    } else {
+      PostMessageA(h->wnd, WM_LBUTTONUP, 0, 0);
+    }
+    Sleep(150);
+    if (held_flags(h->game) == 0 && InterlockedCompareExchange(&h->frames, 0, 0) > before + 1) {
+      break; /* over, and the frames go on */
+    }
+  }
+  InterlockedExchange(&h->done, 1);
+  return 0;
+}
+static bool held(SDL_Window* window, const char* what, WPARAM cmd, LPARAM lp) {
+  Held h;
+  memset(&h, 0, sizeof(h));
+  h.wnd = (HWND)SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
+  h.game = GetCurrentThreadId();
+  h.cmd = cmd;
+  h.lp = lp;
+  HANDLE th = h.wnd != NULL ? CreateThread(NULL, 0, &held_helper, &h, 0, NULL) : NULL;
+  if (th == NULL) {
+    printf("gfxtest: window held (%s): not possible here\n", what);
+    return true;
+  }
+  const Uint64 start = SDL_GetTicks();
+  Uint64 last = start, gap = 0;
+  unsigned frames = 0;
+  while (InterlockedCompareExchange(&h.done, 0, 0) == 0 && SDL_GetTicks() - start < 20000) {
+    frame(SCENES - 1);
+    const Uint64 now = SDL_GetTicks();
+    gap = now - last > gap ? now - last : gap;
+    last = now;
+    frames++;
+    InterlockedIncrement(&h.frames);
+  }
+  WaitForSingleObject(th, 10000);
+  CloseHandle(th);
+  for (int i = 0; i < 5; i++) {
+    frame(SCENES - 1); /* the rest of the loop's end */
+  }
+  const bool loop = h.flags != 0, ok = !loop || gap < 700;
+  printf("gfxtest: window held (%s): %s, %u frames in %u ms, the longest %u ms%s\n", what,
+         loop ? "Windows' loop ran" : "no loop of Windows' here", frames, (unsigned)(SDL_GetTicks() - start),
+         (unsigned)gap, ok ? "" : ": the game stood WRONG");
+  return ok;
+}
 #endif
-static void window_changes(SDL_Window* window) {
+static bool window_changes(SDL_Window* window) {
+  bool ok = true;
   int x = 0, y = 0;
   SDL_GetWindowPosition(window, &x, &y);
   some_frames(window, "as it was", true);
@@ -1056,6 +1175,12 @@ static void window_changes(SDL_Window* window) {
 #endif
   done = SDL_SetWindowPosition(window, x, y) && SDL_SyncWindow(window);
   some_frames(window, "back in place", done);
+#ifdef _WIN32
+  ok = held(window, "by the mouse on its title bar", 0, 0) && ok;
+  ok = held(window, "moved by the keyboard", SC_MOVE, 0) && ok;
+  ok = held(window, "its menu", SC_MOUSEMENU, 0) && ok;
+#endif
+  return ok;
 }
 
 /* MKGP2PC_GFXTEST_PACE=<frames>: a light scene at the game's own speed. Its
@@ -1163,7 +1288,7 @@ int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*
     }
   }
   if (getenv("MKGP2PC_GFXTEST_WINDOW") != NULL) {
-    window_changes(window);
+    ok = window_changes(window) && ok;
     static const int again[3] = {SCENES - 1, 7, 10}; /* edges, copies, flare: as if nothing had been */
     for (int i = 0; i < 3; i++) {
       char* name = malloc(64); /* (kept: s_picture) */

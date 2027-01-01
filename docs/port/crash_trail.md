@@ -334,6 +334,17 @@ begun) and `hang` (`MKGP2PC_SCRIPT="1500 hang"`: it spins there for good), the c
 the retrace count stands still: the port's menu, the pause) and `w32 <symbol>
 <value>` (a pointer of the game spoilt, so that the game's own code dies).
 
+On Windows the same three on the event pump's fiber (video_aurora.c,
+`modal_start`): `pumpcrash`, `pumpoverflow`, `pumphang`, inside Windows' own
+loop if the window is held at that moment. A crash there is in a window's
+timer called from inside the system, and Windows (and Wine: "KiUserCallbackDispatcher
+ignoring exception") lets such an exception go by: the report was written and
+the game ran on in whatever state the crash left. Since 2027-01-01 the game
+ends at its next pump once a crash report is written (`mkgp2pc_diag_crash_check`),
+with the exception's code, so that the supervisor says so. A hang in the pump,
+where the game's thread waits outside its frame, is watched as well (`hang:` ...
+`in the event pump`).
+
 | Case | Where | Broken by | What the leftovers told |
 | --- | --- | --- | --- |
 | race | Wine (Windows build), Linux | `w32 g_pathManager 8` in the race | function chain above; `where`: race of cup 7, TIME 108.71 (Wine) / 111.03 (Linux); crash folder complete, `crash.dmp` on Windows; replay: see above |

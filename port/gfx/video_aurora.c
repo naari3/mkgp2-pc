@@ -244,6 +244,7 @@ bool mkgp2pc_window_shot_bounded(SDL_Window* window, uint8_t** rgba, uint32_t* w
 bool mkgp2pc_jpeg_write(const char* path, const uint8_t* rgba, uint32_t w, uint32_t h, uint32_t maxWidth, int quality); /* jpeg_min.c */
 /* diag.c: stacks and memory for a dump, and the same when the program dies */
 void mkgp2pc_diag_install(void);
+void mkgp2pc_diag_crash_check(void);
 void mkgp2pc_diag_dump(const char* dir);
 void mkgp2pc_diag_fatal(const char* why);
 extern void (*mkgp2pc_diag_extra)(const char* dir);
@@ -558,6 +559,7 @@ __attribute__((noinline)) static int script_overflow(volatile char* outer) {
   return script_overflow(page) + page[0];
 }
 void mkgp2pc_video_quit(void);
+int mkgp2pc_pump_script(const char* cmd);
 static int script_extra(const char* cmd) {
   if (strcmp(cmd, "quit") == 0) {
     fprintf(stderr, "script: quit at retrace %u\n", (unsigned)s_retrace);
@@ -585,6 +587,7 @@ static int script_extra(const char* cmd) {
   } else if (strcmp(cmd, "overflow") == 0) {
     /* the same for a stack overflow: a function that calls itself */
     script_overflow(NULL);
+  } else if (mkgp2pc_pump_script(cmd)) { /* the same on the pump's fiber (Windows) */
   } else if (mkgp2pc_pad_script(cmd)) { /* the test controller (input_pad.c) */
   } else if (strcmp(cmd, "debug") == 0) {
     mkgp2pc_debug_set(!mkgp2pc_debug_on());
@@ -1353,6 +1356,9 @@ static void quit_with(int code);
 extern int (*mkgp2pc_disc_box_hook)(const char* text, int canRetry);
 extern void (*mkgp2pc_disc_quit_hook)(int code);
 static SDL_AtomicInt s_stallBeat;
+/* ms tick the pump's fiber was entered at, 0: not in it (modal_start); the
+ * stall watch's for the pump, which Windows' own loops leave every 10 ms */
+static SDL_AtomicInt s_pumpSince;
 static void stand_still(bool hold);
 static int disc_box(const char* text, int canRetry) {
   SDL_SetAtomicInt(&s_stallBeat, 0); /* not a stall of the game's, with the window or without */
@@ -1936,54 +1942,140 @@ static void pump_events_now(void) {
  * cut the link (the game's own limit, docs/port/cabinet_link.md), and a
  * game alone lost that time. SDL calls back every 10 ms from inside such a
  * loop (SDL_EVENT_WINDOW_EXPOSED with data1 1, "live resize"). The pump runs
- * on a fiber of its own: from that callback the game's fiber goes on with its
- * frames, and its next pump goes back into Windows' loop. One thread, as
- * before, so the window and SDL see no other. MKGP2PC_MODAL_FIBER=0 leaves
- * the pump on the game's stack (docs/port/interruptions.md).
+ * on a fiber of its own: from inside Windows' loop the game's fiber goes on
+ * with its frames, and its next pump goes back into Windows' loop. One
+ * thread, as before, so the window and SDL see no other.
+ *
+ * The switch is made from a timer of the thread's own (modal_tick), which
+ * Windows' loop calls with nothing of SDL's on the way: SDL's callback only
+ * starts that timer. SDL holds the lock of its event watchers while it calls
+ * one, and a switch from there would keep that lock for as long as the
+ * window is held, against every other thread that sends SDL an event.
+ *
+ * No fiber (MKGP2PC_MODAL_FIBER=0, or Windows gives none): the pump runs on
+ * the game's stack and the game stands while the window is held, as before
+ * (docs/port/interruptions.md). MKGP2PC_MODAL_FIBER=fail asks for a fiber
+ * Windows cannot give, to try that. Script commands `pumpcrash`,
+ * `pumpoverflow` and `pumphang` do what `crash`, `overflow` and `hang` do,
+ * on the pump's fiber, inside Windows' loop if the window is held.
  */
 #ifdef _WIN32
 __declspec(dllimport) void* __stdcall ConvertThreadToFiber(void* parameter);
 __declspec(dllimport) void* __stdcall CreateFiber(size_t stack, void(__stdcall* start)(void*), void* parameter);
 __declspec(dllimport) void __stdcall SwitchToFiber(void* fiber);
+__declspec(dllimport) int __stdcall IsThreadAFiber(void);
 __declspec(dllimport) unsigned long __stdcall GetLastError(void);
+typedef void(__stdcall* ModalTimerProc)(void* window, unsigned message, uintptr_t id, unsigned long time);
+__declspec(dllimport) uintptr_t __stdcall SetTimer(void* window, uintptr_t id, unsigned ms, ModalTimerProc proc);
+__declspec(dllimport) int __stdcall KillTimer(void* window, uintptr_t id);
 static void *s_gameFiber, *s_pumpFiber;
-static bool s_onPump; /* the pump's fiber runs (the game's waits in pump_events) */
+static bool s_onPump;       /* the pump's fiber runs (the game's waits in pump_events) */
+static uintptr_t s_modalTimer; /* Windows' loop runs: its timer */
+static int s_pumpTrouble;      /* `pumpcrash` 1, `pumpoverflow` 2, `pumphang` 3 */
+static void pump_trouble(void) {
+  const int what = s_pumpTrouble;
+  s_pumpTrouble = 0;
+  if (what == 0) {
+    return;
+  }
+  fprintf(stderr, "script: %s on the pump's fiber%s\n", what == 1 ? "crash" : what == 2 ? "overflow" : "hang",
+          s_modalTimer != 0 ? ", inside Windows' loop" : "");
+  fflush(stderr);
+  if (what == 1) {
+    *(volatile int*)8 = 1;
+  } else if (what == 2) {
+    script_overflow(NULL);
+  } else {
+    for (;;) {
+      SDL_Delay(1000);
+    }
+  }
+}
+static void pump_mark(bool in) {
+  const int now = (int)(SDL_GetTicks() & 0x7fffffff);
+  SDL_SetAtomicInt(&s_pumpSince, in ? (now != 0 ? now : 1) : 0);
+}
 static void __stdcall pump_fiber(void* arg) {
   (void)arg;
   for (;;) {
+    pump_mark(true);
+    pump_trouble();
     pump_events_now();
+    mkgp2pc_diag_crash_check();
+    if (s_modalTimer != 0) {
+      KillTimer(NULL, s_modalTimer);
+      s_modalTimer = 0;
+    }
+    pump_mark(false);
     s_onPump = false;
     SwitchToFiber(s_gameFiber);
+  }
+}
+static void __stdcall modal_tick(void* window, unsigned message, uintptr_t id, unsigned long time) {
+  (void)window, (void)message, (void)id, (void)time;
+  mkgp2pc_diag_crash_check();
+  if (s_onPump) {
+    pump_trouble();
+    pump_mark(false);
+    s_onPump = false;
+    SwitchToFiber(s_gameFiber); /* back here from the game's next pump */
+    pump_mark(true);
   }
 }
 static bool SDLCALL modal_watch(void* userdata, SDL_Event* e) {
   static unsigned said;
   (void)userdata;
-  if (e->type == SDL_EVENT_WINDOW_EXPOSED && e->window.data1 == 1 && s_onPump) {
+  if (e->type == SDL_EVENT_WINDOW_EXPOSED && e->window.data1 == 1 && s_onPump && s_modalTimer == 0) {
+    s_modalTimer = SetTimer(NULL, 0, 10, modal_tick);
     if (said++ == 0) {
-      fprintf(stderr, "window: held by Windows (moved, sized or its menu) at retrace %u; the game goes on meanwhile\n",
-              (unsigned)s_retrace);
+      fprintf(stderr, "window: held by Windows (moved, sized or its menu) at retrace %u; %s\n", (unsigned)s_retrace,
+              s_modalTimer != 0 ? "the game goes on meanwhile" : "no timer, the game stands meanwhile");
     }
-    s_onPump = false;
-    SwitchToFiber(s_gameFiber); /* back here from the game's next pump */
   }
   return true;
+}
+static void* current_fiber(void) { /* GetCurrentFiber of winnt.h */
+  void* f;
+#if defined(__i386__)
+  __asm__ volatile("movl %%fs:0x10, %0" : "=r"(f));
+#else
+  __asm__ volatile("movq %%gs:0x20, %0" : "=r"(f));
+#endif
+  return f;
 }
 static void modal_start(void) {
   const char* e = getenv("MKGP2PC_MODAL_FIBER");
   if (e != NULL && e[0] == '0') {
+    fprintf(stderr, "window: MKGP2PC_MODAL_FIBER=0: the game stands while the window is held\n");
     return;
   }
-  s_gameFiber = ConvertThreadToFiber(NULL);
-  s_pumpFiber = s_gameFiber != NULL ? CreateFiber(0, pump_fiber, NULL) : NULL;
+  /* something loaded into the game (an overlay) may have made the thread a
+   * fiber already: then that one is the game's */
+  s_gameFiber = IsThreadAFiber() ? current_fiber() : ConvertThreadToFiber(NULL);
+  const size_t stack = e != NULL && strcmp(e, "fail") == 0 ? (size_t)0x7ff00000 : 0; /* 0: as the game's, 2 MB */
+  s_pumpFiber = s_gameFiber != NULL ? CreateFiber(stack, pump_fiber, NULL) : NULL;
   if (s_pumpFiber == NULL || !SDL_AddEventWatch(modal_watch, NULL)) {
     fprintf(stderr, "window: no fiber for Windows' own loops (%lu); the game stands while the window is held\n",
             (unsigned long)GetLastError());
     s_pumpFiber = NULL;
   }
 }
+int mkgp2pc_pump_script(const char* cmd) {
+  if (strcmp(cmd, "pumpcrash") == 0) {
+    s_pumpTrouble = 1;
+  } else if (strcmp(cmd, "pumpoverflow") == 0) {
+    s_pumpTrouble = 2;
+  } else if (strcmp(cmd, "pumphang") == 0) {
+    s_pumpTrouble = 3;
+  } else {
+    return 0;
+  }
+  return 1;
+}
 static void pump_events(void) {
+  mkgp2pc_diag_crash_check();
   if (s_pumpFiber == NULL) {
+    pump_trouble();
     pump_events_now();
   } else {
     s_onPump = true;
@@ -1992,6 +2084,10 @@ static void pump_events(void) {
 }
 #else
 static void modal_start(void) {}
+int mkgp2pc_pump_script(const char* cmd) {
+  (void)cmd;
+  return 0;
+}
 static void pump_events(void) { pump_events_now(); }
 #endif
 
@@ -2132,7 +2228,7 @@ static SDL_AtomicInt s_stallRetrace;
 static int s_stallMs = -1;
 
 static int SDLCALL stall_thread(void* arg) {
-  int written = 0, reported = 0, asleep = 0;
+  int written = 0, reported = 0, asleep = 0, asleepPump = 0;
   bool hung = false;
   unsigned rounds = 0;
   (void)arg;
@@ -2152,15 +2248,20 @@ static int SDLCALL stall_thread(void* arg) {
       fprintf(stderr, "standstill: nothing of the program ran for %.1f s after retrace %d (the computer slept?)\n",
               (double)slept / 1000.0, SDL_GetAtomicInt(&s_stallRetrace));
       reported = asleep = SDL_GetAtomicInt(&s_stallBeat);
+      asleepPump = SDL_GetAtomicInt(&s_pumpSince);
       continue;
     }
     if (rounds++ % 250 == 0) { /* every 5 s: the lowest point of the address space */
       unsigned long long left, largest;
       mkgp2pc_space(&left, &largest);
     }
-    int beat = SDL_GetAtomicInt(&s_stallBeat);
+    int beat = SDL_GetAtomicInt(&s_stallBeat), pump = SDL_GetAtomicInt(&s_pumpSince);
     int now = (int)(look & 0x7fffffff);
-    if (!hung && beat != 0 && beat != asleep && now - beat >= 10000) {
+    /* or the event pump on its fiber (Windows) has not come back: there the
+     * game's thread waits outside its frame, where the beat is 0 */
+    const bool pumpStuck = pump != 0 && pump != asleepPump && now - pump >= 10000;
+    if (!hung && ((beat != 0 && beat != asleep && now - beat >= 10000) || pumpStuck)) {
+      const int since = pumpStuck ? now - pump : now - beat;
       /* Stuck for 10 s: no hitch but a game that hangs, and will be closed
        * from outside, leaving no crash folder. Once a run, a folder with what
        * a crash folder has for tracing it (docs/port/crash_trail.md): the
@@ -2176,13 +2277,13 @@ static int SDLCALL stall_thread(void* arg) {
       SDL_CreateDirectory(base);
       snprintf(dir, sizeof(dir), "%s/hang_f%u", base, retrace);
       SDL_CreateDirectory(dir);
-      snprintf(why, sizeof(why), "the game's thread has not reached the next retrace for %d s (after retrace %u)",
-               (now - beat) / 1000, retrace);
+      snprintf(why, sizeof(why), "the game's thread has not reached the next retrace for %d s (after retrace %u)%s",
+               since / 1000, retrace, pumpStuck ? ", in the event pump" : "");
       mkgp2pc_diag_stall(dir, why);
       dump_text(dir);
       mkgp2pc_where(where, sizeof(where), retrace);
       fprintf(stderr, "hang: after retrace %u the game is stuck for %d s, stacks, inputs and settings in %s; where: %s\n",
-              retrace, (now - beat) / 1000, dir, where);
+              retrace, since / 1000, dir, where);
       fflush(stderr);
       hung = true;
       last = SDL_GetTicks(); /* writing takes a while */

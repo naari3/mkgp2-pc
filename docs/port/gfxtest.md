@@ -46,7 +46,9 @@ that card and its driver (`--backend vulkan` or `d3d11` for the others).
 changes to 800x600 and back while the scenes go on), `pipelines` (all
 1,267 entries of `initial_pipeline_cache.db`, which holds GX states only and
 is part of this repository, are compiled) and `msaa_pipelines` (the same with
-MSAA, and not twice: antialiasing.md), `window` and `lost`
+MSAA, and not twice: antialiasing.md), `window` (on Windows also the window
+held by the mouse on its title bar, moved by the keyboard, its menu open:
+no frame may take 700 ms while Windows' loop runs) and `lost`
 ([`interruptions.md`](interruptions.md)), and `pace`: 600 frames with the
 frame limit on, where the rate has to be 59.94 within 0.5 %, the console
 clock that of Windows within 0.1 %, fewer than one frame in ten more than

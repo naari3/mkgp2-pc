@@ -1317,6 +1317,22 @@ static bool exception_is_crash(DWORD code) {
       return false;
   }
 }
+/* The code of the exception whose crash report is written. Windows lets
+ * some of them go by: one in a window procedure or a timer of the window's,
+ * called from inside the system (DispatchMessage, and Windows' own loops
+ * while the window is held), is caught there and the program runs on, in
+ * whatever state the crash left; Wine does the same ("KiUserCallbackDispatcher
+ * ignoring exception"). mkgp2pc_diag_crash_check ends it then, as the crash
+ * would have, so that the supervisor says so and the report is the last word. */
+static unsigned long s_crashCode;
+void mkgp2pc_diag_crash_check(void) {
+  const unsigned long code = __atomic_load_n(&s_crashCode, __ATOMIC_ACQUIRE);
+  if (code != 0) {
+    fprintf(stderr, "crash: the program ran on after the crash (the system let the exception go by); it ends here\n");
+    fflush(stderr);
+    TerminateProcess(GetCurrentProcess(), (UINT)code);
+  }
+}
 static void exception_report(EXCEPTION_POINTERS* info) {
   static Shot t;
   static uintptr_t stack[STACK_WORDS];
@@ -1338,6 +1354,7 @@ static void exception_report(EXCEPTION_POINTERS* info) {
   shot_copy_stack(&t);
   t.ok = true;
   crash_write(why, &t, info);
+  __atomic_store_n(&s_crashCode, (unsigned long)rec->ExceptionCode, __ATOMIC_RELEASE);
 }
 static DWORD WINAPI exception_report_thread(LPVOID info) {
   /* it stands in for the dying thread: a fault in here is one in the report */
@@ -1430,6 +1447,7 @@ static void crash_signal(int sig, siginfo_t* info, void* uc) {
   raise(sig);
 }
 extern int (*mkgp2pc_trail_quiet_hook)(uintptr_t returnAddress);
+void mkgp2pc_diag_crash_check(void) {} /* a signal is never let go by */
 void mkgp2pc_diag_install(void) {
   mkgp2pc_trail_quiet_hook = trail_quiet;
   static const int sigs[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
