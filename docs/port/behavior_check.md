@@ -215,6 +215,7 @@ at the same time each keep a file of their own.
 | nose | A computer kart's nose bomb starts the pen's timer | as written: 27 uses (effect kind 22), rakugakiTimer 779 after a use, hanakusoTimer 0; a new use restarted the timer before it ran out, so the end (clearing the pen's 0x55) was not reached |
 | press | The press reaction's timer starts at 30, so only its first stage runs | as written: 60 press frames on 2 karts, e 0 to 29 |
 | dn-smoke | The DN start dinosaur's smoke boxes are read two points past each list | as written: the PC data equals main.dol; 57 puffs spread over (-628, -729) where (80, 279) was meant |
+| flow-panel | A message asked for while the card message panel is busy is kept in pending but never shown (`--card`) | not seen: in a card game (two plays) the panel was asked for one message, while closed. Its callers wait for the panel to close (clFlowCard, clRsCard's play check) or ask again every frame (clRsCard's saving and take-card notices), so a lost message would only come later |
 
 The nose check gives every computer kart a list of nose bombs only
 (`g_aiItemLists`, three ids and the -1 end). Its `case` line has no code of

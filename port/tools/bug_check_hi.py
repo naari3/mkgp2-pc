@@ -12,7 +12,7 @@ import os
 import time
 
 import behavior_check as B
-from bug_check import Report, SRC, gfx_env, line, versus, by_object, item_race
+from bug_check import Report, SRC, gfx_env, line, versus, by_object, item_race, card_run
 
 
 def gp_race(args, name, probes, after=900, limit=600, choice=None, until=None):
@@ -324,6 +324,33 @@ def check_dn_smoke(args):
     return rep
 
 
+def check_flow_panel(args):
+    """FlowPanel::Open: a message asked for while the panel is busy is copied
+    to pending, but queued stays 0, so it is never shown. Needs --card: the
+    panel shows the card's messages."""
+    rep = Report("original_bugs.md")
+    if not args.card:
+        rep.unseen("a message for a busy panel is never shown", "needs --card (a card the game wrote)")
+        return rep
+    f = os.path.join(SRC, "FlowPanel.cpp")
+    ask = {"name": "ask", "loc": "FlowPanel::SetLayout", "vals": {"obj": "(unsigned long)this", "kind": "kind", "state": "state"}}
+    busy = {"name": "busy", "loc": line(f, "        nextLayout = -1;", "unsigned char FlowPanel::Open("),
+            "vals": {"obj": "(unsigned long)this"}}
+    late = {"name": "late", "loc": line(f, "                Open(&pending);", "void FlowPanel::Update(")}
+    run = card_run(args, "flow-panel", [B.MENU_PROBE, ask, busy, late], args.card, plays=2)
+    asks, bs = run.records("ask", race_only=False), run.records("busy", race_only=False)
+    if not bs:
+        rep.unseen("a message for a busy panel is never shown",
+                   "no message was asked for while the panel was busy (%d messages: kinds %s)" % (
+                       len(asks), [r["kind"] for r in asks]))
+        return rep
+    lost = [r["kind"] for r in asks if r["state"] != 0]
+    rep.agree("a message asked for while the panel is busy is never shown", not run.records("late", race_only=False),
+              "%d messages (kinds %s); %d asked while busy (kinds %s); the queued one opened %d times" % (
+                  len(asks), [r["kind"] for r in asks], len(bs), lost, len(run.records("late", race_only=False))))
+    return rep
+
+
 CHECKS = {
     "crs-map": check_crs_map,
     "cpu-pace": check_cpu_pace,
@@ -335,4 +362,5 @@ CHECKS = {
     "nose": check_nose,
     "press": check_press,
     "dn-smoke": check_dn_smoke,
+    "flow-panel": check_flow_panel,
 }
