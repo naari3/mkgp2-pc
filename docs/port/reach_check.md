@@ -389,3 +389,37 @@ what is left gains little from more calls:
 | the debug and test menus (`clEzMenu`, `clTestMode`), the game's own heap (`OSAlloc_Game`) | developer only, or below what the checker hooks |
 | the card screens that need a card in a state no play makes (`clFlowCard`, `MnCardRenew`, `clCSSceneCardBrowse`...) | whole screens: a direct call needs the screen's objects, which only the flow builds |
 | the faces of the rival board (`clEFacePolyEffect::Upd*`), the Koopa kart's animations, a few item ticks | need a model or an item built by the game in a state no play reaches |
+
+## The automatic driver with items and hops, under the checker (2027-01-01, night)
+
+Since PR 344 the automatic driver uses its items and hops in the turns, and
+the hop's drift holds up the shield. The checker's comparisons of whole
+courses had been made with a driver that did neither. Run again with the
+fixed checker (PR 342) and that driver:
+
+- `sanitize_play.py gp --chara-cycle` under the checker's build: 17 Grand
+  Prix races (the first cup's rounds 0 to 2, then the long course and the
+  reverse course of each other cup), the player's character going round the
+  13 (`--chara-cycle`, new: written with the course before the race, so that
+  each character's own items come up). All 17 went back to the attract
+  loop. The hops happened (`KartMovement::TryJump` 1,370 calls), items were
+  used (`KartDriver::UseItem` 1,858), and a drift's shield took an item
+  once (`clRankLog::OnShieldBlock`, which only the direct calls had reached).
+- `extra_plays.py giveitems` in three parts (0x01 to 0x9E), every item handed
+  to the player and to two computer karts and used, with the new driver.
+
+Nothing new differed from main.dol: 3,418 functions called, 3,171 compared
+in 54 million calls, 25 differing by themselves, all of them known
+(`lockstep_known.txt`). The readers of the item flags that differed once in
+PR 338 were compared often and agreed every time: `GetItemCollision` 3,861
+times, `clFRnkDisp::UpdateReaction` 60,490, `Item_Kumo_FollowKart` 5,493.
+
+Of the 1,149 functions no play had called, these plays reached 8, all
+compared without a difference: `Item_BikuriPopup_Update`, the particle
+burst's and the debris's draws (`Effect_ParticleBurst_Draw` and `DrawCb`,
+`Effect_DebrisArray_DrawCb` and `DrawForward`, `DebrisResponder::Rebind`),
+and the dropped Bagubaguti (`Item_Bagubaguti_Dropped`,
+`Item_Tick_Bagubaguti`). Functions never called: 1,149 -> 1,141. One race
+takes about 15 minutes under the checker with three at a time, so the other
+38 Grand Prix courses were left out; `sanitize_play.py gp --chara-cycle`
+without `--only` plays all 55 in about four and a half hours.
