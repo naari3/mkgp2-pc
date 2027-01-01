@@ -51,6 +51,11 @@ class Play:
         self.fb = os.path.join(work, "fb")
         os.makedirs(self.fb, exist_ok=True)
         disp = args.display + k
+        try:
+            socket.create_connection(("127.0.0.1", args.control + k), 0.5).close()
+            sys.exit("control port %d is in use: a copy of an earlier run is still there" % (args.control + k))
+        except OSError:
+            pass
         self.x = subprocess.Popen(["Xvfb", ":%d" % disp, "-screen", "0", args.size + "x24", "-fbdir", self.fb],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(1)
@@ -66,11 +71,6 @@ class Play:
         for e in args.env:
             a, b = e.split("=", 1)
             env[a] = b
-        try:
-            socket.create_connection(("127.0.0.1", args.control + k), 0.5).close()
-            sys.exit("control port %d is in use: a copy of an earlier run is still there" % (args.control + k))
-        except OSError:
-            pass
         self.log = open(os.path.join(work, "log.txt"), "w")
         self.p = subprocess.Popen([os.path.abspath(args.exe)], cwd=work, env=env, stdout=self.log,
                                   stderr=subprocess.STDOUT)

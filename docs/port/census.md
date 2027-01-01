@@ -5105,10 +5105,10 @@ smoke. Linux, software renderer.
   on by `autodrive` ([control.md](control.md)).
 - Sound: the lockstep build now compares the game's calls of the sound library
   ([gx_check.md](gx_check.md)). All items given and used, 239,183 frames, and races of the new
-  automatic driver with items and hops, 70,686 frames: which sound starts or ends in which frame,
+  automatic driver with items and hops, 106,947 frames: which sound starts or ends in which frame,
   its volume, pan, pitch and effects, 0 differences. An error put in on purpose (pan one
   off) was reported. What the library makes of the calls: section 99.
-- Not a fault: hugging the inner wall of Mario Beach's first curve, the camera goes through
+- Not a fault: hugging the inner wall of the course's first curve, the camera goes through
   the billboards there and one fills the picture for some frames. The same in 4:3 without
   hires, and the game's camera code equals main.dol's.
 - Not tried: real Windows.
