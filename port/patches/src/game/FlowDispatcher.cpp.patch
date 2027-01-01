@@ -22,7 +22,7 @@
  /* The shared speed curve table, the build stamp, the label the constructor
   * prints, then the string literals of the functions. The label is a named
   * object: the constructor loads it by its own address, not through the section
-@@ -97,7 +105,27 @@ FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int start) {
+@@ -97,7 +105,32 @@ FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int start) {
   * TEST is pressed. Then Game_Shutdown. */
  void FlowDispatcher::MainLoop() {
      unsigned char error = 0;
@@ -38,6 +38,11 @@
 +            int entry;
 +            int wanted = mkgp2pc_nav_flow_hook(currentIndex, &entry);
 +            if (wanted != -2) {
++                PortFinishRound(currentIndex, entry);
++                /* a result's music and voices end with its last screens, not with its
++                 * destructors: they went on over the title */
++                clSound::stopAll();
++                clSound::stopAllStreams();
 +                if (entry >= 0) {
 +                    g_continueChosen = entry != 0;
 +                    g_continueAsBattleGuest = entry == 1;
@@ -50,7 +55,7 @@
          DrawDebugOverlay();
          MetricsTable_ResetAll();
          CardPrint_TickResults();
-@@ -174,6 +202,19 @@ void FlowDispatcher::MainLoop() {
+@@ -174,6 +207,19 @@ void FlowDispatcher::MainLoop() {
              }
              Frame_PostDrawOverlay();
              Frame_UpdatePerFrameState();
@@ -70,7 +75,7 @@
          } while (!GetInputManager()->GetPlayer(0)->IsPressed(INPUT_TEST));
          delete hud;
          Frame_PostDrawOverlay();
-@@ -333,12 +374,14 @@ void FlowDispatcher::TransitionTo(int index) {
+@@ -333,12 +379,14 @@ void FlowDispatcher::TransitionTo(int index) {
      if (currentIndex != FLOWJUMP_MENU && current) {
          delete current;
      }
@@ -85,7 +90,7 @@
      if (index == FLOWJUMP_MENU) {
          DebugPrintf("return main menu\n");
          currentIndex = FLOWJUMP_MENU;
-@@ -363,6 +406,14 @@ void FlowDispatcher::TransitionTo(int index) {
+@@ -363,6 +411,14 @@ void FlowDispatcher::TransitionTo(int index) {
          int size = HeapStats_DumpForTag(g_emptyLabel, 0);
          DebugPrintf(entries[currentIndex].name);
          current = entries[currentIndex].create();

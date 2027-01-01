@@ -55,6 +55,8 @@ void mkgp2pc_card_serial_write(const uint8_t* data, int n);
 int mkgp2pc_card_serial_read(uint8_t* out, int max);
 /* The player puts the card (the card file) into the unit's slot. */
 void mkgp2pc_card_insert(void);
+/* The unit's card goes back to the player without the game's eject command. */
+void mkgp2pc_card_give_back(void);
 /* For tests: the next `times` replies to command cmd (-1: any) carry the
  * three status characters of status ('-' keeps the real one), or, with
  * status NULL, its frames are not answered. Returns times. */

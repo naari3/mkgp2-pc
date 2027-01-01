@@ -71,3 +71,19 @@ static int PortRaceFlow(int currentIndex, int index) {
     }
     return index;
 }
+
+/* PC port: the port's menu goes from the results to a selection screen. The
+ * game's own way there is the continue screen, which counts the race and
+ * forgets its title when the player says yes (RsContinue00.cpp). Without that
+ * the next race's title was taken as decided already, and the titles for
+ * races in a row and the computer karts of a later race (g_raceCounter) saw the next
+ * race as the first. Once the continue is chosen, the game has done it. */
+#include "game/RankLogInline.h"
+static void PortFinishRound(int currentIndex, int entry) {
+    if (currentIndex == MKGP2PC_FLOW_RESULT && entry > MKGP2PC_ENTRY_TITLE && !g_continueChosen) {
+        if (g_gameMode == GAMEMODE_GP) {
+            ++g_raceCounter;
+        }
+        RankLog_FinishRound();
+    }
+}

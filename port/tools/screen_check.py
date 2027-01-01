@@ -148,6 +148,20 @@ def status(c):
     return dict(re.findall(r"(\w+) (-?[\d.]+)", " ".join(c.send("status")[1])))
 
 
+def drop_stale_lock(display):
+    """An Xvfb that was killed leaves its lock; once its process number belongs
+    to another program, Xvfb takes the display for one in use and does not start."""
+    lock = f"/tmp/.X{display}-lock"
+    try:
+        pid = int(open(lock).read())
+        with open(f"/proc/{pid}/comm") as f:
+            name = f.read().strip()
+    except (OSError, ValueError):
+        return  # no lock, or nobody has the number: Xvfb sees to it
+    if name not in ("Xvfb", "Xorg"):
+        os.remove(lock)
+
+
 def run_play(args, name, play, slot, line):
     out = os.path.join(args.out, name)
     work = os.path.join(os.path.abspath(args.out), ".run", name)
@@ -192,6 +206,7 @@ def run_play(args, name, play, slot, line):
                "-ex", f"set $variant={variant}", "-ex", f"set $rev={rev}", "-ex", f"set $line={line}",
                "-ex", "set $maxloads=1000",
                "-x", os.path.join(HERE, "force_cup.gdb"), cmd[0]]
+    drop_stale_lock(display)
     xvfb = subprocess.Popen(["Xvfb", f":{display}", "-screen", "0", "1280x1024x24", "-fbdir", fb],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.0)

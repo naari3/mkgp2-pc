@@ -5061,3 +5061,18 @@ PR 324 to 336 since `b2af5f4e1` (section 114).
 - Wine: `windows_check.py --build`, every check. Lane 2 held the window for 75 s and made it
   crash and hang there (PR 333).
 - Not tried: real Windows, except the window checks of Windows CI.
+
+## 119. A play left through the Esc menu, everywhere (2027-01-01)
+
+Every kind of play was left at every screen and in between, and the game's
+variables, heap and sound were held against those after the program's start and after plays that
+ended by themselves: `port/tools/leave_check.py`, [leave_check.md](leave_check.md). Seven
+things of the play stayed for the next one, in every build so far:
+
+- the card in the unit: the next play went on with it as the same player;
+- races in a row, the kart chosen with the card, half-done printing on the card;
+- 35 to 60 KB of the game's heap from the continue screen;
+- the title of the race before, when going from the results to a selection screen;
+- voices and music of the result screens over the silent title.
+
+All repaired; a play that ends by itself is as before.
