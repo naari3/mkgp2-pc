@@ -15,7 +15,7 @@ From the folder of `mkgp2-launcher.exe` (the `dist` folder):
 | --- | --- | --- |
 | `gfx.log` | every run (the next start empties it) | the trail of screens (`where:` lines), and for a crash the `crash:` lines: the reason, the dying thread's stack with function names, `crash: where:` |
 | `dumps/crash_<date>_<time>/` | the game died (exception, signal, `abort`, a fatal message of the renderer) | the stacks of every thread, the memory, `input.txt`, `state.txt`, `backup_start.bin`, `card_start.bin`, on Windows `crash.dmp` |
-| `dumps/hang_f<retrace>/` | the game stood still for 10 s (once a run) | the stacks of every thread, `input.txt`, `state.txt`, `backup_start.bin`, `card_start.bin`; no memory |
+| `dumps/hang_f<retrace>/` | the game stood still for 10 s (once a run; not for a sleep of the computer, a minimized window or a wait for the disc: [interruptions.md](interruptions.md)) | the stacks of every thread, `input.txt`, `state.txt`, `backup_start.bin`, `card_start.bin`; no memory |
 | `dumps/stall_f<retrace>/` | the game's thread was 150 ms late (at most 20 a run) | `stacks.txt` only |
 | `dumps/ended_<date>_<time>_<pid>.log` | the game ended without leaving by itself and without a crash folder (killed, fast-fail), Windows only | a copy of that run's `gfx.log` |
 

@@ -1344,6 +1344,7 @@ extern void (*mkgp2pc_disc_quit_hook)(int code);
 static SDL_AtomicInt s_stallBeat;
 static void stand_still(bool hold);
 static int disc_box(const char* text, int canRetry) {
+  SDL_SetAtomicInt(&s_stallBeat, 0); /* not a stall of the game's, with the window or without */
   const char* wanted = getenv("MKGP2PC_END_WINDOW");
   if (wanted == NULL || strcmp(wanted, "1") != 0) {
     return -1;
@@ -1367,7 +1368,6 @@ static int disc_box(const char* text, int canRetry) {
   if (canRetry) {
     stand_still(true);
   }
-  SDL_SetAtomicInt(&s_stallBeat, 0); /* not a stall of the game's */
   const bool shown = SDL_ShowMessageBox(&box, &pressed);
   if (canRetry) {
     stand_still(false);
@@ -2049,10 +2049,15 @@ static int SDLCALL stall_thread(void* arg) {
   unsigned rounds = 0;
   (void)arg;
   mkgp2pc_diag_prepare();
+  Uint64 last = SDL_GetTicks();
   while (true) {
-    const Uint64 before = SDL_GetTicks();
     SDL_Delay(20);
-    const Uint64 slept = SDL_GetTicks() - before;
+    /* One reading of the clock for the whole round, compared with that of
+     * the round before: wherever in the round the computer went to sleep,
+     * the gap shows here before the game is called stuck. */
+    const Uint64 look = SDL_GetTicks();
+    const Uint64 slept = look - last;
+    last = look;
     if (slept > 3000) {
       /* not the game's thread alone but the whole program stood still: the
        * computer slept, or something stopped it. No stall of the game's. */
@@ -2066,7 +2071,7 @@ static int SDLCALL stall_thread(void* arg) {
       mkgp2pc_space(&left, &largest);
     }
     int beat = SDL_GetAtomicInt(&s_stallBeat);
-    int now = (int)(SDL_GetTicks() & 0x7fffffff);
+    int now = (int)(look & 0x7fffffff);
     if (!hung && beat != 0 && beat != asleep && now - beat >= 10000) {
       /* Stuck for 10 s: no hitch but a game that hangs, and will be closed
        * from outside, leaving no crash folder. Once a run, a folder with what
@@ -2092,6 +2097,7 @@ static int SDLCALL stall_thread(void* arg) {
               retrace, (now - beat) / 1000, dir, where);
       fflush(stderr);
       hung = true;
+      last = SDL_GetTicks(); /* writing takes a while */
     }
     if (written >= 20) {
       continue;
@@ -2117,6 +2123,7 @@ static int SDLCALL stall_thread(void* arg) {
             where);
     reported = beat;
     written++;
+    last = SDL_GetTicks();
   }
   return 0;
 }
