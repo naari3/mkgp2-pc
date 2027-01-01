@@ -204,9 +204,8 @@ class Soak:
         n, cs = self.n, self.cs
         for c in cs:
             c.send("coin")
-            # a second apart, as players do: copies on one PC that coin in the
-            # same second can miss each other when they take their numbers,
-            # and one then plays alone
+            # a second apart, as players do (coin_together.py checks coins
+            # in the same instant)
             time.sleep(1)
         if self.args.card:
             for c in cs:

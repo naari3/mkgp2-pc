@@ -300,13 +300,10 @@ Measured on one Linux machine, every copy on 127.0.0.1.
   copies split into two games, vs_cards runs the race again instead of
   checking the cards.
 - The PC port's cabinet numbers: four copies on one PC that coin in the same
-  second can leave one copy with no number (`linkflow.c` takes the lowest
-  free number by binding its port; two copies probing at once and the
-  3-second memory of who was heard made the fourth copy find numbers 3 and 4
-  taken, print "four cabinets are already there" and play alone). It happened
-  once in five races; coins a second apart (photo_check, link_soak,
-  vs_cards) have not shown it. Real cabinets have fixed numbers, so the
-  original game does not do this.
+  second could leave one copy with no number ("four cabinets are already
+  there", once in five races), and on several PCs copies that coin together
+  took the same number. Fixed on 2027-01-01: the number is claimed first
+  (docs/port/cabinet_link.md, "Start at the same moment").
 
 ## Cards of long players (2027-01-01)
 

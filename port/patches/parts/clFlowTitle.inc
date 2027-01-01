@@ -55,18 +55,20 @@ static void PortRestartLinkObjects(void) {
 
 /* The link is switched on, a free cabinet number goes where the test menu
  * keeps the PCB ID, and the game's link objects start again. 0: no number
- * was free. The number is for this game only: PortEndNetwork puts the test
- * menu's back. */
+ * was free; -1: the number is still being claimed (linkflow.c), ask again
+ * next frame. The number is for this game only: PortEndNetwork puts the
+ * test menu's back. */
 static int PortStartNetwork(void) {
     int id = mkgp2pc_linkflow_begin(0);
+    if (id < 0) return -1;
     if (id != 0 && s_ownCabinet == 0) s_ownCabinet = g_backupData.options.cabinet;
-    while (id != 0) {
+    while (id > 0) {
         g_backupData.options.cabinet = (signed char)id;
         PcbIdToIpAndModify(0);
         if (mkgp2pc_netlink_address_ok()) break;
         id = mkgp2pc_linkflow_begin(id);
     }
-    if (id == 0) return 0;
+    if (id <= 0) return 0;
     PortRestartLinkObjects();
     return 1;
 }
@@ -96,7 +98,9 @@ static void PortEndNetwork(void) {
 /* 1: on alone, as the arcade program does with no cabinet connected.
  * 2: network versus, the entry screen. 0: not decided yet. */
 static void PortApplyChoice(clFlowTitle *self, int choice) {
-    if (choice == 2 && PortStartNetwork()) {
+    int network = choice == 2 ? PortStartNetwork() : 0;
+    if (network < 0) return; /* still claiming: mkgp2pc_linkflow_choosing() brings us back */
+    if (network) {
         SetSyncTarget(7);
         SetLocalPcbRole(1);
         self->next = 7;

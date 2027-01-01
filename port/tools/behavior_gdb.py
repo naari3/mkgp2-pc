@@ -148,17 +148,25 @@ class Probe(gdb.Breakpoint):
             except (gdb.error, RuntimeError, ValueError):
                 rec[k] = None
         if s.get("each"):
-            e = s["each"]
-            array, rec["each"] = gdb.parse_and_eval(e["list"]), []
-            for i in range(e["count"]):
-                if int(array[i][e["if"]]):
-                    entry = {"i": i}
-                    for k, path in e["vals"].items():
-                        v = array[i]
-                        for member in path.split("."):
-                            v = v[member]
-                        entry[k] = value(v)
-                    rec["each"].append(entry)
+            e, rec["each"] = s["each"], []
+            try:
+                # an unreadable element (the list not set up yet, a bad
+                # pointer) must not stop the game: the entry is left out
+                array = gdb.parse_and_eval(e["list"])
+                for i in range(e["count"]):
+                    try:
+                        if int(array[i][e["if"]]):
+                            entry = {"i": i}
+                            for k, path in e["vals"].items():
+                                v = array[i]
+                                for member in path.split("."):
+                                    v = v[member]
+                                entry[k] = value(v)
+                            rec["each"].append(entry)
+                    except (gdb.error, RuntimeError, ValueError):
+                        continue
+            except (gdb.error, RuntimeError, ValueError):
+                rec["each"] = None
         if s.get("callers"):
             names, fr = [], gdb.selected_frame().older()
             while fr is not None and len(names) < s["callers"]:
