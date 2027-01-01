@@ -749,7 +749,7 @@ def play_until_attract(game, limit=600, presses=None, races=1, coin_at_continue=
             if not in_race:
                 in_race = True
                 seen += 1
-                game.send("wait 200", "autodrive on")
+                game.send("wait 200", "autodrive on plain")
                 ids.append(race_ids(game))
             time.sleep(1)
             continue
@@ -871,7 +871,7 @@ def versus_to_attract(games, limit=500):
             if d.get("flow") == FLOW_RACE:
                 if not raced[k]:
                     raced[k] = True
-                    g.send("autodrive on")
+                    g.send("autodrive on plain")
                 continue
             if raced[k] and d.get("flow") == "3" and d.get("scene") == "2":
                 continue
@@ -952,7 +952,7 @@ def check_items(args):
             g.set_field("itemButtonRed", red)
             g.to_race(choice)
             g.wait_race_started()
-            g.send("autodrive on", "wait 120")
+            g.send("autodrive on plain", "wait 120")
             for button in ("item", "cancel", "item", "cancel"):
                 f0 = int(g.status()["retrace"])
                 for _ in range(8):
@@ -1130,7 +1130,7 @@ def check_cabinets(args):
                     if d.get("flow") == FLOW_RACE:
                         if not raced[k]:
                             raced[k] = True
-                            g.send("autodrive on")
+                            g.send("autodrive on plain")
                         continue
                     if d.get("link_error") == "1":
                         back[k] = "link error"

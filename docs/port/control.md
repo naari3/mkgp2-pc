@@ -111,7 +111,9 @@ Controls:
 | `accel <0..1>`, `brake <0..1>` | pedal positions; stay until changed |
 | `coin`, `card`, `back` | a coin; the card into the card unit; one selection screen back |
 
-| `autodrive on` / `autodrive off` | this copy's kart drives itself round the course, see below |
+| `autodrive on` / `autodrive off` | this copy's kart drives itself round the course, uses its items and hops in the turns, see below |
+| `autodrive on plain` / `autodrive on full` | the same with items and hops both off / both on; the choice stays until the next one |
+| `autodrive items on\|off`, `autodrive hops on\|off [angle]` | the two switches one by one; `angle`: how far the kart must slide before it hops (radians, default 0.25) |
 | `autodrive goto <x> <z> [pedal]` / `autodrive goto off` | in a challenge game: the kart heads for the point (x, z) with the accelerator at `pedal` (default 1), see below |
 | `autodrive path <addr>` / `autodrive path off` | in a challenge game: the kart follows the path manager at `addr` (RB's rival path) |
 | `clock hold` / `clock run` | the race's TIME stops counting down / counts again, see below |
@@ -205,14 +207,70 @@ time):
   60 units in two seconds backs off for a second and a half with the
   wheel the other way.
 
-It only drives: it starts when the countdown is over and lets go when the
-race has ended. Menus before and after are for the client (`press item`).
-It does not use items and does not avoid other karts.
+It starts when the countdown is over and lets go when the race has ended.
+Menus before and after are for the client (`press item`). It does not
+avoid other karts.
+
+### Items and hops
+
+Since 2027-01-01 the driver also presses the item button and hops, so that
+a race driven by it goes through what a player's race goes through: the
+roulette stopped by the button, items thrown and hitting, hops, drifts and
+the drift's shield. Both are on by default and are done with the controls a
+player has (the item button, the pedals), so they are in the recording of
+inputs like the rest.
+
+- **Items** (solo race and versus; `ItemSelect`, docs/behavior/item_roulette.md).
+  While the roulette spins the driver presses the button after half a
+  second, which stops it on the item shown (in a linked race only the
+  leading cabinet's press counts). A held item is used as soon as another
+  kart is within 500 units and 0.3 radians of straight ahead, and after
+  three seconds whatever is there; the pieces of a triple item go one
+  after the other. The game refuses a use during a hop, so the driver
+  waits for the landing. In a time attack, which has three dash mushrooms
+  and no roulette, one goes every five seconds where the next 400 units of
+  road are straight. Each press lasts three steps of the race, not three
+  retraces: a linked copy at full speed reads the buttons only in the
+  retraces in which it steps.
+- **Hops** (`InputCmd`, src/game/cmd.cpp; docs/behavior/kart_driving.md).
+  The hop is the pedal input the cabinet is set to
+  (`InputCmd_GetJumpMode`): the brake added to the held accelerator (the
+  setting a cabinet starts with), both pedals together, or the accelerator
+  twice; three steps for each part. A hop's landing starts a drift, which
+  adds the kart's boost speed and holds `ITEMFX_SHIELD`, but the game ends
+  the drift in the very frame it begins unless the kart's nose is more
+  than ten degrees off the way it moves. A hop made before the turn
+  therefore gives nothing (measured: 3 hops, 0 frames of drift). The
+  driver hops once the nose is 0.25 radians off the way the kart moves,
+  which with the pedal down happens in every turn, and not again within a
+  second and a half or while a drift lasts.
+
+Measured on the no-graphics executable, solo race, first cup, three laps:
+17 to 20 hops and 18 to 20 item uses a race, 375 to 475 frames of drift
+(and shield), with each of the three hop inputs; race time 144.5 to 145.7
+seconds against 147.0 and 149.1 with `autodrive on plain`. The hop does not
+start the slide described above, also not where its input lets go of the
+accelerator for three frames.
+
+`autodrive on plain` is the driver as it was before: wheel and accelerator
+only. The tools that measure something in a race the driver drives, or
+compare two builds frame by frame, ask for it, so that what they measure is
+not mixed with hops and thrown items: `behavior_check.py`, the
+`bug_check*.py`, `reach_check.py`, `name_check.py`, `record_check.py`,
+`ghost_check.py`, `settings_check.py`, `card_life.py`, `direct_call.py`,
+`screen_check.py`, `gx_play.py`, `sound_delay.py`. A build from before the
+change takes `autodrive on plain` as `autodrive on`. The tools that only
+play (`sync_smoke.py`, the soaks, the fuzzers, `sanitize_play.py`,
+`extra_plays.py`, the linked plays) drive with items and hops. The
+references of `motion_check.py` are recordings of inputs and do not depend
+on the driver.
 
 `autodrive` alone answers with what it is doing: `driving` (1 while it
 steers), the kart's `node`, `lap` and `rank`, its `speed` in units per
 frame, the `angle` to its target in radians, the `target` distance and
-`backing` (frames left of backing off). `autodrive on <lookahead> <gain>
+`backing` (frames left of backing off), and in a third line the two
+switches with how often an item was `used` and a hop `made`, and whether
+the kart is `drifting`. `autodrive on <lookahead> <gain>
 <sign> <blend>` changes the aiming distance (default 300), the wheel per
 radian (default 1.6), which way the wheel turns the kart (1 or -1) and how
 much of the kart's own direction is its nose's (0: only the way it moves,
@@ -232,7 +290,9 @@ nose. `port/tools/challenge_goals.py` reads the goals of each game
 the game's machine until `autodrive trace` without a name: frame counter,
 node, lap, `x y z`, speed, angle to the target, wheel, pedal minus brake,
 frames of backing off left, the race's TIME, the direction of movement and
-the direction of the nose (radians). It also runs with the driver off, so
+the direction of the nose (radians), whether the kart is in a hop, whether
+it drifts, the item it holds (-1 none), whether the item button is down
+and how much the road turns in the next 400 units (radians). It also runs with the driver off, so
 the effect of `steer`, `accel` and `brake` can be measured.
 
 ### The race clock
