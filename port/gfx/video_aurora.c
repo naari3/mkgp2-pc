@@ -1450,6 +1450,7 @@ static void slow_graphics_card(void) {
     quit_with(0);
   }
 }
+static void modal_start(void);
 int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*), int (*shot_state)(void),
                     bool (*write)(const char*, const uint8_t*, uint32_t, uint32_t));
 int __wrap_main(int argc, char** argv) {
@@ -1572,6 +1573,7 @@ int __wrap_main(int argc, char** argv) {
       slow_graphics_card();
     }
   }
+  modal_start();
   mkgp2pc_hires_init();
   mkgp2pc_pad_start();
 #ifdef _WIN32
@@ -1901,7 +1903,7 @@ static void show_save_problem(void) {
 }
 
 void mkgp2pc_audio_event(const SDL_Event* e); /* audio_musyx.c */
-static void pump_events(void) {
+static void pump_events_now(void) {
   show_save_problem();
   const AuroraEvent* event = aurora_update();
   while (event != NULL && event->type != AURORA_NONE) {
@@ -1920,6 +1922,73 @@ static void pump_events(void) {
   }
   mkgp2pc_pad_poll();
 }
+
+/*
+ * Windows' own loops. While the player holds the window by its title bar or
+ * its edge, or its system menu is open, Windows keeps the game's thread in a
+ * loop of its own inside the event pump, as long as the mouse button is
+ * held. The game stood still: after 3 s the other cabinets of a linked game
+ * cut the link (the game's own limit, docs/port/cabinet_link.md), and a
+ * game alone lost that time. SDL calls back every 10 ms from inside such a
+ * loop (SDL_EVENT_WINDOW_EXPOSED with data1 1, "live resize"). The pump runs
+ * on a fiber of its own: from that callback the game's fiber goes on with its
+ * frames, and its next pump goes back into Windows' loop. One thread, as
+ * before, so the window and SDL see no other. MKGP2PC_MODAL_FIBER=0 leaves
+ * the pump on the game's stack (docs/port/interruptions.md).
+ */
+#ifdef _WIN32
+__declspec(dllimport) void* __stdcall ConvertThreadToFiber(void* parameter);
+__declspec(dllimport) void* __stdcall CreateFiber(size_t stack, void(__stdcall* start)(void*), void* parameter);
+__declspec(dllimport) void __stdcall SwitchToFiber(void* fiber);
+__declspec(dllimport) unsigned long __stdcall GetLastError(void);
+static void *s_gameFiber, *s_pumpFiber;
+static bool s_onPump; /* the pump's fiber runs (the game's waits in pump_events) */
+static void __stdcall pump_fiber(void* arg) {
+  (void)arg;
+  for (;;) {
+    pump_events_now();
+    s_onPump = false;
+    SwitchToFiber(s_gameFiber);
+  }
+}
+static bool SDLCALL modal_watch(void* userdata, SDL_Event* e) {
+  static unsigned said;
+  (void)userdata;
+  if (e->type == SDL_EVENT_WINDOW_EXPOSED && e->window.data1 == 1 && s_onPump) {
+    if (said++ == 0) {
+      fprintf(stderr, "window: held by Windows (moved, sized or its menu) at retrace %u; the game goes on meanwhile\n",
+              (unsigned)s_retrace);
+    }
+    s_onPump = false;
+    SwitchToFiber(s_gameFiber); /* back here from the game's next pump */
+  }
+  return true;
+}
+static void modal_start(void) {
+  const char* e = getenv("MKGP2PC_MODAL_FIBER");
+  if (e != NULL && e[0] == '0') {
+    return;
+  }
+  s_gameFiber = ConvertThreadToFiber(NULL);
+  s_pumpFiber = s_gameFiber != NULL ? CreateFiber(0, pump_fiber, NULL) : NULL;
+  if (s_pumpFiber == NULL || !SDL_AddEventWatch(modal_watch, NULL)) {
+    fprintf(stderr, "window: no fiber for Windows' own loops (%lu); the game stands while the window is held\n",
+            (unsigned long)GetLastError());
+    s_pumpFiber = NULL;
+  }
+}
+static void pump_events(void) {
+  if (s_pumpFiber == NULL) {
+    pump_events_now();
+  } else {
+    s_onPump = true;
+    SwitchToFiber(s_pumpFiber);
+  }
+}
+#else
+static void modal_start(void) {}
+static void pump_events(void) { pump_events_now(); }
+#endif
 
 /*
  * Frame-time log. A frame that takes longer than MKGP2PC_SPIKE_MS
