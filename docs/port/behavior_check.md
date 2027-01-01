@@ -355,3 +355,43 @@ nogfx build; milestones and titles under gdb):
   title 0x18; 2 wins and 0 losses winning -> title 1 (three wins, no loss);
   the 100th win -> title 0x14. No fault.
 
+## The cabinet's records and the date (2027-01-01)
+
+What the game keeps of its own (not on the card) is the time attack table
+in the backup memory: per class (100, 150cc), cup, round length and
+direction the 50 best times and, for the first ten, name, character and
+title (`TaRecord_InsertResult`, Backup.cpp). GP places and ghosts are not
+kept by the cabinet. The date is used for: the time the card record was
+captured (`card_backup`, shown by the test menu), the operation clock
+(seconds of the day, OperationClockState.cpp), the card reader's weekday
+schedule, the title by hour of the day and the Sunday title, and the test
+menu's clock. `Backup_HoursSinceSaveAtLeast` is never called.
+
+`port/tools/record_check.py` (Linux, nogfx build under gdb): a time attack
+whose table gdb fills around the race's own time just before it goes in.
+Empty, 25 below (26th), 9 below (10th, the last name place), full (not
+kept), three equal times (after them, 4th), all above (1st, the 50th
+drops), 49 below (50th); with a card and without (the name entry). In all
+14 the place, the order, the moved name records, the ten-best screen (shown
+only for a place in the ten) and the table read back by a new run on the
+same backup file were right.
+
+`MKGP2PC_CLOCK="YYYY-MM-DD HH:MM:SS"` (new, nogfx build, os_min.c) starts
+the game's clock at that local time; the computer's clock is not touched.
+`port/tools/date_check.py` plays a GP race with a card from 40 s before a
+year end, 2028-02-29, 2100-02-28 (no leap day), 2038-01-19 03:14, the
+console clock's end (2136-02-07 06:28), 2200-12-31, a Sunday night, and
+2030 then 2027 on the same backup: the card's capture time is the date
+given plus the play, weekday and day of year right, the operation clock
+grew by the play's length across midnight and after the clock went back.
+
+`date_check.py --conversion [--wine]` compares OSTicksToCalendarTime with
+Python for every day from 2000 to 2110 and 20,000 times up to 9000:
+
+- the nogfx build read every date after 2038-01-19 03:14:07 as 1901 (its
+  32-bit `time_t` went through `gmtime_r`). Fixed: the date is computed
+  without `time_t` and the clock is read with a 64-bit one. Right to 9000.
+- Aurora's (the build with graphics), Linux and Windows under Wine: right
+  up to 2262-04-11, wrong after (`std::chrono` nanoseconds run out). Left
+  as it is: far past the console's own clock (2136).
+
