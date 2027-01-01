@@ -79,3 +79,4 @@ __ct__16clAreaDataSimpleFPC7ZoneSrc  # the table pointer of clAreaData stands be
 __ct__15clAreaDataExactFPC7ZoneSrc  # the same, clAreaData's table pointer behind its member (GP/TA plays, lane 1)
 __ct__22clCSPartsResultTimeNumFi  # clCSPartsInerface's table pointer stands behind its members in main.dol (GP/TA plays, lane 1)
 __ct__Q223@unnamed@mapobject_cpp@8clModelMFP10clNormal3DP8ModelDef  # clModel's table pointer stands behind its members in main.dol (GP/TA plays, lane 1)
+RaceVoice_Update__Fv  # the end of a voice line: VoiceStream_Poll asks the sound thread whether the stream still plays (clStream::isActive) and the clock against the clip length; the stream ends between the two sides, so one side starts the next line and the other does not yet (4 of 39477 calls, one copy under heavy load, reach_check plays, lane 1)

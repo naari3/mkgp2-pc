@@ -145,6 +145,8 @@ def play(args, k, spec):
         c.send("wait 600")
         c.send("coin")
         c.send("coin")
+        if args.card:
+            c.send("card")  # held at the slot: without it the card screen sells a new card
         c.send("wait 300")
         start = time.time()
         while True:

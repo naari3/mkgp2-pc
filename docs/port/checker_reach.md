@@ -210,6 +210,10 @@ The "branch", "virtual" and "data only" groups, by what leads to them:
   (`clMnCardErr`), a card ejected in the middle (`TickEject` of `CardRead`,
   `CardRenew`, `OldCardRewrite`). They need a card with that history or a
   fault at that moment.
+  The card check pages (`clFlowCCDate`, `clFlowCCItem`,
+  `clFlowCCCharaItem`, `clFlowCCGP`, `clFlowCCBattle`) since 2027-01-01
+  (`reach_check.py --cases jpn_card_pages`, a card that played a GP race):
+  compared, no difference.
 - Since 2026-12-31 (`sanitize_play.py --card ... --poke`): the kart screen
   (`clFlowKart`: `clFlowChara` goes there when the card's coin mileage
   unlocks a second kart, `--poke 11:g_playerData+0x1B4=99999`) and the item
