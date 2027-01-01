@@ -75,3 +75,7 @@ Update__11clCGameDemoFv  # as Update__7clCGameFv: no return statement (direct ca
 DList_GetWorldQuads__FP8HSD_JObjP8HSD_PObjP13DListQuadInfoi  # display lists keep the console's byte order, as DList_GetWorldFaces (direct call, lane 1)
 __ct__18clCSPartsMsgWindowFv  # the class's table pointer stands behind its members in main.dol
 Clamp<i>__Fiii  # a direct call on an object whose numbers are not set: a number that looks like an address of the port (0x0877F5D0) is turned into the console's, which is negative, so that the limits are met in another order (direct call)
+__ct__16clAreaDataSimpleFPC7ZoneSrc  # the table pointer of clAreaData stands behind its member (next) in main.dol, as __ct__18clCSPartsMsgWindowFv (GP/TA plays, lane 1)
+__ct__15clAreaDataExactFPC7ZoneSrc  # the same, clAreaData's table pointer behind its member (GP/TA plays, lane 1)
+__ct__22clCSPartsResultTimeNumFi  # clCSPartsInerface's table pointer stands behind its members in main.dol (GP/TA plays, lane 1)
+__ct__Q223@unnamed@mapobject_cpp@8clModelMFP10clNormal3DP8ModelDef  # clModel's table pointer stands behind its members in main.dol (GP/TA plays, lane 1)

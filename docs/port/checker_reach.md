@@ -531,3 +531,30 @@ caller's state, not in the port:
   scene loads one.
 The card flow's steps crash because the menu input singleton is missing;
 they are `scenes_low.txt` scenes now.
+
+### All GP and time attack rounds (2027-01-01)
+
+All 78 GP and time attack rounds (cups 1 to 8) ran under the checker, in two
+plays at a time, each under two hours (Linux only). With the notes of the
+earlier plays, 4,089 of 5,470 game functions are called, 1,381 never. The
+plays reached 28 more functions, among them `clKPTrap` and `MapEffectFA`
+(their courses), `clEnemyHitNormal`, `PathRule_GetKind`/`GetPath`,
+`clDNBress::SpawnFire1` and the car damage `clDamage` start and tick. No
+function came onto the list, so no new direct call was needed.
+
+When the list is made, leave out the notes of `direct_call.py` and
+`direct_scene.py`: their fork copies write `notes.<pid>.sum` into the same
+`build/lockstep`. A play's `.sum` is 30 KB or more, a fork copy's under
+20 KB, which separates them without the pids.
+
+The constructors of classes whose table pointer stands behind members in
+main.dol (`clAreaDataSimple`, `clAreaDataExact` of `clAreaData`,
+`clCSPartsResultTimeNum` of `clCSPartsInerface`, `clModelM` of `clModel`)
+differ in every call, as `clCSPartsMsgWindow`'s did: the console puts the
+table at +4 or later, the port at +0. They are known lines now. Left open,
+each in a few plays: the HSD material and TEV-expression allocators
+(`MObj1_TEVStateInit`, `TObjMakeTExp`, `HSD_MaterialAlloc`: two blocks taken
+in the other order), `Sprite::Load` returning 1 on the port and 0 on the
+console in the only call that does not open a file, and in one time attack
+play `clFilterNode::Draw`, `clCSSceneCoinMilage::Update` and `FlowPanel`'s
+constructor.
