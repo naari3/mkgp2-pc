@@ -181,6 +181,15 @@ once on different `--control` ports and displays.
 | roulette-reels | The roulette reels stand at 160 and jump to 205 on intro frame 8 | as written; versus without a card (2027-01-01) |
 | class-confirm | The class screen releases two flags as sprite handles; a 1 hides sprite handle 1 | as written (indicatorStarted 1), but pool entry 0 already had keep and visible 0, so nothing seen changed (2027-01-01) |
 | cup-panel | The round screen preloads another cup's panel | as written: cup 7, row 0: preloaded 6692, shown 6764 (2027-01-01) |
+| pooka | A falling or timed-out Pooka never looks up the ground | as written: directHit 0 in every fall frame (2027-01-01) |
+| glow-trail | A green shell's glow past its limit lands magnitude / limit away (`--gfx`) | as written, with an addition: 230 of 240 landed 1.0-4.5 from the shell, but while the limit is still small (1.6-5.3) 10 landed 4.8-13.2 away, past the limit (2027-01-01) |
+| nise-coin | The fake coin's wrap adds a turn from 0 up and takes it off again | as written: the angle ends in 0-360 degrees (2027-01-01) |
+| kuppa-shell | A rolling Bowser shell drops its sideways slope | as written: rotation.z stays 0 over 205 rolling frames (2027-01-01) |
+| course-preload | The course screen preloads 9 of the 16 thumbnails | as written: rows 0-8 (time attack) (2027-01-01) |
+| tlut | Colour-indexed sprite textures read TLUT0 whatever TLUT their palette went to | not seen: no colour-indexed sprite texture was loaded in the menus and 60 s of a race, so nothing shows (2027-01-01) |
+| ranking | The attract ranking page repeats the short course's normal record in its reverse row | not seen: the attract loop's steps (g_attractStatusEntries, read with gdb) have no ranking step, so the page is never shown (2027-01-01) |
+| namco | The Namco logo ends with a second Save (`--gfx`) | as written: the Draw reaches the closing Save (2027-01-01) |
+| peer-course | A peer's round 127 reads the course row past the table | the port reads x, y = 0, 0 there (console 0 and 0x801D8284, a denormal): the same place for the hidden icon (read with gdb) (2027-01-01) |
 
 No fault of the port was found: every result is the original game's.
 The pictures `--shots` keeps show the moment the probe first fires, which
