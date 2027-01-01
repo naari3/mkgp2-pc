@@ -23,12 +23,15 @@ the title. Between races, chosen from --seed:
              their LAN announcement, so this checks leaving and making
              rooms on the server, not that only one room meets)
     wait     all copies stay at the title (attract loop) --wait seconds
+    sitout   (3 or 4 copies) one copy, or with four one or two, stays at
+             the title: the others race without it
 
 Per race it writes: race clock speed (median, worst second), own input
 delay (mean, worst), the item button delay (--items), retraces without a
 step, whether every copy holds the same rank and laps for every kart, and
 after the race, per copy, address space, private memory, threads, handles
-and the game's heap (control port `usage`). At the end, per copy and per
+and the game's heap (control port `usage`), and the fixed tables a long run
+must give back (`slots`: fails when one holds more at the end). At the end, per copy and per
 start of that copy, the first and last samples: what grows from race to
 race in a copy that ran throughout.
 
@@ -74,7 +77,10 @@ from link_conditions import BUTTON, PROBE, karts, status  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(HERE))
 RDV = os.path.join(ROOT, "port", "server", "rendezvous")
 MB = 1048576.0
-WHAT = {"race": 6, "drop": 1, "rejoin": 1, "room": 1, "wait": 1}
+WHAT = {"race": 6, "drop": 1, "rejoin": 1, "room": 1, "wait": 1, "sitout": 2}
+# the fixed tables a long run must give back (control port `slots`, soak.py)
+SLOTS = ("os_threads", "os_queues", "os_alarms", "os_alarms_armed", "board_waiting", "board_answers", "link_sockets",
+         "link_channels", "sdk_sockets_busy", "sdk_requests")
 SHOWN = [("space_used", MB, "MB"), ("private", MB, "MB"), ("threads", 1, ""), ("handles", 1, ""), ("heap_used", 1024.0, "KB")]
 
 
@@ -93,7 +99,8 @@ def kill_group(p):
 
 def usage(c):
     try:
-        return {k: int(v) for k, v in re.findall(r"(\w+) (\d+)", " ".join(c.send("usage")[1]))}
+        lines = c.send("usage")[1] + c.send("slots")[1]
+        return {k: int(v) for k, v in re.findall(r"(\w+) (\d+)", " ".join(lines))}
     except Exception:
         return {}
 
@@ -218,8 +225,9 @@ class Soak:
                 for k in range(self.n) if who == "all" else [int(who) - 1]:
                     self.cs[k].send("speed full")
 
-    def race(self, num, drop):
-        n, cs = self.n, self.cs
+    def race(self, num, drop, ks=None):
+        ks = list(range(self.n)) if ks is None else ks   # the copies that play; the others stay at the title
+        n, cs = len(ks), [self.cs[k] for k in ks]
         self.fast("entry")
         for c in cs:
             c.send("coin")
@@ -233,25 +241,25 @@ class Soak:
         for c in cs:
             c.send("wait 600")
         t0 = time.time()
-        while not all(self.st(k).get("flow") == "4" for k in range(n)):
+        while not all(self.st(ks[k]).get("flow") == "4" for k in range(n)):
             if time.time() - t0 > 240:
-                raise RuntimeError("NOT all copies in the race: %s" % [self.st(k) for k in range(n)])
+                raise RuntimeError("NOT all copies in the race: %s" % [self.st(ks[k]) for k in range(n)])
             for c in cs:
                 c.send("press item 4")
             cs[0].send("wait 40")
         t0 = time.time()
-        while not all(self.st(k).get("race_started") == "1" for k in range(n)):
+        while not all(self.st(ks[k]).get("race_started") == "1" for k in range(n)):
             if time.time() - t0 > 120:
-                raise RuntimeError("the race did not start: %s" % [self.st(k) for k in range(n)])
+                raise RuntimeError("the race did not start: %s" % [self.st(ks[k]) for k in range(n)])
             time.sleep(0.25)
         counts = [len([1 for t in cs[k].send("karts")[1] if "node" in t]) for k in range(n)]
-        hosts = [self.st(k).get("host") for k in range(n)]
+        hosts = [self.st(ks[k]).get("host") for k in range(n)]
         together = counts == [n] * n and hosts.count("1") == 1
         for c in cs:
             c.send("autodrive on")
         start = time.time()
         faster = any(s.startswith("race:") for s in self.args.fast)
-        marks = [os.path.getsize(self.logs[k]) for k in range(n)]
+        marks = [os.path.getsize(self.logs[ks[k]]) for k in range(n)]
         dropped, drop_at = None, None
         if drop:
             dropped = self.random.randrange(n)
@@ -266,7 +274,7 @@ class Soak:
                 faster = False
                 self.fast("race")
             if dropped is not None and dropped not in gone and now >= drop_at:
-                kill_group(self.procs[dropped])
+                kill_group(self.procs[ks[dropped]])
                 gone.add(dropped)
             if self.args.items and now - pressed >= self.args.items:
                 pressed = now
@@ -275,7 +283,7 @@ class Soak:
                         cs[k].send("press item 4")
             for k in range(n):
                 if k in ended_at and k not in gone and k not in settled:
-                    s = self.st(k)
+                    s = self.st(ks[k])
                     if s.get("flow") == "4":
                         v = karts(cs[k])
                         if v:
@@ -284,9 +292,9 @@ class Soak:
                         settled.add(k)
                 if k in gone or k in ended_at:
                     continue
-                if self.procs[k].poll() is not None:
-                    raise RuntimeError(f"copy {k + 1} ENDED (exit {self.procs[k].returncode}), see {self.logs[k]}")
-                s = self.st(k)
+                if self.procs[ks[k]].poll() is not None:
+                    raise RuntimeError(f"copy {ks[k] + 1} ENDED (exit {self.procs[ks[k]].returncode}), see {self.logs[ks[k]]}")
+                s = self.st(ks[k])
                 if s.get("link_error") == "1":
                     errored[k] = now
                     gone.add(k)
@@ -301,14 +309,15 @@ class Soak:
         for k in range(n):
             if k == dropped:
                 continue
-            text = open(self.logs[k], errors="replace").read()[marks[k]:]
+            text = open(self.logs[ks[k]], errors="replace").read()[marks[k]:]
             probes = list(PROBE.finditer(text))
             speeds += [v for v in (float(m.group(2)) for m in probes[1:]) if v >= 0]
             delays += [int(m.group(4)) for m in probes if int(m.group(4)) >= 0]
             worst = max([worst] + [int(m.group(5)) for m in probes])
             still += sum(int(m.group(7)) for m in probes)
             buttons += [(int(m.group(1)), int(m.group(2)), int(m.group(3))) for m in BUTTON.finditer(text)]
-        line = f"race {num:2d} {n} copies host {hosts.index('1') + 1 if '1' in hosts else '?'}"
+        line = f"race {num:2d} {n} copies" + ("" if n == self.n else " (" + ",".join(str(k + 1) for k in ks) + ")") + \
+            f" host {ks[hosts.index('1')] + 1 if '1' in hosts else '?'}"
         line += "" if together else f" NOT TOGETHER (karts {counts}, host {hosts})"
         if speeds:
             line += f", clock {statistics.median(speeds):.2f} (worst {min(speeds):.2f})"
@@ -323,10 +332,10 @@ class Soak:
         if dropped is not None:
             others = [k for k in range(n) if k != dropped]
             fine = all(k in errored for k in others)
-            line += f"; copy {dropped + 1} dropped at {drop_at:.0f} s, " + (
+            line += f"; copy {ks[dropped] + 1} dropped at {drop_at:.0f} s, " + (
                 "the others got the link error screen" if fine else
                 "NOT all others got the link error screen: " + ", ".join(
-                    f"copy {k + 1} {'error' if k in errored else 'ended' if k in ended_at else 'racing'}" for k in others))
+                    f"copy {ks[k] + 1} {'error' if k in errored else 'ended' if k in ended_at else 'racing'}" for k in others))
             ok = ok and fine
         else:
             missing = [k for k in range(n) if k not in ended_at]
@@ -334,9 +343,9 @@ class Soak:
             order = [{i: (lp, rk) for i, (lp, rk, t, o) in v.items()} for v in views]
             same = len(views) == n and all(v == order[0] for v in order[1:])
             if missing:
-                line += "; race NOT over for copies " + ",".join(f"{k + 1} (last seen {last.get(k)})" for k in missing)
+                line += "; race NOT over for copies " + ",".join(f"{ks[k] + 1} (last seen {last.get(k)})" for k in missing)
                 if errored:
-                    line += " (link error screen: " + ",".join(str(k + 1) for k in sorted(errored)) + ")"
+                    line += " (link error screen: " + ",".join(str(ks[k] + 1) for k in sorted(errored)) + ")"
             line += "; ranks and laps " + ("agree" if same else "DIFFER")
             if same:
                 apart = max([abs(v[i][2] - w[i][2]) for v in views for w in views for i in v if v[i][2] > 0 and w[i][2] > 0] or [0])
@@ -348,12 +357,12 @@ class Soak:
                 if k not in gone:
                     cs[k].send("speed 60")
         if dropped is not None:
-            self.stop(dropped)
+            self.stop(ks[dropped])
         alive = [k for k in range(n) if k != dropped]
-        self.to_title(alive, self.args.limit)
+        self.to_title([ks[k] for k in alive], self.args.limit)
         if dropped is not None:
-            self.start(dropped)
-            self.to_title([dropped], 120)
+            self.start(ks[dropped])
+            self.to_title([ks[dropped]], 120)
         return ok, line
 
     def sample(self, num):
@@ -363,7 +372,8 @@ class Soak:
             self.samples.setdefault((k, self.gen[k]), []).append((num, u))
             if u:
                 parts.append(f"{k + 1}: {u.get('space_used', 0) / MB:.0f}/{u.get('private', 0) / MB:.0f} MB "
-                             f"thr {u.get('threads')} hnd {u.get('handles')} heap {u.get('heap_used', 0) / 1024:.0f}K")
+                             f"thr {u.get('threads')} hnd {u.get('handles')} heap {u.get('heap_used', 0) / 1024:.0f}K "
+                             "slots " + "/".join(str(u.get(s, "?")) for s in SLOTS))
         say("   usage " + " | ".join(parts))
 
     def run(self):
@@ -391,11 +401,18 @@ class Soak:
                 time.sleep(self.args.wait)
                 say(f"   waited {self.args.wait:.0f} s at the title")
                 self.to_title(range(self.n), 120)
-            ok, line = self.race(num, between == "drop")
+            ks = None
+            if between == "sitout":
+                # one copy, or with four one or two, stays at the title: the
+                # others race without it (2 to 4 cabinets from race to race)
+                ks = sorted(r.sample(range(self.n), self.n - r.randint(1, self.n - 2)))
+            ok, line = self.race(num, between == "drop", ks)
             say(("    " if ok else "BAD ") + line + (" [drop]" if between == "drop" else ""))
             bad += not ok
             self.sample(num)
             between = r.choices(list(WHAT), list(WHAT.values()))[0] if num > 1 else "race"
+            if between == "sitout" and self.n < 3:
+                between = "race"
         return bad
 
     def report(self):
@@ -406,6 +423,17 @@ class Soak:
             (n0, a), (n1, b) = rows[1], rows[-1]   # the first race loads what stays
             say(f"copy {k + 1}, start {g}: after race {n0} -> after race {n1} ({len(rows)} samples): " + ", ".join(
                 f"{name} {a.get(name, 0) / unit:.0f} -> {b.get(name, 0) / unit:.0f}{u}" for name, unit, u in SHOWN))
+
+    def grown(self):
+        """The fixed tables (SLOTS) that held more after the last race of a
+        copy's start than after any race in the first half of it."""
+        out = []
+        for (k, g), rows in sorted(self.samples.items()):
+            for name in SLOTS:
+                v = [u[name] for _, u in rows[1:] if name in u]
+                if len(v) >= 6 and v[-1] > max(v[:len(v) // 2]):
+                    out.append(f"copy {k + 1} start {g} {name} " + " ".join(map(str, v)))
+        return out
 
     def close(self):
         for k in range(self.n):
@@ -461,6 +489,9 @@ def main():
     finally:
         s.close()
     s.report()
+    grew = s.grown()
+    if grew and result == "PASS":
+        result = "FAILED: taken and not given back: " + "; ".join(grew)
     say(result)
     return 0 if result == "PASS" else 1
 

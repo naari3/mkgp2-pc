@@ -929,6 +929,11 @@ static int button_of(const char* name) {
 }
 
 /* "name", "name+0x10", "0x1234": an address in this process */
+void mkgp2pc_os_slots(int* threads, int* queues, int* alarms, int* armed); /* port/nogfx/os_thread.c */
+void mkgp2pc_mediaboard_waiting(int* later, int* answers);                 /* triforce/mediaboard.c */
+void mkgp2pc_netlink_in_use(int* sockets, int* channels);                  /* triforce/netlink.c */
+void mkgp2pc_acsock_busy(int* sockets, int* channels);                     /* port/patches/parts/acsocket.inc */
+
 static int address_of(const char* text, uintptr_t* addr) {
   char name[128];
   char* end;
@@ -1851,6 +1856,17 @@ static void command(Client* c, char* line) {
     }
   } else if (strcmp(word, "call") == 0) {
     cmd_call(c, arg);
+  } else if (strcmp(word, "slots") == 0) {
+    /* fixed tables that a long run must give back (docs/port/control.md) */
+    int threads, queues, alarms, armed, later, answers, sockets, channels, busy, requests;
+    mkgp2pc_os_slots(&threads, &queues, &alarms, &armed);
+    mkgp2pc_mediaboard_waiting(&later, &answers);
+    mkgp2pc_netlink_in_use(&sockets, &channels);
+    mkgp2pc_acsock_busy(&busy, &requests);
+    say(c, "= os_threads %d os_queues %d os_alarms %d os_alarms_armed %d", threads, queues, alarms, armed);
+    say(c, "= board_waiting %d board_answers %d link_sockets %d link_channels %d", later, answers, sockets, channels);
+    say(c, "= sdk_sockets_busy %d sdk_requests %d", busy, requests);
+    say(c, "ok");
   } else if (strcmp(word, "usage") == 0) {
     Mkgp2pcUsage u;
     mkgp2pc_usage(&u);

@@ -36,3 +36,20 @@ void mkgp2pc_acsock_forget(s32 s) {
     memset(&k->addrOff, 0, 0x10);
     OSSignalSemaphore(sem);
 }
+
+/* PC port, for the control port's `slots` (port/platform/debug/control.c):
+ * the socket numbers with a request still open, and the taken request
+ * channels of the network library (src/triforce/amnet.c). Both must come back
+ * to where they were at the title, however many network games were played
+ * (port/tools/soak.py). */
+extern u8 g_amNetChans[]; /* NetChan[64] of include/triforce/amnet_priv.h, which does not go with this file */
+void mkgp2pc_acsock_busy(int* sockets, int* channels) {
+    s32 i;
+    *sockets = 0;
+    *channels = 0;
+    for (i = 0; i < 64; i++) {
+        *sockets += State.sock[i].ready == 0 || State.sock[i].id != 0;
+        const u8* c = g_amNetChans + i * 0x60; /* rx packet, tx packet (0x20 each), their flags at 2 */
+        *channels += (c[2] | c[3] | c[0x22] | c[0x23]) != 0;
+    }
+}
