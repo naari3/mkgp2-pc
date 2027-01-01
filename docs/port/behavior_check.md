@@ -246,6 +246,30 @@ rakugakiTimer are never set by the constructor (original_bugs.md,
 whatever the heap held, so a kart that has not used an item can show
 large numbers there.
 
+### The entries below 0x80140000 (lane 1)
+
+Their checks are in `port/tools/bug_check_low.py`. Those of this range
+measured before are in bug_check.py (lane 3's list).
+
+| Check | Bug | Result (2027-01-01) |
+|---|---|---|
+| rank-local | IsLocalSlot's range test is never true | as written, and it changes nothing in a GP race: only the player's slot 0 asks (18 item boxes counted; no computer kart's call reaches it) |
+| cam-shake | Nothing starts the race camera's shake | as written: 9,429 camera steps with the timer 0, PlayCamShake::Step never ran |
+| high-beam | With a wall nearer than 5 the lamp's near light spot is neither moved nor hidden | as written: 22 frames with the wall nearer than 5, the spot unchanged in all; driving straight into the wall the height test had hidden it further out, so nothing stayed on the screen |
+| demo-kp-wind | The Bowser challenge demo's wind fade test is always true | as written: the fade line ran on 374 of 380 frames outside 120-125, with the level clamped to 0 or 255 there |
+
+Not run from this range, by reason: the end of an item pose reading
+`parts[-1]` (KartDriver::ItemStateMachine) needs an item taken from the
+player while held (Bagubaguti, the heart, the Pakkun flower, hand-over,
+Bero) and the sanitizer build has already seen it; the Jigen bomb's height
+needs a grown or shrunk kart; ItemEffectBus::Commit needs oil ending on a
+punctured or snowed-on kart; DispatchHit's point is replaced by one toward
+the camera, which the code alone decides. The kart and sprite effects
+(side water, shield sound, hit splash, magnet glow, ink, IsOnScreen,
+Resource_LoadTexUV) are small screen effects, and the input ring
+(ScanDoubleAccel), the recorder (LinePath_Step), GetSlotItemId and
+SpriteHandle::Draw's counter are decided by the code alone.
+
 ## Cards of long players (2027-01-01)
 
 `port/tools/veteran_card.py BASE OUT --preset NAME` writes a card of a player
