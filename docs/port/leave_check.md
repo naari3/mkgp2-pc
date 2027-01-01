@@ -63,3 +63,7 @@ another one. What matters is a value that reaches the next play.
 (`FlowDispatcher.cpp.patch`, `parts/FlowDispatcher.inc`). A play that ends by itself meets
 nothing of this: it has all been done by then.
 
+The heap's numbers in the last lines move by themselves while the title stands
+(about 500 frames after it came up the attract loop's own screens are read, and
+the 2,104,320 bytes in 192 blocks become 7 MB in 2,338): a play left right at
+its end can show that, and it is not a leak.
