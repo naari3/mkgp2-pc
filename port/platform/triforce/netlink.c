@@ -99,6 +99,7 @@ static void no_reset_reports(HostSocket s) { (void)s; }
 
 #include "mkgp2pc/camera.h"
 #include "mkgp2pc/control.h"
+#include "mkgp2pc/debug.h"
 #include "mkgp2pc/triforce.h"
 #include "netmeet.h"
 
@@ -2107,6 +2108,9 @@ static int own_kart(void) {
   return s_ownKart;
 }
 
+static void hits_in(int kart, const uint8_t* b);
+static void hits_out(uint8_t* b);
+
 /* For kart `kart` in this frame, before its step. 0: as the arcade program
  * does. 1: this cabinet's kart, driven here: it stays where it is, and the
  * pedals and wheel in `slot` have been replaced by this cabinet's newest.
@@ -2122,8 +2126,10 @@ int mkgp2pc_link_kart(int kart, int own, int host, char* slot, const float* matr
     uint8_t said = b[0x23]; /* a new sample: what the client put there; an old one: this host's answer */
     if (own) {
       start_watch(kart, matrix + 12);
+      hits_out(b);
       return 0;
     }
+    hits_in(kart, b);
     if (b[0x20] != KART_CAN && b[0x20] != KART_DOES) {
       b[0x23] = 0;
       s_placedSample[kart] = -1;
@@ -2171,6 +2177,7 @@ int mkgp2pc_link_kart(int kart, int own, int host, char* slot, const float* matr
     return 2;
   }
   if (!own) {
+    hits_in(kart, b);
     return 0;
   }
   s_driving = b[0x23] == KART_DOES;
@@ -2196,6 +2203,7 @@ void mkgp2pc_link_kart_done(const float* matrix, float value, int part) {
   pad[0x10] = s_driving ? KART_DOES : KART_CAN;
   pad[0x11] = ++s_sample;
   pad[0x13] = (uint8_t)(KART_PART | (part & 1));
+  hits_out(pad - 0x10);
 }
 
 /* Host, after the step of kart `kart`: the part of the course its client
@@ -2206,6 +2214,166 @@ int mkgp2pc_link_kart_part(int kart, int host) {
     return -1;
   }
   return s_part[kart];
+}
+
+/* ---- Hits decided by the kart's cabinet (MKGP2PC_LINK_HITS=owner) -----------
+ *
+ * A trial, off unless MKGP2PC_LINK_HITS=owner on every cabinet. With every
+ * cabinet driving its own kart, each cabinet still finds an item's hit on its
+ * own copy of every kart, and the copies of a kart driven elsewhere are a
+ * little behind: the cabinets disagree on which items hit which kart
+ * (docs/port/cabinet_link.md "Items seen apart"). Here only the cabinet that
+ * drives a kart lets items hit it (clCarObject::ApplyIncomingItem, car.cpp's
+ * patch, after the game's own refusals: cooldown, damage, guard, shield,
+ * which every cabinet still judges itself); it counts the hits its kart took and says the newest in the two
+ * bytes at +0x26 of its input sample (the host in its own entry; unused in a
+ * race: before the start they carry the countdown hold, see "The start"),
+ * and the host passes them on in the kart's entry of its frame:
+ *   bit 15     set: this cabinet decides its kart's hits (the hold is < 0x8000)
+ *   bits 12-14 how many hits, counting on
+ *   bit 11     the last one was taken by the drift's shield (not sent now)
+ *   bits 0-10  the last one's item id
+ * Every other cabinet starts the same item on its copy of the kart for each
+ * new hit (mkgp2pc_car_replay_hit, car.cpp's patch); two hits between two
+ * samples both take the later one's item. Items that reach a kart driven
+ * elsewhere do nothing here. Kinds of the control port's `tally` measure how
+ * that looks from here: touched (an item would have hit the kart here and was
+ * left to its cabinet; again within HIT_WINDOW: the same touch), replayed (a hit its cabinet said), and of these missed
+ * (touched here, no hit said within a second) and unseen (a hit said with no
+ * touch here within a second). */
+enum { HIT_MARK = 0x8000, HIT_BLOCK = 0x0800, HIT_ID = 0x07FF, HIT_WINDOW = 1000, HIT_PENDING = 8 };
+extern void* g_carObjects[];
+extern int g_vsMyPcb; /* this cabinet's kart */
+int mkgp2pc_car_replay_hit(void* car, int id);
+static int s_hitsOwner = -1;
+static int s_hitCount, s_hitReplaying;
+static uint16_t s_hitWord;
+static int s_hitLast[MAX_CABINETS] = {-1, -1, -1, -1}; /* last count said by that kart's cabinet, -1: none this race */
+static uint64_t s_hitTouch[MAX_CABINETS]; /* the last touch of that kart here */
+static uint64_t s_hitPend[MAX_CABINETS][2][HIT_PENDING]; /* [kart][0 touched, 1 replayed]: times not matched yet, 0 free */
+
+static int hits_owner(void) {
+  if (s_hitsOwner < 0) {
+    const char* e = getenv("MKGP2PC_LINK_HITS");
+    s_hitsOwner = e != NULL && strcmp(e, "owner") == 0;
+  }
+  return s_hitsOwner && own_kart();
+}
+
+/* A touch (0) or a replayed hit (1) of kart `kart`: matched with one of the
+ * other kind within HIT_WINDOW, or kept; kept ones older than that count as
+ * missed or unseen. */
+static void hits_match(int kart, int what, uint64_t now) {
+  uint64_t* other = s_hitPend[kart][!what];
+  uint64_t* mine = s_hitPend[kart][what];
+  for (int i = 0; i < HIT_PENDING; i++) {
+    if (other[i] != 0 && now - other[i] <= HIT_WINDOW) {
+      other[i] = 0;
+      return;
+    }
+  }
+  for (int i = 0; i < HIT_PENDING; i++) {
+    if (mine[i] == 0) {
+      mine[i] = now;
+      return;
+    }
+  }
+}
+
+static void hits_expire(uint64_t now, int all) {
+  for (int k = 0; k < MAX_CABINETS; k++) {
+    for (int what = 0; what < 2; what++) {
+      for (int i = 0; i < HIT_PENDING; i++) {
+        uint64_t t = s_hitPend[k][what][i];
+        if (t != 0 && (all || now - t > HIT_WINDOW)) {
+          s_hitPend[k][what][i] = 0;
+          mkgp2pc_race_tally(k, what == 0 ? MKGP2PC_TALLY_MISSED : MKGP2PC_TALLY_UNSEEN);
+        }
+      }
+    }
+  }
+}
+
+static void hits_reset(void) {
+  hits_expire(0, 1);
+  s_hitCount = 0;
+  s_hitWord = 0;
+  for (int k = 0; k < MAX_CABINETS; k++) {
+    s_hitLast[k] = -1;
+    s_hitTouch[k] = 0;
+  }
+}
+
+/* car.cpp: whether an item may hit kart `slot` on this cabinet. */
+int mkgp2pc_link_hit_here(int slot) {
+  uint64_t now;
+  if (!hits_owner() || s_hitReplaying || slot < 0 || slot >= MAX_CABINETS || slot == g_vsMyPcb || s_hitLast[slot] < 0) {
+    return 1;
+  }
+  now = now_ms();
+  if (now - s_hitTouch[slot] > HIT_WINDOW) { /* the same item reaches the kart again in the next frames */
+    mkgp2pc_race_tally(slot, MKGP2PC_TALLY_TOUCHED);
+    hits_match(slot, 0, now);
+  }
+  s_hitTouch[slot] = now;
+  return 0;
+}
+
+/* car.cpp: kart `slot` took an item hit (block: the drift's shield took it). */
+void mkgp2pc_link_hit_taken(int slot, int id, int block) {
+  if (!hits_owner() || s_hitReplaying || slot != g_vsMyPcb || !s_startArmed) {
+    return;
+  }
+  s_hitCount++;
+  s_hitWord = (uint16_t)(HIT_MARK | ((s_hitCount & 7) << 12) | (block ? HIT_BLOCK : 0) | (id & HIT_ID));
+}
+
+/* This cabinet's own entry (host) or input sample (client), from the start on. */
+static void hits_out(uint8_t* b) {
+  uint16_t w = s_hitWord != 0 ? s_hitWord : (uint16_t)HIT_MARK;
+  if (!hits_owner() || !s_startArmed) {
+    return;
+  }
+  memcpy(b + 0x26, &w, 2);
+  if (b != g_pcbBroadcastSlot + 0x2C) {
+    memcpy(g_pcbBroadcastSlot + 0x2C + 0x26, &w, 2);
+  }
+}
+
+/* Another cabinet's kart, before its step: the hits its cabinet said. */
+static void hits_in(int kart, const uint8_t* b) {
+  uint16_t w;
+  int count, n;
+  uint64_t now;
+  if (!hits_owner() || !s_startArmed || kart == g_vsMyPcb) {
+    return;
+  }
+  now = now_ms();
+  hits_expire(now, 0);
+  memcpy(&w, b + 0x26, 2);
+  if (!(w & HIT_MARK)) {
+    return;
+  }
+  count = (w >> 12) & 7;
+  if (s_hitLast[kart] < 0) {
+    s_hitLast[kart] = count;
+    return;
+  }
+  n = (count - s_hitLast[kart]) & 7;
+  s_hitLast[kart] = count;
+  while (n-- > 0) {
+    if (w & HIT_BLOCK) {
+      mkgp2pc_race_tally(kart, MKGP2PC_TALLY_BLOCKED);
+      continue;
+    }
+    mkgp2pc_race_tally(kart, MKGP2PC_TALLY_REPLAYED);
+    hits_match(kart, 1, now);
+    if (g_carObjects[kart] != NULL) {
+      s_hitReplaying = 1;
+      mkgp2pc_car_replay_hit(g_carObjects[kart], w & HIT_ID);
+      s_hitReplaying = 0;
+    }
+  }
 }
 
 /* ---- the start ------------------------------------------------------------------
@@ -2287,6 +2455,8 @@ static void own_kart_tick(void) {
   if (own_kart() && (g_syncTarget < 0x2B || g_syncTarget > 0x2D)) {
     memset(g_pcbBroadcastSlot + 0x2C + 0x10, 0, 0x12);
     g_pcbBroadcastSlot[0x2C + 0x23] = 0;
+    memset(g_pcbBroadcastSlot + 0x2C + 0x26, 0, 2);
+    hits_reset();
     s_driving = 0;
     s_startArmed = 0;
     s_startFirst = 0;

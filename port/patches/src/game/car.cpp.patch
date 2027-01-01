@@ -1,0 +1,31 @@
+--- a/src/game/car.cpp
++++ b/src/game/car.cpp
+@@ -1973,10 +1973,21 @@
+         }
+         return 0;
+     }
++#ifndef __MWERKS__
++    /* PC port: MKGP2PC_LINK_HITS=owner, a kart that another cabinet drives
++     * takes a hit only on its own cabinet, which tells the others ("Hits
++     * decided by the kart's cabinet" in port/platform/triforce/netlink.c) */
++    if (!mkgp2pc_link_hit_here(kartSlot)) {
++        return 0;
++    }
++#endif
+     stats = teSingleton<clRankLog>::GetInstance();
+     if (stats) {
+         stats->OnHit(kartSlot);
+     }
++#ifndef __MWERKS__
++    mkgp2pc_link_hit_taken(kartSlot, id, 0);
++#endif
+     switch (stateBlock->TryStart(id, itemObj)) {
+     case ITEMAPPLY_NO_HIT:
+         return 0;
+@@ -2236,3 +2247,6 @@
+         camera->SetFirstPersonView(firstPersonView);
+     }
+ }
++#ifndef __MWERKS__
++#include "port/patches/parts/car.inc"
++#endif
