@@ -5047,3 +5047,17 @@ In the first of the two changes `input.txt`'s text in memory grows in blocks of 
 where they are. It was one piece that doubled: with a wheel it gains some MB an hour,
 and each doubling copied all of it in the middle of a race. The dump's file is the same
 to the byte (119 KB of wheel and pedals, before and after).
+
+## 118. The candidate moved to 470576941 (2027-01-02)
+
+PR 324 to 336 since `b2af5f4e1` (section 114).
+
+- Pictures: `screen_check.py`, plays boot, menus, card, test, gp: 49 pictures, all
+  equal to the last candidate's to the pixel.
+- 85 minutes of play beside `b2af5f4e1` with naari3's settings and every record on: the same
+  memory, disk and frame times ([soak.md](soak.md), "With all the records on"); on main with PR
+  332. It found the two card faults of section 117.
+- Cards: `card_life.py --games 2`, 0 problems; the plays of section 117.
+- Wine: `windows_check.py --build`, every check. Lane 2 held the window for 75 s and made it
+  crash and hang there (PR 333).
+- Not tried: real Windows, except the window checks of Windows CI.

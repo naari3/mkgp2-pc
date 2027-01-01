@@ -114,9 +114,12 @@ drawing:
 | b2af5f4e1 | 1.9 ms | 2.7 ms | 3.0 ms |
 | main with PR 324 to 329 | 2.0 ms | 2.7 ms | 3.2 ms |
 | the same with PR 330 and 332 | 2.0 ms | 2.8 ms | 3.2 ms |
+| b2af5f4e1, a second time | 2.0 ms | 2.8 ms | 3.4 ms |
+| `470576941`, PR 334's answers of the media board in the trail too | 2.0 ms | 2.8 ms | 3.2 ms |
 
 (Each frame's shortest of the five runs, so that what the machine did besides is left
-out: a hitch the recording made would come at the same frame every time.) 0.1 ms of 16.7.
+out: a hitch the recording made would come at the same frame every time.) No difference beyond that
+between two runs of one build.
 
 ```sh
 MKGP2PC_ALLOW_CPU=1 MKGP2PC_ASPECT=16:9 MKGP2PC_SCALE=2.25 MKGP2PC_MSAA=4 MKGP2PC_HIRES=1 \
