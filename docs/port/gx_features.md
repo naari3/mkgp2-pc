@@ -94,7 +94,7 @@ used).
 | Depth test and write | lequal, always, off | Same. Depth is a 32-bit float here, 24 bits there: fewer flickering surfaces, never more |
 | Blending | none; srcalpha with 1-srcalpha, one, srcalpha; one/one; one/zero | same |
 | Logic operations, constant destination alpha | not used (one state with colour write off) | - |
-| Fog | linear, perspective; range adjustment off | same |
+| Fog | linear, perspective; range adjustment off; DK, KP and DN cups | Same since 2027-01-01; before, distant fog was too dense ([`tev_check.md`](tev_check.md)) |
 | Culling | back faces, none | same |
 | Texture formats | CMPR, RGBA8, RGB5A3, RGB565, IA4, IA8, I4, C4 and C8 with palettes | Same decoding, CMPR with the chip's own blend weights and its half-tone transparent colour |
 | Texture filters | linear, but for two textures drawn without mip levels (one of them the dash's screen blur); mip levels with bias -4 to +3.97, 4x anisotropy | Same settings. At a higher resolution than the console's a smaller mip level is chosen, as it should be. Anisotropic filtering is the PC driver's, not the chip's |
@@ -107,7 +107,8 @@ used).
 
 - **Rounding inside the TEV and the lighting.** The chip works in whole
   numbers. The differences are at most a few of 255 in a channel, cannot be
-  seen, and the shaders are Aurora's.
+  seen, and the shaders are Aurora's. Measured for every state:
+  [`tev_check.md`](tev_check.md).
 - **The still picture's 5/6/5 bits.** The console's picture has faint bands
   in gradients there; the PC's does not. Not visible in motion, and better.
 - **Where a pixel is sampled.** The chip samples at 7/12 of a pixel, a PC at

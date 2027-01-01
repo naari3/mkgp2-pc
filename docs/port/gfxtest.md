@@ -28,6 +28,7 @@ that card and its driver (`--backend vulkan` or `d3d11` for the others).
 | alpha | the eight tests below, at and above the limit, two tests joined in four ways, over a slope |
 | depth | the eight tests in front, level and behind; writes off; slabs that cut through each other |
 | fog | the five kinds with a perspective view |
+| fogfar | the two fogs of the DK cup at eight distances, far plane 32000 ([`tev_check.md`](tev_check.md)) |
 | textures | I4, I8, IA4, IA8, RGB565, RGB5A3, RGBA8, CMPR, C4 and C8 with three kinds of palette, near and linear; clamp, repeat, mirror; swap tables |
 | mips | the level chosen at 8 sizes with bias -4 to +3.97, a floor, 4x anisotropy |
 | copies | the frame buffer into RGB565, RGBA8, I8, R4 and at half size, with and without clearing colour and depth |
@@ -49,7 +50,7 @@ clock that of Windows within 0.1 %, fewer than one frame in ten more than
 
 ## How it is judged
 
-- **By the formula.** For 216 points the colour (or the depth) follows from
+- **By the formula.** For 232 points the colour (or the depth) follows from
   the console's documented formula, worked out in `gfxtest.c` and written to
   `expect.txt`.
 - **By the reference pictures** in `port/tests/gfx/reference`, drawn by

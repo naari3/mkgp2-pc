@@ -4823,3 +4823,22 @@ Checked with both trees, Linux only unless said:
   one makes one more, `models/tex1_128x128_881d909b17c98c9e_14.png`.
 - `windows_check.py --build`: stubs, selftest, solo, attract, versus and
   the 28 pictures, and the pause and Esc menu stops passed under Wine.
+
+## 106. The colour of a pixel compared with the chip's calculation (2027-01-01)
+
+Section 103 ended at the chip's commands. `port/tools/tev_check.py` takes the
+next step: for every state of the pipeline list (778 ways to a pixel's colour,
+402 shaders) it runs the pixel shader Aurora writes beside a calculation in
+whole numbers written from the chip's documented behaviour. Method, numbers
+and limits: [`tev_check.md`](tev_check.md).
+
+**One difference, repaired: fog in the distance was too dense.** The SDK
+writes the fog constant B with 30 more than 2^23, the chip uses it as written,
+Aurora took the 30 out again. Visible in the DN cup (Waluigi Stadium): the
+night sky was up to 36 of 255 lighter than the console's calculation gives. In
+the DK and KP cups it was 1 to 3 of 255 in the pictures looked at.
+`port/gfx/CMakeLists.txt` changes the number in a copy of `regs.cpp`, and gfxtest has a
+scene for it (`fogfar`).
+
+Everything else is rounding, 1 to 3 of 255 (up to 6 in fog): wrapping,
+clamping, the alpha test, blending and the two kinds of lighting agree.
