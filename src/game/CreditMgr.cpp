@@ -1,5 +1,5 @@
 /*
- * Credit manager: coin/credit banner, queries and acceptor polling.
+ * Credit manager: coin/credit banner, queries and the watch for inserted coins.
  * -inline deferred: the functions are written in
  * reverse address order.
  */
@@ -24,6 +24,7 @@ extern int g_creditQueriedSlot;
 
 /* Sprite draw request (ResCtrl). */
 static void DrawBannerSprite(int id, float x, float y, unsigned int color);
+static void DrawSprite(int layer, int id, float x, float y, unsigned int color);
 
 int CreditMgr_ResetState(int initialized) {
     g_creditReadyAtTitle = 0;
@@ -54,7 +55,7 @@ void CreditMgr_PollInsertAndPlay(unsigned char silent) {
     if (g_testModeActive == 1) {
         return;
     }
-    if (CreditMgr_AcceptorIsAbsent()) {
+    if (CreditMgr_IsFreePlay()) {
         sound = 0;
     }
     BackupData *cfg = &g_backupData;
@@ -121,12 +122,12 @@ int CreditMgr_GetPlayState(int slot) {
 }
 
 /* Free play: AmCoin_GetCreditString gives no credit string. */
-bool CreditMgr_AcceptorIsAbsent() {
+bool CreditMgr_IsFreePlay() {
     return AmCoin_GetCreditString(0) == 0;
 }
 
-/* AmCoin_GetCreditString(0) as it is (0 in free play). */
-int CreditMgr_PollAcceptor() {
+/* Not 0 unless in free play (AmCoin_GetCreditString(0) as it is). */
+int CreditMgr_IsPaidPlay() {
     return (int)AmCoin_GetCreditString(0);
 }
 
@@ -433,23 +434,16 @@ void CreditMgr_DrawCoinCreditBanner(int slot, unsigned int color, int joined) {
 }
 
 static void DrawBannerSprite(int id, float x, float y, unsigned int color) {
+    DrawSprite(6, id, x, y, color);
+}
+
+static void DrawSprite(int layer, int id, float x, float y, unsigned int color) {
     ResCtrl ctrl;
     ctrl.Clear();
     ctrl.resId = id;
     ctrl.Show(x, y);
     ctrl.SetColor(color);
-    ctrl.DrawOnce(6);
-}
-
-/* ASSUMED: a function nothing calls, written last and dropped by the linker.
- * The target's exception table has ~ResCtrl ahead of DrawBannerSprite, and the
- * compiler makes ~ResCtrl right behind its first user, so another user was
- * generated before DrawBannerSprite. Its name and body are not known. */
-void CreditMgr_DroppedSprite(int id) {
-    ResCtrl ctrl;
-    ctrl.Clear();
-    ctrl.resId = id;
-    ctrl.DrawOnce(6);
+    ctrl.DrawOnce(layer);
 }
 
 bool g_creditReadyAtTitle;

@@ -155,9 +155,44 @@ def check_demo_kp_wind(args):
     return rep
 
 
+def check_lap_frame(args):
+    """PathManager::UpdateAll: at the line the lap that ends gets the part t
+    of the crossing frame and the next lap starts at 1 - t, but the same
+    frame's full 1/60 is then added to the new lap as well, so every lap
+    after the first is one frame too long (a time-attack race to its end)."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "PathManager.cpp")
+    cross = {"name": "cross", "loc": line(f, "                e->lapTimes[e->lap] += FRAME_TIME*t;"), "cond": "e == own",
+             "vals": {"lap": "e->lap", "before": "e->lapTimes[e->lap]", "t": "t"}}
+    run = B.Run(args, "lap-frame", [B.MENU_PROBE, cross], env=gfx_env(args))
+    try:
+        run.to_race(presses=B.TA_PRESSES)
+        run.wait_race_started()
+        run.send("autodrive on plain")
+        B.wait_race_end(run, 400)
+    finally:
+        run.stop()
+    cs = run.records("cross")
+    if len(cs) < 2:
+        rep.unseen("each lap after the first is a frame too long", "fewer than two laps ended")
+        return rep
+    extra = []
+    for a, b in zip(cs, cs[1:]):
+        # the line is crossed at (frame - 1 + t) in frames; the lap's time is its
+        # 'before' at the next crossing plus that crossing's t
+        true = (b["f"] - 1 + b["t"]) - (a["f"] - 1 + a["t"])
+        game = (b["before"] + b["t"] / 60.0) * 60.0
+        extra.append(game - true)
+    rep.agree("each lap after the first is counted one frame too long", all(abs(x - 1.0) < 0.05 for x in extra),
+              "laps %s: game minus true time, in frames: %s" % ([c["lap"] + 1 for c in cs[1:]],
+                                                                 [round(x, 3) for x in extra]))
+    return rep
+
+
 CHECKS = {
     "demo-kp-wind": check_demo_kp_wind,
     "high-beam": check_high_beam,
     "rank-local": check_rank_local,
     "cam-shake": check_cam_shake,
+    "lap-frame": check_lap_frame,
 }

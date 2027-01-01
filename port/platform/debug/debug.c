@@ -270,3 +270,20 @@ int mkgp2pc_debug_start_scene(int mode) {
   fprintf(stderr, "debug: starting with scene %ld (MKGP2PC_START_SCENE) in place of %d\n", scene, mode);
   return (int)scene;
 }
+
+/* The game's per-race counters (clRankLog, RankLog.cpp's patch) of every
+ * kart, where the game keeps only the driven kart's. Kinds: game_hooks.h. */
+#define TALLY_KINDS 7
+static int s_tally[4][TALLY_KINDS];
+
+void mkgp2pc_race_tally(int slot, int what) {
+  if (what == 0) {
+    memset(s_tally, 0, sizeof(s_tally));
+  } else if (slot >= 0 && slot < 4 && what > 0 && what < TALLY_KINDS) {
+    s_tally[slot][what]++;
+  }
+}
+
+int mkgp2pc_race_tally_get(int slot, int what) {
+  return slot >= 0 && slot < 4 && what >= 0 && what < TALLY_KINDS ? s_tally[slot][what] : 0;
+}

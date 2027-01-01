@@ -51,7 +51,7 @@ extern "C" {
 
 /* A call keeps these seven initialised at startup (__sinit) instead of
  * constant data, and their values in the unit's float pool. */
-static float Tuned(float v) { return v; }
+static float Tuned(float value) { return value; }
 static void set_vector(Vec &dest, float x, float y, float z) {
     dest.x = x;
     dest.y = y;
@@ -586,8 +586,8 @@ struct RivalAvoidanceCandidate {
     ~RivalAvoidanceCandidate() {}
 };
 
-inline float Waypoint::SegmentYaw(const Waypoint *b) const {
-    float angle = atan2f(b->x - x, b->z - z);
+inline float Waypoint::SegmentYaw(const Waypoint *next) const {
+    float angle = atan2f(next->x - x, next->z - z);
     return angle;
 }
 
@@ -638,8 +638,9 @@ struct RivalProbeOffset {
  * distance 192 to 270000), stronger the closer it is. A kart well off to one
  * side is passed on the other; for one straight ahead, walls are probed 1000 to
  * both sides of the path at that kart. Note: both probes write the same
- * distance, so only the second counts, and that squared distance is compared
- * with 1000. */
+ * distance (the second's replaces the first's only when it hits too), and
+ * that squared distance is compared with 1000, which it never comes under:
+ * the sign only says whether either probe hit a wall (original_bugs.md). */
 float clEnemyRunInterface::CalcRivalAvoidance() {
     PathEntry *entry = g_pathSystem->GetEntry(pathId);
     if (!entry || entry->node < 0) return 0.0f;
