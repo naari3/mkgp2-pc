@@ -1649,6 +1649,62 @@ def check_cpuboost(args):
     return rep
 
 
+def check_coinrows(args):
+    """kart_driving.md, Coins: the course coins. A kart takes an idle coin
+    within 24 (240 with the magnet); the coin stays with it (COIN_HELD) until
+    the kart loses coins; a lost coin waits its turn (5 frames apart), flies
+    20 frames, waits 300 and rises for 30 before it can be taken again."""
+    rep = Report("kart_driving.md")
+    f = "src/game/CoinSystem.cpp"
+    take = {"name": "take", "loc": "CoinSystem.cpp:%d" % line_of(f, "                p->state = COIN_COLLECT;"),
+            "vals": {"i": "(int)(p - g_coinRows)", "d2": "toKart.x*toKart.x + toKart.y*toKart.y + toKart.z*toKart.z", "slot": "kart->slot",
+                     "magnet": "(int)((kart->itemBus->mask >> 46) & 1)"}}
+    drop = {"name": "drop", "loc": "CoinSystem.cpp:%d" % line_of(f, "                c->state = COIN_DROP_WAIT;"),
+            "vals": {"i": "(int)(c - g_coinRows)", "t": "t"}}
+    wait = {"name": "wait", "loc": "CoinSystem.cpp:%d" % line_of(f, "                c->timer = 300.0f;"),
+            "vals": {"i": "(int)(c - g_coinRows)"}}
+    idle = {"name": "idle", "loc": "CoinSystem.cpp:%d" % line_of(f, "        state = COIN_IDLE;"),
+            "vals": {"i": "(int)(this - g_coinRows)"}}
+    run = Run(args, "coinrows", [MENU_PROBE, take, drop, wait, idle])
+    try:
+        run.to_race()
+        run.wait_race_started()
+        run.send("autodrive on plain", "wait 600")
+        end, k = time.time() + 300, 0
+        while time.time() < end and not race_ended(run):
+            k += 1
+            # into the wall now and then, to lose coins
+            run.send("autodrive off", "accel 1", "steer %s" % ("1" if k % 2 else "-1"), "wait 90",
+                     "steer 0", "autodrive on plain", "wait 400")
+    finally:
+        run.stop()
+    takes, drops, waits, idles = (run.records(k) for k in ("take", "drop", "wait", "idle"))
+    if not takes:
+        rep.unseen("a kart takes a coin within 24", "no coin taken")
+        return rep
+    far = max((r["d2"] ** 0.5, r["magnet"]) for r in takes)
+    rep.agree("a kart takes an idle coin within 24 (240 with the magnet)",
+              all(r["d2"] < (57600 if r["magnet"] else 576) for r in takes),
+              "%d coins taken, the farthest at %.1f (magnet %d)" % (len(takes), far[0], far[1]))
+    # a coin's cycle: taken, lost, back in its row
+    cycle, held_long = [], 0
+    for d in drops:
+        t0 = max((r["f"] for r in takes if r["i"] == d["i"] and r["f"] <= d["f"]), default=None)
+        w = next((r for r in waits if r["i"] == d["i"] and r["f"] > d["f"]), None)
+        back = next((r for r in idles if r["i"] == d["i"] and w and r["f"] > w["f"]), None)
+        if w and back:
+            cycle.append((round(d["t"]), w["f"] - d["f"], back["f"] - w["f"]))
+    rep.agree("a lost coin waits its turn (5 frames apart), flies 20 frames, then waits 300 and rises 30",
+              cycle and all(w == t + 20 and 330 <= b <= 340 for t, w, b in cycle),
+              "%d coins lost, (turn wait, frames to the respawn wait, frames back to idle): %s" %
+              (len(drops), cycle[:8]))
+    never_dropped = [r for r in takes if not any(d["i"] == r["i"] and d["f"] > r["f"] for d in drops)]
+    rep.add("a taken coin stays with the kart until it is lost", "measured",
+            "%d of %d taken coins were never lost in the race and never came back"
+            % (len(never_dropped), len(takes)))
+    return rep
+
+
 CHECKS = {
     "link": check_link,
     "testmode": check_testmode,
@@ -1672,6 +1728,7 @@ CHECKS = {
     "heavybump": check_heavybump,
     "terrain": check_terrain,
     "cpuboost": check_cpuboost,
+    "coinrows": check_coinrows,
 }
 
 
