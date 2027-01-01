@@ -1,7 +1,8 @@
 # Open port work
 
 Rewritten 2026-12-31 against `main` (after PR 247), the pages of this
-folder and naari3's project notes. Items go stale: reproduce before fixing,
+folder and naari3's project notes; rows checked again the same day at
+23:50Z against `main` f448ca689 (PR 284). Items go stale: reproduce before fixing,
 and search [`census.md`](census.md) for the symptom first. Rules and how to
 avoid collisions: [`agents.md`](agents.md). Matching and source-restoration
 work is listed in naari3/mkgp2-decomp, `docs/open_work.md`.
@@ -21,7 +22,6 @@ it on 2026-12-31; ask there before starting the same piece.
 
 | Piece | What is known | Files | Owner |
 | --- | --- | --- | --- |
-| High-resolution textures within the address space | since PR 209 the textures of a file are loaded when it is opened; under Wine the x4 course pack fills Linux's 4 GB of the 32-bit process (llvmpipe keeps textures in it) while the game sees 2.9 GB free. Measure what the pack takes, fall back to the original size when space runs short, a log line with what is left | `port/gfx/gx_shim.cpp`, `port/gfx/video_aurora.c`, hires_textures.md | "Check PC graphics against real hardware" |
 | Differences found by the picture and lockstep checks | screen_check.py (census.md 93), dol_check.py (float_math.md: `ItemObjectManager_Update` once writes a number that is no float into an item's height) | per finding | lane 1 |
 | Review of merged changes, sanitizer runs | sanitizer.md | per finding | lane 2 |
 | Texture data hashed again every frame | the game calls `GXInvalidateTexAll` each frame, so gx_shim raises every texture's version: 2.6 MB hashed per frame, about 0.3 ms in the cloud (census.md 89). An exact fix has to know every write into texture memory; left as is | `port/gfx/gx_shim.cpp` | none |
@@ -44,8 +44,10 @@ times the size (peak 719 MB, before textures were loaded per file), the
 shader list prepared before the game, the stall watch, the port's Esc menu,
 solo races to the title on autodrive.
 
-**Everything merged after `e83af8e2`** (PR 117 to 247) ran on Linux and
-under Wine only. The update itself was rehearsed under Wine on 2026-12-31
+**Everything merged after `e83af8e2`** (PR 117 to 284) ran on Linux, under
+Wine and in the Windows CI (Direct3D 12 in software, no disc image) only.
+The candidate for the next PC build is named at the top of
+next_pc_build.md (`8af9022c9` on 2026-12-31 23:50Z). The update itself was rehearsed under Wine on 2026-12-31
 (next_pc_build.md, "更新のしかたと、予行で確かめたこと"): settings, card,
 records and hi-res folder are kept, and the 12-22 build still reads what
 the new one wrote.
@@ -53,6 +55,8 @@ the new one wrote.
 | Piece | What is known | Page |
 | --- | --- | --- |
 | The first session on the new build | the five checks at the top of next_pc_build.md: a card race, the start-up log, MSAA 4x (PR 245), the usual hi-res pack at the first course load, the race logs | next_pc_build.md |
+| Enlarged textures within the 32-bit address space | since PR 249 a picture is loaded only while room is left, else the game's own texture stays; under Wine the whole x4 pack gets into the race. The margin on a real PC (2.4 GB or more free) is an estimate: read the `space:` line of `gfx.log` | hires_textures.md "When the address space gets short" |
+| Device lost, sleep, controllers and sound devices coming and going | handled since PR 252, tried in the Windows CI and under Wine; not real sleep, the lock screen, a second monitor, WASAPI or real controllers | interruptions.md |
 | Test button (F1) restarts instead of crashing | the Windows supervisor ran only under Wine | census.md 37; issue 69 |
 | Controller and wheel, analog; two controllers for two copies | no real controller tried | controller.md; issue 89 |
 | Vibration of a real controller | written 2026-12-31 (PR 238), only a virtual controller has received it | controller.md "Vibration" |
@@ -87,6 +91,29 @@ the new one wrote.
 | A speed cap on the frame rate | naari3 wants the true top speed (F10 / Tab) |
 | Choosing the network mode inside the game | naari3: the launcher chooses it before the start for now |
 | A 64-bit build | [`64bit.md`](64bit.md): the game's data layout is 32-bit; stays an experiment, not for `main` |
+
+## Done since the first 2026-12-31 list (PR 248 to 284)
+
+- Enlarged textures only while the address space has room, `space:` line
+  in `gfx.log` (PR 249); the Esc menu no longer hangs on a held clock
+  (PR 248), and the clock does not turn back after long holds (PR 253).
+- Device lost, sleep, controllers and sound devices coming and going
+  (PR 252, interruptions.md); checks on real Windows in CI without a disc
+  image, UTF-8 paths and saving a file another program has open (PR 256).
+- Sound: the console's filter, reverb and effect timing, checked sample by
+  sample against main.dol's MusyX and the DSP's program (PR 281, census.md
+  99); reviewed and run under the sanitizers with sound on 2026-12-31.
+- The developers' screens: ScrEff Test and GetTitle no longer end the
+  game (PR 265); card flow steps as direct scenes (PR 271).
+- Checks: functions no play reaches called directly and compared with
+  main.dol (PR 254, 255, 261, 266, 269, 274); lockstep on freed and new
+  objects (PR 259, 264); 1,282 rows in the pipeline list (PR 260);
+  hires_misses.py, only 2 textures with no picture, both made by the game
+  (PR 283); docs/behavior and the original game's bugs measured in the
+  running game (PR 277, 278, 284); card_life.py (PR 276).
+- Clean-ups that removed nothing the Windows build, the launcher or the
+  tools use (PR 257, 267, 268, 270, 272, 275); upstream merged to
+  mkgp2-decomp 52368ebe1 (PR 273).
 
 ## Done since the 2026-12-30 list
 

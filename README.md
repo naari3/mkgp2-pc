@@ -19,6 +19,17 @@ Start with:
 - [`docs/port/layout.md`](docs/port/layout.md): where port code, SDK stubs and platform back ends go
 - [`docs/port/readiness.md`](docs/port/readiness.md): how far the decomp was from a port when this started (2026-11-10)
 
+State on 2026-12-31: every mode of the game plays through on Linux (32-bit,
+software rendering in the cloud): grand prix, time attack, the eight
+challenges, card purchase and renewal, the test menu, linked versus with
+two to four copies on one machine or over a network. The Windows build
+passes its checks under Wine and in the Windows CI. naari3's Windows PC
+(Direct3D 12) last ran a build of 2026-12-22; everything merged since was
+checked only in those three places.
+What a player notices in the next build and what only a real PC can check:
+[`docs/port/next_pc_build.md`](docs/port/next_pc_build.md) (in Japanese).
+What is left: [`docs/port/open_work.md`](docs/port/open_work.md).
+
 ## Syncing with upstream (mkgp2-decomp)
 
 mkgp2-decomp is the `upstream` remote. GitHub does not allow forking a
