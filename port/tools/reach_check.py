@@ -156,6 +156,11 @@ def run_case(args, name, spec, slot, boost=False):
         env.update(MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=os.path.join(work, "card.bin"))
     if args.lockstep:
         env["MKGP2PC_LOCKSTEP"] = os.path.join(ROOT, "build", "lockstep", "table")
+    if args.record:
+        # a line a retrace, to hold a playback against (replay_check.py)
+        env["MKGP2PC_FRAME_TRACE"] = os.path.join(work, "frames.txt")
+        os.makedirs(os.path.join(work, "record"))
+        env["MKGP2PC_RECORD"] = os.path.join(work, "record")
     audio = os.path.join(work, "sound.raw")
     xvfb = None
     fb = os.path.join(work, "fb")
@@ -195,6 +200,36 @@ def run_case(args, name, spec, slot, boost=False):
                 time.sleep(0.5)
         if c is None:
             return name, {"result": "the control port did not answer"}
+        if args.record:
+            # input.txt keeps the buttons, pedals and autodrive but not the
+            # memory writes and calls: each goes in the same line as a status, so
+            # both are answered at the same retrace, and is written down as
+            # the script line that does it again there (replay_check.py)
+            writes = open(os.path.join(work, "writes.txt"), "w")
+            plain = c.send
+
+            def send(cmd, plain=plain, writes=writes):
+                if not (cmd.startswith("w32 ") or cmd.startswith("call ") and not cmd.startswith("call fork")):
+                    return plain(cmd)
+                # names become addresses: a script line's '_' stands for a blank
+                words = cmd.split()
+                for i in (1,):  # the place written, or the function called
+                    name, _, off = words[i].partition("+")
+                    if re.match(r"[A-Za-z_]", name):
+                        base = int(plain("sym %s" % name)[1][0].split()[-1], 16)
+                        words[i] = hex(base + (int(off, 0) if off else 0))
+                cmd = " ".join(words)
+                c.sock.sendall(("%s\nstatus\n" % cmd).encode())
+                r, st = c._answer(), c._answer()
+                # status says the frames done; the script tick of the one now is one more
+                at = int(re.search(r"retrace (\d+)", " ".join(st[1])).group(1)) + 1
+                line = "ctl:" + cmd.replace(" ", "_")
+                if len(line) > 39:
+                    raise RuntimeError("a script command holds 39 characters: " + line)
+                writes.write("%s %s\n" % (at, line))
+                writes.flush()
+                return r
+            c.send = send
         continued = False
         for play in range(spec.get("plays", 1)):
             # the credits are cleared at boot (and the card reader's check takes a
@@ -411,6 +446,9 @@ def run_case(args, name, spec, slot, boost=False):
                 break
             continued = note == "continued"
             note = ""
+        if args.record and p.poll() is None:
+            r = c.send("record")
+            note += " record: " + (" ".join(r[1]) if r[0] else r[2])
         if route and "secs" not in route[-1]:
             route[-1]["secs"] = round(time.time() - since, 1)
             route[-1]["audio_end"] = os.path.getsize(audio) if os.path.exists(audio) else 0
@@ -444,6 +482,8 @@ def main():
     ap.add_argument("--gfx", action="store_true", help="the graphics build: pictures and sound")
     ap.add_argument("--lockstep", action="store_true", help="the checker build against main.dol")
     ap.add_argument("--exe")
+    ap.add_argument("--record", action="store_true",
+                    help="keep what a playback needs: frames.txt, writes.txt and record/ (MKGP2PC_RECORD; replay_check.py)")
     ap.add_argument("--out", default=os.path.join(ROOT, "build", "reach_check"))
     ap.add_argument("--backups", default=os.path.join(ROOT, "build", "region_check"))
     ap.add_argument("--card", default=os.path.join(ROOT, "build", "region_check", "card.bin"),
