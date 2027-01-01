@@ -762,6 +762,46 @@ What this does not solve, and what only play by people can judge:
 - A client that has no host frame still stands still for those retraces,
   its own kart included.
 
+### Items seen apart (2027-01-01)
+
+With every cabinet driving its own kart, the cabinets no longer agree on
+which items hit which kart. Measured with `link_soak.py` and the control
+port's `tally` (the game's own counters, kept by `RankLog.cpp`'s patch for
+every kart): the automatic driver with items and hops, no graphics, 60
+retraces a second, one machine. Each number is races in which every copy
+counted the same items used, hits given, hits taken, shield blocks, hops
+and item boxes for every kart; ranks, laps and times agreed in every race.
+
+| copies, link | own kart (default) | `MKGP2PC_LINK_OWNKART=0` (arcade rule) |
+|---|---|---|
+| 2, no delay | 0 of 3 | 3 of 3 |
+| 4, no delay | 0 of 3 | 0 of 3 |
+| 2, 50 ms each way, 0..20 ms jitter, 5 % loss | 0 of 3 | 1 of 3 |
+
+How far apart: with the own kart, in 4-copy races, a kart hit 16 to 18
+times on three screens was hit 6 times on the screen of the cabinet that
+drives it, and the items used differed by up to two for a kart (a use the
+game refuses on a screen where the kart is spinning). With the arcade rule
+every copy counted the same items used in every race, and one copy counted
+one hit more or less than the others (in the 4-copy races one copy per race,
+the host in one of them); under loss one race was one hit apart and one apart only in the hops or item boxes (that run did not print which). The input
+delay of a client's own pedals and wheel was 5 ms with the own kart and 83
+ms (worst 418) with the arcade rule on the bad link.
+
+Why: each cabinet steps all karts and finds an item's hit on its own copy
+of every kart. With the arcade rule all copies step the same karts from the
+same inputs, and clients put the karts where the host's frame says, a frame
+later: the copies rarely disagree. With the own kart a client's kart is
+ahead of the host's copy of it (the host puts it where the client said a
+sample ago), so an item that reaches the kart on one screen can miss it on
+another, and whatever follows a hit (the spin, the stop, a refused item)
+then differs too. The positions still come from the kart's own cabinet, so
+the race's order, laps and times agree.
+
+Whether the arcade program's cabinets also differ by a hit now and then
+could not be checked without cabinets; the rare differences with the arcade
+rule are taken to be its own.
+
 ### Laps lost at a course's jumps (2026-12-22)
 
 Found by the automatic driver's test races ([`control.md`](control.md)): on

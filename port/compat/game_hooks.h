@@ -34,6 +34,20 @@ void mkgp2pc_debug_vreport(const char *fmt, __builtin_va_list args);
 void mkgp2pc_debug_vpanic(const char *file, int line, const char *fmt, __builtin_va_list args);
 void mkgp2pc_debug_overlay_text(int layer, int column, int row, const char *text);
 int mkgp2pc_debug_start_scene(int mode);
+/* The game's per-race counters of every kart (RankLog.cpp's patch; the game
+ * keeps them only for the kart the cabinet drives): `tally` on the control
+ * port, so that the copies of a linked race can be compared. */
+enum {
+  MKGP2PC_TALLY_RESET,      /* initStartRace (slot -1) */
+  MKGP2PC_TALLY_USED,       /* OnItemUsed: the kart used an item */
+  MKGP2PC_TALLY_HIT_GIVEN,  /* OnItemHitKart: an item the kart threw hit a kart */
+  MKGP2PC_TALLY_HIT_TAKEN,  /* OnHit: an item hit the kart */
+  MKGP2PC_TALLY_BLOCKED,    /* OnShieldBlock: the drift's shield took an item */
+  MKGP2PC_TALLY_HOP,        /* IncJumpCount */
+  MKGP2PC_TALLY_BOX,        /* OnItemBoxHit */
+  MKGP2PC_TALLY_KINDS
+};
+void mkgp2pc_race_tally(int slot, int what);
 
 /* port/platform/runtime/boot_skip.c */
 void mkgp2pc_boot_phase(int on);

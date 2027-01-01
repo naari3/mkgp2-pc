@@ -1545,6 +1545,14 @@ static void command(Client* c, char* line) {
   } else if (strcmp(word, "karts") == 0) {
     cmd_karts(c);
     say(c, "ok");
+  } else if (strcmp(word, "tally") == 0) {
+    /* the game's own counters of this race, for every kart (RankLog.cpp's patch) */
+    for (int i = 0; i < 4; i++) {
+      say(c, "= kart %d%s used %d hit_given %d hit_taken %d blocked %d hops %d boxes %d", i, i == own_kart() ? " own" : "",
+          mkgp2pc_race_tally_get(i, 1), mkgp2pc_race_tally_get(i, 2), mkgp2pc_race_tally_get(i, 3),
+          mkgp2pc_race_tally_get(i, 4), mkgp2pc_race_tally_get(i, 5), mkgp2pc_race_tally_get(i, 6));
+    }
+    say(c, "ok");
   } else if (strcmp(word, "overlay") == 0) {
     /* what the game's debug overlay says on the frame just made */
     for (int i = 0;; i++) {
