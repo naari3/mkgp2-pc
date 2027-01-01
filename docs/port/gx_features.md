@@ -86,12 +86,12 @@ used).
 | TEV | 1 to 5 stages, add and subtract, no bias, scale 1 (colour also 2), konst colours and alphas, swap tables that pick one channel; no compare operations | Same formula, worked in floating point: the chip rounds to 8 bits after every stage, so a channel can differ by 1 of 255 per stage |
 | Registers past 0..255 | 551 stages do not clamp; in 20 states (fog on, two alphas added) the last alpha can pass 255 | Same: wraps round as on the chip |
 | A stage reading a texture that is switched off | 64 states | same (white) |
-| Lighting | colour: up to 7 lights, diffuse clamped, spot and distance attenuation; second channel: specular; alpha lights without attenuation; ambient from register or vertex | same formulas, worked in floating point |
+| Lighting | colour: up to 7 lights, diffuse clamped, spot and distance attenuation; second channel: specular; alpha lights without attenuation; ambient from register or vertex | same formulas, worked in floating point: 3 of 255 apart at most with the lights of 736 recorded frames ([`tev_check.md`](tev_check.md)) |
 | Texture coordinates | from texture coordinates, normals (normalised) and positions, 2x4 and 3x4 matrices (once, in the dash's screen blur, 3x4 from a texture coordinate: the divisor is 1), second matrix | Same. Aurora leaves out the division by the third coordinate for 2x4 matrices with a second matrix; in every recorded draw that coordinate is 1 |
 | Bump mapping, indirect textures, Z textures | not used | - |
 | Alpha test | `> 0` (twice, with and / or), a few states "always" | Same: the alpha is rounded to 8 bits first |
 | Place of the depth test | after texturing whenever the alpha test is on, before it otherwise | Aurora ignores the setting and always behaves as "after"; with the settings above there is no difference |
-| Depth test and write | lequal, always, off | Same. Depth is a 32-bit float here, 24 bits there: fewer flickering surfaces, never more |
+| Depth test and write | lequal, always, off | Same. Depth is a 32-bit float here, 24 bits there: fewer flickering surfaces. Measured with the depth cut to the chip's 24 bits (census.md 109): 16 of 1.3 million pixels differ in a middling race picture, 186 at most; where they make a patch, far windows or a far road break up into stripes with 24 bits and are whole here |
 | Blending | none; srcalpha with 1-srcalpha, one, srcalpha; one/one; one/zero | same |
 | Logic operations, constant destination alpha | not used (one state with colour write off) | - |
 | Fog | linear, perspective; range adjustment off; DK, KP and DN cups | Same since 2027-01-01; before, distant fog was too dense ([`tev_check.md`](tev_check.md)) |
@@ -101,6 +101,7 @@ used).
 | Frame buffer format | RGB8 with 24-bit Z in every frame, so alpha is not stored and dithering does nothing | same (8 bits a channel) |
 | Copies to textures | RGB565 640x480 (still picture), a 4-bit one for the shadow, 480x480 here instead of 512x512 (see the head of `gx_shim.cpp`) | Shadow: cut to 4 bits as on the chip. Still picture: kept at 8 bits a channel instead of 5/6/5, so slightly smoother than the console |
 | Copy to the display | vertical filter `0 0 21 22 21 0 0`, gamma 1.0, one line to one line | Aurora ignores filter and gamma. This filter mixes only samples of the same line, all equal without anti-aliasing, so it changes nothing, and gamma 1.0 is none |
+| The picture's own format | the copy to the display stores brightness for every pixel and colour for every second one (4:2:2) | Full colour for every pixel. Worked out on eight race pictures at 640x480: 91 to 95 % of the pixels within 3 of 255, 1 to 3 % off by more than 16, all at sharp edges between strong colours, which on the cabinet run into each other sideways by about a pixel. Left as it is: hardly to be seen, and the sharper picture is what the higher resolution is for |
 | Frame buffer reads | `GXPeekZ` for the lens flare | see above |
 
 ## Left as they are, and why
