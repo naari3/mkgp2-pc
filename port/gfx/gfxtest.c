@@ -988,6 +988,7 @@ static bool take(int scene, const char* dir, const char* name, int (*shot)(const
 }
 
 void mkgp2pc_device_lose(void); /* dawn_lose.cpp */
+void mkgp2pc_gpu_fill(int n);   /* dawn_memory.cpp */
 
 /* What Windows and its user do to a window while the game runs. Frames go on
  * during each; the pictures after all of them have to be the usual ones. */
@@ -1169,6 +1170,14 @@ int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*
       snprintf(name, 64, "%s_640x480", s_scenes[again[i]].name);
       ok = take(again[i], dir, name, shot, shot_state, write, window) && ok;
     }
+  }
+  if (getenv("MKGP2PC_GFXTEST_GPU_FULL") != NULL) { /* no memory left on the card: the same */
+    for (int i = 1; i <= 1000; i++) {
+      frame(SCENES - 1);
+      mkgp2pc_gpu_fill(i);
+    }
+    printf("gfxtest: 250 GB of textures and still running WRONG\n");
+    ok = false;
   }
   if (getenv("MKGP2PC_GFXTEST_LOSE") != NULL) { /* the device goes: the program has to end and say why */
     for (int i = 0; i < 30; i++) {

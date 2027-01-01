@@ -215,6 +215,19 @@ jobs:
         shell: pwsh
         run: python port\tools\gfxtest.py --exe build\pc-gfx-win\dist\mkgp2-gfx.exe --out build\gfxtest --list
 
+      # What an older computer takes instead (docs/port/requirements.md):
+      # Direct3D 11, and Direct3D 12 with the system's old shader compiler.
+      - name: Pictures with Direct3D 11 and with the old compiler
+        if: always() && steps.build.outcome == 'success'
+        shell: pwsh
+        run: |
+          python port\tools\gfxtest.py --exe build\pc-gfx-win\dist\mkgp2-gfx.exe --out build\gfxtest11 --list --backend d3d11 --only plain,msaa,scale
+          $bad = $LASTEXITCODE
+          Copy-Item -Recurse build\pc-gfx-win\dist build\dist_fxc
+          Remove-Item build\dist_fxc\dxcompiler.dll, build\dist_fxc\dxil.dll
+          python port\tools\gfxtest.py --exe build\dist_fxc\mkgp2-gfx.exe --out build\gfxtest_fxc --list --only plain
+          if ($bad -ne 0 -or $LASTEXITCODE -ne 0) { exit 1 }
+
       # The settings program and the hand-over to the game, the player's files
       # while they are being written or held by others, the link between two
       # processes with a server of its own, sound and controllers

@@ -52,6 +52,8 @@ void mkgp2pc_reset_report(const char* dir, int done);
 /* Before that: the graphics device is gone, nothing more can be drawn. The
  * first process says so in a window and offers to start again. */
 void mkgp2pc_reset_device_lost(void);
+/* The same for a graphics card without memory left. */
+void mkgp2pc_reset_gpu_full(void);
 /* The program ends on purpose, without exit(). */
 void mkgp2pc_reset_leaving(void);
 /* From the sound output, any thread. */
