@@ -4980,3 +4980,7 @@ with, or no memory left on the card: a window now says so (before: a black
 window, or an unexplained end). A processor of 2006 (qemu) computes the same
 and links with a new one; one core keeps the pace; Direct3D 11 and the old
 shader compiler draw the same test pictures (CI's Windows, software).
+
+Found on the way: asking DXGI for the card's memory while Vulkan draws hung
+3 of 20 starts under Wine, in the line after `space:`. The game only asks when
+Direct3D draws.

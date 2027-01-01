@@ -1,8 +1,8 @@
 /*
  * How much of the graphics card's memory the game takes, for the log: the
  * port has to run on other people's cards too (docs/port/requirements.md).
- * Windows is asked itself (IDXGIAdapter3::QueryVideoMemoryInfo, whatever the
- * back end); elsewhere Dawn adds up what it made.
+ * Windows is asked itself (IDXGIAdapter3::QueryVideoMemoryInfo) when Direct3D
+ * draws; elsewhere than on Windows Dawn adds up what it made.
  *
  * And for tests, filling it (MKGP2PC_GFXTEST_GPU_FULL, gfxtest.c).
  */
@@ -24,6 +24,15 @@ static bool gpu_look(uint64_t& used, uint64_t& budget) {
   static bool asked;
   if (!asked) {
     asked = true;
+    /* Not beside Vulkan: nobody has asked DXGI for anything then, and under
+     * Wine the first question now and then never came back (3 of 20 starts
+     * on a busy machine, census.md 113). Dawn's Direct3D has long been
+     * through it. */
+    wgpu::AdapterInfo info;
+    wgpu::Device(aurora::gfx::device()).GetAdapterInfo(&info);
+    if (info.backendType != wgpu::BackendType::D3D12 && info.backendType != wgpu::BackendType::D3D11) {
+      return false;
+    }
     HMODULE dxgi = GetModuleHandleA("dxgi.dll");
     const auto create = dxgi == nullptr ? nullptr : reinterpret_cast<CreateFactory>(reinterpret_cast<void*>(GetProcAddress(dxgi, "CreateDXGIFactory1")));
     IDXGIFactory1* factory = nullptr;

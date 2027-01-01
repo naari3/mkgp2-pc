@@ -71,7 +71,7 @@ the settings program says.
 
 How much it takes, by Dawn's own count (Linux, a Grand Prix race, 16:9 but for the first; the
 driver's own share is on top), in the log as `gpu: N MB of graphics memory`
-after each race:
+after each race (on Windows with Direct3D only):
 
 | | MB |
 |---|---|
