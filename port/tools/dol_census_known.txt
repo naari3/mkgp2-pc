@@ -198,3 +198,13 @@ TransitionTo__14FlowDispatcherFi: calls OSSignalSemaphore only here  # port patc
 TransitionTo__14FlowDispatcherFi: calls OSWaitSemaphore only here  # port patch (PR 218): the link is set up again after the test menu
 TransitionTo__14FlowDispatcherFi: calls PCBComm_Init__Fv only here  # port patch (PR 218): the link is set up again after the test menu
 TransitionTo__14FlowDispatcherFi: calls PCBComm_Shutdown__Fv only here  # port patch (PR 218): the link is set up again after the test menu
+CommitDelta__19OperationClockStateFv: calls OSTicksToCalendarTime only in main.dol  # port patch (OperationClockState.cpp.patch): the date follows the computer's clock, mkgp2pc_os_running_calendar
+DailyClock_GetCurrentSeconds__FPv: calls OSTicksToCalendarTime only in main.dol  # port patch (OperationClockState.cpp.patch): the date follows the computer's clock, mkgp2pc_os_running_calendar
+RefreshCurrent__19OperationClockStateFv: calls OSTicksToCalendarTime only in main.dol  # port patch (OperationClockState.cpp.patch): the date follows the computer's clock, mkgp2pc_os_running_calendar
+StartTick__19OperationClockStateFv: calls OSTicksToCalendarTime only in main.dol  # port patch (OperationClockState.cpp.patch): the date follows the computer's clock, mkgp2pc_os_running_calendar
+PollEntry__11clFlowTitleFv: calls NetChan_Free only here  # port patch (PR 339): mkgp2pc_acsock_forget gives the channels of lost sockets back, through mkgp2pc_link_forget_old
+TransitionTo__14FlowDispatcherFi: calls NetChan_Free only here  # port patch (PR 339): mkgp2pc_acsock_forget gives the channels of lost sockets back, through mkgp2pc_link_forget_old
+__ct__11clFlowTitleFv: calls NetChan_Free only here  # port patch (PR 339): mkgp2pc_acsock_forget gives the channels of lost sockets back, through mkgp2pc_link_forget_old
+__ct__11clFlowTitleFv: calls OSSignalSemaphore only here  # port patch (clFlowTitle.inc): the link is set up again at the title, network versus on demand
+__ct__11clFlowTitleFv: calls PCBComm_Init__Fv only here  # port patch (clFlowTitle.inc): the link is set up again at the title, network versus on demand
+__ct__11clFlowTitleFv: calls PCBComm_Shutdown__Fv only here  # port patch (clFlowTitle.inc): the link is set up again at the title, network versus on demand
