@@ -551,10 +551,13 @@ The constructors of classes whose table pointer stands behind members in
 main.dol (`clAreaDataSimple`, `clAreaDataExact` of `clAreaData`,
 `clCSPartsResultTimeNum` of `clCSPartsInerface`, `clModelM` of `clModel`)
 differ in every call, as `clCSPartsMsgWindow`'s did: the console puts the
-table at +4 or later, the port at +0. They are known lines now. Left open,
-each in a few plays: the HSD material and TEV-expression allocators
-(`MObj1_TEVStateInit`, `TObjMakeTExp`, `HSD_MaterialAlloc`: two blocks taken
-in the other order), `Sprite::Load` returning 1 on the port and 0 on the
-console in the only call that does not open a file, and in one time attack
-play `clFilterNode::Draw`, `clCSSceneCoinMilage::Update` and `FlowPanel`'s
-constructor.
+table at +4 or later, the port at +0. They are known lines now. The other
+differences of these plays came from an executable built before PR 264: in
+`MObj1_TEVStateInit`, `TObjMakeTExp`, `HSD_MObjCompileTev` and `FlowPanel`'s
+constructor the values are written one word off, the checker taking a
+virtual table a freed object left behind for an object with its table behind
+its members, which PR 264 fixed. `Sprite::Load` (1 on the port, 0 on the
+console, in the only call that does not open a file) is thought to be the
+same, not yet rerun. The plays: `ta_cup3_round5` (`Sprite::Load`),
+`ta_cup5_round4` (`FlowPanel`), `ta_cup8_round1` (`clFilterNode::Draw`,
+`clCSSceneCoinMilage::Update`, the TEV functions).
