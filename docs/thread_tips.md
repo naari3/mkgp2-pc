@@ -61,17 +61,15 @@ matches over 51 fns, the wins came from diagnosis + a hand rewrite):
    leversweep levers whose triggers fire (rule ids, with the `leversweep.py fn` command).
    `regfix diag UNIT FN --tracesweep [--run]` writes a tracesweep template whose axes are the
    diagnosed lines (hoist into a named local, call with named locals, walking -> indexed)
-   and whose `// want:` predicate is the diag conclusion. Batch over gave_up rows:
-   `tools/regfix_diagsweep.py` (11-09: 163 fns, 0 new matches, 3 improved; results in
-   docs/sweeps/regfix/diagsweep_shard*.jsonl). So: use it for one function, not as a sweep.
+   and whose `// want:` predicate is the diag conclusion. A batch over the gave_up rows
+   (11-09, removed 2027-01-01 with the rows) gave 163 fns, 0 new matches, 3 improved.
+   So: use it for one function, not as a sweep.
    diag also prints target `addi rX,anchor,N` whose address lands inside a symbol (rule
    anchor-addi-object-boundary, regalloc_patterns 40): split the symbol there.
    (since 11-09 22:00Z the address is resolved from symbols.txt; before that the hint could name
    the wrong base symbol), and function-level counters that drive >= 2 `for` loops when a saved
    GPR is off (rule later-loops-block-local-counter, regalloc_patterns 46).
-   Not register-only? `python3 tools/nonreg_classify.py LIST` says what the other diff is
-   (length:copy/address/extend/load/branch/mixed, order, opcode, stack, symbol);
-   counts for the 11-09 gave_up rows are in docs/nonreg_census.md.
+   Not register-only? `python3 tools/shapediag.py fn UNIT FN` classifies the other diff.
 3. `python3 tools/regfix.py fix UNIT FN` still runs the catalog moves (inline[ / boolnorm /
    expand-void / unname / pragma-*) with the solver; worth one run, not a sweep.
 
@@ -361,7 +359,7 @@ Source: their commits + docs/notes/*-20261026.md. They took UNSPLIT auto_* range
 - An extra var copy like `float d = y - k; alpha -= d * c;` can flip FPR order of a sub/mul pair.
 - 8-byte `subi r3,r3,N; b target` functions are CW multiple-inheritance thunks. Write `struct B0 { pad; virtual void key(); }; struct B1 { virtual ~B1(); virtual ... }; struct C : B0, B1 { virtual void key(); overrides... }; void C::key() { delete this; }` so the vtable and its `@N@method__1CF...` thunks are emitted in the TU, then map the thunk and its callee names in tools/extab_user_renames.json. The TU needs `.cpp`, `extab_padding=b""` and `-Cpp_exceptions on` (the key function must generate an extab, otherwise `dtk extab clean` fails). Function-level 100%; TU stays NonMatching (commit 1ed4905).
 
-## autosweep.py: unattended sweep of mechanical fixes (2026-11-07)
+## autosweep.py: unattended sweep of mechanical fixes (2026-11-07; removed 2027-01-01, nothing is NonMatching)
 - `tools/helpers/autosweep.py` (needs cperm.py beside it). Run from the repo root after a full build:
   - `autosweep.py list` lists NonMatching fns per NonMatching TU, skipping TUs named in any open `unit-claim` issue (title or body; `--all` keeps them).
   - `autosweep.py cc --flags --jobs 4 --out /tmp/as` rebuilds each TU with GC/1.2.5n,1.3,1.3.2,1.3.2r,2.0,2.5,2.6,2.7 x {none, -use_lmw_stmw on, -inline deferred, -fp_contract off} and reports HIT (a fn reaches 0 and no fn gets worse) or `impr` (total diff drops). ~5 min for 148 TUs on 4 cores. `autosweep.py apply game/Foo 2.6 ["-use_lmw_stmw on"]` edits the Object line.
@@ -959,7 +957,7 @@ trees take about 10 GB with `--keep`.
   configure.py updated). Check afterwards: small data that a part owns out
   of line (.sdata2 local initialisers) gets the whole span and must be
   set by hand; a part made from two files can have clashing prototypes.
-- `tools/reverse_fns.py FILE` rewrites a unit last function first with
+- `tools/reverse_fns.py FILE` (since 2027-01-01: `tools/helpers/reverse_source.py`) rewrites a unit last function first with
   prototypes in front; add "-inline deferred" to its Object line.
 - Some local initialisers (the one in KartTwoPlaneRing_Tick at 0x806D5640,
   `joints` at 0x806D51B4) land in .sdata2 in front of the TU's
@@ -1941,10 +1939,15 @@ What was learned:
   function with the first three messages and a ScopedTimer was generated
   in front of it and dropped by the linker (its destructor copy brings
   operator delete's message). It is in the file as
-  MemoryManager_AllocMessage, marked ASSUMED.
+  MemoryManager_AllocMessage, marked ASSUMED. (2027-01-01: gone, the checks
+  are three helpers behind the operators; see
+  "A dropped function is often a part of the surviving code".)
 - .rodata 0x802E9E08..0x802E9EB8 holds six messages of a checking heap that
   no code refers to (dropped functions of this file; with -inline deferred
-  they stand at its top). Not reconstructed.
+  they stand at its top). Not reconstructed: a stand-in that only prints
+  them is an invented function that only places strings, a fakematch by
+  docs/matching_rules.md (tried 2027-01-01: it matches, and was taken out
+  again). symbols.txt names the six strings.
 - The messages of the plain operators are swapped in the original: the
   function all `new` expressions call says "operator new[]".
 - The rename entry of a unit is only applied when its Object has an
@@ -2127,9 +2130,13 @@ SetActiveCamera and BackupBuffer_InitAsTexture that nothing calls. mwld drops
 its code and its exception table; its literals stay in the pool. It is in the
 source as `BackupBuffer_Unused`, marked ASSUMED. Check this first whenever a
 pool has constants ahead of the first function that could use them.
+(2027-01-01: the function is `CopyBackupBuffer`, the copy step of
+Frame_PostDraw_BackupBuffer, at the end of the file.)
 
 ### QuadFrame.cpp, CourseEnvironment.cpp (2026-12-18)
 
+- (2027-01-01: both ASSUMED functions are gone, see
+  "A dropped function is often a part of the surviving code".)
 - Both own their pool now, each with an ASSUMED dropped function in front
   (QuadFrame: 0.0f, 1.0f ahead of the midpoints' 0.5f; CourseEnvironment: 0.0f
   ahead of the "jobj.h" strings its first function reaches first).
@@ -2307,6 +2314,8 @@ tool.
   owns 0x806D2C40..0x806D2C50. Its pool starts with Start()'s 60.0f although
   the two Reset() functions are generated before the surviving starters: an
   ASSUMED dropped third starter at the END of the file (first generated).
+  (2027-01-01: it is `Start(int newMode, float sec)`, which the two surviving
+  starters call; nothing is ASSUMED there now.)
 - PcbListener.c, not solved: with `-rostr` and literals the five error names
   come out in use order (close, open, bind, listen, accept); the target has
   accept, listen, bind, close, open. The order of the helper definitions
@@ -3324,6 +3333,9 @@ linker removes it from .text and only the constants remain.
 
 ## ISESlot.c owns its constants (2026-12-18), with an ASSUMED dropped function
 
+(Solved 2027-01-01: FrameUpdate calls `ISESlot::AimItem()` and
+`ISESlot::Release()`, both at the end of the file; no copy is left.)
+
 - .sdata2 0x806D26C8..0x806D26DC (0.0, 8.0, -1.0, 1.0, 10.0; the 4 bytes
   behind it are the next unit's alignment). This replaces the two "not
   solved" notes above.
@@ -3376,6 +3388,7 @@ linker removes it from .text and only the constants remain.
   longer puts 1e6 first.
 - "shadow" sits between Render's floats and 1e6: an ASSUMED member
   `SetLight` using a shadow.h accessor is defined between Exec and Render.
+  (2027-01-01: it is `Enable()`, the last step of the constructor.)
 - Rule of thumb for deferred units: a dropped function has to be generated
   BEFORE the function whose constants it precedes, i.e. defined BEHIND it.
 
@@ -3906,6 +3919,8 @@ the HEAD compile), not only the function you are looking at.
   inline's literals are pooled where it is expanded, not where it is
   defined. So some function compiled before Frame_PostDrawOverlay expands
   the backup copy in code that leaves no instructions; not found.
+  (Solved 2027-01-01: the copy is an ordinary function, `CopyBackupBuffer`, at
+  the end of the file. The two messages are literals in it.)
 
 
 ## Terrain.c pool, 12-22 recheck
@@ -4610,8 +4625,8 @@ deferred unit with `-sym on` whose coin class is an inline class in a header:
     the header is generated first. So a function of this file was generated
     before the coins' Draw, named it, and is not in the image: one more
     function read after DrawRace that the linker dropped. With such a
-    function at the end of the file (clCGameKP_DrawDefeat (now `clCGameKP::DrawDefeat`), marked ASSUMED
-    under the 12-02 dead-stripped rule; its body is not known) the order is
+    function at the end of the file (clCGameKP_DrawDefeat (now `clCGameKP::DrawDefeat`); since
+    2027-01-01 not a stand-in: Draw calls it and expands it) the order is
     the target's. The check for other units: a header function that leads
     the tables while its section does not lead the text.
 
@@ -5952,7 +5967,7 @@ the C++ conversion first.
   `Mtx44_Mul`, `Mtx44IdentityLocal`, `Matrix4_CopyInline` ...).
 - Test, three steps, each compared: (1) add `-inline deferred` in
   configure.py: all 55 bodies still match, only the order is reversed;
-  (2) `tools/reverse_unit.py` puts the emitted functions in reverse order:
+  (2) `tools/reverse_unit.py` (since 2027-01-01: `tools/helpers/reverse_source.py`) puts the emitted functions in reverse order:
   main.dol identical; (3) replace a copy by a call to the real function.
   The four PreMultiply functions became `Matrix4 m; Matrix4_Identity(m);
   set four cells; Matrix4_Multiply(destination, source, m);` and match: the
@@ -11537,7 +11552,7 @@ and destructor shapes). Done in this round:
   of its unit), and EName3D.cpp already held `FaceRing::Reset`, written as
   `clENo3D::Reset` plus a rename. Defined last under `-inline deferred` it
   lands first, at 0x802300C8.
-- Mechanical `.cpp` with tools/c_to_cpp.py: CObjLineBuffer, InputMgr, Metrics,
+- Mechanical `.cpp` with tools/c_to_cpp.py (removed 2027-01-01, src/game has no .c left): CObjLineBuffer, InputMgr, Metrics,
   clMiyoshiCardCreate, TransparentDraw, PcbListener, CardPrinterChecker_Draw,
   CardSave_Tick_CaptureAndStart, card_save_trigger, RaceContext, WarpDashMgr,
   ChallengeGoalCamera, csAnim, csAnim_Reset, ResultFx, FlowPanel, LampTester,
@@ -11704,7 +11719,7 @@ What the first pass did:
   symbols.txt for a real member function comes from a `"mangled": "Alias"`
   line in tools/extab_user_renames.json in the defining unit. To give the
   symbol its mangled name, rename it in symbols.txt and the name tables (the
-  identity line then goes), and check with `python3 -I tools/symcheck.py NAME`
+  identity line then goes), and check with `python3 -I tools/symbols_from_elf.py`
   that main.elf has it at that address.
 - Skip an alias that a source file still defines as a free function (a
   stand-in class's constructor mapped onto it, as in clCSSceneAttract's
@@ -14473,7 +14488,7 @@ whose symbol carries a C name through the json (`"__ct__9NameEntryFi":
 "NameEntry_ctor"` in every unit that uses it): rename the symbol to the
 mangled name and delete the keys that then map a name to itself. Leave the
 C name when a C unit calls the function by it (see also "Member functions
-with free-function symbol names" above, and `tools/symcheck.py`).
+with free-function symbol names" above, and `tools/symbols_from_elf.py`).
 
 A file's `static inline` helpers that take `clFlowCup *self` can become
 inline members the same way (12-27: DrawSide, UpdateSides, ShowTile and
@@ -16299,3 +16314,39 @@ pointer's start out of an enclosing loop, also one of a single turn that is
 gone afterwards (`initializeinductionvariable` in StrengthReduction.c puts it
 in front of the outer loop). Look for an outer loop over an array of one
 before writing the pointer by hand.
+
+## A dropped function is often a part of the surviving code (2027-01-01)
+
+A pool, string or exception table order that needs "a function the linker
+dropped" does not need an unknown function. Without `-inline noauto` MWCC
+expands ordinary functions into their callers and still generates them, and
+the linker drops the copies. So look for a step of a surviving function that
+uses exactly those constants first, make it an ordinary function or member (not
+`inline`), call it, and write it where the order asks for it: under `-inline
+deferred` behind the functions whose constants come later. The code stays the
+same and the stand-in goes away. 14 stand-ins went this way:
+
+| file | the invented function | what it is |
+|---|---|---|
+| KartBoost.cpp | `Reset` | `End()`, called by Tick |
+| ef_speed.cpp | a third starter | `Start(int newMode, float sec)`, called by both starters |
+| NokoNoko.cpp | `SpawnHitEffect` | `TryHit` itself, an ordinary member behind the constructor |
+| CourseEnvironment.cpp | `ObjectChain_Unused` | `CourseZone::InsideEdge`, `InsideLastEdge` |
+| BootDispatcher.cpp | `BackupBuffer_Unused` | `CopyBackupBuffer()` (also gives the string order) |
+| MemoryManager_Alloc.cpp | `MemoryManager_AllocMessage` | the three checks of the operators |
+| ISESlot.cpp | `Launch` | `AimItem()` and `Release()` |
+| playcamera.cpp | `PlayCam_Zoom`, `PlayCam_YawFlipped` | `InitView(float yaw)`, `PullDistance()` |
+| QuadFrame.cpp | two, and a vector class | `Midpoint`, `DivideOrClear` on plain `Vec3c` |
+| CreditMgr.cpp | `CreditMgr_DroppedSprite` | `DrawSprite`, called by DrawBannerSprite |
+| clCGameKP.cpp | `DrawDefeat` as a copy | the same member, called by Draw |
+| shadow.cpp | `SetLight` | `Enable()`, the last step of the constructor |
+| Terrain.cpp | the 2, 0, 1 of `Terrain_Unused` | `Push(dx, dz)` and `PlaneHeight(p)`; a bare timer is left |
+
+When the step matches except for two swapped registers, try the order of its
+local declarations: the locals of an expanded function take their registers in
+that order. `PlaneHeight` matches only with `y` declared behind `inv` and the
+result in a local of its own.
+
+The match shows that the boundary can stand there, not that the original had
+it: the names are ours. What did not work, with the forms tried, is in
+docs/notes/assumed_functions.md.

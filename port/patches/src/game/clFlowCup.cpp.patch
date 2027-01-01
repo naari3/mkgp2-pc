@@ -1,6 +1,6 @@
 --- a/src/game/clFlowCup.cpp
 +++ b/src/game/clFlowCup.cpp
-@@ -710,6 +710,22 @@
+@@ -710,6 +710,22 @@ inline void clFlowCup::DrawChosenCup() {
          slots[cursor].sprite->Draw();
          if (mode == PAGE_SECOND) {
              SpriteAnimSample info;

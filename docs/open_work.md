@@ -1,10 +1,12 @@
 # Open work, cut for parallel agents
 
-State of 2026-12-30 14:30Z (n3 lane 3), checked against main. Matching is
+State of 2026-12-30 14:30Z (n3 lane 3), checked against main; the numbers
+checked again on 2026-12-31 23:30Z (n3 lane 2, main b22113903). Matching is
 done: 7612 of 7612 functions match, no unit is `NonMatching`, and no game
-function is inline asm. What is left is **source restoration**: the bytes
-are right, but the source is not yet the form the game was written in.
-Every change must leave `main.dol` byte-identical.
+function is inline asm. The work since then is **source restoration**
+(bringing the source back to the form the game was written in): every
+measure below is at its goal, or what is left of it is under "Blocked" with
+the reason. Every change must leave `main.dol` byte-identical.
 
 This file lists only what is open, in two parts: **still workable** (there
 is a next step to try) and **blocked** (with the reason nothing more can be
@@ -69,7 +71,7 @@ an item to someone else.
 - **Marks we recommend keeping; naari3 has not decided**: LavaSplash's
   stand-in classes. If a natural form matches, the mark may go.
 
-## Where the numbers stand (12-30 14:00Z)
+## Where the numbers stand (12-31 23:30Z, main b22113903)
 
 `python3 -I tools/restoration.py`:
 
@@ -83,7 +85,7 @@ an item to someone else.
 | Accesses by byte offset (game) / units named by address / data-only units | 0 / 0 / 0 |
 | Inline-asm functions to become C | 0 (92 functions and 65 blocks are asm in the original SDK too) |
 | Units reordered after compiling / with a declared extab order / NonMatching | 0 / 0 / 0 |
-| Code-generation pragmas in game code | 0 (15 in libraries, each needed) |
+| Code-generation pragmas in game code | 0 (14 in libraries, each needed) |
 | Members still called `unk_` / `field_` | 11 by this count, 14 by `left` |
 | Marked fakematches | 23 comments in 20 files |
 
@@ -96,8 +98,19 @@ an item to someone else.
 | type defined again in another file | 33 | 0 | 2 | 3 | 0 | 0 | 28 |
 | unk / field_ members | 14 | 0 | 1 | 0 | 0 | 10 | 3 |
 | reads and writes by byte offset | 51 | 0 | 0 | 0 | 0 | 0 | 51 |
-| code-generation pragmas | 15 | 0 | 0 | 0 | 0 | 0 | 15 |
+| code-generation pragmas | 14 | 0 | 0 | 0 | 0 | 0 | 14 |
 | fakematch marks | 23 | 0 | 4 | 5 | 12 | 0 | 2 |
+
+The Pages restoration table also shows "Placeholder argument names: 112 to
+check" (`tools/name_census.py`, kinds `param_def` / `param_decl`, reason
+`check`). Those are the names W7 below read and kept (points, pairs, texture
+coordinates, one-line helpers, by area 45 / 13 / 31 / 23); the census
+keeps them under `check` because none of its rules covers them. The
+dashboard's "713 / 720 files complete": the 7 are the `auto_*` data ranges
+of "Zero data no source defines" below, not source files.
+
+Since 12-30 14:00Z only one library pragma went (acsocket.c's
+`opt_lifetimes`, bc88cab7a); every other number is the same.
 
 Gone since the 12-30 01:20Z list: every data name a source uses (lanes 1,
 2 and 3), the 20 bytes of initialised data with no C definition (lane 1),
@@ -145,7 +158,7 @@ again only if the reason stops holding.
 | The vtable whose class has no original name | 1 | clCounterInterface's base list at 0x804EE898 is a local of clNameDisp.cpp; no string names it (see its comment). |
 | `unk` / `field_` and `unusedNN` members, members named by offset | 14 `unk`; 119 `unused` / offset names (57 in shared headers) | Written by a constructor or reset (0, 1, -1, 0.0f) or by a file record, and read by no code (KartTuningEntry, KartParamSet, PathEntry, KartMovement, the clGame* scenes, ...): no use says what they hold. autodata.h's three are raw word types; amsys.h's and acsocket_private.h's are board state no code reads. |
 | Padding written as members | 232 in 105 files (169 in shared headers) | `tools/pad_evidence.py`: no code reaches any of these bytes by name, offset or cast. Most are gaps in the item work views over ItemObject's work area, bytes of file / card / link records the game never reads, and object bytes no code touches after the constructor's clear. |
-| `ASSUMED` comments | 102 (game_lo 35, game_mid 24, game_hi 19, shared 17, fable 7) | Guesses the image can neither confirm nor refute, kept as the dead-stripped rule says (matching_rules.md §0, naari3 12-02): functions the linker dropped that only place literals or strings, function boundaries inside one pool (clFlowRound, clCSResultChallenge, clEnemyThinkBox, clFlowBtPlease, clDNStartDino), file names of units with no text (BootText, AccumTimer, CoinInputConst), names of inlined helpers, and the uncalled `CheckType` checks. |
+| `ASSUMED` comments | 91 (2027-01-01; what was tried for the dropped functions: docs/notes/assumed_functions.md) | Guesses the image can neither confirm nor refute, kept as the dead-stripped rule says (matching_rules.md §0, naari3 12-02): functions the linker dropped that only place literals or strings, function boundaries inside one pool (clFlowRound, clCSResultChallenge, clEnemyThinkBox, clFlowBtPlease, clDNStartDino), file names of units with no text (BootText, AccumTimer, CoinInputConst), names of inlined helpers, and the uncalled `CheckType` checks. |
 | `#include` after code | 56 in 24 files | Checked one by one (lane 3, 12-29 23:00Z): a data header placed at its table's place in the data order (CupOrder.h, CourseNameAnims.h, DnStartGateArea.h, AI_CalcLapSpeedBonus_pool.h), an `.inc` whose `.text` must be created at that point under `-sym on` (NamCamFlow_mntask.inc, clTimeupDisp_dtor.inc), or a header that needs the unit's declarations above it. Moving any breaks the build or changes the object. |
 | An enum name plus a number in lane 3's range | 33 | A series base plus an index (`RES_CARDINFO_CUP_CHALLENGE + 2 * cup`) or a flow's second sync wait (`FLOW_X + 1`); a member per value would only repeat the arithmetic. |
 | `this` compared with 0 | 24 (Item.cpp 17, FlowDispatcher.cpp 2, ...) | Removing the test changes the code: the original tests it. |
@@ -163,9 +176,9 @@ again only if the reason stops holding.
 | Shared steps of the item, effect, menu and challenge files | the history copy, "Shared steps ..." | Each tried and changes the object (stack slots, an extra flag). |
 | Weak names from `tools/extab_user_renames.json` | car.cpp 4, KartMovement.cpp 1, MnCardSys.cpp 1 | car.cpp: two copies of MSL's list helpers the linker keeps only with two names; KartMovement.cpp: a Vec3c local grows the frame; MnCardSys.cpp: an RTTI name nothing reads, which our link drops and the original kept. |
 | Post-compile object rewrites (sdata2 export names, target names) | 2 steps | They do not change main.dol; they only line up objdiff's symbol names. |
-| Zero data no source defines | 6 ranges | `tools/zero_data_survey.py`: g_dvdLoadCallback sits between sysdolphin's wobj.c and class.c; the rest is library data (Debug_BBA, the global destructor chain, errno) and two unread .bss ranges. |
+| Zero data no source defines | 2 ranges (40 bytes), and 176 bytes of strings | `tools/zero_data_survey.py`, the 3 units the dashboard counts as not complete (2027-01-01, lane 3). .bss 0x806792B0 (8 bytes, between clFlow and clFlowCard, not alignment: 0x806792B0 is already 8-aligned and clFlowEntry.cpp between has no .bss) and 0x80679CC0 (0x20 bytes behind clEnemyFace's four requests, in front of EnmyFaceEffect, already 32-aligned): no code reads them, so no declaration can be checked. The strings at .rodata 0x802E9E08 are the messages of a checking heap in MemoryManager_Alloc.cpp whose functions the linker dropped; a stand-in that only prints them matches, but is an invented function that only places strings, a fakematch by docs/matching_rules.md (2026-12-02 12:55Z), so it is not in the source. None of the three is made by the linker or a library, so the dashboard keeps counting them. Owned the same day: Debug_BBA (init/__start.c, whose .sbss links after OSThread.c's like the SDK's os library), __global_destructor_chain (global_destructor_chain.c), errno (a new MSL_C/errno.c between alloc.c and e_log.c) and g_dvdLoadCallback (sysdolphin perf.c: melee's perf.c has its one 8-byte .sbss object, start_time, at the same place between wobj.c and class.c; mkgp2's linker dropped start_time's readers). |
 | Hand prototypes and type copies with a reason | 266 prototypes, 30 data externs, 32 types | A caller view whose code depends on the declared type (AmSys_IsReady tested signed in acLib.cpp, AmJvs_GetNodeCount / GetBaseStatus), SDK and libc functions in game units built without MSL's headers, MusyX of another version (ClSound.cpp), and the SDK's own copies. |
-| Byte-offset accesses and pragmas in libraries | 51, 15 | SDK and library code as its own sources have it (alloc.c, GXFifo.c, THPDec.c's `__THPGetBit`, ...). |
+| Byte-offset accesses and pragmas in libraries | 51, 14 | SDK and library code as its own sources have it (alloc.c, GXFifo.c, THPDec.c's `__THPGetBit`, ...). |
 | RankLog.cpp would be ranklog.cpp | 1 | The name in its strings; a case-only rename breaks Windows checkouts. |
 | Middleware placeholder names | 375 | No public decompilation of the same functions to compare with (triforce, TRK, THP, MusyX, ...). |
 
