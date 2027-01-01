@@ -614,6 +614,8 @@ program is started from (`MKGP2PC_CARD_FILE` names another file).
   in its file cache, and the game's reads during a race (streamed music and
   commentary) do not wait for the drive (log line `disc: image read ahead`;
   census.md section 67).
+- `MKGP2PC_FILES_CHECK=0`: the settings program does not compare the game's
+  files with `mkgp2-files.txt` ([`dist_files.md`](dist_files.md)).
 - `MKGP2PC_DISC_CHECK=0`, `MKGP2PC_DISC_ANY=1`, `MKGP2PC_DISC_FAULT=FILE`:
   the check of the disc image and its tests ([`disc_image.md`](disc_image.md)).
 - `MKGP2PC_NO_CACHE_CHECK=1` skips the start-up check of Aurora's two cache

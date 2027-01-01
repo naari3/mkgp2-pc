@@ -41,6 +41,10 @@ TARGET = "i686-w64-windows-gnu"
 WIN_VERSION = "-D_WIN32_WINNT=0x0A00"
 DLLS = ("webgpu_dawn.dll", "dxcompiler.dll", "dxil.dll", "SDL3.dll", "libpng16.dll", "libzlib1.dll")
 SEED = "initial_pipeline_cache.db"
+# The list of the game's files and their sizes that the settings program
+# compares before each start (docs/port/dist_files.md): a file that is
+# missing or of another build is named there instead of the game failing.
+FILES = "mkgp2-files.txt"
 # What port/gfx/CMakeLists.txt links of Aurora; link_census.py reads these
 # libraries (and zlib's import library, which they bring along).
 AURORA_LIBS = ("aurora_core", "aurora_gx", "aurora_vi")
@@ -285,6 +289,16 @@ def merge_seed(dist):
         os.replace(have + ".new", have)
 
 
+def write_files(dist):
+    """The settings program and the texture maker are left out: the first
+    reads the list, and both are built alone too (--only)."""
+    names = ["mkgp2-gfx.exe", *DLLS, SEED]
+    with open(os.path.join(dist, FILES), "w", newline="\r\n") as f:
+        f.write("# mkgp2-pc files 1: size and name of each file the game needs (docs/port/dist_files.md)\n")
+        for name in names:
+            f.write(f"{os.path.getsize(os.path.join(dist, name))} {name}\n")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dist", nargs="?", default=os.path.join(ROOT, "build", "pc-gfx-win", "dist"))
@@ -338,6 +352,7 @@ def main():
     for name in ("run-gfx.cmd", "KEYS.txt"):
         shutil.copy(os.path.join(ROOT, "port", "gfx", "package", name), dist)
     merge_seed(dist)
+    write_files(dist)
 
     step("Settings program (mkgp2-launcher.exe, docs/port/launcher.md)")
     build_launcher(dist)

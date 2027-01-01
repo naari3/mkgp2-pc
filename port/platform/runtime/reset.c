@@ -268,7 +268,7 @@ static int start_again(const ResetShare* share) {
       share->deviceLost
           ? L"グラフィックドライバーが止まったか、入れ替わったため、画面を描けなくなりました。ゲームを終わりました。\n\n"
             L"カードと記録は、最後に保存したところまで残っています。途中だったレースは残りません。\n\nもう一度起動しますか？"
-          : L"ゲームが途中で止まりました。\n\n原因を調べるための記録が gfx.log と dumps フォルダに残っています。\n\nもう一度起動しますか？";
+          : L"ゲームが途中で異常終了しました。\n\n原因を調べるための記録が gfx.log と dumps フォルダに残っています。\n\nもう一度起動しますか？";
   static wchar_t withNote[1400];
   wchar_t note[700];
   if (share->discNote[0] != 0 && !share->deviceLost &&

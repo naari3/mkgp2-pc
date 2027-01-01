@@ -132,6 +132,47 @@ def disc_case(wine, name):
     return good, f"{name}: {'PASS' if good else 'FAILED'}; {log[:300]}"
 
 
+# The game's files (mkgp2-files.txt, docs/port/dist_files.md) and the folder
+# hires: (what the file list says, or None for none; the settings file; the
+# words the message must hold, or None: the game must start). "SIZE" stands
+# for the size of the stand-in game in the folder.
+FILES = {
+    "files_missing": ("# mkgp2-pc files 1\r\nSIZE mkgp2-gfx.exe\r\n123 webgpu_dawn.dll\r\n", GOOD, "ゲームに要るファイルがありません"),
+    "files_other": ("# mkgp2-pc files 1\r\n7 mkgp2-gfx.exe\r\n", GOOD, "ほかのビルド"),
+    "files_same": ("# mkgp2-pc files 1\r\nSIZE mkgp2-gfx.exe\r\n", GOOD, None),
+    "hires_missing": (None, GOOD.replace("card=1", "card=1\nhires=1"), "hires フォルダがありません"),
+}
+
+
+def files_case(wine, name):
+    listed, ini, words = FILES[name]
+    d = folder(name, u16(ini))
+    if listed is not None:
+        size = os.path.getsize(os.path.join(d, "mkgp2-gfx.exe"))
+        with open(os.path.join(d, "mkgp2-files.txt"), "w", newline="") as f:
+            f.write(listed.replace("SIZE", str(size)))
+    log = wine.run(d)
+    if words is None:
+        good = not log.startswith(("message", "FAIL"))
+    else:
+        good = log.startswith("message") and words in log and not os.path.exists(os.path.join(d, "gfx.log"))
+    return good, f"{name}: {'PASS' if good else 'FAILED'}; {log[:300]}"
+
+
+def dll_case(wine, name):
+    """The built game without its DLLs (build/pc-gfx-win/dist/mkgp2-gfx.exe,
+    skipped without one): Windows ends it with 0xC0000135 before any of it
+    runs, and the settings program must say what that means."""
+    exe = os.path.join(ROOT, "build", "pc-gfx-win", "dist", "mkgp2-gfx.exe")
+    if not os.path.exists(exe):
+        return True, f"{name}: skipped, no {os.path.relpath(exe, ROOT)}"
+    d = folder(name, u16("[settings]\niso=disc.iso\n"))
+    shutil.copy(exe, d)
+    out, code = wine.window(d, 0)
+    good = code == 0 and "0xC0000135" in out and ".dll ファイルが見つかりませんでした" in out
+    return good, f"{name}: {'PASS' if good else 'FAILED'}; " + " | ".join(out.splitlines()[-3:])[:300]
+
+
 def game(args, name, env, number):
     d = os.path.join(WORK, "game", "".join(c if c.isalnum() else "_" for c in name)[:60])
     shutil.rmtree(d, ignore_errors=True)
@@ -178,6 +219,8 @@ def folder(name, ini):
     shutil.copy(os.path.join(WORK, "mkgp2-launcher.exe"), d)
     shutil.copy(os.path.join(WORK, "standin.exe"), os.path.join(d, "mkgp2-gfx.exe"))
     open(os.path.join(d, "disc.iso"), "w").close()
+    if name != "hires_missing":
+        os.mkdir(os.path.join(d, "hires"))   # or the settings that switch it on ask about it
     path = os.path.join(d, "mkgp2-pc.ini")
     if ini == "folder":
         os.mkdir(path)
@@ -239,7 +282,7 @@ def real(dist):
     wine = Here(0)
     d = folder("real", None)
     for n in os.listdir(dist):
-        if n.lower().endswith((".dll", ".exe")):
+        if n.lower().endswith((".dll", ".exe")) or n in ("mkgp2-files.txt", "initial_pipeline_cache.db"):
             shutil.copy(os.path.join(dist, n), d)
     with open(os.path.join(d, "mkgp2-pc.ini"), "wb") as f:
         f.write(u16(f"[settings]\niso={disc_of(d, 'real')}\n[env]\nMKGP2PC_SELFTEST=1\nMKGP2PC_NO_SUPERVISOR=1\n"))
@@ -368,7 +411,7 @@ def main():
     ap.add_argument("--starts", help="only 3, with the build/launcher_check/starts.json of an earlier run")
     ap.add_argument("--limit", type=float, default=300, help="seconds for one start of the game")
     args = ap.parse_args()
-    names = args.only.split(",") if args.only else ["controls", *BAD, *PLACES, *DISCS]
+    names = args.only.split(",") if args.only else ["controls", *BAD, *PLACES, *DISCS, *FILES, "dll_missing"]
     if args.starts:
         names = []
     else:
@@ -386,6 +429,10 @@ def main():
                             f.write("\n".join(rows) + "\n")
                 elif name in DISCS:
                     good, text = disc_case(wine, name)
+                elif name in FILES:
+                    good, text = files_case(wine, name)
+                elif name == "dll_missing":
+                    good, text = dll_case(wine, name)
                 else:
                     good, text = bad(wine, name)
                 print(text, flush=True)

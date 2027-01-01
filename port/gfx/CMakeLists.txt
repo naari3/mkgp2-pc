@@ -128,7 +128,15 @@ std::vector<uint64_t> s_refusedIds; /* s_registryMutex */
 ]=] [=[        s_failedIds.insert(completion.entry.id);
         if (completion.refused) {
           s_refusedIds.push_back(completion.entry.id);
+        } else {
+          mkgp2pc_hires_unreadable(completion.entry.path);
         }
+]=]
+  [=[    if (!replacement.has_value()) {
+      s_failedIds.insert(entry.id);
+]=] [=[    if (!replacement.has_value()) {
+      s_failedIds.insert(entry.id);
+      mkgp2pc_hires_unreadable(entry.path);
 ]=]
   [=[finish_full_load(completion.entry.id);
 ]=] [=[finish_full_load(completion.entry.id);

@@ -136,6 +136,22 @@ Item restart_row(Text label, std::function<Text()> value, std::function<void(int
   return Item::Setting(label, std::move(value), std::move(adjust), can_save, note);
 }
 
+/* the note of the row 高解像度のテクスチャ (filled in on the menu's thread) */
+char s_hiresNoteEn[120], s_hiresNoteJa[160], s_hiresNoteGame[160];
+constexpr const char* kHiresUnreadJa = "読めないテクスチャ %u 枚は元のまま (ランチャーで作り直せます)";
+void hires_note_update() {
+  const unsigned n = mkgp2pc_hires_unread();
+  if (n == 0) {
+    std::snprintf(s_hiresNoteEn, sizeof(s_hiresNoteEn), "Needs the folder hires, made in the settings program");
+    std::snprintf(s_hiresNoteJa, sizeof(s_hiresNoteJa), "hires フォルダが必要です (ランチャーで作成)");
+    std::snprintf(s_hiresNoteGame, sizeof(s_hiresNoteGame), "hires フォルダがないとオンになりません");
+    return;
+  }
+  std::snprintf(s_hiresNoteEn, sizeof(s_hiresNoteEn), "%u pictures could not be read: make hires again", n);
+  std::snprintf(s_hiresNoteJa, sizeof(s_hiresNoteJa), kHiresUnreadJa, n);
+  std::snprintf(s_hiresNoteGame, sizeof(s_hiresNoteGame), kHiresUnreadJa, n);
+}
+
 Item live_row(Text label, int (*get)(), void (*set)(int), const char* key, Text note = {}) {
   return Item::Setting(
       label, [get] { return get() ? kOn : kOff; },
@@ -229,10 +245,19 @@ ListMenu& graphics() {
       }));
   rows.push_back(live_row(Text{"Smooth kart shadow", "影をなめらかにする", "なめらかな影"}, mkgp2pc_shadow_smooth, mkgp2pc_shadow_smooth_set,
                           "shadow_smooth"));
-  rows.push_back(live_row(Text{"High-resolution textures", "高解像度のテクスチャ", "ハイレゾテクスチャ"}, mkgp2pc_hires_on,
-                          mkgp2pc_hires_set, "hires",
-                          Text{"Needs the folder hires, made in the settings program", "hires フォルダが必要です (ランチャーで作成)",
-                               "hires フォルダがないとオンになりません"}));
+  {
+    /* the note says how many pictures could not be read, once there are any */
+    Item hires = live_row(Text{"High-resolution textures", "高解像度のテクスチャ", "ハイレゾテクスチャ"}, mkgp2pc_hires_on,
+                          mkgp2pc_hires_set, "hires", Text{s_hiresNoteEn, s_hiresNoteJa, s_hiresNoteGame});
+    portui::announce(kHiresUnreadJa);
+    hires_note_update();
+    auto value = hires.value;
+    hires.value = [value] {
+      hires_note_update();
+      return value();
+    };
+    rows.push_back(std::move(hires));
+  }
   rows.push_back(live_row(Text{"Do not wait for pipelines", "描画の準備を待たない", "シェーダーを待たない"},
                           mkgp2pc_video_pipeline_async, mkgp2pc_video_pipeline_async_set, "async_pipelines"));
   rows.push_back(restart_row(

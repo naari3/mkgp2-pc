@@ -2219,6 +2219,31 @@ uint64_t mkgp2pc_hires_admit(const std::filesystem::path& png) noexcept {
   }
   return 0;
 }
+/* Pictures that could not be read, each counted once however often it is
+ * tried (a new registration of the folder tries them again). Named in the
+ * log, counted in the menu's note (mkgp2pc_hires_unread) and in the line of
+ * mkgp2pc_space_report, which the settings program reads after the game. */
+std::mutex sUnreadLock;
+std::set<std::string> sUnread;
+void mkgp2pc_hires_unreadable(const std::filesystem::path& png) noexcept {
+  try {
+    const std::string name = png.filename().string();
+    size_t n;
+    {
+      std::lock_guard<std::mutex> g(sUnreadLock);
+      if (!sUnread.insert(name).second) {
+        return;
+      }
+      n = sUnread.size();
+    }
+    std::error_code ec;
+    const bool gone = !std::filesystem::exists(png, ec);
+    fprintf(stderr, "hires: %s could not be read (%s): the game's own texture stays; make the folder again in the "
+            "settings program (表示, 作成...)%s\n",
+            png.string().c_str(), gone ? "the file is gone" : "broken or cut off", n == 1 ? "" : " (more of them)");
+  } catch (...) {
+  }
+}
 bool mkgp2pc_hires_queue_free() noexcept { return sHiresWaiting < HIRES_QUEUE; }
 void mkgp2pc_hires_release(uint64_t room) noexcept {
   if (room == UINT64_MAX) {
@@ -2246,6 +2271,10 @@ void hires_set(bool on) {
       fprintf(stderr, "hires: no folder '%s' (make it with mkgp2-hires, docs/port/hires_textures.md)\n", hires_dir());
       sHiresOn = false;
       return;
+    }
+    {
+      std::lock_guard<std::mutex> g(sUnreadLock);
+      sUnread.clear();
     }
     sHiresGroup = aurora::texture::load_replacement_directory(hires_dir());
     fprintf(stderr, "hires: on, %u textures from '%s'\n", static_cast<unsigned>(sHiresGroup.registrations.size()),
@@ -2303,6 +2332,7 @@ void mkgp2pc_hires_flow_changed(void) {
   aurora::texture::unregister_replacements(sHiresGroup);
   sHiresGroup = aurora::texture::load_replacement_directory(hires_dir());
 }
+unsigned mkgp2pc_hires_unread(void);
 /* One line after each race and at each title: how close it came. */
 void mkgp2pc_space_report(void) {
   unsigned long long left, largest, least, piece;
@@ -2315,6 +2345,14 @@ void mkgp2pc_space_report(void) {
           "pictures, %llu MB, %u not loaded for lack of room\n",
           left >> 20, least >> 20, largest >> 20, piece >> 20, static_cast<unsigned long long>(held[0]),
           static_cast<unsigned long long>(held[1]) >> 20, sHiresRefused.load());
+  if (const unsigned unread = mkgp2pc_hires_unread(); unread > 0) {
+    fprintf(stderr, "hires: %u pictures could not be read (broken, cut off or gone); the game's own textures stand in "
+            "for them\n", unread);
+  }
+}
+unsigned mkgp2pc_hires_unread(void) {
+  std::lock_guard<std::mutex> g(sUnreadLock);
+  return static_cast<unsigned>(sUnread.size());
 }
 /* the menu's setting (port_settings.h) */
 int mkgp2pc_hires_on(void) { return sHiresOn; }
