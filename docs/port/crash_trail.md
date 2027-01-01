@@ -19,8 +19,11 @@ From the folder of `mkgp2-launcher.exe` (the `dist` folder):
 | `dumps/stall_f<retrace>/` | the game's thread was 150 ms late (at most 20 a run) | `stacks.txt` only |
 | `dumps/ended_<date>_<time>_<pid>.log` | the game ended without leaving by itself and without a crash folder (killed, fast-fail), Windows only | a copy of that run's `gfx.log` |
 
-The folders hold the game's data and the card's contents: they are read on
-the developer's machine and never go into a repository.
+The folders hold the game's data and the card's contents, and in a linked
+game the other players' photos and names: they are read on the developer's
+machine and never go into a repository. A player who does not want to hand
+all of that on sends a copy without the photos and names instead ("A copy
+to hand on", below).
 
 ## Step 1: the log
 
@@ -299,7 +302,8 @@ so a folder of a linked race carries:
 
 A folder was already private (the memory, the card); with this it holds
 the other players' data too. It stays on the player's machine and the
-developer's, and never goes into a repository or an issue.
+developer's, and never goes into a repository or an issue. A player can
+hand on a copy without the photos and names instead (next section).
 
 **Size.** The blocks change little from one frame to the next, so each is
 kept as its difference to the last block written at the same address
@@ -317,6 +321,49 @@ memory. The linked races of the measurements above passed `link_soak.py`
 delay 32 to 39 ms on average); a side-by-side timing against a build
 without the journal was not made.
 
+### A copy to hand on
+
+`mkgp2-gfx.exe --share <folder>` (in the settings program: 記録の控えを作る...
+on the その他 page, or はい in the window that comes up after a crash or a
+hang, `port/launcher/launcher.c`) writes `<folder>_share` next to the
+folder (`port/platform/debug/share_copy.c`). What it holds, and what it
+does not:
+
+| File | In the copy |
+| --- | --- |
+| `stacks.txt`, `state.txt`, `input.txt`, `memory.txt`, the log (`gfx.log` of the game's folder) | as they are, but the user's folder becomes `%USERPROFILE%`, the account's name `<user>`, and network addresses (not 127.x, not the cabinets' own 192.168.29.x) `x.x.x.x` |
+| `symbols.txt.gz`, `gx_fifo.bin.gz`, `gx_fifo_prev.bin.gz` | as they are (names of functions; the frame's drawing commands, which point at textures but do not hold them) |
+| `card_start.bin` | the card's name replaced by letters Ａ to Ｅ in its pattern: as long as it was, with the same letter where it repeated one (テスト: ＡＢＣ; a card without a name keeps none), its sum made right. ＮＡＭＥ for テスト went out of step where the card was read: a name of another length makes the game read the disc another number of times there |
+| `backup_start.bin` | every time attack record's name that is not one of the game's own, and the name of the last card the cabinet saw, replaced by ＮＡＭＥ; the records' sums and the file's CRC made right |
+| `trail.bin` | everything but what the link wrote into the board's memory: the other players' photos, names, karts and driving, and the camera's pictures. The link's answers and the game's questions to it stay |
+| `mem1.bin.gz`, `image.bin.gz`, `crash.dmp`, `frame.png`, `frame_small.jpg` | left out: the memory holds all of the above, the pictures may show it |
+
+`share.txt` in the copy says what was replaced.
+
+What is lost:
+
+- The memory: `dump_inspect.py` has nothing to read (no heaps, no
+  variables); the stacks, the `where:` lines and the log remain, which is
+  where a crash is traced first (Step 1).
+- A linked game no longer plays back: without the other cabinets' data the
+  game goes apart where it first came in. The client of a two-copy race
+  (dump at retrace 17,999, 39,430 blocks taken out) went apart at retrace
+  824, in the link check at start-up, long before the entry: the
+  `link journal: out of step` line says where. Up to there the playback is
+  the same; the stacks, the `where:` lines and the log of the copy still say
+  where the game was when it died.
+- A game without the link plays back as before. A card play (card named
+  テスト, the cabinet's record holding that name as the last card's; dump at
+  retrace 14,999 in the grand prix race) and its copy (ＡＢＣ on the card,
+  ＮＡＭＥ in the record): the copy played back the same over all 14,998
+  retraces. A copy with only the record's names replaced: the same over
+  14,998 too.
+- The camera: with a camera source set (`MKGP2PC_CAMERA`), the camera's
+  pictures are left out too, and a playback goes apart where the photo was
+  taken.
+- The names are only replaced, not the inputs that typed them: a playback of
+  `input.txt` that includes a name entry types the same name again.
+
 ### Why the race drifted, and what the trail keeps
 
 The countdown waits for Lakitu's voice to end (`clGameSingle::Update` asks
@@ -332,7 +379,11 @@ whole run:
   is kept as the caller, the count, the first value and the last. The
   profiling timers (`ScopedTimer`, `AccumTimer`, about 1000 reads a frame
   that only feed the timing overlay) are left out, by the name of the
-  caller (`port/gfx/diag.c`).
+  caller (`port/gfx/diag.c`), and so is the disc loader's wait between two
+  reads of the same 1 KB page (`WaitIfSamePage` in `DVDLoad.cpp`: it spins
+  66 µs and gives the game nothing). Which reads meet the same page depends
+  on the letters of the card's name, so with it kept a copy with the name
+  replaced went out of step where the card was read ("A copy to hand on").
 - each time the audio thread ran the sound library's steps: how many, and
   after how many of the main thread's takings of the "interrupts" lock
   (`OSDisableInterrupts`, `port/nogfx/os_thread.c`), the lock those steps

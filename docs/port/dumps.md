@@ -47,7 +47,13 @@ came out as the clear colour, black. The other files are still written at
 the end of the frame, so `gx_fifo.bin.gz` keeps the copy.
 
 Dumps hold game data and, when a card is in, the card's contents: they are
-not committed (`dumps/` is in `.gitignore`).
+not committed (`dumps/` is in `.gitignore`). They also hold the player's
+and, in a linked game, the other players' names and photos.
+`mkgp2-gfx.exe --share <folder>` (the settings program: 記録の控えを作る...,
+or the window it shows after a crash or a hang, [launcher.md](launcher.md))
+writes `<folder>_share`, a copy without the memory, the pictures, the names
+and what the link brought; what a playback of such a copy still does:
+[crash_trail.md](crash_trail.md), "A copy to hand on".
 
 ## When the program dies
 
