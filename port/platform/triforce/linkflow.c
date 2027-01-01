@@ -241,6 +241,7 @@ static int none_free(void) {
 
 static int settled(int id) {
   s_claiming = 0;
+  mkgp2pc_netlink_set_active(1);
   s_network = 1;
   s_go = 0;
   s_counting = 0;
@@ -260,7 +261,11 @@ int mkgp2pc_linkflow_begin(int taken) {
     return id != 0 ? settled(id) : none_free();
   }
   if (!s_claiming) {
-    mkgp2pc_netlink_set_active(1);
+    /* The link stays asleep while the number is claimed (the claim has
+     * sockets of its own): switched on now, the game's link objects of the
+     * attract loop would run on it for those frames, under the old number,
+     * and leave their game port and connections to the ones started next
+     * (seen: the entry screen of every copy refusing the others). */
     heard = mkgp2pc_netlink_heard_mask();
     if (mkgp2pc_meet_on()) {
       /* With a room the players are not heard before the link is on, and all

@@ -409,7 +409,13 @@ copy listens on. A copy that hears its number claimed with a smaller nonce,
 or announced, gives it up and claims the next free one; a copy that has the
 number already answers a claim with its announcement at once. The title
 waits those frames (`mkgp2pc_linkflow_choosing`, `PortStartNetwork` gives
--1). Builds from before drop the claim datagram as not understood, and the
+-1) with the link still asleep: the claim has sockets of its own, and the
+link is switched on in the frame the number is settled, just before the
+link objects start again. (Switched on at the start of the claim, the
+attract loop's link objects ran on it for those frames under the old
+number; after the change that gives them back at the title, PR 307, the
+third game in a row then had every copy's entry screen refusing the
+others.) Builds from before drop the claim datagram as not understood, and the
 announcement they send as soon as they take a number makes a claiming copy
 give that number up, so old and new builds still meet.
 
