@@ -147,6 +147,14 @@ once on different `--control` ports and displays.
 | land-smoke | Every landing puff gets 0.4 or 0.45, not the size it was dealt (`--gfx`: the no-graphics build runs no kart effects) | as written: sizes 0.5, 1, 1.6 dealt, 0.4 and 0.45 set (2027-01-01) |
 | flow-ring | The menus' countdown ring never picks its first sprite | as written: previous second never below -1, rings 1-3 only (2027-01-01) |
 | attract-title | The attract title page does not fade in | as written: alpha 0 on its first 30 frames (2027-01-01) |
+| hit-voice | Waluigi and Mametchi read g_hitMessageScales as their hit voice | as written: the build's words 0x3FA66666, 0x3F800000 (read with gdb; .mw_rodata keeps the console's order) (2027-01-01) |
+| tibikko | The shrink potion's burst sound starts three times | as written: 3 per rebound (2027-01-01) |
+| gummi | SE_ITEM_HIT twice at a wall; the bounce's wobble does not cancel | as written: 3 wall bounces; one turn multiplies the size by 1.15 (2027-01-01) |
+| egg | The egg's contents are 0-15 modulo 3 | contents 0-2 from that line; 15 eggs (8/4/3) are too few to see 6:5:5 (2027-01-01) |
+| dossun | A deflected Dossun checks its collision twice | as written (2027-01-01) |
+| uso-alarm | The fake alarm's blend is 0.05 every frame | as written (2027-01-01) |
+| banana-train | A banana train hit asks the announcer with no target | as written: target 0 (2027-01-01) |
+| kakukaku | The kart part items' glows get alpha 0 (`--gfx`) | as written: 334 glow frames, alpha 0 (2027-01-01) |
 
 No fault of the port was found: every result is the original game's.
 The pictures `--shots` keeps show the moment the probe first fires, which

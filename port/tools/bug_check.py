@@ -713,6 +713,170 @@ def check_attract_title(args):
     return rep
 
 
+def probe_items(args, name, items, probes, want=None, limit=300, use_every=1.0):
+    """A GP race with items, ended early once want(run) holds."""
+    return item_race(args, name, items, probes, use_every=use_every, limit=limit, until=want)
+
+
+def check_hit_voice(args):
+    """HitMessageOverlay_Show: Waluigi (11) and Mametchi (12) read past the
+    11 entries of g_hitCharaSE into g_hitMessageScales, whose words
+    SoundMgr_PlaySE masks to sounds above its 0x1EA. Read from the build
+    (the port keeps the console's data order in .mw_rodata)."""
+    rep = Report("original_bugs.md")
+    out = subprocess.run(["gdb", "-q", "-batch", "-ex", "p/x ((int*)g_hitCharaSE)[11]", "-ex", "p/x ((int*)g_hitCharaSE)[12]",
+                          "-ex", "info symbol (char*)g_hitCharaSE+44", args.exe], capture_output=True, text=True).stdout
+    words = [int(w, 16) for w in __import__("re").findall(r"= (0x[0-9a-f]+)", out)]
+    sym = out.strip().splitlines()[-1] if out.strip() else ""
+    rep.agree("entries 11 and 12 are g_hitMessageScales' 1.3f and 1.0f; masked to 0x07A66666, 0x07800000, no sound",
+              words == [0x3FA66666, 0x3F800000] and "g_hitMessageScales" in sym,
+              "%s; %s" % (", ".join("0x%08X" % w for w in words), sym))
+    return rep
+
+
+def check_tibikko(args):
+    """Item_TibikkoGusuri_HitRebound: the burst sound starts three times,
+    once per puff."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "Item_TibikkoGusuri.cpp")
+    se = {"name": "se", "loc": line(f, "            SoundMgr_PlaySE_Positional(SE_ITEM_BURST, self->position);",
+                                     "void Item_TibikkoGusuri_HitRebound("),
+          "vals": {"obj": "(unsigned long)self", "i": "i"}}
+    run = probe_items(args, "tibikko", ["ITEM_TIBIKKO_GUSURI"] * 3, [se],
+                      want=lambda r: len(by_object(r.records("se"))) >= 3)
+    rs = run.records("se")
+    if not rs:
+        rep.unseen("burst sound three times", "no shrink potion hit a kart")
+        return rep
+    per = [len(v) for v in by_object(rs).values()]
+    rep.agree("each rebound starts SE_ITEM_BURST three times", set(per) == {3}, "%d rebounds; sounds each %s" % (len(per), per))
+    return rep
+
+
+def check_gummi(args):
+    """Item_GunyaGummi: SE_ITEM_HIT twice at a wall (Thrown); the bounce's
+    size wobble is taken off at 0.2 and put on at 0.1 (BounceInPlace)."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "Item_GunyaGummi.cpp")
+    wall = {"name": "wall", "loc": line(f, "        SoundMgr_PlaySE_Positional(SE_ITEM_HIT, self->position);",
+                                         "        Item_BounceOffWall(0.05f, 2.0f, self, wallResult, SE_ITEM_HIT, HITFX_MEDIUM);"),
+            "vals": {"obj": "(unsigned long)self"}}
+    a = {"name": "before", "loc": line(f, "    self->scale /= 0.2f * sinf(work->angle) + 1.0f;", "void Item_GunyaGummi_BounceInPlace("),
+         "vals": {"obj": "(unsigned long)self", "scale": "self->scale"}}
+    b = {"name": "after", "loc": line(f, "    int hit = self->CheckCollision();", "void Item_GunyaGummi_BounceInPlace("),
+         "vals": {"obj": "(unsigned long)self", "scale": "self->scale"}}
+    run = probe_items(args, "gummi", ["ITEM_GUNYA_GUMMI"] * 3, [wall, a, b],
+                      want=lambda r: len(r.records("wall")) >= 2 and len(r.records("after")) >= 100)
+    w = run.records("wall")
+    if w:
+        rep.agree("at a wall SE_ITEM_HIT starts a second time after Item_BounceOffWall", True,
+                  "%d wall bounces reached the second start" % len(w))
+    else:
+        rep.unseen("SE_ITEM_HIT twice at a wall", "no gummy met a wall")
+    bef = {(r["obj"], r["f"]): r["scale"] for r in run.records("before")}
+    ratios = [r["scale"] / bef[(r["obj"], r["f"])] for r in run.records("after") if bef.get((r["obj"], r["f"]))]
+    if len(ratios) >= 18:
+        prod = 1.0
+        for x in ratios[:18]:
+            prod *= x
+        rep.agree("the wobble does not cancel over a turn: the size drifts (EaseScale pulls it back)",
+                  abs(prod - 1) > 0.01, "%d bouncing frames; one turn (18 frames) multiplies the size by %.3f; per frame %.3f to %.3f"
+                  % (len(ratios), prod, min(ratios), max(ratios)))
+    else:
+        rep.unseen("the bounce's size drifts", "fewer than 18 bouncing frames")
+    return rep
+
+
+def check_egg(args):
+    """Item_Tick_NazoNoTamago: outside versus the egg's contents are a
+    random 0-15 modulo 3 (the empty egg 6 in 16)."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "Item_NazoNoTamago.cpp")
+    c = {"name": "egg", "loc": line(f, "        self->SetState(ITEM_STATE_ACTIVE);", "                work->contents = Rand_RangeIntMax(15) % EGG_CONTENTS;"),
+         "vals": {"contents": "work->contents"}}
+    r15 = {"name": "rand", "loc": line(f, "                work->contents = Rand_RangeIntMax(15) % EGG_CONTENTS;")}
+    run = probe_items(args, "egg", ["ITEM_NAZO_NO_TAMAGO"] * 3, [c, r15], want=lambda r: len(r.records("egg")) >= 30, limit=400)
+    rs = run.records("egg")
+    if not rs:
+        rep.unseen("egg contents 6/5/5 in 16", "no egg opened")
+        return rep
+    n = [sum(1 for r in rs if r["contents"] == k) for k in range(3)]
+    rep.agree("contents come from the random line, 0 to 2", len(run.records("rand")) == len(rs) and set(r["contents"] for r in rs) <= {0, 1, 2},
+              "%d eggs: contents 0/1/2 = %s (too few to see 6:5:5)" % (len(rs), n))
+    return rep
+
+
+def check_dossun(args):
+    """Item_Dossun_HeldOrFly: a deflected Dossun calls CheckCollision a
+    second time to see that it was deflected."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "ItemObject_Dossun.cpp")
+    second = {"name": "second", "loc": line(f, "            if (self->CheckCollision() == ITEMCOLL_DEFLECTED) {", "void Item_Dossun_HeldOrFly("),
+              "vals": {"obj": "(unsigned long)self"}}
+    run = probe_items(args, "dossun", ["ITEM_DOSSUN"] * 3, [second], want=lambda r: len(r.records("second")) >= 2)
+    rs = run.records("second")
+    if not rs:
+        rep.unseen("CheckCollision twice when deflected", "no Dossun was deflected or blocked")
+        return rep
+    rep.agree("a deflected or blocked Dossun runs CheckCollision again the same frame", True, "%d times" % len(rs))
+    return rep
+
+
+def check_uso_alarm(args):
+    """ItemObject_Tick_UsoAlarm: the blend is set to 0.05 every frame, not
+    raised by 0.05."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "ItemObject_Tick.cpp")
+    t = {"name": "t", "loc": line(f, "    Vec restOffset = { 0.0f, 15.0f, 10.0f };", "void ItemObject_Tick_UsoAlarm("),
+         "vals": {"t": "work->t"}}
+    run = probe_items(args, "uso-alarm", ["ITEM_USO_ALARM"] * 3, [t], want=lambda r: len(r.records("t")) >= 60)
+    rs = run.records("t")
+    if not rs:
+        rep.unseen("blend stays 0.05", "no fake alarm used")
+        return rep
+    vals = sorted({round(r["t"], 4) for r in rs})
+    rep.agree("the blend is 0.05 on every frame", vals == [0.05], "%d frames; blend %s" % (len(rs), vals))
+    return rep
+
+
+def check_banana_train(args):
+    """Item_BananaTrain_Trail: a hit by a car of the train asks the announcer
+    with the train's own target, which it has none of."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "Item_Tick_BananaTrain.cpp")
+    hit = {"name": "hit", "loc": line(f, "            self->SayHit(work->driver);", "void Item_BananaTrain_Trail("),
+           "vals": {"obj": "(unsigned long)self"}}
+    voice = {"name": "voice", "loc": "RaceVoice_OnItemHitKart", "vals": {"kart": "(unsigned long)kart", "target": "(unsigned long)target", "item": "item"}}
+    run = probe_items(args, "banana-train", ["ITEM_BANANA_TRAIN"] * 3, [hit, voice], want=lambda r: len(r.records("hit")) >= 2)
+    hs = run.records("hit")
+    if not hs:
+        rep.unseen("a train hit is never called", "no car of the train hit a kart")
+        return rep
+    frames = {r["f"] for r in hs}
+    vs = [v for v in run.records("voice") if v["f"] in frames]
+    rep.agree("each train hit asks the announcer with no target kart", vs and all(v["target"] == 0 for v in vs),
+              "%d train hits; announcer targets %s" % (len(hs), sorted({hex(v["target"]) for v in vs})))
+    return rep
+
+
+def check_kakukaku(args):
+    """DrawEffect::Kakukaku_FollowItem: the two glows of the kart part items
+    get alpha 0 after their fade was worked out. Needs --gfx."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "DrawEffectSmokeFx.cpp")
+    g = {"name": "glow", "loc": line(f, "                DrawEffect_PlaceChild(group->children[i]);", "void DrawEffect::Kakukaku_FollowItem("),
+         "cond": "i != 0 && this->variant != 0", "vals": {"i": "i", "alpha": "group->children[i]->slot.alpha", "variant": "this->variant"}}
+    run = probe_items(args, "kakukaku", ["ITEM_KAKUKAKU_TIYA", "ITEM_DEKATIBI_TIYA", "ITEM_ONBORO_HANDLE"], [g],
+                      want=lambda r: len(r.records("glow")) >= 200)
+    rs = run.records("glow")
+    if not rs:
+        rep.unseen("the glows have alpha 0", "no kart part item effect (run with --gfx)")
+        return rep
+    rep.agree("children 1 and 2 are placed with alpha 0", {r["alpha"] for r in rs} == {0.0},
+              "%d glow frames, items %s; alpha %s" % (len(rs), sorted({r["variant"] for r in rs}), sorted({r["alpha"] for r in rs})))
+    return rep
+
+
 CHECKS = {
     "last-items": check_last_items,
     "vs-cpu": check_vs_cpu,
@@ -733,6 +897,14 @@ CHECKS = {
     "land-smoke": check_land_smoke,
     "flow-ring": check_flow_ring,
     "attract-title": check_attract_title,
+    "hit-voice": check_hit_voice,
+    "tibikko": check_tibikko,
+    "gummi": check_gummi,
+    "egg": check_egg,
+    "dossun": check_dossun,
+    "uso-alarm": check_uso_alarm,
+    "banana-train": check_banana_train,
+    "kakukaku": check_kakukaku,
 }
 
 
