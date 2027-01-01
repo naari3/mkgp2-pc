@@ -45,6 +45,7 @@ build time; everything else is under `port/`. How to build and run:
 | [`tev_check.md`](tev_check.md) | The colour of a pixel: Aurora's shaders beside the chip's calculation in whole numbers, for every state the game uses (`port/tools/tev_check.py`); fog in the distance |
 | [`texture_check.md`](texture_check.md) | How textures are read: formats, coordinates, and which smaller level the far road gets, beside the console |
 | [`gfxtest.md`](gfxtest.md) | Made-up scenes drawn without the game (`port/tools/gfxtest.py`): Direct3D 12 in CI compared with Vulkan and with the console's formulas; what only a real PC can show |
+| [`disc_image.md`](disc_image.md) | The disc image: how it is checked before and while the game runs (cut off, broken, another version or game, compressed formats, a drive taken away) and what the player is told (`port/tools/disc_check.py`) |
 | [`interruptions.md`](interruptions.md) | What Windows does while the game runs: graphics device lost, sleep, windows and displays, sound devices and controllers coming and going; what the port does and how to try it |
 | [`threads.md`](threads.md) | Every thread beside the game, what it shares and what guards it; how to look for races (helgrind, without drawing) and how to leave the program at bad moments again and again |
 | [`stand_ins.md`](stand_ins.md) | Every function of the console or the cabinet that the port answers with nothing or a constant, what the game does with the result, what was fixed and why the rest stays (`port/tools/stand_in_census.py`) |

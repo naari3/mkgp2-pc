@@ -99,6 +99,7 @@ typedef struct ResetShare {
   char reportDir[600];
   uint32_t left; /* the game ends on purpose (mkgp2pc_reset_leaving) */
   uint32_t deviceLost; /* mkgp2pc_reset_device_lost */
+  char discNote[600];  /* mkgp2pc_reset_disc_note, UTF-8 */
 } ResetShare;
 static ResetShare* s_share;
 
@@ -120,6 +121,14 @@ void mkgp2pc_reset_report(const char* dir, int done) {
 void mkgp2pc_reset_device_lost(void) {
   if (s_share != NULL) {
     s_share->deviceLost = 1;
+  }
+}
+
+/* Something about the disc image that the window after a crash should say
+ * (port/nogfx/dvd_min.c: its contents are not the original's). */
+void mkgp2pc_reset_disc_note(const char* text) {
+  if (s_share != NULL) {
+    snprintf(s_share->discNote, sizeof(s_share->discNote), "%s", text);
   }
 }
 
@@ -260,6 +269,13 @@ static int start_again(const ResetShare* share) {
           ? L"グラフィックドライバーが止まったか、入れ替わったため、画面を描けなくなりました。ゲームを終わりました。\n\n"
             L"カードと記録は、最後に保存したところまで残っています。途中だったレースは残りません。\n\nもう一度起動しますか？"
           : L"ゲームが途中で止まりました。\n\n原因を調べるための記録が gfx.log と dumps フォルダに残っています。\n\nもう一度起動しますか？";
+  static wchar_t withNote[1400];
+  wchar_t note[700];
+  if (share->discNote[0] != 0 && !share->deviceLost &&
+      MultiByteToWideChar(CP_UTF8, 0, share->discNote, -1, note, 700) > 0) {
+    swprintf(withNote, 1400, L"%ls\n\n%ls", note, text);
+    text = withNote;
+  }
   const int answer = box(NULL, text, L"mkgp2-pc", MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
   fprintf(stderr, "ended: the window said so; start again: %s\n", answer == IDYES ? "yes" : "no");
   fflush(stderr);
@@ -310,6 +326,7 @@ static void supervise(void) {
     /* Started without a console (the launcher): the game gets none either. */
     DWORD flags = GetConsoleWindow() != NULL ? 0 : CREATE_NO_WINDOW;
     share->report = share->left = share->deviceLost = 0;
+    share->discNote[0] = 0;
     BOOL ok = CreateProcessW(exe, command, NULL, NULL, TRUE, flags, NULL, NULL, &si, &pi);
     free(command);
     if (!ok) {
@@ -399,6 +416,7 @@ static void restart(void) {
 void mkgp2pc_reset_report(const char* dir, int done) { (void)dir, (void)done; }
 void mkgp2pc_reset_leaving(void) {}
 void mkgp2pc_reset_device_lost(void) {}
+void mkgp2pc_reset_disc_note(const char* text) { (void)text; }
 
 __attribute__((constructor(101))) static void reset_start(void) {
   const char* text = getenv("MKGP2PC_SAVED_REGION");

@@ -293,9 +293,11 @@ static void disc(void) {
 #ifdef _WIN32
   _putenv("MKGP2_ISO=selftest.iso");
   _putenv("MKGP2PC_DISC_WARM=0");
+  _putenv("MKGP2PC_DISC_CHECK=0"); /* made up: not the game's image */
 #else
   setenv("MKGP2_ISO", "selftest.iso", 1);
   setenv("MKGP2PC_DISC_WARM", "0", 1);
+  setenv("MKGP2PC_DISC_CHECK", "0", 1);
 #endif
   uint32_t fi[0x20];
   NUMBER(1, DVDOpen("/DIR/numbers.bin", fi)); /* capitals do not matter */
