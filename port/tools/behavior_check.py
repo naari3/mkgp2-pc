@@ -1518,6 +1518,137 @@ def check_heavybump(args):
     return rep
 
 
+def check_terrain(args):
+    """kart_driving.md, Speed: the terrain probe (terrainL and terrainR are
+    one probe), spdScale and mueScale from the TerrainFlag bits, the 0.7 cut
+    when the slowdown rises, the wheel rumbling on a wood road. Round 1 of
+    cups 1 to 8, the wheel pulled off the racing line now and then."""
+    rep = Report("kart_driving.md")
+    M = "this->movement.ptr_->"
+    car = {"name": "car", "loc": "clCarObject::MainUpdate", "cond": PLAYER, "every": 3,
+           "vals": {"tl": M + "terrainL", "tr": M + "terrainR", "mue": M + "mueScale", "spd": M + "spdScale",
+                    "air": M + "airborne", "cup": "g_cupId", "variant": "g_courseVariantIdx"}}
+    ln = line_of("src/game/kartmove/KartMovement.cpp", "                velocity.Scale(0.7f);")
+    cut = {"name": "cut", "loc": "KartMovement.cpp:%d" % ln, "vals": {"t": "terrainR", "v": "currentSpeed"}}
+    shake = {"name": "shake", "loc": "StrPcb::StartShake", "cond": "frames == 3"}
+    recs = {"car": [], "cut": [], "shake": []}
+    runs = []
+    for cup in range(1, 9):  # CUP_MR to CUP_DN
+        run = Run(args, "terrain%d" % cup, [MENU_PROBE, car, cut, shake])
+        try:
+            run.to_race(choice={"g_cupId": cup, "g_roundIndex": 0})
+            run.wait_race_started()
+            run.send("autodrive on plain", "wait 600")
+            end, k = time.time() + 300, 0
+            while time.time() < end and not race_ended(run):
+                k += 1
+                run.send("autodrive off", "accel 1", "steer %s" % ("0.9" if k % 2 else "-0.9"), "wait 70",
+                         "steer 0", "autodrive on plain", "wait 500")
+        finally:
+            run.stop()
+        for key in recs:
+            recs[key] += run.records(key)
+        runs.append((run.records("car"), run.records("shake")))
+    cars = [r for r in recs["car"] if not r["air"]]
+    rep.agree("terrainL and terrainR are the same probe", all(r["tl"] == r["tr"] for r in recs["car"]),
+              "%d samples" % len(recs["car"]))
+
+    def want(flags, cup, variant):
+        if cup == 2 and flags & 0x80:        # CUP_DK: mud splash read as water, SLIP2 also slows
+            flags = (flags & ~0xF00080) | 0x40 | (flags & 0x800000) | (0x100000 if flags & 0x800000 else 0)
+        spd = 0.56 if flags & 0x100000 else 0.42 if flags & 0x400000 else 1.0
+        mue = 0.9 if cup == 2 and variant == 1 else 1.0
+        mue *= (0.63 if flags & 0x200000 else 1.0) * (0.56 if flags & 0x800000 else 1.0)
+        return spd, mue
+    seen, bad = {}, []
+    for r in cars:
+        spd, mue = want(r["tl"], r["cup"], r["variant"])
+        seen.setdefault(hex(r["tl"]), (round(r["spd"], 2), round(r["mue"], 2)))
+        if abs(r["spd"] - spd) > 1e-3 or abs(r["mue"] - mue) > 1e-3:
+            bad.append((hex(r["tl"]), r["spd"], r["mue"], spd, mue))
+    # a sample can fall in the frame the surface changes: allow a few
+    rep.agree("spdScale and mueScale follow the surface's bits", len(bad) <= len(cars) // 200,
+              "surfaces met (spdScale, mueScale): %s; %d of %d samples off %s" % (seen, len(bad), len(cars), bad[:3]))
+    rep.add("the velocity cut to 0.7 onto a slower surface", "measured",
+            "%d cuts: %s" % (len(recs["cut"]), [(hex(r["t"]), round(r["v"])) for r in recs["cut"][:8]]))
+    import bisect
+    on_wood = sum(1 for r in recs["car"] if r["tl"] == 0x4)
+    shaken = 0
+    for cars_k, shakes_k in runs:  # frame numbers start again in each run
+        fs = [r["f"] for r in cars_k]
+        for r in shakes_k:
+            i = bisect.bisect_right(fs, r["f"]) - 1
+            if i >= 0 and cars_k[i]["tl"] == 0x4:
+                shaken += 1
+    if on_wood:
+        rep.agree("the wheel rumbles on a wood road", shaken >= 0.8 * on_wood,
+                  "%d rumbles in %d samples (every third frame) on the wood road" % (shaken, on_wood))
+    else:
+        rep.unseen("the wheel rumbles on a wood road", "no wood road met")
+    return rep
+
+
+def check_cpuboost(args):
+    """cpu_karts.md, Items: a computer kart's dash mushroom (EFFECT_DASH,
+    SetItemBoost) scales each frame's movement by 1 + 0.0125 * boostTimer,
+    the timer running from 120 down; clEnemyRunInterface::speed is in units
+    an hour (TravelForward moves speed / 60^3 a frame). The first computer
+    kart to run its frame is handed the mushroom six times."""
+    rep = Report("cpu_karts.md")
+    mv = {"name": "mv", "loc": "clEnemyRunInterface::UpdateMovement", "cond": "this->kartId == $boostkart",
+          "vals": {"t": "this->boostTimer", "ib": "this->itemBoost", "px": "this->position.x", "pz": "this->position.z",
+                   "qx": "this->previous.x", "qz": "this->previous.z", "spd": "this->speed"}}
+    sb = {"name": "sb", "loc": "clEnemyRunInterface::SetItemBoost", "vals": {"flag": "flag", "k": "this->kartId"},
+          "callers": 2}
+    th = {"name": "th", "loc": "clEnemyThink::Update", "mailbox": True, "quiet": True}
+    run = Run(args, "cpuboost", [MENU_PROBE, mv, sb, th])
+    try:
+        run.to_race()
+        run.wait_race_started()
+        run.send("autodrive on plain", "wait 400")
+        for i in range(6):
+            # what an item box does for a computer kart (extra_plays.py give_cpu): the dash mushroom, due at once
+            run.mailbox("set var *(int*)((char*)this+0x9C) = 0x17", "set var *(int*)((char*)this+0x98) = 1",
+                        "set $boostkart = ((clEnemyThink *)this)->kartId")
+            run.mailbox_done()
+            run.send("wait 400")
+    finally:
+        run.stop()
+    import math
+    mv, sbs = run.records("mv"), run.records("sb")
+    if not sbs:
+        rep.unseen("a computer kart's dash mushroom boosts it", "no SetItemBoost")
+        return rep
+    by_f = {r["f"]: r for r in mv}
+    ratios, speeds = [], []
+    for b in sbs:
+        # the timer is set to 120 in the frame after SetItemBoost (records are
+        # taken at UpdateMovement's entry, so they show the frame before)
+        f0 = next((f for f in range(b["f"] + 1, b["f"] + 4) if by_f.get(f, {}).get("t") == 120), None)
+        if f0 is None:
+            continue
+        r0 = by_f[f0]
+        for k in range(1, 121):
+            r, prev = by_f.get(f0 + k), by_f.get(f0 + k - 1)
+            if not r or not prev or prev["t"] <= 0:
+                break
+            step = math.hypot(r["px"] - r["qx"], r["pz"] - r["qz"])
+            base = prev["spd"] / 216000.0
+            ratios.append((prev["t"], step / base if base else 0))
+        speeds.append(r0["spd"] / 216000.0)
+    # the step also carries slopes, turns and pushes, so only the shape is
+    # tested: about 2.5 times at first, back to about 1 two seconds later
+    first = [q for t, q in ratios if t == 120]
+    last = [q for t, q in ratios if t <= 3]
+    ok = first and last and all(q > 2.0 for q in first) and all(q < 1.3 for q in last)
+    rep.agree("the movement is scaled by 1 + 0.0125 * boostTimer from 120 down", bool(ok),
+              "%d boosts, %d frames; step / (speed / 60^3) with the timer at 120, 60, 2 (expected 2.5, 1.75, 1.03): %s" % (
+                  len(sbs), len(ratios), [round(q, 2) for t, q in ratios if t in (120, 60, 2)][:6]))
+    rep.add("speed is in units an hour", "measured", "speed / 60^3 before the boost: %s units a frame" %
+            [round(x, 2) for x in speeds])
+    return rep
+
+
 CHECKS = {
     "link": check_link,
     "testmode": check_testmode,
@@ -1539,6 +1670,8 @@ CHECKS = {
     "drift": check_drift,
     "lane": check_lane,
     "heavybump": check_heavybump,
+    "terrain": check_terrain,
+    "cpuboost": check_cpuboost,
 }
 
 
