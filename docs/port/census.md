@@ -3941,7 +3941,7 @@ and is for tests only.
 3. Frame k+1: the answer is decoded (`JvsTx_OnTransferDone`), read
    (`JvsInput_Poll`, `InputManager::TickAndDispatch`), and the game logic
    and drawing of frame k+1 use it. The keyboard's wheel turns 0x0C00 a
-   frame toward the side held (full lock in about 10 frames); the first
+   frame toward the side held (full lock in 7 frames); the first
    step comes in this frame.
 4. End of frame k+1: `aurora_end_frame` hands the frame to Aurora's
    rendering thread, which submits it and presents; the display shows it at
@@ -5010,3 +5010,11 @@ the game asks (the cabinet, calculated: 7.5) and waits 10 to 20 ms in it (15), s
 the delay was left alone. Repaired: a slow disc image stopped the sound with the
 game, and a game kept still for more than 1.6 s repeated its last 2.2 s of music.
 Linux and Wine; not real Windows.
+
+## 116. Wheel, pedals and keys against the cabinet (2027-01-01)
+
+[controller.md](controller.md), "Measured against the cabinet"; `input_check.py`. Both
+ends, the centre, left against right, the pedals' free play and the steps are the
+cabinet's. Repaired: a steering key let go was felt 3 frames late, and a wheel's
+pedals counted as half pressed until each had moved once. New setting `pedalrange=`.
+Linux with made-up controllers.
