@@ -581,7 +581,7 @@ class Game:
             self.send("press item 4")
             self.send("wait 40")
         self.send("wait 200")
-        self.send("autodrive on")
+        self.send("autodrive on plain")
         self.send("wait 900")
 
     def quit(self):

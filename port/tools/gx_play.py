@@ -112,7 +112,7 @@ def play(args, k, spec):
                 do("release cancel")
         else:
             return name, "the race did not start"
-        do("autodrive on")
+        do("autodrive on plain")
         now = 0
         for at in args.at:
             do(f"wait {at - now}")

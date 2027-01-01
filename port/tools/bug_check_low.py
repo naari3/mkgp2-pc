@@ -15,7 +15,7 @@ from bug_check import Report, SRC, line, gfx_env
 from bug_check_hi import gp_race
 
 
-def race_with(args, name, choice, probes, limit=300, use_every=1.0, until=None, drive=("autodrive on",)):
+def race_with(args, name, choice, probes, limit=300, use_every=1.0, until=None, drive=("autodrive on plain",)):
     """A GP race with globals set before it (choice: {name: value}, e.g. the
     roulette's g_roundItemChoices[i] and g_characterId), the player on
     autodrive (or what drive sends) pressing the item button every

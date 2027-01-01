@@ -213,7 +213,7 @@ def play(g, kind, rnd, note):
     races = 0
     while True:
         info = race_info()
-        g.send("wait 120", "autodrive on")
+        g.send("wait 120", "autodrive on plain")
         if kind == "quit_mid" and races == 0:
             g.send("wait 600")
             seen["races"].append(info)

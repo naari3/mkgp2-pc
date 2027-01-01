@@ -149,7 +149,7 @@ def main():
         else:
             raise RuntimeError("the race did not start")
         part("menus and loading")
-        do("autodrive on")
+        do("autodrive on plain")
         part("race", args.race)
         key("F10")
         time.sleep(args.race / 2)

@@ -150,7 +150,7 @@ def run_case(args, case, card, slot):
             d = run.status()
             if d.get("flow") == "4":
                 if not raced and d.get("race_started") == "1":
-                    run.send("autodrive on")
+                    run.send("autodrive on plain")
                     raced = True
                 time.sleep(1)
                 continue

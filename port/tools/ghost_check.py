@@ -176,7 +176,7 @@ def play1(args, port, spec, frames_of):
                 nodes.append((float(m.group(1)), float(m.group(3))))
         c.send("clock hold")                # TIME stops: the race lasts until the ghost is done
         if args.drive:
-            c.send("autodrive on")
+            c.send("autodrive on plain")
         laps = u32("g_totalLaps")
         goal = 0.0
         far, last_lap, frame, t0 = 0.0, 0, 0, time.time()

@@ -86,13 +86,13 @@ English. The network, card, controller and ISO settings stay there too.
 | なめらかな影 | `shadow_smooth` | at once |
 | ハイレゾテクスチャ (stays off when there is no folder `hires`) | `hires` | at once |
 | シェーダーを待たない | `async_pipelines` | at once |
-| ウィンドウのリサイズ (unstable on Windows, build.md) | `resizable` | next start |
+| ウィンドウのリサイズ (marked unstable: dragging the frame was never tried on a PC with a graphics card since the crash of the first Dawn package was fixed, build.md) | `resizable` | next start |
 
 Left / Right (or Enter) change a row. A value that is not in force yet has a
 `*` behind it and the row's note says "* は次回の起動から変わります". Window
 size, aspect, backend and anti-aliasing are given to the rendering library
 when the window is made; changing the window's size in a running game is
-what crashed on Windows (build.md), so none of them is tried live.
+what crashed on Windows with the first 32-bit Dawn package (build.md), so none of them is tried live.
 
 キー入力 lists the 24 actions with their two keys. Enter on an action opens
 its page: キー 1 / キー 2 (Enter, then the new key; Esc leaves it), and

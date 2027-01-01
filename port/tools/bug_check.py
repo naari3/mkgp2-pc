@@ -81,7 +81,7 @@ def item_race(args, name, items, probes, use_every=1.0, limit=420, until=None, s
     try:
         run.to_race(choice, limit=600 if args.gfx else 300)
         run.wait_race_started(600 if args.gfx else 120)
-        run.send("autodrive on")
+        run.send("autodrive on plain")
         end = time.time() + limit
         while time.time() < end and not B.race_ended(run):
             run.send("press item 4")
@@ -449,7 +449,7 @@ def versus(args, name, probes, course=None, limit=90):
             time.sleep(0.7)
         for r in runs:
             r.wait_race_started(600 if args.gfx else 300)
-            r.send("autodrive on")
+            r.send("autodrive on plain")
         end = time.time() + limit
         while time.time() < end:
             time.sleep(min(15, max(0, end - time.time())))
@@ -545,7 +545,7 @@ def card_run(args, name, probes, card, cup=None, plays=1, limit=900):  # cup: a 
                         run.race_from = int(d["retrace"])
                         break
                     if not raced and d.get("race_started") == "1":
-                        run.send("autodrive on")
+                        run.send("autodrive on plain")
                         raced = True
                 elif raced and d.get("flow") == "3" and d.get("scene") == "2":
                     break
@@ -610,7 +610,7 @@ def check_overtake(args):
     try:
         run.to_race()
         run.wait_race_started()
-        run.send("autodrive on")
+        run.send("autodrive on plain")
         B.wait_race_end(run, 600)
     finally:
         run.stop()
@@ -647,7 +647,7 @@ def check_land_smoke(args):
     try:
         run.to_race()
         run.wait_race_started()
-        run.send("autodrive on")
+        run.send("autodrive on plain")
         end = time.time() + 300
         while time.time() < end and not B.race_ended(run) and len(run.records("puff")) < 200:
             time.sleep(1)
@@ -1097,7 +1097,7 @@ def check_tlut(args):
     try:
         run.to_race(limit=600 if args.gfx else 300)
         run.wait_race_started()
-        run.send("autodrive on")
+        run.send("autodrive on plain")
         time.sleep(60)
     finally:
         run.stop()

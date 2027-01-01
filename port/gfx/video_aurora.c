@@ -1464,7 +1464,13 @@ static void slow_graphics_card(void) {
 static void modal_start(void);
 int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*), int (*shot_state)(void),
                     bool (*write)(const char*, const uint8_t*, uint32_t, uint32_t));
+int mkgp2pc_share_copy(const char* folder); /* port/platform/debug/share_copy.c */
 int __wrap_main(int argc, char** argv) {
+  /* the settings program's 控えを作る: a copy of a dump folder without the
+   * photos and names, and nothing else */
+  if (argc >= 3 && strcmp(argv[1], "--share") == 0) {
+    return mkgp2pc_share_copy(argv[2]);
+  }
   mkgp2pc_diag_install();
   mkgp2pc_diag_extra = &crash_extra;
   AuroraConfig config;

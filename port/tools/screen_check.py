@@ -89,7 +89,7 @@ PLAYS = {
                         1500: "demo1", 2400: "demo2", 3600: "demo3"}),
     "gp": dict(input=GP_INPUT, shots={**GP_SHOTS, 3000: "race1", 4000: "race2", 6000: "race3"},
                # autodrive from the countdown's end (2874 on 12-31, 2907 on 12-22): before both
-               ctl={2860: ["autodrive on"]}, after="race_ended", after_shots=[60, 300, 600, 900, 1200, 1500]),
+               ctl={2860: ["autodrive on plain"]}, after="race_ended", after_shots=[60, 300, 600, 900, 1200, 1500]),
     # the gp play without the race to its goal: for the daily check (--plays quick)
     "menus": dict(input=GP_INPUT, shots={**GP_SHOTS, 3000: "race1"}),
     # card reader on, no card: the NOTICE lasts longer, then the card offer and the name entry

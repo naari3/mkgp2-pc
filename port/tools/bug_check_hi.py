@@ -22,7 +22,7 @@ def gp_race(args, name, probes, after=900, limit=600, choice=None, until=None):
     try:
         run.to_race(choice, limit=600 if args.gfx else 300)
         run.wait_race_started(600 if args.gfx else 120)
-        run.send("autodrive on")
+        run.send("autodrive on plain")
         end = time.time() + limit
         while time.time() < end and not B.race_ended(run):
             if until and until(run):
@@ -238,7 +238,7 @@ def versus_n(args, name, probes, copies, limit=90):
             raise RuntimeError("%s: not all copies reached the race: %s" % (name, [r.status() for r in runs]))
         for r in runs:
             r.wait_race_started(600 if args.gfx else 300)
-            r.send("autodrive on")
+            r.send("autodrive on plain")
         humans = [len([1 for s in r.send("karts")[1] if s.startswith("kart ")]) for r in runs]
         if humans != [copies] * copies:
             raise RuntimeError("%s: the copies are not in one race (karts seen %s)" % (name, humans))

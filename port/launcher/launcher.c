@@ -25,6 +25,7 @@
 #include <commdlg.h>
 #include <objbase.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <mfidl.h>
 #include <mfobjects.h>
 #include <stdbool.h>
@@ -782,7 +783,7 @@ enum {
   ID_ASPECT, ID_WIDE_HUD, ID_SCALE, ID_BACKEND, ID_RESIZABLE, ID_SHADOW, ID_FAST, ID_ASYNC, ID_GOODS, ID_HIRES, ID_HIRES_MAKE, ID_AA,
   ID_LINK, ID_PCB, ID_PEERS, ID_PORT, ID_ROOM, ID_SERVER,
   ID_KEYS, ID_KEY_SET1, ID_KEY_SET2, ID_KEY_CLEAR1, ID_KEY_CLEAR2, ID_KEY_RESET,
-  ID_EXTRA, ID_OPEN_LOG, ID_OPEN_FOLDER,
+  ID_EXTRA, ID_OPEN_LOG, ID_OPEN_FOLDER, ID_SHARE,
   ID_PAD_ON, ID_PAD_RUMBLE, ID_PAD_DEVICE, ID_PAD_FIND, ID_PADS, ID_PAD_SET, ID_PAD_CLEAR, ID_PAD_DEFAULT, ID_PAD_RESET, ID_PAD_DEADZONE,
   ID_PAD_RANGE, ID_PAD_PEDAL_RANGE, ID_PAD_CURVE, ID_PAD_PEDAL_CURVE,
 };
@@ -1087,6 +1088,7 @@ static void create_controls(void) {
      W, 200, ID_EXTRA);
   button(4, L"ログを開く", X, y + 262, 120, ID_OPEN_LOG);
   button(4, L"フォルダを開く", X + 128, y + 262, 140, ID_OPEN_FOLDER);
+  button(4, L"記録の控えを作る...", X + 276, y + 262, 160, ID_SHARE);
 
   /* below the tabs */
   mk(-1, L"STATIC", L"", SS_LEFT | SS_ENDELLIPSIS | WS_VISIBLE, 0, 12, 426, 300, 20, ID_STATUS);
@@ -2021,7 +2023,125 @@ static FILETIME ini_time(void) {
   return data.ftLastWriteTime;
 }
 
+/* ---- the game's dump folders and their copies to hand on -----------------------
+ *
+ * A crash (dumps\crash_...) or a hang (dumps\hang_f...) leaves a folder with
+ * the game's memory, the screen, the card, the cabinet's records and, in a
+ * linked game, what the other cabinets sent: their photos and names among
+ * it. mkgp2-gfx.exe --share <folder> writes <folder>_share without them
+ * (port/platform/debug/share_copy.c, docs/port/crash_trail.md). */
+static void open_path(const wchar_t* name);
+static wchar_t g_newestDump[MAX_PATH]; /* "crash_..." before the game started */
+
+/* The crash or hang folder written last, "" none. */
+static void newest_dump(wchar_t* name, int size) {
+  static const wchar_t* const patterns[] = {L"dumps\\crash_*", L"dumps\\hang_*"};
+  FILETIME best = {0, 0};
+  name[0] = 0;
+  for (int i = 0; i < 2; i++) {
+    wchar_t pattern[MAX_PATH];
+    WIN32_FIND_DATAW fd;
+    dir_path(pattern, patterns[i]);
+    HANDLE h = FindFirstFileW(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE) continue;
+    do {
+      if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && wcsstr(fd.cFileName, L"_share") == NULL &&
+          CompareFileTime(&fd.ftCreationTime, &best) > 0) {
+        best = fd.ftCreationTime;
+        swprintf(name, size, L"%ls", fd.cFileName);
+      }
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+  }
+}
+
+/* Makes <folder>_share (folder relative to this one, or whole) and opens it. */
+static void share_folder(const wchar_t* folder) {
+  wchar_t exe[MAX_PATH], command[2 * MAX_PATH], out[2 * MAX_PATH];
+  dir_path(exe, GAME_EXE);
+  size_t n = wcslen(g_dir);
+  if (_wcsnicmp(folder, g_dir, n) == 0) {
+    folder += n; /* relative: the game reads its arguments in the system's code page */
+  }
+  swprintf(command, LEN(command), L"\"%ls\" --share \"%ls\"", exe, folder);
+  STARTUPINFOW si;
+  PROCESS_INFORMATION pi;
+  ZeroMemory(&si, sizeof(si));
+  si.cb = sizeof(si);
+  set_status(L"控えを作っています...");
+  if (!CreateProcessW(exe, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, g_dir, &si, &pi)) {
+    set_status(L"控えを作れませんでした（ゲーム本体が起動できません）");
+    return;
+  }
+  DWORD code = 1;
+  WaitForSingleObject(pi.hProcess, 120000);
+  GetExitCodeProcess(pi.hProcess, &code);
+  CloseHandle(pi.hThread);
+  CloseHandle(pi.hProcess);
+  if (folder[0] != 0 && folder[1] == L':') {
+    swprintf(out, LEN(out), L"%ls_share", folder);
+  } else {
+    swprintf(out, LEN(out), L"%ls%ls_share", g_dir, folder);
+  }
+  if (GetFileAttributesW(out) == INVALID_FILE_ATTRIBUTES) {
+    set_status(L"控えを作れませんでした");
+    return;
+  }
+  set_status(code == 0 ? L"控えを作りました（写真と名前を抜いたもの）" : L"控えを作りました（trail.bin は読めず、入っていません）");
+  ShellExecuteW(g_wnd, L"open", out, NULL, g_dir, SW_SHOWNORMAL);
+}
+
+static int CALLBACK share_pick_start(HWND wnd, UINT msg, LPARAM lp, LPARAM data) {
+  (void)lp;
+  if (msg == BFFM_INITIALIZED) SendMessageW(wnd, BFFM_SETSELECTIONW, TRUE, data);
+  return 0;
+}
+/* 記録の控えを作る...: a dump folder chosen by the player. */
+static void share_pick(void) {
+  wchar_t start[MAX_PATH], path[MAX_PATH];
+  dir_path(start, L"dumps");
+  BROWSEINFOW bi;
+  ZeroMemory(&bi, sizeof(bi));
+  bi.hwndOwner = g_wnd;
+  bi.lpszTitle = L"控えを作る記録のフォルダ（dumps の中の crash_... や hang_...）を選んでください。"
+                 L"写真と名前を抜いた控えが、その隣に「_share」を付けた名前でできます。";
+  bi.ulFlags = BIF_RETURNONLYFSDIRS;
+  bi.lpfn = share_pick_start;
+  bi.lParam = (LPARAM)start;
+  PIDLIST_ABSOLUTE id = SHBrowseForFolderW(&bi);
+  if (id == NULL) return;
+  const BOOL ok = SHGetPathFromIDListW(id, path);
+  ILFree(id);
+  if (ok) share_folder(path);
+}
+
+/* After the game: a crash or hang folder it wrote is named, with what it
+ * holds and the offer of a copy to hand on. */
+static void dump_notice(void) {
+  wchar_t name[MAX_PATH], box[1600], folder[MAX_PATH];
+  newest_dump(name, LEN(name));
+  if (name[0] == 0 || wcscmp(name, g_newestDump) == 0) return;
+  wcscpy(g_newestDump, name);
+  swprintf(folder, LEN(folder), L"dumps\\%ls", name);
+  swprintf(box, LEN(box),
+           L"ゲームが%lsときの記録を残しました。\n%ls%ls\n\n"
+           L"原因を調べるには、このフォルダと gfx.log を開発者に渡してください。\n\n"
+           L"このフォルダには、ゲームのメモリと画面、カードと筐体の記録（名前やタイムアタックの記録）、"
+           L"操作の記録が入っています。通信対戦では、相手から届いたもの"
+           L"（顔写真、名前、カート、走り）も入ります。カメラを使っていれば、自分の顔写真も入ります。\n\n"
+           L"知らない人に渡すときは、写真と名前を抜いた「控え」を作れます。控えでも、どこで止まったかと、"
+           L"一人プレイの流し直しはできます。通信対戦の流し直しはできません。\n\n"
+           L"はい: 控えを作って開く　　いいえ: 記録のフォルダを開く　　キャンセル: 閉じる",
+           wcsncmp(name, L"hang_", 5) == 0 ? L"止まった" : L"落ちた", g_dir, folder);
+  switch (MessageBoxW(g_wnd, box, L"mkgp2-pc 設定", MB_YESNOCANCEL | MB_ICONINFORMATION | MB_DEFBUTTON3)) {
+  case IDYES: share_folder(folder); break;
+  case IDNO: open_path(folder); break;
+  default: break;
+  }
+}
+
 static void game_started(void) {
+  newest_dump(g_newestDump, LEN(g_newestDump));
   g_iniTime = ini_time();
   EnableWindow(GetDlgItem(g_wnd, ID_START), FALSE);
   set_status(L"実行中");
@@ -2106,6 +2226,8 @@ static void game_poll(void) {
              L"ビルドでできたフォルダ（dist）の中身を、まとめてもう一度このフォルダにコピーしてください。\n%ls",
              (unsigned long)code, why, g_dir);
     MessageBoxW(g_wnd, box, L"mkgp2-pc 設定", MB_OK | MB_ICONERROR);
+  } else {
+    dump_notice();
   }
 }
 
@@ -2212,6 +2334,7 @@ static LRESULT CALLBACK main_proc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp) {
       break;
     case ID_OPEN_LOG: open_path(LOG_NAME); break;
     case ID_OPEN_FOLDER: open_path(L""); break;
+    case ID_SHARE: share_pick(); break;
     }
     return 0;
   case WM_NOTIFY: {

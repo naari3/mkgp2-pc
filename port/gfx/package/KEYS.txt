@@ -16,8 +16,15 @@ Keyboard (the game window needs the focus)
                  inputs, memory and where every thread was
   F10            full speed on / off: the game runs as fast as the machine
                  can, the window still shows about 60 pictures a second;
-                 Tab does the same while held
+                 Tab does the same while held. In a linked race the other
+                 cabinets keep their own pace
+  F8             enlarged textures (hires folder) on / off
+  F3 / F4        the game's debug output / its next page
+  PageUp, PageDown, End, Home
+                 the buttons of the developers' scenes (debug menu only)
 These are the default keys. mkgp2-launcher.exe (the settings window, in
 Japanese) changes them, picks the ISO, the window size and the other
 settings, and starts the game.
+README.txt (in Japanese) says what the files in this folder are, and what a
+crash folder holds and how to make a copy of it without photos and names.
 Sound: effects and music through the default playback device.
