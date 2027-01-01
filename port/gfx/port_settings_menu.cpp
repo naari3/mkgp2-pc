@@ -138,7 +138,7 @@ Item restart_row(Text label, std::function<Text()> value, std::function<void(int
 
 /* the note of the row 高解像度のテクスチャ (filled in on the menu's thread) */
 char s_hiresNoteEn[120], s_hiresNoteJa[160], s_hiresNoteGame[160];
-constexpr const char* kHiresUnreadJa = "読めないテクスチャ %u 枚は元のまま (ランチャーで作り直せます)";
+constexpr const char* kHiresUnreadJa = "読めないテクスチャ %u 枚 (ランチャーで作り直せます)";
 void hires_note_update() {
   const unsigned n = mkgp2pc_hires_unread();
   if (n == 0) {

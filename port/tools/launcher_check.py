@@ -140,15 +140,22 @@ FILES = {
     "files_missing": ("# mkgp2-pc files 1\r\nSIZE mkgp2-gfx.exe\r\n123 webgpu_dawn.dll\r\n", GOOD, "ゲームに要るファイルがありません"),
     "files_other": ("# mkgp2-pc files 1\r\n7 mkgp2-gfx.exe\r\n", GOOD, "ほかのビルド"),
     "files_same": ("# mkgp2-pc files 1\r\nSIZE mkgp2-gfx.exe\r\n", GOOD, None),
+    # a file of another size that the player has said yes to (files_accepted)
+    "files_accepted": ("# mkgp2-pc files 1\r\n7 mkgp2-gfx.exe\r\n", GOOD.replace("card=1", "card=1\nfiles_accepted=ACCEPTED"), None),
+    # the shader list of the first lists: merged when copied, not compared
+    "files_seed": ("# mkgp2-pc files 1\r\nSIZE mkgp2-gfx.exe\r\n9 initial_pipeline_cache.db\r\n", GOOD, None),
     "hires_missing": (None, GOOD.replace("card=1", "card=1\nhires=1"), "hires フォルダがありません"),
 }
 
 
 def files_case(wine, name):
     listed, ini, words = FILES[name]
-    d = folder(name, u16(ini))
+    size = os.path.getsize(os.path.join(WORK, "standin.exe"))
+    accepted = 2166136261
+    for c in f"mkgp2-gfx.exe:{size}\n".encode():
+        accepted = ((accepted ^ c) * 16777619) & 0xFFFFFFFF
+    d = folder(name, u16(ini.replace("ACCEPTED", f"{accepted:08x}")))
     if listed is not None:
-        size = os.path.getsize(os.path.join(d, "mkgp2-gfx.exe"))
         with open(os.path.join(d, "mkgp2-files.txt"), "w", newline="") as f:
             f.write(listed.replace("SIZE", str(size)))
     log = wine.run(d)
