@@ -246,10 +246,13 @@ void mkgp2pc_os_time_hold(int hold) {
  *   - every value OSGetTime gave the game's main thread;
  *   - each time the audio thread ran the sound library's steps: how many,
  *     and after how many of the main thread's takings of the "interrupts"
- *     lock (port/nogfx/os_thread.c), which is the lock those steps hold.
+ *     lock (port/nogfx/os_thread.c), which is the lock those steps hold;
+ *   - which of the main thread's questions for an answer of the media board
+ *     found one (the answers come on the board's own thread).
  * A dump or crash folder carries them as trail.bin; MKGP2PC_TRAIL_FILE=
- * trail.bin hands the same times back to the main thread and runs the sound
- * steps on the main thread at the same places, so that a playback of
+ * trail.bin hands the same times back to the main thread, runs the sound
+ * steps on the main thread at the same places and gives the media board's
+ * answers at the same questions, so that a playback of
  * input.txt sees what the recorded run saw. Nothing changes in a normal
  * run but the recording.
  */
@@ -257,7 +260,7 @@ typedef struct {
   uint8_t* blocks[1024]; /* 64 KB each, never moved: a dying thread may read them */
   uint32_t used;         /* bytes */
 } TrailLog;
-static TrailLog s_timeLog, s_soundLog, s_tailLog;
+static TrailLog s_timeLog, s_soundLog, s_replyLog, s_tailLog;
 static void trail_put(TrailLog* log, uint8_t byte) {
   const uint32_t block = log->used >> 16;
   if (block >= 1024) {
@@ -281,10 +284,10 @@ static int trail_room(void) {
     s_trailLimit = (uint32_t)((kb < 65536 ? kb : 65536) * 1024);
     s_trailFull = 0;
   }
-  if (!s_trailFull && s_timeLog.used + s_soundLog.used + 64 > s_trailLimit) {
+  if (!s_trailFull && s_timeLog.used + s_soundLog.used + s_replyLog.used + 64 > s_trailLimit) {
     s_trailFull = 1;
     fprintf(stderr, "trail: %u KB kept, the limit; the rest of this run is not kept (a playback goes by the wall clock after retrace %u)\n",
-            (unsigned)((s_timeLog.used + s_soundLog.used) >> 10), (unsigned)mkgp2pc_os_retrace);
+            (unsigned)((s_timeLog.used + s_soundLog.used + s_replyLog.used) >> 10), (unsigned)mkgp2pc_os_retrace);
   }
   return !s_trailFull;
 }
@@ -305,9 +308,10 @@ int mkgp2pc_on_main_thread(void) {
   return s_isMain;
 }
 
-/* the playback side: the file's two logs, read from the front */
+/* the playback side: the file's three logs, read from the front */
 static uint8_t* s_play;
-static size_t s_playTime, s_playTimeEnd, s_playSound, s_playSoundEnd;
+static size_t s_playTime, s_playTimeEnd, s_playSound, s_playSoundEnd, s_playReply, s_playReplyEnd;
+static uint64_t s_nextReplyAt = UINT64_MAX; /* the main thread's question that saw the next answer */
 static int64_t s_lastTime;      /* the last value recorded (or handed back) */
 static uint64_t s_nextSoundAt;  /* the main thread's lock count of the next sound steps */
 static uint32_t s_nextSoundSteps;
@@ -349,20 +353,27 @@ static int trail_playing(void) {
     const long n = ftell(f);
     fseek(f, 0, SEEK_SET);
     s_play = n > 16 ? (uint8_t*)malloc((size_t)n) : NULL;
-    if (s_play != NULL && fread(s_play, 1, (size_t)n, f) == (size_t)n && memcmp(s_play, "MKTRL1\0\0", 8) == 0) {
-      const uint32_t timeBytes = (uint32_t)s_play[8] | (uint32_t)s_play[9] << 8 | (uint32_t)s_play[10] << 16 |
-                                 (uint32_t)s_play[11] << 24;
-      const uint32_t soundBytes = (uint32_t)s_play[12] | (uint32_t)s_play[13] << 8 | (uint32_t)s_play[14] << 16 |
-                                  (uint32_t)s_play[15] << 24;
-      if (16ull + timeBytes + soundBytes <= (unsigned long long)n) {
-        s_playTime = 16;
-        s_playTimeEnd = 16 + timeBytes;
+    if (s_play != NULL && fread(s_play, 1, (size_t)n, f) == (size_t)n && n > 20 && memcmp(s_play, "MKTRL2\0\0", 8) == 0) {
+      uint32_t bytes[3];
+      for (int k = 0; k < 3; k++) {
+        const uint8_t* b = s_play + 8 + 4 * k;
+        bytes[k] = (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
+      }
+      if (20ull + bytes[0] + bytes[1] + bytes[2] <= (unsigned long long)n) {
+        s_playTime = 20;
+        s_playTimeEnd = s_playTime + bytes[0];
         s_playSound = s_playTimeEnd;
-        s_playSoundEnd = s_playSound + soundBytes;
+        s_playSoundEnd = s_playSound + bytes[1];
+        s_playReply = s_playSoundEnd;
+        s_playReplyEnd = s_playReply + bytes[2];
         s_playing = 1;
         play_next_sound();
-        fprintf(stderr, "trail: times and sound steps of the recorded run from %s (%u + %u bytes)\n", path,
-                (unsigned)timeBytes, (unsigned)soundBytes);
+        uint64_t gap;
+        if (play_varint(&s_playReply, s_playReplyEnd, &gap)) {
+          s_nextReplyAt = gap;
+        }
+        fprintf(stderr, "trail: times, sound steps and answers of the recorded run from %s (%u + %u + %u bytes)\n", path,
+                (unsigned)bytes[0], (unsigned)bytes[1], (unsigned)bytes[2]);
       }
     }
     if (!s_playing) {
@@ -400,6 +411,47 @@ uint32_t mkgp2pc_trail_sound_due(uint64_t mainLocks) {
   }
   mkgp2pc_trail_sound(mainLocks, steps); /* the playback's own trail */
   return steps;
+}
+/* The media board's answers (amnet.c NetChan_HasReply, patched): they come
+ * on the board's own thread, and the main thread asks in a loop or once a
+ * frame (the boot waits for the board's address that way). The trail keeps
+ * which of the main thread's questions saw an answer (varints: questions
+ * since the last one that did); a playback says no to the others and, at
+ * those, waits for the answer. `has` is whether it is there now. */
+static uint64_t s_replyAsked, s_replyLast;
+static int s_outOfStep;
+static void out_of_step(uintptr_t ra, const char* why);
+int mkgp2pc_interrupts_open(void);        /* os_thread.c */
+void mkgp2pc_interrupts_close(int depth);
+int mkgp2pc_trail_reply(int has, const volatile uint16_t* flags) {
+  if (!mkgp2pc_on_main_thread()) {
+    return has;
+  }
+  const uint64_t asked = s_replyAsked++;
+  if (trail_playing() && !s_outOfStep) {
+    if (asked != s_nextReplyAt) {
+      has = 0;
+    } else {
+      uint64_t gap;
+      s_nextReplyAt = play_varint(&s_playReply, s_playReplyEnd, &gap) ? asked + gap : UINT64_MAX;
+      if (!has) {
+        const int depth = mkgp2pc_interrupts_open(); /* the board's thread may need the lock */
+        for (int ms = 0; ms < 10000 && !(has = __atomic_load_n(flags, __ATOMIC_ACQUIRE) != 0); ms++) {
+          struct timespec w = {0, 1000000};
+          nanosleep(&w, NULL);
+        }
+        mkgp2pc_interrupts_close(depth);
+        if (!has) {
+          out_of_step(0, "the media board's answer did not come in 10 s");
+        }
+      }
+    }
+  }
+  if (has && trail_room()) {
+    trail_varint(&s_replyLog, asked - s_replyLast);
+    s_replyLast = asked;
+  }
+  return has;
 }
 /* Playback: the recorded sound steps have all been run */
 int mkgp2pc_trail_sound_over(void) { return trail_playing() && s_nextSoundAt == UINT64_MAX; }
@@ -489,7 +541,6 @@ static uint64_t s_playLeft;
 static uintptr_t s_playRa[4096];
 static uint32_t s_playRaCount;
 static int64_t s_playLast;
-static int s_outOfStep;
 static int play_run(void) {
   uint64_t index, ra, count, zz, span = 0;
   if (!play_varint(&s_playTime, s_playTimeEnd, &index)) {
@@ -561,11 +612,13 @@ static int64_t main_time(uintptr_t ra) {
   return t;
 }
 
-/* trail.bin for a dump or crash folder: "MKTRL1\0\0", the byte counts of
- * the two logs (4 each, little-endian), then the logs: the main thread's
+/* trail.bin for a dump or crash folder: "MKTRL2\0\0", the byte counts of
+ * the three logs (4 each, little-endian), then the logs: the main thread's
  * times (varints of the zigzag difference to the time before, the first to
- * 0) and the sound steps (varint pairs: lock takings since the last entry,
- * steps). May run in a dying thread: no allocation. 0 when not written. */
+ * 0), the sound steps (varint pairs: lock takings since the last entry,
+ * steps) and the media board's answers (varints: the main thread's
+ * questions since the last one that saw an answer). May run in a dying
+ * thread: no allocation. 0 when not written. */
 int mkgp2pc_trail_save(const char* path) {
   FILE* f = fopen(path, "wb");
   if (f == NULL) {
@@ -587,16 +640,18 @@ int mkgp2pc_trail_save(const char* path) {
       memcpy(tail, scratch->blocks[0], tailBytes);
     }
   }
-  const uint32_t timeBytes = s_timeLog.used + tailBytes, soundBytes = s_soundLog.used;
-  uint8_t head[16] = "MKTRL1";
-  for (int i = 0; i < 4; i++) {
-    head[8 + i] = (uint8_t)(timeBytes >> (8 * i));
-    head[12 + i] = (uint8_t)(soundBytes >> (8 * i));
+  const uint32_t soundBytes = s_soundLog.used, replyBytes = s_replyLog.used;
+  const uint32_t bytes[3] = {s_timeLog.used + tailBytes, soundBytes, replyBytes};
+  uint8_t head[20] = "MKTRL2";
+  for (int k = 0; k < 3; k++) {
+    for (int i = 0; i < 4; i++) {
+      head[8 + 4 * k + i] = (uint8_t)(bytes[k] >> (8 * i));
+    }
   }
-  int ok = fwrite(head, 1, 16, f) == 16;
-  const TrailLog* logs[2] = {&s_timeLog, &s_soundLog};
-  const uint32_t sizes[2] = {s_timeLog.used, soundBytes};
-  for (int k = 0; k < 2 && ok; k++) {
+  int ok = fwrite(head, 1, 20, f) == 20;
+  const TrailLog* logs[3] = {&s_timeLog, &s_soundLog, &s_replyLog};
+  const uint32_t sizes[3] = {s_timeLog.used, soundBytes, replyBytes};
+  for (int k = 0; k < 3 && ok; k++) {
     for (uint32_t at = 0; at < sizes[k] && ok; at += 1 << 16) {
       const uint32_t n = sizes[k] - at < (1u << 16) ? sizes[k] - at : 1u << 16;
       ok = logs[k]->blocks[at >> 16] != NULL && fwrite(logs[k]->blocks[at >> 16], 1, n, f) == n;
