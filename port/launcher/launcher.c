@@ -469,15 +469,20 @@ static int file_exists(const wchar_t* path) {
 }
 
 /* The game's files, before it is started (docs/port/dist_files.md). The
- * build writes mkgp2-files.txt with the size of each file the game needs;
- * a file that is missing, or of another size (left from another build, or
- * broken while copied), is named here instead of the game failing to load it.
- * A folder without the list (a build from before it) is not checked, and
- * MKGP2PC_FILES_CHECK=0 skips it. Only the sizes are read: no time. */
+ * build writes mkgp2-files.txt with the size of each file the game needs.
+ * A file that is missing is named and the game is not started (Windows could
+ * not load it). A file of another size (left from another build, broken
+ * while copied, or put back on purpose, such as an older mkgp2-gfx.exe) is
+ * named with the question whether to start anyway; a yes is kept in the
+ * settings file (files_accepted, a sum of those names and sizes), so that
+ * the same files are not asked about again. A folder without the list (a
+ * build from before it) is not checked, and MKGP2PC_FILES_CHECK=0 skips it.
+ * Only the sizes are read: no time. */
 static int files_ok(wchar_t* error, int errorSize) {
   wchar_t list[MAX_PATH], skip[4];
   char buf[4096];
   DWORD got = 0;
+  error[0] = 0;
   if (GetEnvironmentVariableW(L"MKGP2PC_FILES_CHECK", skip, LEN(skip)) == 1 && skip[0] == L'0') {
     return 1;
   }
@@ -493,9 +498,14 @@ static int files_ok(wchar_t* error, int errorSize) {
   }
   buf[got] = 0;
   wchar_t missing[600] = L"", other[600] = L"";
+  uint32_t sum = 2166136261u; /* FNV-1a over "name:size\n" of each file of another size */
   for (char* line = strtok(buf, "\r\n"); line != NULL; line = strtok(NULL, "\r\n")) {
     char* name = strchr(line, ' ');
     if (line[0] == '#' || name == NULL) continue;
+    /* the shader list is merged with the one already there when a build is
+     * copied (wsl-build.sh): its size changes as it should. Lists of the first
+     * builds with a file list still name it. */
+    if (strcmp(name + 1, "initial_pipeline_cache.db") == 0) continue;
     unsigned long long want = _strtoui64(line, NULL, 10);
     wchar_t wname[MAX_PATH], path[MAX_PATH];
     if (MultiByteToWideChar(CP_UTF8, 0, name + 1, -1, wname, MAX_PATH) == 0) continue;
@@ -504,8 +514,14 @@ static int files_ok(wchar_t* error, int errorSize) {
     wchar_t* to = NULL;
     if (!GetFileAttributesExW(path, GetFileExInfoStandard, &data) || (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
       to = missing;
-    } else if (((unsigned long long)data.nFileSizeHigh << 32 | data.nFileSizeLow) != want) {
-      to = other;
+    } else {
+      unsigned long long size = (unsigned long long)data.nFileSizeHigh << 32 | data.nFileSizeLow;
+      if (size != want) {
+        char part[MAX_PATH + 32];
+        snprintf(part, sizeof(part), "%s:%llu\n", name + 1, size);
+        for (const char* c = part; *c != 0; c++) sum = (sum ^ (unsigned char)*c) * 16777619u;
+        to = other;
+      }
     }
     if (to != NULL && wcslen(to) + wcslen(wname) + 4 < 600) {
       if (to[0] != 0) wcscat(to, L"、");
@@ -515,17 +531,31 @@ static int files_ok(wchar_t* error, int errorSize) {
   if (missing[0] == 0 && other[0] == 0) {
     return 1;
   }
-  wchar_t lines[1400] = L"";
   if (missing[0] != 0) {
-    swprintf(lines, LEN(lines), L"ゲームに要るファイルがありません: %ls\n", missing);
+    swprintf(error, errorSize,
+             L"ゲームに要るファイルがありません: %ls\n%ls%ls\n\n"
+             L"ビルドでできたフォルダ（dist）の中身を、まとめてもう一度このフォルダにコピーしてください。\n%ls",
+             missing, other[0] != 0 ? L"ほかのビルドのものか、壊れたファイルもあります: " : L"", other, g_dir);
+    return 0;
   }
-  if (other[0] != 0) {
-    size_t n = wcslen(lines);
-    swprintf(lines + n, LEN(lines) - n, L"ほかのビルドのものか、壊れたファイルがあります: %ls\n", other);
+  wchar_t mark[16], kept[16] = L"";
+  swprintf(mark, LEN(mark), L"%08x", (unsigned)sum);
+  GetPrivateProfileStringW(L"settings", L"files_accepted", L"", kept, LEN(kept), g_ini);
+  if (wcscmp(mark, kept) == 0) {
+    return 1;
   }
-  swprintf(error, errorSize,
-           L"%ls\nビルドでできたフォルダ（dist）の中身を、まとめてもう一度このフォルダにコピーしてください。\n%ls", lines, g_dir);
-  return 0;
+  wchar_t ask[1200];
+  swprintf(ask, LEN(ask),
+           L"ほかのビルドのものか、壊れたファイルがあります: %ls\n\n"
+           L"前のビルドの mkgp2-gfx.exe に戻したときなど、わざと入れ替えたのなら、このまま起動できます。"
+           L"そうでなければ、ビルドでできたフォルダ（dist）の中身を、まとめてもう一度このフォルダにコピーしてください。\n%ls\n\n"
+           L"このまま起動しますか？（同じファイルのままなら、次からは聞きません）",
+           other, g_dir);
+  if (MessageBoxW(g_wnd, ask, L"mkgp2-pc 設定", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) {
+    return 0;
+  }
+  WritePrivateProfileStringW(L"settings", L"files_accepted", mark, g_ini);
+  return 1;
 }
 
 /* The folder hires when the setting 高解像度のテクスチャ is on. Without it
@@ -2048,9 +2078,10 @@ static void game_poll(void) {
     swprintf(text, LEN(text), L"終了 (コード %lu)", (unsigned long)code);
   }
   unsigned unread = hires_unread();
-  if (unread > 0) {
-    size_t n = wcslen(text);
-    swprintf(text + n, LEN(text) - n, L"。hires の画像 %u 枚が読めず、元のテクスチャでした", unread);
+  if (unread > 0) { /* first, or the narrow status line cuts it off */
+    wchar_t end[96];
+    wcscpy(end, text);
+    swprintf(text, LEN(text), L"hires の画像 %u 枚が読めませんでした。「作成...」で作り直せます（%ls）", unread, end);
   }
   FILETIME now = ini_time();
   if (CompareFileTime(&now, &g_iniTime) != 0) {

@@ -291,8 +291,10 @@ def merge_seed(dist):
 
 def write_files(dist):
     """The settings program and the texture maker are left out: the first
-    reads the list, and both are built alone too (--only)."""
-    names = ["mkgp2-gfx.exe", *DLLS, SEED]
+    reads the list, and both are built alone too (--only). So is the shader
+    list, which is merged with the one already there when a build is copied
+    (port/docker/wsl-build.sh) and so changes its size as it should."""
+    names = ["mkgp2-gfx.exe", *DLLS]
     with open(os.path.join(dist, FILES), "w", newline="\r\n") as f:
         f.write("# mkgp2-pc files 1: size and name of each file the game needs (docs/port/dist_files.md)\n")
         for name in names:

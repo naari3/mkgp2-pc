@@ -283,9 +283,12 @@ static ssize_t disc_trouble(void* addr, size_t n, long long off, const char* nam
   pthread_mutex_lock(&s_troubleLock);
   char text[1024];
   snprintf(text, sizeof(text),
-           "ディスクイメージが読めなくなりました（%s）。\n%s\n\n"
-           "外付けのドライブやネットワークのフォルダにあるときは、つながっているか確かめてください。",
-           name, s_path != NULL ? s_path : "");
+           /* the file inside the image is only in the log: a long name is not
+              wrapped in the window and cuts the line off (seen under Wine) */
+           "ディスクイメージが読めなくなりました。\n%s\n\n"
+           "外付けのドライブやネットワークのフォルダにあるときは、つながっているか確かめてください。"
+           "読めるようになったら「もう一度読む」で続けられます。",
+           s_path != NULL ? s_path : "");
   for (int tries = 0;; tries++) {
     got = disc_pread(addr, n, off); /* another thread may have got it back */
     if (got >= 0) {
