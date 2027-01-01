@@ -155,6 +155,10 @@ once on different `--control` ports and displays.
 | uso-alarm | The fake alarm's blend is 0.05 every frame | as written (2027-01-01) |
 | banana-train | A banana train hit asks the announcer with no target | as written: target 0 (2027-01-01) |
 | kakukaku | The kart part items' glows get alpha 0 (`--gfx`) | as written: 334 glow frames, alpha 0 (2027-01-01) |
+| screen-fade | The versus "please wait" sheet gets colour 1 and alpha the low byte of 255 x (255 - level x 25) | as written on the PC too: colour (1, 1, 1), alpha 26, 51, 76, 101, 126 for levels 1-5; two linked copies (2027-01-01) |
+| roulette-reels | The roulette reels stand at 160 and jump to 205 on intro frame 8 | as written; versus without a card (2027-01-01) |
+| class-confirm | The class screen releases two flags as sprite handles; a 1 hides sprite handle 1 | as written (indicatorStarted 1), but pool entry 0 already had keep and visible 0, so nothing seen changed (2027-01-01) |
+| cup-panel | The round screen preloads another cup's panel | as written: cup 7, row 0: preloaded 6692, shown 6764 (2027-01-01) |
 
 No fault of the port was found: every result is the original game's.
 The pictures `--shots` keeps show the moment the probe first fires, which

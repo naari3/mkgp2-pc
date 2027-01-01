@@ -877,6 +877,109 @@ def check_kakukaku(args):
     return rep
 
 
+def menu_run(args, name, probes, choice=None, before="37", presses=None):
+    """Through the menus to a race (GP unless presses say otherwise); the
+    records of every frame."""
+    run = B.Run(args, name, [B.MENU_PROBE] + probes, env=gfx_env(args))
+    try:
+        run.to_race(choice, before=before, presses=presses, limit=600 if args.gfx else 300)
+        run.send("wait 120")
+    finally:
+        run.stop()
+    return run
+
+
+def check_screen_fade(args):
+    """clFlow::Draw: the black sheet between screens passes 255 where
+    SprSlot_SetColor wants 0-1; the byte keeps the low 8 bits, so colour 1
+    and alpha 1, 26, 51, ... (console: fctiwz + stb). The port converts the
+    same float to a byte on another processor. The sheet is the versus
+    "please wait" screen: two linked copies."""
+    rep = Report("original_bugs.md")
+    cond = "g_sprSlotState.red > 2.0f && handle == g_sprSlotHandles[g_sprSlotCount]"
+    rgb = {"name": "rgb", "loc": "SpriteHandle_SetRGB", "cond": cond, "vals": {"r": "r", "g": "g", "b": "b", "level": "g_screenFadeLevel"}}
+    a = {"name": "alpha", "loc": "SpriteHandle_SetCornerAlpha", "cond": cond, "vals": {"a": "alpha", "level": "g_screenFadeLevel"}}
+    runs = versus(args, "screen-fade", [B.MENU_PROBE, rgb, a], limit=5)
+    cols = [r for run in runs for r in run.records("rgb", race_only=False)]
+    alphas = [r for run in runs for r in run.records("alpha", race_only=False)]
+    if not cols:
+        rep.unseen("fade sheet colour 1", "no screen fade drawn")
+        return rep
+    want = {lv: (255 * (255 - lv * 25)) & 0xFF for lv in range(11)}
+    rep.agree("the sheet's colour is 1, 1, 1 and its alpha the low byte of 255 x (255 - level x 25)",
+              {(r["r"], r["g"], r["b"]) for r in cols} == {(1, 1, 1)} and all(r["a"] == want.get(r["level"]) for r in alphas),
+              "%d fade frames; colours %s; alpha by level %s" % (
+                  len(cols), sorted({(r["r"], r["g"], r["b"]) for r in cols}),
+                  sorted({(r["level"], r["a"]) for r in alphas})))
+    return rep
+
+
+def check_class_confirm(args):
+    """clFlowClass::TickConfirm: the flags selectedSpecial and
+    indicatorStarted are released as sprite handles; a flag of 1 hides
+    sprite handle 1 (the first pool entry)."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "clFlowClass.cpp")
+    pool = "g_SpriteHandlePool[0]"
+    before = {"name": "before", "loc": line(f, "        if (selectedSpecial) {", "int clFlowClass::TickConfirm() {"),
+              "vals": {"special": "selectedSpecial", "started": "indicatorStarted", "keep": pool + ".keep",
+                       "visible": pool + ".visible", "res": pool + ".resId"}}
+    after = {"name": "after", "loc": line(f, "        if (extra) {", "        if (indicatorStarted) {"),
+             "vals": {"keep": pool + ".keep", "visible": pool + ".visible", "res": pool + ".resId"}}
+    run = menu_run(args, "class-confirm", [before, after])
+    b, a = run.records("before", race_only=False), run.records("after", race_only=False)
+    if not b or not a:
+        rep.unseen("flags released as sprite handles", "the class screen was not confirmed")
+        return rep
+    b, a = b[0], a[0]
+    hit = b["special"] == 1 or b["started"] == 1
+    rep.agree("with a flag of 1, sprite handle 1 loses keep and visible",
+              hit and a["keep"] == 0 and a["visible"] == 0,
+              "selectedSpecial %d, indicatorStarted %d; pool entry 0 (resource %d): keep %d -> %d, visible %d -> %d"
+              " (already 0 before: nothing seen changes)" % (
+                  b["special"], b["started"], b["res"], b["keep"], a["keep"], b["visible"], a["visible"]))
+    return rep
+
+
+def check_roulette_reels(args):
+    """clFlowRoulette::Update: the reels stand at 160 and jump to 205 on
+    intro frame 8 (integer division) while their alpha fades smoothly. The
+    screen follows the versus course screen without a card: two linked
+    copies."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "clFlowRoulette.cpp")
+    y = {"name": "reel", "loc": line(f, "            float alpha = (float)intro / 8.0f;", "int clFlowRoulette::Update() {"),
+         "vals": {"intro": "intro", "y": "y"}}
+    runs = versus(args, "roulette-reels", [B.MENU_PROBE, y], limit=5)
+    rs = [r for run in runs for r in run.records("reel", race_only=False)]
+    if not rs:
+        rep.unseen("reels jump on frame 8", "no item roulette screen")
+        return rep
+    ys = sorted({(r["intro"], r["y"]) for r in rs})
+    rep.agree("y is 160 for intro 1-7 and 205 at 8", all(r["y"] == (205.0 if r["intro"] >= 8 else 160.0) for r in rs),
+              "intro, y: %s" % ys)
+    return rep
+
+
+def check_cup_panel(args):
+    """clFlowRound::clFlowRound: preloads kCupPanelResIds[row][0] by the
+    course-select row but shows kCupPanelResIds[g_cupId - 1][level]."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "clFlowRound.cpp")
+    pre = {"name": "pre", "loc": line(f, "    PreloadResource(kCupPanelResIds[cup][0]);"),
+           "vals": {"row": "cup", "cupId": "g_cupId", "res": "kCupPanelResIds[cup][0]"}}
+    show = {"name": "show", "loc": line(f, "    cupPanel.Show(1212.0f, 187.0f, 1.0f);"),
+            "vals": {"res": "cupPanel.resId", "cupId": "g_cupId"}}
+    run = menu_run(args, "cup-panel", [pre, show])
+    p, sh = run.records("pre", race_only=False), run.records("show", race_only=False)
+    if not p or not sh:
+        rep.unseen("cup panel preload", "no round screen")
+        return rep
+    rep.agree("the preloaded panel is not the one shown", p[0]["res"] != sh[0]["res"],
+              "cup %d, row %d: preloaded %d, shown %d" % (p[0]["cupId"], p[0]["row"], p[0]["res"], sh[0]["res"]))
+    return rep
+
+
 CHECKS = {
     "last-items": check_last_items,
     "vs-cpu": check_vs_cpu,
@@ -905,6 +1008,10 @@ CHECKS = {
     "uso-alarm": check_uso_alarm,
     "banana-train": check_banana_train,
     "kakukaku": check_kakukaku,
+    "screen-fade": check_screen_fade,
+    "class-confirm": check_class_confirm,
+    "roulette-reels": check_roulette_reels,
+    "cup-panel": check_cup_panel,
 }
 
 
