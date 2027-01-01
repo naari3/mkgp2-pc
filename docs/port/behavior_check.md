@@ -41,6 +41,8 @@ once; `--work DIR` keeps their logs apart.
 | drift | kart_driving.md | a race of the automatic driver's hops in curves: how each drift ends (angle, grip, wall), the grip while drifting, KartMovement's drift flag, no shake after a drift |
 | lane | item_hits.md | items given to the player and used: how long each stays in ItemSecondaryLane, which hold ITEMFX_SHIELD, a drift's end confirming a held shield again |
 | heavybump | kart_driving.md | the computer karts the player touches are made heavy: the player takes a hammer hit passed as 0x123 |
+| terrain | kart_driving.md | round 1 of the eight cups, the wheel pulled off the line now and then: the terrain probe, spdScale and mueScale from the surface bits, the 0.7 velocity cut, the wood-road rumble (about 13 minutes) |
+| cpuboost | cpu_karts.md | a computer kart handed dash mushrooms: each frame's movement against 1 + 0.0125 × boostTimer; the unit of its speed |
 | roulette | item_roulette.md | the spin length, the stop on the shown slot, no slot twice |
 | cpuitems | cpu_karts.md | which item a computer kart draws, and from which list |
 | hits | item_hits.md | items sent at the player's kart: body damage, timed lanes, cooldown, the drift shield |
@@ -145,6 +147,17 @@ no fault of the port was found. What they showed, now in the documents:
 
 The checks read two members by both names (`jumpBoost`/`drifting`,
 `blend`/`secondsLeft`) until the next upstream sync brings the new ones.
+
+## Results of 2027-01-01, later: terrain, computer kart boost, lap time
+
+`terrain` and `cpuboost` agree (decomp PR 15081 took the numbers into
+docs/behavior). `terrainL` and `terrainR` are one probe (60,787 samples);
+both terrain scales matched the surface bits in every grounded sample; 28
+velocity cuts to 0.7; the wheel rumbled in 263 of 276 wood-road samples.
+A computer kart's dash mushroom moves it about 2.4 times its step at first,
+back to 1 after two seconds. bug_check `lap-frame` (bug_check_low.py) shows
+an original quirk: every lap after the first is counted one frame too long
+(0.97 frame measured, the rest float rounding). No fault of the port.
 
 ## Original bugs
 
