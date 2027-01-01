@@ -43,6 +43,8 @@ SETS = {
     "pace": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_PACE": "600", "MKGP2PC_NOLIMIT": None},
     # the graphics device is taken away: the program ends and says why
     "lost": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_LOSE": "1"},
+    # no memory left on the card: the same (--only full; Linux's llvmpipe promises any amount and dies of it)
+    "full": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_GPU_FULL": "1"},
     # every pipeline of the shipped list (GX states only, already public)
     "pipelines": {"MKGP2PC_GFXTEST_ONLY": NONE},
     # and no more than that: with MSAA Aurora made each twice (CMakeLists.txt of port/gfx)
@@ -171,10 +173,10 @@ def run(args, name, env, out):
         screen.wait()
     log = open(os.path.join(out, "log.txt"), encoding="utf-8", errors="replace").read()
     bad = []
-    if name == "lost":
+    if name in ("lost", "full"):
         if status == 0 or "still running" in str(status) or "gfxtest: done" in log:
             bad.append(f"ended with {status}")
-        for said in ("the graphics device is lost", "crash: "):
+        for said in ("the graphics device is lost" if name == "lost" else "the graphics card has no memory left", "crash: "):
             if said not in log:
                 bad.append(f"the log does not say '{said}'")
         if not re.search("^crash: .* complete", log, re.M):
@@ -185,7 +187,7 @@ def run(args, name, env, out):
         tail = [l for l in log.splitlines() if re.search("FATAL|ERROR|WRONG|NOT WRITTEN|crash:|WARN", l)][:20] or log.splitlines()[-20:]
         bad += ["  " + l for l in tail]
     device = re.search(r"API: (\S+)\s+Device: (.*)", log)
-    said = [l for l in log.splitlines() if l.startswith(("gfxtest: window", "gfxtest: pace", "shaders:", "test: ", "display: ")) or "depth arrived" in l]
+    said = [l for l in log.splitlines() if l.startswith(("gfxtest: window", "gfxtest: pace", "shaders:", "test: Direct3D", "test: graphics", "display: ", "ui: ")) or "depth arrived" in l]
     print(f"{name}: {time.time() - began:.0f} s, {device.group(1) + ', ' + device.group(2) if device else 'no device'}")
     for l in said:
         print("   ", l)
@@ -251,7 +253,7 @@ def main():
     ap.add_argument("--exe", required=True)
     ap.add_argument("--out", default=os.path.join(ROOT, "build", "gfxtest"))
     ap.add_argument("--backend", default="d3d12" if os.name == "nt" else "vulkan")
-    ap.add_argument("--only", default=",".join(SETS), help="some of: " + ", ".join(SETS))
+    ap.add_argument("--only", default=",".join(n for n in SETS if n != "full" or os.name == "nt"), help="some of: " + ", ".join(SETS))
     ap.add_argument("--limit", type=int, default=600, help="seconds for one run")
     ap.add_argument("--display", type=int, default=155, help="number for Xvfb (Linux)")
     ap.add_argument("--list", action="store_true")
@@ -272,7 +274,7 @@ def main():
             # (on Windows the scenes of the sets before are in the user's list by now: 178 more)
             elif int(made.group(1)) > int(rows.group(1)) * 1.5:
                 bad.append("many more pipelines were made than the list has")
-        elif name != "lost":
+        elif name not in ("lost", "full"):
             bad += judge(args, name, out)
         for line in bad:
             print("  WRONG", line)

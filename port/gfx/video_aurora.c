@@ -90,14 +90,16 @@ static int s_wheel; /* -0x7FFF .. 0x7FFF */
  *   input.txt   every input since the start, in the MKGP2PC_SCRIPT syntax.
  *               MKGP2PC_SCRIPT_FILE=<that file> plays it back, which brings
  *               another machine to the same retrace with the same inputs
- *   state.txt   retrace number, whether paused, the environment settings
+ *   state.txt   retrace number, whether paused, where the game is (the
+ *               where line), the build, the environment settings
+ *   card_start.bin  the card as this run first read it, if one was read
  *   frame_small.jpg  the same picture, at most 640 wide
  *   stacks.txt, memory.txt, mem1.bin.gz, image.bin.gz, symbols.txt.gz
  *               where every thread was and the game's memory (diag.c)
  * The retrace count does not advance while paused, so a recording made with
  * pauses plays back without them.
  */
-static bool s_paused, s_step, s_dumpWanted;
+static bool s_paused, s_step, s_dumpWanted, s_hangWanted;
 static char* s_rec;
 static size_t s_recLen, s_recCap;
 static uint32_t s_retrace;
@@ -268,6 +270,9 @@ int mkgp2pc_debug_overlay_get(int index, int* layer, int* column, int* row, cons
 void mkgp2pc_debug_overlay_clear(void);
 void mkgp2pc_debug_overlay_draw(void);
 
+extern const char mkgp2pc_build_id[]; /* build_id.c */
+int mkgp2pc_card_save_start(const char* path); /* card_reader.c */
+int mkgp2pc_trail_save(const char* path);      /* os_min.c */
 static void dump_text(const char* dir) {
   char path[600];
   snprintf(path, sizeof(path), "%s/input.txt", dir);
@@ -283,18 +288,37 @@ static void dump_text(const char* dir) {
    * records and settings */
   snprintf(path, sizeof(path), "%s/backup_start.bin", dir);
   mkgp2pc_baseboard_save_start(path);
+  /* the card as it was when this run first read it (card_reader.c) */
+  snprintf(path, sizeof(path), "%s/card_start.bin", dir);
+  const int card = mkgp2pc_card_save_start(path);
+  /* the times and sound steps the game's thread saw (os_min.c) */
+  snprintf(path, sizeof(path), "%s/trail.bin", dir);
+  mkgp2pc_trail_save(path);
   snprintf(path, sizeof(path), "%s/state.txt", dir);
   f = fopen(path, "w");
   if (f != NULL) {
     static const char* const names[] = {"MKGP2PC_SCRIPT", "MKGP2PC_SCRIPT_FILE", "MKGP2PC_NOLIMIT", "MKGP2PC_FRAMES",
                                        "MKGP2PC_CARD", "MKGP2PC_CARD_FILE", "MKGP2PC_BACKUP"};
+    char where[400];
+    mkgp2pc_where(where, sizeof(where), (unsigned)s_retrace);
     fprintf(f, "retrace %u\npaused %d\nframe.png shows retrace %u\n", (unsigned)s_retrace, (int)s_paused,
             (unsigned)s_retrace + 1);
+    fprintf(f, "where %s\nbuild %s\n", where, mkgp2pc_build_id);
     for (int i = 0; i < 7; i++) {
       const char* v = getenv(names[i]);
       fprintf(f, "%s=%s\n", names[i], v ? v : "");
     }
     fprintf(f, "backup memory file=%s\n", mkgp2pc_baseboard_file());
+    fprintf(f, "card at its first insertion=%s\n", card ? "card_start.bin" : "none (no card was read in this run)");
+    /* every setting the game was started with (the settings program passes
+     * them all as MKGP2* variables): a playback needs the same */
+    char** vars = SDL_GetEnvironmentVariables(SDL_GetEnvironment());
+    for (char** e = vars; e != NULL && *e != NULL; e++) {
+      if (strncmp(*e, "MKGP2", 5) == 0) {
+        fprintf(f, "env %s\n", *e);
+      }
+    }
+    SDL_free(vars);
     mkgp2pc_shadow_record_write(f);
     /* what the game's debug overlay says on this frame */
     for (int i = 0;; i++) {
@@ -332,6 +356,9 @@ static void crash_picture(const char* dir) {
 
 static bool s_deviceLost;
 static void crash_extra(const char* dir) {
+  char where[400];
+  mkgp2pc_where(where, sizeof(where), (unsigned)s_retrace);
+  fprintf(stderr, "crash: where: %s\n", where);
   dump_text(dir);
   mkgp2pc_gxlog_write(dir, 1);
   if (!s_deviceLost) { /* nothing can be read back from it */
@@ -541,6 +568,11 @@ static int script_extra(const char* cmd) {
     *(volatile int*)8 = 1;
   } else if (strcmp(cmd, "abort") == 0) {
     abort();
+  } else if (strcmp(cmd, "hang") == 0) {
+    /* to try the stall watch and the supervisor on a game that stops
+     * answering (docs/port/crash_trail.md): once VIWaitForRetrace has handed
+     * the frame to the game, the game's thread never comes back */
+    s_hangWanted = true;
   } else if (strcmp(cmd, "overflow") == 0) {
     /* the same for a stack overflow: a function that calls itself */
     script_overflow(NULL);
@@ -629,6 +661,8 @@ void mkgp2pc_hires_init(void); /* gx_shim.cpp */
 void mkgp2pc_hires_toggle(void);
 void mkgp2pc_hires_flow_changed(void);
 void mkgp2pc_space_report(void);
+void mkgp2pc_gpu_report(void); /* dawn_memory.cpp */
+int mkgp2pc_gpu_is_cpu(char* name, size_t size);
 void mkgp2pc_device_lose(void); /* dawn_lose.cpp */
 
 static void key_map_load(void) {
@@ -934,6 +968,14 @@ static RetraceCallback s_pre, s_post;
 static long s_frameLimit = -1;
 
 static char s_cacheMarker[1024]; /* see cache_check */
+static char s_cpuAdapter[200];    /* the adapter Aurora passed over because it is the processor */
+/* Aurora's or Dawn's words for "no memory left on the card" (WebGPU error 3
+ * is ErrorType::OutOfMemory) */
+static bool says_gpu_full(const char* message) {
+  return strncmp(message, "WebGPU error 3", 14) == 0 || strstr(message, "OUTOFMEMORY") != NULL ||
+         strstr(message, "OUT_OF_DEVICE_MEMORY") != NULL || strstr(message, "out of memory") != NULL ||
+         strstr(message, "Out of memory") != NULL;
+}
 static void log_callback(AuroraLogLevel level, const char* module, const char* message, unsigned int len) {
   static const char* const names[] = {"DEBUG", "INFO", "WARNING", "ERROR", "FATAL"};
   (void)len;
@@ -949,8 +991,14 @@ static void log_callback(AuroraLogLevel level, const char* module, const char* m
     }
     s_cacheMarker[0] = 0;
   }
+  if (strncmp(message, "Ignoring CPU adapter: ", 22) == 0) {
+    snprintf(s_cpuAdapter, sizeof(s_cpuAdapter), "%s", message + 22);
+  }
   if (level == LOG_FATAL) {
-    if (strncmp(message, "Device lost", 11) == 0) {
+    if (says_gpu_full(message)) {
+      fprintf(stderr, "display: the graphics card has no memory left; the game cannot draw any more and ends\n");
+      mkgp2pc_reset_gpu_full();
+    } else if (strncmp(message, "Device lost", 11) == 0) {
       /* The driver was restarted or updated, or the card did not answer for
        * 2 s. Everything drawn with is gone with the device, and Aurora cannot
        * make it anew: the game ends, and the first process says so and offers
@@ -1300,6 +1348,7 @@ extern void (*mkgp2pc_disc_quit_hook)(int code);
 static SDL_AtomicInt s_stallBeat;
 static void stand_still(bool hold);
 static int disc_box(const char* text, int canRetry) {
+  SDL_SetAtomicInt(&s_stallBeat, 0); /* not a stall of the game's, with the window or without */
   const char* wanted = getenv("MKGP2PC_END_WINDOW");
   if (wanted == NULL || strcmp(wanted, "1") != 0) {
     return -1;
@@ -1323,7 +1372,6 @@ static int disc_box(const char* text, int canRetry) {
   if (canRetry) {
     stand_still(true);
   }
-  SDL_SetAtomicInt(&s_stallBeat, 0); /* not a stall of the game's */
   const bool shown = SDL_ShowMessageBox(&box, &pressed);
   if (canRetry) {
     stand_still(false);
@@ -1335,6 +1383,71 @@ static int disc_box(const char* text, int canRetry) {
   return pressed == 1 ? 1 : 0;
 }
 static void quit_now(void);
+/* No back end took a graphics card: Aurora then goes on with one that draws
+ * nothing, and the player has a black window and no word. On somebody else's
+ * computer that is a missing driver, a virtual machine or a remote session
+ * (Windows then offers WARP, which draws with the processor and is far too
+ * slow), or a card older than Direct3D 11. Says so and ends; not when
+ * MKGP2PC_BACKEND=null asked for it. */
+static void no_graphics_card(void) {
+  fprintf(stderr, "display: no graphics card the game can draw with%s%s%s; the game ends (docs/port/requirements.md)\n",
+          s_cpuAdapter[0] != 0 ? " (only '" : "", s_cpuAdapter, s_cpuAdapter[0] != 0 ? "', which is the processor)" : "");
+  const char* wanted = getenv("MKGP2PC_END_WINDOW");
+  if (wanted != NULL && strcmp(wanted, "1") == 0) {
+    char text[1200];
+    snprintf(text, sizeof(text),
+             "ゲームの画面を描けるグラフィックカードが見つからないため、始められません。\n\n%s%s%s"
+             "・グラフィックカード (Intel、AMD、NVIDIA) のドライバーを、メーカーのページから入れ直してください。\n"
+             "・リモートデスクトップや仮想マシンの中では動きません。\n"
+             "・Direct3D 11 に対応していない古いカードでは動きません。\n\n"
+             "詳しい記録は gfx.log にあります。",
+             s_cpuAdapter[0] != 0 ? "見つかったのは、CPU で描く「" : "", s_cpuAdapter,
+             s_cpuAdapter[0] != 0 ? "」だけでした。\n\n" : "");
+    if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "mkgp2-pc", text, s_window)) {
+      fprintf(stderr, "display: the window could not be shown: %s\n", SDL_GetError());
+    }
+  }
+  quit_with(1);
+}
+/* Windows without a driver for the card offers WARP, the processor, and
+ * Direct3D 12 gives it out as a card: the game would start, several times
+ * too slow, and say nothing. */
+static void slow_graphics_card(void) {
+  char name[200];
+  if (getenv("MKGP2PC_ALLOW_CPU") != NULL || !mkgp2pc_gpu_is_cpu(name, sizeof(name))) {
+    return;
+  }
+  fprintf(stderr, "display: '%s' is the processor, not a graphics card: the game will be slow (docs/port/requirements.md)\n", name);
+  const char* wanted = getenv("MKGP2PC_END_WINDOW");
+  if (wanted == NULL || strcmp(wanted, "1") != 0) {
+    return;
+  }
+  char text[1200];
+  snprintf(text, sizeof(text),
+           "グラフィックカードが使えないため、CPU で画面を描きます (%s)。\n"
+           "ゲームの速さがとても遅くなることがあります。対戦では、相手のゲームも遅くなることがあります。\n\n"
+           "グラフィックカード (Intel、AMD、NVIDIA) のドライバーを、メーカーのページから入れ直してください。"
+           "リモートデスクトップや仮想マシンの中でも、こうなることがあります。\n\nこのまま始めますか？",
+           name);
+  const SDL_MessageBoxButtonData buttons[] = {
+      {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "やめる"},
+      {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "このまま始める"},
+  };
+  SDL_MessageBoxData box;
+  memset(&box, 0, sizeof(box));
+  box.flags = SDL_MESSAGEBOX_WARNING;
+  box.window = s_window;
+  box.title = "mkgp2-pc";
+  box.message = text;
+  box.numbuttons = 2;
+  box.buttons = buttons;
+  int pressed = 1;
+  if (!SDL_ShowMessageBox(&box, &pressed)) {
+    fprintf(stderr, "display: the window could not be shown: %s\n", SDL_GetError());
+  } else if (pressed != 1) {
+    quit_with(0);
+  }
+}
 int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*), int (*shot_state)(void),
                     bool (*write)(const char*, const uint8_t*, uint32_t, uint32_t));
 int __wrap_main(int argc, char** argv) {
@@ -1447,7 +1560,16 @@ int __wrap_main(int argc, char** argv) {
   mkgp2pc_control_host(&s_controlHost);
   mkgp2pc_script_record = &rec_script;
   config.cachePath = cache_check(config.appName);
-  s_window = aurora_initialize(argc, argv, &config).window;
+  {
+    const AuroraInfo got = aurora_initialize(argc, argv, &config);
+    s_window = got.window;
+    if (got.backend == BACKEND_NULL && config.desiredBackend != BACKEND_NULL) {
+      no_graphics_card();
+    }
+    if (got.backend != BACKEND_NULL) {
+      slow_graphics_card();
+    }
+  }
   mkgp2pc_hires_init();
   mkgp2pc_pad_start();
 #ifdef _WIN32
@@ -1932,31 +2054,64 @@ static SDL_AtomicInt s_stallRetrace;
 static int s_stallMs = -1;
 
 static int SDLCALL stall_thread(void* arg) {
-  int written = 0, reported = 0;
+  int written = 0, reported = 0, asleep = 0;
+  bool hung = false;
   unsigned rounds = 0;
   (void)arg;
   mkgp2pc_diag_prepare();
+  Uint64 last = SDL_GetTicks();
   while (true) {
-    const Uint64 before = SDL_GetTicks();
     SDL_Delay(20);
-    const Uint64 slept = SDL_GetTicks() - before;
+    /* One reading of the clock for the whole round, compared with that of
+     * the round before: wherever in the round the computer went to sleep,
+     * the gap shows here before the game is called stuck. */
+    const Uint64 look = SDL_GetTicks();
+    const Uint64 slept = look - last;
+    last = look;
     if (slept > 3000) {
       /* not the game's thread alone but the whole program stood still: the
        * computer slept, or something stopped it. No stall of the game's. */
       fprintf(stderr, "standstill: nothing of the program ran for %.1f s after retrace %d (the computer slept?)\n",
               (double)slept / 1000.0, SDL_GetAtomicInt(&s_stallRetrace));
-      reported = SDL_GetAtomicInt(&s_stallBeat);
+      reported = asleep = SDL_GetAtomicInt(&s_stallBeat);
       continue;
     }
     if (rounds++ % 250 == 0) { /* every 5 s: the lowest point of the address space */
       unsigned long long left, largest;
       mkgp2pc_space(&left, &largest);
     }
+    int beat = SDL_GetAtomicInt(&s_stallBeat);
+    int now = (int)(look & 0x7fffffff);
+    if (!hung && beat != 0 && beat != asleep && now - beat >= 10000) {
+      /* Stuck for 10 s: no hitch but a game that hangs, and will be closed
+       * from outside, leaving no crash folder. Once a run, a folder with what
+       * a crash folder has for tracing it (docs/port/crash_trail.md): the
+       * stacks, and the inputs, settings, backup memory and card at the
+       * start, where the game was. The game's thread adds nothing to the
+       * inputs while it stands. */
+      const char* base = getenv("MKGP2PC_DUMP_DIR");
+      char dir[512], why[128], where[400];
+      if (base == NULL || *base == 0) {
+        base = "dumps";
+      }
+      unsigned retrace = (unsigned)SDL_GetAtomicInt(&s_stallRetrace);
+      SDL_CreateDirectory(base);
+      snprintf(dir, sizeof(dir), "%s/hang_f%u", base, retrace);
+      SDL_CreateDirectory(dir);
+      snprintf(why, sizeof(why), "the game's thread has not reached the next retrace for %d s (after retrace %u)",
+               (now - beat) / 1000, retrace);
+      mkgp2pc_diag_stall(dir, why);
+      dump_text(dir);
+      mkgp2pc_where(where, sizeof(where), retrace);
+      fprintf(stderr, "hang: after retrace %u the game is stuck for %d s, stacks, inputs and settings in %s; where: %s\n",
+              retrace, (now - beat) / 1000, dir, where);
+      fflush(stderr);
+      hung = true;
+      last = SDL_GetTicks(); /* writing takes a while */
+    }
     if (written >= 20) {
       continue;
     }
-    int beat = SDL_GetAtomicInt(&s_stallBeat);
-    int now = (int)(SDL_GetTicks() & 0x7fffffff);
     if (beat == 0 || beat == reported || now - beat < s_stallMs) {
       continue;
     }
@@ -1972,9 +2127,13 @@ static int SDLCALL stall_thread(void* arg) {
     snprintf(why, sizeof(why), "the game's thread has not reached the next retrace for %d ms (after retrace %u)",
              now - beat, retrace);
     mkgp2pc_diag_stall(dir, why);
-    fprintf(stderr, "stall: after retrace %u the game is stuck for %d ms, stacks in %s\n", retrace, now - beat, dir);
+    char where[400];
+    mkgp2pc_where(where, sizeof(where), retrace);
+    fprintf(stderr, "stall: after retrace %u the game is stuck for %d ms, stacks in %s; where: %s\n", retrace, now - beat, dir,
+            where);
     reported = beat;
     written++;
+    last = SDL_GetTicks();
   }
   return 0;
 }
@@ -2247,11 +2406,21 @@ void VIWaitForRetrace(void) {
     mkgp2pc_gxlog_frame_next();
     s_inFrame = false;
   }
-  static int s_flow = -1;
+  static int s_flow = -1, s_scene = -1, s_linkError = 0;
   int flow = mkgp2pc_nav_current_flow();
+  if ((flow != s_flow || mkgp2pc_nav_current_scene() != s_scene || mkgp2pc_nav_link_error_shown() != s_linkError) &&
+      !s_inFrame) {
+    /* the trail of screens in the log (docs/port/crash_trail.md) */
+    char where[400];
+    s_scene = mkgp2pc_nav_current_scene();
+    s_linkError = mkgp2pc_nav_link_error_shown();
+    mkgp2pc_where(where, sizeof(where), (unsigned)s_retrace);
+    fprintf(stderr, "where: %s\n", where);
+  }
   if (flow != s_flow && !s_inFrame) {
     if (flow == MKGP2PC_FLOW_MENU || s_flow == MKGP2PC_FLOW_RACE || s_flow == MKGP2PC_FLOW_CHALLENGE) {
       mkgp2pc_space_report();
+      mkgp2pc_gpu_report();
     }
     s_flow = flow;
     if (flow == MKGP2PC_FLOW_MENU) { /* what grows from game to game, docs/port/soak.md */
@@ -2321,6 +2490,7 @@ void VIWaitForRetrace(void) {
   int level = OSDisableInterrupts();
   s_retrace++;
   mkgp2pc_os_retrace = s_retrace;
+  mkgp2pc_frame_trace(s_retrace);
   window_size_check();
   mkgp2pc_script_tick(s_retrace);
   mkgp2pc_mediaboard_tick();
@@ -2378,4 +2548,10 @@ void VIWaitForRetrace(void) {
   spike_log(t, skip);
   hitch_log();
   stall_beat(true);
+  if (s_hangWanted) {
+    fprintf(stderr, "script: hang at retrace %u\n", (unsigned)s_retrace);
+    fflush(stderr);
+    for (volatile int spin = 1; spin;) {
+    }
+  }
 }

@@ -22,6 +22,7 @@ build time; everything else is under `port/`. How to build and run:
 | [`open_work.md`](open_work.md) | What is open, cut into pieces that can run in parallel, and which files they share |
 | [`build.md`](build.md) | How to build, run and test the PC executable; updating Aurora |
 | [`dumps.md`](dumps.md) | What an F9 dump and a crash folder hold (memory, stacks of all threads, minidump), how to read them with `port/tools/dump_inspect.py` |
+| [`crash_trail.md`](crash_trail.md) | Tracing a crash or hang on the player's PC from `gfx.log`, the crash/hang folder and `input.txt` alone: function, screen (`where:` lines), playback, and how far a playback matches |
 | [`census.md`](census.md) | Measured: how much of the source a host compiler accepts, and what a link would need |
 | [`fuzz.md`](fuzz.md) | Random input that can be played again, and leaving every screen at every age: how to look for crashes no fixed procedure finds |
 | [`float_math.md`](float_math.md) | Floating point with the console's results to the last bit: matrix, vector, trigonometry and square root functions, the game's own code (rounding, fused multiply-adds), and the checks of both against `main.dol`'s own code |
@@ -47,12 +48,14 @@ build time; everything else is under `port/`. How to build and run:
 | [`gfxtest.md`](gfxtest.md) | Made-up scenes drawn without the game (`port/tools/gfxtest.py`): Direct3D 12 in CI compared with Vulkan and with the console's formulas; what only a real PC can show |
 | [`dist_files.md`](dist_files.md) | The files next to the game and the folder `hires`: a DLL missing or of another build, broken or vanished pictures, and what the player is told |
 | [`disc_image.md`](disc_image.md) | The disc image: how it is checked before and while the game runs (cut off, broken, another version or game, compressed formats, a drive taken away) and what the player is told (`port/tools/disc_check.py`) |
-| [`interruptions.md`](interruptions.md) | What Windows does while the game runs: graphics device lost, sleep, windows and displays, sound devices and controllers coming and going; what the port does and how to try it |
+| [`interruptions.md`](interruptions.md) | What Windows does while the game runs: graphics device lost, sleep, windows and displays, sound devices and controllers coming and going; what the port does and how to try it (`port/tools/standstill_check.py`: a sleep is not taken for a hang) |
 | [`threads.md`](threads.md) | Every thread beside the game, what it shares and what guards it; how to look for races (helgrind, without drawing) and how to leave the program at bad moments again and again |
 | [`stand_ins.md`](stand_ins.md) | Every function of the console or the cabinet that the port answers with nothing or a constant, what the game does with the result, what was fixed and why the rest stays (`port/tools/stand_in_census.py`) |
 | [`camera.md`](camera.md) | The player camera: how the game reads it, the webcam / still picture / test picture that stand in, `MKGP2PC_CAMERA`, what was tested |
 | [`backup_memory.md`](backup_memory.md) | The cabinet's backup memory (time attack records, test menu settings, credits) kept in `backup_ram.bin`: format, safe writing, two copies on one PC, what was checked |
 | [`settings_check.md`](settings_check.md) | Every test menu setting changed in the running game: stepped, saved, kept over a restart, cleared, and what it changes in play (`port/tools/settings_check.py`); two network versus faults fixed on the way |
+| [`requirements.md`](requirements.md) | What computer the game needs: old processors, few cores, graphics cards without Direct3D 12 or without memory, other displays and languages; what was tried and what was not |
+| [`uptime.md`](uptime.md) | Left running for days: every value that only counts up, its limit, plays taken over the limits (`port/tools/uptime_census.py`, `uptime_check.py`); the palette numbers and the date repaired |
 | [`link_settings_check.md`](link_settings_check.md) | Two linked copies with different test menu and coin settings: whose setting counts, continues, cards, linking again (`port/tools/link_settings_check.py`); an original coin mileage hang and an arcade-link join fault found |
 | [`region_check.md`](region_check.md) | The overseas settings (ENG(A), ENG) on one cabinet: records made for them, plays compared with main.dol, pictures beside the Japanese settings (`port/tools/region_check.py`); a power-on camera check stop without the card reader fixed |
 | [`launcher.md`](launcher.md) | The settings program `mkgp2-launcher.exe`: what it sets, the ini file, `MKGP2PC_KEYS`, how it is built |

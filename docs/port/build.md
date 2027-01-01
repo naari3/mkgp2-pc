@@ -564,7 +564,8 @@ program is started from (`MKGP2PC_CARD_FILE` names another file).
   At both sizes the image reached all four client edges, with no white band
   around the road or scenery. The maximize button was disabled.
 - `MKGP2PC_BACKEND=d3d12|d3d11|vulkan|opengl` asks Aurora for that backend
-  instead of its own order. Not tried on Windows yet; `vulkan` runs under
+  instead of its own order. `d3d11` draws the test pictures right in CI
+  (gfxtest.md), not tried with the game on Windows; `vulkan` runs under
   Wine (census.md 68).
 - `MKGP2PC_ALLOW_CPU=1` accepts an adapter that is the processor (llvmpipe,
   WARP). Without it Aurora passes over those and ends at a back end that
@@ -717,7 +718,10 @@ was started from (`MKGP2PC_DUMP_DIR` names another place; the folder is in
 
 Playing a dump back: `MKGP2PC_SCRIPT_FILE=<path to input.txt>` feeds the
 recorded inputs at the recorded frames; add a line `<frame> pause` (or
-`dump`) to stop where the dump was made. Checked on Linux: the same file
+`dump`) to stop where the dump was made, and `MKGP2PC_TRAIL_FILE=<path to
+the folder's trail.bin>` to hand the game the clock and the sound's
+progress of the recorded run: with it a race comes back exactly too
+([crash_trail.md](crash_trail.md), Step 3). Before the trail, checked on Linux: the same file
 played with and without the frame limiter gives the identical picture at
 frame 9000 (menus after a coin; a race has not been compared yet). What
 could break it: anything the game takes from the clock rather than the

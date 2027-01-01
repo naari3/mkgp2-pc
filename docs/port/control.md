@@ -82,6 +82,7 @@ Looking:
 | Command | Answer |
 |---|---|
 | `status` | `retrace` (frame counter), `paused`, `menu` (the port's Esc menu is open), `flow` and `scene` (numbers of `port/platform/include/mkgp2pc/nav.h`: flow 3 = attract and selection screens, 4 = race, 15 = challenge game), `flow_ticks` (counts while the main loop runs, stands still while a flow loads), `link_error` (the game's link error screen is up), `cabinet` (number in a link), `host` (1: this copy leads the linked race), `debug`, `race_started` (the countdown is over), `race_ended`, `autodrive`, `time` (the race's TIME in seconds) |
+| `where` | the same in one line of words, as the `where:` lines of the log and the crash folders write it ([crash_trail.md](crash_trail.md)) |
 | `karts` | one line per kart object of the race: its number, `own` for the kart this copy drives, its position `x y z`, and from the game's own ranking the path `node` it is at, its `lap` (-1 before the line is first crossed, then 0 for the first lap) and its `rank` (0 = first), and `time`, the race time this copy has counted for the laps the kart has finished (its result once it is through the goal) |
 | `path` / `path <first> [count]` | during a race: how many nodes the course's path has; each node's place `x y z` and flag |
 | `overlay` | the text of the game's debug overlay on the last frame (only with debugging on, see [`debug.md`](debug.md)) |
@@ -133,6 +134,7 @@ Time:
 | `step` | while paused: one frame |
 | `speed full` / `speed <hz>` | full speed (F10) on, or off at that many frames a second (60 the usual); the nogfx build keeps the number as its pace. For tests of a linked game with one copy at full speed (`link_soak.py --fast`, [cabinet_link.md](cabinet_link.md) "Full speed in a linked game") |
 | `quit` | the game ends as when its window is closed |
+| `crash` | the game dies at once, on its own thread, by a write to address 8: to try the crash folder where the script cannot reach (the port's menu, a pause: the retrace count stands still there) |
 
 Other script commands work as commands too: `menu`, `dump`, `debug`,
 `debugpage`, `flow=<n>,<e>`, `sw=`, `an<ch>=`, `op=` (their meaning is in the

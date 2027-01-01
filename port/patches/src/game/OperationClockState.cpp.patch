@@ -1,0 +1,16 @@
+--- a/src/game/OperationClockState.cpp
++++ b/src/game/OperationClockState.cpp
+@@ -15,6 +15,13 @@ void OperationClockState::Reset() {
+     deltaSeconds = 0;
+ }
+ 
++#ifndef __MWERKS__
++/* PC port: by the game's own clock, not the computer's. That one may be set
++ * back, which would count here as a day gone by, and it goes on while the
++ * computer sleeps (port/nogfx/os_min.c, OSTicksToCalendarTime). */
++#define OSTicksToCalendarTime mkgp2pc_os_running_calendar
++#endif
++
+ int OperationClockState::StartTick() {
+     OSCalendarTime t;
+ 

@@ -23,6 +23,8 @@ the same folder died in the same second). Both hold:
 | `symbols.txt.gz` | address, kind (`T` code, `D` data) and name of every symbol of the executable that wrote the dump |
 | `input.txt`, `state.txt` | as before: the inputs since the start (replayable), the frame number and settings |
 | `backup_start.bin` | the cabinet's backup memory (records, settings) as this run found it at its start, in the format of `backup_ram.bin`; a playback of `input.txt` starts from it ([backup_memory.md](backup_memory.md)) |
+| `card_start.bin` | the card as this run first read it, when a card was read; `state.txt` says which ([crash_trail.md](crash_trail.md)) |
+| `trail.bin` | the real-time trail: the times the game's thread read and the sound library's steps; `MKGP2PC_TRAIL_FILE=trail.bin` makes a playback of `input.txt` come out exactly ([crash_trail.md](crash_trail.md)) |
 | `gx_fifo.bin.gz` | the draw commands of the frame: everything the game's GX calls sent, in order (crash folders: the frame so far, and `gx_fifo_prev.bin.gz`, the frame before) |
 | `frame.png`, `frame_small.jpg` | the picture, and a copy at most 640 wide (some tens of KB); in crash folders only on Windows: what the window last showed |
 | `crash.dmp` | crash folders on Windows only: a minidump (all threads with their stacks, the module list, the exception) for WinDbg or Visual Studio |
@@ -111,7 +113,11 @@ frame the program died in (see below).
 
 To try it: script commands `crash` (writes to address 8), `abort` and
 `overflow` (a function that calls itself), for example
-`MKGP2PC_SCRIPT="600 crash"`.
+`MKGP2PC_SCRIPT="600 crash"`; `hang` stops the game's thread for good (the
+stall and hang folders), and the control port's `crash` works where the
+script cannot reach (the port's menu). How to trace a crash or a hang from
+the log and these folders, and how far a playback of `input.txt` gets:
+[crash_trail.md](crash_trail.md).
 
 ## Reading `stacks.txt`
 

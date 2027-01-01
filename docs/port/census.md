@@ -4965,3 +4965,40 @@ Linux unless said:
 - **A main with PR 312 but without PR 315 must not be built on the PC**: `wsl-build.sh`
   merges the shader list after `mkgp2-files.txt` was written, and the settings
   program then refuses the right files. PR 315 takes the list out.
+
+## 112. Left running for days (2027-01-01)
+
+[uptime.md](uptime.md). `uptime_census.py` lists every value that only grows,
+`uptime_check.py` puts them just short of 2^31 or 2^32 and plays on. Repaired:
+Aurora ended the game when its palette numbers were used up (after weeks), and the
+date stayed behind after a sleep or a pause.
+
+## 113. Other people's computers (2027-01-01)
+
+[requirements.md](requirements.md). No graphics card, only the processor to draw
+with, or no memory left on the card: a window now says so (before: a black
+window, or an unexplained end). A processor of 2006 (qemu) computes the same
+and links with a new one; one core keeps the pace; Direct3D 11 and the old
+shader compiler draw the same test pictures (CI's Windows, software).
+
+Found on the way: asking DXGI for the card's memory while Vulkan draws hung
+3 of 20 starts under Wine, in the line after `space:`. The game only asks when
+Direct3D draws.
+
+## 114. The candidate moved to b2af5f4e1 (2027-01-01)
+
+PR 317 to 322 since `32fe5e901` (section 111).
+
+- Pictures: `screen_check.py`, plays boot, menus, card, test, gp: 49 pictures,
+  all equal to the last candidate's to the pixel (taken on `e05542483` with
+  half of PR 322; its other half, the wait for the disc, draws nothing).
+- Cards: `card_life.py --games 2`, 0 problems.
+- Wine: `windows_check.py --build`, every check.
+- Lane 2, on `2a6c9ffa4`: the 55 Grand Prix courses with ASan, nothing new (Linux).
+- Is a game that merely stands still taken for one that hangs (PR 320's `hang:`
+  lines)? `standstill_check.py`: stopped 24 times in one play, one of two linked
+  copies stopped for 15 s at the entry and in a race, no answer from the disc for
+  15 s (Linux); minimized for 16 s (Wine). Never. Repaired before by reading: a
+  sleep that begins outside the watch's own 20 ms wait, and the wait for the disc
+  without the launcher's window ([interruptions.md](interruptions.md)).
+- Not tried: real Windows, a real sleep.

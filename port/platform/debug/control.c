@@ -656,6 +656,112 @@ static int readable(uintptr_t addr, size_t size) {
   return s_hooks != NULL && s_hooks->readable != NULL && s_hooks->readable(addr) >= size;
 }
 
+/* Where the game is, in one line, for the log and the folders written when
+ * it dies or stalls (docs/port/crash_trail.md): enough to say which screen
+ * a crash came from and to find the same place when the recorded inputs are
+ * played back. Reads plain variables only: it may run in a dying thread. */
+extern int g_gameMode, g_cupId, g_roundIndex, g_longRoundFlag, g_reverseRoundFlag;
+static const char* where_flow(int flow) {
+  switch (flow) {
+  case -1: return "boot screens, before the game's main loop";
+  case MKGP2PC_FLOW_MENU: return "attract loop and selection screens (kart2)";
+  case MKGP2PC_FLOW_RACE: return "race (GameMain)";
+  case MKGP2PC_FLOW_TEST: return "test menu";
+  case MKGP2PC_FLOW_CHALLENGE: return "challenge game";
+  case MKGP2PC_FLOW_SPRITE_VIEW: return "sprite viewer";
+  case MKGP2PC_FLOW_FLASH_VIEW: return "flash viewer";
+  default: return "another flow";
+  }
+}
+/* the kart2 flow's steps, named as enum FlowStep of include/game/GameIds.h */
+static const char* where_scene(int scene) {
+  switch (scene) {
+  case 2: return "title";
+  case 6: return "figure";
+  case 7: return "entry";
+  case 9: return "card";
+  case 11: return "class";
+  case 13: return "character";
+  case 15: return "kart";
+  case 19: return "photo (namcam)";
+  case 21: return "cup";
+  case 23: return "course";
+  case 25: return "course (versus)";
+  case 27: return "round";
+  case 33: return "item";
+  case 34: return "roulette";
+  case 37: return "GP notice";
+  case 38: return "TA notice";
+  case 39: return "versus notice";
+  case 42: return "finished";
+  case 48: return "figure (versus)";
+  case 49: return "entry (versus)";
+  default: return "";
+  }
+}
+void mkgp2pc_where(char* out, size_t size, unsigned retrace) {
+  static const char* const modes[] = {"GP", "TA", "VS"};
+  const int flow = mkgp2pc_nav_current_flow(), scene = mkgp2pc_nav_current_scene();
+  const int menu = s_hooks != NULL && s_hooks->menu_open != NULL ? s_hooks->menu_open() : 0;
+  const int paused = s_hooks != NULL && s_hooks->paused != NULL ? s_hooks->paused() : 0;
+  const char* race = "";
+  if (flow == MKGP2PC_FLOW_RACE) {
+    race = g_raceEnded ? ", race over" : IsRaceStarted__Fv() ? ", racing" : ", before the start";
+  }
+  snprintf(out, size,
+           "retrace %u, %s, scene %d%s%s, %s cup %d round %d%s%s, time %.2f%s, cabinet %d%s%s%s%s",
+           retrace, where_flow(flow), scene, where_scene(scene)[0] ? " " : "", where_scene(scene),
+           g_gameMode >= 0 && g_gameMode <= 2 ? modes[g_gameMode] : "mode ?", g_cupId, g_roundIndex,
+           g_longRoundFlag ? " long" : "", g_reverseRoundFlag ? " reverse" : "", (double)g_raceTimeRemaining, race,
+           (int)(signed char)g_backupData[0x21], g_isCommHost ? " (host)" : "",
+           mkgp2pc_nav_link_error_shown() ? ", link error screen" : "", menu ? ", port menu open" : "",
+           paused ? ", paused" : "");
+}
+
+/* MKGP2PC_FRAME_TRACE=<file>: one line a retrace with what tells two runs
+ * apart (docs/port/crash_trail.md, "Playing it back"): flow, screen, the
+ * game's random number state, the race's TIME and every kart's position,
+ * floats as their bits, then L (the main thread's takings of the
+ * "interrupts" lock), T and S (bytes of the real-time trail's times and
+ * sound steps so far). Two traces differ from the first retrace the runs
+ * went apart. */
+extern unsigned long mkgp2pc_rand_next;
+extern volatile uint64_t mkgp2pc_main_locks;                               /* os_thread.c */
+extern uint32_t mkgp2pc_trail_time_bytes(void), mkgp2pc_trail_sound_bytes(void); /* os_min.c */
+void mkgp2pc_frame_trace(uint32_t retrace) {
+  static FILE* f;
+  static int looked;
+  if (!looked) {
+    const char* path = getenv("MKGP2PC_FRAME_TRACE");
+    looked = 1;
+    f = path != NULL && path[0] != 0 ? fopen(path, "w") : NULL;
+  }
+  if (f == NULL) {
+    return;
+  }
+  union {
+    float f;
+    uint32_t u;
+  } t = {g_raceTimeRemaining};
+  fprintf(f, "%u %d %d %08lx %08x", (unsigned)retrace, mkgp2pc_nav_current_flow(), mkgp2pc_nav_current_scene(),
+          mkgp2pc_rand_next, t.u);
+  for (int i = 0; i < 4; i++) {
+    void* car = race_objects_live() ? g_carObjects[i] : NULL;
+    const float* m = car != NULL ? GetTransformMatrix__11clCarObjectFv(car) : NULL;
+    if (m != NULL) {
+      uint32_t b[3];
+      memcpy(b, m + 12, sizeof(b));
+      fprintf(f, " %08x,%08x,%08x", b[0], b[1], b[2]);
+    }
+  }
+  fprintf(f, " L%llu T%u S%u", (unsigned long long)mkgp2pc_main_locks, mkgp2pc_trail_time_bytes(),
+          mkgp2pc_trail_sound_bytes());
+  fputc('\n', f);
+  if (retrace % 600 == 0) {
+    fflush(f);
+  }
+}
+
 static void cmd_status(Client* c) {
   say(c, "= retrace %u", (unsigned)s_at - 1);
   say(c, "= paused %d", s_hooks != NULL && s_hooks->paused != NULL ? s_hooks->paused() : 0);
@@ -1318,7 +1424,8 @@ static void command(Client* c, char* line) {
     say(c, "ok");
   } else if (strcmp(word, "wait") == 0) {
     count = (unsigned)strtoul(arg, NULL, 0);
-    c->waitUntil = s_at + (count > 0 ? count : 1); /* "ok" follows when that retrace has come */
+    c->waitUntil = s_at + (count > 0 ? count : 1);
+    c->waitUntil += c->waitUntil == 0; /* "ok" follows when that retrace has come */
   } else if (strcmp(word, "pause") == 0 || strcmp(word, "resume") == 0) {
     int want = word[0] == 'p';
     if (s_hooks == NULL || s_hooks->paused == NULL) {
@@ -1346,6 +1453,18 @@ static void command(Client* c, char* line) {
       s_hooks->quit();
     }
     exit(0);
+  } else if (strcmp(word, "crash") == 0) {
+    /* to try the crash folder where the script cannot reach, as in the
+     * port's menu, where the retrace count stands still
+     * (docs/port/crash_trail.md): a write to address 8 */
+    say(c, "ok");
+    flush(c);
+    *(volatile int*)8 = 1;
+  } else if (strcmp(word, "where") == 0) {
+    char line[400];
+    mkgp2pc_where(line, sizeof(line), (unsigned)s_at);
+    say(c, "= %s", line);
+    say(c, "ok");
   } else if (strcmp(word, "sym") == 0) {
     uintptr_t addr;
     if (!address_of(arg, &addr)) {
@@ -1454,7 +1573,7 @@ static void serve(Client* c) {
       say(c, done > 0 ? "ok" : "error the picture could not be read here");
     }
     if (c->waitUntil != 0) {
-      if (s_at < c->waitUntil) {
+      if ((int32_t)(s_at - c->waitUntil) < 0) { /* the count may start anew at 2^32 */
         return;
       }
       c->waitUntil = 0;

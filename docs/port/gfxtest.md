@@ -13,6 +13,10 @@ python3 port/tools/gfxtest.py --exe build/pc-gfx/cmake/mkgp2-gfx           # Lin
 python port\tools\gfxtest.py --exe build\pc-gfx-win\dist\mkgp2-gfx.exe     # Windows, Direct3D 12
 ```
 
+CI also runs the sets `plain`, `msaa` and `scale` with Direct3D 11, and `plain`
+with Direct3D 12 but without `dxcompiler.dll`, which is what older cards get
+([`requirements.md`](requirements.md)).
+
 The second line works on a PC with a graphics card as well and then tests
 that card and its driver (`--backend vulkan` or `d3d11` for the others).
 

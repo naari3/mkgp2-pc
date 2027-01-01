@@ -98,7 +98,7 @@ typedef struct ResetShare {
   uint32_t report;
   char reportDir[600];
   uint32_t left; /* the game ends on purpose (mkgp2pc_reset_leaving) */
-  uint32_t deviceLost; /* mkgp2pc_reset_device_lost */
+  uint32_t deviceLost; /* 1 mkgp2pc_reset_device_lost, 2 mkgp2pc_reset_gpu_full */
   char discNote[600];  /* mkgp2pc_reset_disc_note, UTF-8 */
 } ResetShare;
 static ResetShare* s_share;
@@ -121,6 +121,12 @@ void mkgp2pc_reset_report(const char* dir, int done) {
 void mkgp2pc_reset_device_lost(void) {
   if (s_share != NULL) {
     s_share->deviceLost = 1;
+  }
+}
+
+void mkgp2pc_reset_gpu_full(void) {
+  if (s_share != NULL) {
+    s_share->deviceLost = 2;
   }
 }
 
@@ -265,7 +271,12 @@ static int start_again(const ResetShare* share) {
     return 0;
   }
   const wchar_t* text =
-      share->deviceLost
+      share->deviceLost == 2
+          ? L"グラフィックカードのメモリが足りなくなったため、画面を描けなくなりました。ゲームを終わりました。\n\n"
+            L"ほかのゲームやブラウザーを閉じるか、ランチャーで「高解像度のテクスチャ」と「アンチエイリアス」を切り、"
+            L"「窓の大きさ」を小さくしてください。\n\n"
+            L"カードと記録は、最後に保存したところまで残っています。途中だったレースは残りません。\n\nもう一度起動しますか？"
+      : share->deviceLost
           ? L"グラフィックドライバーが止まったか、入れ替わったため、画面を描けなくなりました。ゲームを終わりました。\n\n"
             L"カードと記録は、最後に保存したところまで残っています。途中だったレースは残りません。\n\nもう一度起動しますか？"
           : L"ゲームが途中で異常終了しました。\n\n原因を調べるための記録が gfx.log と dumps フォルダに残っています。\n\nもう一度起動しますか？";
@@ -416,6 +427,7 @@ static void restart(void) {
 void mkgp2pc_reset_report(const char* dir, int done) { (void)dir, (void)done; }
 void mkgp2pc_reset_leaving(void) {}
 void mkgp2pc_reset_device_lost(void) {}
+void mkgp2pc_reset_gpu_full(void) {}
 void mkgp2pc_reset_disc_note(const char* text) { (void)text; }
 
 __attribute__((constructor(101))) static void reset_start(void) {

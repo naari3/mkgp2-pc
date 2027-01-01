@@ -71,6 +71,10 @@ int mkgp2pc_linkflow_lobby_button(void);
 void mkgp2pc_linkflow_lobby_closed(void);
 void mkgp2pc_linkflow_lobby_draw(void);
 
+/* port/nogfx/os_min.c: the date of a time on the game's own clock; td is an
+ * OSCalendarTime (OperationClockState.cpp.patch) */
+void mkgp2pc_os_running_calendar(long long ticks, void *td);
+
 /* src/triforce/acsocket.c (its patch) */
 void mkgp2pc_acsock_forget(long s); /* s32 */
 

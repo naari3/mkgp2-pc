@@ -437,6 +437,22 @@ static const Sym* sym_find(uintptr_t addr) {
   return s_syms[lo].addr >= sec->addr ? &s_syms[lo] : NULL;
 }
 
+/* For the real-time trail (port/nogfx/os_min.c): is the code at a return
+ * address one of the game's profiling timers, whose clock reads are not
+ * kept? Asked once for each caller of the clock, on the game's thread. */
+static int trail_quiet(uintptr_t ra) {
+  /* the table is read once (some 20 ms); the stall watch's thread may be
+   * reading it right now */
+  const bool mine = report_enter(0);
+  exe_need();
+  const Sym* s = sym_find(ra);
+  const int quiet = s != NULL && s->name != NULL && (strstr(s->name, "ScopedTimer") != NULL || strstr(s->name, "AccumTimer") != NULL);
+  if (mine) {
+    report_leave();
+  }
+  return quiet;
+}
+
 /* ---- the address space --------------------------------------------------- */
 #ifdef _WIN32
 /* bytes readable from addr on, within its region (0: not readable) */
@@ -1365,7 +1381,9 @@ static void abort_signal(int sig) {
   mkgp2pc_diag_fatal("abort() called");
   signal(SIGABRT, SIG_DFL);
 }
+extern int (*mkgp2pc_trail_quiet_hook)(uintptr_t returnAddress);
 void mkgp2pc_diag_install(void) {
+  mkgp2pc_trail_quiet_hook = trail_quiet;
   /* room for exception_first after a stack overflow, for the thread this
    * is called from (the game's); the default is one page or two */
   ULONG room = 64 * 1024;
@@ -1411,7 +1429,9 @@ static void crash_signal(int sig, siginfo_t* info, void* uc) {
   signal(sig, SIG_DFL);
   raise(sig);
 }
+extern int (*mkgp2pc_trail_quiet_hook)(uintptr_t returnAddress);
 void mkgp2pc_diag_install(void) {
+  mkgp2pc_trail_quiet_hook = trail_quiet;
   static const int sigs[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
   /* A stack of its own for the handler, for the thread this is called from
    * (the game's): after a stack overflow there is none left to run it on,

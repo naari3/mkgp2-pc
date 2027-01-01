@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <pthread.h>
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -234,7 +235,378 @@ void mkgp2pc_os_time_hold(int hold) {
   __atomic_store_n(&s_holdSeq, s_holdSeq + 1, __ATOMIC_RELEASE);
 }
 
+/*
+ * The real-time trail (docs/port/crash_trail.md, "Playing it back"). Two
+ * things the game's thread sees depend on the machine's speed rather than on
+ * the inputs: the times OSGetTime hands it (voice clips are timed by them,
+ * the 4 s of both pedals up, the coin streak) and how far the sound has got,
+ * which the sound library moves on in 5 ms steps on the audio thread (a
+ * voice that ends lets Lakitu start the countdown; the music's ring of
+ * buffers). Both are kept for the whole run, a few bytes a frame:
+ *   - every value OSGetTime gave the game's main thread;
+ *   - each time the audio thread ran the sound library's steps: how many,
+ *     and after how many of the main thread's takings of the "interrupts"
+ *     lock (port/nogfx/os_thread.c), which is the lock those steps hold.
+ * A dump or crash folder carries them as trail.bin; MKGP2PC_TRAIL_FILE=
+ * trail.bin hands the same times back to the main thread and runs the sound
+ * steps on the main thread at the same places, so that a playback of
+ * input.txt sees what the recorded run saw. Nothing changes in a normal
+ * run but the recording.
+ */
+typedef struct {
+  uint8_t* blocks[1024]; /* 64 KB each, never moved: a dying thread may read them */
+  uint32_t used;         /* bytes */
+} TrailLog;
+static TrailLog s_timeLog, s_soundLog, s_tailLog;
+static void trail_put(TrailLog* log, uint8_t byte) {
+  const uint32_t block = log->used >> 16;
+  if (block >= 1024) {
+    return; /* 64 MB (some 8 hours of play): the rest is not kept */
+  }
+  if (log->blocks[block] == NULL && (log->blocks[block] = (uint8_t*)malloc(1 << 16)) == NULL) {
+    return;
+  }
+  log->blocks[block][log->used & 0xffff] = byte;
+  log->used++;
+}
+static void trail_varint(TrailLog* log, uint64_t v) {
+  while (v >= 0x80) {
+    trail_put(log, (uint8_t)(v | 0x80));
+    v >>= 7;
+  }
+  trail_put(log, (uint8_t)v);
+}
+
+static pthread_t s_mainId;
+static __thread int s_isMain = -1;
+int mkgp2pc_on_main_thread(void) {
+  if (s_isMain < 0) {
+    s_isMain = pthread_equal(pthread_self(), s_mainId) != 0;
+  }
+  return s_isMain;
+}
+
+/* the playback side: the file's two logs, read from the front */
+static uint8_t* s_play;
+static size_t s_playTime, s_playTimeEnd, s_playSound, s_playSoundEnd;
+static int64_t s_lastTime;      /* the last value recorded (or handed back) */
+static uint64_t s_nextSoundAt;  /* the main thread's lock count of the next sound steps */
+static uint32_t s_nextSoundSteps;
+static int s_playing = -1;
+static int play_varint(size_t* at, size_t end, uint64_t* v) {
+  uint64_t r = 0;
+  for (int shift = 0; *at < end && shift < 64; shift += 7) {
+    const uint8_t b = s_play[(*at)++];
+    r |= (uint64_t)(b & 0x7f) << shift;
+    if (!(b & 0x80)) {
+      *v = r;
+      return 1;
+    }
+  }
+  return 0;
+}
+static void play_next_sound(void) {
+  uint64_t gap, steps;
+  if (play_varint(&s_playSound, s_playSoundEnd, &gap) && play_varint(&s_playSound, s_playSoundEnd, &steps)) {
+    s_nextSoundAt += gap;
+    s_nextSoundSteps = (uint32_t)steps;
+  } else {
+    s_nextSoundSteps = 0;
+    s_nextSoundAt = UINT64_MAX;
+  }
+}
+static int trail_playing(void) {
+  if (s_playing < 0) {
+    s_playing = 0;
+    const char* path = getenv("MKGP2PC_TRAIL_FILE");
+    FILE* f = path != NULL && path[0] != 0 ? fopen(path, "rb") : NULL;
+    if (f == NULL) {
+      if (path != NULL && path[0] != 0) {
+        fprintf(stderr, "trail: %s cannot be read; the run goes by the wall clock\n", path);
+      }
+      return 0;
+    }
+    fseek(f, 0, SEEK_END);
+    const long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    s_play = n > 16 ? (uint8_t*)malloc((size_t)n) : NULL;
+    if (s_play != NULL && fread(s_play, 1, (size_t)n, f) == (size_t)n && memcmp(s_play, "MKTRL1\0\0", 8) == 0) {
+      const uint32_t timeBytes = (uint32_t)s_play[8] | (uint32_t)s_play[9] << 8 | (uint32_t)s_play[10] << 16 |
+                                 (uint32_t)s_play[11] << 24;
+      const uint32_t soundBytes = (uint32_t)s_play[12] | (uint32_t)s_play[13] << 8 | (uint32_t)s_play[14] << 16 |
+                                  (uint32_t)s_play[15] << 24;
+      if (16ull + timeBytes + soundBytes <= (unsigned long long)n) {
+        s_playTime = 16;
+        s_playTimeEnd = 16 + timeBytes;
+        s_playSound = s_playTimeEnd;
+        s_playSoundEnd = s_playSound + soundBytes;
+        s_playing = 1;
+        play_next_sound();
+        fprintf(stderr, "trail: times and sound steps of the recorded run from %s (%u + %u bytes)\n", path,
+                (unsigned)timeBytes, (unsigned)soundBytes);
+      }
+    }
+    if (!s_playing) {
+      fprintf(stderr, "trail: %s is no trail (trail.bin of a dump folder); the run goes by the wall clock\n", path);
+    }
+    fclose(f);
+  }
+  return s_playing;
+}
+int mkgp2pc_trail_playing(void) { return trail_playing(); }
+uint32_t mkgp2pc_trail_time_bytes(void) { return s_timeLog.used; }
+uint32_t mkgp2pc_trail_sound_bytes(void) { return s_soundLog.used; }
+
+/* the audio thread ran `steps` steps of the sound library while holding the
+ * lock, after the main thread had taken it `mainLocks` times */
+static uint64_t s_lastSoundAt;
+void mkgp2pc_trail_sound(uint64_t mainLocks, uint32_t steps) {
+  if (steps == 0) {
+    return;
+  }
+  trail_varint(&s_soundLog, mainLocks - s_lastSoundAt);
+  trail_varint(&s_soundLog, steps);
+  s_lastSoundAt = mainLocks;
+}
+/* Playback: the steps due now that the main thread has the lock for the
+ * time after `mainLocks` takings; 0 when none (os_thread.c asks each time). */
+uint32_t mkgp2pc_trail_sound_due(uint64_t mainLocks) {
+  if (!trail_playing() || s_nextSoundAt > mainLocks) {
+    return 0;
+  }
+  uint32_t steps = 0;
+  while (s_nextSoundAt <= mainLocks && s_nextSoundSteps != 0) {
+    steps += s_nextSoundSteps;
+    play_next_sound();
+  }
+  mkgp2pc_trail_sound(mainLocks, steps); /* the playback's own trail */
+  return steps;
+}
+/* Playback: the recorded sound steps have all been run */
+int mkgp2pc_trail_sound_over(void) { return trail_playing() && s_nextSoundAt == UINT64_MAX; }
+
+static int64_t time_now(void);
+
+/* Which code asked: the game's profiling timers (ScopedTimer, AccumTimer)
+ * read the tick a thousand times a frame and only for the profiler's page;
+ * they are not kept. The sound output's side decides by the executable's
+ * symbols (mkgp2pc_trail_quiet_hook); each return address is asked once. */
+int (*mkgp2pc_trail_quiet_hook)(uintptr_t returnAddress);
+static struct {
+  uintptr_t ra;
+  int quiet;
+} s_callers[512];
+static int caller_quiet(uintptr_t ra) {
+  unsigned h = (unsigned)(ra >> 2) * 2654435761u >> 23; /* 0..511 */
+  for (unsigned i = 0; i < 512; i++, h = (h + 1) & 511) {
+    if (s_callers[h].ra == ra) {
+      return s_callers[h].quiet;
+    }
+    if (s_callers[h].ra == 0) {
+      s_callers[h].ra = ra;
+      s_callers[h].quiet = mkgp2pc_trail_quiet_hook != NULL && mkgp2pc_trail_quiet_hook(ra);
+      return s_callers[h].quiet;
+    }
+  }
+  return 0;
+}
+
+/* The callers, by the order they first asked: an entry names its caller by
+ * that number, a new one by 0 and its address. */
+static uintptr_t s_raTable[4096];
+static uint32_t s_raCount;
+static uint32_t ra_index(uintptr_t ra, int* isNew) {
+  for (uint32_t i = s_raCount; i-- > 0;) {
+    if (s_raTable[i] == ra) {
+      *isNew = 0;
+      return i + 1;
+    }
+  }
+  *isNew = 1;
+  if (s_raCount < 4096) {
+    s_raTable[s_raCount++] = ra;
+  }
+  return s_raCount;
+}
+
+/* A run: reads by one caller one after the other within one retrace and
+ * without the lock taken in between, a busy wait: kept as the count, the
+ * first value and the last. A playback hands the first value to all but the
+ * last read and the last value to that: a wait for "so much time passed"
+ * ends on the same read. */
+typedef struct {
+  uintptr_t ra;
+  uint64_t count;
+  int64_t first, last;
+  uint32_t retrace;
+  uint64_t locks;
+} TimeRun;
+static TimeRun s_run;
+extern volatile uint32_t mkgp2pc_os_retrace;
+extern volatile uint64_t mkgp2pc_main_locks;
+static void run_encode(TrailLog* log, const TimeRun* r, int64_t* last) {
+  int isNew;
+  const uint32_t index = ra_index(r->ra, &isNew);
+  trail_varint(log, isNew ? 0 : index);
+  if (isNew) {
+    trail_varint(log, (uint64_t)r->ra);
+  }
+  trail_varint(log, r->count);
+  const int64_t d = r->first - *last;
+  trail_varint(log, ((uint64_t)d << 1) ^ (uint64_t)(d >> 63));
+  if (r->count > 1) {
+    trail_varint(log, (uint64_t)(r->last - r->first));
+  }
+  *last = r->last;
+}
+static int64_t s_encodedLast; /* the last value of the last run written */
+
+/* playback: the run being handed out */
+static TimeRun s_playRun;
+static uint64_t s_playLeft;
+static uintptr_t s_playRa[4096];
+static uint32_t s_playRaCount;
+static int64_t s_playLast;
+static int s_outOfStep;
+static int play_run(void) {
+  uint64_t index, ra, count, zz, span = 0;
+  if (!play_varint(&s_playTime, s_playTimeEnd, &index)) {
+    return 0;
+  }
+  if (index == 0) {
+    if (!play_varint(&s_playTime, s_playTimeEnd, &ra)) {
+      return 0;
+    }
+    if (s_playRaCount < 4096) {
+      s_playRa[s_playRaCount++] = (uintptr_t)ra;
+    }
+  } else {
+    ra = index <= s_playRaCount ? s_playRa[index - 1] : 0;
+  }
+  if (!play_varint(&s_playTime, s_playTimeEnd, &count) || !play_varint(&s_playTime, s_playTimeEnd, &zz) ||
+      (count > 1 && !play_varint(&s_playTime, s_playTimeEnd, &span))) {
+    return 0;
+  }
+  s_playRun.ra = (uintptr_t)ra;
+  s_playRun.first = s_playLast + (int64_t)((zz >> 1) ^ (~(zz & 1) + 1));
+  s_playRun.last = s_playRun.first + (int64_t)span;
+  s_playLast = s_playRun.last;
+  s_playLeft = count;
+  return count > 0;
+}
+static void out_of_step(uintptr_t ra, const char* why) {
+  s_outOfStep = 1;
+  fprintf(stderr, "trail: out of step at retrace %u: %s (caller %p, the recorded run's %p); the wall clock from here on\n",
+          (unsigned)mkgp2pc_os_retrace, why, (void*)ra, (void*)s_playRun.ra);
+}
+
+static int64_t main_time(uintptr_t ra) {
+  int64_t t;
+  if (trail_playing() && !s_outOfStep) {
+    if (s_playLeft == 0 && !play_run()) {
+      out_of_step(ra, "the recorded times are used up");
+      t = time_now();
+    } else if (s_playRun.ra != ra) {
+      out_of_step(ra, "another caller than in the recorded run");
+      t = time_now();
+    } else {
+      t = --s_playLeft > 0 ? s_playRun.first : s_playRun.last;
+    }
+    if (s_outOfStep && t <= s_lastTime) {
+      t = s_lastTime + 1;
+    }
+  } else {
+    t = time_now();
+    if (s_outOfStep && t <= s_lastTime) {
+      t = s_lastTime + 1;
+    }
+  }
+  s_lastTime = t;
+  /* the run this read belongs to */
+  if (s_run.count > 0 && s_run.ra == ra && s_run.retrace == mkgp2pc_os_retrace && s_run.locks == mkgp2pc_main_locks) {
+    s_run.count++;
+    s_run.last = t;
+  } else {
+    if (s_run.count > 0) {
+      run_encode(&s_timeLog, &s_run, &s_encodedLast);
+    }
+    s_run.ra = ra;
+    s_run.count = 1;
+    s_run.first = s_run.last = t;
+    s_run.retrace = mkgp2pc_os_retrace;
+    s_run.locks = mkgp2pc_main_locks;
+  }
+  return t;
+}
+
+/* trail.bin for a dump or crash folder: "MKTRL1\0\0", the byte counts of
+ * the two logs (4 each, little-endian), then the logs: the main thread's
+ * times (varints of the zigzag difference to the time before, the first to
+ * 0) and the sound steps (varint pairs: lock takings since the last entry,
+ * steps). May run in a dying thread: no allocation. 0 when not written. */
+int mkgp2pc_trail_save(const char* path) {
+  FILE* f = fopen(path, "wb");
+  if (f == NULL) {
+    return 0;
+  }
+  /* the run still open, written after the rest (a copy of the encoder's
+   * state: the real one goes on) */
+  uint8_t tail[64];
+  uint32_t tailBytes = 0;
+  if (s_run.count > 0) {
+    TrailLog* scratch = &s_tailLog;
+    scratch->used = 0;
+    int64_t last = s_encodedLast;
+    const uint32_t raCount = s_raCount;
+    run_encode(scratch, &s_run, &last);
+    s_raCount = raCount; /* a caller named first in the tail stays new for the log */
+    tailBytes = scratch->used < sizeof(tail) ? scratch->used : 0;
+    if (tailBytes != 0) {
+      memcpy(tail, scratch->blocks[0], tailBytes);
+    }
+  }
+  const uint32_t timeBytes = s_timeLog.used + tailBytes, soundBytes = s_soundLog.used;
+  uint8_t head[16] = "MKTRL1";
+  for (int i = 0; i < 4; i++) {
+    head[8 + i] = (uint8_t)(timeBytes >> (8 * i));
+    head[12 + i] = (uint8_t)(soundBytes >> (8 * i));
+  }
+  int ok = fwrite(head, 1, 16, f) == 16;
+  const TrailLog* logs[2] = {&s_timeLog, &s_soundLog};
+  const uint32_t sizes[2] = {s_timeLog.used, soundBytes};
+  for (int k = 0; k < 2 && ok; k++) {
+    for (uint32_t at = 0; at < sizes[k] && ok; at += 1 << 16) {
+      const uint32_t n = sizes[k] - at < (1u << 16) ? sizes[k] - at : 1u << 16;
+      ok = logs[k]->blocks[at >> 16] != NULL && fwrite(logs[k]->blocks[at >> 16], 1, n, f) == n;
+    }
+    if (k == 0 && tailBytes != 0) {
+      ok = ok && fwrite(tail, 1, tailBytes, f) == tailBytes;
+    }
+  }
+  return fclose(f) == 0 && ok;
+}
+
 int64_t OSGetTime(void) {
+  if (mkgp2pc_on_main_thread()) {
+    const uintptr_t ra = (uintptr_t)__builtin_return_address(0);
+    if (!caller_quiet(ra)) {
+      return main_time(ra);
+    }
+  }
+  return time_now();
+}
+/* OSGetTick is the low word of the time. */
+uint32_t OSGetTick(void) {
+  if (mkgp2pc_on_main_thread()) {
+    const uintptr_t ra = (uintptr_t)__builtin_return_address(0);
+    if (!caller_quiet(ra)) {
+      return (uint32_t)main_time(ra);
+    }
+  }
+  return (uint32_t)time_now();
+}
+
+static int64_t time_now(void) {
   if (frame_clock()) {
     static __thread uint32_t seen;
     static __thread int64_t calls;
@@ -297,42 +669,60 @@ static int clock_override(int64_t* local) {
   return 1;
 }
 
+/* The computer's local time now, in ticks since 2000. With MKGP2PC_CLOCK the
+ * time given there, moved on by as much as the computer's since the start. */
+static int64_t computer_clock(void) {
+  static int64_t moved;
+  static int looked, given;
+  struct timespec rt;
+  struct tm tm;
+  int64_t local, from;
+  clock_gettime(CLOCK_REALTIME, &rt);
+  time_t now = rt.tv_sec;
+  if (!looked) {
+    given = clock_override(&from);
+    if (given) {
+      moved = from - (int64_t)now;
+    }
+    looked = 1;
+  }
+  if (given) {
+    local = (int64_t)now + moved;
+  } else {
+#ifdef _WIN32
+    localtime_s(&tm, &now);
+#else
+    localtime_r(&now, &tm);
+#endif
+    local = days_from_civil(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday) * 86400 + tm.tm_hour * 3600 +
+            tm.tm_min * 60 + tm.tm_sec;
+  }
+  return (local - EPOCH_2000) * TICKS_PER_SEC + (int64_t)rt.tv_nsec * TICKS_PER_SEC / 1000000000ll;
+}
+
 /* The wall clock: the local time at the first call, then a steady clock. */
 static int64_t raw_clock(void) {
   static int64_t base;
   static int have;
   int64_t mono = steady_ticks();
   if (!have) {
-    struct timespec rt;
-    struct tm tm;
-    int64_t local;
-    clock_gettime(CLOCK_REALTIME, &rt);
-    if (!clock_override(&local)) {
-      time_t now = rt.tv_sec;
-#ifdef _WIN32
-      localtime_s(&tm, &now);
-#else
-      localtime_r(&now, &tm);
-#endif
-      local = days_from_civil(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday) * 86400 + tm.tm_hour * 3600 +
-              tm.tm_min * 60 + tm.tm_sec;
-    }
-    int64_t wall = (local - EPOCH_2000) * TICKS_PER_SEC + (int64_t)rt.tv_nsec * TICKS_PER_SEC / 1000000000ll;
-    base = wall - mono;
+    base = computer_clock() - mono;
     have = 1;
   }
   return base + mono;
 }
-uint32_t OSGetTick(void) { return (uint32_t)OSGetTime(); }
 /* Fix the base before any thread starts. */
-__attribute__((constructor)) static void time_base_init(void) { (void)OSGetTime(); }
+__attribute__((constructor)) static void time_base_init(void) {
+  s_mainId = pthread_self();
+  (void)time_now();
+}
 
 /* Calendar time of a tick count, as the SDK's OSTicksToCalendarTime: the
  * count is local time since 2000-01-01. */
 typedef struct {
   int sec, min, hour, mday, mon, year, wday, yday, msec, usec;
 } PortCalendarTime;
-void OSTicksToCalendarTime(int64_t ticks, PortCalendarTime* td) {
+static void calendar(int64_t ticks, PortCalendarTime* td) {
   /* By arithmetic, not gmtime: the 32-bit build's time_t ends in 2038. */
   int64_t us = ticks / TICKS_PER_SEC * 1000000ll + ticks % TICKS_PER_SEC * 1000000ll / TICKS_PER_SEC;
   int64_t sec = us / 1000000ll;
@@ -363,6 +753,32 @@ void OSTicksToCalendarTime(int64_t ticks, PortCalendarTime* td) {
   td->yday = (int)(days - days_from_civil(y, 1, 1));
   td->msec = (int)(us / 1000), td->usec = (int)(us % 1000);
 }
+
+/* The game's clock leaves out the time the computer sleeps and the time the
+ * game stands still (above), and it does not follow when the computer's own
+ * clock is set. A game left open for days then showed yesterday's date, in
+ * the test menu, on the records and the card, and in what goes by the hour.
+ * The game turns a time into a date only for "now" (every call in src/ does
+ * it with OSGetTime()), so such a time gets the computer's date instead. Any
+ * other time is turned into the date it stands for. */
+void OSTicksToCalendarTime(int64_t ticks, PortCalendarTime* td) {
+  if (!frame_clock()) {
+    int64_t age = OSGetTime() - ticks;
+    if (age >= 0 && age < TICKS_PER_SEC / 10) {
+      int64_t now = computer_clock();
+      if (now - ticks > 2 * TICKS_PER_SEC || ticks - now > 2 * TICKS_PER_SEC) {
+        ticks = now;
+      }
+    }
+  }
+  calendar(ticks, td);
+}
+
+/* For a stretch of time measured in hours of the day (OperationClockState.cpp,
+ * the cabinet's hours of operation): the game's own clock, which never goes
+ * back. With the computer's, a clock set back by a minute would count as a
+ * day, and the hours asleep as operation. */
+void mkgp2pc_os_running_calendar(int64_t ticks, void* td) { calendar(ticks, (PortCalendarTime*)td); }
 int64_t __OSGetSystemTime(void) { return OSGetTime(); }
 
 void* OSAllocFromArenaLo(uint32_t size, uint32_t align) {

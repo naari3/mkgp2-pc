@@ -17,6 +17,11 @@ typedef struct SND_PC_CONFIG SND_PC_CONFIG;
 static _Atomic unsigned s_rendered;
 unsigned long sndPCConfigure(const SND_PC_CONFIG* c) { return (void)c, 1; }
 unsigned long sndPCSetSynchronization(void (*enter)(void), void (*leave)(void)) { return (void)enter, (void)leave, 1; }
+typedef struct SND_PC_RENDER_INFO {
+  uint64_t outputFrames, renderedFrames, controlTicks;
+  uint32_t mixRate, channels;
+} SND_PC_RENDER_INFO;
+SND_PC_RENDER_INFO sndPCGetRenderInfo(void) { return (SND_PC_RENDER_INFO){s_rendered, s_rendered, 0, 32000, 2}; }
 unsigned long sndPCRender(int16_t* out, size_t frames) {
   for (size_t i = 0; i < frames; i++) {
     out[2 * i] = out[2 * i + 1] = (s_rendered + i) / 32 % 2 ? 1000 : -1000;
@@ -30,6 +35,12 @@ int32_t __real_sndInit(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint32_t e, u
 int OSDisableInterrupts(void) { return 1; }
 int OSRestoreInterrupts(int level) { return level; }
 void mkgp2pc_usage_audio(int frames) { (void)frames; }
+/* the real-time trail (port/nogfx/os_min.c): nothing is kept here */
+volatile uint64_t mkgp2pc_main_locks;
+void (*mkgp2pc_trail_sound_hook)(uint32_t steps);
+void mkgp2pc_trail_sound(uint64_t locks, uint32_t steps) { (void)locks, (void)steps; }
+int mkgp2pc_trail_playing(void) { return 0; }
+int mkgp2pc_trail_sound_over(void) { return 0; }
 
 /* No device can be opened in the first 3 s (without "now"). (Not by a server without any
  * sink: SDL's PulseAudio driver of 3.2 ends the process there.) */
