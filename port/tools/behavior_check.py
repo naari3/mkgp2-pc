@@ -984,14 +984,16 @@ def check_versus(args):
     return rep
 
 
-def link_race(args, name, hz, probes):
+def link_race(args, name, hz, probes, then=None, extra=None):
     """Two linked copies under gdb through the menus to a race on autodrive;
-    hz is each copy's frame rate (MKGP2PC_HZ). Returns the runs."""
+    hz is each copy's frame rate (MKGP2PC_HZ); then(runs) is what to do in
+    the race (default: a minute of it); extra adds to both copies' environment.
+    Returns the runs."""
     runs = []
     try:
         for k in range(2):
             env = {"MKGP2PC_LINK_MODE": "network", "MKGP2PC_HZ": str(hz[k]), "MKGP2PC_LINK_PORT": str(args.control + 310),
-                   "MKGP2PC_LINK_PACE": "0"}  # the arcade program's waiting rule, not the port's
+                   "MKGP2PC_LINK_PACE": "0", **(extra or {})}  # the arcade program's waiting rule, not the port's
             runs.append(Run(args, "%s%d" % (name, k + 1), probes, env=env, port_offset=k))
             time.sleep(3)  # the first one up becomes cabinet 1, the host
         for r in runs:
@@ -1009,7 +1011,7 @@ def link_race(args, name, hz, probes):
         for r in runs:
             r.wait_race_started(300)
             r.send("autodrive on")
-        time.sleep(60)
+        (then or (lambda runs: time.sleep(60)))(runs)
     finally:
         for r in runs:
             r.stop()

@@ -531,3 +531,35 @@ caller's state, not in the port:
   scene loads one.
 The card flow's steps crash because the menu input singleton is missing;
 they are `scenes_low.txt` scenes now.
+
+### All GP and time attack rounds (2027-01-01)
+
+All 78 GP and time attack rounds (cups 1 to 8) ran under the checker, in two
+plays at a time, each under two hours (Linux only). With the notes of the
+earlier plays, 4,089 of 5,470 game functions are called, 1,381 never. The
+plays reached 28 more functions, among them `clKPTrap` and `MapEffectFA`
+(their courses), `clEnemyHitNormal`, `PathRule_GetKind`/`GetPath`,
+`clDNBress::SpawnFire1` and the car damage `clDamage` start and tick. No
+function came onto the list, so no new direct call was needed.
+
+When the list is made, leave out the notes of `direct_call.py` and
+`direct_scene.py`: their fork copies write `notes.<pid>.sum` into the same
+`build/lockstep`. A play's `.sum` is 30 KB or more, a fork copy's under
+20 KB, which separates them without the pids.
+
+The constructors of classes whose table pointer stands behind members in
+main.dol (`clAreaDataSimple`, `clAreaDataExact` of `clAreaData`,
+`clCSPartsResultTimeNum` of `clCSPartsInerface`, `clModelM` of `clModel`)
+differ in every call, as `clCSPartsMsgWindow`'s did: the console puts the
+table at +4 or later, the port at +0. They are known lines now. The other
+differences of these plays came from an executable built before PR 264: in
+`MObj1_TEVStateInit`, `TObjMakeTExp`, `HSD_MObjCompileTev` and `FlowPanel`'s
+constructor the values are written one word off, the checker taking a
+virtual table a freed object left behind for an object with its table behind
+its members, which PR 264 fixed. `Sprite::Load` (1 on the port, 0 on the
+console, in the only call that does not open a file), `clFilterNode::Draw`
+and `clCSSceneCoinMilage::Update` were the same. The plays were rerun on main
+of 2027-01-01: `ta_cup3_round5` (`Sprite::Load`), `ta_cup5_round4`
+(`FlowPanel`), `ta_cup8_round1` (`clFilterNode::Draw`,
+`clCSSceneCoinMilage::Update`, the TEV functions), `ta_cup5_round1` and
+`ta_cup5_round2` (`TObjMakeTExp`): no difference but the known lines.
