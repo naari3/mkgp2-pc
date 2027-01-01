@@ -1,6 +1,6 @@
 --- a/src/game/BootDispatcher.cpp
 +++ b/src/game/BootDispatcher.cpp
-@@ -316,6 +316,11 @@ void BootDispatcher(unsigned char *serviceMode)
+@@ -316,6 +316,19 @@ void BootDispatcher(unsigned char *serviceMode)
      } else
          g_bootDeviceCheck = 1;
      SpriteHandle_InitSystem();
@@ -8,11 +8,18 @@
 +    /* PC port: MKGP2PC_BOOT_SKIP runs the device check without the frame
 +     * limit and leaves the NOTICE out (port/platform/runtime/boot_skip.c). */
 +    mkgp2pc_boot_phase(1);
++    /* PC port: the reader's start turns off a camera the PC does not have
++     * (card_reader.c); with the reader left out of the checks (CARD R/W
++     * OFF, an English record) the camera check would wait, then stop on
++     * its error screen until the test button. */
++    if (g_bootDeviceCheck == 1 && (!g_cardRwAvailable || g_cardRwOff == 1)) {
++        mkgp2pc_boot_checks_without_reader();
++    }
 +#endif
      if (g_bootDeviceCheck == 1) {
          unsigned char card = 1, other = 1;
          if (!g_cardRwAvailable || g_cardRwOff == 1) card = 0;
-@@ -359,6 +364,12 @@ void BootDispatcher(unsigned char *serviceMode)
+@@ -359,6 +372,12 @@ void BootDispatcher(unsigned char *serviceMode)
          if (ServiceButton_Handler() == 1) Game_Shutdown();
      }
      BootPCBCheck_Exit();
@@ -25,7 +32,7 @@
      if (!g_backupData.options.debugDisplay) {
          SetSyncTarget(SYNC_BOOT_NOTICE);
          BootNotice notice;
-@@ -370,6 +381,9 @@ void BootDispatcher(unsigned char *serviceMode)
+@@ -370,6 +389,9 @@ void BootDispatcher(unsigned char *serviceMode)
              EndLinkedFrame();
          }
      }

@@ -106,6 +106,9 @@ class Copy:
                    SDL_AUDIODRIVER="dummy", MKGP2PC_FAST="1", MKGP2PC_LINK="0",
                    ASAN_OPTIONS="halt_on_error=0:detect_leaks=0" + (":" + os.environ["ASAN_OPTIONS"] if os.environ.get("ASAN_OPTIONS") else ""),
                    UBSAN_OPTIONS="print_stacktrace=1")
+        if getattr(args, "backup", None):  # the cabinet's settings and records
+            shutil.copy(args.backup, os.path.join(self.work, "backup_ram.bin"))
+            env.pop("MKGP2PC_BACKUP_FILE", None)
         if card:
             if card != "NEW":
                 shutil.copy(card, os.path.join(self.work, "card.bin"))
@@ -1017,6 +1020,7 @@ def main():
     ap.add_argument("--work", default=os.path.join(ROOT, "build", "extra_plays"))
     ap.add_argument("--control", type=int, default=29950, help="control port of the first copy")
     ap.add_argument("--card", help="testmode, items: the card in the reader")
+    ap.add_argument("--backup", help="a backup memory file (backup_ram.bin) every copy starts with")
     ap.add_argument("--newcard", action="store_true", help="testmode: an empty card file")
     ap.add_argument("--region", type=int, help="testmode: the cabinet's region (0 Japan, 1 and 2 overseas)")
     ap.add_argument("--hidden", action="store_true",

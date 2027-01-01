@@ -31,6 +31,9 @@ int mkgp2pc_debug_start_scene(int mode);
 
 /* port/platform/runtime/boot_skip.c */
 void mkgp2pc_boot_phase(int on);
+/* port/platform/triforce/card_reader.c: the power-on checks run without the
+ * card reader; no picture source means no camera (BootDispatcher.cpp.patch). */
+void mkgp2pc_boot_checks_without_reader(void);
 int mkgp2pc_boot_skip(void);
 
 /* port/platform/camera/photo.c */
