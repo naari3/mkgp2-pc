@@ -78,8 +78,13 @@ Known gaps:
   is moved by its own share; and a piece that comes to rest across the edge
   goes back to its clipped place when it stops.
 - The HUD is not moved to the screen edges (option C below).
-- View-blocking item effects and other whole-screen effects have only been
-  seen as far as the recorded session shows them.
+- (Looked at 2027-01-01, `port/tools/item_shots.py`.) Every item of a race, used and
+  striking the player, in 16:9 beside 4:3: the effects that darken, tint or cover the
+  screen reach the real edges. One did not: the blur of a boost (the last
+  picture drawn again in four quads round a hole in the middle, `clScreenEffect.cpp`
+  `ScreenTableQuad`) had its upper and lower quads stretched and its left and right
+  ones at the 4:3 edges, so two vertical seams stood there at each boost.
+  Quads sent in one `GXBegin` are now all stretched when one of them is as wide as the picture.
 - Draws that reach the renderer as display lists under an orthographic
   projection (HSD-drawn 2D) are centred and clipped but never stretched.
 - `MKGP2PC_RESIZABLE=1`: the factor follows the window's shape every frame,

@@ -302,7 +302,9 @@ the effect of `steer`, `accel` and `brake` can be measured.
 below what it showed when the hold began, or below ten seconds), `clock
 run` lets it count again, `clock` alone says the TIME and whether it is
 held. It is for tests that must reach the goal whatever the driving; it is
-off unless asked for, and in a linked race each copy has its own.
+off unless asked for, and in a linked race each copy has its own. (Until
+2027-01-01 a kart that came to a stop under `clock hold`, struck by an item say,
+was never driven on by `autodrive`: the driver tells a step of the race by this clock.)
 
 A whole race for two linked copies:
 

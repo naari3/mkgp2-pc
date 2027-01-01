@@ -80,6 +80,7 @@ static void palette_check(int k, const uint32_t* w) {
   fprintf(stderr, "gx record: image %08x with %u colours uses %u%s\n", at, n, most + 1, most >= n ? " (TOO MANY)" : "");
 }
 static void record(int k, const char* args, const GxLog* e) {
+  if (k >= k_sndFXStartEx) return;
   if (s_frame % s_every == 0) for (int i = 0; i < e->n; i++) gx_put(&s_kept, e->w[i]);
   palette_check(k, e->w + 1);
   /* the slot: the word after what a pointer pointed to, else the first (and

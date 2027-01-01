@@ -2023,6 +2023,10 @@ void mkgp2pc_control_tick(uint32_t at, int counted) {
       s_clockAt = g_raceTimeRemaining > 10.0f ? g_raceTimeRemaining : 10.0f;
     }
     g_raceTimeRemaining = s_clockAt;
+    /* auto_tick tells a step of the race by this clock: from where it was put
+     * back to. (Compared with what the last step left, a kart that stood
+     * still under "clock hold" was never driven again.) */
+    s_auto.clock = s_clockAt;
   } else if (counted && s_clockHeld) {
     s_clockAt = 0;
   }

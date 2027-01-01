@@ -5089,3 +5089,26 @@ PR 338 to 342 since `470576941` (section 118).
   at 8 places, and a whole versus after each: `vs_leave.py`, [leave_check.md](leave_check.md).
 - Wine: `windows_check.py --build` on fresh builds of this commit, every check.
 - Not tried: real Windows.
+
+## 121. Items, hops and the drift shield, looked at and listened to (2027-01-01)
+
+`port/tools/item_shots.py` (new) stops a race frame by frame and takes each of the 158 items
+held, used and striking the player; `--hops` takes the hops, the shield a drift gives and its
+smoke. Linux, software renderer.
+
+- 16:9 without hires, all items; 16:9 with the hires folder, all items; 4:3 for the items
+  with an effect on the whole screen; hops in 16:9, 4:3 and with hires.
+- Repaired: in 16:9 a boost (mushrooms and every item with a dash) showed two vertical
+  seams at the 4:3 edges, in every build so far ([widescreen.md](widescreen.md), "Known
+  gaps"). 4:3 is as before.
+- Repaired (test tool): under `clock hold` a kart that stood still was never driven
+  on by `autodrive` ([control.md](control.md)).
+- Sound: the lockstep build now compares the game's calls of the sound library
+  ([gx_check.md](gx_check.md)). All items given and used, 239,183 frames, and races of the new
+  automatic driver with items and hops, 70,686 frames: which sound starts or ends in which frame,
+  its volume, pan, pitch and effects, 0 differences. An error put in on purpose (pan one
+  off) was reported. What the library makes of the calls: section 99.
+- Not a fault: hugging the inner wall of Mario Beach's first curve, the camera goes through
+  the billboards there and one fills the picture for some frames. The same in 4:3 without
+  hires, and the game's camera code equals main.dol's.
+- Not tried: real Windows.

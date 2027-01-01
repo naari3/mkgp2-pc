@@ -43,7 +43,7 @@ build time; everything else is under `port/`. How to build and run:
 | [`debug.md`](debug.md) | The game's own debug output, overlay pages and developers' scene list, and the switches that bring them back |
 | [`internet_play.md`](internet_play.md) | Play between distant PCs without opening ports: room name, STUN, hole punching, the rendezvous Worker in `port/server/rendezvous`, what was tested |
 | [`gx_features.md`](gx_features.md) | Every feature of the graphics chip the game uses and whether the picture here is the console's; what was fixed, what stays different and why (`port/tools/gx_state_census.py`, `gx_play.py`) |
-| [`gx_check.md`](gx_check.md) | The drawing commands compared with main.dol: the calls of the game's functions (lockstep build) and the chip's commands its GX library makes of them (`port/tools/gx_check.py`) |
+| [`gx_check.md`](gx_check.md) | The drawing commands compared with main.dol: the calls of the game's functions (lockstep build; the sound library's calls too) and the chip's commands its GX library makes of them (`port/tools/gx_check.py`) |
 | [`tev_check.md`](tev_check.md) | The colour of a pixel: Aurora's shaders beside the chip's calculation in whole numbers, for every state the game uses (`port/tools/tev_check.py`); fog in the distance; the lighting of recorded frames (`light_check.py`) |
 | [`texture_check.md`](texture_check.md) | How textures are read: formats, coordinates, and which smaller level the far road gets, beside the console |
 | [`gfxtest.md`](gfxtest.md) | Made-up scenes drawn without the game (`port/tools/gfxtest.py`): Direct3D 12 in CI compared with Vulkan and with the console's formulas; what only a real PC can show |
