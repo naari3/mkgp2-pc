@@ -52,8 +52,8 @@ setting.
 - **PC version, handed to the network versus thread (not fixed here):**
   with the arcade program's link and both copies with a card reader
   (`MKGP2PC_CARD=1`), two copies started three seconds apart did not count
-  each other as joined within 60 s in 2 of 4 starts (with no reader: 4 of
-  4 joined); the trace shows them opening and closing each other's
+  each other as joined within 60 s in 9 of 15 starts of the `regions`
+  run and in 2 of 4 starts counted alone (with no reader: 4 of 4 joined); the trace shows them opening and closing each other's
   connection again and again. The check starts such a pair again (up to
   four times). Network versus on demand was not affected in these runs.
 - **PC version, handed on as a note:** a network versus game started within
