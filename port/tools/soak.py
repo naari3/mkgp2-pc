@@ -69,7 +69,9 @@ from sync_smoke import FLOW_ENTRY, Copies, crashed, say, status  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(HERE))
 MB = 1048576.0
 SHOWN = [("space_used", MB), ("space_largest", MB), ("private", MB), ("regions", 1), ("threads", 1), ("handles", 1),
-         ("disk", 1024.0), ("heap_used", 1024.0), ("heap_largest", 1024.0), ("heap_blocks", 1), ("heap_holes", 1), ("net_channels", 1)]
+         ("disk", 1024.0), ("heap_used", 1024.0), ("heap_largest", 1024.0), ("heap_blocks", 1), ("heap_holes", 1)] + [(s, 1) for s in (
+    "os_threads", "os_queues", "os_alarms", "os_alarms_armed", "board_waiting", "board_answers", "link_sockets", "link_channels",
+    "sdk_sockets_busy", "sdk_requests")]
 WHAT = {"race": 3, "card": 3, "new": 1, "versus": 3, "vcard": 3, "vleave": 2, "leave": 4, "quit": 1, "fresh": 1, "select": 2,
         "test": 2, "join": 2, "wait": 1}
 
@@ -108,20 +110,21 @@ def usage(c):
     return {k: int(v) for k, v in re.findall(r"(\w+) (\d+)", " ".join(c.send("usage")[1]))}
 
 
-def net_channels(c):
-    """How many of the 64 request channels of the game's network library
-    (g_amNetChans, src/triforce/amnet.c) are taken; None when they cannot be
-    read. At the title, with the link asleep, it should stay where it
-    started: a channel nobody gives back stays taken, and with all 64 taken the
-    link can no longer send a request (docs/port/soak.md)."""
-    words = []
-    for half in (0, 32):
-        ok, lines, _ = c.send("u32 g_amNetChans+%d %d" % (half * 0x60, 32 * 0x18))
-        vals = [x for x in " ".join(lines).split() if len(x) == 8 and all(ch in "0123456789abcdef" for ch in x)]
-        if len(vals) != 32 * 0x18:
-            return None
-        words += [int(x, 16) for x in vals]
-    return sum(1 for j in range(64) if words[j * 0x18] >> 16 or words[j * 0x18 + 8] >> 16)
+SLOTS = ("os_threads", "os_queues", "os_alarms", "os_alarms_armed", "board_waiting", "board_answers", "link_sockets",
+         "link_channels", "sdk_sockets_busy", "sdk_requests")
+
+
+def slots(c):
+    """The fixed tables a long run must give back (`slots` on the control
+    port): the port's slots for the game's threads, message queues and alarms,
+    the media board's waiting requests and answers, the link's sockets and
+    connections, the socket library's numbers with a request open and its 64
+    request channels (g_amNetChans). At the title, with the link asleep, each
+    must come back to where it was: with all 64 channels taken, for one, the
+    link can no longer send a request (docs/port/soak.md). {} from a build
+    without the command."""
+    ok, lines, _ = c.send("slots")
+    return {k: int(v) for k, v in re.findall(r"(\w+) (\d+)", " ".join(lines))} if ok else {}
 
 
 class Soak:
@@ -365,14 +368,25 @@ class Soak:
                 u = usage(c)
                 u["at"] = time.time() - began
                 u["disk"] = folder_bytes(self.c.dirs[i])
-                chans = net_channels(c)
-                if chans is not None:
-                    u["net_channels"] = chans
+                u.update(slots(c))
                 self.at_title[i].append(u)
-                line.append("used %.0f hole %.0f private %.0f disk %.0fK heap %.0fK/%d thr %d hnd %d chan %s" % (
+                line.append("used %.0f hole %.0f private %.0f disk %.0fK heap %.0fK/%d thr %d hnd %d slots %s" % (
                     u["space_used"] / MB, u["space_largest"] / MB, u["private"] / MB, u["disk"] / 1024, u["heap_used"] / 1024, u["heap_holes"], u["threads"], u["handles"],
-                    u.get("net_channels", "?")))
+                    "/".join(str(u.get(s, "?")) for s in SLOTS)))
             say("%3d %-6s copy %d %4.0f s | %s" % (n + 1, what, k + 1, time.time() - at, " | ".join(line)))
+
+    def grown(self):
+        """The fixed tables (SLOTS) that held more at the title at the end than
+        at any time in the first half of the run: something is taken and not
+        given back."""
+        out = []
+        for i, us in enumerate(self.at_title):
+            us = us[1:]
+            for name in SLOTS:
+                v = [u[name] for u in us if name in u]
+                if len(v) >= 6 and v[-1] > max(v[:len(v) // 2]):
+                    out.append("copy %d %s %s" % (i + 1, name, " ".join(map(str, v))))
+        return out
 
     def report(self):
         if self.linked_races or self.left_at:
@@ -426,6 +440,9 @@ def main():
     finally:
         s.c.close()
     s.report()
+    grew = s.grown()
+    if grew and result == "PASS":
+        result = "FAILED: taken and not given back: " + "; ".join(grew)
     say(result)
     return 0 if result == "PASS" else 1
 

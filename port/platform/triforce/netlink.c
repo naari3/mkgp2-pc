@@ -2577,3 +2577,15 @@ void mkgp2pc_netlink_room_peer(int index, uint32_t host, uint16_t port) {
     room_peer_live(index, host, port);
   }
 }
+
+/* For the control port's `slots`: the game's sockets and the connections
+ * (channels over the link) in use. */
+void mkgp2pc_netlink_in_use(int* sockets, int* channels) {
+  *sockets = *channels = 0;
+  for (int i = 0; i < MAX_SOCKETS; i++) {
+    *sockets += s_sock[i].kind != FREE;
+  }
+  for (int i = 0; i < MAX_CHANS; i++) {
+    *channels += s_chan[i].state != CH_FREE;
+  }
+}

@@ -88,6 +88,7 @@ Looking:
 | `overlay` | the text of the game's debug overlay on the last frame (only with debugging on, see [`debug.md`](debug.md)) |
 | `shot <file>` | the picture of the next frame drawn goes to the file: `.jpg` (at most 1280 wide) or `.png` (as drawn). `ok` comes when the file is written. Give a full path; a relative one is taken from the game's working directory |
 | `usage` | what can run out: address space taken, free and the largest hole, private memory, threads, handles, the game's own heap (used, free, largest hole, blocks), sound frames rendered since the start ([`soak.md`](soak.md)) |
+| `slots` | fixed tables that a long run must give back, how many are taken: the port's slots for the game's threads, message queues and alarms (and alarms armed), the media board's requests waiting for their answer and answers not yet taken, the link's sockets and connections, the socket library's numbers with a request open and its 64 request channels ([`soak.md`](soak.md) "Linked card games in a row") |
 | `sound [name]` | writes the sound's times since the last such line into the log as `audio: <name>: ...` ([`sound_delay.md`](sound_delay.md)); rendering executable only |
 | `sym <name>` | address of a symbol of the executable (functions and data keep the decompilation's names) |
 | `read <where> [count]` | bytes in hex (default 16, at most 4096). `<where>` is `name`, `name+0x10` or a number |

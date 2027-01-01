@@ -317,3 +317,10 @@ int32_t DVDCmd67Sync(struct DVDCommandBlock* block, uint32_t arg) {
   (void)block, (void)arg;
   return 0;
 }
+
+/* For the control port's `slots`: the requests waiting for their answer to be
+ * known, and the answers not yet taken by the game. */
+void mkgp2pc_mediaboard_waiting(int* later, int* answers) {
+  *later = s_laterCount;
+  *answers = s_answerCount;
+}

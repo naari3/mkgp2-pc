@@ -39,9 +39,16 @@ screen. The copies wait at the entry screen until each counts the others
 (`Copies.met`), or the entry closes with one of them outside it and it plays
 alone.
 
-`chan` in each line is how many of the 64 request channels of the game's
-network library (`g_amNetChans`, `src/triforce/amnet.c`) are taken at the
-title. It must stay where it started; see "Linked card games in a row".
+`slots` in each line is what the control port's `slots` says at the title,
+in this order: the port's slots for the game's threads, message queues,
+alarms and alarms armed (`port/nogfx/os_thread.c`), the media board's
+requests waiting for an answer and answers not yet taken, the link's sockets
+and connections, the socket library's numbers with a request open, and the
+taken request channels of the game's network library (`g_amNetChans`,
+`src/triforce/amnet.c`, 64 of them). Each must come back to where it was:
+the run fails when one holds more at the end than at any time in its first
+half. `link_soak.py` samples the same after every race. See "Linked card
+games in a row".
 
 `audio_frames` counts what was rendered for the sound device (32,000 a
 second). The device asks and the mixer answers in the same call; there is no
@@ -175,11 +182,38 @@ Wine for the Windows program).
 | run | plays | linked races, games left | result |
 |---|---|---|---|
 | Linux, unpaced, before the fix | 20 of 60 | 16, 4 (select, goal) | the 21st play's entry never linked (above) |
-| Wine, unpaced, before the fix | 24 | 14, 10 (race, goal, select) | passed; handles 41 to 43, memory flat; `chan` +1 a game |
+| Wine, unpaced, before the fix | 24 | 14, 10 (race, goal, select) | passed; handles 41 to 43, memory flat; request channels +1 a game |
 | Linux, 60 frames a second, three pairs | 16 each | 30, 18 (select, race, goal) | passed |
-| Linux, unpaced, after the fix | 60 | | see below |
+| Linux, unpaced, after the fix | 60 | 41, 19 (select, race, goal) | passed |
 
 Memory, threads and handles stayed flat in all of them, and every card had the
 plays it should. `private` grows by about 1 MB an entry when only entries are
 played, up to the 82 MB that races reach at once: memory touched for the
 first time, not a leak.
+
+### The other fixed tables (2027-01-01)
+
+The same kind of fault was looked for in every fixed table that the port
+fills for the game or that the port's own cuts can leave taken, and `slots`
+now counts them (see the top of this page):
+
+| table | size | given back when | at the title, in every run below |
+|---|---|---|---|
+| the port's slots for the game's threads (`port/nogfx/os_thread.c`) | 32 | never; one per OSThread address | 2 |
+| message queues | 32 | never; one per queue address | 2 |
+| alarms, alarms armed | 64 | OSCancelAlarm | 0, 0 |
+| media board: requests waiting for an answer, answers not taken (`mediaboard.c`) | 64 each | when answered, when taken | 0, 0 |
+| link sockets, connections (`netlink.c`) | 64, 48 | the game's close; the link switched off | 0, 0 |
+| socket library: numbers with a request open, request channels | 64, 64 | the answer read; `mkgp2pc_acsock_forget` | 0, 0 |
+
+The port takes sockets away under the game in one place, the link switched
+off in the attract loop after a network game (`mkgp2pc_netlink_set_active`),
+and what the game still held is dropped in `mkgp2pc_link_forget_old` (the
+fix above) when the next network game makes its link objects anew, and when
+the test menu is entered or left. The Esc menu leads to the title by the
+game's own flow changes, and the link goes off there as after any game. Not looked at: the
+sound library's voices, which it takes back from the oldest sound when all
+are busy, so none can run out for good.
+
+`link_soak.py` now also has `sitout`: with 3 or 4 copies, one (with four one
+or two) stays at the title, so races go between 2, 3 and 4 cabinets.

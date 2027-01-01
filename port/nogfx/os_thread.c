@@ -524,3 +524,25 @@ void OSCancelAlarm(void* alarm) {
   }
   lock_out(d);
 }
+
+/* For the control port's `slots` (docs/port/control.md): how many of the
+ * fixed tables above are taken. A slot of a thread, a message queue or an
+ * alarm stays taken for the game's object at that address (an alarm until it
+ * is cancelled); objects made anew at other addresses take new ones, so in a
+ * long run these must stay where they are (port/tools/soak.py). */
+void mkgp2pc_os_slots(int* threads, int* queues, int* alarms, int* armed) {
+  int d;
+  *threads = *queues = *alarms = *armed = 0;
+  lock_in(&d);
+  for (int i = 0; i < MAX_THREADS; i++) {
+    *threads += s_threads[i].os != NULL;
+  }
+  for (int i = 0; i < MAX_QUEUES; i++) {
+    *queues += s_queues[i].os != NULL;
+  }
+  for (int i = 0; i < MAX_ALARMS; i++) {
+    *alarms += s_alarms[i].os != NULL;
+    *armed += s_alarms[i].os != NULL && s_alarms[i].armed;
+  }
+  lock_out(d);
+}
