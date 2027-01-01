@@ -102,6 +102,7 @@ typedef struct {
   int sec, min, hour, mday, mon, year, wday, yday, msec, usec;
 } Calendar;
 void OSTicksToCalendarTime(int64_t ticks, Calendar* td);
+void mkgp2pc_os_running_calendar(int64_t ticks, void* td);
 
 static void sleep_ms(int ms) {
   struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
@@ -171,6 +172,18 @@ static void clocks(void) {
   int64_t after = OSGetTime();
   NUMBER(1, after >= last_held);
   BETWEEN(0, (double)(after - before) / TICKS, 0.02);
+
+  /* The date of "now" is the computer's, also when the game stood still for
+   * longer than the 2 s that are let go; the running calendar stays behind. */
+  Calendar behind;
+  mkgp2pc_os_time_hold(1);
+  sleep_ms(2300);
+  mkgp2pc_os_time_hold(0);
+  int64_t t1 = OSGetTime();
+  OSTicksToCalendarTime(t1, &c);
+  mkgp2pc_os_running_calendar(t1, &behind);
+  BETWEEN(2.2, ((c.min * 60 + c.sec + c.msec / 1000.0) - (behind.min * 60 + behind.sec + behind.msec / 1000.0)) +
+                   (c.min < behind.min ? 3600 : 0), 4.5);
 }
 
 /* ---- threads, semaphores, messages, alarms -------------------------------- */

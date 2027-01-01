@@ -4965,3 +4965,10 @@ Linux unless said:
 - **A main with PR 312 but without PR 315 must not be built on the PC**: `wsl-build.sh`
   merges the shader list after `mkgp2-files.txt` was written, and the settings
   program then refuses the right files. PR 315 takes the list out.
+
+## 112. Left running for days (2027-01-01)
+
+[uptime.md](uptime.md). `uptime_census.py` lists every value that only grows,
+`uptime_check.py` puts them just short of 2^31 or 2^32 and plays on. Repaired:
+Aurora ended the game when its palette numbers were used up (after weeks), and the
+date stayed behind after a sleep or a pause.
