@@ -231,7 +231,9 @@ at the same time each keep a file of their own.
 | rival-avoid | The two wall probes share one distance; a squared distance is compared with 1000 | DIFFERS from the note: the first probe's hit stays when only it hits (1144 of 1761 frames it hit, the second replaced it in 678); the squared distance is never below 1000 (least 2832), so the steer only says whether either probe hit a wall |
 | rivals | DrawCaution twice a frame; STATE_RELEASE releases again every frame; RES_CP_FACE_MARIO never released | as written: 2 calls per face per frame over 46185 face frames; released again on 238 frames; 0xC49 loaded 3 times, released 0 |
 | face-release | ~clFaceEffect releases 0x540, which it never loads | as written: 6 faces deleted, 0x540 loaded 0 times, released 6 |
-| vs-faces | clEnemyFace::Sort compares by position after a swap; ~clEFacePoly releases entry 12 twelve times | the sort: not seen, two linked copies show two faces and one comparison cannot go wrong (it takes three or four cabinets); the release: as written, 24 releases of id 0 |
+| vs-faces | clEnemyFace::Sort compares by position after a swap; ~clEFacePoly releases entry 12 twelve times | the sort: not seen, two linked copies show two faces and one comparison cannot go wrong; the release: as written, 24 releases of id 0 |
+| vs-faces3 | the same with three linked copies | the sort: not seen, each copy still shows only two faces (the other two cabinets') |
+| vs-faces4 | the same with four linked copies | the sort: as written, 421 of 34272 frames with three faces out of order (distances 0, 0, 3834, 3753 drawn as order 3, 2, 1, 0: the nearer face first, so the farther one covers it); the release: 144 releases of id 0 |
 | nose | A computer kart's nose bomb starts the pen's timer | as written: 27 uses (effect kind 22), rakugakiTimer 779 after a use, hanakusoTimer 0; a new use restarted the timer before it ran out, so the end (clearing the pen's 0x55) was not reached |
 | press | The press reaction's timer starts at 30, so only its first stage runs | as written: 60 press frames on 2 karts, e 0 to 29 |
 | dn-smoke | The DN start dinosaur's smoke boxes are read two points past each list | as written: the PC data equals main.dol; 57 puffs spread over (-628, -729) where (80, 279) was meant |
@@ -245,6 +247,10 @@ rakugakiTimer are never set by the constructor (original_bugs.md,
 "Members the constructor leaves unset"); in the PC port they start as
 whatever the heap held, so a kart that has not used an item can show
 large numbers there.
+
+`versus_n` in bug_check_hi.py starts the copies 3 seconds apart, coins only
+once every copy is at the title and stops with an error if the copies did
+not all end up in one race (each copy's `karts` must list every cabinet).
 
 ### The entries below 0x80140000 (lane 1)
 
@@ -270,6 +276,38 @@ Resource_LoadTexUV) are small screen effects, and the input ring
 (ScanDoubleAccel), the recorder (LinePath_Step), GetSlotItemId and
 SpriteHandle::Draw's counter are decided by the code alone.
 
+## Three and four linked copies (2027-01-01)
+
+Measured on one Linux machine, every copy on 127.0.0.1.
+
+- Photos (`photo_check.py --copies 3|4`, the first copy with the `test`
+  picture, the others with striped pictures): with 3 and 4 copies, with and
+  without graphics, every cabinet's photo is the same on every copy and
+  each is the right cabinet's. Pictures of the race show the other cabinets'
+  photos as the faces over their karts. A graphics copy on the processor is
+  slow: if it reaches the entry screen after the others closed it, it plays a
+  game of its own (it goes from the photo to the cup screen, not the versus
+  course screen), which looks like a photo that never arrived. photo_check
+  now brings every copy into the entry screen before pressing on, and fails
+  if the race does not have every copy (`--hz 60,60,20` makes one copy slow
+  without graphics).
+- Cards (`vs_cards.py --card BASE --copies 4 --races 3`, a different card
+  per copy made with veteran_card.py): in every race the four copies ran
+  together, each card lost one play, the winner's card counted one win and
+  the other three one loss, the mileage went up by that copy's own coins and
+  ranks and laps agreed on every copy. A race a copy was killed in (the
+  others show the link error) left all four cards as they were. When the
+  copies split into two games, vs_cards runs the race again instead of
+  checking the cards.
+- The PC port's cabinet numbers: four copies on one PC that coin in the same
+  second can leave one copy with no number (`linkflow.c` takes the lowest
+  free number by binding its port; two copies probing at once and the
+  3-second memory of who was heard made the fourth copy find numbers 3 and 4
+  taken, print "four cabinets are already there" and play alone). It happened
+  once in five races; coins a second apart (photo_check, link_soak,
+  vs_cards) have not shown it. Real cabinets have fixed numbers, so the
+  original game does not do this.
+
 ## Cards of long players (2027-01-01)
 
 `port/tools/veteran_card.py BASE OUT --preset NAME` writes a card of a player
@@ -289,4 +327,71 @@ then plays it (GP in two classes and time attack) and checks every write.
 The streak (RANKIN-TAG, time attack top three at 100cc, up to 31) is kept as
 its lowest bit only: the field is five 1-bit slots and the game writes slot
 0 (the maxed card's streak 1 became 2 in the play and was saved as 0).
+
+### Milestones, titles and versus with these cards
+
+`port/tools/veteran_play.py --base CARD milestones|titles|versus` (Linux,
+nogfx build; milestones and titles under gdb):
+
+- **milestones**: 93 races, each from a card one coin short of a milestone,
+  and two more. Every milestone opened its window of the table's kind
+  (kart and tuned kart of the table's character in
+  g_coinMilestoneCharas order, wig 0..9, item, first-person view), the item
+  given is the one shown and is on the card with LAST-GET-ITEM, the card's
+  mileage grew by the coins counted, and the "next" window named the next
+  milestone. 90 coins over 1429 (the test sets g_earnedCoins) opened the
+  1430 item, 1470 kart and 1510 wig windows in that order. A card with every
+  item skips the 3670 item window (no item left; "Get item error" in the
+  log) and names 4000 next. No fault.
+- **titles**: the coin mileage titles (1470, 4000, 10000) are picked at the
+  goal, before the coin screen adds the race's coins, so they come the race
+  after the mileage enters the range (1480 gave 0x3C; 1469 crossing 1470 did
+  not). Every front cup cleared at 100cc gave title 2 (8 with MISS-GP), a
+  cup's first round 3 clear 0xF, the time attack streak 1 -> 2 title 0x1D;
+  each showed the new title screen and was written to the card.
+- **versus** (two linked copies, each with a card): 998/998 -> the winner
+  999/998 and an item, the loser 998/999; 999/999 stays 999/999 on both
+  (every item owned: no item); 99 wins and 0 losses losing -> 100 races,
+  title 0x18; 2 wins and 0 losses winning -> title 1 (three wins, no loss);
+  the 100th win -> title 0x14. No fault.
+
+## The cabinet's records and the date (2027-01-01)
+
+What the game keeps of its own (not on the card) is the time attack table
+in the backup memory: per class (100, 150cc), cup, round length and
+direction the 50 best times and, for the first ten, name, character and
+title (`TaRecord_InsertResult`, Backup.cpp). GP places and ghosts are not
+kept by the cabinet. The date is used for: the time the card record was
+captured (`card_backup`, shown by the test menu), the operation clock
+(seconds of the day, OperationClockState.cpp), the card reader's weekday
+schedule, the title by hour of the day and the Sunday title, and the test
+menu's clock. `Backup_HoursSinceSaveAtLeast` is never called.
+
+`port/tools/record_check.py` (Linux, nogfx build under gdb): a time attack
+whose table gdb fills around the race's own time just before it goes in.
+Empty, 25 below (26th), 9 below (10th, the last name place), full (not
+kept), three equal times (after them, 4th), all above (1st, the 50th
+drops), 49 below (50th); with a card and without (the name entry). In all
+14 the place, the order, the moved name records, the ten-best screen (shown
+only for a place in the ten) and the table read back by a new run on the
+same backup file were right.
+
+`MKGP2PC_CLOCK="YYYY-MM-DD HH:MM:SS"` (new, nogfx build, os_min.c) starts
+the game's clock at that local time; the computer's clock is not touched.
+`port/tools/date_check.py` plays a GP race with a card from 40 s before a
+year end, 2028-02-29, 2100-02-28 (no leap day), 2038-01-19 03:14, the
+console clock's end (2136-02-07 06:28), 2200-12-31, a Sunday night, and
+2030 then 2027 on the same backup: the card's capture time is the date
+given plus the play, weekday and day of year right, the operation clock
+grew by the play's length across midnight and after the clock went back.
+
+`date_check.py --conversion [--wine]` compares OSTicksToCalendarTime with
+Python for every day from 2000 to 2110 and 20,000 times up to 9000:
+
+- the nogfx build read every date after 2038-01-19 03:14:07 as 1901 (its
+  32-bit `time_t` went through `gmtime_r`). Fixed: the date is computed
+  without `time_t` and the clock is read with a 64-bit one. Right to 9000.
+- Aurora's (the build with graphics), Linux and Windows under Wine: right
+  up to 2262-04-11, wrong after (`std::chrono` nanoseconds run out). Left
+  as it is: far past the console's own clock (2136).
 
