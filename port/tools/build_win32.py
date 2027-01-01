@@ -351,7 +351,7 @@ def main():
         if not found:
             raise SystemExit(f"missing: {dll}")
         shutil.copy(found, dist)
-    for name in ("run-gfx.cmd", "KEYS.txt"):
+    for name in ("run-gfx.cmd", "KEYS.txt", "README.txt"):
         shutil.copy(os.path.join(ROOT, "port", "gfx", "package", name), dist)
     merge_seed(dist)
     write_files(dist)

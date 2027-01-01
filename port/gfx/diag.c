@@ -438,15 +438,21 @@ static const Sym* sym_find(uintptr_t addr) {
 }
 
 /* For the real-time trail (port/nogfx/os_min.c): is the code at a return
- * address one of the game's profiling timers, whose clock reads are not
- * kept? Asked once for each caller of the clock, on the game's thread. */
+ * address one of the game's profiling timers, or the disc loader's wait
+ * between two reads of the same 1 KB page (DVDLoad.cpp, WaitIfSamePage: it
+ * only spins 66 us and gives the game nothing), whose clock reads are not
+ * kept? Which reads meet the same page depends on the card's name (its
+ * letters are read one by one): kept, a copy with the name replaced
+ * (share_copy.c) went out of step where the card was read. Asked once for
+ * each caller of the clock, on the game's thread. */
 static int trail_quiet(uintptr_t ra) {
   /* the table is read once (some 20 ms); the stall watch's thread may be
    * reading it right now */
   const bool mine = report_enter(0);
   exe_need();
   const Sym* s = sym_find(ra);
-  const int quiet = s != NULL && s->name != NULL && (strstr(s->name, "ScopedTimer") != NULL || strstr(s->name, "AccumTimer") != NULL);
+  const int quiet = s != NULL && s->name != NULL && (strstr(s->name, "ScopedTimer") != NULL || strstr(s->name, "AccumTimer") != NULL ||
+                                                       strstr(s->name, "WaitIfSamePage") != NULL);
   if (mine) {
     report_leave();
   }
