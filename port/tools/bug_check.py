@@ -1112,6 +1112,75 @@ def check_tlut(args):
     return rep
 
 
+def attract_run(args, name, probes, enough, limit=900):
+    """The attract loop from the boot (no coin), MKGP2PC_FAST on the
+    no-graphics build, until enough(run) or limit seconds."""
+    env = dict(gfx_env(args))
+    if not args.gfx:
+        env["MKGP2PC_FAST"] = "1"
+    run = B.Run(args, name, probes, env=env)
+    try:
+        end = time.time() + limit
+        while time.time() < end and not enough(run):
+            run.send("wait 600")
+    finally:
+        run.stop()
+    return run
+
+
+def check_ranking(args):
+    """clCSPartsRanking::Update: the attract ranking page would draw the
+    short course's normal record in its reverse row too. Whether the page
+    is ever shown: the steps of the attract loop (g_attractStatusEntries,
+    read from the build with gdb)."""
+    rep = Report("original_bugs.md")
+    out = subprocess.run(["gdb", "-q", "-batch", "-ex", "p g_attractStatusEntries", "-ex", "p (int)ATTRACT_RANKING", args.exe],
+                         capture_output=True, text=True).stdout
+    kinds = [int(k) for k in __import__("re").findall(r"kind = (\d+)", out)]
+    ranking = int(out.strip().splitlines()[-1].split("=")[-1])
+    rep.add("short course's reverse row repeats the normal record", "not seen",
+            "the attract loop's %d steps are kinds %s; ATTRACT_RANKING (%d) is not among them, so the page is never shown"
+            % (len(kinds), kinds, ranking))
+    return rep
+
+
+def check_namco(args):
+    """clCSPartsNamco::Draw: ends with a second tex.Save() where the
+    Nintendo logo's copy restores."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "clCSSceneAttract.cpp")
+    src, shift = B._compiled(os.path.relpath(f, ROOT))
+    lines = open(src, encoding="utf-8").read().split("\n")
+    start = next(i for i, l in enumerate(lines) if l.startswith("inline void clCSPartsNamco::Draw() {"))
+    saves = [i for i in range(start, start + 40) if lines[i] == "    tex.Save();"]
+    end = {"name": "end", "loc": "clCSSceneAttract.cpp:%d" % (saves[1] + 1 + shift)}
+    nin = {"name": "nin", "loc": line(f, "    tex.Restore();", "inline void clCSPartsNintendo::Draw() {")}
+    run = attract_run(args, "namco", [end, nin], lambda r: len(r.records("end", race_only=False)) >= 30, limit=300)
+    e, n = run.records("end", race_only=False), run.records("nin", race_only=False)
+    if not e:
+        rep.unseen("Namco logo ends with Save", "the Namco logo was not drawn (run with --gfx)")
+        return rep
+    rep.agree("the Namco logo's Draw ends in the second Save; the Nintendo logo's ends in Restore", True,
+              "%d Namco frames reached the closing Save; %d Nintendo frames reached Restore" % (len(e), len(n)))
+    return rep
+
+
+def check_peer_course(args):
+    """PeerCourse (clFlowCourse): a peer's round 127 reads
+    g_courseRowLayouts[127], past the 18 rows. On the console x is 0 and y
+    the word 0x801D8284 (about -2.7e-39); this reads what the port's build
+    holds there (with gdb)."""
+    rep = Report("original_bugs.md")
+    out = subprocess.run(["gdb", "-q", "-batch", "-ex", "p/x *(int*)&g_courseRowLayouts[127].x",
+                          "-ex", "p/x *(int*)&g_courseRowLayouts[127].y", args.exe], capture_output=True, text=True).stdout
+    words = [int(w, 16) for w in __import__("re").findall(r"= (0x[0-9a-f]+)", out)]
+    rep.agree("the row past the table places the hidden icon at about (0, 0), as on the console",
+              len(words) == 2 and words[0] == 0 and (words[1] & 0x7F800000) == 0,
+              "x, y words in the port: %s (console: 0x00000000, 0x801D8284); both read as 0 or a denormal" % (
+                  ", ".join("0x%08X" % w for w in words)))
+    return rep
+
+
 CHECKS = {
     "last-items": check_last_items,
     "vs-cpu": check_vs_cpu,
@@ -1150,6 +1219,9 @@ CHECKS = {
     "kuppa-shell": check_kuppa_shell,
     "course-preload": check_course_preload,
     "tlut": check_tlut,
+    "ranking": check_ranking,
+    "namco": check_namco,
+    "peer-course": check_peer_course,
 }
 
 

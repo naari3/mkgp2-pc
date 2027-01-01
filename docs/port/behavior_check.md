@@ -187,6 +187,9 @@ once on different `--control` ports and displays.
 | kuppa-shell | A rolling Bowser shell drops its sideways slope | as written: rotation.z stays 0 over 205 rolling frames (2027-01-01) |
 | course-preload | The course screen preloads 9 of the 16 thumbnails | as written: rows 0-8 (time attack) (2027-01-01) |
 | tlut | Colour-indexed sprite textures read TLUT0 whatever TLUT their palette went to | not seen: no colour-indexed sprite texture was loaded in the menus and 60 s of a race, so nothing shows (2027-01-01) |
+| ranking | The attract ranking page repeats the short course's normal record in its reverse row | not seen: the attract loop's steps (g_attractStatusEntries, read with gdb) have no ranking step, so the page is never shown (2027-01-01) |
+| namco | The Namco logo ends with a second Save (`--gfx`) | as written: the Draw reaches the closing Save (2027-01-01) |
+| peer-course | A peer's round 127 reads the course row past the table | the port reads x, y = 0, 0 there (console 0 and 0x801D8284, a denormal): the same place for the hidden icon (read with gdb) (2027-01-01) |
 
 No fault of the port was found: every result is the original game's.
 The pictures `--shots` keeps show the moment the probe first fires, which
