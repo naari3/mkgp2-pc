@@ -38,6 +38,12 @@ void mkgp2pc_debug_overlay_clear(void);
  * starts with, in place of 3 (normal flow) or 12 (test mode). */
 int mkgp2pc_debug_start_scene(int mode);
 
+/* The per-race counters of all four karts (mkgp2pc/tally.h,
+ * MKGP2PC_TALLY_*); 0 past the end. */
+#include "mkgp2pc/tally.h"
+void mkgp2pc_race_tally(int slot, int what);
+int mkgp2pc_race_tally_get(int slot, int what);
+
 #ifdef __cplusplus
 }
 #endif

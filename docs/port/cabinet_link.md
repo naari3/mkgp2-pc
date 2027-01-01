@@ -762,6 +762,81 @@ What this does not solve, and what only play by people can judge:
 - A client that has no host frame still stands still for those retraces,
   its own kart included.
 
+### Items seen apart (2027-01-01)
+
+With every cabinet driving its own kart, the cabinets no longer agree on
+which items hit which kart. Measured with `link_soak.py` and the control
+port's `tally` (the game's own counters, kept by `RankLog.cpp`'s patch for
+every kart): the automatic driver with items and hops, no graphics, 60
+retraces a second, one machine. Each number is races in which every copy
+counted the same items used, hits given, hits taken, shield blocks, hops
+and item boxes for every kart; ranks, laps and times agreed in every race.
+
+| copies, link | own kart (default) | `MKGP2PC_LINK_OWNKART=0` (arcade rule) |
+|---|---|---|
+| 2, no delay | 0 of 3 | 3 of 3 |
+| 4, no delay | 0 of 3 | 0 of 3 |
+| 2, 50 ms each way, 0..20 ms jitter, 5 % loss | 0 of 3 | 1 of 3 |
+
+How far apart: with the own kart, in 4-copy races, a kart hit 16 to 18
+times on three screens was hit 6 times on the screen of the cabinet that
+drives it, and the items used differed by up to two for a kart (a use the
+game refuses on a screen where the kart is spinning). With the arcade rule
+every copy counted the same items used in every race, and one copy counted
+one hit more or less than the others (in the 4-copy races one copy per race,
+the host in one of them); under loss one race was one hit apart and one apart only in the hops or item boxes (that run did not print which). The input
+delay of a client's own pedals and wheel was 5 ms with the own kart and 83
+ms (worst 418) with the arcade rule on the bad link.
+
+Why: each cabinet steps all karts and finds an item's hit on its own copy
+of every kart. With the arcade rule all copies step the same karts from the
+same inputs, and clients put the karts where the host's frame says, a frame
+later: the copies rarely disagree. With the own kart a client's kart is
+ahead of the host's copy of it (the host puts it where the client said a
+sample ago), so an item that reaches the kart on one screen can miss it on
+another, and whatever follows a hit (the spin, the stop, a refused item)
+then differs too. The positions still come from the kart's own cabinet, so
+the race's order, laps and times agree.
+
+Whether the arcade program's cabinets also differ by a hit now and then
+could not be checked without cabinets; the rare differences with the arcade
+rule are taken to be its own.
+
+### Hits decided by the kart's cabinet, a trial (2027-01-01)
+
+`MKGP2PC_LINK_HITS=owner` on every cabinet (off by default; a cabinet
+without it, or an older build, leaves hits as above): an item hits a kart
+only on the cabinet that drives it, which says so to the others, and the
+others start the same item on their copy of the kart. Code: "Hits decided by
+the kart's cabinet" in `netlink.c` (two bytes of the input sample and of
+the host's frame, unused in a race), `car.cpp`'s patch
+(`clCarObject::ApplyIncomingItem`: after the game's own refusals, cooldown,
+damage, guard and the drift's shield, which every cabinet still judges), and
+`port/patches/parts/car.inc` (the item started on the copy, made up from
+its id and the kart's place, as the game itself does when it turns one item
+into another).
+
+Measured as in "Items seen apart", three races each:
+
+| copies, link | hits taken, every copy the same | items used, every copy the same | screens: would have hit, said by the kart's cabinet, of these not hit there, hit there without a touch here |
+|---|---|---|---|
+| 2, no delay | 3 of 3 | 3 of 3 | 23, 30, 4, 11 |
+| 4, no delay | 3 of 3 | 1 of 3 (a kart up to two uses apart) | 183, 162, 82, 61 |
+| 2, 50 ms each way, 0..20 ms jitter, 5 % loss | 3 of 3 | 0 of 3 (the client's own kart one or two uses more on its own screen; also without the switch: 1, 1 and 0) | 12, 12, 9, 9 |
+
+The last column is what a player would notice: "not hit there" is an item
+that reaches a kart on this screen, where the kart is a little behind, and
+does nothing because the kart's own cabinet found no hit (the item is gone
+on this screen, the kart drives on); "without a touch here" is a kart that
+spins on this screen with no item near it, because on its own cabinet,
+where it is a little ahead, an item did reach it. Both are counted once per
+second and kart; with four copies a screen sees three karts driven
+elsewhere. Still apart: the hits credited to the thrower (`hit_given`,
+counted on each screen where the item reached the kart) and the item boxes
+a kart driven elsewhere runs through, as without the switch; items used
+differ where a kart spins on one screen a few frames longer than on another
+(the game refuses an item during a spin or a hop).
+
 ### Laps lost at a course's jumps (2026-12-22)
 
 Found by the automatic driver's test races ([`control.md`](control.md)): on

@@ -508,7 +508,7 @@ void LandingGrid::Update() {
 inline float JDCamera::Wave() const { return LUTTrig_CosRad(MTXDegToRad(t)); }
 
 /* Takes a reference: by value, z * z lands in f1 and x * x in f2. */
-static float Square(const float &a) { return a * a; }
+static float Square(const float &x) { return x * x; }
 
 /* HOP: the eye swings out to the side of the kart; FLIGHT: it waits at the
  * point PredictLanding chose; LANDED: it drifts on for 30 frames (easing out)
@@ -753,17 +753,17 @@ static inline unsigned char HasPassed(GoalLine *goal, KartDriver *ro) {
 }
 
 /* Whether the point is inside the rectangle, edges included. */
-inline unsigned char Rect::InRect(const XZ &p) const {
-    if (p.x < minX) {
+inline unsigned char Rect::InRect(const XZ &point) const {
+    if (point.x < minX) {
         return 0;
     }
-    if (p.x > maxX) {
+    if (point.x > maxX) {
         return 0;
     }
-    if (p.z < minZ) {
+    if (point.z < minZ) {
         return 0;
     }
-    if (p.z > maxZ) {
+    if (point.z > maxZ) {
         return 0;
     }
     return 1;
@@ -795,7 +795,8 @@ static inline void SteerStraight(float heading, float &steer) {
 /* The kart's input: the player drives until the hop; in the air nothing; after
  * landing it is steered straight on (toward 180 degrees, or 0 on the reverse
  * course) speeding up; past the last line it rolls to a stop. An item press
- * gives a boost. Note: every goalSteer branch gives 0. */
+ * gives a boost. Note: every goalSteer branch gives 0, so the rolling kart is
+ * not steered (original_bugs.md). */
 void clCGameDN::HandlePhysics() {
     float steer;
     float brake;

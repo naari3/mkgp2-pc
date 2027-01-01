@@ -18,7 +18,10 @@
                  }
              } else {
                  sem = &g_amNet.sem;
-@@ -292,7 +301,18 @@ void Net_OnExiIrq(void) {
+@@ -289,10 +298,21 @@ void Net_OnExiIrq(void) {
+ /* The channel functions below take a request id, except the ByIndex ones,
+  * which take the slot number the AmSrv handlers get. Whether the reply to
+  * request id has come. */
 +int mkgp2pc_trail_reply(int has, const volatile u16* flags); /* port: os_min.c */
  BOOL NetChan_HasReply(u8 id) {
      NetChan* c = FindChan(id);

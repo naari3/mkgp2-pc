@@ -50,7 +50,7 @@ struct ItemObject {
     /* 0x001 */ unsigned char pad_001[0x3];
     /* 0x004 */ void (*tick)(ItemObject *self);
     /* 0x008 */ int kind;  /* ItemId */
-    /* 0x00C */ int released;  /* name is a guess: only ever set to 0 (on creation and by the high beam), and the tests for 0 always pass */
+    /* 0x00C */ int released;  /* our name, no value can confirm it: only ever set to 0 (on creation and by the high beam), and the tests for 0 always pass */
     /* 0x010 */ int variant;  /* which look or which of a set (each item's own enum), or ItemOrigin */
     /* 0x014 */ SpriteSlot sprite;
     /* 0x078 */ void (*draw)(void *arg);  /* replaces SpriteSlot::RegisterDraw */
@@ -84,7 +84,7 @@ struct ItemObject {
         struct PakkunFlowerHunt flowerHunt;  /* head of the pakkun flower, ITEM_PAKKUN_FLOWER_HIT */
     };
     void CheckTornadoCollision(ItemObject *item);
-    void CheckPairCollision(ItemObject *b);
+    void CheckPairCollision(ItemObject *other);
     float HomingSteerAngle(const Vec *origin, float currentYaw, int scanEnabled);
     void LogHit(int ownerSlot);
     float GetTornadoWidth();

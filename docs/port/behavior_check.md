@@ -38,6 +38,11 @@ once; `--work DIR` keeps their logs apart.
 | karts | kart_driving.md | coins lost on kart contacts against the 60-frame rule |
 | start | kart_driving.md | the rocket start: when the accelerator must go down |
 | hop | kart_driving.md | the hop input, its lift, the drift shield and the drift end |
+| drift | kart_driving.md | a race of the automatic driver's hops in curves: how each drift ends (angle, grip, wall), the grip while drifting, KartMovement's drift flag, no shake after a drift |
+| lane | item_hits.md | items given to the player and used: how long each stays in ItemSecondaryLane, which hold ITEMFX_SHIELD, a drift's end confirming a held shield again |
+| heavybump | kart_driving.md | the computer karts the player touches are made heavy: the player takes a hammer hit passed as 0x123 |
+| terrain | kart_driving.md | round 1 of the eight cups, the wheel pulled off the line now and then: the terrain probe, spdScale and mueScale from the surface bits, the 0.7 velocity cut, the wood-road rumble (about 13 minutes) |
+| cpuboost | cpu_karts.md | a computer kart handed dash mushrooms: each frame's movement against 1 + 0.0125 × boostTimer; the unit of its speed |
 | roulette | item_roulette.md | the spin length, the stop on the shown slot, no slot twice |
 | cpuitems | cpu_karts.md | which item a computer kart draws, and from which list |
 | hits | item_hits.md | items sent at the player's kart: body damage, timed lanes, cooldown, the drift shield |
@@ -119,6 +124,40 @@ mkgp2-decomp the same day; no fault of the port was found.
 - A linked client waits for the host only before the first frame comes;
   after that it runs the newest frame again when no new one has come (the
   read index never reaches the write index).
+
+## Results of 2027-01-01 (main 15bf19ccd): drifts, shields, self-used items
+
+The checks `drift`, `lane` and `heavybump` were added while mkgp2-decomp's
+item, shield and drift sources were read again (decomp PR 15080). All agree;
+no fault of the port was found. What they showed, now in the documents:
+
+- A drift ends by the angle in practice: 12 to 19 drifts a race, 0.02 to
+  1.07 s long, all ended at 3.1 to 10.0 degrees. PerFrameStep compares the
+  sine of the angle with 10 degrees in radians, so the limit is 10.05
+  degrees. The grip (`KartMovement::response`) is 0.02 or 0.03 when a drift
+  starts and at most 0.08 during it, far from the 0.2 that would also end
+  it. `KartBoost::CheckDriftShake` is called at each end and answers 0.
+- The items a kart uses on itself stay for the seconds ItemSecondaryLane::Handle
+  gives them, to the frame: shield 420 frames, reflecting shield and heavy
+  mushroom 300, giant and invisibility mushrooms 480, star 360, cake 30,
+  magnet 600. The shield, the star and the cake hold ITEMFX_SHIELD.
+  EndDrift clears that flag and confirms a held shield again at once.
+- A plain kart touching a heavy one takes the hammer as 0x123; computer
+  karts ignore the id.
+
+The checks read two members by both names (`jumpBoost`/`drifting`,
+`blend`/`secondsLeft`) until the next upstream sync brings the new ones.
+
+## Results of 2027-01-01, later: terrain, computer kart boost, lap time
+
+`terrain` and `cpuboost` agree (decomp PR 15081 took the numbers into
+docs/behavior). `terrainL` and `terrainR` are one probe (60,787 samples);
+both terrain scales matched the surface bits in every grounded sample; 28
+velocity cuts to 0.7; the wheel rumbled in 263 of 276 wood-road samples.
+A computer kart's dash mushroom moves it about 2.4 times its step at first,
+back to 1 after two seconds. bug_check `lap-frame` (bug_check_low.py) shows
+an original quirk: every lap after the first is counted one frame too long
+(0.97 frame measured, the rest float rounding). No fault of the port.
 
 ## Original bugs
 

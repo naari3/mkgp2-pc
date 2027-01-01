@@ -34,6 +34,11 @@ void mkgp2pc_debug_vreport(const char *fmt, __builtin_va_list args);
 void mkgp2pc_debug_vpanic(const char *file, int line, const char *fmt, __builtin_va_list args);
 void mkgp2pc_debug_overlay_text(int layer, int column, int row, const char *text);
 int mkgp2pc_debug_start_scene(int mode);
+/* The game's per-race counters of every kart (RankLog.cpp's patch; the game
+ * keeps them only for the kart the cabinet drives): `tally` on the control
+ * port, so that the copies of a linked race can be compared. */
+#include "../platform/include/mkgp2pc/tally.h" /* MKGP2PC_TALLY_* */
+void mkgp2pc_race_tally(int slot, int what);
 
 /* port/platform/runtime/boot_skip.c */
 void mkgp2pc_boot_phase(int on);
@@ -57,6 +62,9 @@ int mkgp2pc_link_kart(int kart, int own, int host, void *slot, const float *matr
 void mkgp2pc_link_kart_done(const float *matrix, float value, int part);
 int mkgp2pc_link_kart_part(int kart, int host);
 int mkgp2pc_link_start_due(int host, const void *ownSlot);
+/* MKGP2PC_LINK_HITS=owner: items hit a kart only on the cabinet that drives it (car.cpp's patch) */
+int mkgp2pc_link_hit_here(int slot);
+void mkgp2pc_link_hit_taken(int slot, int id, int block);
 
 /* port/platform/triforce/linkflow.c */
 void mkgp2pc_linkflow_boot(void);

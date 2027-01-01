@@ -2384,7 +2384,7 @@ static void stall_beat(bool gameRuns) {
  * MKGP2PC_HITCH_LOG=1 also writes one "hitch:" line for every frame of a
  * race with any of them, with the file opened last, and the automatic
  * driver's items and drifts ("autodrive:" lines, control.c) to go with them
- * (census.md 121).
+ * (census.md 122).
  */
 extern struct {
   void* begin;

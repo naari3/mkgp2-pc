@@ -31,12 +31,26 @@ What it holds:
   `visited` flags;
 - versus: `wins` and `losses` (each up to 999, `clRankLog::HandleRaceResult`
   in RankLog.cpp);
-- the coin mileage (`coinMilage`, up to 99999, `AddCoinMilage`);
+- the coin mileage (`coinMilage`, up to 99999, `AddCoinMilage`); the card
+  field has 17 bits, but reading the card keeps only the low 16, so past
+  65535 the next play starts from the mileage minus 65536 (original_bugs.md);
 - the title (`title`, `titleParam`, `titleName`), the play count, the streak
-  (`IncStreak`, up to 31);
-- `playsLeft` (REMAIN): 50 on a new card, one less each game
-  (`PlayerData_UsePlay`, src/game/clGameMain.cpp). A card at 0 is not played
-  and the result asks for a renewal (`clRsCard`, src/game/clRsCard.cpp).
+  (`IncStreak`, up to 31 in a play; the card keeps only its lowest bit,
+  original_bugs.md);
+- `playsLeft` (REMAIN): 50 on a new card, one less each race
+  (`PlayerData_UsePlay`, src/game/clGameMain.cpp). A card at 0 is not played:
+  the card screen offers a renewal for the price of a new card
+  (`clMnCardRenew`, src/game/MnCardRenew.cpp; from `clRsCard`,
+  src/game/clRsCard.cpp). Renewed, the old card is written once more with
+  `update` set and given back, and a new card from the dispenser gets
+  everything with 50 plays; not renewed, the card is given back unchanged
+  and the game goes on without it.
+
+Seen playing the PC port (mkgp2-pc docs/port/census.md section 97, `port/tools/card_life.py`):
+every GP race takes a play, a continued one too; the cup's challenge game
+and the time attack's second pass after the goal do not. The play count
+stops at 50. A game ended in the middle of a race leaves the card as it was
+before that game (it is written at the end).
 
 A new card (`PlayerData::Reset`) has the first 14 items, volume 2, the
 photo and live voice on and nothing else.
@@ -67,6 +81,12 @@ class (cup rank 4 or more each).
 or 150cc, one more after round 7, for round 3 or 7 of any cup in region 2 (or
 region 1 without the card reader) and otherwise only for Rainbow Road. The
 result shows it (`RESULT_ENDING`, screen_flow.md).
+*Measured: mkgp2-pc reach_check (2027-01-01)*: a first win of the Rainbow
+cup's round 4 or 8 gave the staff roll with JPN and ENG(A) settings (with
+card play framed by "100cc CLEAR" and the ura cup message) and with ENG
+(neither of the two). Without a card one win gives it, since the record
+starts empty each game. The roll and its message end early on the pedal or
+the item button.
 
 ### Items
 
@@ -96,7 +116,10 @@ After each race the coins earned (`CalcEarnedCoins`, src/game/CoinMilage.cpp:
 coins picked up, 5 for reaching the coin goal, a place bonus of 10/8/6/5 in
 GP or 20/15/12/10 in versus, and in time attack a bonus against par time:
 20–10 at 100cc, 25–10 at 150cc, plus 10 for 1st at 150cc on a course already
-cleared) are added to the card's mileage (`csSceneCoinMilage`).
+cleared) are added to the card's mileage (`csSceneCoinMilage`). A GP win that
+opens the cup's challenge game shows no coins after the race: the challenge's
+result adds the race's coins and the challenge's together
+(`AddChallengeCoins` adds to `g_earnedCoins`, which still holds the race's).
 `CheckCoinMilestones` walks the 93 milestones of `g_coinMilestones`, one every
 40 coins from 30 to 3670, then 4000:
 
@@ -108,6 +131,13 @@ cleared) are added to the card's mileage (`csSceneCoinMilage`).
 | `MILESTONE_ITEM` | the others up to 3670 (56) | an item for the character played (`CardReward_PickForCharacter`: the star while missing, else one of the character's five items, else any character's item not owned) |
 | `MILESTONE_VIEW_UNLOCK` | 4000 | the first-person view (Cancel during a race; clGameSingle, clGameTimeAttack, clGameBattle) |
 
+*Measured* (mkgp2-pc `port/tools/veteran_play.py milestones`, 2027-01-01):
+one race across each of the 93 milestones. Each opened the window of its row,
+with the kart of that row's character, the wig, the item or the view, and the
+card kept the item and the new mileage. A race across three milestones shows
+the three windows in order. A card that owns every item skips an item
+milestone's window.
+
 The kart select reads the karts from the mileage itself
 (`sKartFirstLevelMileage`, `sKartSecondLevelMileage`, kart_class_tables.h;
 `clFlowChara`, `clFlowKart`); a cabinet that does not play with cards
@@ -116,6 +146,37 @@ offers every original kart.
 
 ### Time attack
 
+The record on the card (`raceTime` and the rest) is the run just finished,
+faster or slower than the one before (`StoreTaRun`, clCSSceneAccoladeTA.cpp):
+it is what the time attack password shows, not a best time.
+
 At 150cc a course is marked completed for a time under the course's record
 with the ghost off (`clGameTimeAttack::RecordCourseResult`), or visited for
 a 1st place with the ghost on; at 100cc a top-three time extends the streak.
+
+## Titles
+
+After each race `DetermineTitle` (RankLog.cpp) picks a title from what the
+race and the card hold, and keeps the first one that differs from the card's.
+It first runs the mode's extra check (GP: `TitleCheck_NewClearedRecord_Race`,
+every front or URA round 3, every 150cc cup, or one cup's round 3 or 7 cleared
+for the first time, with a second set for cards with `missGp`). Then it runs
+the mode's list (`RankLog_GpTitleChecks`, `RankLog_TaTitleChecks`,
+`RankLog_BtTitleChecks`). A title from the list is stored as its
+`SetTitle` id + 0x2D. `clCSSceneGetTitle` shows a new title, and
+`calc_title_params` packs it into TITLE (high four bits of the id and the name
+id) and TITLE-PARAM (low four bits).
+
+Card-driven ones: the coin mileage in 1470-1570, 4000-4100 or 10000-10100
+(checked at the goal, before the coin screen adds the race's coins, so the
+title comes the race after the mileage enters the range), versus wins at 1, 3,
+5 ... 100 (`g_winCountMilestones`), wins + losses a multiple of 100, 30, 10 or 5,
+three wins and no loss, and the time attack streak (100cc; 150cc counts the
+courses completed).
+
+*Measured* (veteran_play.py titles and versus): the three mileage titles, every
+front cup at 100cc (title 2, or 8 with `missGp`), a cup's first clear, the
+streak going from 1 to 2, the 100th versus win, the 100th versus race, and
+three wins with no loss. Each one was given, shown and written to the card.
+Versus at 998 went to 999, and at 999 it stayed at 999.
+

@@ -36,6 +36,7 @@
  * outside the image. The wrapper keeps the image inside 480x480. Everything
  * else (viewport, scissor, copy, texture matrix) follows the image's size.
  */
+#include <algorithm>
 #include <dolphin/gx.h>
 #include <aurora/texture.hpp>
 #include <SDL3/SDL_filesystem.h>
@@ -1839,6 +1840,15 @@ void mkgp2pc_wide_end(void) {
         fprintf(stderr, "wide: sprite 0 res %d\n", sWideRes);
       }
     }
+  }
+  /* Quads sent together of which one is as wide as the picture belong to one
+   * whole-screen image: the frame a boost lays over the screen (the last
+   * picture, pulled outwards, in four quads round a hole in the middle,
+   * clScreenEffect.cpp ScreenTableQuad). Its left and right quads stood at
+   * the 4:3 edges between the stretched upper and lower ones. */
+  if (std::find(kind.begin(), kind.end(), 1) != kind.end()) {
+    std::fill(kind.begin(), kind.begin() + groups, 1);
+    outLo = 1e9f, outHi = -1e9f, outYlo = 1e9f, outYhi = -1e9f;
   }
   /* Something narrower that reaches beyond the left or right edge of the
    * 4:3 picture is on its way out of (or into) the screen, or parked

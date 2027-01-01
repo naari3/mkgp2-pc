@@ -1356,6 +1356,299 @@ def check_voices(args):
     return rep
 
 
+def _either(rec, *keys):
+    """The first of the keys the build knows (a member renamed in the decomp
+    reaches the port's copy only at the next upstream sync)."""
+    for k in keys:
+        if rec.get(k) is not None:
+            return rec[k]
+    return None
+
+
+def check_drift(args):
+    """kart_driving.md, Hops and drifts: in a race of the automatic driver's
+    hops in curves, a drift ends within 10 degrees of the travel or once the
+    grip (KartMovement::response) is 0.2; KartMovement's drift flag follows
+    clCarObject::drifting; KartBoost::CheckDriftShake always answers 0."""
+    rep = Report("kart_driving.md")
+    M = "this->movement.ptr_->"
+    car = {"name": "car", "loc": "clCarObject::MainUpdate", "cond": PLAYER + " && this->drifting",
+           "vals": {"resp": M + "response", "mv": M + "drifting", "mv_old": M + "jumpBoost",
+                    "shield": "(int)(this->driver.ptr_->itemBus->mask & 0x40)"}}
+    start = {"name": "start", "loc": "clCarObject::StartDrift", "cond": PLAYER, "vals": {"resp": M + "response"}}
+    end = {"name": "end", "loc": "clCarObject::EndDrift", "cond": PLAYER + " && this->drifting",
+           "vals": {"dt": "this->driftTime", "resp": M + "response", "hit": M + "hit",
+                    "vx": M + "velocity.x", "vz": M + "velocity.z",
+                    "fx": M + "orientation.m[2][0]", "fz": M + "orientation.m[2][2]"}}
+    shake = {"name": "shake", "loc": "KartBoost::CheckDriftShake", "callers": 1, "vals": {"t": "driftTime"}}
+    shaken = {"name": "shaken", "loc": "StrPcb::StartShake", "cond": "level < -0.5 && frames >= 8", "callers": 1, "vals": {"n": "frames"}}
+    run = Run(args, "drift", [MENU_PROBE, car, start, end, shake, shaken])
+    try:
+        run.to_race()
+        run.wait_race_started()
+        run.send("autodrive on plain", "autodrive hops on")
+        wait_race_end(run, 400)
+    finally:
+        run.stop()
+    cars, ends = run.records("car"), run.records("end")
+    if not ends:
+        rep.unseen("a drift ends within 10 degrees or at a grip of 0.2", "no drift")
+        return rep
+    why = []
+    for r in ends:
+        a = abs(math.degrees(math.atan2(r["vx"], r["vz"]) - math.atan2(r["fx"], r["fz"]))) % 360
+        a = min(a, 360 - a)
+        # PerFrameStep compares the sine of the angle (the cross product) with
+        # 10 degrees in radians, so a drift can end at up to 10.05 degrees
+        why.append("wall" if r["hit"] else "grip" if r["resp"] >= 0.2 else "%.2f deg" % a)
+    ok = all(w in ("wall", "grip") or math.sin(math.radians(float(w.split()[0]))) < math.radians(10.0) for w in why)
+    rep.agree("a drift ends within 10 degrees of the travel (sine < 10 degrees in radians), at a grip of 0.2 or on a wall", ok,
+              "%d drifts of %.2f to %.2f s, ended: %s" % (len(ends), min(r["dt"] for r in ends),
+                                                          max(r["dt"] for r in ends), why))
+    rep.add("the grip while drifting", "measured", "at the start %s, during %.3f to %.3f" % (
+        sorted(set(round(r["resp"], 2) for r in run.records("start"))),
+        min(r["resp"] for r in cars), max(r["resp"] for r in cars)))
+    mv = [_either(r, "mv", "mv_old") for r in cars]
+    rep.agree("KartMovement::drifting is set in every frame of a drift", all(v == 1 for v in mv),
+              "%d of %d frames" % (sum(1 for v in mv if v == 1), len(mv)))
+    rep.agree("the shield is held while drifting", all(r["shield"] for r in cars[1:]), "%d frames" % len(cars))
+    shaken_after = [r for r in run.records("shaken") if r["callers"] and "PerFrameStep" in r["callers"][0]]
+    rep.agree("CheckDriftShake answers 0: no shake after a drift", not shaken_after,
+              "called %d times, shakes from PerFrameStep %d" % (len(run.records("shake")), len(shaken_after)))
+    return rep
+
+
+# ItemSecondaryLane::Handle: the seconds each item is held
+LANE_ITEMS = [(0x22, "shield", 7.0), (0x23, "reflecting shield", 5.0), (0x1D, "heavy mushroom", 5.0),
+              (0x19, "giant mushroom", 8.0), (0x1C, "invisibility mushroom", 8.0), (0x24, "star", 6.0),
+              (0x0C, "cake", 0.5), (0x9A, "magnet", 10.0)]
+
+
+def check_lane(args):
+    """item_hits.md, Items used on oneself: each item lasts the seconds
+    ItemSecondaryLane::Handle gives it; the shield, the food and the star hold
+    ITEMFX_SHIELD; a drift's end confirms a held shield again."""
+    rep = Report("item_hits.md")
+    SL = "this->secondary.ptr_->"
+    car = {"name": "car", "loc": "clCarObject::MainUpdate", "cond": PLAYER + " && " + SL + "itemId >= 0",
+           "vals": {"sl": SL + "itemId", "left": SL + "secondsLeft", "left_old": SL + "blend",
+                    "m": "(long long)this->driver.ptr_->itemBus->mask", "drift": "this->drifting"}}
+    sel = {"name": "sel", "loc": "ItemSelect::Update", "cond": "this->isPlayer == 1", "mailbox": True, "quiet": True}
+    conf = {"name": "conf", "loc": "ItemEffectBus::ApplyItemConfirm", "vals": {"item": "item"}, "callers": 2}
+    clr = {"name": "clr", "loc": "ItemEffectBus::ApplyItemEventClear", "vals": {"item": "event"}, "callers": 2}
+    run = Run(args, "lane", [MENU_PROBE, car, sel, conf, clr])
+    marks = []
+    items = LANE_ITEMS + [(0x22, "shield, hopping", 7.0)]
+    try:
+        run.to_race()
+        run.wait_race_started()
+        run.send("autodrive on plain", "wait 200")
+        for k, (item, name, secs) in enumerate(items):
+            if k == len(items) - 1:
+                run.send("autodrive hops on")
+            # what ItemSelect::PutGivenItem does (extra_plays.py give_player), the timer last
+            a = "(char*)this"
+            run.mailbox("set var *(int*)(%s+0x1C) = %d" % (a, item), "set var *(int*)(%s+0x20) = 1" % a,
+                        "set var *(int*)(%s+0x54) = 3" % a, "set var *(int*)(%s+0x58) = 3" % a,
+                        "set var *(int*)(%s+0x6C) = 1" % a,
+                        "set var *(int*)(%s+0x60) = (*(int*)(%s+0x60) & ~0xFFFF) | 0x0100" % (a, a),
+                        "set var *(int*)(%s+0x64) = 1" % a)
+            run.mailbox_done()
+            run.send("wait 40")
+            marks.append((item, name, secs, int(run.status()["retrace"])))
+            run.send("press item 4", "wait %d" % int(secs * 60 + 120))
+    finally:
+        run.stop()
+    cars, confs, clrs = run.records("car"), run.records("conf"), run.records("clr")
+    for item, name, secs, f in marks:
+        upto = f + int(secs * 60 + 120)
+        held = [r for r in cars if f <= r["f"] < upto and r["sl"] == item]
+        if not held:
+            rep.unseen("the %s lasts %g s" % (name, secs), "not used")
+            continue
+        cut = [c for c in clrs if held[0]["f"] <= c["f"] <= held[-1]["f"] + 1 and c["item"] == item
+               and "TickTimeout" not in " ".join(c["callers"])]
+        first = _either(held[0], "left", "left_old")
+        if cut:
+            rep.unseen("the %s lasts %g s" % (name, secs), "cleared after %d frames by %s" %
+                       (len(held), cut[0]["callers"][-1]))
+        else:
+            rep.agree("the %s lasts %g s" % (name, secs), len(held) == int(secs * 60) and abs(first - secs) < 1e-3,
+                      "%d frames, starting at %.3f s" % (len(held), first))
+        sh = sum(1 for r in held if r["m"] & 0x40)
+        if item in (0x22, 0x24, 0x0C):
+            rep.agree("the %s holds ITEMFX_SHIELD" % name, sh == len(held), "%d of %d frames" % (sh, len(held)))
+        if name.endswith("hopping"):
+            again = [c for c in confs if held[0]["f"] <= c["f"] <= held[-1]["f"] and c["item"] == item
+                     and "EndDrift" in " ".join(c["callers"])]
+            rep.agree("a drift's end confirms the held shield again", bool(again) and sh == len(held),
+                      "%d drift frames, confirmed again from EndDrift %d times" %
+                      (sum(1 for r in held if r["drift"]), len(again)))
+    return rep
+
+
+def check_heavybump(args):
+    """kart_driving.md, Other karts: a plain kart touching a heavy one takes a
+    hammer hit passed as ITEM_EVENT_HEAVY_BUMP (0x123). The computer karts the
+    player touches are made heavy for the test."""
+    rep = Report("kart_driving.md")
+    force = {"name": "touch", "loc": "clCarObject::Collide", "cond": PLAYER,
+             "exec": ["set var victim->itemBus->mask = victim->itemBus->mask | 0x10000000"]}
+    inc = {"name": "inc", "loc": "clCarObject::ApplyIncomingItem", "cond": PLAYER, "callers": 1,
+           "vals": {"arg": "itemIdArg", "kind": "itemObj->kind"}}
+    ev = {"name": "ev", "loc": "ItemEffectBus::ApplyItemEventSet", "cond": "event == 0x123", "callers": 2,
+          "vals": {"item": "event"}}
+    run = Run(args, "heavybump", [MENU_PROBE, force, inc, ev])
+    try:
+        run.to_race()
+        run.wait_race_started()
+        run.send("autodrive on plain")
+        wait_race_end(run, 400)
+    finally:
+        run.stop()
+    bumps = [r for r in run.records("inc") if r["callers"] and "Collide" in r["callers"][0]]
+    if not bumps:
+        rep.unseen("touching a heavy kart is a hammer hit as 0x123", "no contact with a computer kart")
+        return rep
+    rep.agree("touching a heavy kart is a hammer hit as 0x123",
+              all(r["arg"] == 0x123 and r["kind"] == 0x02 for r in bumps) and run.records("ev"),
+              "%d calls from Collide (ids %s, item kinds %s), %d taken" % (
+                  len(bumps), sorted(set(hex(r["arg"]) for r in bumps)), sorted(set(r["kind"] for r in bumps)),
+                  len(run.records("ev"))))
+    return rep
+
+
+def check_terrain(args):
+    """kart_driving.md, Speed: the terrain probe (terrainL and terrainR are
+    one probe), spdScale and mueScale from the TerrainFlag bits, the 0.7 cut
+    when the slowdown rises, the wheel rumbling on a wood road. Round 1 of
+    cups 1 to 8, the wheel pulled off the racing line now and then."""
+    rep = Report("kart_driving.md")
+    M = "this->movement.ptr_->"
+    car = {"name": "car", "loc": "clCarObject::MainUpdate", "cond": PLAYER, "every": 3,
+           "vals": {"tl": M + "terrainL", "tr": M + "terrainR", "mue": M + "mueScale", "spd": M + "spdScale",
+                    "air": M + "airborne", "cup": "g_cupId", "variant": "g_courseVariantIdx"}}
+    ln = line_of("src/game/kartmove/KartMovement.cpp", "                velocity.Scale(0.7f);")
+    cut = {"name": "cut", "loc": "KartMovement.cpp:%d" % ln, "vals": {"t": "terrainR", "v": "currentSpeed"}}
+    shake = {"name": "shake", "loc": "StrPcb::StartShake", "cond": "frames == 3"}
+    recs = {"car": [], "cut": [], "shake": []}
+    runs = []
+    for cup in range(1, 9):  # CUP_MR to CUP_DN
+        run = Run(args, "terrain%d" % cup, [MENU_PROBE, car, cut, shake])
+        try:
+            run.to_race(choice={"g_cupId": cup, "g_roundIndex": 0})
+            run.wait_race_started()
+            run.send("autodrive on plain", "wait 600")
+            end, k = time.time() + 300, 0
+            while time.time() < end and not race_ended(run):
+                k += 1
+                run.send("autodrive off", "accel 1", "steer %s" % ("0.9" if k % 2 else "-0.9"), "wait 70",
+                         "steer 0", "autodrive on plain", "wait 500")
+        finally:
+            run.stop()
+        for key in recs:
+            recs[key] += run.records(key)
+        runs.append((run.records("car"), run.records("shake")))
+    cars = [r for r in recs["car"] if not r["air"]]
+    rep.agree("terrainL and terrainR are the same probe", all(r["tl"] == r["tr"] for r in recs["car"]),
+              "%d samples" % len(recs["car"]))
+
+    def want(flags, cup, variant):
+        if cup == 2 and flags & 0x80:        # CUP_DK: mud splash read as water, SLIP2 also slows
+            flags = (flags & ~0xF00080) | 0x40 | (flags & 0x800000) | (0x100000 if flags & 0x800000 else 0)
+        spd = 0.56 if flags & 0x100000 else 0.42 if flags & 0x400000 else 1.0
+        mue = 0.9 if cup == 2 and variant == 1 else 1.0
+        mue *= (0.63 if flags & 0x200000 else 1.0) * (0.56 if flags & 0x800000 else 1.0)
+        return spd, mue
+    seen, bad = {}, []
+    for r in cars:
+        spd, mue = want(r["tl"], r["cup"], r["variant"])
+        seen.setdefault(hex(r["tl"]), (round(r["spd"], 2), round(r["mue"], 2)))
+        if abs(r["spd"] - spd) > 1e-3 or abs(r["mue"] - mue) > 1e-3:
+            bad.append((hex(r["tl"]), r["spd"], r["mue"], spd, mue))
+    # a sample can fall in the frame the surface changes: allow a few
+    rep.agree("spdScale and mueScale follow the surface's bits", len(bad) <= len(cars) // 200,
+              "surfaces met (spdScale, mueScale): %s; %d of %d samples off %s" % (seen, len(bad), len(cars), bad[:3]))
+    rep.add("the velocity cut to 0.7 onto a slower surface", "measured",
+            "%d cuts: %s" % (len(recs["cut"]), [(hex(r["t"]), round(r["v"])) for r in recs["cut"][:8]]))
+    import bisect
+    on_wood = sum(1 for r in recs["car"] if r["tl"] == 0x4)
+    shaken = 0
+    for cars_k, shakes_k in runs:  # frame numbers start again in each run
+        fs = [r["f"] for r in cars_k]
+        for r in shakes_k:
+            i = bisect.bisect_right(fs, r["f"]) - 1
+            if i >= 0 and cars_k[i]["tl"] == 0x4:
+                shaken += 1
+    if on_wood:
+        rep.agree("the wheel rumbles on a wood road", shaken >= 0.8 * on_wood,
+                  "%d rumbles in %d samples (every third frame) on the wood road" % (shaken, on_wood))
+    else:
+        rep.unseen("the wheel rumbles on a wood road", "no wood road met")
+    return rep
+
+
+def check_cpuboost(args):
+    """cpu_karts.md, Items: a computer kart's dash mushroom (EFFECT_DASH,
+    SetItemBoost) scales each frame's movement by 1 + 0.0125 * boostTimer,
+    the timer running from 120 down; clEnemyRunInterface::speed is in units
+    an hour (TravelForward moves speed / 60^3 a frame). The first computer
+    kart to run its frame is handed the mushroom six times."""
+    rep = Report("cpu_karts.md")
+    mv = {"name": "mv", "loc": "clEnemyRunInterface::UpdateMovement", "cond": "this->kartId == $boostkart",
+          "vals": {"t": "this->boostTimer", "ib": "this->itemBoost", "px": "this->position.x", "pz": "this->position.z",
+                   "qx": "this->previous.x", "qz": "this->previous.z", "spd": "this->speed"}}
+    sb = {"name": "sb", "loc": "clEnemyRunInterface::SetItemBoost", "vals": {"flag": "flag", "k": "this->kartId"},
+          "callers": 2}
+    th = {"name": "th", "loc": "clEnemyThink::Update", "mailbox": True, "quiet": True}
+    run = Run(args, "cpuboost", [MENU_PROBE, mv, sb, th])
+    try:
+        run.to_race()
+        run.wait_race_started()
+        run.send("autodrive on plain", "wait 400")
+        for i in range(6):
+            # what an item box does for a computer kart (extra_plays.py give_cpu): the dash mushroom, due at once
+            run.mailbox("set var *(int*)((char*)this+0x9C) = 0x17", "set var *(int*)((char*)this+0x98) = 1",
+                        "set $boostkart = ((clEnemyThink *)this)->kartId")
+            run.mailbox_done()
+            run.send("wait 400")
+    finally:
+        run.stop()
+    import math
+    mv, sbs = run.records("mv"), run.records("sb")
+    if not sbs:
+        rep.unseen("a computer kart's dash mushroom boosts it", "no SetItemBoost")
+        return rep
+    by_f = {r["f"]: r for r in mv}
+    ratios, speeds = [], []
+    for b in sbs:
+        # the timer is set to 120 in the frame after SetItemBoost (records are
+        # taken at UpdateMovement's entry, so they show the frame before)
+        f0 = next((f for f in range(b["f"] + 1, b["f"] + 4) if by_f.get(f, {}).get("t") == 120), None)
+        if f0 is None:
+            continue
+        r0 = by_f[f0]
+        for k in range(1, 121):
+            r, prev = by_f.get(f0 + k), by_f.get(f0 + k - 1)
+            if not r or not prev or prev["t"] <= 0:
+                break
+            step = math.hypot(r["px"] - r["qx"], r["pz"] - r["qz"])
+            base = prev["spd"] / 216000.0
+            ratios.append((prev["t"], step / base if base else 0))
+        speeds.append(r0["spd"] / 216000.0)
+    # the step also carries slopes, turns and pushes, so only the shape is
+    # tested: about 2.5 times at first, back to about 1 two seconds later
+    first = [q for t, q in ratios if t == 120]
+    last = [q for t, q in ratios if t <= 3]
+    ok = first and last and all(q > 2.0 for q in first) and all(q < 1.3 for q in last)
+    rep.agree("the movement is scaled by 1 + 0.0125 * boostTimer from 120 down", bool(ok),
+              "%d boosts, %d frames; step / (speed / 60^3) with the timer at 120, 60, 2 (expected 2.5, 1.75, 1.03): %s" % (
+                  len(sbs), len(ratios), [round(q, 2) for t, q in ratios if t in (120, 60, 2)][:6]))
+    rep.add("speed is in units an hour", "measured", "speed / 60^3 before the boost: %s units a frame" %
+            [round(x, 2) for x in speeds])
+    return rep
+
+
 CHECKS = {
     "link": check_link,
     "testmode": check_testmode,
@@ -1374,6 +1667,11 @@ CHECKS = {
     "karts": check_karts,
     "coins": check_coins,
     "walls": check_walls,
+    "drift": check_drift,
+    "lane": check_lane,
+    "heavybump": check_heavybump,
+    "terrain": check_terrain,
+    "cpuboost": check_cpuboost,
 }
 
 

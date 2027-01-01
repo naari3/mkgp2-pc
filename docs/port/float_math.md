@@ -204,7 +204,7 @@ What the console's side does instead of a library function:
 
 What the check cannot do:
 
-- A call that reaches the disc, the cabinet's boards, the sound library or
+- A call that reaches the disc, the cabinet's boards, most of the sound library or
   the next retrace, `new[]` of a class with a destructor (MWCC keeps 16 bytes in front
   of the array, clang fewer), or an uninitialised variable the port does not
   have is given up (`report --stopped` lists the reasons). `new` and `delete` are

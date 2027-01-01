@@ -318,7 +318,7 @@ static float path_bend(void* manager, int total, int at, float t, float ahead) {
  */
 /* With MKGP2PC_HITCH_LOG, the driver's items and drifts go in the log
  * beside the "hitch:" lines, to tell what a frame's new pipelines or
- * textures came with (docs/port/census.md 121). */
+ * textures came with (docs/port/census.md 122). */
 static int auto_events(void) {
   static int on = -1;
   if (on < 0) {
@@ -1566,6 +1566,16 @@ static void command(Client* c, char* line) {
   } else if (strcmp(word, "karts") == 0) {
     cmd_karts(c);
     say(c, "ok");
+  } else if (strcmp(word, "tally") == 0) {
+    /* the game's own counters of this race, for every kart (RankLog.cpp's patch) */
+    for (int i = 0; i < 4; i++) {
+      say(c, "= kart %d%s used %d hit_given %d hit_taken %d blocked %d hops %d boxes %d touched %d replayed %d missed %d unseen %d",
+          i, i == own_kart() ? " own" : "", mkgp2pc_race_tally_get(i, 1), mkgp2pc_race_tally_get(i, 2),
+          mkgp2pc_race_tally_get(i, 3), mkgp2pc_race_tally_get(i, 4), mkgp2pc_race_tally_get(i, 5),
+          mkgp2pc_race_tally_get(i, 6), mkgp2pc_race_tally_get(i, 7), mkgp2pc_race_tally_get(i, 8),
+          mkgp2pc_race_tally_get(i, 9), mkgp2pc_race_tally_get(i, 10));
+    }
+    say(c, "ok");
   } else if (strcmp(word, "overlay") == 0) {
     /* what the game's debug overlay says on the frame just made */
     for (int i = 0;; i++) {
@@ -2044,6 +2054,10 @@ void mkgp2pc_control_tick(uint32_t at, int counted) {
       s_clockAt = g_raceTimeRemaining > 10.0f ? g_raceTimeRemaining : 10.0f;
     }
     g_raceTimeRemaining = s_clockAt;
+    /* auto_tick tells a step of the race by this clock: from where it was put
+     * back to. (Compared with what the last step left, a kart that stood
+     * still under "clock hold" was never driven again.) */
+    s_auto.clock = s_clockAt;
   } else if (counted && s_clockHeld) {
     s_clockAt = 0;
   }

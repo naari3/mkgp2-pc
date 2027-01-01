@@ -89,6 +89,7 @@ Looking:
 | `shot <file>` | the picture of the next frame drawn goes to the file: `.jpg` (at most 1280 wide) or `.png` (as drawn). `ok` comes when the file is written. Give a full path; a relative one is taken from the game's working directory |
 | `usage` | what can run out: address space taken, free and the largest hole, private memory, threads, handles, the game's own heap (used, free, largest hole, blocks), sound frames rendered since the start ([`soak.md`](soak.md)) |
 | `slots` | fixed tables that a long run must give back, how many are taken: the port's slots for the game's threads, message queues and alarms (and alarms armed), the media board's requests waiting for their answer and answers not yet taken, the link's sockets and connections, the socket library's numbers with a request open and its 64 request channels ([`soak.md`](soak.md) "Linked card games in a row") |
+| `tally` | the game's own counters of this race for each of the four karts (the game keeps them only for the kart its cabinet drives, for the title after the race; `RankLog.cpp`'s patch counts them for every kart): items `used`, items of the kart that hit a kart (`hit_given`), items that hit it (`hit_taken`), items the drift's shield took (`blocked`), `hops` and item `boxes`; with `MKGP2PC_LINK_HITS=owner` also, as seen on this screen, `touched` (an item would have hit the kart, which another cabinet drives, and was left to that cabinet), `replayed` (a hit that cabinet said), `missed` (touched, no hit said within a second) and `unseen` (a hit said with no touch within a second); cleared at the start of a race. The copies of a linked race should agree ([`cabinet_link.md`](cabinet_link.md) "Items seen apart") |
 | `sound [name]` | writes the sound's times since the last such line into the log as `audio: <name>: ...` ([`sound_delay.md`](sound_delay.md)); rendering executable only |
 | `sym <name>` | address of a symbol of the executable (functions and data keep the decompilation's names) |
 | `read <where> [count]` | bytes in hex (default 16, at most 4096). `<where>` is `name`, `name+0x10` or a number |
@@ -237,7 +238,7 @@ inputs like the rest.
   `autodrive: item N used at retrace R` (N the item id of the roulette's
   slot; `dash mushroom used` in a time attack) and each drift's start
   `autodrive: drift (shield) begins at retrace R`, beside the `hitch:`
-  lines of the same frames (census.md 121).
+  lines of the same frames (census.md 122).
 - **Hops** (`InputCmd`, src/game/cmd.cpp; docs/behavior/kart_driving.md).
   The hop is the pedal input the cabinet is set to
   (`InputCmd_GetJumpMode`): the brake added to the held accelerator (the
@@ -307,7 +308,9 @@ the effect of `steer`, `accel` and `brake` can be measured.
 below what it showed when the hold began, or below ten seconds), `clock
 run` lets it count again, `clock` alone says the TIME and whether it is
 held. It is for tests that must reach the goal whatever the driving; it is
-off unless asked for, and in a linked race each copy has its own.
+off unless asked for, and in a linked race each copy has its own. (Until
+2027-01-01 a kart that came to a stop under `clock hold`, struck by an item say,
+was never driven on by `autodrive`: the driver tells a step of the race by this clock.)
 
 A whole race for two linked copies:
 

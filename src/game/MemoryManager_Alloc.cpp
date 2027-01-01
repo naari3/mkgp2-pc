@@ -19,7 +19,10 @@
  * "multi free", "arry block free to delete. or one block free to
  * delete[]", "can't memory allocate\nmessage:%s"): a checking heap whose
  * functions the linker dropped. They would stand at the top of this file.
- * They are not reconstructed; their bytes stay in the auto-generated data.
+ * They are not reconstructed; their bytes stay in the auto-generated data:
+ * a stand-in that only prints them would be an invented function that only
+ * places strings, which docs/matching_rules.md (2026-12-02 12:55Z) counts
+ * as a fakematch.
  */
 #include "libc/stddef.h"
 #include "game/types/ScopedTimer.h"
@@ -29,16 +32,9 @@
 #include "libc/stdio.h"
 #include "game/BootDispatcher.h"
 #include "game/OSAlloc_Game.h"
-static void MemoryManager_CheckReady(void) {
-    if (g_memoryManagerReady == 0) {
-        char buf[0x200];
-        snprintf(buf, 0x200, "memory manager no init\n");
-        DebugPrintf(buf);
-        DebugPrintf("stop request\n");
-        for (;;) {
-        }
-    }
-}
+static void MemoryManager_CheckReady(void);
+static void MemoryManager_CheckReady(const char *tag);
+static void MemoryManager_StopEmpty(const char *name);
 
 /* The game's operator new: from the current OS heap (at least 1 byte);
  * stops for good, with a debug message, before the memory manager is ready
@@ -55,11 +51,7 @@ void *operator new(size_t size) {
 
     void *ptr = OSAllocFromHeap(__OSCurrHeap, size);
     if (ptr == 0) {
-        DebugPrintf("memory empty\n");
-        DebugPrintf("operator new[]\n");
-        DebugPrintf("stop request\n");
-        for (;;) {
-        }
+        MemoryManager_StopEmpty("operator new[]\n");
     }
 
     return ptr;
@@ -77,11 +69,7 @@ void *operator new[](size_t size) {
 
     void *ptr = OSAllocFromHeap(__OSCurrHeap, size);
     if (ptr == 0) {
-        DebugPrintf("memory empty\n");
-        DebugPrintf("operator new\n");
-        DebugPrintf("stop request\n");
-        for (;;) {
-        }
+        MemoryManager_StopEmpty("operator new\n");
     }
 
     return ptr;
@@ -118,14 +106,7 @@ void operator delete[](void *ptr) throw() {
 void *operator new(size_t size, const char *tag, int) {
     ScopedTimer timer(METRIC_ALLOC);
 
-    if (g_memoryManagerReady == 0) {
-        char buf[0x200];
-        snprintf(buf, 0x200, "memory manager no init\nmes:%s\n", tag);
-        DebugPrintf(buf);
-        DebugPrintf("stop request\n");
-        for (;;) {
-        }
-    }
+    MemoryManager_CheckReady(tag);
 
     if (size == 0) {
         size++;
@@ -133,24 +114,33 @@ void *operator new(size_t size, const char *tag, int) {
 
     void *ptr = OSAllocFromHeap(__OSCurrHeap, size);
     if (ptr == 0) {
-        DebugPrintf("memory empty\n");
-        DebugPrintf("operator new\n");
-        DebugPrintf("stop request\n");
-        for (;;) {
-        }
+        MemoryManager_StopEmpty("operator new\n");
     }
 
     return ptr;
 }
 
-/* ASSUMED: a function the linker dropped. "memory manager no init\n" stands
- * in .rodata in front of "operator new\n", so something that holds the
- * first three messages and a ScopedTimer was generated before the tagged
- * operator new (the destructor copy that follows it brings operator
- * delete's message). Its name and exact body are not known. */
-void *MemoryManager_AllocMessage(unsigned long size, char *tag) {
-    ScopedTimer timer(METRIC_ALLOC);
+static void MemoryManager_CheckReady(void) {
+    if (g_memoryManagerReady == 0) {
+        char buf[0x200];
+        snprintf(buf, 0x200, "memory manager no init\n");
+        DebugPrintf(buf);
+        DebugPrintf("stop request\n");
+        for (;;) {
+        }
+    }
+}
 
+/* Stops for good when the heap is full. */
+static void MemoryManager_StopEmpty(const char *name) {
+    DebugPrintf("memory empty\n");
+    DebugPrintf(name);
+    DebugPrintf("stop request\n");
+    for (;;) {
+    }
+}
+
+static void MemoryManager_CheckReady(const char *tag) {
     if (g_memoryManagerReady == 0) {
         char buf[0x200];
         snprintf(buf, 0x200, "memory manager no init\nmes:%s\n", tag);
@@ -159,18 +149,4 @@ void *MemoryManager_AllocMessage(unsigned long size, char *tag) {
         for (;;) {
         }
     }
-
-    if (size == 0) {
-        size++;
-    }
-
-    void *ptr = OSAllocFromHeap(__OSCurrHeap, size);
-    if (ptr == 0) {
-        DebugPrintf("memory empty\n");
-        DebugPrintf("stop request\n");
-        for (;;) {
-        }
-    }
-
-    return ptr;
 }

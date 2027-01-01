@@ -36,7 +36,13 @@
   X(GXSetVtxAttrFmt, "iiiib") X(GXSetVtxAttrFmtv, "iW") X(GXSetVtxDesc, "ii") X(GXSetVtxDescv, "V") X(GXSetZCompLoc, "b") \
   X(GXSetZMode, "bib") \
   X(GXParam1u8, "b") X(GXParam1u16, "h") X(GXParam1u32, "i") X(GXParam1f32, "f") \
-  G(GXSetProjection, "m16i") G(GXSetProjectionv, "m7") G(GXSetViewport, "ffffff") G(GXSetViewportJitter, "ffffffi")
+  G(GXSetProjection, "m16i") G(GXSetProjectionv, "m7") G(GXSetViewport, "ffffff") G(GXSetViewportJitter, "ffffffi") \
+  SND_CALLS(X, G)
+/* the sound library's, compared the same way (sound.c answers them) */
+#define SND_CALLS(X, G) \
+  G(sndFXStartEx, "hbbb") G(sndFXCheck, "i") G(sndFXKeyOff, "i") X(sndFXCtrl, "ibb") X(sndFXCtrl14, "ibh") \
+  X(sndStreamMixParameter, "ibbbb") X(sndStreamFrq, "ii") X(sndStreamADPCMParameter, "ik16") X(sndStreamARAMUpdate, "iiiii") \
+  X(sndStreamActivate, "i") X(sndStreamDeactivate, "i") X(sndStreamFree, "i")
 
 #define GX_UNSET 0x100u /* a byte of a colour the console never gave a value */
 

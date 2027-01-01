@@ -32,6 +32,16 @@ difference is reported like any other of the checker:
 to use must go into that table, or it is not compared. The `GX` line of
 `build/lockstep/notes.*.sum` says how many entries were compared.
 
+- The sound library's calls (`snd*`: start, key off, volume, pan, pitch, effects,
+  streams) are compared the same way since 2027-01-01, with their arguments. Both
+  sides get the same made-up voices (`port/lockstep/sound.c`), since this build
+  has no sound: a voice number, and for one start in four an early end.
+  What the library makes of the calls is `sound_check.py`'s part. The
+  functions that make these calls run every frame, and the checker compares few of their
+  calls unless the table says otherwise; `--each 1000000000` takes the limit off:
+
+      python3 port/tools/lockstep_check.py table --iso ISO --each 1000000000 --inner 1000000000 \
+          --only '(7clSound|8clStream|8ClStream|ClSound_|SoundQueue)'
 - `GXInit*` only fills an object of the game. Both sides use the same simple
   stand-in here, so that the object holds the arguments.
 - A colour of which the original never sets a member (`HSD_TExpSetReg`, the
