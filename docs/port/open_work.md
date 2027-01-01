@@ -47,7 +47,7 @@ solo races to the title on autodrive.
 **Everything merged after `e83af8e2`** (PR 117 to 284) ran on Linux, under
 Wine and in the Windows CI (Direct3D 12 in software, no disc image) only.
 The candidate for the next PC build is named at the top of
-next_pc_build.md (`8af9022c9` on 2026-12-31 23:50Z). The update itself was rehearsed under Wine on 2026-12-31
+next_pc_build.md (`32fe5e901` on 2027-01-01). The update itself was rehearsed under Wine on 2026-12-31
 (next_pc_build.md, "更新のしかたと、予行で確かめたこと"): settings, card,
 records and hi-res folder are kept, and the 12-22 build still reads what
 the new one wrote.

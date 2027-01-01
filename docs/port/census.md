@@ -4930,3 +4930,38 @@ timing since PR 299:
   pictures equal to the Linux build's, stops). Not run on real Windows.
 - `ghost_check.py` read the ghost's place in two commands and once took a
   ghost that drove right for one off the road; it reads it in one now.
+
+## 111. The candidate moved to 32fe5e901 (2027-01-01)
+
+PRs 308 to 315 since `538ea5d2`. In the shipped files: 309 (the disc image
+is checked), 311 (a cabinet number is claimed before it is taken), 312 and
+315 (the files next to the game and the hires pictures are checked). Checked,
+Linux unless said:
+
+- `screen_check.py` boot, menus, card, test and a GP race to its goal: 49
+  pictures, all equal to `538ea5d2` to the pixel. `card_life.py --games 2`:
+  0 problems. Both on a857d3920 (up to PR 314); PR 315 changes the settings
+  program and two of the game's texts.
+- `windows_check.py --build`: all parts passed under Wine, on a857d3920 and
+  again with PR 315. Not run on real Windows.
+- **Does PR 309's check disturb a race?** The check hashes the image in the
+  background read-ahead (480 MB, about 0.6 s of that thread). The same Grand
+  Prix race (YI cup, hires on) with `MKGP2PC_SPIKE_MS=0.01`, which logs every
+  frame; 2,898 frames from before the race starts, each row two runs, the
+  builds in turn. "Slow" holds each 1 MB read back by 0.33 s, so that the
+  read-ahead was still going when the run ended.
+
+  | | frame median | 99 % | longest | longest disc wait in a frame |
+  |---|---|---|---|---|
+  | 538ea5d2 | 28.8 / 28.7 ms | 39.5 / 39.5 | 72 / 60 | 0.8 / 0.7 ms |
+  | with the check | 28.5 / 27.2 | 39.4 / 38.0 | 64 / 63 | 0.7 / 0.7 |
+  | 538ea5d2, slow | 28.4 / 28.3 | 39.1 / 39.4 | 67 / 64 | 0.9 / 0.8 |
+  | with the check, slow | 28.4 / 29.0 | 41.1 / 39.5 | 64 / 58 | 1.2 / 0.7 |
+
+  No difference beyond that between two runs of one build; the loading before
+  the race took 7.6 to 8.2 s in all eight. The frames are this long because
+  the cloud draws in software, so a cost well below a millisecond would not
+  show, and the slow case waits instead of keeping a real drive busy.
+- **A main with PR 312 but without PR 315 must not be built on the PC**: `wsl-build.sh`
+  merges the shader list after `mkgp2-files.txt` was written, and the settings
+  program then refuses the right files. PR 315 takes the list out.
