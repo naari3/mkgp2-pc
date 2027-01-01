@@ -198,3 +198,79 @@ The 132 of the race and results:
   `FirstResult` and `UpgradedKartVsWin`.
 - The Koopa player kart's animations in the Koopa challenge (throw, drop,
   jump, shell hit) that the challenge plays did not show.
+
+## The ura page's star (2027-01-01)
+
+`clFlowCup::DrawChosenCup` draws the star from a sample `Sprite::Sample`
+never writes. What the board's stack holds there follows from main.dol:
+`clFlowCup::Draw`'s frame (0x50) lies where the frame (0xa0) of
+`clFlow::Draw`'s last `Sprite::Draw` was, the banner's on this screen
+(`g_flowBgSprite` and `g_flowBannerSprite` are set, the guide and caption
+are not: gdb on the port). So x is the banner's matrix x (0), y its m10 (0:
+not turned), red the saved r31 (a heap address, a tiny negative float),
+green and blue the two words of f29 and alpha f29 stored as a single.
+`main`, `FlowDispatcher::MainLoop`, `Scene_Draw` and `clFlow::Draw` never
+set f29, and `__OSFPRInit` clears every register before `main`, so those
+are 0. The star is drawn at (-40, 42) fully transparent. The PC version now
+sets the same values (`port/patches/src/game/clFlowCup.cpp.patch`; checked
+with gdb: x 0, y 0, alpha 0 on every frame). This is derived from the code,
+not watched on a cabinet. The checker's line for `Draw__9clFlowCupFv`
+stays: its interpreter runs on another stack.
+
+## Rare race events and direct calls (2027-01-01, later)
+
+**Items on the player's kart.** `jpn_hit_by` lets the player lead on
+mushrooms and hands every computer kart the same item every 6 s, in turn
+the tornado, Boss Galaga, the Dossun, the rolling egg, the barrel and the
+seal missile (`cpu_give`, `cpu_every`). Under the checker in three races it
+reached the tornado lifting the player's kart (`TornadoLift`,
+`clTornadoDamage::Tick` and `Work`), Boss Galaga catching it (`BossGrab`,
+`clTractorBeamDamage`, `Item_BossGaraga_CaptureKart`, the computer karts'
+`clEnemyHitGaraga`) and the Dossun's drop and squash (`Item_Dossun_Drop`,
+`ItemEffectDesc_OnApply_Dossun`, `SetSquashY`). Still not reached: the egg
+and barrel rolling away, the seal missile clamping on, an item deflected
+off a kart, Bowser's flame on Bowser.
+
+Three functions differed once each, in one race out of three, all of them
+readers of the kart's 64-bit effect mask (`ItemEffectBus::mask`):
+`KartDriver::GetItemCollision` (1 of 432 calls), `clFRnkDisp::UpdateReaction`
+(1 of 3,001), `Item_Kumo_FollowKart` (1 of 351). `GetItemCollision` only
+tests bits of the mask, so both sides read the same memory differently. The
+checker swaps the two words of that mask (`WIDE` in `lockstep_check.py`):
+`jpn_bus_mask` sets ten masks on the player's kart, flags in either half,
+and calls `GetItemCollision` on it, and all ten agree. The cause is not
+found. The third race, with the checker printing these three functions'
+calls (`table --trace`), met no difference, nor did the second for
+`GetItemCollision` (614 calls) or the third for `UpdateReaction` (3,001).
+They are left out of `lockstep_known.txt` until one is explained.
+
+**A drift of 5 s** (`clRankLog::OnDriftEnd`, the long-drift title) is not
+reached: a drift ends as soon as the kart grips again (response 0.2 or more,
+or moving within 10 degrees of where it points, `car.cpp`), and a hop by
+hand (`jpn_long_drift`: the wheel held at 0.35 to 1) drifts for 1.1 s at
+most before the wall or the grip ends it; the autodrive sets the wheel and
+both pedals together, so it cannot hold a drift along a curve.
+`OnShieldBlock` (the drift's shield taking an item) needs the same drift.
+Both are called directly instead (below).
+
+**Direct calls** (`port/tools/direct_calls.py`): functions that depend only
+on their arguments, tables, or state a line of calls sets up, called in a
+copy of the process (`call fork`) under the checker. 155 calls of 48
+functions: the time attack password built and read back (`TaPassword_Get*`,
+which no cabinet's flow calls), the old card format's reader
+(`Card_VerifyChecksum`, `LegacyCardData::Unpack`, `InitDefaults`,
+`OwnsAnyAlias`, `ResolveOwnedAlias`, `PlayerData::FromLegacyCard`) on a card
+the game wrote, the wig name plates, the item unlock column, the display
+buffers, the test card's face lines, the title checks `FirstResult` and
+`UpgradedKartVsWin`, `OnDriftEnd` and `OnShieldBlock`, the PCB ID to
+address functions, the backup's region and hours since saving, and the
+link slot's accessors. All agree with main.dol but three of the link
+layer: `PcbSlot_GetSceneByIndex`, `PcbSync_AllKartsInValidSelectState`,
+`PcbSync_CountJoinedPcbsAdvancedKarts` read the slot header the cabinets
+send each other, which the port keeps in the console's byte order and reads
+by bytes (`PCB_HDR_SCENE`, `port/compat/mwcc_compat.h`), while the checker
+takes it for a word in the port's order. That is why
+`lockstep_check.py table` leaves `Pcb*` and `Backup*` out by default; they
+were hooked for this run only (`--skip '^NOTHING$' --only ...`).
+
+Functions never called: 1,263 -> 1,201 (62 more called and compared).

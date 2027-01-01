@@ -86,6 +86,18 @@ CASES = {
     # handed to the player one after another
     # (SetAnimState refuses a state the character's model has no part for, so
     # Mario never enters them: one case per character with such items)
+    # items a computer kart uses on the leader, the player: the tornado and
+    # Boss Galaga lift the player's kart (CarBodyDamage), the others fall or
+    # roll onto it
+    "jpn_hit_by": dict(cup=1, rnd=0, cpu_give=[0x4E, 0x6B, 0x3B, 0x38, 0x37, 0x88], cpu_every=6),
+    # a drift of 5 s (clRankLog::OnDriftEnd, the long-drift title)
+    "jpn_long_drift": dict(cup=1, rnd=0, drift=8, drift_steer=[0.35, 0.5, 0.65, 0.8]),
+    # the checker and the 64-bit effect mask of a kart (ItemEffectBus::mask):
+    # KartDriver::GetItemCollision with flags of either half
+    "jpn_bus_mask": dict(cup=1, rnd=0, race_calls=[
+        (20 + k, "w32 {b10} %d ; w32 {b14} %d ; GetItemCollision__10KartDriverCFv i {drv}" % (lo, hi))
+        for k, (lo, hi) in enumerate([(0, 0), (0, 0x00800000), (0, 0x01000000), (0x40, 0), (0x400, 0), (0x80, 0),
+                                      (0x00800000, 0), (0x01000000, 0), (0, 0x40), (0, 0x400)])]),
     "jpn_char_items": dict(cup=6, rnd=0, give=[0x0B, 0x2A, 0x7A, 0x12] * 2),
     "jpn_items_dk": dict(cup=6, rnd=0, chara=6, give=[0x0B, 0x2A, 0x7A, 0x12] * 2),
     "jpn_items_wario": dict(cup=6, rnd=0, chara=2, give=[0x0B, 0x2A, 0x7A, 0x12] * 2),
@@ -263,7 +275,10 @@ def run_case(args, name, spec, slot, boost=False):
                     c.send("release cancel")
             c.send("wait 200")
             c.send("autodrive on")
-            hand = Hand(c.send) if boost or spec.get("give") else None
+            hand = Hand(c.send) if boost or spec.get("give") or spec.get("cpu_give") else None
+            cpu_gives, cpu_at = list(spec.get("cpu_give", ())), time.time()
+            drift_at, drift_dir, drift_n = time.time(), 1, 0
+            race_called, race_t0 = set(), time.time()
             gives = list(spec.get("give", ()))
             last, since, pressed, n, shot_at = None, time.time(), 0.0, 50 * play, 0.0
             goal = None
@@ -278,6 +293,50 @@ def run_case(args, name, spec, slot, boost=False):
                         if time.time() - race_pressed.get(button, 0) > every:
                             c.send(f"press {button} 2")
                             race_pressed[button] = time.time()
+                    for k, (after, line) in enumerate(spec.get("race_calls", ())):
+                        if k not in race_called and time.time() - race_t0 > after:
+                            # a line of `call fork` steps on the player's kart
+                            # ({drv}: its KartDriver, {b10}, {b14}: the two words of its
+                            # ItemEffectBus::mask in the port's memory)
+                            drv = int(c.send("u32 %s" % hex(int(c.send("u32 g_carObjects")[1][0].split()[-1], 16) + CAR_DRIVER))[1][0].split()[-1], 16)
+                            bus = int(c.send("u32 %s" % hex(drv + 0x304))[1][0].split()[-1], 16)
+                            r = c.send("call fork " + line.format(drv=hex(drv), b10=hex(bus + 0x10), b14=hex(bus + 0x14)))
+                            ta["call%d" % k] = " ".join(r[1]) if r[0] else r[2]
+                            race_called.add(k)
+                    if spec.get("drift") and time.time() - drift_at > spec["drift"]:
+                        # a long drift by hand: hop with the wheel turned and keep
+                        # it turned (the autodrive lets go after a moment)
+                        c.send("autodrive off")
+                        c.send("accel 1")
+                        steers = spec.get("drift_steer", [1.0])
+                        c.send("steer %.2f" % (drift_dir * steers[drift_n % len(steers)]))
+                        drift_n += 1
+                        c.send("wait 20")
+                        c.send("brake 1")
+                        c.send("wait 8")
+                        c.send("brake 0")
+                        car = hand.player()[1] if hand else int(c.send("u32 g_carObjects")[1][0].split()[-1], 16)
+                        for k in range(spec.get("drift_frames", 400) // 20 + 15):
+                            c.send("wait %d" % (2 if k < 15 else 20))
+                            if os.environ.get("REACH_DRIFT_LOG"):  # how long the drift lasted, every 20 frames
+                                w = int(c.send("u32 %s" % hex(car + 0xB0))[1][0].split()[-1], 16)
+                                t = c.send("f32 %s" % hex(car + 0xB4))
+                                print("drift", hex(w), t[1], flush=True)
+                        c.send("steer 0")
+                        c.send("autodrive on")
+                        drift_dir = -drift_dir
+                        drift_at = time.time()
+                        r = c.send("u32 g_longDriftDone")
+                        ta["longDrift"] = r[1][0].split()[-1] if r[0] else r[2]
+                    if cpu_gives and time.time() - cpu_at > spec.get("cpu_every", 8):
+                        # the karts behind the player (who leads on mushrooms) use
+                        # what is meant for the leader: each computer kart gets
+                        # the next item of the list
+                        item = cpu_gives.pop(0)
+                        cpu_gives.append(item)
+                        for et in hand.cpus(item):
+                            hand.give_cpu(et, item)
+                        cpu_at = time.time()
                     if time.time() - pressed > 3:  # items as they come, as a player would
                         if hand:
                             sel, car = hand.player()
