@@ -4984,3 +4984,21 @@ shader compiler draw the same test pictures (CI's Windows, software).
 Found on the way: asking DXGI for the card's memory while Vulkan draws hung
 3 of 20 starts under Wine, in the line after `space:`. The game only asks when
 Direct3D draws.
+
+## 114. The candidate moved to b2af5f4e1 (2027-01-01)
+
+PR 317 to 322 since `32fe5e901` (section 111).
+
+- Pictures: `screen_check.py`, plays boot, menus, card, test, gp: 49 pictures,
+  all equal to the last candidate's to the pixel (taken on `e05542483` with
+  half of PR 322; its other half, the wait for the disc, draws nothing).
+- Cards: `card_life.py --games 2`, 0 problems.
+- Wine: `windows_check.py --build`, every check.
+- Lane 2, on `2a6c9ffa4`: the 55 Grand Prix courses with ASan, nothing new (Linux).
+- Is a game that merely stands still taken for one that hangs (PR 320's `hang:`
+  lines)? `standstill_check.py`: stopped 24 times in one play, one of two linked
+  copies stopped for 15 s at the entry and in a race, no answer from the disc for
+  15 s (Linux); minimized for 16 s (Wine). Never. Repaired before by reading: a
+  sleep that begins outside the watch's own 20 ms wait, and the wait for the disc
+  without the launcher's window ([interruptions.md](interruptions.md)).
+- Not tried: real Windows, a real sleep.
