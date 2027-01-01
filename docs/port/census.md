@@ -5018,3 +5018,25 @@ ends, the centre, left against right, the pedals' free play and the steps are th
 cabinet's. Repaired: a steering key let go was felt 3 frames late, and a wheel's
 pedals counted as half pressed until each had moved once. New setting `pedalrange=`.
 Linux with made-up controllers.
+
+## 117. The next player's card after a play that was left (2027-01-01)
+
+A long soak run with graphics stopped at a card play: the card was held at the
+slot and never taken in. Every build before this one does it. The reader's
+"still waiting for a card" (`g_cardInsertWaiting`, `Sci2CardRW.cpp`) can stay set
+when a play without a card goes past the card screen; the cabinet forgets it on the
+game over screen (`CardSession_Reset`), which every play there passes. The port's
+Esc menu leads from a selection screen or a race straight to the title, so the next
+card screen only asked for the old reply again and never told the reader to take the
+card in. That play then ended at the game over screen, and the card after it
+worked. Now the title screen forgets the card session too
+(`port/patches/src/game/clFlow.cpp.patch`).
+
+Checked with `soak.py`'s plays on Linux without graphics: card, selection left at the
+class screen, card: unread before, written after; the same left at the character screen; left
+at the card screen and then in a race with the card in (new play `quit`), card: written.
+
+In the same change `input.txt`'s text in memory grows in blocks of 64 KB that stay
+where they are. It was one piece that doubled: with a wheel it gains some MB an hour,
+and each doubling copied all of it in the middle of a race. The dump's file is the same
+to the byte (119 KB of wheel and pedals, before and after).

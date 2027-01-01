@@ -14,6 +14,8 @@ Two linked copies (one with --copies 1). A play, chosen from --seed:
     new      the same, with a second coin and no card: the game sells one
     versus   both copies race each other
     leave    a race left through the way of the Esc menu's "Title"
+    quit     a race with the card in, left the same way; the card play after it
+             has to find the card still in the unit, or at the slot, and write it
     select   the selection screens left the same way
     test     the test menu, a few of its pages
     join     one copy leaves the test menu for the title, then all of them
@@ -27,7 +29,16 @@ After every play, back at the title, `usage` of the control port is asked
 (address space and its largest hole, private memory, the game's heap,
 threads, handles), and in the races too. At the end: the first and second
 half of the run against each other, for every number and copy. What grows by
-the same amount per play in both halves is never given back.
+the same amount per play in both halves is never given back. `disk` is what
+lies in the copy's folder (log, dumps, records, card).
+
+A build with graphics takes its settings from the environment (MKGP2PC_ASPECT,
+MKGP2PC_SCALE, MKGP2PC_MSAA, MKGP2PC_HIRES, MKGP2PC_HIRES_DIR...). Its log then
+also gives the long frames of the running races: `game` is the game's own part
+of a frame, without the drawing, in frames longer than MKGP2PC_SPIKE_MS. Where
+the processor draws, MKGP2PC_FAST_SHOW_HZ=0.5 leaves nearly all the time to the
+game, and MKGP2PC_SPIKE_MS=6 shows what would be felt on a PC (soak.md, "With
+all the records on").
 """
 import argparse
 import os
@@ -48,8 +59,8 @@ from sync_smoke import Copies, crashed, say, status  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(HERE))
 MB = 1048576.0
 SHOWN = [("space_used", MB), ("space_largest", MB), ("private", MB), ("regions", 1), ("threads", 1), ("handles", 1),
-         ("heap_used", 1024.0), ("heap_largest", 1024.0), ("heap_blocks", 1), ("heap_holes", 1)]
-WHAT = {"race": 3, "card": 3, "new": 1, "versus": 3, "leave": 4, "select": 2, "test": 2, "join": 2, "wait": 1}
+         ("disk", 1024.0), ("heap_used", 1024.0), ("heap_largest", 1024.0), ("heap_blocks", 1), ("heap_holes", 1)]
+WHAT = {"race": 3, "card": 3, "new": 1, "versus": 3, "leave": 4, "quit": 1, "select": 2, "test": 2, "join": 2, "wait": 1}
 
 
 def card_remain(path):
@@ -58,6 +69,28 @@ def card_remain(path):
         return None
     buf = open(path, "rb").read()
     return mkgp2card.get(buf, mkgp2card.layout(mkgp2card.SCHEMAS["v2"]), "REMAIN")
+
+
+def folder_bytes(top):
+    """What a copy's own folder holds; a linked hires folder is not followed."""
+    return sum(os.lstat(os.path.join(d, f)).st_size for d, _, names in os.walk(top) for f in names)
+
+
+def race_frames(path):
+    """From a log of the build with graphics: (frames of the running races, the
+    retrace, length and game part in ms of those above MKGP2PC_SPIKE_MS, draws
+    waited for in them left out). A race runs from its 120th frame on, as in the
+    `race events:` line."""
+    spikes, races = [], []
+    with open(path, errors="replace") as f:
+        for line in f:
+            m = re.match(r"spike: retrace (\d+) frame ([\d.]+) ms: game ([\d.]+) ", line)
+            if m and "[loading]" not in line:
+                spikes.append((int(m[1]), float(m[2]), float(m[3])))
+            m = re.match(r"race events: (\d+) frames from retrace (\d+)", line)
+            if m:
+                races.append((int(m[2]) + 120, int(m[2]) + int(m[1]) - 1))
+    return sum(max(0, b - a) for a, b in races), [x for x in spikes if any(a <= x[0] < b for a, b in races)]
 
 
 def usage(c):
@@ -143,8 +176,10 @@ class Soak:
                 if not written or after is None or (before is not None and after >= before and before > 0):
                     raise RuntimeError("copy %d: the card was not written as a play (written %s, REMAIN %s -> %s)"
                                        % (k + 1, written, before, after))
-        elif what == "leave":
+        elif what in ("leave", "quit"):
             self.send(k, "coin")
+            if what == "quit":
+                self.send(k, "wait 60", "card")
             self.drive([k], lambda i, s, raced: s.get("flow") == "4", limit)
             self.send(k, "wait %d" % r.choice((2, 60, 300, 900, 2000)), "flow=3,0")
         elif what == "course":
@@ -226,9 +261,10 @@ class Soak:
             for i, c in enumerate(self.c.cs):
                 u = usage(c)
                 u["at"] = time.time() - began
+                u["disk"] = folder_bytes(self.c.dirs[i])
                 self.at_title[i].append(u)
-                line.append("used %.0f hole %.0f private %.0f heap %.0fK/%d thr %d hnd %d" % (
-                    u["space_used"] / MB, u["space_largest"] / MB, u["private"] / MB, u["heap_used"] / 1024, u["heap_holes"], u["threads"], u["handles"]))
+                line.append("used %.0f hole %.0f private %.0f disk %.0fK heap %.0fK/%d thr %d hnd %d" % (
+                    u["space_used"] / MB, u["space_largest"] / MB, u["private"] / MB, u["disk"] / 1024, u["heap_used"] / 1024, u["heap_holes"], u["threads"], u["handles"]))
             say("%3d %-6s copy %d %4.0f s | %s" % (n + 1, what, k + 1, time.time() - at, " | ".join(line)))
 
     def report(self):
@@ -240,8 +276,19 @@ class Soak:
                 h = len(us) // 2
                 say("copy %d, %s (%d samples): median of the first half, of the second, most, least" % (i + 1, title, len(us)))
                 for name, unit in SHOWN:
+                    if name not in us[0]:
+                        continue
                     v = [u[name] / unit for u in us]
                     say("  %-14s %9.0f %9.0f %9.0f %9.0f" % (name, statistics.median(v[:h]), statistics.median(v[h:]), max(v), min(v)))
+
+
+        for i, d in enumerate(self.c.dirs):
+            frames, long = race_frames(os.path.join(d, "log.txt"))
+            if frames:
+                game = sorted((x[2] for x in long), reverse=True)
+                say("copy %d: %d frames of running races; the game's part in ms, frames over %s (of %d long ones), the longest %s" % (
+                    i + 1, frames, ", ".join("%d: %d" % (ms, sum(g > ms for g in game)) for ms in (8, 12, 16, 25, 50)), len(game),
+                    " ".join("%.1f" % g for g in game[:8])))
 
 
 def main():

@@ -1,6 +1,6 @@
 --- a/src/game/clFlow.cpp
 +++ b/src/game/clFlow.cpp
-@@ -337,22 +337,30 @@ clFlow::clFlow() {
+@@ -337,22 +337,35 @@ clFlow::clFlow() {
                  SetTimerModeEnabled(0);
              }
              child = new clFlowClass;
@@ -28,13 +28,18 @@
          }
 -    } else
 +    } else {
++        /* PC port: the title may come straight from a selection screen or a
++         * race (Esc menu), without the game over screen that forgets the
++         * card session: the reader's "still waiting for a card" stayed set
++         * and the next player's card was never asked for. */
++        CardSession_Reset();
          child = new clFlowTitle;
 +        mkgp2pc_nav_scene_begin(2);
 +    }
      g_continueChosen = 0;
      g_continueAsBattleGuest = 0;
      g_continueAfterGpClear = 0;
-@@ -636,6 +644,9 @@ int clFlow::Update() {
+@@ -636,6 +649,9 @@ int clFlow::Update() {
      clButtonLamp::GetInstance()->Update();
      int next = -1;
      if (child) next = child->Update();
