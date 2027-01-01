@@ -39,7 +39,17 @@ The list of prepared pipelines (long plays of every course and screen) has
 different shaders: few enough to try them all, nothing was left out. None
 uses indirect textures or the compare operations.
 
-@@RESULT@@
+## Result
+
+| | equal | 1 of 255 | 2 | 3 or 4 | 5 or more |
+|---|---|---|---|---|---|
+| every state, random constants (62 million pixels) | 37.5 % | 60.3 % | 2.0 % | 0.01 % | none |
+| 736 recorded frames (all cups, the challenges, menus, attract loop), their own constants (19 million) | 35.3 % | 55.3 % | 8.1 % | 1.3 % | 0.05 %, 6 at most, in fog |
+
+The greatest difference is 3 for nearly all states, 4 for three of them. In
+0.2 % of the pixels one side's alpha test lets the pixel through and the
+other's does not (see "What is left"). This is after the repair of the fog
+described next.
 
 ## The fog in the distance
 
@@ -51,30 +61,32 @@ uses indirect textures or the compare operations.
 Aurora divides the register by the same 8388638 and so draws the fog the
 game's arguments ask for, not the one the chip makes of them. With a near
 plane of 0.1 and a far plane of 32000, `B - depth` is only a few millionths
-in the distance, and the 30 counts. Only Donkey Kong's cup has fog in the
-recorded frames: colour 192, 192, 192, start 0, end at 10000 (rounds 1, 2, 7,
-8 of the list) or 3000 (rounds 3 to 6).
+in the distance, and the 30 counts. Which cups have fog, and how much of it
+there is at some distances, before the repair and on the console:
 
-| distance | end 3000: before | console | end 10000: before | console |
-|---|---|---|---|---|
-| 300 | 10 % | 10 % | 3 % | 3 % |
-| 1000 | 33 % | 32 % | 10 % | 10 % |
-| 3000 | 100 % | 90 % | 30 % | 27 % |
-| 10000 | 100 % | 100 % | 100 % | 72 % |
+| cup | start, end, colour | 1000 | 3000 | 5000 | 10000 |
+|---|---|---|---|---|---|
+| DK, DK challenge (dry) | 0, 10000, grey | 10 / 10 % | 30 / 27 % | 50 / 42 % | 100 / 72 % |
+| DK (rain) | 0, 3000, grey | 33 / 32 % | 100 / 90 % | 100 / 100 % | 100 / 100 % |
+| KP (Bowser's castle), inside parts | 100 to 730, 7000 to 7650, orange | 13 / 13 % | 42 / 38 % | 71 / 59 % | 100 / 100 % |
+| DN (Waluigi Stadium), DN challenge | 1000, 15000, light blue | 0 / 0 % | 14 / 12 % | 29 / 23 % | 64 / 45 % |
 
-At most 54 of 255 in a channel. In the pictures taken at the start line,
-where the road's far end is visible, it is 2 to 3 of 255, in the far end
-only: nobody will have seen it there. `port/gfx/CMakeLists.txt` now compiles a
-copy of Aurora's `regs.cpp` with 2^23 in this place. The scene `fogfar` of
-[`gfxtest.md`](gfxtest.md) draws the two fogs at eight distances and compares
-them with the chip's numbers, on Windows with Direct3D 12 too.
+(The KP line is its first kind; the others are alike.) **The place to see it
+is the night sky of Waluigi Stadium**: it was up to 36 of 255 lighter and
+bluer than now. In the DK and KP cups the pictures looked at differ by 1 to 3
+of 255, in the far end of the road only.
+
+`port/gfx/CMakeLists.txt` now compiles a copy of Aurora's `regs.cpp` with 2^23
+in this place. The scene `fogfar` of [`gfxtest.md`](gfxtest.md) draws two
+of these fogs at eight distances and compares them with the chip's numbers, on
+Windows with Direct3D 12 too.
 
 `tev_check.py --seen ... --fog-b 8388638` shows the difference as it was.
 
 ## What is left, and why it stays
 
 - **1 to 3 of 255** from rounding once at the end instead of after every
-  stage. In fog 4 or 5: the chip has 256 steps of fog, and depth there moves
+  stage. In fog up to 6: the chip has 256 steps of fog, and depth there moves
   in steps of its own.
 - **The alpha test's limit.** The test is `alpha > 0` nearly everywhere. Where
   the exact alpha is about half a step, the chip's rounded stages end at 0

@@ -4801,7 +4801,30 @@ same samples as before the change, byte for byte.
 
 Linux only.
 
-## 105. The colour of a pixel compared with the chip's calculation (2027-01-01)
+## 105. The candidate moved to e9dffe2e (2027-01-01)
+
+Between `8af9022c9` and `e9dffe2e` three PRs change what goes to the player;
+the rest are checks, tools and documents:
+
+- PR 288, `port/gfx/sound_console.c`: the reverb's lines are cleared of
+  denormal numbers every 32 cycles (section 104).
+- PR 283, `port/gfx/video_aurora.c`: Aurora's report of textures without a
+  picture, only with `MKGP2PC_HIRES_MISSES` set.
+- PR 285, `port/hires/mkgp2_hires.cpp`: `--models` also makes the image
+  record in main.dol's data (the kart's item flash).
+
+Checked with both trees, Linux only unless said:
+
+- `screen_check.py` boot, menus, card, test and a GP race to its goal: 49
+  pictures, 0 pixels differ from `8af9022c9`.
+- `sound_check.py`: all 17 sounds agree with the console's.
+- `mkgp2-hires --scale 2 --models --scale-courses 4` of both trees (the
+  settings of the PC at home): 17,968 files the same, byte for byte; the new
+  one makes one more, `models/tex1_128x128_881d909b17c98c9e_14.png`.
+- `windows_check.py --build`: stubs, selftest, solo, attract, versus and
+  the 28 pictures, and the pause and Esc menu stops passed under Wine.
+
+## 106. The colour of a pixel compared with the chip's calculation (2027-01-01)
 
 Section 103 ended at the chip's commands. `port/tools/tev_check.py` takes the
 next step: for every state of the pipeline list (778 ways to a pixel's colour,
@@ -4811,11 +4834,11 @@ and limits: [`tev_check.md`](tev_check.md).
 
 **One difference, repaired: fog in the distance was too dense.** The SDK
 writes the fog constant B with 30 more than 2^23, the chip uses it as written,
-Aurora took the 30 out again. With the far plane of 32000 in Donkey Kong's cup
-(the only cup with fog in the recorded frames) fog that should end at 3000 is
-90 % there on the console and was 100 % here; at the distances seen from the
-start line it is 2 to 3 of 255. `port/gfx/CMakeLists.txt` changes the number in
-a copy of `regs.cpp`, and gfxtest has a scene for it (`fogfar`).
+Aurora took the 30 out again. Visible in the DN cup (Waluigi Stadium): the
+night sky was up to 36 of 255 lighter than the console's calculation gives. In
+the DK and KP cups it was 1 to 3 of 255 in the pictures looked at.
+`port/gfx/CMakeLists.txt` changes the number in a copy of `regs.cpp`, and gfxtest has a
+scene for it (`fogfar`).
 
-Everything else is rounding, 1 to 3 of 255 (4 or 5 in fog): wrapping,
+Everything else is rounding, 1 to 3 of 255 (up to 6 in fog): wrapping,
 clamping, the alpha test, blending and the two kinds of lighting agree.

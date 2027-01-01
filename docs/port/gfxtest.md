@@ -28,7 +28,7 @@ that card and its driver (`--backend vulkan` or `d3d11` for the others).
 | alpha | the eight tests below, at and above the limit, two tests joined in four ways, over a slope |
 | depth | the eight tests in front, level and behind; writes off; slabs that cut through each other |
 | fog | the five kinds with a perspective view |
-| fogfar | the two fogs of Donkey Kong's cup at eight distances, far plane 32000 ([`tev_check.md`](tev_check.md)) |
+| fogfar | the two fogs of the DK cup at eight distances, far plane 32000 ([`tev_check.md`](tev_check.md)) |
 | textures | I4, I8, IA4, IA8, RGB565, RGB5A3, RGBA8, CMPR, C4 and C8 with three kinds of palette, near and linear; clamp, repeat, mirror; swap tables |
 | mips | the level chosen at 8 sizes with bias -4 to +3.97, a floor, 4x anisotropy |
 | copies | the frame buffer into RGB565, RGBA8, I8, R4 and at half size, with and without clearing colour and depth |
