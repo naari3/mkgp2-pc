@@ -247,3 +247,30 @@ The streak (RANKIN-TAG, time attack top three at 100cc, up to 31) is kept as
 its lowest bit only: the field is five 1-bit slots and the game writes slot
 0 (the maxed card's streak 1 became 2 in the play and was saved as 0).
 
+### Milestones, titles and versus with these cards
+
+`port/tools/veteran_play.py --base CARD milestones|titles|versus` (Linux,
+nogfx build; milestones and titles under gdb):
+
+- **milestones**: 93 races, each from a card one coin short of a milestone,
+  and two more. Every milestone opened its window of the table's kind
+  (kart and tuned kart of the table's character in
+  g_coinMilestoneCharas order, wig 0..9, item, first-person view), the item
+  given is the one shown and is on the card with LAST-GET-ITEM, the card's
+  mileage grew by the coins counted, and the "next" window named the next
+  milestone. 90 coins over 1429 (the test sets g_earnedCoins) opened the
+  1430 item, 1470 kart and 1510 wig windows in that order. A card with every
+  item skips the 3670 item window (no item left; "Get item error" in the
+  log) and names 4000 next. No fault.
+- **titles**: the coin mileage titles (1470, 4000, 10000) are picked at the
+  goal, before the coin screen adds the race's coins, so they come the race
+  after the mileage enters the range (1480 gave 0x3C; 1469 crossing 1470 did
+  not). Every front cup cleared at 100cc gave title 2 (8 with MISS-GP), a
+  cup's first round 3 clear 0xF, the time attack streak 1 -> 2 title 0x1D;
+  each showed the new title screen and was written to the card.
+- **versus** (two linked copies, each with a card): 998/998 -> the winner
+  999/998 and an item, the loser 998/999; 999/999 stays 999/999 on both
+  (every item owned: no item); 99 wins and 0 losses losing -> 100 races,
+  title 0x18; 2 wins and 0 losses winning -> title 1 (three wins, no loss);
+  the 100th win -> title 0x14. No fault.
+
