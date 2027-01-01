@@ -107,6 +107,30 @@ def disc_of(d, name):
 
 STARTS = {}   # the variables the settings program gave: for the game
 
+# The folders' disc images are made up: the settings program's check of the
+# image (port/launcher/disc_check.h) is off, except for these, where it must
+# say what is wrong (the start of the file, the words its message must hold).
+NO_DISC_CHECK = {"MKGP2PC_DISC_CHECK": "0"}
+DISCS = {
+    "disc_rvz": (b"RVZ\x01" + bytes(4096), "圧縮"),
+    "disc_gcz": (bytes.fromhex("01c00bb1") + bytes(4096), "GCZ"),
+    "disc_not_image": (bytes((i * 7919 + i // 13 * 31) & 255 for i in range(20000)), "ディスクイメージではありません"),
+    "disc_short": (b"GNLJ82" + bytes(100), "短すぎ"),
+}
+
+
+def disc_case(wine, name):
+    d = folder(name, u16("[settings]\niso=disc.iso\n"))
+    with open(os.path.join(d, "disc.iso"), "wb") as f:
+        f.write(DISCS[name][0])
+    wine.env.pop("MKGP2PC_DISC_CHECK")
+    try:
+        log = wine.run(d)
+    finally:
+        wine.env.update(NO_DISC_CHECK)
+    good = log.startswith("message") and DISCS[name][1] in log and not os.path.exists(os.path.join(d, "gfx.log"))
+    return good, f"{name}: {'PASS' if good else 'FAILED'}; {log[:300]}"
+
 
 def game(args, name, env, number):
     d = os.path.join(WORK, "game", "".join(c if c.isalnum() else "_" for c in name)[:60])
@@ -169,7 +193,7 @@ class Here:
     """Windows itself: the windows come up on the desktop there is. Several
     settings programs may be open; drive.exe is told which one is meant."""
     def __init__(self, number):
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("MKGP2")}
+        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith("MKGP2")}, **NO_DISC_CHECK}
 
     def start(self, d, *args, out=subprocess.DEVNULL, env=None):
         return subprocess.Popen(args, cwd=d, env=env or self.env, stdout=out, stderr=subprocess.STDOUT)
@@ -236,7 +260,7 @@ class Wine:
         prefix = os.path.join(WORK, f"wine{number}")
         # wine_nogfx.sh passes the screen on only for the graphics program
         self.env = {**{k: v for k, v in os.environ.items() if not k.startswith("MKGP2")}, "DISPLAY": self.display,
-                    "XAUTHORITY": "", "MKGP2PC_WINE_GFX": "1", "MKGP2PC_WINE_PREFIX": prefix}
+                    "XAUTHORITY": "", "MKGP2PC_WINE_GFX": "1", "MKGP2PC_WINE_PREFIX": prefix, **NO_DISC_CHECK}
         time.sleep(1)
         self.start(WORK, os.path.join(WORK, "standin.exe")).wait()   # makes the Wine folder
 
@@ -344,7 +368,7 @@ def main():
     ap.add_argument("--starts", help="only 3, with the build/launcher_check/starts.json of an earlier run")
     ap.add_argument("--limit", type=float, default=300, help="seconds for one start of the game")
     args = ap.parse_args()
-    names = args.only.split(",") if args.only else ["controls", *BAD, *PLACES]
+    names = args.only.split(",") if args.only else ["controls", *BAD, *PLACES, *DISCS]
     if args.starts:
         names = []
     else:
@@ -360,6 +384,8 @@ def main():
                     if args.out:
                         with open(args.out, "w") as f:
                             f.write("\n".join(rows) + "\n")
+                elif name in DISCS:
+                    good, text = disc_case(wine, name)
                 else:
                     good, text = bad(wine, name)
                 print(text, flush=True)

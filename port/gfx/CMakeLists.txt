@@ -43,10 +43,9 @@ add_subdirectory(../extern/aurora aurora EXCLUDE_FROM_ALL)
 # compiled in its place.
 function (mkgp2_aurora_changed target source) # a path under lib/, then pairs: text, its replacement
   get_target_property(_dir ${target} SOURCE_DIR)
-  get_filename_component(_name "${source}" NAME)
   get_filename_component(_part "${source}" DIRECTORY)
   set(_from "${_dir}/lib/${source}")
-  set(_to "${CMAKE_CURRENT_BINARY_DIR}/aurora_changed/${_name}")
+  set(_to "${CMAKE_CURRENT_BINARY_DIR}/aurora_changed/${source}")
   file(READ "${_from}" _text)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_from}")
   math(EXPR _last "${ARGC} - 1")
@@ -88,6 +87,7 @@ mkgp2_aurora_changed(aurora_gx gx/regs.cpp [=[8388638.0f]=] [=[8388608.0f]=])
 mkgp2_aurora_changed(aurora_gx gfx/texture_replacement.cpp
   [=[#include "texture_convert.hpp"
 ]=] [=[#include "texture_convert.hpp"
+#include "hires_levels.h"
 #include "hires_room.h"
 ]=]
   [=[  bool thumbnailStored = false;
@@ -110,6 +110,9 @@ std::vector<uint64_t> s_refusedIds; /* s_registryMutex */
       refused = room == 0;
       if (!refused) {
         texture = load_file_replacement(job.entry);
+        if (const auto* key = std::get_if<TextureSourceKey>(&job.entry.key); key != nullptr && texture.has_value()) {
+          texture = mkgp2pc_every_level(std::move(*texture), key->width);
+        }
       }
 ]=]
   [=[            .thumbnailStored = thumbnailStored,
@@ -160,6 +163,50 @@ void mkgp2pc_hires_held(uint64_t out[3]) noexcept {
 }
 
 namespace testing {
+]=])
+
+# How textures are read (docs/port/texture_check.md).
+# - Textures whose smaller levels were painted by hand lost anisotropic
+#   filtering; the chip knows no such difference.
+# - A high-resolution picture was read down to its last level, and as if its
+#   levels were all reduced from the first. The game's own limits hold for it
+#   too, counted from the level that has the original's size, and painted
+#   levels are put back (hires_levels.h).
+mkgp2_aurora_changed(aurora_gx gfx/texture.cpp
+  [=[    minLod = 0.f;
+    maxLod = 1000.f;
+    if (!mipsEnabled) {
+]=] [=[    const float larger = std::log2(static_cast<float>(ref->size.width) / std::max(static_cast<float>(texObj.width()), 1.f));
+    minLod = mipsEnabled ? std::max(minLod + larger, 0.f) : 0.f;
+    if (minLod <= larger) {
+      minLod = 0.f;
+    }
+    maxLod = std::max((mipsEnabled ? maxLod : 0.f) + larger, 0.f);
+    if (!mipsEnabled) {
+]=]
+  [=[if ((ref && ref->hasArbitraryMips) || !mipsEnabled) {]=] [=[if (!mipsEnabled) {]=])
+mkgp2_aurora_changed(aurora_gx gx/shader_info.cpp
+  [=[const float replacementScale = static_cast<float>(tex.ref->size.width) / std::max(width, 1.f);
+]=] [=[const float replacementScale = 1.f; /* hires_levels.h: levels stand where the original's size is */
+]=])
+mkgp2_aurora_changed(aurora_gx gx/texture.cpp
+  [=[#include "shader_info.hpp"
+]=] [=[#include "shader_info.hpp"
+#include "hires_levels.h"
+]=]
+  [=[      use_replacement(gfx::texture_replacement::find_source_replacement(obj, *keys->sourceKey), handle, replacementId);
+    }
+  }
+  if (!handle) {
+    if (!keys.has_value()) {
+      keys = hash_texture_source(obj, nullptr, BuildSourceKeyForDebug);
+]=] [=[      use_replacement(gfx::texture_replacement::find_source_replacement(obj, *keys->sourceKey), handle, replacementId);
+      mkgp2pc_take_levels(obj, handle, texture_source_size(obj.format(), obj.width(), obj.height(), obj.mip_count()));
+    }
+  }
+  if (!handle) {
+    if (!keys.has_value()) {
+      keys = hash_texture_source(obj, nullptr, BuildSourceKeyForDebug);
 ]=])
 
 if (MINGW)

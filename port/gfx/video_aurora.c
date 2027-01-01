@@ -1291,6 +1291,49 @@ static void ssaa_frame(void) {
           (unsigned)(size.native_fb_width * s_ssaa + 0.5), want, size.native_fb_width, size.native_fb_height, s_ssaa);
 }
 static void quit_with(int code);
+/* A disc image that cannot be played or read (port/nogfx/dvd_min.c):
+ * a window says so, only when the settings program started the game
+ * (MKGP2PC_END_WINDOW=1, as the window after a crash): tests and runs from
+ * a console must not wait for an answer. The game stands still meanwhile. */
+extern int (*mkgp2pc_disc_box_hook)(const char* text, int canRetry);
+extern void (*mkgp2pc_disc_quit_hook)(int code);
+static SDL_AtomicInt s_stallBeat;
+static void stand_still(bool hold);
+static int disc_box(const char* text, int canRetry) {
+  const char* wanted = getenv("MKGP2PC_END_WINDOW");
+  if (wanted == NULL || strcmp(wanted, "1") != 0) {
+    return -1;
+  }
+  const SDL_MessageBoxButtonData retry[] = {
+      {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "もう一度読む"},
+      {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "ゲームを終わる"},
+  };
+  const SDL_MessageBoxButtonData end[] = {
+      {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "ゲームを終わる"},
+  };
+  SDL_MessageBoxData box;
+  memset(&box, 0, sizeof(box));
+  box.flags = canRetry ? SDL_MESSAGEBOX_WARNING : SDL_MESSAGEBOX_ERROR;
+  box.window = s_window;
+  box.title = "mkgp2-pc";
+  box.message = text;
+  box.numbuttons = canRetry ? 2 : 1;
+  box.buttons = canRetry ? retry : end;
+  int pressed = -1;
+  if (canRetry) {
+    stand_still(true);
+  }
+  SDL_SetAtomicInt(&s_stallBeat, 0); /* not a stall of the game's */
+  const bool shown = SDL_ShowMessageBox(&box, &pressed);
+  if (canRetry) {
+    stand_still(false);
+  }
+  if (!shown) {
+    fprintf(stderr, "disc: the window could not be shown: %s\n", SDL_GetError());
+    return -1;
+  }
+  return pressed == 1 ? 1 : 0;
+}
 static void quit_now(void);
 int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*), int (*shot_state)(void),
                     bool (*write)(const char*, const uint8_t*, uint32_t, uint32_t));
@@ -1302,6 +1345,10 @@ int __wrap_main(int argc, char** argv) {
   config.appName = "mkgp2-pc";
   config.logCallback = &log_callback;
   config.imGuiInitCallback = &mkgp2pc_ui_init;
+  /* What GX_ANISO_4 means: four samples at most, as on the chip. Aurora's
+   * own value, 16, draws the far road sharper than the console does
+   * (docs/port/texture_check.md). */
+  config.maxTextureAnisotropy = 4;
   /* Textures drawn with no high-resolution picture (docs/port/hires_textures.md
    * "Finding what is not replaced"): with MKGP2PC_HIRES_MISSES=1 Aurora logs
    * every texture key it found no picture for, once, and writes the texture
@@ -1395,6 +1442,8 @@ int __wrap_main(int argc, char** argv) {
     s_frameLimit = strtol(limit, NULL, 10);
   }
   mkgp2pc_script_extra = &script_extra;
+  mkgp2pc_disc_box_hook = disc_box;
+  mkgp2pc_disc_quit_hook = quit_with;
   mkgp2pc_control_host(&s_controlHost);
   mkgp2pc_script_record = &rec_script;
   config.cachePath = cache_check(config.appName);
@@ -1872,7 +1921,7 @@ static void shader_wait(void) {
    the shader hold at the start do not count. */
 void mkgp2pc_diag_prepare(void);
 void mkgp2pc_diag_stall(const char* dir, const char* why);
-static SDL_AtomicInt s_stallBeat; /* ms tick the game got control at, 0: not watched */
+/* s_stallBeat (declared above disc_box): ms tick the game got control at, 0: not watched */
 static SDL_AtomicInt s_stallRetrace;
 static int s_stallMs = -1;
 

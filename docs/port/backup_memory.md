@@ -65,9 +65,13 @@ To start again from an empty memory delete `backup_ram.bin` and
 `backup_ram.bin.bak` while the game is not running.
 
 What changes for the player besides the records: test menu settings stay
-(cabinet number, volume, ...); the system record holds the credits too, so
-coins not used may still be there at the next start (not checked).
-`MKGP2PC_PCB_ID` still overrides the saved cabinet number at start-up.
+(volume, free card, closing times, ...; every setting checked 2027-01-01 with
+`port/tools/settings_check.py`, [`settings_check.md`](settings_check.md)).
+The system record holds the credits too, but the game's boot clears them
+(`clearCoin`, as on the cabinet): coins not played are gone at the next start
+(measured). `MKGP2PC_PCB_ID` (the launcher passes its `pcb_id`, default 1)
+replaces the saved cabinet number at start-up and is saved in its place; the
+number a network versus game takes is not saved (`PortEndNetwork`).
 
 ## What can go wrong
 

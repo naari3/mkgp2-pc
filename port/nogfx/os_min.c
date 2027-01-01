@@ -1,5 +1,10 @@
 /* Minimal Dolphin OS for the no-graphics bring-up executable. */
 #define _GNU_SOURCE
+#ifndef _WIN32
+/* a 64-bit time_t in the 32-bit build (glibc 2.34+): the wall clock past 2038 */
+#define _TIME_BITS 64
+#define _FILE_OFFSET_BITS 64
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -146,6 +151,7 @@ volatile uint32_t mkgp2pc_os_retrace;
  * game asks the time in many places (commentary choice, menus, battle
  * timers); with the wall clock, a run at full speed depends on how fast the
  * machine was, and two runs of one build drift apart. */
+static int clock_override(int64_t* local);
 static int frame_clock(void) {
   static int on = -1;
   if (on < 0) {
@@ -237,8 +243,11 @@ int64_t OSGetTime(void) {
       seen = r;
       calls = 0;
     }
-    return (days_from_civil(2026, 1, 1) * 86400 - EPOCH_2000) * TICKS_PER_SEC + (int64_t)r * TICKS_PER_SEC * 1001 / 60000 +
-           ++calls;
+    static int64_t start = -1;
+    if (start < 0 && !clock_override(&start)) {
+      start = days_from_civil(2026, 1, 1) * 86400;
+    }
+    return (start - EPOCH_2000) * TICKS_PER_SEC + (int64_t)r * TICKS_PER_SEC * 1001 / 60000 + ++calls;
   }
   return held_clock(raw_clock());
 }
@@ -275,6 +284,19 @@ static int64_t steady_ticks(void) {
   return (int64_t)ts.tv_sec * TICKS_PER_SEC + (int64_t)ts.tv_nsec * TICKS_PER_SEC / 1000000000ll;
 }
 
+/* MKGP2PC_CLOCK="YYYY-MM-DD HH:MM:SS" (port/tools/date_check.py): the game's
+ * clock starts at that local time instead of the computer's, then runs on
+ * as usual. Only the time handed to the game changes, not the computer's. */
+static int clock_override(int64_t* local) {
+  const char* e = getenv("MKGP2PC_CLOCK");
+  int y, mo, d, h = 0, mi = 0, sec = 0;
+  if (e == NULL || sscanf(e, "%d-%d-%d %d:%d:%d", &y, &mo, &d, &h, &mi, &sec) < 3) {
+    return 0;
+  }
+  *local = days_from_civil(y, mo, d) * 86400 + h * 3600 + mi * 60 + sec;
+  return 1;
+}
+
 /* The wall clock: the local time at the first call, then a steady clock. */
 static int64_t raw_clock(void) {
   static int64_t base;
@@ -283,15 +305,18 @@ static int64_t raw_clock(void) {
   if (!have) {
     struct timespec rt;
     struct tm tm;
+    int64_t local;
     clock_gettime(CLOCK_REALTIME, &rt);
-    time_t now = rt.tv_sec;
+    if (!clock_override(&local)) {
+      time_t now = rt.tv_sec;
 #ifdef _WIN32
-    localtime_s(&tm, &now);
+      localtime_s(&tm, &now);
 #else
-    localtime_r(&now, &tm);
+      localtime_r(&now, &tm);
 #endif
-    int64_t local = days_from_civil(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday) * 86400 + tm.tm_hour * 3600 +
-                    tm.tm_min * 60 + tm.tm_sec;
+      local = days_from_civil(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday) * 86400 + tm.tm_hour * 3600 +
+              tm.tm_min * 60 + tm.tm_sec;
+    }
     int64_t wall = (local - EPOCH_2000) * TICKS_PER_SEC + (int64_t)rt.tv_nsec * TICKS_PER_SEC / 1000000000ll;
     base = wall - mono;
     have = 1;
@@ -308,7 +333,7 @@ typedef struct {
   int sec, min, hour, mday, mon, year, wday, yday, msec, usec;
 } PortCalendarTime;
 void OSTicksToCalendarTime(int64_t ticks, PortCalendarTime* td) {
-  struct tm tm;
+  /* By arithmetic, not gmtime: the 32-bit build's time_t ends in 2038. */
   int64_t us = ticks / TICKS_PER_SEC * 1000000ll + ticks % TICKS_PER_SEC * 1000000ll / TICKS_PER_SEC;
   int64_t sec = us / 1000000ll;
   us %= 1000000ll;
@@ -316,14 +341,26 @@ void OSTicksToCalendarTime(int64_t ticks, PortCalendarTime* td) {
     us += 1000000ll;
     sec--;
   }
-  time_t s = (time_t)(sec + EPOCH_2000);
-#ifdef _WIN32
-  gmtime_s(&tm, &s);
-#else
-  gmtime_r(&s, &tm);
-#endif
-  td->sec = tm.tm_sec, td->min = tm.tm_min, td->hour = tm.tm_hour, td->mday = tm.tm_mday;
-  td->mon = tm.tm_mon, td->year = tm.tm_year + 1900, td->wday = tm.tm_wday, td->yday = tm.tm_yday;
+  int64_t days = sec / 86400, rest = sec % 86400;
+  if (rest < 0) {
+    rest += 86400;
+    days--;
+  }
+  days += 10957; /* 2000-01-01 is day 10957 from 1970-01-01 */
+  /* civil_from_days (H. Hinnant) */
+  int64_t z = days + 719468;
+  int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+  int64_t doe = z - era * 146097;
+  int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  int64_t mp = (5 * doy + 2) / 153;
+  int d = (int)(doy - (153 * mp + 2) / 5 + 1);
+  int m = (int)(mp < 10 ? mp + 3 : mp - 9);
+  int64_t y = yoe + era * 400 + (m <= 2);
+  td->sec = (int)(rest % 60), td->min = (int)(rest / 60 % 60), td->hour = (int)(rest / 3600);
+  td->mday = d, td->mon = m - 1, td->year = (int)y;
+  td->wday = (int)(((days % 7) + 11) % 7); /* 1970-01-01 was a Thursday (4) */
+  td->yday = (int)(days - days_from_civil(y, 1, 1));
   td->msec = (int)(us / 1000), td->usec = (int)(us % 1000);
 }
 int64_t __OSGetSystemTime(void) { return OSGetTime(); }

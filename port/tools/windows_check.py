@@ -128,6 +128,7 @@ def selftest(args):
     exes = [(WINE, NOGFX)] + ([(WINE, WIN_GFX)] if "pictures" in args.only else [])
     for script, exe in exes:
         env = dict(os.environ, MKGP2PC_SELFTEST="1", MKGP2PC_WINE_EXE=exe)
+        env.pop("MKGP2_ISO", None)  # the disc checks name their own image in a settings file; this would win over it
         if exe == WIN_GFX:
             env["MKGP2PC_WINE_GFX"] = "1"   # its msvcp140.dll in place of Wine's
         env.setdefault("DISPLAY", "")
