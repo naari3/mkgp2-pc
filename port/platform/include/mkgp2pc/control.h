@@ -17,6 +17,9 @@ extern "C" {
  * counted: this call belongs to a new retrace ("press" durations count
  * those). */
 void mkgp2pc_control_tick(uint32_t at, int counted);
+/* One line on where the game is (flow, screen, mode, cup and round, time,
+ * cabinet, menus), for the log and crash folders (docs/port/crash_trail.md). */
+void mkgp2pc_where(char* out, size_t size, unsigned retrace);
 
 enum {
   MKGP2PC_CONTROL_LEFT, MKGP2PC_CONTROL_RIGHT, MKGP2PC_CONTROL_ACCEL, MKGP2PC_CONTROL_BRAKE,

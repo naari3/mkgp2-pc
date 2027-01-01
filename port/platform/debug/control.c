@@ -643,6 +643,68 @@ static int readable(uintptr_t addr, size_t size) {
   return s_hooks != NULL && s_hooks->readable != NULL && s_hooks->readable(addr) >= size;
 }
 
+/* Where the game is, in one line, for the log and the folders written when
+ * it dies or stalls (docs/port/crash_trail.md): enough to say which screen
+ * a crash came from and to find the same place when the recorded inputs are
+ * played back. Reads plain variables only: it may run in a dying thread. */
+extern int g_gameMode, g_cupId, g_roundIndex, g_longRoundFlag, g_reverseRoundFlag;
+static const char* where_flow(int flow) {
+  switch (flow) {
+  case -1: return "boot screens, before the game's main loop";
+  case MKGP2PC_FLOW_MENU: return "attract loop and selection screens (kart2)";
+  case MKGP2PC_FLOW_RACE: return "race (GameMain)";
+  case MKGP2PC_FLOW_TEST: return "test menu";
+  case MKGP2PC_FLOW_CHALLENGE: return "challenge game";
+  case MKGP2PC_FLOW_SPRITE_VIEW: return "sprite viewer";
+  case MKGP2PC_FLOW_FLASH_VIEW: return "flash viewer";
+  default: return "another flow";
+  }
+}
+/* the kart2 flow's steps, named as enum FlowStep of include/game/GameIds.h */
+static const char* where_scene(int scene) {
+  switch (scene) {
+  case 2: return "title";
+  case 6: return "figure";
+  case 7: return "entry";
+  case 9: return "card";
+  case 11: return "class";
+  case 13: return "character";
+  case 15: return "kart";
+  case 19: return "photo (namcam)";
+  case 21: return "cup";
+  case 23: return "course";
+  case 25: return "course (versus)";
+  case 27: return "round";
+  case 33: return "item";
+  case 34: return "roulette";
+  case 37: return "GP notice";
+  case 38: return "TA notice";
+  case 39: return "versus notice";
+  case 42: return "finished";
+  case 48: return "figure (versus)";
+  case 49: return "entry (versus)";
+  default: return "";
+  }
+}
+void mkgp2pc_where(char* out, size_t size, unsigned retrace) {
+  static const char* const modes[] = {"GP", "TA", "VS"};
+  const int flow = mkgp2pc_nav_current_flow(), scene = mkgp2pc_nav_current_scene();
+  const int menu = s_hooks != NULL && s_hooks->menu_open != NULL ? s_hooks->menu_open() : 0;
+  const int paused = s_hooks != NULL && s_hooks->paused != NULL ? s_hooks->paused() : 0;
+  const char* race = "";
+  if (flow == MKGP2PC_FLOW_RACE) {
+    race = g_raceEnded ? ", race over" : IsRaceStarted__Fv() ? ", racing" : ", before the start";
+  }
+  snprintf(out, size,
+           "retrace %u, %s, scene %d%s%s, %s cup %d round %d%s%s, time %.2f%s, cabinet %d%s%s%s%s",
+           retrace, where_flow(flow), scene, where_scene(scene)[0] ? " " : "", where_scene(scene),
+           g_gameMode >= 0 && g_gameMode <= 2 ? modes[g_gameMode] : "mode ?", g_cupId, g_roundIndex,
+           g_longRoundFlag ? " long" : "", g_reverseRoundFlag ? " reverse" : "", (double)g_raceTimeRemaining, race,
+           (int)(signed char)g_backupData[0x21], g_isCommHost ? " (host)" : "",
+           mkgp2pc_nav_link_error_shown() ? ", link error screen" : "", menu ? ", port menu open" : "",
+           paused ? ", paused" : "");
+}
+
 static void cmd_status(Client* c) {
   say(c, "= retrace %u", (unsigned)s_at - 1);
   say(c, "= paused %d", s_hooks != NULL && s_hooks->paused != NULL ? s_hooks->paused() : 0);
@@ -1321,6 +1383,18 @@ static void command(Client* c, char* line) {
       s_hooks->quit();
     }
     exit(0);
+  } else if (strcmp(word, "crash") == 0) {
+    /* to try the crash folder where the script cannot reach, as in the
+     * port's menu, where the retrace count stands still
+     * (docs/port/crash_trail.md): a write to address 8 */
+    say(c, "ok");
+    flush(c);
+    *(volatile int*)8 = 1;
+  } else if (strcmp(word, "where") == 0) {
+    char line[400];
+    mkgp2pc_where(line, sizeof(line), (unsigned)s_at);
+    say(c, "= %s", line);
+    say(c, "ok");
   } else if (strcmp(word, "sym") == 0) {
     uintptr_t addr;
     if (!address_of(arg, &addr)) {

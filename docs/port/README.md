@@ -22,6 +22,7 @@ build time; everything else is under `port/`. How to build and run:
 | [`open_work.md`](open_work.md) | What is open, cut into pieces that can run in parallel, and which files they share |
 | [`build.md`](build.md) | How to build, run and test the PC executable; updating Aurora |
 | [`dumps.md`](dumps.md) | What an F9 dump and a crash folder hold (memory, stacks of all threads, minidump), how to read them with `port/tools/dump_inspect.py` |
+| [`crash_trail.md`](crash_trail.md) | Tracing a crash or hang on the player's PC from `gfx.log`, the crash/hang folder and `input.txt` alone: function, screen (`where:` lines), playback, and how far a playback matches |
 | [`census.md`](census.md) | Measured: how much of the source a host compiler accepts, and what a link would need |
 | [`fuzz.md`](fuzz.md) | Random input that can be played again, and leaving every screen at every age: how to look for crashes no fixed procedure finds |
 | [`float_math.md`](float_math.md) | Floating point with the console's results to the last bit: matrix, vector, trigonometry and square root functions, the game's own code (rounding, fused multiply-adds), and the checks of both against `main.dol`'s own code |
