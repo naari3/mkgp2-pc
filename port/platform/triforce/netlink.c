@@ -757,6 +757,7 @@ static void announce_input(const uint8_t* msg, const struct sockaddr_in* from, u
 static void version_input(const uint8_t* v, uint64_t now);
 
 static void claim_input(const uint8_t* d, uint64_t now);
+static void goodbye_input(const uint8_t* msg);
 void mkgp2pc_netlink_claim_end(void);
 
 static void wire_input(HostSocket source, uint64_t now) {
@@ -781,6 +782,8 @@ static void wire_input(HostSocket source, uint64_t now) {
     }
     if (n == ANNOUNCE_SIZE && memcmp(d, "MKGP2PC1", 8) == 0) {
       announce_input(d, &from, now);
+    } else if (n == ANNOUNCE_SIZE && memcmp(d, "MKGP2PC0", 8) == 0) {
+      goodbye_input(d);
     } else if (n == VERSION_SIZE && memcmp(d, "MKGP2PCV", 8) == 0) {
       version_input(d, now);
     } else if (n == CLAIM_SIZE && memcmp(d, "MKGP2PCC", 8) == 0) {
@@ -1259,6 +1262,32 @@ static void announce_send(const uint8_t* msg, int size) {
         sendto(s_announce, (const char*)msg, size, 0, (struct sockaddr*)&to, sizeof(to));
       }
     }
+  }
+}
+
+/* "MKGP2PC0" and the game address: this copy gives its cabinet number up (its
+ * link goes to sleep at the title). The others heard the number in the last
+ * 3 s and would count it as taken that long. When the numbers change hands
+ * between two games, the copy that comes back first with another number then
+ * stood for two, and with four copies the last one to come found all four
+ * taken and played alone (docs/port/soak.md "Numbers that change hands").
+ * Sent twice; a build that does not know it drops it. */
+static void goodbye_send(void) {
+  uint8_t msg[ANNOUNCE_SIZE];
+  if (s_announceIndex < 0) {
+    return;
+  }
+  memcpy(msg, "MKGP2PC0", 8);
+  memcpy(msg + 8, s_address, 4);
+  announce_send(msg, sizeof(msg));
+  announce_send(msg, sizeof(msg));
+}
+
+static void goodbye_input(const uint8_t* msg) {
+  int index = cabinet_index(msg + 8);
+  if (index >= 0 && (index != s_announceIndex || s_announce == NO_SOCKET) && s_heard[index] != 0) {
+    s_heard[index] = 0;
+    TRACE("cabinet %d gave its number up", index + 1);
   }
 }
 
@@ -2478,6 +2507,7 @@ static void set_active_live(int on) {
     }
     late_release(0, 1);
     if (s_announce != NO_SOCKET) {
+      goodbye_send();
       close_host(s_announce);
       s_announce = NO_SOCKET;
     }

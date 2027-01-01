@@ -217,3 +217,24 @@ are busy, so none can run out for good.
 
 `link_soak.py` now also has `sitout`: with 3 or 4 copies, one (with four one
 or two) stays at the title, so races go between 2, 3 and 4 cabinets.
+
+### Numbers that change hands (2027-01-01)
+
+`link_soak.py --copies 4 --card` on a LAN, race 11: one copy said "network
+versus: four cabinets are already there" and played alone, while the other
+three raced. A copy counts a cabinet number as taken for 3 s after it last
+heard it announced (once a second). In race 9 one copy sat out and the
+numbers changed hands; after race 10 the copies came back to the title one
+after another and coined again at once. A copy that had given up one number
+and claimed another then stood for both for up to 3 s, and a copy's own last
+announcement, when it arrives after its link went to sleep, counted its own
+old number as another's. With four copies the one that came last found no
+number free. Now a copy whose link goes to sleep says so ("MKGP2PC0" and its
+address, twice; older builds drop it), and whoever hears it forgets that
+number at once, the copy itself included (`goodbye_send`, `netlink.c`).
+
+Four copies entering and leaving the entry screen, one after another, with
+the numbers changing hands each time (a scratch test, 24 rounds each): the
+numbers now follow the order of the coins; before, a copy often kept a number
+because the others' old ones still counted. Neither build played alone there:
+it needs the last coin within those 3 s, which the soak's card screens gave.
