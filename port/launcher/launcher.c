@@ -33,6 +33,8 @@
 #include <stdlib.h>
 #include <wchar.h>
 
+#include "disc_check.h"
+
 #define GAME_EXE L"mkgp2-gfx.exe"
 #define INI_NAME L"mkgp2-pc.ini"
 #define LOG_NAME L"gfx.log"
@@ -460,9 +462,85 @@ static void dir_path(wchar_t* out, const wchar_t* name) {
   wcscat(out, name);
 }
 
+static HWND g_wnd; /* the window (defined with the others below) */
 static int file_exists(const wchar_t* path) {
   DWORD a = GetFileAttributesW(path);
   return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+/* The disc image, before the game is started (disc_check.h): the header,
+ * the file table and the head of main.dol, three small reads. 1: start,
+ * with *other set when the player said yes to another version of the game;
+ * 0: not, `error` says why (empty when the player said no). Skipped with
+ * MKGP2PC_DISC_CHECK=0 in the environment (the tests' made-up images). */
+static int read_at(HANDLE f, void* buf, DWORD n, long long at) {
+  OVERLAPPED o;
+  DWORD got = 0;
+  memset(&o, 0, sizeof(o));
+  o.Offset = (DWORD)at;
+  o.OffsetHigh = (DWORD)(at >> 32);
+  return ReadFile(f, buf, n, &got, &o) && got == n;
+}
+static int disc_ok(const wchar_t* iso, int* other, wchar_t* error, int errorSize) {
+  wchar_t skip[4];
+  *other = 0;
+  if (GetEnvironmentVariableW(L"MKGP2PC_DISC_CHECK", skip, LEN(skip)) == 1 && skip[0] == L'0') {
+    return 1;
+  }
+  HANDLE f = CreateFileW(iso, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+  LARGE_INTEGER size;
+  if (f == INVALID_HANDLE_VALUE || !GetFileSizeEx(f, &size)) {
+    if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+    swprintf(error, errorSize, L"ISO ファイルを開けません（エラー %lu）。\n%ls", (unsigned long)GetLastError(), iso);
+    return 0;
+  }
+  unsigned char head[DISC_HEAD], dol[DISC_DOL_HEAD];
+  unsigned char* fst = NULL;
+  uint32_t off = 0, len = 0;
+  int dolRead = 0;
+  memset(head, 0, sizeof(head));
+  long long have = size.QuadPart < DISC_HEAD ? size.QuadPart : DISC_HEAD;
+  int headRead = have == 0 || read_at(f, head, (DWORD)have, 0);
+  if (headRead && have == DISC_HEAD && disc_fst_place(head, size.QuadPart, &off, &len)) {
+    fst = (unsigned char*)malloc(len);
+    if (fst != NULL && !read_at(f, fst, len, off)) {
+      free(fst);
+      fst = NULL;
+    }
+    dolRead = read_at(f, dol, sizeof(dol), disc_be32(head + 0x420));
+  }
+  CloseHandle(f);
+  int code = headRead ? disc_check(head, have < DISC_HEAD ? have : size.QuadPart, fst, len, dolRead ? dol : NULL)
+                      : DISC_NOT_IMAGE;
+  free(fst);
+  if (code == DISC_OK) {
+    return 1;
+  }
+  wchar_t problem[400], more[120] = L"";
+  MultiByteToWideChar(CP_UTF8, 0, disc_problem(code), -1, problem, LEN(problem));
+  if (code == DISC_OTHER_GAME) {
+    char id[7], name[64];
+    wchar_t wname[64];
+    disc_game_id(head, id);
+    disc_game_name(head, name, sizeof(name));
+    MultiByteToWideChar(CP_UTF8, 0, name, -1, wname, LEN(wname));
+    swprintf(more, LEN(more), L"（%hs「%ls」）", id, wname);
+  } else if (code == DISC_COMPRESSED) {
+    swprintf(more, LEN(more), L"（%hs）", disc_format(head, 8));
+  }
+  if (code == DISC_OTHER_VERSION) {
+    wchar_t ask[700];
+    swprintf(ask, LEN(ask), L"%ls\n%ls\n\nそれでも起動しますか？", problem, iso);
+    if (MessageBoxW(g_wnd, ask, L"mkgp2-pc 設定", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES) {
+      *other = 1;
+      return 1;
+    }
+    error[0] = 0;
+    return 0;
+  }
+  swprintf(error, errorSize, L"%ls%ls\n%ls\n\n「基本」のページの「ISO\u00A0を選ぶ」で、ゲームのディスクイメージを選び直してください。",
+           problem, more, iso);
+  return 0;
 }
 
 /* Starts the game. Returns the process handle, or NULL with a message for
@@ -493,7 +571,12 @@ static HANDLE start_game(const Settings* s, wchar_t* error, int errorSize) {
              s->iso);
     return NULL;
   }
+  int otherVersion;
+  if (!disc_ok(s->iso, &otherVersion, error, errorSize)) {
+    return NULL;
+  }
   apply_environment(s);
+  SetEnvironmentVariableW(L"MKGP2PC_DISC_ANY", otherVersion ? L"1" : NULL);
 
   SECURITY_ATTRIBUTES sa = {sizeof(sa), NULL, TRUE};
   /* Nobody else may write the log while the game has it. A second game
@@ -1918,7 +2001,7 @@ static LRESULT CALLBACK main_proc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp) {
         wchar_t error[600];
         g_game = start_game(&g_set, error, LEN(error));
         if (g_game == NULL) {
-          MessageBoxW(wnd, error, L"mkgp2-pc 設定", MB_ICONWARNING);
+          if (error[0] != 0) MessageBoxW(wnd, error, L"mkgp2-pc 設定", MB_ICONWARNING);
         } else if (g_set.closeOnStart) {
           DestroyWindow(wnd);
         } else {
@@ -1995,7 +2078,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     wchar_t error[600];
     HANDLE game = start_game(&g_set, error, LEN(error));
     if (game == NULL) {
-      MessageBoxW(NULL, error, L"mkgp2-pc 設定", MB_ICONWARNING);
+      if (error[0] != 0) MessageBoxW(NULL, error, L"mkgp2-pc 設定", MB_ICONWARNING);
       return 1;
     }
     CloseHandle(game);
