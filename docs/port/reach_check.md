@@ -318,7 +318,21 @@ stopped at the first one ahead, so lines of `writes.txt` after those of
 `input.txt` came too late (`input_script.c` now sorts them by retrace,
 keeping the file's order within one). After that, `jpn_hit_by` played back
 the same on all 16,534 retraces without the checker. Under the checker:
-REPLAY_RESULT
+with the checker's build of before the fix, a recording of `jpn_hit_by`
+played back with the same state (flow, screen, random number, race clock,
+every kart's position) on every retrace up to 12,693, through the whole
+race. After that, back in the attract loop, the playback stood in a network
+socket's open (`TCPConn::PollOpen` waiting in `NetChan_HasReply` for a reply
+of the link's thread), which the recording had not; without the checker the
+same playback ran to its end. Give such playbacks `--until` a retrace after
+the race. The lock takings (`L`) of a recording made through the control
+port are more than its playback's (each command takes the lock), so
+`replay_check.py` compares what comes before them. Under the checker three
+clock readers differ in a playback (`DailyClock_GetCurrentSeconds`,
+`OperationClockState::StartTick` and `CommitDelta`): the checker keeps its own
+clock base, the playback the recorded time. A recording plays back only on
+its own build: the trail notes callers by address, and `writes.txt` has the
+addresses of the functions it called.
 
 **Direct calls, more** (`direct_calls.py`). 52 more of the functions no
 play calls are now called and compared, all agreeing with main.dol:
