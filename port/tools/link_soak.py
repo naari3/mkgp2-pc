@@ -29,6 +29,9 @@ the title. Between races, chosen from --seed:
 Per race it writes: race clock speed (median, worst second), own input
 delay (mean, worst), the item button delay (--items), retraces without a
 step, whether every copy holds the same rank and laps for every kart, and
+what the game counted for every kart (control port `tally`: items used,
+items of the kart that hit, hits taken, hits the drift's shield took) and
+whether every copy counted the same (a build without `tally` says nothing), and
 after the race, per copy, address space, private memory, threads, handles
 and the game's heap (control port `usage`), and the fixed tables a long run
 must give back (`slots`: fails when one holds more at the end). At the end, per copy and per
@@ -97,6 +100,25 @@ def kill_group(p):
     p.wait()
 
 
+TALLY_KINDS = ("used", "hit_given", "hit_taken", "blocked", "hops", "boxes")
+
+
+def tally(c):
+    """The game's per-race counters of every kart (control port `tally`):
+    {kart: (used, hit_given, hit_taken, blocked, hops, boxes)}; {} from a
+    build without the command."""
+    out = {}
+    for t in c.send("tally")[1]:
+        w = t.lstrip("= ").split()
+        if len(w) >= 2 and w[0] == "kart":
+            v = dict(zip(w[2::2] if w[2] != "own" else w[3::2], (w[3::2] if w[2] != "own" else w[4::2])))
+            try:
+                out[int(w[1])] = tuple(int(v[k]) for k in TALLY_KINDS)
+            except (KeyError, ValueError):
+                return {}
+    return out
+
+
 def usage(c):
     try:
         lines = c.send("usage")[1] + c.send("slots")[1]
@@ -114,6 +136,7 @@ class Soak:
         self.xs = [None] * self.n         # --gfx: each copy's Xvfb
         self.samples = {}                 # (copy, start) -> usage after each race
         self.room = 1
+        self.apart = 0                    # races whose copies counted items apart
         self.helpers = []
         if args.room:
             os.makedirs(args.work, exist_ok=True)
@@ -265,6 +288,7 @@ class Soak:
             dropped = self.random.randrange(n)
             drop_at = self.random.uniform(15, 60)
         gone, ended_at, held, settled, errored, last = set(), {}, {}, set(), {}, {}
+        tallies = {}
         pressed = 0.0
         while time.time() - start < self.args.limit:
             # at full speed a copy is at the goal for less than a second
@@ -288,6 +312,7 @@ class Soak:
                         v = karts(cs[k])
                         if v:
                             held[k] = v
+                            tallies[k] = tally(cs[k])
                     if s.get("flow") != "4" or now - ended_at[k] > 60:
                         settled.add(k)
                 if k in gone or k in ended_at:
@@ -301,6 +326,7 @@ class Soak:
                 elif s.get("race_ended") == "1":
                     ended_at[k] = now
                     held[k] = karts(cs[k])
+                    tallies[k] = tally(cs[k])
                 else:
                     last[k] = f"flow {s.get('flow')} scene {s.get('scene')} time {s.get('time')}"
             if all(k in gone or k in settled for k in range(n)):
@@ -352,6 +378,21 @@ class Soak:
                 line += f", times apart {apart:.3f} s"
                 line += ", ranks " + "".join(str(order[0][i][1] + 1) for i in sorted(order[0]))
             ok = ok and same and not missing
+            tv = [tallies[k] for k in sorted(tallies) if tallies.get(k)]
+            if tv:
+                # what the game counted for each kart: items used, items of
+                # the kart that hit, hits taken, hits the drift's shield took
+                karts_in = [i for i in range(4) if any(t.get(i, (0,) * 6) != (0,) * 6 for t in tv)]
+                agree = len(tv) == n and all(t == tv[0] for t in tv[1:])
+                total = [sum(tv[0].get(i, (0,) * 6)[j] for i in karts_in) for j in range(4)]
+                line += "; items used %d, hit %d, taken %d, shield %d: " % tuple(total)
+                if agree:
+                    line += "every copy counted the same"
+                else:
+                    self.apart += 1
+                    line += "copies COUNTED APART " + " | ".join(
+                        f"copy {ks[k] + 1}: " + " ".join("%d:%s" % (i, "/".join(map(str, tallies[k].get(i, (0,) * 6)))) for i in karts_in)
+                        for k in sorted(tallies) if tallies.get(k))
         if self.args.fast:
             for k in range(n):
                 if k not in gone:

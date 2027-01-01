@@ -1,0 +1,58 @@
+--- a/src/game/RankLog.cpp
++++ b/src/game/RankLog.cpp
+@@ -734,6 +734,7 @@
+  * it was at the start (g_playerDataAtRaceStart). */
+ void clRankLog::initStartRace()
+ {
++    mkgp2pc_race_tally(-1, MKGP2PC_TALLY_RESET);
+     DebugPrintf("clRanklog::initStartRace\n");
+     g_raceResult = -1;
+     g_totalScore = 0;
+@@ -868,6 +869,7 @@
+ 
+ void clRankLog::IncJumpCount(int slot)
+ {
++    mkgp2pc_race_tally(slot, MKGP2PC_TALLY_HOP);
+     if (IsLocalSlot(slot) == 1) {
+         g_jumpCount++;
+     }
+@@ -882,6 +884,7 @@
+ 
+ void clRankLog::OnItemBoxHit(int slot)
+ {
++    mkgp2pc_race_tally(slot, MKGP2PC_TALLY_BOX);
+     if (IsLocalSlot(slot) == 1) {
+         g_itemboxHitPending = 1;
+     }
+@@ -896,6 +899,7 @@
+ 
+ void clRankLog::OnItemUsed(int slot, int kind)
+ {
++    mkgp2pc_race_tally(slot, MKGP2PC_TALLY_USED);
+     if (IsLocalSlot(slot) == 1) {
+         g_itemsUsed++;
+         if (kind == ITEMCAT_THROW) {
+@@ -906,6 +910,7 @@
+ 
+ void clRankLog::OnItemHitKart(int slot, int kind)
+ {
++    mkgp2pc_race_tally(slot, MKGP2PC_TALLY_HIT_GIVEN);
+     if (IsLocalSlot(slot) == 1) {
+         g_itemHits++;
+         if (kind == ITEMCAT_THROW) {
+@@ -920,6 +925,7 @@
+ 
+ void clRankLog::OnShieldBlock(int slot, int)
+ {
++    mkgp2pc_race_tally(slot, MKGP2PC_TALLY_BLOCKED);
+     if (IsLocalSlot(slot) == 1) {
+         g_shieldBlocks++;
+     }
+@@ -927,6 +933,7 @@
+ 
+ void clRankLog::OnHit(int slot)
+ {
++    mkgp2pc_race_tally(slot, MKGP2PC_TALLY_HIT_TAKEN);
+     if (IsLocalSlot(slot) == 1) {
+         g_timesHit++;
+     }
