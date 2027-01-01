@@ -100,20 +100,21 @@ def kill_group(p):
     p.wait()
 
 
-TALLY_KINDS = ("used", "hit_given", "hit_taken", "blocked", "hops", "boxes")
+TALLY_KINDS = ("used", "hit_given", "hit_taken", "blocked", "hops", "boxes",
+               "touched", "replayed", "missed", "unseen")  # the last four: MKGP2PC_LINK_HITS=owner, per screen
 
 
 def tally(c):
     """The game's per-race counters of every kart (control port `tally`):
-    {kart: (used, hit_given, hit_taken, blocked, hops, boxes)}; {} from a
-    build without the command."""
+    {kart: (used, hit_given, hit_taken, blocked, hops, boxes, touched,
+    replayed, missed, unseen)}; {} from a build without the command."""
     out = {}
     for t in c.send("tally")[1]:
         w = t.lstrip("= ").split()
         if len(w) >= 2 and w[0] == "kart":
             v = dict(zip(w[2::2] if w[2] != "own" else w[3::2], (w[3::2] if w[2] != "own" else w[4::2])))
             try:
-                out[int(w[1])] = tuple(int(v[k]) for k in TALLY_KINDS)
+                out[int(w[1])] = tuple(int(v.get(k, 0)) for k in TALLY_KINDS)
             except (KeyError, ValueError):
                 return {}
     return out
@@ -382,17 +383,23 @@ class Soak:
             if tv:
                 # what the game counted for each kart: items used, items of
                 # the kart that hit, hits taken, hits the drift's shield took
-                karts_in = [i for i in range(4) if any(t.get(i, (0,) * 6) != (0,) * 6 for t in tv)]
-                agree = len(tv) == n and all(t == tv[0] for t in tv[1:])
-                total = [sum(tv[0].get(i, (0,) * 6)[j] for i in karts_in) for j in range(4)]
+                karts_in = [i for i in range(4) if any(t.get(i, (0,) * 10)[:6] != (0,) * 6 for t in tv)]
+                six = [{i: v[:6] for i, v in t.items()} for t in tv]
+                agree = len(tv) == n and all(t == six[0] for t in six[1:])
+                total = [sum(tv[0].get(i, (0,) * 10)[j] for i in karts_in) for j in range(4)]
                 line += "; items used %d, hit %d, taken %d, shield %d: " % tuple(total)
                 if agree:
                     line += "every copy counted the same"
                 else:
                     self.apart += 1
                     line += "copies COUNTED APART " + " | ".join(
-                        f"copy {ks[k] + 1}: " + " ".join("%d:%s" % (i, "/".join(map(str, tallies[k].get(i, (0,) * 6)))) for i in karts_in)
+                        f"copy {ks[k] + 1}: " + " ".join("%d:%s" % (i, "/".join(map(str, tallies[k].get(i, (0,) * 10)[:6]))) for i in karts_in)
                         for k in sorted(tallies) if tallies.get(k))
+                own = [sum(t.get(i, (0,) * 10)[j] for t in tv for i in range(4)) for j in range(6, 10)]
+                if any(own):
+                    # MKGP2PC_LINK_HITS=owner, summed over the screens
+                    line += "; hits of karts driven elsewhere: touched %d, said by their cabinet %d, " \
+                        "touched but no hit %d, hit but not touched %d" % tuple(own)
         if self.args.fast:
             for k in range(n):
                 if k not in gone:

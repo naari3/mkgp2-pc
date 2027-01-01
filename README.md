@@ -94,7 +94,20 @@ decomp.dev への登録はまだ行っていない。登録手順は `docs/githu
 
 ## Status
 
-Every function (7612 of 7612) is matched and `main.dol` links byte-identical from C/C++ source. The work now is readability: names, types and the original unit layout. See the dashboard above for live numbers.
+Every function (7612 of 7612) is matched and `main.dol` links byte-identical
+from C/C++ source. The source has also been brought back to the original's
+form (classes, names, one definition per type, data in the unit that uses
+it): on the
+[source restoration page](https://naari3.github.io/mkgp2-decomp/restoration.html)
+every measure is at its goal or what is left has a written reason, the
+largest being 23 marked fakematches that stay until a natural form matches
+(2026-12-31). What is left and why: [`docs/open_work.md`](docs/open_work.md).
+The dashboard says 714 of 717 files are complete: the 3 others are not
+source files but 216 bytes of data that no source defines, which the
+build takes from the original (two .bss ranges nothing reads, and the
+messages of functions the linker dropped; reasons in
+[`docs/open_work.md`](docs/open_work.md)). See the dashboard above for
+live numbers.
 
 | | Value |
 | --- | --- |
@@ -143,16 +156,23 @@ config/GNLJ82/        # config.yml, symbols.txt, splits.txt (committed)
 orig/GNLJ82/sys/      # main.dol lives here locally (gitignored)
 build/                # all build output (gitignored)
 src/  include/        # C/C++ source as it is decompiled
-tools/                # build helpers + matching/sweep tools (tools/README.md)
-docs/                 # source_map.md (where the game's code is), matching_rules.md,
+tools/                # build helpers, matching and restoration tools
+docs/                 # README.md: one line for every page and tool,
+                      # source_map.md (where the game's code is), matching_rules.md,
                       # behavior/ (how the game behaves, README.md lists them),
                       # formats/ (the data files the game reads, README.md lists them),
                       # unused_content.md (files, data and screens the game does not use),
-                      # gave_up.md, regalloc_patterns.md, notes/,
+                      # gave_up.md (what was tried before each function matched),
+                      # regalloc_patterns.md, notes/ (notes/README.md lists them),
                       # reports/ (generated audits), archive/ (old strategies)
 ```
 
 ## Related projects
+
+- [`mkgp2-pc`](https://github.com/naari3/mkgp2-pc) — the PC port: these
+  sources compiled with clang as a 32-bit Windows and Linux program, with
+  the PC-only changes kept as patches there. Start with its
+  `docs/port/README.md`.
 
 - [`mkgp2-patch`](https://github.com/naari3/mkgp2-patch) — Kamek patch and
   Ghidra-driven analysis (`mkgp2docs/`). Symbol names and struct layouts are
