@@ -15,6 +15,10 @@ control port's w32, the automatic driver races, and no input follows until
 the attract loop is back. One play per distinct course of each cup: the
 eight rounds of a cup name 4 to 6 courses (short, long, variants, reverse).
 
+The automatic driver drives with its items and hops (PR 344); with
+--chara-cycle the player's character goes round the 13 from play to play,
+written with the course, so that each one's own items come up.
+
 --poke writes more of the game's state while a given selection screen shows
 (the scene numbers are the FLOW_* of include/game/GameIds.h): with --card,
 the coin mileage on the class screen (11) unlocks the kart screen and the
@@ -121,6 +125,8 @@ def play(args, k, spec):
         pokes.setdefault(scene, []).extend(tuple(x.split("=", 1)) for x in sets.split(","))
     choice = {"g_cupId": cup, "g_roundIndex": rnd, "g_longRoundFlag": long_round,
               "g_courseVariantIdx": variant, "g_reverseRoundFlag": reverse}
+    if args.chara_cycle and mode != "ch":  # each play another character: their own items
+        choice["g_characterId"] = k % 13
     result = "the control port did not answer"
     try:
         c = None
@@ -300,7 +306,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--control", type=int, default=29900, help="control port of the first copy")
     ap.add_argument("--limit", type=int, default=400, help="seconds from the race to the attract loop")
-    ap.add_argument("--only", help="plays whose name contains this")
+    ap.add_argument("--only", help="plays whose name contains this (or one of these, comma-separated)")
     ap.add_argument("--card", help="a card.bin the game wrote: each play starts with a copy of it in the reader")
     ap.add_argument("--backup", help="a backup memory file (backup_ram.bin) each play starts with: the settings, "
                     "for example an overseas region (settings_check.py region_backup)")
@@ -316,12 +322,15 @@ def main():
     ap.add_argument("--more-races", type=int, default=0, metavar="N",
                     help="after a race, two coins and the item button: continue to the next race (a won Grand "
                          "Prix race goes to the next round) up to N times")
+    ap.add_argument("--chara-cycle", action="store_true",
+                    help="the player's character goes round the 13 from play to play (written with the course), "
+                         "so that the automatic driver meets each one's own items")
     ap.add_argument("--report", metavar="WORK", help="only the report of an earlier run")
     args = ap.parse_args()
     if args.report:
         sys.stdout.write(report(args.report))
         return 0
-    todo = [s for s in plays(args.modes) if args.only is None or args.only in s[0]]
+    todo = [s for s in plays(args.modes) if args.only is None or any(o in s[0] for o in args.only.split(","))]
     os.makedirs(args.work, exist_ok=True)
     say(f"{len(todo)} plays, {args.jobs} at a time")
     bad = 0
