@@ -564,7 +564,8 @@ program is started from (`MKGP2PC_CARD_FILE` names another file).
   At both sizes the image reached all four client edges, with no white band
   around the road or scenery. The maximize button was disabled.
 - `MKGP2PC_BACKEND=d3d12|d3d11|vulkan|opengl` asks Aurora for that backend
-  instead of its own order. Not tried on Windows yet; `vulkan` runs under
+  instead of its own order. `d3d11` draws the test pictures right in CI
+  (gfxtest.md), not tried with the game on Windows; `vulkan` runs under
   Wine (census.md 68).
 - `MKGP2PC_ALLOW_CPU=1` accepts an adapter that is the processor (llvmpipe,
   WARP). Without it Aurora passes over those and ends at a back end that
