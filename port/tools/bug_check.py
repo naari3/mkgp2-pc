@@ -980,6 +980,138 @@ def check_cup_panel(args):
     return rep
 
 
+def check_pooka(args):
+    """Item_Pooka_TickFallFade: follows the ground only when directHit is
+    set, which only a kart hit does: a falling or timed-out Pooka keeps to
+    its own height."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "Item_Pooka.cpp")
+    fall = {"name": "fall", "loc": line(f, "    if (work->directHit != 0) {", "static void Item_Pooka_TickFallFade(ItemObject *self, ItemWorkCommon *work) {"),
+            "vals": {"obj": "(unsigned long)self", "direct": "work->directHit", "y": "self->position.y"}}
+    run = probe_items(args, "pooka", ["ITEM_POOKA"] * 3, [fall], want=lambda r: len(by_object(r.records("fall"))) >= 4)
+    rs = run.records("fall")
+    if not rs:
+        rep.unseen("falling Pooka keeps its height", "no Pooka fell or timed out")
+        return rep
+    objs = by_object(rs)
+    rep.agree("directHit is 0 in the fall and fade, so the ground is never looked up",
+              {r["direct"] for r in rs} == {0}, "%d Pookas, %d frames; directHit %s" % (len(objs), len(rs), sorted({r["direct"] for r in rs})))
+    return rep
+
+
+def check_glow_trail(args):
+    """Effect_GlowTrail_Update: a glow farther than its limit lands
+    magnitude / limit from the item instead of at the limit (the green
+    shell's trail). Needs --gfx."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "DrawEffectHitFx.cpp")
+    pull = {"name": "pull", "loc": line(f, "                    Vec3_Scale(1.0f / limit, &delta, &delta);", "void Effect_GlowTrail_Update("),
+            "vals": {"mag": "magnitude", "limit": "limit"}}
+    run = probe_items(args, "glow-trail", ["ITEM_MIDORI_KOURA"] * 3, [pull], want=lambda r: len(r.records("pull")) >= 200)
+    rs = run.records("pull")
+    if not rs:
+        rep.unseen("glows pulled to magnitude / limit", "no glow past its limit (run with --gfx)")
+        return rep
+    lands = [r["mag"] / r["limit"] for r in rs]
+    far = [(r["limit"], l) for l, r in zip(lands, rs) if l > r["limit"]]
+    near = sorted(l for l, r in zip(lands, rs) if l <= r["limit"])
+    rep.agree("a glow past its limit lands magnitude / limit away: by the shell, or past the limit while the limit is still small",
+              bool(near), "%d pulls; %d landed %.2f to %.2f from the shell (median %.2f), inside the limit; %d with a limit of "
+              "%.1f to %.1f landed %.1f to %.1f away, past it" % (
+                  len(rs), len(near), near[0], near[-1], near[len(near) // 2], len(far),
+                  min(f[0] for f in far) if far else 0, max(f[0] for f in far) if far else 0,
+                  min(f[1] for f in far) if far else 0, max(f[1] for f in far) if far else 0))
+    return rep
+
+
+def check_nise_coin(args):
+    """Item_NiseMarioCoin (Sway): the wrap adds a turn when the angle is
+    below 360 degrees (meant: below 0); the next test takes it off again."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "Item_NiseMarioCoin.cpp")
+    w = {"name": "wrap", "loc": line(f, "    if (DEG_TO_RAD(360.0f) <= self->rotation.y) {", "static inline void Sway("),
+         "vals": {"y": "self->rotation.y"}}
+    run = probe_items(args, "nise-coin", ["ITEM_NISE_MARIO_COIN"] * 3, [w], want=lambda r: len(r.records("wrap")) >= 100)
+    rs = run.records("wrap")
+    if not rs:
+        rep.unseen("the wrap adds a turn and takes it off", "no fake coin swayed")
+        return rep
+    tau = 2 * math.pi
+    final = [r["y"] - tau if r["y"] >= tau else r["y"] for r in rs]
+    rep.agree("the first test adds a turn to every angle from 0 up, the second takes it off: the angle ends in 0-360 degrees",
+              all(0 <= y < tau for y in final) and any(r["y"] >= tau for r in rs),
+              "%d frames; angle before the second test %.2f to %.2f rad, after it %.2f to %.2f" % (
+                  len(rs), min(r["y"] for r in rs), max(r["y"] for r in rs), min(final), max(final)))
+    return rep
+
+
+def check_kuppa_shell(args):
+    """Item_KuppaShell_Held: rolling, the shell's sideways ground slope is
+    worked out and dropped, so rotation.z is not set there."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "ItemObject_KuppaShell.cpp")
+    lean = {"name": "lean", "loc": line(f, "                self->TurnWithLean();", "void Item_KuppaShell_Held("),
+            "vals": {"obj": "(unsigned long)self", "z": "self->rotation.z", "x": "self->rotation.x"}}
+    run = probe_items(args, "kuppa-shell", ["ITEM_KUPPA_NO_KOURA"] * 3, [lean], want=lambda r: len(r.records("lean")) >= 60)
+    rs = run.records("lean")
+    if not rs:
+        rep.unseen("the rolling shell does not lean sideways", "no Bowser shell rolled on the ground")
+        return rep
+    zs = {}
+    for r in rs:
+        zs.setdefault(r["obj"], set()).add(round(r["z"], 5))
+    rep.agree("rotation.z does not change while the shell rolls (pitch x does)", all(len(v) == 1 for v in zs.values()),
+              "%d shells, %d frames; rotation.z values per shell %s; x %.2f to %.2f" % (
+                  len(zs), len(rs), [sorted(v) for v in zs.values()], min(r["x"] for r in rs), max(r["x"] for r in rs)))
+    return rep
+
+
+def check_course_preload(args):
+    """clFlowCourse::clFlowCourse: preloads the thumbnails of the first 9
+    of the 16 courses (time attack's course screen)."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "flow_course.cpp")
+    pre = {"name": "pre", "loc": line(f, "        PreloadResource(g_courseRowLayouts[i].thumb);", "clFlowCourse::clFlowCourse() {"),
+           "vals": {"i": "i", "res": "g_courseRowLayouts[i].thumb"}}
+    run = menu_run(args, "course-preload", [pre], presses=B.TA_PRESSES)
+    rs = run.records("pre", race_only=False)
+    if not rs:
+        rep.unseen("9 of 16 thumbnails preloaded", "no course screen")
+        return rep
+    rep.agree("rows 0-8 are preloaded, 9-15 not", sorted({r["i"] for r in rs}) == list(range(9)),
+              "rows preloaded %s" % sorted({r["i"] for r in rs}))
+    return rep
+
+
+def check_tlut(args):
+    """TEXGetGXTexObjFromPaletteCI: every colour-indexed texture reads
+    GX_TLUT0, while Resource_LoadTexUV loads a palette into the slot's own
+    TLUT name and LoadSecondTexture into GX_TLUT1. Counts the loads that
+    go elsewhere than TLUT0 (those would show another palette)."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "SpriteHandle.cpp")
+    own = {"name": "own", "loc": line(f, "        GXLoadTlut(&slot->tlutObjs[idx], kTlutNames[(signed char)slot->tlutNames[idx]]);"),
+           "vals": {"name": "(int)slot->tlutNames[idx]", "idx": "idx"}}
+    second = {"name": "second", "loc": line(f, "        GXLoadTlut(tlut2, GX_TLUT1);")}
+    run = B.Run(args, "tlut", [B.MENU_PROBE, own, second], env=gfx_env(args))
+    try:
+        run.to_race(limit=600 if args.gfx else 300)
+        run.wait_race_started()
+        run.send("autodrive on")
+        time.sleep(60)
+    finally:
+        run.stop()
+    loads, s2 = run.records("own", race_only=False), run.records("second", race_only=False)
+    o = [r for r in loads if r["name"] != 0]
+    if not loads and not s2:
+        rep.unseen("palette loaded elsewhere than TLUT0", "no colour-indexed sprite texture was loaded")
+        return rep
+    rep.agree("a colour-indexed texture is loaded into a TLUT other than 0 (so it would read TLUT0's palette)", bool(o or s2),
+              "menus and 60 s of a race: %d palette loads, %d into a TLUT other than 0 (names %s), %d second-texture loads into TLUT1"
+              % (len(loads), len(o), sorted({r["name"] for r in o}), len(s2)))
+    return rep
+
+
 CHECKS = {
     "last-items": check_last_items,
     "vs-cpu": check_vs_cpu,
@@ -1012,6 +1144,12 @@ CHECKS = {
     "class-confirm": check_class_confirm,
     "roulette-reels": check_roulette_reels,
     "cup-panel": check_cup_panel,
+    "pooka": check_pooka,
+    "glow-trail": check_glow_trail,
+    "nise-coin": check_nise_coin,
+    "kuppa-shell": check_kuppa_shell,
+    "course-preload": check_course_preload,
+    "tlut": check_tlut,
 }
 
 
