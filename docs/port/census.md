@@ -5199,3 +5199,14 @@ over a few frames: the race is still live for the hold of section 76, so
 they are not held. Left so: a hold there would stand the result screen
 still for as long as the loading takes.
 
+## 124. The candidate moved to ee0489758 (2027-01-02)
+
+PR 343 to 356 since `6339552f3` (section 120).
+
+- Pictures: `screen_check.py` at 4:3, plays boot, menus, card, test, gp: 49 pictures, all
+  equal to the last candidate's to the pixel. At 16:9 what sections 121 and 122 repaired differs.
+- The game's own part of a frame: median 2.0 ms, 99 % 2.8 ms against 2.0 and 2.7 ms, no difference ([soak.md](soak.md)).
+- Cards: `card_life.py --games 2`, 0 problems.
+- Wine: `windows_check.py --build` on fresh builds of this commit, every check.
+- Not in it: PR 359 (first use of item effects), merged while these checks ran.
+- Not tried: real Windows.
