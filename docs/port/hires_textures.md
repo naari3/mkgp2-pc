@@ -107,6 +107,13 @@ when drawn at a smaller size. The generator writes levels down to twice the
 original size (at twice, bilinear sampling of a 2:1 reduction is already an
 exact average).
 
+Since 2027-01-01 the game's own limit holds for a picture too: the smallest
+level used is the one with the size of the original's smallest. And where the
+original's smaller levels are painted by hand (46 textures, lines and lights
+that fade out with the distance), the game puts them in the place of the
+picture's when it first uses it, so a folder does not have to be made again
+([`texture_check.md`](texture_check.md)).
+
 Because the naming is Dolphin's, a texture pack made for Dolphin from the
 same disc should load as well (not tried).
 
