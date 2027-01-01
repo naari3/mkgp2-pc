@@ -1,0 +1,12 @@
+--- a/src/game/clScreenEffect.cpp
++++ b/src/game/clScreenEffect.cpp
+@@ -298,7 +298,8 @@ void TransitionRoulette::DrawCarAndQuad(float fade, float angle) {
+     position.z = -500.0f * fade + (-1000.0f) * (1.0f - fade);
+     PSMTXMultVec(matrix, &position, &position);
+     model->SetJObjPositionXYZ(position.x, position.y, position.z);
+-    model->SetJObjScaleXYZ(40.0f, 40.0f, 40.0f);
++    float size = 40.0f * mkgp2pc_view_wide; /* covers a wider picture as it does the 4:3 one */
++    model->SetJObjScaleXYZ(size, size, size);
+     model->SetColorRGBA(0, fade, fade, fade, fade);
+     model->TranslateAndMul(0.0f, angle, 0);
+     model->RenderJObjTree(7);

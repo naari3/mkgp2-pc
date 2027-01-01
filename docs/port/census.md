@@ -1664,7 +1664,7 @@ executable.
   config version the old rows are dropped by the tool and the list has to
   be collected again.
 
-- 2027-01-01: 1,387 GX pipelines (section 122): every Grand Prix course
+- 2027-01-01: 1,387 GX pipelines (section 123): every Grand Prix course
   twice and every time attack course with the automatic driver's items and
   hops, then every Grand Prix course with hires and a wandering driver.
 - 2026-12-31, later: 1,282 GX pipelines (section 96): the candidate check
@@ -5116,7 +5116,30 @@ smoke. Linux, software renderer.
   hires, and the game's camera code equals main.dol's.
 - Not tried: real Windows.
 
-## 122. Items, shields and smoke the first time they show (2027-01-01)
+## 122. Copies of the screen and effects over the whole screen (2027-01-01)
+
+After the boost's seams (section 121) every place where the game copies the screen or
+covers it was looked up in its sources and looked at ([widescreen.md](widescreen.md), "Effects in
+front of the camera").
+
+- Repaired, in every build so far, 16:9 only: in the challenge demos and attract demos the
+  sides stayed lit while the picture faded to black; the snow of Wario's colosseum (long round) and
+  the embers of Bowser's castle stopped at the 4:3 edges; the rings of the kart roulette did
+  not reach the corners. 4:3 is as before.
+- Nothing found in the copies themselves: fade, iris, flash, shake, roulette, kart
+  shadow, camera photo, the menu's backdrop, at whole and odd scales, with
+  anti-aliasing, with hires, and with the window's size changed in the middle of each.
+- Repaired, 16:9 only, seen on the way: the band of cup, round and course select was 4:3 wide in every
+  other picture while it opened, and the first picture of some pages was; a thin upright line right of the course
+  select; in the attract loop the checkerboard behind the title logo and the drivers' portraits
+  ended at the 4:3 edges, and Mario's fist was cut off.
+- Repaired, every shape from scale 2: a dark upright line through the logo of the first title page.
+- `MKGP2PC_TRACE_WIDE=late` and `=gap` find such places without looking at pictures.
+- The photo of a (made-up) camera was seen on the camera screen and in the race's portrait, 16:9 at 1.4 and 2.25, and 4:3.
+- `item_shots.py` learned `--what screen`, `--only` and `--scene` (any flow on any course).
+- Not tried: real Windows.
+
+## 123. Items, shields and smoke the first time they show (2027-01-01)
 
 Since PR 344 the automatic driver uses its items and hops in the turns (the
 hop's drift holds a shield), so the races of the measuring tools now show

@@ -9,3 +9,12 @@
      if (g_spriteCachedDepthTest != depthTest) {
          modeChanged = 1;
      }
+@@ -1179,7 +1181,7 @@ void SpriteHandle::DrawDefault() {
+     GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+     for (int i = 0; i < 4; i++) {
+         if (!is3D) {
+-            GXPosition2f32(corner[i][0], corner[i][1]);
++            GXPosition2f32(corner[i][0] - mkgp2pc_sprite_out(i), corner[i][1]);
+         } else {
+             GXPosition3f32(corner[i][0], corner[i][1], z);
+         }

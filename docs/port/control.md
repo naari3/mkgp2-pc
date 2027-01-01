@@ -238,7 +238,7 @@ inputs like the rest.
   `autodrive: item N used at retrace R` (N the item id of the roulette's
   slot; `dash mushroom used` in a time attack) and each drift's start
   `autodrive: drift (shield) begins at retrace R`, beside the `hitch:`
-  lines of the same frames (census.md 122).
+  lines of the same frames (census.md 123).
 - **Hops** (`InputCmd`, src/game/cmd.cpp; docs/behavior/kart_driving.md).
   The hop is the pedal input the cabinet is set to
   (`InputCmd_GetJumpMode`): the brake added to the held accelerator (the

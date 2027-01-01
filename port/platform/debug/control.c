@@ -318,7 +318,7 @@ static float path_bend(void* manager, int total, int at, float t, float ahead) {
  */
 /* With MKGP2PC_HITCH_LOG, the driver's items and drifts go in the log
  * beside the "hitch:" lines, to tell what a frame's new pipelines or
- * textures came with (docs/port/census.md 122). */
+ * textures came with (docs/port/census.md 123). */
 static int auto_events(void) {
   static int on = -1;
   if (on < 0) {
