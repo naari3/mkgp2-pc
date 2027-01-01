@@ -30,7 +30,8 @@ A road seen at a low angle shrinks far more in depth than in width. The chip
 can take 2 or 4 samples along the depth and then uses a larger level, so the
 road stays sharp further out. The game asks for it with `GX_ANISO_4` on its
 roads and kerbs. Aurora's own default reads that as 16 samples: the far road
-was sharper than on the console, by up to two levels. `video_aurora.c` now
+was sharper than on the console, by up to two levels. In the pictures the
+seams of the Mario cup's road become slightly softer, no more. `video_aurora.c` now
 sets 4, so the game's 2 and 4 are 2 and 4.
 
 ## Levels painted by hand
@@ -42,8 +43,10 @@ them). Aurora recognises them and moves the level by the picture's
 resolution, so that at a higher resolution the fade still begins where the
 console begins it. It also switched the samples along the depth off for
 them, which the chip does not: on a road with such a texture, level 2 came
-where the console shows level 0, so markings went soft and faded far too
-near. A changed copy of `lib/gfx/texture.cpp` keeps the samples on
+where the chip takes level 0. **Seen in Bowser's Castle (KP cup)**: the road is
+an iron grating over lava, and its far part was a flat grey sheet; now the
+grating and the lava show up to the horizon. (With high-resolution pictures on
+it did not happen: their levels were reduced from the first.) A changed copy of `lib/gfx/texture.cpp` keeps the samples on
 (`mkgp2_aurora_changed` in `port/gfx/CMakeLists.txt`).
 
 ## High-resolution pictures
