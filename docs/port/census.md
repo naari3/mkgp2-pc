@@ -4860,3 +4860,26 @@ The attract mode's demo races have no fog and seldom look down the road, so
 Grand Prix races: the play `menus` of `screen_check.py` with the cup written at
 retrace 2000 (`w32 g_cupId ...`) and the automatic driver from 2900, which
 gives the same frames every run.
+
+## 108. The candidate moved to 538ea5d2 (2027-01-01)
+
+Two PRs between `e9dffe2e` and `538ea5d2` change the picture: 301 (fog in the
+distance, section 106) and 306 (textures with levels, section 107). PR 305
+changes the no-graphics build's calendar. Checked, Linux unless said:
+
+- `screen_check.py` boot, menus, card, test and a GP race to its goal: 49
+  pictures, 39 equal to `e9dffe2e` to the pixel. The other 10 are pictures of
+  the race (YI cup): 3,300 to 7,100 of 1.3 million pixels, 119 to 685 of them
+  by more than 16 of 255; the two looked at closely differ in the seams of
+  the far road. With the fog repair alone all 49 were equal.
+- The demo races of the DK, KP and DN cups (84 pictures), fog
+  only: 0 pixels differ. The demo has no fog, so this says nothing about it.
+- Grand Prix races, 8 cups, the short and the long first course, 13 pictures
+  each, the same frames in both: 66 of 201 pictures compared are equal. The others
+  were looked at by their greatest differences: DN cup's sky, the far grating
+  of the KP cup, the far road of the RB cup; the rest is seams and kerbs.
+- `windows_check.py --build`: all parts passed under Wine (the self-test on a
+  second run, see the last point).
+- Cards: `card_life.py --games 2`, 0 problems. The self-test failed at first
+  only because `MKGP2_ISO` was exported in the shell that ran the check; it
+  passes, and `windows_check.py` now takes the variable out for that part.
