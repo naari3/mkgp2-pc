@@ -1302,6 +1302,11 @@ int __wrap_main(int argc, char** argv) {
   config.appName = "mkgp2-pc";
   config.logCallback = &log_callback;
   config.imGuiInitCallback = &mkgp2pc_ui_init;
+  /* Textures drawn with no high-resolution picture (docs/port/hires_textures.md
+   * "Finding what is not replaced"): with MKGP2PC_HIRES_MISSES=1 Aurora logs
+   * every texture key it found no picture for, once, and writes the texture
+   * as DDS into <cache>/texture_dumps (port/tools/hires_misses.py sorts them). */
+  config.allowTextureDumps = getenv("MKGP2PC_HIRES_MISSES") != NULL;
   /* The picture shown is the copy the game makes of its frame buffer at
    * the end of a frame (GXCopyDisp), as on the console, not the frame
    * buffer itself: the copy stays when no new frame is drawn, which is what

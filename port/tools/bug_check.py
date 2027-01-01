@@ -34,7 +34,10 @@ class Report(B.Report):
 
 
 def line(path, text, after=None):
-    return "%s:%d" % (os.path.basename(path), B.line_after(path, after, text) if after else B.line_of(path, text))
+    """file:line of a source line (path absolute or from the repository root;
+    a patched unit's copy is used as the build compiled it)."""
+    rel = os.path.relpath(path, ROOT)
+    return "%s:%d" % (os.path.basename(path), B.line_after(rel, after, text) if after else B.line_of(rel, text))
 
 
 def gfx_env(args, k=0):
@@ -415,7 +418,188 @@ def check_cpu_timers(args):
     return rep
 
 
+def versus(args, name, probes, course=None, limit=90):
+    """Two linked copies under gdb (network versus, the first up is the host)
+    through the menus to a race on autodrive, limit seconds of it. course:
+    the course both cabinets choose (g_courseSelection, by the wheel)."""
+    runs = []
+    try:
+        for k in range(2):
+            env = {"MKGP2PC_LINK_MODE": "network", "MKGP2PC_HZ": "60", "MKGP2PC_LINK_PORT": str(args.control + 310),
+                   "MKGP2PC_LINK_PACE": "0"}
+            env.update(gfx_env(args, k))
+            runs.append(B.Run(args, "%s%d" % (name, k + 1), probes, env=env, port_offset=k))
+            time.sleep(3)
+        for r in runs:
+            r.send("wait 600", "coin")
+        end = time.time() + (900 if args.gfx else 400)
+        while time.time() < end:
+            st = [r.status() for r in runs]
+            if all(d.get("flow") == "4" for d in st):
+                for r, d in zip(runs, st):
+                    r.race_from = int(d["retrace"])
+                break
+            for r, d in zip(runs, st):
+                if course is not None and d.get("scene") in ("23", "25"):
+                    sel = int(r.send("u32 g_courseSelection")[1][0].split()[-1], 16)
+                    if sel != course:
+                        r.send("press %s 4" % ("right" if sel < course else "left"), "wait 15")
+                        continue
+                r.send("press item 4")
+            time.sleep(0.7)
+        for r in runs:
+            r.wait_race_started(600 if args.gfx else 300)
+            r.send("autodrive on")
+        end = time.time() + limit
+        while time.time() < end:
+            time.sleep(min(15, max(0, end - time.time())))
+            print("  " + " | ".join("retrace %s flow %s link_error %s" % (d.get("retrace"), d.get("flow"), d.get("link_error"))
+                                    for d in (r.status() for r in runs)), flush=True)
+    finally:
+        for r in runs:
+            r.stop()
+    return runs
+
+
+def check_vs_cpu(args):
+    """The versus host's think box (clEnemyThinkBoxVSsvr) for the computer
+    karts: every kart draws its items from kart 0's list, and the test for
+    a computer DK ahead never holds, so the reference kart is always the
+    first one."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "clEnemyThinkBox.cpp")
+    item = {"name": "vsitem", "loc": line(f, "            ctrl->SetPendingItem(item);", "void clEnemyThinkBoxVSsvr::UpdateKart("),
+            "vals": {"kart": "kart", "item": "item", "list": "(int)(items - g_aiItemLists[0].ids)",
+                     "own": "g_clEnemyParam->itemListIds[kart]", "first": "g_clEnemyParam->itemListIds[0]"}}
+    speed = {"name": "vsspeed", "loc": line(f, "        if (usePrimary)", "void clEnemyThinkBoxVSsvr::CalcTargetSpeed("),
+             "vals": {"kart": "kart", "use": "usePrimary", "rank": "drank"}}
+    runs = versus(args, "vs-cpu", [B.MENU_PROBE, item, speed], limit=120)
+    items = [r for run in runs for r in run.records("vsitem")]
+    speeds = [r for run in runs for r in run.records("vsspeed")]
+    if not items:
+        rep.unseen("every computer kart draws from kart 0's list", "no computer kart took an item box in the versus race")
+    else:
+        own = sorted({(r["kart"], r["own"]) for r in items})
+        rep.agree("every computer kart draws from kart 0's list",
+                  len({r["list"] for r in items}) == 1 and len({r["first"] for r in items}) == 1,
+                  "%d items given; list drawn from (offset in ints) %s; kart 0's list id %s"
+                  % (len(items), sorted({r["list"] for r in items}), sorted({r["first"] for r in items})))
+        # FillItemListIds picks each kart's list with PseudoRandom_NextIndex, which in versus returns the
+        # frame's shared seed: every kart gets the same list, so drawing from kart 0's changes nothing
+        rep.add("the computer karts' own lists in versus", "no effect" if len({o for _, o in own}) == 1 else "DIFFERS",
+                "karts and their own list ids %s: all the same (PseudoRandom_NextIndex gives the frame's shared "
+                "seed in versus), so kart 0's list is each kart's own" % own)
+    if not speeds:
+        rep.unseen("the computer DK test never holds", "CalcTargetSpeed was not reached")
+    else:
+        rep.agree("usePrimary stays 1 (the test of a computer DK ahead compares the kart's rank with itself)",
+                  all(r["use"] == 1 for r in speeds),
+                  "%d calls, karts %s, ranks %s, usePrimary %s" % (
+                      len(speeds), sorted({r["kart"] for r in speeds}), sorted({r["rank"] for r in speeds}),
+                      sorted({r["use"] for r in speeds})))
+    return rep
+
+
+def check_vs_course(args):
+    """The versus course screen moves the agreed course to the middle; its
+    page test is this cabinet's own selection > 8, so with course 8 (on the
+    second page) chosen the row starts 640 pixels off."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "flow_course.cpp")
+    pick = {"name": "pick", "loc": line(f, "    if (selection > 8) {", "inline void clFlowCourse::MovePickToCenter() {"),
+            "vals": {"selection": "selection", "selected": "selected", "timer": "timer",
+                     "layoutx": "g_courseRowLayouts[selected].x"}}
+    runs = versus(args, "vs-course", [B.MENU_PROBE, pick], course=8, limit=5)
+    rs = [dict(r, cab=k) for k, run in enumerate(runs) for r in run.records("pick", race_only=False)]
+    if not rs:
+        rep.unseen("course 8 page test", "the pick did not move")
+        return rep
+    eight = [r for r in rs if r["selected"] == 8]
+    rep.agree("with course 8 agreed and chosen, the test (selection > 8) fails, so the row moves from its first-page place",
+              bool(eight) and all(r["selection"] == 8 for r in eight),
+              "%d frames of the move; (cabinet, own selection, agreed) %s; row x %s"
+              % (len(rs), sorted({(r["cab"], r["selection"], r["selected"]) for r in rs}), sorted({r["layoutx"] for r in rs})))
+    return rep
+
+
+def card_run(args, name, probes, card, cup=None, plays=1, limit=900):  # cup: a CUP_* name
+    """One copy under gdb with the card unit on and card in its slot. Each
+    play: a coin, the card, the item button through the screens (cup: set
+    on the round screen, before the round is decided), and for all but the
+    last play the race on autodrive to the title, so the card is written."""
+    env = dict(gfx_env(args), MKGP2PC_CARD="1")
+    if not args.gfx:
+        env["MKGP2PC_FAST"] = "1"
+    run = B.Run(args, name, probes, env=env)
+    shutil.copy(card, os.path.join(run.work, "card.bin"))
+    try:
+        run.send("wait 600")
+        for play in range(plays):
+            last = play == plays - 1
+            run.send("coin", "wait 20", "card", "wait 120")
+            end, moved, raced = time.time() + limit, False, False
+            while time.time() < end:
+                d = run.status()
+                if d.get("flow") == "4":
+                    if last:
+                        run.race_from = int(d["retrace"])
+                        break
+                    if not raced and d.get("race_started") == "1":
+                        run.send("autodrive on")
+                        raced = True
+                elif raced and d.get("flow") == "3" and d.get("scene") == "2":
+                    break
+                if cup and not moved and d.get("scene") == "27":
+                    run.mailbox("set var g_cupId = %s" % cup)
+                    moved = run.mailbox_done()
+                run.send("press item 4", "wait 40")
+            else:
+                raise RuntimeError("%s: play %d did not get through" % (name, play + 1))
+    finally:
+        run.stop()
+    return run
+
+
+def check_last_items(args):
+    """With a card: the item screen asks whether to take the last items
+    again. The test that the player owns them looks three times at the first
+    one, and the two answers appear at once (integer fade)."""
+    rep = Report("original_bugs.md")
+    if not args.card:
+        rep.unseen("last items prompt", "needs --card (a card the game wrote, e.g. by card_life.py)")
+        return rep
+    own = {"name": "own", "loc": "clFlowItem.cpp:%d" % B.line_of("src/game/clFlowItem.cpp", "                ok = player->HasItem(id);"),
+           "vals": {"i": "i", "id": "id", "s0": "player->selected[0]", "s1": "player->selected[1]",
+                    "s2": "player->selected[2]"}}
+    fade = {"name": "fade", "loc": "clFlowItem.cpp:%d" % B.line_of("src/game/clFlowItem.cpp", "        groups[ASK_NEW]->sprite->alpha = alpha;"),
+            "vals": {"timer": "timer", "alpha": "alpha"}}
+    run = card_run(args, "last-items", [B.MENU_PROBE, own, fade], args.card, cup="CUP_KP", plays=2)  # Koopa cup: items chosen
+    rs = run.records("own", race_only=False)
+    if not rs:
+        rep.unseen("the three checks look at the first item", "the item screen did not check the last items")
+    else:
+        frames = {}
+        for r in rs:
+            frames.setdefault(r["f"], []).append(r)
+        full = [v for v in frames.values() if len(v) == 3]
+        rep.agree("the three passes all look at the first of the last items",
+                  bool(full) and all(len({r["id"] for r in v}) == 1 for v in full),
+                  "per check: (last items, item ids checked in passes 0-2) %s"
+                  % [((v[0]["s0"], v[0]["s1"], v[0]["s2"]), [r["id"] for r in v]) for v in frames.values()])
+    fs = run.records("fade", race_only=False)
+    if not fs:
+        rep.unseen("the answers' fade-in", "the question was not asked")
+    else:
+        rep.agree("the answers do not fade: alpha 0 until frame 5, then 1",
+                  {round(r["alpha"], 3) for r in fs} <= {0.0, 1.0},
+                  "(frame of the question, alpha) %s" % sorted({(r["timer"], round(r["alpha"], 3)) for r in fs}))
+    return rep
+
+
 CHECKS = {
+    "last-items": check_last_items,
+    "vs-cpu": check_vs_cpu,
+    "vs-course": check_vs_course,
     "bag": check_bag,
     "mushroom": check_mushroom,
     "banana-voice": check_banana_voice,
@@ -438,6 +622,7 @@ def main():
     ap.add_argument("--exe", default=None)
     ap.add_argument("--work", default=os.path.join(ROOT, "build", "bug_check"))
     ap.add_argument("--control", type=int, default=29960)
+    ap.add_argument("--card", help="a card file the game wrote (card_life.py makes one), for the card checks")
     ap.add_argument("--gfx", action="store_true", help="the graphics build (build/pc-gfx/cmake/mkgp2-gfx) on Xvfb")
     ap.add_argument("--display", type=int, default=140)
     ap.add_argument("--shots", default=None, help="--gfx: keep pictures here")

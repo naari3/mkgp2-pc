@@ -4668,7 +4668,35 @@ documents. Checked on the same tree:
   `camtest0N.jpg` are not opened by anything (docs/unused_content.md).
 - The attract mode's race is not a film but a race run by the game.
 
-## 101. The drawing commands compared with main.dol's (2026-12-31)
+## 101. Textures drawn without their high-resolution picture (2026-12-31)
+
+`MKGP2PC_HIRES_MISSES=1` (new) turns on Aurora's report of texture keys it
+found no picture for; `port/tools/hires_misses.py` sorts the keys of any
+number of logs into made-but-not-used, not made (the texels are in a disc
+file) and made by the game (in none). Linux graphics build of main
+`af903820c`, 16:9, folder made by `mkgp2-hires --scale 2 --models
+--scale-courses 4` (8,942 pictures), 142 logs:
+
+- screen_check plays boot, gp (to the podium), menus, card, test and all 55
+  `course_*`; extra_plays giveitems 0x01-0x9E (each item used by the player
+  and by two computer karts), attract, testmode (all pages), continue;
+  sanitize_play the eight challenge games, and time attack and Grand Prix of
+  cup 1 with a card.
+- 2 keys without a picture, both made by the game: the race's shadow texture
+  (`clShadow` in clGameSingle.cpp, 512x512 I4, in 82 logs) and a 128x128
+  CMPR sphere picture of the surroundings shown on an item (one log; the
+  three-minute search of every disc file, raw and unpacked, finds no copy).
+  0 made but not used, 0 not made.
+- The check of the check: with a folder of one picture the boot play alone
+  logs 209 keys, and the disc search names a file for 208 of them (the
+  209th is the shadow texture).
+
+So the folder covers everything of the disc the game drew here; what still
+shows at the original size is what the game draws itself (the shadow, the
+reflection, frame copies, the camera picture), a texture whose picture has
+not arrived yet, and one refused for lack of address space (`space:` line).
+
+## 102. The drawing commands compared with main.dol's (2026-12-31)
 
 Until now the checker compared a drawing function up to its GX calls. Now
 the calls themselves are compared, and what the GX library makes of them
