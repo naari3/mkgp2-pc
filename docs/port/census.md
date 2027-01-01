@@ -5076,3 +5076,16 @@ things of the play stayed for the next one, in every build so far:
 - voices and music of the result screens over the silent title.
 
 All repaired; a play that ends by itself is as before.
+
+## 120. The candidate moved to 6339552f3 (2027-01-02)
+
+PR 338 to 342 since `470576941` (section 118).
+
+- Pictures: `screen_check.py`, plays boot, menus, card, test, gp: 49 pictures, all
+  equal to the last candidate's to the pixel.
+- The game's own part of a frame: median 1.9 ms, 99 % 2.7 ms against 2.0 and 2.6 ms, no
+  difference ([soak.md](soak.md)).
+- Cards: `card_life.py --games 2`, 0 problems. A linked versus left through the Esc menu
+  at 8 places, and a whole versus after each: `vs_leave.py`, [leave_check.md](leave_check.md).
+- Wine: `windows_check.py --build` on fresh builds of this commit, every check.
+- Not tried: real Windows.

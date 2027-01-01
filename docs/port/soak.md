@@ -131,6 +131,8 @@ drawing:
 | the same with PR 330 and 332 | 2.0 ms | 2.8 ms | 3.2 ms |
 | b2af5f4e1, a second time | 2.0 ms | 2.8 ms | 3.4 ms |
 | `470576941`, PR 334's answers of the media board in the trail too | 2.0 ms | 2.8 ms | 3.2 ms |
+| `470576941`, later the same day | 2.0 ms | 2.6 ms | 3.4 ms |
+| `6339552f3`, in turn with it | 1.9 ms | 2.7 ms | 3.7 ms |
 
 (Each frame's shortest of the five runs, so that what the machine did besides is left
 out: a hitch the recording made would come at the same frame every time.) No difference beyond that

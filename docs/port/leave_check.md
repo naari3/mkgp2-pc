@@ -37,8 +37,8 @@ another one. What matters is a value that reaches the next play.
    next play found a card inside and went on with it: no card put in, no card
    sold, the name, the cup progress and the items of the player before. Now the
    unit lets go of it when the title comes (`mkgp2pc_card_give_back`, log
-   `card: given back`). It holds what was last written, normally after the
-   last finished race. A card that was just bought and never written is
+   `card: given back`). It holds what was last written: a race is
+   written at the end of its result screens, so one left before that is not on it. A card that was just bought and never written is
    gone with the play. The other rows (class, character, cup) go on with the card, as the
    game's continue does.
 2. **Races in a row.** After a continue, `g_roundCount`, `g_prevRaceResult` and
@@ -67,3 +67,18 @@ The heap's numbers in the last lines move by themselves while the title stands
 (about 500 frames after it came up the attract loop's own screens are read, and
 the 2,104,320 bytes in 192 blocks become 7 MB in 2,338): a play left right at
 its end can show that, and it is not a leak.
+
+## With a card in a linked versus
+
+`port/tools/vs_leave.py`: two linked copies with a card each, one leaves to the
+title, the other gets the link error screen and leaves that the same way. Left at the card
+entry (card still at the slot, just taken in), the character selection, the loading, in
+the race, at the goal, on the result screen and 10 s into it. Each time:
+
+- Both cards came out of the units, whole, with every value as it went in: in a versus
+  nothing is written before the end of the result screens. So a race left even on
+  the results counts for neither card, no WIN, LOSE or coins (the card that the cable or the power
+  goes away from on the cabinet does not have it either).
+- The next versus linked, both copies agreed on the ranks, and each card counted exactly that one game.
+
+Before the card was given back, it stayed in the unit, and the next play, whoever's it was, wrote it.
