@@ -16,6 +16,10 @@ the invitation and the rules (`clCSPartsChallenge`,
 scene goes to the race scene again with `g_cupId` moved to the challenge
 (cups 9 to 16; screen_flow.md). `ChallengeDemo_Create` plays the demo, then
 `MiniGame_CreateByCupId` makes the game on the cup's short course.
+*Measured: mkgp2-pc reach_check (2027-01-01)*: a first win of the
+Rainbow cup's round 4 and of its round 8 gave the invitation, the rules and
+the challenge, with JPN, ENG(A) (English rules, card text) and ENG (English
+rules, the text without card play).
 
 ## Shared rules
 
@@ -34,7 +38,8 @@ scene goes to the race scene again with `g_cupId` moved to the challenge
   | YI | 60 / 50 | 60 / 50 | 60 / 50 |
   | DN | 30 / 30 | 30 / 30 | 30 / 30 |
 
-  (front / URA round)
+  (front / URA round). *Measured: challenges*: each game's clock began at
+  the 50cc front value above.
 - The course data (`MiniGame_GetCourseData`) comes from
   `g_miniGameCourseData` without card play and `g_miniGameCardCourseData`
   with it; only the Rainbow rival differs between the two (below).
@@ -46,8 +51,12 @@ scene goes to the race scene again with `g_cupId` moved to the challenge
   (`SetChallengeCoins`, `AddChallengeCoins`, src/game/CoinMilage.cpp).
 - With card play any coins count as a win for the finish voice
   (`clCGame::PlayResultSounds`).
-- No coins are lost in a challenge (`losesCoins = 0`; YI also turns the coin
-  speed bonus off).
+- No coins are lost in a challenge. Only YI turns the coin loss off
+  (`losesCoins = 0`, and the coin speed bonus too); in the others
+  `losesCoins` stays set and a wall bump still calls `LoseHitCoin`, but
+  `CoinSystem_RemoveCoins` takes nothing on a course without coins
+  (`g_coinRowCount` 0) *(measured: challenges: in MR, DK, WC, PC, RB and DN
+  bumps asked for coins and none went; KP's kart is not a `clCarObject`)*.
 
 ## The games
 

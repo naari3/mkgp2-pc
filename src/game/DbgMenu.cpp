@@ -167,24 +167,7 @@ extern void GXLoadTexObj(void *obj, int id);
 extern void GXLoadTlut(void *obj, int id);
 }
 
-/* Joints of the test course. The ten names open the unit's .rodata and no
- * code reads them, so whatever held them was written when the file was
- * parsed and dropped afterwards. CourseEnvironment.cpp's zone object lists
- * name the same ten joints in the same order and also open that unit's
- * .rodata with them, so both files got them from one header.
- * ASSUMED: a static list nothing uses here, until that header exists. */
-static const char *s_testCourseJointNames[10] = {
-    "test_course_ph_pos_a_joint",
-    "test_course_ph_pos_b_joint",
-    "test_course_ph_pos_c_joint",
-    "test_course_p_flower_joint",
-    "test_course_kinopio_byebye_joint",
-    "test_course_kinopio_jump_joint",
-    "test_course_kinopio_sit_joint",
-    "test_course_f_ship_joint",
-    "test_course_start_gate_joint",
-    "test_course_coconut_joint",
-};
+#include "game/TestCourseObjects.h"
 
 class clHidaka_test00 : public clHidaka_base {
 public:
@@ -596,14 +579,14 @@ static void ResetParticlePool() {
     }
 }
 
-static void Vtx(float *p, float *t) {
-    GXParam1f32(p[0]);
-    GXParam1f32(p[1]);
+static void Vtx(float *pos, float *uv) {
+    GXParam1f32(pos[0]);
+    GXParam1f32(pos[1]);
     GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
-    GXTexCoord1f32(t[0]);
-    GXTexCoord1f32(t[1]);
-    GXTexCoord1f32(t[0]);
-    GXTexCoord1f32(t[1]);
+    GXTexCoord1f32(uv[0]);
+    GXTexCoord1f32(uv[1]);
+    GXTexCoord1f32(uv[0]);
+    GXTexCoord1f32(uv[1]);
 }
 
 static void OrbitOffset(Vec *v, clHidaka_test02 *self, float distance) {
@@ -1312,11 +1295,11 @@ clHidaka_test04::clHidaka_test04() {
     DbgScene_PreloadResourceTree(g_dbgParticleResTree);
 }
 
-/* Puts particle h anywhere on the 640x480 screen. MWCC works out call
+/* Puts particle anywhere on the 640x480 screen. MWCC works out call
  * arguments from the last to the first: y is drawn before x. */
-static inline void PlaceAtRandom(int h) {
+static inline void PlaceAtRandom(int particle) {
     float y = Rand_RangeFloat(0.0f, 480.0f);
-    Particle_SetPos(h, Rand_RangeFloat(0.0f, 640.0f), y);
+    Particle_SetPos(particle, Rand_RangeFloat(0.0f, 640.0f), y);
 }
 
 /* "04:Anm Test": starts a particle at a random place each frame. The

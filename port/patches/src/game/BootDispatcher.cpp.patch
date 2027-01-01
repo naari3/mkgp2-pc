@@ -1,6 +1,6 @@
 --- a/src/game/BootDispatcher.cpp
 +++ b/src/game/BootDispatcher.cpp
-@@ -316,6 +316,18 @@ void BootDispatcher(unsigned char *serviceMode)
+@@ -310,6 +310,18 @@ void BootDispatcher(unsigned char *serviceMode)
      } else
          g_bootDeviceCheck = 1;
      SpriteHandle_InitSystem();
@@ -19,7 +19,7 @@
      if (g_bootDeviceCheck == 1) {
          unsigned char card = 1, other = 1;
          if (!g_cardRwAvailable || g_cardRwOff == 1) card = 0;
-@@ -359,6 +371,12 @@ void BootDispatcher(unsigned char *serviceMode)
+@@ -353,6 +365,12 @@ void BootDispatcher(unsigned char *serviceMode)
          if (ServiceButton_Handler() == 1) Game_Shutdown();
      }
      BootPCBCheck_Exit();
@@ -32,7 +32,7 @@
      if (!g_backupData.options.debugDisplay) {
          SetSyncTarget(SYNC_BOOT_NOTICE);
          BootNotice notice;
-@@ -370,6 +388,9 @@ void BootDispatcher(unsigned char *serviceMode)
+@@ -364,6 +382,9 @@ void BootDispatcher(unsigned char *serviceMode)
              EndLinkedFrame();
          }
      }

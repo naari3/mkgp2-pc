@@ -8,7 +8,7 @@
  typedef clInputInterface InputPlayer;
  
  /* The debug scenes derive from clHidaka_base (all inline, in its own header:
-@@ -1377,6 +1378,8 @@ unsigned char clHidaka_test07::Update() {
+@@ -1360,6 +1361,8 @@ unsigned char clHidaka_test07::Update() {
  }
  
  void clHidaka_test07::Draw() {

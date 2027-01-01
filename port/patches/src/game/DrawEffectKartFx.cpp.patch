@@ -1,5 +1,3 @@
-diff --git a/src/game/DrawEffectKartFx.cpp b/src/game/DrawEffectKartFx.cpp
-index c720cdef7..b283e687c 100644
 --- a/src/game/DrawEffectKartFx.cpp
 +++ b/src/game/DrawEffectKartFx.cpp
 @@ -2059,10 +2059,20 @@ void KartFx_DriftBlur_Update(DrawEffect *self) {

@@ -31,7 +31,7 @@
 extern "C" {
 extern const Vec2 g_itemPanelFacePartOffsets[6];
 }
-inline void SetMarkPos(clFaceEffect *m,float px,float py) { m->x=px; m->y=py; }
+inline void SetMarkPos(clFaceEffect *effect,float px,float py) { effect->x=px; effect->y=py; }
 inline void clMrrFace::DrawPanelMark(unsigned char enabled,float x,float y,float scale) {
     SetMarkPos(mark,x,y);
     mark->scale=scale;
@@ -72,7 +72,8 @@ clMrrItemEffect::~clMrrItemEffect() {}
 
 /* The explosion burst behind a used item: grows and turns in over 10
  * frames, then shrinks and fades over 10. It always returns 1, so the
- * caller never frees it (original_bugs.md). */
+ * caller would never free it; in play the icon goes first, 8 frames in
+ * (original_bugs.md). */
 bool clMrrItemEffect::Draw(unsigned char draw) {
     bool result = 1;
     ResCtrl c;
