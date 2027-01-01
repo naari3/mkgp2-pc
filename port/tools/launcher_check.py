@@ -393,8 +393,13 @@ def bad(wine, name):
             f.write(u16(f"[settings]\niso={disc_of(d, name)}\n"))
     log = wine.run(d)
     got = variables(log.splitlines())
-    if os.path.exists(os.path.join(d, "gfx.log")):
-        os.remove(os.path.join(d, "gfx.log"))
+    for _ in range(50):   # the stand-in may still be closing it (Windows)
+        try:
+            if os.path.exists(os.path.join(d, "gfx.log")):
+                os.remove(os.path.join(d, "gfx.log"))
+            break
+        except PermissionError:
+            time.sleep(0.1)
     out, code = wine.window(d, 0)
     if got:
         STARTS[name] = got
