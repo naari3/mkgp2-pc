@@ -1,6 +1,29 @@
+diff --git a/src/game/DrawEffectKartFx.cpp b/src/game/DrawEffectKartFx.cpp
+index c720cdef7..b283e687c 100644
 --- a/src/game/DrawEffectKartFx.cpp
 +++ b/src/game/DrawEffectKartFx.cpp
-@@ -3079,7 +3079,12 @@ void KartFx_Star_Update(DrawEffect *self) {
+@@ -2059,10 +2059,20 @@ void KartFx_DriftBlur_Update(DrawEffect *self) {
+     if (self->variant == DRIFTBLUR_FRONT) self->slot.alpha = opacity;
+     else self->slot.alpha = opacity;
+     self->slot.alpha *= self->work.blur.strength;
++#ifdef __MWERKS__
+     static RayColors s_rayColors[2] = {
+         { { { 0.5f, 1.5f, 0.5f }, { 0.0f, 0.0f, 1.0f } } },
+         { { g_driftBlurKartColors.entries[0], g_driftBlurKartColors.entries[1] } }
+     };
++#else
++    /* MWCC folds g_driftBlurKartColors into the table's data; GCC would fill
++     * it at the first call instead, which the checker sees as zeros at that
++     * call (docs/port/reach_check.md). The same values, as data. */
++    static RayColors s_rayColors[2] = {
++        { { { 0.5f, 1.5f, 0.5f }, { 0.0f, 0.0f, 1.0f } } },
++        { { { 1.2f, 0.4f, 0.4f }, { 0.8f, 0.6f, 0.0f } } }
++    };
++#endif
+     RayColors *colors = &s_rayColors[self->work.driftBlur.kartColors];
+     Vec3_Lerp(&self->slot.color, colors->entries[1], colors->entries[0], self->work.blur.t);
+     self->HideInFirstPerson();
+@@ -3079,7 +3089,12 @@ void KartFx_Star_Update(DrawEffect *self) {
          float pitch[3] = { DEG_TO_RAD(-10.0f), 0.0f, DEG_TO_RAD(10.0f) };
          /* Per character; the last two have no entry
           * (docs/notes/original_bugs.md). */

@@ -124,7 +124,11 @@ buttons `devup`, `devdown`, `devstart`, `devsub` (they do something only
 with debugging on). What the port holds down is added to the keyboard and
 controller: a button is down when either holds it. Everything goes into the
 recording of inputs, so a dump made during a driven session replays
-([`dumps.md`](dumps.md)).
+([`dumps.md`](dumps.md)). The build without graphics has no dump; there
+`MKGP2PC_RECORD=<folder>` keeps the same recording and the command `record`
+writes it out ([`crash_trail.md`](crash_trail.md)). The `w32` and `call`
+steps are not in it: `reach_check.py --record` notes them with the retrace
+they took effect ([`reach_check.md`](reach_check.md)).
 
 Time:
 

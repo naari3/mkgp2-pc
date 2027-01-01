@@ -66,9 +66,14 @@ typedef struct { char* class; uint32_t off; } Wide;
 static Wide s_wide[16];
 static int s_nwide;
 static uint32_t s_freeToHeap = ~0u; /* OSFreeToHeap, in s_fn: hooked, not compared */
-static struct { uint32_t at, seen; } s_cell[4096]; /* addresses of such integers, a hash table */
-static uint32_t s_clock; /* hooked calls so far: an object no method was called on for long is gone */
-#define ALIVE 30000u
+/* Addresses of such integers, a hash table. seen: ~0u a variable that is
+ * always there, 1 an object's (from the first call of a method on it), 0 gone
+ * (its block freed or its stack frame left). An object stays known for as long
+ * as it lives: functions of other classes read its integers too, long after
+ * the last call of a method (KartDriver::GetItemCollision the item flags of
+ * ItemEffectBus), and until 2027-01-01 a count of 30,000 calls without one
+ * made the checker read both words the wrong way round then (reach_check.md). */
+static struct { uint32_t at, seen; } s_cell[4096];
 static uint32_t* s_foreign;
 static char** s_foreignName;
 static int s_nforeign;
@@ -173,7 +178,7 @@ static void frames_left(uint32_t sp) {
     uint32_t a = s_onStack[i], h = (a >> 3) * 2654435761u >> 20;
     if (a >= sp) { s_onStack[n++] = a; continue; }
     while (s_cell[h].at && s_cell[h].at != a) h = (h + 1) & 4095;
-    if (s_cell[h].at) s_cell[h].seen = s_clock - ALIVE;
+    if (s_cell[h].at) s_cell[h].seen = 0;
   }
   s_nonStack = n;
 }
@@ -182,7 +187,7 @@ static void frames_left(uint32_t sp) {
 static void block_freed(uint32_t block) {
   uint32_t size = block ? *(uint32_t*)(uintptr_t)(block - 0x20 + 8) : 0;
   for (int h = 0; h < 4096; h++)
-    if (s_cell[h].at && s_cell[h].seen != ~0u && s_cell[h].at - block < size) s_cell[h].seen = s_clock - ALIVE;
+    if (s_cell[h].at && s_cell[h].seen != ~0u && s_cell[h].at - block < size) s_cell[h].seen = 0;
 }
 static void enter_cell(uint32_t a, uint32_t sp) {
   if (a - sp < 0x800000u) {
@@ -192,12 +197,17 @@ static void enter_cell(uint32_t a, uint32_t sp) {
     if (k == s_nonStack) s_onStack[s_nonStack++] = a;
   }
   uint32_t h = (a >> 3) * 2654435761u >> 20;
-  for (int k = 0; k < 4096; k++, h = (h + 1) & 4095)
-    if (!s_cell[h].at || s_cell[h].at == a) {
-      s_cell[h].at = a;
-      if (s_cell[h].seen != ~0u) s_cell[h].seen = s_clock;
+  int gone = -1; /* the first place of one that is gone, taken when a is new */
+  for (int k = 0; k < 4096; k++, h = (h + 1) & 4095) {
+    if (s_cell[h].at == a) {
+      if (s_cell[h].seen != ~0u) s_cell[h].seen = 1;
       return;
     }
+    if (!s_cell[h].at) break;
+    if (gone < 0 && s_cell[h].seen == 0) gone = (int)h;
+  }
+  if (gone >= 0) h = (uint32_t)gone;
+  if (!s_cell[h].at || gone >= 0) s_cell[h].at = a, s_cell[h].seen = 1;
 }
 static void enter_variable(uint32_t a) { /* one that is always there */
   uint32_t h = (a >> 3) * 2654435761u >> 20;
@@ -208,7 +218,7 @@ static uint32_t halves(uint32_t a, int n) {
   if (n > 4) return a;
   uint32_t c = a & ~7u, h = (c >> 3) * 2654435761u >> 20;
   for (int k = 0; k < 4096 && s_cell[h].at; k++, h = (h + 1) & 4095)
-    if (s_cell[h].at == c) return s_cell[h].seen == ~0u || s_clock - s_cell[h].seen < ALIVE ? a ^ 4 : a;
+    if (s_cell[h].at == c) return s_cell[h].seen ? a ^ 4 : a;
   return a;
 }
 
@@ -973,7 +983,6 @@ int lockstep_enter(uint32_t* sp) {
     return 0;
   }
   f->calls++;
-  s_clock++;
   if (s_nonStack) frames_left((uint32_t)(uintptr_t)sp);
   if (f->wide && sp[2])
     for (int k = 0; k < s_nwide; k++) if (f->wide >> k & 1) enter_cell(sp[2] + s_wide[k].off, (uint32_t)(uintptr_t)sp);

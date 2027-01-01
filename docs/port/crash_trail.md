@@ -399,3 +399,9 @@ geometry instead ([dumps.md](dumps.md)).
 - The control port's `where` and `crash`; the script's `hang`.
 - Later the same day: `trail.bin` in every folder, `MKGP2PC_TRAIL_FILE`,
   `MKGP2PC_FRAME_TRACE` (Step 3).
+- In the evening: the build without graphics writes `MKGP2PC_FRAME_TRACE`
+  too, and with `MKGP2PC_RECORD=<folder>` the inputs its control port gave
+  (`input.txt`, `backup_start.bin`, `card_start.bin`, `trail.bin`,
+  `state.txt`; the port's command `record` writes them). A script file's
+  lines are sorted by retrace when read. `reach_check.py --record` and
+  `replay_check.py` use them ([reach_check.md](reach_check.md)).

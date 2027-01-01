@@ -498,6 +498,84 @@ int mkgp2pc_control_inputs(Mkgp2pcControlInputs* in) {
   return 1;
 }
 
+/* A recording without graphics (MKGP2PC_RECORD=<folder>, the executable
+ * without graphics only): the script's commands and what the control port
+ * puts on the switches and pedals go to <folder>/input.txt as script lines
+ * of the retrace they are applied in, as the graphics build's input.txt has
+ * them; `record` adds what a playback starts from (backup_start.bin,
+ * card_start.bin, trail.bin, state.txt: docs/port/crash_trail.md, Step 3).
+ * The control port's memory writes and calls are not in it. */
+extern void (*mkgp2pc_script_record)(uint32_t at, const char* cmd); /* port/nogfx/input_script.c */
+int mkgp2pc_baseboard_save_start(const char* path);                  /* port/platform/triforce/baseboard.c */
+int mkgp2pc_card_save_start(const char* path);                       /* port/platform/triforce/card_reader.c */
+int mkgp2pc_trail_save(const char* path);                            /* port/nogfx/os_min.c */
+static FILE* s_recFile;
+static char s_recDir[400];
+static void rec_line(uint32_t at, const char* cmd) {
+  if (s_recFile != NULL) {
+    fprintf(s_recFile, "%u %.40s\n", (unsigned)at, cmd);
+  }
+}
+static void rec_open(void) {
+  const char* dir = getenv("MKGP2PC_RECORD");
+  char path[460];
+  if (dir == NULL || *dir == 0 || mkgp2pc_script_record != NULL) {
+    return; /* the graphics build keeps its own */
+  }
+  snprintf(s_recDir, sizeof(s_recDir), "%s", dir);
+  snprintf(path, sizeof(path), "%s/input.txt", s_recDir);
+  s_recFile = fopen(path, "w");
+  if (s_recFile == NULL) {
+    fprintf(stderr, "control: cannot write %s; no recording\n", path);
+    return;
+  }
+  mkgp2pc_script_record = rec_line;
+}
+#ifdef _WIN32
+#define rec_environ _environ
+#else
+extern char** environ;
+#define rec_environ environ
+#endif
+/* what a playback of input.txt starts from; 0 without a recording */
+static int rec_write(void) {
+  char path[460];
+  FILE* f;
+  if (s_recFile == NULL) {
+    return 0;
+  }
+  fflush(s_recFile);
+  snprintf(path, sizeof(path), "%s/backup_start.bin", s_recDir);
+  mkgp2pc_baseboard_save_start(path);
+  snprintf(path, sizeof(path), "%s/card_start.bin", s_recDir);
+  mkgp2pc_card_save_start(path);
+  snprintf(path, sizeof(path), "%s/trail.bin", s_recDir);
+  mkgp2pc_trail_save(path);
+  snprintf(path, sizeof(path), "%s/state.txt", s_recDir);
+  f = fopen(path, "w");
+  if (f != NULL) {
+    fprintf(f, "retrace %u\n", (unsigned)s_at);
+    for (char** e = rec_environ; e != NULL && *e != NULL; e++) {
+      if (strncmp(*e, "MKGP2", 5) == 0) {
+        fprintf(f, "env %s\n", *e);
+      }
+    }
+    fclose(f);
+  }
+  return 1;
+}
+/* a switch or pedal value as the script line that sets it, when it changed */
+static void rec_value(int which, unsigned value, const char* fmt) {
+  static long last[5] = {-1, -1, -1, -1, -1};
+  char cmd[40];
+  if (s_recFile == NULL || last[which] == (long)value) {
+    return;
+  }
+  last[which] = (long)value;
+  snprintf(cmd, sizeof(cmd), fmt, value);
+  rec_line(s_at, cmd);
+}
+
 /* The bring-up executable has no keyboard to merge with: the controls go
  * to the board stand-ins directly, as port/gfx/video_aurora.c does it. */
 static void apply_direct(void) {
@@ -509,22 +587,31 @@ static void apply_direct(void) {
   float steer = in.axisSet[0] ? in.axis[0] : 0.0f;
   steer += (in.button[MKGP2PC_CONTROL_RIGHT] ? 1.0f : 0.0f) - (in.button[MKGP2PC_CONTROL_LEFT] ? 1.0f : 0.0f);
   steer = steer < -1.0f ? -1.0f : steer > 1.0f ? 1.0f : steer;
-  mkgp2pc_jvs_set_analog(0, (uint16_t)(0x8000 + (int)(steer * 0x7FFF)));
-  mkgp2pc_jvs_set_analog(1, in.button[MKGP2PC_CONTROL_ACCEL] ? 0xFFFF : (uint16_t)(in.axis[1] * 0xFFFF));
-  mkgp2pc_jvs_set_analog(2, in.button[MKGP2PC_CONTROL_BRAKE] ? 0xFFFF : (uint16_t)(in.axis[2] * 0xFFFF));
+  const uint16_t an0 = (uint16_t)(0x8000 + (int)(steer * 0x7FFF));
+  const uint16_t an1 = in.button[MKGP2PC_CONTROL_ACCEL] ? 0xFFFF : (uint16_t)(in.axis[1] * 0xFFFF);
+  const uint16_t an2 = in.button[MKGP2PC_CONTROL_BRAKE] ? 0xFFFF : (uint16_t)(in.axis[2] * 0xFFFF);
+  mkgp2pc_jvs_set_analog(0, an0);
+  mkgp2pc_jvs_set_analog(1, an1);
+  mkgp2pc_jvs_set_analog(2, an2);
+  rec_value(0, an0, "an0=%x");
+  rec_value(1, an1, "an1=%x");
+  rec_value(2, an2, "an2=%x");
   sw[2] = (uint8_t)((in.button[MKGP2PC_CONTROL_ITEM] ? 0x20 : 0) | (in.button[MKGP2PC_CONTROL_CANCEL] ? 0x02 : 0));
   if (mkgp2pc_debug_on()) {
     sw[2] |= (uint8_t)((in.button[MKGP2PC_CONTROL_DEVUP] ? 0x80 : 0) | (in.button[MKGP2PC_CONTROL_DEVDOWN] ? 0x40 : 0) |
                        (in.button[MKGP2PC_CONTROL_DEVSUB] ? 0x10 : 0) | (in.button[MKGP2PC_CONTROL_DEVSTART] ? 0x02 : 0));
   }
   mkgp2pc_jvs_set_switches(sw, 5);
-  mkgp2pc_baseboard_set_operator_switches((uint8_t)((mkgp2pc_card_enabled() ? 0 : 0x01) |
-                                                    (in.button[MKGP2PC_CONTROL_TEST] ? 0x40 : 0) |
-                                                    (in.button[MKGP2PC_CONTROL_SERVICE] ? 0x80 : 0)));
+  const uint8_t op = (uint8_t)((mkgp2pc_card_enabled() ? 0 : 0x01) | (in.button[MKGP2PC_CONTROL_TEST] ? 0x40 : 0) |
+                               (in.button[MKGP2PC_CONTROL_SERVICE] ? 0x80 : 0));
+  mkgp2pc_baseboard_set_operator_switches(op);
+  rec_value(3, sw[2], "sw=00,00,%02x");
+  rec_value(4, op, "op=%x");
 }
 
 static void start(void) {
   const char* e = getenv("MKGP2PC_CONTROL");
+  rec_open();
   int port = e != NULL ? atoi(e) : 0;
   struct sockaddr_in a;
   int on = 1;
@@ -1512,6 +1599,14 @@ static void command(Client* c, char* line) {
     say(c, "= 0x%08lx %u", (unsigned long)(uintptr_t)s_scratch, (unsigned)sizeof s_scratch);
     memset(s_scratch, 0, sizeof s_scratch);
     say(c, "ok");
+  } else if (strcmp(word, "record") == 0) {
+    /* MKGP2PC_RECORD: what a playback of input.txt starts from, now */
+    if (!rec_write()) {
+      say(c, "error no recording (MKGP2PC_RECORD=<folder>, the executable without graphics)");
+    } else {
+      say(c, "= retrace %u", (unsigned)s_at);
+      say(c, "ok");
+    }
   } else if (strcmp(word, "call") == 0) {
     cmd_call(c, arg);
   } else if (strcmp(word, "usage") == 0) {
@@ -1537,6 +1632,7 @@ static void command(Client* c, char* line) {
     say(c, "= cardfault <cmd hex|any> <status chars|mute> [times] | off: the card unit answers with an error");
     say(c, "= speed full|<hz>: full speed (F10) on or off while running");
     say(c, "= usage | sym <name> read|u32|u16|f32 <name[+off]|addr> [count] | w32 <name[+off]|addr> <value> | quit");
+    say(c, "= record: with MKGP2PC_RECORD=<folder>, what a playback of its input.txt starts from");
     say(c, "= scratch | call [fork] <name|addr> <v|i|f|d> [word|sym|f:x|d:x|$N|@N|[word] ...] [; rep N; ...; end; w32 word word ...]: game functions on the game's thread");
     say(c, "= and the script commands: coin card back flow=<n>,<e> menu dump debug debugpage sw= an<ch>= op=");
     say(c, "ok");

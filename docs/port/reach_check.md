@@ -234,15 +234,8 @@ off a kart, Bowser's flame on Bowser.
 Three functions differed once each, in one race out of three, all of them
 readers of the kart's 64-bit effect mask (`ItemEffectBus::mask`):
 `KartDriver::GetItemCollision` (1 of 432 calls), `clFRnkDisp::UpdateReaction`
-(1 of 3,001), `Item_Kumo_FollowKart` (1 of 351). `GetItemCollision` only
-tests bits of the mask, so both sides read the same memory differently. The
-checker swaps the two words of that mask (`WIDE` in `lockstep_check.py`):
-`jpn_bus_mask` sets ten masks on the player's kart, flags in either half,
-and calls `GetItemCollision` on it, and all ten agree. The cause is not
-found. The third race, with the checker printing these three functions'
-calls (`table --trace`), met no difference, nor did the second for
-`GetItemCollision` (614 calls) or the third for `UpdateReaction` (3,001).
-They are left out of `lockstep_known.txt` until one is explained.
+(1 of 3,001), `Item_Kumo_FollowKart` (1 of 351). The checker was wrong, not
+the game: see "The checker's 64-bit integers" below.
 
 **A drift of 5 s** (`clRankLog::OnDriftEnd`, the long-drift title) is not
 reached: a drift ends as soon as the kart grips again (response 0.2 or more,
@@ -274,3 +267,94 @@ takes it for a word in the port's order. That is why
 were hooked for this run only (`--skip '^NOTHING$' --only ...`).
 
 Functions never called: 1,263 -> 1,201 (62 more called and compared).
+
+## The checker's 64-bit integers, and a race played again (2027-01-01, evening)
+
+**The three differences of one race.** A 64-bit integer in an object of the
+game has its high word first on the console and its low word first in the
+port, so the checker reads the two words of such a member the other way
+round (`WIDE` in `lockstep_check.py`, `halves` in `port/lockstep/lockstep.c`).
+It knows an object by the calls of its class's methods on it. Until now an
+object counted as gone when 30,000 hooked calls had passed without one, and
+a race frame makes about 13,000 of them (more in a busy one). Functions of
+other classes read the item flags of a kart's `ItemEffectBus` directly
+(`KartDriver::GetItemCollision`, `clFRnkDisp::UpdateReaction`,
+`Item_Kumo_FollowKart`), and `ItemEffectBus::BeginFrame` runs once a frame:
+in a frame with more than 30,000 calls between the two, the checker read
+the flags unswapped. `GetItemCollision` then saw no shield where the kart
+had one: console 1 (hit), port 2 (blocked), which is the difference of the
+first race.
+
+Shown with `direct_calls.py --only checker` on the first kart of the attract
+race: the shield flag is set, `ItemEffectBus::ClearMask` runs on the bus
+(nothing cleared), then 0, 20,000 or 40,000 calls of `WrapInRange`, then
+`GetItemCollision`. Before the fix the 40,000 case differed (console 1,
+port 2) and the others agreed; after it all three agree. The fix: an object
+stays known until its block is freed (`OSFreeToHeap`, as before) or the
+stack frame it stands in is left; a place of one that is gone is taken by
+the next new one. The game has no bug here, and the port none either.
+
+The first race that made the differences could not be played again: the
+checker's build then kept no recording. Whether a busy frame falls between
+`BeginFrame` and one of those readers depends on the race, which is why one
+race in three met one.
+
+**Playing a race again under the checker.** `reach_check.py --record` keeps
+what a playback needs: `frames.txt` (`MKGP2PC_FRAME_TRACE`, now also in the
+build without graphics), `writes.txt` (the control port's `w32` and `call`
+steps at the retrace they took effect, as script lines `ctl:...`) and
+`record/` (`MKGP2PC_RECORD`: the control port, in the build without
+graphics, writes the inputs it gave as `input.txt` with the backup memory,
+the card and `trail.bin` of the start, like a crash folder; its command
+`record` writes them out). `port/tools/replay_check.py <case folder>
+[--lockstep] [--runs N]` plays it back N times and says where each
+playback's `frames.txt` first differs from the recording, whether the trail
+stayed in step, and with `--lockstep` what the checker found.
+
+Two things made the first playbacks drift at the item screen, both fixed:
+the control port's `status` gives the retrace done, one before the one whose
+tick runs the next command; and the script ran its lines in file order and
+stopped at the first one ahead, so lines of `writes.txt` after those of
+`input.txt` came too late (`input_script.c` now sorts them by retrace,
+keeping the file's order within one). After that, `jpn_hit_by` played back
+the same on all 16,534 retraces without the checker. Under the checker:
+REPLAY_RESULT
+
+**Direct calls, more** (`direct_calls.py`). 52 more of the functions no
+play calls are now called and compared, all agreeing with main.dol:
+
+- the steering wheel's effects that no item of a play starts
+  (`clEffectSteering::InitForDelay`, `InitForShake`, `InitForSplit`, then 40
+  frames of `TickAndGet`, with the `Step` and `Reset` of their actions), on
+  the first kart of the attract race;
+- 23 effects no play spawns (water splashes and rings, feathers, mud, oil,
+  Koopa's fire, Wario's gas, the klaxon notes, the drift blur, the toon
+  smoke, the second fade to black...), spawned into the effect pool
+  (`DrawEffect_SpawnDirect`) during the attract race and run for 60 frames
+  by their own update; those that follow a kart get the first kart's driver;
+- the name entry's and the cursor's sounds (`UiSE_*`, `PlayCursorMoveSE`,
+  `PlaySelectChangeSE`), the card text's character table
+  (`CardChar_ToSjis`), and small members on made-up objects
+  (`ItemEffectBus::SnapshotAndClearSpawnFlags`,
+  `clCSPartsContPlayerBT::CountPreparing`, `clCarObject::GetVelocity`,
+  `PlayerData::MarkCourseVisited`, the setters of `clCSKartModel` and
+  `G2DSprite`, and others).
+
+One difference came out: `KartFx_DriftBlur_Update` at its first call. The
+port's compiler fills its table of colours (`s_rayColors`, the second row
+from `g_driftBlurKartColors`) at that call, while MWCC puts the values in
+the data, so the checker read zeros there. The patch writes the values as
+data (`port/patches/src/game/DrawEffectKartFx.cpp.patch`); it does not change
+what the game draws. `PlaySoundDSP` opens a file on the disc and is not
+compared.
+
+Functions never called: 1,201 -> 1,149. This is where it stops, because
+what is left gains little from more calls:
+
+| what is left | why |
+| --- | --- |
+| card reader, printer, camera, PCB link, boot checks, backup and DVD errors (`Sci2Card*`, `PCBComm_*`, `StrPcb*`, `NamCam_*`, `Boot*`, `DVDLoad_*`) | they need the hardware's answers or read memory the checker cannot compare (the link slot header) |
+| classes never made, and functions only in a table (about 185) | dead code in the game: a call would test code no cabinet runs |
+| the debug and test menus (`clEzMenu`, `clTestMode`), the game's own heap (`OSAlloc_Game`) | developer only, or below what the checker hooks |
+| the card screens that need a card in a state no play makes (`clFlowCard`, `MnCardRenew`, `clCSSceneCardBrowse`...) | whole screens: a direct call needs the screen's objects, which only the flow builds |
+| the faces of the rival board (`clEFacePolyEffect::Upd*`), the Koopa kart's animations, a few item ticks | need a model or an item built by the game in a state no play reaches |
