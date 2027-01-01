@@ -167,7 +167,7 @@ static void file_save(void) {
     }
   }
   if (!mkgp2pc_save_write(s_path, s_card, s_cardLen, kept ? bak : NULL)) {
-    fprintf(stderr, "card: cannot write %s; it is as it was\n", s_path);
+    fprintf(stderr, "card: cannot write %s (%s); it is as it was\n", s_path, mkgp2pc_save_reason(s_path));
     s_err = '2';
     mkgp2pc_save_set_problem(SAVE_CARD, 1);
     return;

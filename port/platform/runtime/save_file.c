@@ -10,6 +10,7 @@
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 #endif
 
@@ -170,16 +171,53 @@ int mkgp2pc_save_write(const char* path, const uint8_t* data, int n, const char*
   return 1;
 }
 
-static volatile int s_problem[2];
+/* Why a write of `path` failed, in words for the log, asked right after it. */
+const char* mkgp2pc_save_reason(const char* path) {
+  static char text[160];
+  const int err = errno;
+  char dir[1100];
+  snprintf(dir, sizeof(dir), "%s", path);
+  char* cut = strrchr(dir, '/');
+  char* cut2 = strrchr(dir, '\\');
+  if (cut2 != NULL && (cut == NULL || cut2 > cut)) {
+    cut = cut2;
+  }
+  if (cut != NULL) {
+    cut[1] = 0;
+  } else {
+    snprintf(dir, sizeof(dir), ".");
+  }
+#ifdef _WIN32
+  ULARGE_INTEGER room;
+  const int full = GetDiskFreeSpaceExA(dir, &room, NULL, NULL) && room.QuadPart < 64 * 1024;
+#else
+  struct statvfs v;
+  const int full = statvfs(dir, &v) == 0 && (unsigned long long)v.f_bavail * v.f_frsize < 64 * 1024;
+#endif
+  if (read_only(path)) {
+    snprintf(text, sizeof(text), "the file is marked read-only");
+  } else if (full) {
+    snprintf(text, sizeof(text), "the disk is full");
+  } else {
+    snprintf(text, sizeof(text), "%s", strerror(err));
+  }
+  return text;
+}
+
+static volatile int s_problem[3];
 
 void mkgp2pc_save_set_problem(int which, int on) { s_problem[which] = on; }
 
 const char* mkgp2pc_save_problem(void) {
-  static const char* const text[4] = {
+  static const char* const text[8] = {
       NULL,
       "THE CARD CANNOT BE SAVED / カードを保存できません",
       "RECORDS AND SETTINGS CANNOT BE SAVED / 記録と設定を保存できません",
       "NOTHING CAN BE SAVED / カードも記録も保存できません",
+      "THE MENU'S SETTINGS CANNOT BE SAVED (mkgp2-pc.ini) / メニューの設定を保存できません",
+      "THE CARD AND THE MENU'S SETTINGS CANNOT BE SAVED / カードとメニューの設定を保存できません",
+      "RECORDS AND SETTINGS CANNOT BE SAVED / 記録と設定を保存できません",
+      "NOTHING CAN BE SAVED / カードも記録も設定も保存できません",
   };
-  return text[(s_problem[SAVE_CARD] ? 1 : 0) | (s_problem[SAVE_BACKUP] ? 2 : 0)];
+  return text[(s_problem[SAVE_CARD] ? 1 : 0) | (s_problem[SAVE_BACKUP] ? 2 : 0) | (s_problem[SAVE_SETTINGS] ? 4 : 0)];
 }

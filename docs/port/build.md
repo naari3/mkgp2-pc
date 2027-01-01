@@ -458,9 +458,10 @@ image, no graphics card, no sound device, no controller. After the build:
 | saves | `port/tools/save_check.py` | card and backup memory: killed while writing, damaged files, open in another program, a full disk ([`backup_memory.md`](backup_memory.md), "What can go wrong") |
 | link | `port/tools/net_check.py` | two processes with the port's link code and, for rooms, the rendezvous server of `port/rendezvous` started on the same machine: they find each other, every byte arrives in order over a delayed line that loses 8 %, one is killed and started again, a room with a Japanese name, no server at all |
 | settings program | `port/tools/launcher_check.py --real` | starts, messages, every control, damaged settings files, folders with spaces and Japanese, and the built game started from it and ended |
+| places | `port/tools/place_check.py` | the settings program in a folder of 179 characters with Japanese and emoji (starts, saves) and of 180 (refused), with a read-only ini, in a folder it cannot write (icacls), on a full small disk, with little room, two starts at once ([`launcher.md`](launcher.md), "Awkward places"); and save_check.py again in a folder of 170 characters with Japanese, spaces and emoji |
 | devices | `port/tools/device_check.py` | the sound code without a sound device and with one that comes and goes, the controller code with none and with made-up ones |
 
-The last four are one step, `port/tools/windows_ci.py`, which runs them side
+The last five are one step, `port/tools/windows_ci.py`, which runs them side
 by side; it works on a PC too, after `port\windows\build.ps1`. The link
 check speaks only to its own server, never to the public one. Nothing of the
 game's is needed or used.

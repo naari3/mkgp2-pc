@@ -55,6 +55,25 @@ writes `<folder>_share`, a copy without the memory, the pictures, the names
 and what the link brought; what a playback of such a copy still does:
 [crash_trail.md](crash_trail.md), "A copy to hand on".
 
+## When a folder cannot be written
+
+After each folder (F9, crash, hang) the program looks at what is there
+(`mkgp2pc_dump_verify` in diag.c) and says in the log:
+
+- `dump: dumps/001_f300 (inputs, state, stacks and memory written)` or
+  `crash: … complete`: all there;
+- `… NOT written: the folder could not be made (Read-only file system);
+  nothing of it is kept`: a folder nothing can be written to (the reason is
+  found by trying to make the folder again);
+- `… INCOMPLETE: missing or empty: memory.txt input.txt; the disk is full,
+  files may be cut short`: part of it; empty files are named only when the
+  disk is full (an empty `input.txt` is normal).
+
+`frame.png` is removed and reported when it could not be written whole.
+Before 2027-01-01 the log said "written" in both cases. The launcher tells
+the player after a crash that left no folder or a cut one (launcher.md,
+"Awkward places").
+
 ## When the program dies
 
 Handled, each with the lines `crash: ...` in the log (`gfx.log`) first and

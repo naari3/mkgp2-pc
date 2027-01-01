@@ -112,6 +112,42 @@ The copy is made by the game program itself, `mkgp2-gfx.exe --share
 `share.txt` saying what was left out and replaced. What the copy holds and
 what a playback of it loses: crash_trail.md, "A copy to hand on".
 
+## Awkward places
+
+Where the folder is put decides what can be written. What the window does
+(`port/tools/place_check.py` plays each line, Wine and Windows CI):
+
+| Place | What the window does |
+| --- | --- |
+| A folder of more than 179 characters (with its last `\`) | says the place is too long, with its length and the limit, and ends. Windows cannot open files past 260 characters, and the game writes files up to 80 characters deeper (`dumps\crash_…\…`); before, Wine said "ゲーム本体が見つかりません" there |
+| An ISO of 259 characters or more | says so when 起動 is pressed |
+| `mkgp2-pc.ini` read-only | 保存 says the settings were not saved, the old ones stay, and how to clear the mark; 起動 does not start |
+| A folder nothing can be written to (Program Files, a read-only share) | the same with "このフォルダに書き込めないようです（エラー N）" and where to move the folder |
+| No room on the disk | the same with "ディスクの空きがありません" |
+| Another program holds the ini without sharing | the same, naming that case |
+| Less than 64 MB free | saves, then asks whether to start anyway: without room the card, the records, the settings and a crash folder cannot be kept |
+| The game crashed and no new folder is in `dumps` because of a full disk or a folder it could not make | says so, with the reason |
+| A crash folder cut short (the log says `INCOMPLETE`, or under 1 MB free) | the usual notice says it is incomplete |
+| Two starts from one folder | each runs, with logs `gfx.log`, `gfx.2.log`, ... (Windows CI only: Wine lets the second start take the first log) |
+
+Saving writes `mkgp2-pc.ini.new`, flushes it and puts it in place with
+`MoveFileEx(REPLACE_EXISTING | WRITE_THROUGH)`: a failure part of the way
+leaves the old file whole, and no `.new` stays behind. Before, only the
+first line's answer was looked at.
+
+In the game the same places give lines in `gfx.log` with the reason
+(`card:`, `backup:`, `settings: cannot write mkgp2-pc.ini (the disk is
+full)`, `dump: … NOT written` / `INCOMPLETE`) and, for the card, the
+records and the menu's settings, a word in the window's title
+([backup_memory.md](backup_memory.md), [dumps.md](dumps.md)).
+`place_check.py --game <exe> --iso <iso>` runs the game in a long folder, a
+read-only one and on a full disk and looks for those lines (Linux).
+
+Not checked here: real Windows with a path past 260 characters and long
+paths turned on, Program Files under UAC (files redirected to
+VirtualStore), antivirus holding new files, a power cut; next_pc_build.md
+lists them for the PC.
+
 ## Start-up screens: `MKGP2PC_BOOT_SKIP`
 
 Read by `port/platform/runtime/boot_skip.c`, used from
