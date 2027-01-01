@@ -4911,3 +4911,22 @@ beside the chip's documented behaviour, not a cabinet. Nothing was repaired.
   are painted start lines: nine vertices of the course's own model, flat on
   the road. The day and evening versions have them in the same places; at
   night they stand out because the road around them is dark.
+
+## 110. The two ghosts that do not fit the record table (2027-01-01)
+
+Settled: the table on the disc has its own time to beat for the long YI and
+the long DN course, typed in by hand; the replay is the console's.
+[`float_math.md`](float_math.md) "The two times that do not fit" has the
+proof. Nothing to repair.
+
+Run again on `main` 9cbf72b11 (PR 310) because of the changes to drawing and
+timing since PR 299:
+
+- All 32 ghosts reach the goal, with the same frame count and the same goal
+  time to the thousandth of a second as on `main` of PR 299 (both builds run
+  one after the other on the same machine, Linux, without graphics).
+- `sync_smoke.py` solo, time over and versus: pass on both.
+- `windows_check.py --build`: every part passed under Wine (attract, solo, versus, 28
+  pictures equal to the Linux build's, stops). Not run on real Windows.
+- `ghost_check.py` read the ghost's place in two commands and once took a
+  ghost that drove right for one off the road; it reads it in one now.

@@ -336,9 +336,32 @@ on the disc drives its kart to the goal, and the goal time fits the record
 table of the game (`taNormalRecords`, `taReverseRecords`): for 30 courses the
 time to beat there is the ghost's time plus 3 seconds (0 and 6 for one each),
 cut to a tenth of a second. The other two (`ta_cup7_long`, `ta_cup8_long`) have
-another time to beat, but as everywhere the recording is 296 to 302 frames
-longer than the race, which is what the script checks. Before, the ghosts left the road after 8 to 20
+another time to beat; that is the disc's own (next paragraph). Before, the ghosts left the road after 8 to 20
 seconds.
+
+**The two times that do not fit** (settled 2027-01-01). The ghost of the long
+YI course needs 131.155 s and the time to beat is 132.0, 0.8 more in place of
+3; on the long DN course it is 121.400 and 125.3, 3.9 more. The table is at
+fault, not the replay:
+
+- Every recording stops 295 to 302 frames after the goal of the race it was
+  made in. For these two it is 301 and 296. If the replay were wrong by what
+  the table is off, 130 and 54 frames, it would not stop there.
+- Both ghosts, and the two reverse ones of these courses, were driven to the
+  goal under the lockstep check with its limits taken off (`lockstep_check.py
+  table --each 20000 --inner 200000`): 1,356 functions compared with
+  main.dol's in 105 million calls. Of the about 130 functions of the kart,
+  its driver, the terrain and the collision none differs in any call; what
+  `report` lists are the ten known ones.
+- The time in the table is not the ghost's. It is a limit the player has to
+  beat once to get the ghost (`RecordCourseResult`), typed in with the ghost's
+  time in mind: 3 seconds more as a rule, 0 and 6 for one course each. The
+  older rows the game no longer reads have 0.5 to 6.7 seconds more in no
+  order. `ta_yi_long.bin` is also the only file with one frame more than its
+  row says, so its row was not made together with the file on the disc.
+
+What the limits were typed from cannot be told from the disc. Nothing to
+repair: the cabinet has the same table.
 
 ## The Windows build (2026-12-30)
 
