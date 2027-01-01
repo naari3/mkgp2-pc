@@ -4800,3 +4800,26 @@ case of 200 s of silence after a reverberated effect: all 18 cases give the
 same samples as before the change, byte for byte.
 
 Linux only.
+
+## 105. The candidate moved to e9dffe2e (2027-01-01)
+
+Between `8af9022c9` and `e9dffe2e` three PRs change what goes to the player;
+the rest are checks, tools and documents:
+
+- PR 288, `port/gfx/sound_console.c`: the reverb's lines are cleared of
+  denormal numbers every 32 cycles (section 104).
+- PR 283, `port/gfx/video_aurora.c`: Aurora's report of textures without a
+  picture, only with `MKGP2PC_HIRES_MISSES` set.
+- PR 285, `port/hires/mkgp2_hires.cpp`: `--models` also makes the image
+  record in main.dol's data (the kart's item flash).
+
+Checked with both trees, Linux only unless said:
+
+- `screen_check.py` boot, menus, card, test and a GP race to its goal: 49
+  pictures, 0 pixels differ from `8af9022c9`.
+- `sound_check.py`: all 17 sounds agree with the console's.
+- `mkgp2-hires --scale 2 --models --scale-courses 4` of both trees (the
+  settings of the PC at home): 17,968 files the same, byte for byte; the new
+  one makes one more, `models/tex1_128x128_881d909b17c98c9e_14.png`.
+- `windows_check.py --build`: stubs, selftest, solo, attract, versus and
+  the 28 pictures, and the pause and Esc menu stops passed under Wine.
