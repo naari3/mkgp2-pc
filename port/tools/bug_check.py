@@ -1104,7 +1104,7 @@ def check_tlut(args):
     loads, s2 = run.records("own", race_only=False), run.records("second", race_only=False)
     o = [r for r in loads if r["name"] != 0]
     if not loads and not s2:
-        rep.unseen("palette loaded elsewhere than TLUT0", "no colour-indexed sprite texture was loaded")
+        rep.unseen("palette loaded elsewhere than TLUT0", "neither path loaded a palette (the colour-indexed textures drawn go through LoadFirstTexture, into TLUT0)")
         return rep
     rep.agree("a colour-indexed texture is loaded into a TLUT other than 0 (so it would read TLUT0's palette)", bool(o or s2),
               "menus and 60 s of a race: %d palette loads, %d into a TLUT other than 0 (names %s), %d second-texture loads into TLUT1"
@@ -1275,6 +1275,8 @@ def main():
         for k, fn in CHECKS.items():
             print(f"{k:14} {fn.__doc__.splitlines()[0]}")
         return 0
+    if not os.path.isfile(args.iso):
+        ap.error("the game's disc image is needed: --iso or MKGP2_ISO")
     try:
         for k in args.checks:
             B.say(k)
