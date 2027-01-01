@@ -193,6 +193,14 @@ class Game(B.Run):
     def quit(self):
         self.stop()
 
+    def kill(self):
+        """Ended at once (SIGKILL, as a crash or a closed console would): the
+        backup file must already hold what the game saved."""
+        try:
+            os.killpg(self.proc.pid, 9)
+        except Exception:
+            pass
+
 
 def new_backup(args, name):
     path = os.path.abspath(os.path.join(args.work, name + ".bin"))
@@ -306,9 +314,9 @@ def check_options(args):
         rep.agree("EXIT saves (published copy) and goes back to the top menu",
                   st["next"] == PAGE_TOP and not diff(sh, {**sh, **want}) and diff(before_exit, {**before_exit, **want}) != {},
                   "page %d; published copy %s" % (st["next"], {k: sh[k] for k in want}))
-        g.send("wait 30")
+        time.sleep(0.5)     # the backup file is written 60 ms after the last change
     finally:
-        g.quit()
+        g.kill()
     g2 = Game(args, "options2", bk, probes, card=True)
     try:
         boot(g2, 1500)
@@ -316,7 +324,8 @@ def check_options(args):
         flow = g2.status().get("flow")
     finally:
         g2.quit()
-    rep.agree("after closing and starting again the settings are still there", not diff(again, {**again, **want}),
+    rep.agree("after the game is killed half a second later and started again the settings are still there",
+              not diff(again, {**again, **want}),
               "read back %s" % {k: again[k] for k in want})
     b = g2.records("boot", race_only=False)
     bc = g2.records("bootcheck", race_only=False)
@@ -1169,8 +1178,12 @@ def check_region(args):
         g = Game(args, "region%d_set" % region, bk, card=True)
         try:
             boot(g, 300)
-            g.set_field("region", region)
-            call_i(g, "Backup_PublishShadowCopy__Fv")
+            for _ in range(20):
+                g.set_field("region", region)
+                call_i(g, "Backup_PublishShadowCopy__Fv")   # refused while the library is busy
+                if g.backup(shadow=True)["region"] == region:
+                    break
+                g.send("wait 10")
             g.send("wait 30")
         finally:
             g.quit()
@@ -1248,6 +1261,37 @@ def check_region(args):
     return rep
 
 
+# ---------------------------------------------------------------- CREDITS OVER A RESTART
+
+def check_credits(args):
+    """Coins put in and not yet played: the system record of the backup
+    memory keeps them (amsys), but the game's boot asks AmSys_Init to clear
+    them (BootDispatcher: clearCoin), so a restart loses them, as on the
+    cabinet. The first coin starts a game at once; two are left over."""
+    rep = Report("backup_memory.md")
+    bk = new_backup(args, "credits")
+    g = Game(args, "credits1", bk)
+    try:
+        boot(g)
+        g.send("coin", "coin", "coin", "wait 120")
+        before = call_i(g, "CreditMgr_GetCoinCount__Fbi", 1, 0)
+        book = live_stats(g)["coinsInserted"]
+        time.sleep(0.5)
+    finally:
+        g.quit()
+    g = Game(args, "credits2", bk)
+    try:
+        boot(g)
+        after = call_i(g, "CreditMgr_GetCoinCount__Fbi", 1, 0)
+        book2 = stats_dict(g.stats_raw())["coinsInserted"]
+    finally:
+        g.quit()
+    rep.agree("three coins: one starts the game, two are left; after a restart none (cleared at boot), TOTAL COIN 3 kept",
+              before == 2 and after == 0 and book == 3 and book2 == 3,
+              "coins before %s, after the restart %s; TOTAL COIN %s, after %s" % (before, after, book, book2))
+    return rep
+
+
 CHECKS = {
     "options": check_options,
     "sound": check_sound,
@@ -1262,6 +1306,7 @@ CHECKS = {
     "prices": check_prices,
     "cabinets": check_cabinets,
     "region": check_region,
+    "credits": check_credits,
 }
 
 
