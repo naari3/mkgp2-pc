@@ -922,6 +922,110 @@ def check_netcab(args):
     return rep
 
 
+# ---------------------------------------------------------------- ITEM BUTTON
+
+def check_items(args):
+    """ITEM BUTTON: BLUE&RED, BLUE, RED. In a race the item button (blue,
+    the control port's `item`) and the cancel button (red) are pressed in
+    turn; an item is used only with the buttons the setting names."""
+    rep = Report("test_mode_settings.md")
+    use = {"name": "use", "loc": "ItemSelect.cpp:%d" % B.line_of("src/game/ItemSelect.cpp",
+                                                                "            if (UseItem(car, slot, value) == 1) {"),
+           "vals": {"buttons": "buttons"}}
+    choice = {"g_roundItemChoices[%d]" % i: "ITEM_DASH_KINOKO" for i in range(3)}
+    results = {}
+    for name, blue, red in (("both", 1, 1), ("blue", 1, 0), ("red", 0, 1)):
+        g = Game(args, "items_" + name, new_backup(args, "items_" + name), [B.MENU_PROBE, use])
+        phases = []
+        try:
+            boot(g, 300)
+            g.set_field("itemButtonBlue", blue)
+            g.set_field("itemButtonRed", red)
+            g.to_race(choice)
+            g.wait_race_started()
+            g.send("autodrive on", "wait 120")
+            for button in ("item", "cancel", "item", "cancel"):
+                f0 = int(g.status()["retrace"])
+                for _ in range(8):
+                    g.send("press %s 4" % button, "wait 50")
+                phases.append((button, f0, int(g.status()["retrace"])))
+        finally:
+            g.quit()
+        recs = g.records("use")
+        results[name] = {b: sum(1 for r in recs for (bb, f0, f1) in phases if bb == b and f0 <= r["f"] < f1) for b in ("item", "cancel")}
+    want = {"both": (True, True), "blue": (True, False), "red": (False, True)}
+    for name, (i_ok, c_ok) in want.items():
+        got = results[name]
+        rep.agree("ITEM BUTTON %s: items used with the blue button %s, with the red (cancel) button %s" % (
+            name.upper(), "yes" if i_ok else "no", "yes" if c_ok else "no"),
+            (got["item"] > 0) == i_ok and (got["cancel"] > 0) == c_ok, "uses while pressing blue %d, red %d" % (got["item"], got["cancel"]))
+    return rep
+
+
+# ---------------------------------------------------------------- CAMERA
+
+def check_camera(args):
+    """CAMERA: a network versus (the NamCam photo is offered in versus
+    without a card) of a copy with CAMERA ON and one with CAMERA OFF; the
+    photo screen (clFlowNamcam) is skipped only on the copy with it off."""
+    rep = Report("test_mode_settings.md")
+    src = "src/game/clFlowNamcam.cpp"
+    probes = [{"name": "namcam", "loc": "clFlowNamcam.cpp:%d" % B.line_of(src, "    if (!allow || !CameraAvailable_Get() || CameraOff_Get() == 1) {"),
+               "vals": {"allow": "allow", "available": "g_cameraAvailable", "off": "g_cameraOff", "mode": "g_gameMode"}}]
+    bks = [new_backup(args, "camera%d" % k) for k in (1, 2)]
+    games = linked_pair(args, "camera", bks, probes=probes, env={"MKGP2PC_CARD": "1", "MKGP2PC_CAMERA": "test"})
+    try:
+        for g in games:
+            boot(g, 300)
+        games[1].set_field("camera", 0)
+        games[1].send("call CameraOff_Set__Fi v 1")   # what the test menu's EXIT does
+        done = versus_to_attract(games)
+    finally:
+        for g in games:
+            g.quit()
+    got = [g.records("namcam", race_only=False) for g in games]
+    rep.agree("versus: the photo screen is offered with CAMERA ON and skipped with CAMERA OFF",
+              done and bool(got[0]) and bool(got[1]) and got[0][0]["off"] == 0 and got[0][0]["available"] == 1
+              and got[1][0]["off"] == 1,
+              "race done %s; at the photo screen: ON copy %s, OFF copy %s" % (done, got[0][:1], got[1][:1]))
+    return rep
+
+
+# ---------------------------------------------------------------- VS BONUS
+
+def check_vsbonus(args):
+    """VS BONUS with two linked copies: cabinet 1 on and cabinet 2 off, then
+    the other way round. The winner of the versus race gets the next race
+    free (clCSSceneAccolade) only when cabinet 1's setting is on."""
+    rep = Report("test_mode_settings.md")
+    src = "src/game/clCSSceneAccolade.cpp"
+    probes = [{"name": "bonus", "loc": "clCSSceneAccolade.cpp:%d" % B.line_of(src, "                if (winnerIsLocal == 1 && VsBonus_IsEnabled() == 1) {"),
+               "vals": {"winner": "winnerIsLocal", "own": "g_backupData.options.vsBonus", "cabinet": "g_backupData.options.cabinet"}},
+              {"name": "free", "loc": "clCSSceneAccolade.cpp:%d" % B.line_of(src, "        g_continueChosen = 1;"),
+               "vals": {"mode": "g_gameMode"}}]
+    for name, (b1, b2) in (("host_on", (1, 0)), ("host_off", (0, 1))):
+        bks = [new_backup(args, "vsbonus_%s%d" % (name, k)) for k in (1, 2)]
+        games = linked_pair(args, "vsbonus_" + name, bks, probes=probes)
+        try:
+            for g in games:
+                boot(g, 300)
+            games[0].set_field("vsBonus", b1)
+            games[1].set_field("vsBonus", b2)
+            done = versus_to_attract(games, limit=420)
+        finally:
+            for g in games:
+                g.quit()
+        seen = [(g.records("bonus", race_only=False)[:1], len(g.records("free", race_only=False))) for g in games]
+        winners = [k for k, (b, n) in enumerate(seen) if b and b[0]["winner"] == 1]
+        free = [n for b, n in seen]
+        want = [1 if (b1 and k in winners) else 0 for k in range(2)]
+        rep.agree("VS BONUS cabinet 1 %s, cabinet 2 %s: the winner plays on free %s" % (
+            "ON" if b1 else "OFF", "ON" if b2 else "OFF", "yes" if b1 else "no"),
+            bool(winners) and [min(n, 1) for n in free] == want,
+            "game back to attract %s; accolade %s; free continues by copy %s" % (done, [b for b, n in seen], free))
+    return rep
+
+
 CHECKS = {
     "options": check_options,
     "sound": check_sound,
@@ -930,6 +1034,9 @@ CHECKS = {
     "clear": check_clear,
     "book": check_book,
     "netcab": check_netcab,
+    "items": check_items,
+    "camera": check_camera,
+    "vsbonus": check_vsbonus,
 }
 
 

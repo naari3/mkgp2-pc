@@ -9,9 +9,9 @@
 +#ifndef __MWERKS__
 +    /* PC port: a network game is over, the link sleeps again
 +     * (port/platform/triforce/linkflow.c), and the cabinet has its own
-+     * PCB ID back. */
++     * PCB ID back and fresh link objects. */
 +    mkgp2pc_linkflow_idle();
-+    PortRestoreCabinet();
++    PortEndNetwork();
 +#endif
      g_flowTitleActive = 1;
      SetSyncTarget(FLOW_TITLE);
