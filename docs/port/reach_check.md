@@ -321,17 +321,34 @@ the same on all 16,534 retraces without the checker. Under the checker:
 with the checker's build of before the fix, a recording of `jpn_hit_by`
 played back with the same state (flow, screen, random number, race clock,
 every kart's position) on every retrace up to 12,693, through the whole
-race. After that, back in the attract loop, the playback stood in a network
-socket's open (`TCPConn::PollOpen` waiting in `NetChan_HasReply` for a reply
-of the link's thread), which the recording had not; without the checker the
-same playback ran to its end. Give such playbacks `--until` a retrace after
-the race. The lock takings (`L`) of a recording made through the control
-port are more than its playback's (each command takes the lock), so
-`replay_check.py` compares what comes before them. Under the checker three
-clock readers differ in a playback (`DailyClock_GetCurrentSeconds`,
-`OperationClockState::StartTick` and `CommitDelta`): the checker keeps its own
-clock base, the playback the recorded time. A recording plays back only on
-its own build: the trail notes callers by address, and `writes.txt` has the
+race. With the fixed checker, a new recording played back twice: the two
+playbacks were the same as each other up to retrace 9,549 (the race's last
+lap), but both started the race clock two retraces before the recording
+did (retrace 2,410 instead of 2,412), and from retrace 2,483 the karts were
+elsewhere. The checker's own differences were the known ones in all four
+runs; the three functions of the first race differed in none.
+
+Why a playback under the checker is not exact: the checker's build puts its
+own clock in place of `OSGetTime` and `OSGetTick` (`lockstep_time` in
+`port/lockstep/lockstep.c`, the machine's clock, so that both sides of a
+comparison see the same time), so the game's time reads bypass the trail
+(`T0` in its `frames.txt`). The announcer's clips are timed by them
+(`VoiceStream_Poll`), and `clGameSingle::Update` lets Lakitu drop only once
+the announcer is silent: how fast the run goes moves the start of the race.
+Without the checker the trail keeps the times and the playback is exact.
+Giving the checker's clock the trail's times would make these playbacks
+exact too; not done here.
+
+Other things to know: after the race, back in the attract loop, a playback
+under the checker stood in a network socket's open (`TCPConn::PollOpen`
+waiting in `NetChan_HasReply`), which the recording had not; give such
+playbacks `--until` a retrace after the race. The lock takings (`L`) of a
+recording made through the control port are more than its playback's (each
+command takes the lock), so `replay_check.py` compares what comes before
+them. In a playback under the checker three clock readers differ
+(`DailyClock_GetCurrentSeconds`, `OperationClockState::StartTick` and
+`CommitDelta`), for the same reason. A recording plays back only on its own
+build: the trail notes callers by address, and `writes.txt` has the
 addresses of the functions it called.
 
 **Direct calls, more** (`direct_calls.py`). 52 more of the functions no
