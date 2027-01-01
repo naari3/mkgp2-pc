@@ -51,6 +51,7 @@ conversion back to ISO in Dolphin takes a minute.
 - `MKGP2PC_DISC_CHECK=0`: no check (the self-test and the settings
   program's tests use made-up images).
 - `MKGP2PC_DISC_ANY=1`: play another version of the game.
+- `MKGP2PC_DISC_SLOW=MS`: every read takes so much longer ([sound_delay.md](sound_delay.md)).
 - `MKGP2PC_DISC_FAULT=FILE`: every read of the image fails while FILE exists
   (for the test below).
 

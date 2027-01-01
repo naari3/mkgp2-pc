@@ -5002,3 +5002,11 @@ PR 317 to 322 since `32fe5e901` (section 111).
   sleep that begins outside the watch's own 20 ms wait, and the wait for the disc
   without the launcher's window ([interruptions.md](interruptions.md)).
 - Not tried: real Windows, a real sleep.
+
+## 115. How late the sound is (2027-01-01)
+
+[sound_delay.md](sound_delay.md). A sound is handed to the device 7 to 14 ms after
+the game asks (the cabinet, calculated: 7.5) and waits 10 to 20 ms in it (15), so
+the delay was left alone. Repaired: a slow disc image stopped the sound with the
+game, and a game kept still for more than 1.6 s repeated its last 2.2 s of music.
+Linux and Wine; not real Windows.

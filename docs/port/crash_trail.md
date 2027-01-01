@@ -215,8 +215,8 @@ first to move when the game's thread took a different path.
 ## The rehearsal of 2027-01-01
 
 Breaking the game on purpose: the script commands `crash`, `abort`,
-`overflow` and `hang` (`MKGP2PC_SCRIPT="1500 hang"`: the game's thread spins
-for good once a frame has begun), the control port's `crash` (also where
+`overflow`, `stand=<ms>` (the game's thread sleeps so long once a frame has
+begun) and `hang` (`MKGP2PC_SCRIPT="1500 hang"`: it spins there for good), the control port's `crash` (also where
 the retrace count stands still: the port's menu, the pause) and `w32 <symbol>
 <value>` (a pointer of the game spoilt, so that the game's own code dies).
 

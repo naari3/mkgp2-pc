@@ -32,7 +32,7 @@ if [ ! -e "$dir/msvcp140.dll" ]; then
   echo "wine_gfx.sh: no msvcp140.dll in $dir (see the head of this script)" >&2
   exit 1
 fi
-export MKGP2PC_BACKEND=${MKGP2PC_BACKEND:-vulkan} MKGP2PC_ALLOW_CPU=1 SDL_AUDIO_DRIVER=dummy
+export MKGP2PC_BACKEND=${MKGP2PC_BACKEND:-vulkan} MKGP2PC_ALLOW_CPU=1 SDL_AUDIO_DRIVER=${SDL_AUDIO_DRIVER:-dummy}
 export MKGP2PC_WINE_GFX=1 MKGP2PC_WINE_PREFIX=${MKGP2PC_WINE_PREFIX:-$PWD/wine}
 openbox >/dev/null 2>&1 &
 sleep 1

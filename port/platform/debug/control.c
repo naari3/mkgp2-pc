@@ -111,6 +111,9 @@ typedef struct {
   int waitShot;       /* "shot": the picture is on its way */
 } Client;
 
+/* "sound": a line of the sound's times into the log (port/gfx/audio_musyx.c) */
+void (*mkgp2pc_sound_report_hook)(const char* what);
+
 static int s_state; /* 0 not asked yet, 1 listening, -1 off */
 static HostSocket s_listen = NO_SOCKET;
 static Client s_clients[MAX_CLIENTS];
@@ -1495,6 +1498,13 @@ static void command(Client* c, char* line) {
         u.heapBlocks, u.heapHoles);
     say(c, "= audio_frames %llu", u.audioFrames);
     say(c, "ok");
+  } else if (strcmp(word, "sound") == 0) {
+    if (mkgp2pc_sound_report_hook == NULL) {
+      say(c, "error no sound here");
+    } else {
+      mkgp2pc_sound_report_hook(arg != NULL && *arg != 0 ? arg : "asked");
+      say(c, "ok");
+    }
   } else if (strcmp(word, "help") == 0) {
     say(c, "= status karts overlay | press <button> [frames] hold <button> release <button|all>");
     say(c, "= steer <-1..1> accel <0..1> brake <0..1> | wait <frames> pause resume step | shot <file>");
