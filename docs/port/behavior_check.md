@@ -143,6 +143,10 @@ once on different `--control` ports and displays.
 | vs-cpu | Versus host: every computer kart draws from kart 0's item list; the computer-DK test never holds | as written, two linked copies; but every computer kart is given the same list in versus (the frame's shared seed), so the first changes nothing |
 | vs-course | Versus course screen: with course 8 agreed and chosen the row starts from its first-page place | as written: x 742 instead of 102 |
 | last-items | With a card: the three "owns the last items" checks all look at the first; the answers do not fade | as written: item ids 61, 61, 61 for last items 6, 2, 1; alpha 0 until frame 5, then 1 |
+| overtake | The voice for a gained place never plays (the test compares the kart with itself) | never plays, but for an earlier reason: the ranking loop stores the new rank before comparing, so rankImproved stays 0 on one cabinet (player 7th to 1st, 14 places gained) (2027-01-01) |
+| land-smoke | Every landing puff gets 0.4 or 0.45, not the size it was dealt (`--gfx`: the no-graphics build runs no kart effects) | as written: sizes 0.5, 1, 1.6 dealt, 0.4 and 0.45 set (2027-01-01) |
+| flow-ring | The menus' countdown ring never picks its first sprite | as written: previous second never below -1, rings 1-3 only (2027-01-01) |
+| attract-title | The attract title page does not fade in | as written: alpha 0 on its first 30 frames (2027-01-01) |
 
 No fault of the port was found: every result is the original game's.
 The pictures `--shots` keeps show the moment the probe first fires, which

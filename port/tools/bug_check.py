@@ -596,6 +596,123 @@ def check_last_items(args):
     return rep
 
 
+def check_overtake(args):
+    """PathManager::UpdateAll: the voice for a gained place never plays,
+    because the test compares the player's entry with its own rank - 1."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "PathManager.cpp")
+    test = {"name": "gained", "loc": line(f, "                if (entries[i].rank == e->rank - 1) {"),
+            "vals": {"i": "i", "j": "j", "rank": "e->rank", "other": "entries[j].rank"}}
+    voice = {"name": "voice", "loc": line(f, "                        e->item->PlayOvertakeVoice();")}
+    place = {"name": "place", "loc": line(f, "    g_finalRacePosition = own->rank;"), "cond": "g_finalRacePosition != own->rank",
+             "vals": {"was": "g_finalRacePosition", "now": "own->rank", "improved": "own->rankImproved"}}
+    run = B.Run(args, "overtake", [B.MENU_PROBE, test, voice, place], env=gfx_env(args))
+    try:
+        run.to_race()
+        run.wait_race_started()
+        run.send("autodrive on")
+        B.wait_race_end(run, 600)
+    finally:
+        run.stop()
+    gained = run.records("gained")
+    moves = [r for r in run.records("place") if 0 <= r["was"] < r["now"] + 8 and r["now"] < r["was"]]
+    if not gained:
+        if moves:
+            rep.agree("the player gains places, the test never finds the kart passed, and the voice never plays",
+                      not run.records("voice"),
+                      "%d places gained, but rankImproved was %s then, so the test was never reached" % (
+                          len(moves), sorted({r["improved"] for r in moves})))
+        else:
+            rep.unseen("no voice for a gained place", "the player gained no place")
+        return rep
+    places = sorted({(r["rank"] + 1, r["rank"]) for r in gained})
+    rep.agree("the player gains places, the test never finds the kart passed, and the voice never plays",
+              not run.records("voice"),
+              "%d frames with a gained place (%s); the voice played %d times" % (
+                  len(gained), ", ".join("%d to %d" % (a + 1, b + 1) for a, b in places), len(run.records("voice"))))
+    return rep
+
+
+def check_land_smoke(args):
+    """KartFx_LandSmoke_Update: every puff of a landing gets 0.4 or 0.45 as
+    its size, whatever size DispatchLandingFx dealt it. Needs --gfx: the
+    no-graphics build runs no kart effects."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "DrawEffectKartFx.cpp")
+    puff = {"name": "puff", "loc": line(f, "        self->slot.alpha = 3.0f * self->work.landPuff.strength;"),
+            "vals": {"scale": "self->scale", "size": "self->work.landPuff.size", "outer": "self->work.landSmoke.outer"}}
+    land = {"name": "land", "loc": "DrawEffect::DispatchLandingFx", "cond": "fx->pendingTireStrength >= 0.2f",
+            "vals": {"strength": "fx->pendingTireStrength", "active": "active", "t0": "fx->terrain[0]", "t1": "fx->terrain[1]"}}
+    run = B.Run(args, "land-smoke", [B.MENU_PROBE, puff, land], env=gfx_env(args))
+    try:
+        run.to_race()
+        run.wait_race_started()
+        run.send("autodrive on")
+        end = time.time() + 300
+        while time.time() < end and not B.race_ended(run) and len(run.records("puff")) < 200:
+            time.sleep(1)
+    finally:
+        run.stop()
+    rs = run.records("puff")
+    if not rs:
+        rep.unseen("landing puffs all one size", "no landing puff")
+        return rep
+    scales = sorted({round(r["scale"], 4) for r in rs})
+    sizes = sorted({round(r["size"], 3) for r in rs})
+    rep.agree("a puff's size is 0.4 or 0.45, never the size it was dealt", set(scales) <= {0.4, 0.45} and len(sizes) > 1,
+              "%d puffs; dealt sizes %s; scales set %s" % (len(rs), sizes, scales))
+    return rep
+
+
+def check_flow_ring(args):
+    """FlowTimer_UpdateDigits: the menus' countdown ring never uses its
+    first sprite, because the previous second is never below -1."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "clFlow.cpp")
+    sec = {"name": "second", "loc": line(f, "            g_flowTimerSecond = (signed char)integral;"),
+           "vals": {"prev": "g_flowTimerSecond", "now": "(int)integral", "ring": "g_flowTimerRingStyle"}}
+    run = B.Run(args, "flow-ring", [B.MENU_PROBE, sec], env=gfx_env(args))
+    try:
+        run.send("wait 600", "coin", "coin")
+        run.send("wait 3000")
+    finally:
+        run.stop()
+    rs = run.records("second", race_only=False)
+    if not rs:
+        rep.unseen("ring 0 never used", "no countdown shown")
+        return rep
+    rep.agree("the previous second is never below -1, so ring 0 (RING_START) is never picked",
+              min(r["prev"] for r in rs) >= -1 and 0 not in {r["ring"] for r in rs},
+              "%d second changes; previous seconds from %d; rings picked %s" % (
+                  len(rs), min(r["prev"] for r in rs), sorted({r["ring"] for r in rs})))
+    return rep
+
+
+def check_attract_title(args):
+    """clCSPartsTitle::Update: the attract title page never fades in, the
+    fade-in alpha is overwritten at once."""
+    rep = Report("original_bugs.md")
+    f = os.path.join(SRC, "clCSSceneAttract.cpp")
+    t = {"name": "title", "loc": line(f, "    if (timer >= duration) {", "void clCSPartsTitle::Update() {"),
+         "vals": {"timer": "timer", "alpha": "alpha", "duration": "duration"}}
+    run = B.Run(args, "attract-title", [t], env=gfx_env(args))
+    try:
+        end = time.time() + 400
+        while time.time() < end and len(run.records("title", race_only=False)) < 60:
+            run.send("wait 600")
+    finally:
+        run.stop()
+    rs = run.records("title", race_only=False)
+    if not rs:
+        rep.unseen("attract title does not fade in", "the attract loop did not reach the title page")
+        return rep
+    first = [r for r in rs if r["timer"] <= 30]
+    rep.agree("the first frames of the title page have alpha 0 (shown in full), no fade-in",
+              first and all(r["alpha"] == 0 for r in first),
+              "%d title frames; alpha over timer 1-30: %s" % (len(rs), sorted({round(r["alpha"], 3) for r in first})))
+    return rep
+
+
 CHECKS = {
     "last-items": check_last_items,
     "vs-cpu": check_vs_cpu,
@@ -612,6 +729,10 @@ CHECKS = {
     "oil": check_oil,
     "boxes": check_boxes,
     "noko": check_noko,
+    "overtake": check_overtake,
+    "land-smoke": check_land_smoke,
+    "flow-ring": check_flow_ring,
+    "attract-title": check_attract_title,
 }
 
 
