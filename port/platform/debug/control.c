@@ -94,6 +94,21 @@ extern void* g_vsPathManager;
 extern void* g_taPathManager;
 int GetTotalCount__10PathCursorFv(void* manager);
 float* GetWaypointPtr__10PathCursorFi(void* manager, int node); /* a node: [1] x, [2] y, [3] z */
+/* A kart's item roulette (include/game/types/ItemSelect.h), one per kart
+ * of a race that has items; the automatic driver reads the held item. */
+typedef struct {
+  int kart;
+  struct { int itemId, uses; } slots[10];
+  int slot, lastSlot, result; /* slot: the item held, -1 none */
+  unsigned char spinning, stopSoundDue, pad62[2];
+  int timer; /* > 0 while the roulette spins */
+} ItemSelectView;
+extern ItemSelectView* g_itemSelects[4];
+extern int g_taBoostItemsLeft; /* time attack: the dash mushrooms left */
+unsigned char IsJumping__11clCarObjectFv(void* car);  /* in a hop */
+unsigned char IsAirborne__11clCarObjectFv(void* car); /* no wheel on the ground */
+#define CAR_DRIFTING 0xB1 /* clCarObject::drifting: from a hop's landing until the kart runs straight again */
+int InputCmd_GetJumpMode__Fv(void); /* the operator's choice of hop input: 0 both pedals, 1 brake added, 2 pedal twice */
 extern unsigned char g_backupData[]; /* +0x21: the cabinet's number in a link (GameBoot_Init) */
 
 #define MAX_CLIENTS 4
@@ -201,7 +216,21 @@ static struct {
   int active, node, lap, rank;
   float angle, speed, targetDistance;
   float clock; /* the race clock at the last step seen */
-} s_auto = {0, 300.0f, 1.6f, 1, {0, 0, 0}, 0, 0.0f, 0, {0, 0}, 0, 0, 0.5f, NULL, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f};
+  /* items and hops: "autodrive on" has both, "autodrive on plain" neither */
+  int items, hops;  /* the switches */
+  float hopAngle;   /* a hop when the kart's nose is this many radians off the way it moves */
+  int itemHeld;     /* steps the kart has held an item */
+  int itemSpin;     /* steps the roulette has spun */
+  int itemDown;     /* steps left of the driver's own press of the item button */
+  int itemMine;     /* the button is down because the driver holds it */
+  int itemWait;     /* steps before the next press */
+  int hopStep;      /* the step of the hop input that is being made, 0: none */
+  int hopWait;      /* steps before the next hop */
+  int itemsUsed, hopsMade, drifting; /* for "autodrive" without arguments */
+  float bend;                        /* how much the road turns in the next 400 units */
+  float slip;                        /* the angle between the kart's nose and the way it moves */
+} s_auto = {0, 300.0f, 1.6f, 1, {0, 0, 0}, 0, 0.0f, 0, {0, 0}, 0, 0, 0.5f, NULL, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f,
+            1, 1, 0.25f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0f, 0.0f};
 /* "autodrive goto <x> <z>": in a challenge game, which has no course path,
  * the automatic driver aims at this point; a script moves it. */
 static struct {
@@ -243,6 +272,140 @@ static void auto_axes(float steer, float accel, float brake) {
   s_used = 1;
 }
 
+/* The driver lets go of the item button if it is the one holding it. */
+static void auto_item_up(void) {
+  if (s_auto.itemMine && s_held[MKGP2PC_CONTROL_ITEM] == -1) {
+    s_held[MKGP2PC_CONTROL_ITEM] = 0;
+  }
+  s_auto.itemDown = s_auto.itemMine = 0;
+}
+
+/* How much the road turns between the kart's place on the path (piece `at`,
+ * `t` along it) and `ahead` further on: the angle between the two pieces'
+ * directions, radians, its sign the wheel's. 0 where the path has a piece
+ * that is not road. */
+static float path_bend(void* manager, int total, int at, float t, float ahead) {
+  const float* a = GetWaypointPtr__10PathCursorFi(manager, at);
+  const float* b = GetWaypointPtr__10PathCursorFi(manager, (at + 1) % total);
+  float ax = b[1] - a[1], az = b[3] - a[3], len = sqrtf(ax * ax + az * az), bx = ax, bz = az, along = len - t;
+  if (len > AUTO_GAP) {
+    return 0.0f;
+  }
+  for (int k = 1; k <= 40 && along < ahead; k++) {
+    a = GetWaypointPtr__10PathCursorFi(manager, (at + k) % total);
+    b = GetWaypointPtr__10PathCursorFi(manager, (at + k + 1) % total);
+    bx = b[1] - a[1], bz = b[3] - a[3];
+    len = sqrtf(bx * bx + bz * bz);
+    if (len > AUTO_GAP) {
+      return 0.0f;
+    }
+    along += len;
+  }
+  return atan2f(ax * bz - az * bx, ax * bx + az * bz);
+}
+
+/*
+ * The item button, once a step of the race. While the roulette spins the
+ * driver stops it after half a second, as a player does (in a linked race
+ * only the leading cabinet's press counts). A held item is used as soon as
+ * another kart is close ahead and in the way the kart points, and after
+ * three seconds whatever is there: most items need no target. The press is
+ * held for three steps of the race, not retraces: a copy that waits for the
+ * other cabinets takes the buttons only when it steps.
+ *
+ * A time attack has no roulette but three dash mushrooms: one goes every
+ * five seconds where the road ahead is straight.
+ */
+static void auto_items(void* manager, int entry, void* car, const float* m, float hx, float hz) {
+  /* (the solo race leaves its pointer behind when it frees the roulette, so
+   * it is read only in the two kinds of race that make one) */
+  const ItemSelectView* sel = manager == g_pathManager || manager == g_vsPathManager ? g_itemSelects[own_kart()] : NULL;
+  int press = 0;
+  if (s_auto.itemDown > 0) {
+    if (--s_auto.itemDown == 0) {
+      auto_item_up();
+      s_auto.itemWait = 20;
+    }
+    return;
+  }
+  auto_item_up(); /* (a press the race's end or "off" cut short) */
+  if (s_auto.itemWait > 0) {
+    s_auto.itemWait--;
+  }
+  if (!s_auto.items || !s_auto.on || manager == s_goal.path || s_held[MKGP2PC_CONTROL_ITEM] != 0) {
+    s_auto.itemHeld = s_auto.itemSpin = 0;
+    return;
+  }
+  if (sel == NULL) {
+    if (manager == g_taPathManager && g_taBoostItemsLeft > 0 && ++s_auto.itemHeld >= 300 && fabsf(s_auto.bend) < 0.1f &&
+        !IsJumping__11clCarObjectFv(car)) {
+      press = 1;
+      s_auto.itemsUsed++;
+      s_auto.itemHeld = 0;
+    }
+  } else if (sel->timer > 1) {
+    s_auto.itemHeld = 0;
+    press = ++s_auto.itemSpin == 30;
+  } else if (sel->slot >= 0 && sel->timer == 0) {
+    s_auto.itemSpin = 0;
+    s_auto.itemHeld++;
+    if (s_auto.itemWait == 0 && !IsJumping__11clCarObjectFv(car)) {
+      float n = sqrtf(hx * hx + hz * hz);
+      press = s_auto.itemHeld >= 180;
+      for (int i = 0; i < 8 && !press && n > 1e-3f; i++) {
+        const PathEntryView* e = path_entry(manager, i);
+        float dx, dz, d;
+        if (i == entry || e->node < 0 || e->px == NULL || e->pz == NULL) {
+          continue;
+        }
+        dx = *e->px - m[12], dz = *e->pz - m[14];
+        d = sqrtf(dx * dx + dz * dz);
+        /* within 500 units and 0.3 radians of straight ahead */
+        press = s_auto.itemHeld >= 20 && d > 1.0f && d < 500.0f && (dx * hx + dz * hz) / (d * n) > 0.955f;
+      }
+      if (press) {
+        s_auto.itemsUsed++;
+        s_auto.itemHeld = 0;
+      }
+    }
+  } else {
+    s_auto.itemHeld = s_auto.itemSpin = 0;
+  }
+  if (press) {
+    s_held[MKGP2PC_CONTROL_ITEM] = -1;
+    s_auto.itemDown = 3, s_auto.itemMine = 1;
+    s_used = 1;
+  }
+}
+
+/*
+ * The hop: the pedals' input the operator chose (InputCmd, src/game/cmd.cpp),
+ * three steps of the race for each part of it. Returns 1 while one is being
+ * made and sets the two pedals for this step.
+ *   brake added (the default): the accelerator stays down, the brake joins it
+ *   both pedals: both up, then both down
+ *   pedal twice: up, down, up (the game hops at the second letting go)
+ */
+static int auto_hop(float* accel, float* brake) {
+  int mode = InputCmd_GetJumpMode__Fv(), part;
+  if (s_auto.hopStep == 0) {
+    return 0;
+  }
+  part = (s_auto.hopStep - 1) / 3;
+  s_auto.hopStep++;
+  if (mode == 1) {
+    *accel = 1.0f, *brake = 1.0f;
+    s_auto.hopStep = s_auto.hopStep > 3 ? 0 : s_auto.hopStep;
+  } else if (mode == 2) {
+    *accel = part == 1 ? 1.0f : 0.0f, *brake = 0.0f;
+    s_auto.hopStep = s_auto.hopStep > 9 ? 0 : s_auto.hopStep;
+  } else {
+    *accel = *brake = part == 0 ? 0.0f : 1.0f;
+    s_auto.hopStep = s_auto.hopStep > 6 ? 0 : s_auto.hopStep;
+  }
+  return 1;
+}
+
 static void auto_tick(void) {
   int own = own_kart(), entry = 0;
   void* car;
@@ -254,6 +417,7 @@ static void auto_tick(void) {
   if (challenge_kart() == NULL) {
     s_goal.set = 0, s_goal.path = NULL; /* they belong to the game that set them */
   }
+  s_auto.bend = 0.0f;
   if (s_goal.set && (car = challenge_kart()) != NULL && (m = GetTransformMatrix__11clCarObjectFv(car)) != NULL) {
     static float point[4];
     vx = s_auto.haveLast ? m[12] - s_auto.last[0] : 0;
@@ -286,6 +450,8 @@ static void auto_tick(void) {
       (car = g_carObjects[own]) == NULL ||
       (m = GetTransformMatrix__11clCarObjectFv(car)) == NULL || (manager = path_of(m, &entry)) == NULL) {
     s_auto.haveLast = 0;
+    s_auto.hopStep = s_auto.itemHeld = s_auto.itemSpin = 0;
+    auto_item_up();
     auto_axes(0, 0, 0);
     return;
   }
@@ -309,6 +475,8 @@ static void auto_tick(void) {
   s_auto.rank = path_entry(manager, entry)->rank;
   s_auto.speed = speed;
   if (!IsRaceStarted__Fv() || g_raceEnded) {
+    s_auto.hopStep = s_auto.itemHeld = s_auto.itemSpin = 0;
+    auto_item_up();
     auto_axes(0, 0, 0);
     return;
   }
@@ -351,6 +519,7 @@ static void auto_tick(void) {
       t = t < 0 ? 0 : t;
     }
     t = t > len ? len : t;
+    s_auto.bend = path_bend(manager, total, at, t, 400.0f);
     /* The point `lookahead` further along the line is aimed at. Where the
      * game carries the karts from one part of a course to another (a pipe,
      * a cannon), the line has a few pieces far longer than any piece of
@@ -445,14 +614,53 @@ steer:
    * top speed down to walking pace, and getting the speed back takes
    * seconds; a kart that never lets go only runs a little wide. */
   accel = s_goal.set && challenge_kart() != NULL ? s_goal.accel : 1.0f;
+  /* Items, and a hop in a turn. A hop's landing starts a drift, which adds
+   * speed and holds a shield, but only while the kart's nose is more than
+   * ten degrees off the way it moves (clCarObject::PerFrameStep ends the
+   * drift otherwise, in the frame it began): so the hop comes once the kart
+   * slides that much, which it does in every turn with the pedal down.
+   * Only in a race (its own karts, its item roulette), not in the
+   * challenge games. */
+  if (challenge_kart() == NULL && s_auto.on) {
+    int drifting = ((const unsigned char*)car)[CAR_DRIFTING] != 0;
+    float slip = 0.0f;
+    s_auto.drifting = drifting;
+    auto_items(manager, entry, car, m, hx, hz);
+    if (s_auto.hopWait > 0) {
+      s_auto.hopWait--;
+    }
+    if (speed > 5.0f) {
+      float fx = m[8] * s_auto.forwardSign, fz = m[10] * s_auto.forwardSign;
+      slip = atan2f(vx * fz - vz * fx, vx * fx + vz * fz);
+    }
+    s_auto.slip = slip;
+    if (s_auto.hops && s_auto.hopStep == 0 && s_auto.hopWait == 0 && s_auto.backing == 0 && !drifting && speed > 5.0f &&
+        fabsf(slip) > s_auto.hopAngle && fabsf(angle) < 1.2f && !IsJumping__11clCarObjectFv(car) &&
+        !IsAirborne__11clCarObjectFv(car)) {
+      s_auto.hopStep = 1;
+      s_auto.hopWait = 90;
+      s_auto.hopsMade++;
+    }
+    if (s_auto.backing == 0) {
+      auto_hop(&accel, &brake);
+    } else {
+      s_auto.hopStep = 0;
+    }
+  }
   if (s_auto.trace != NULL) {
     if (!s_auto.on) {
       steer = s_axis[0], accel = s_axis[1], brake = s_axis[2];
     }
-    fprintf(s_auto.trace, "%u %d %d %.1f %.1f %.1f %.2f %.3f %.2f %.0f %d %.1f %.3f %.3f\n", (unsigned)s_at, s_auto.node, s_auto.lap,
-            (double)m[12], (double)m[13], (double)m[14], (double)speed, (double)angle, (double)steer,
+    const ItemSelectView* sel =
+        challenge_kart() == NULL && (manager == g_pathManager || manager == g_vsPathManager) ? g_itemSelects[own] : NULL;
+    fprintf(s_auto.trace, "%u %d %d %.1f %.1f %.1f %.2f %.3f %.2f %.0f %d %.1f %.3f %.3f %d %d %d %d %.3f\n", (unsigned)s_at, s_auto.node,
+            s_auto.lap, (double)m[12], (double)m[13], (double)m[14], (double)speed, (double)angle, (double)steer,
             (double)(accel - brake), s_auto.backing, (double)g_raceTimeRemaining, (double)atan2f(vx, vz),
-            (double)atan2f(m[8] * s_auto.forwardSign, m[10] * s_auto.forwardSign));
+            (double)atan2f(m[8] * s_auto.forwardSign, m[10] * s_auto.forwardSign),
+            challenge_kart() == NULL ? IsJumping__11clCarObjectFv(car) : 0,
+            challenge_kart() == NULL ? ((const unsigned char*)car)[CAR_DRIFTING] : 0,
+            sel != NULL && sel->timer == 0 && sel->slot >= 0 && sel->slot < 10 ? sel->slots[sel->slot].itemId : -1,
+            s_held[MKGP2PC_CONTROL_ITEM] != 0, (double)s_auto.bend);
   }
   s_auto.active = 1;
   s_auto.angle = angle;
@@ -1362,6 +1570,7 @@ static void command(Client* c, char* line) {
       memset(s_axisSet, 0, sizeof(s_axisSet));
       memset(s_axis, 0, sizeof(s_axis));
       s_auto.on = 0;
+      s_auto.itemDown = s_auto.hopStep = 0;
     } else if (b >= 0) {
       s_held[b] = 0;
     } else {
@@ -1407,7 +1616,28 @@ static void command(Client* c, char* line) {
     int sign = 0;
     float blend = -1;
     char file[400] = "";
+    char what[16] = "";
     int n = sscanf(arg, "%15s %f %f %d %f", sw, &a, &g, &sign, &blend);
+    if (n >= 1 && (strcmp(sw, "items") == 0 || strcmp(sw, "hops") == 0)) { /* "items on|off", "hops on|off [angle]" */
+      int* flag = sw[0] == 'i' ? &s_auto.items : &s_auto.hops;
+      float angle = 0;
+      int k = sscanf(arg, "%*s %15s %f", what, &angle);
+      if (k >= 1 && (strcmp(what, "on") == 0 || strcmp(what, "off") == 0)) {
+        *flag = what[1] == 'n';
+        if (k >= 2 && sw[0] == 'h' && angle >= 0.05f && angle <= 1.2f) {
+          s_auto.hopAngle = angle;
+        }
+        if (!s_auto.items) {
+          auto_item_up();
+        }
+      } else if (k >= 1) {
+        say(c, "error autodrive %s on|off", sw);
+        return;
+      }
+      say(c, "= items %d hops %d hop_angle %.2f", s_auto.items, s_auto.hops, (double)s_auto.hopAngle);
+      say(c, "ok");
+      return;
+    }
     if (n >= 1 && strcmp(sw, "trace") == 0) { /* a line per frame into a file, for tuning; no name: stop */
       if (s_auto.trace != NULL) {
         fclose(s_auto.trace);
@@ -1443,6 +1673,13 @@ static void command(Client* c, char* line) {
     if (n >= 1 && strcmp(sw, "on") == 0) {
       s_auto.on = 1;
       s_auto.haveLast = 0;
+      /* "on plain": the wheel and the accelerator only, as the driver was
+       * before it had items and hops; plays kept as references ask for it */
+      if (sscanf(arg, "%*s %15s", what) == 1 && (strcmp(what, "plain") == 0 || strcmp(what, "full") == 0)) {
+        s_auto.items = s_auto.hops = what[0] == 'f';
+        auto_item_up();
+        s_auto.hopStep = 0;
+      }
       if (n >= 2 && a >= 10.0f && a <= 5000.0f) {
         s_auto.lookahead = a;
       }
@@ -1457,16 +1694,21 @@ static void command(Client* c, char* line) {
       }
     } else if (n >= 1 && strcmp(sw, "off") == 0) {
       s_auto.on = 0;
+      auto_item_up();
+      s_auto.hopStep = 0;
       memset(s_axisSet, 0, sizeof(s_axisSet));
       memset(s_axis, 0, sizeof(s_axis));
     } else if (n >= 1) {
-      say(c, "error autodrive on [lookahead] [gain] [sign] [blend] | autodrive off | autodrive trace [file] | autodrive");
+      say(c, "error autodrive on [plain|full] | autodrive on [lookahead] [gain] [sign] [blend] | autodrive off | "
+             "autodrive items on|off | autodrive hops on|off [angle] | autodrive trace [file] | autodrive");
       return;
     }
     say(c, "= on %d driving %d lookahead %.0f gain %.2f sign %d blend %.2f", s_auto.on, s_auto.active,
         (double)s_auto.lookahead, (double)s_auto.gain, s_auto.sign, (double)s_auto.blend);
     say(c, "= node %d lap %d rank %d speed %.2f angle %.3f target %.0f backing %d", s_auto.node, s_auto.lap, s_auto.rank,
         (double)s_auto.speed, (double)s_auto.angle, (double)s_auto.targetDistance, s_auto.backing);
+    say(c, "= items %d used %d hops %d made %d hop_angle %.2f drifting %d", s_auto.items, s_auto.itemsUsed, s_auto.hops,
+        s_auto.hopsMade, (double)s_auto.hopAngle, s_auto.drifting);
     say(c, "ok");
   } else if (strcmp(word, "path") == 0) {
     /* the nodes of the course's path: "path" says how many, "path <first> [count]" lists them */
@@ -1628,7 +1870,7 @@ static void command(Client* c, char* line) {
   } else if (strcmp(word, "help") == 0) {
     say(c, "= status karts overlay | press <button> [frames] hold <button> release <button|all>");
     say(c, "= steer <-1..1> accel <0..1> brake <0..1> | wait <frames> pause resume step | shot <file>");
-    say(c, "= autodrive on|off: this copy's kart follows the course by itself");
+    say(c, "= autodrive on|off: this copy's kart follows the course by itself, with items and hops (on plain: without)");
     say(c, "= cardfault <cmd hex|any> <status chars|mute> [times] | off: the card unit answers with an error");
     say(c, "= speed full|<hz>: full speed (F10) on or off while running");
     say(c, "= usage | sym <name> read|u32|u16|f32 <name[+off]|addr> [count] | w32 <name[+off]|addr> <value> | quit");

@@ -75,7 +75,7 @@ def after_race(runs, rep, secs, coins=False):
     """Autodrive to the goal, then the item button (the default answer) until every copy is back at the
     title. With coins, each copy gets two at the continue screen and the run ends at SYNC_NEXT_RACE."""
     for r in runs:
-        r.send("autodrive on")
+        r.send("autodrive on plain")
     end, raced, paid = time.time() + secs, set(), set()
     while time.time() < end and len(raced) < len(runs):
         for r in runs:
@@ -189,7 +189,7 @@ def check_items(args):
             if not racing:
                 racing = run.wait_race_started()
                 run.race_from = run.race_from or int(run.status()["retrace"])
-                run.send("autodrive on", "clock hold")
+                run.send("autodrive on plain", "clock hold")
                 h = X.Hand(run.send)
             sel, car = h.player()
             if not sel or not car or not h.free(sel, car):

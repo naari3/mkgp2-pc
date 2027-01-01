@@ -50,7 +50,7 @@ def whole_race(args, name, probes, limit=900, choice=None, extra=None):
     try:
         run.to_race(choice, limit=600 if args.gfx else 300)
         run.wait_race_started()
-        run.send("autodrive on")
+        run.send("autodrive on plain")
         end, ended = time.time() + limit, 0
         while time.time() < end and ended < 2:
             if extra:
@@ -183,7 +183,7 @@ def check_screens(args):
         try:
             run.to_race()
             run.wait_race_started()
-            run.send("autodrive on")
+            run.send("autodrive on plain")
             B.wait_race_end(run)
             after_race(run, lambda r: r.status().get("flow") == "4" and r.records("getrace"))
         finally:
