@@ -1016,6 +1016,12 @@ CHECKS = {
 
 
 def main():
+    # more checks in files of their own (bug_check_hi.py: 0x801D0000 and
+    # up), so that threads adding checks at the same time do not meet
+    import glob
+    import importlib
+    for path in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bug_check_*.py"))):
+        CHECKS.update(importlib.import_module(os.path.basename(path)[:-3]).CHECKS)
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("checks", nargs="*")
     ap.add_argument("--iso", default=os.environ.get("MKGP2_ISO", ""))

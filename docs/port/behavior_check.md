@@ -187,3 +187,31 @@ The pictures `--shots` keeps show the moment the probe first fires, which
 is often another kart's item out of view; the numbers are the evidence.
 Under gdb the graphics build gets real-time signals from the renderer's
 threads; behavior_gdb.py passes SIG32 to SIG50 on without stopping.
+
+### The entries at 0x801D0000 and above
+
+Their checks are in `port/tools/bug_check_hi.py`; bug_check.py takes in
+every `port/tools/bug_check_*.py` file's `CHECKS`, so threads adding checks
+at the same time each keep a file of their own.
+
+| Check | Bug | Result (2027-01-01) |
+|---|---|---|
+| crs-map | The course map tests `order[i]` but reads entry i; once hidden it releases the map again every frame | as written: in GP `order[n] == n` for all 6 karts, so the wrong index changes nothing; 0xC20 released on 336 frames in a row |
+| cpu-pace | CatchUpBonus and HoldBackBonus give their bonus only on the frame the pace state starts | as written: catch-up 4012 calls, 41 starts with a bonus (46 to 407), 3971 with 0; hold-back 179 calls, all starts |
+| degu | A computer kart's use cooldown is always 60, whatever g_deguItemCooldownSecs says | as written: 12 items, all 60; the table's entries would give 180 to 480 |
+| rival-avoid | The two wall probes share one distance; a squared distance is compared with 1000 | DIFFERS from the note: the first probe's hit stays when only it hits (1144 of 1761 frames it hit, the second replaced it in 678); the squared distance is never below 1000 (least 2832), so the steer only says whether either probe hit a wall |
+| rivals | DrawCaution twice a frame; STATE_RELEASE releases again every frame; RES_CP_FACE_MARIO never released | as written: 2 calls per face per frame over 46185 face frames; released again on 238 frames; 0xC49 loaded 3 times, released 0 |
+| face-release | ~clFaceEffect releases 0x540, which it never loads | as written: 6 faces deleted, 0x540 loaded 0 times, released 6 |
+| vs-faces | clEnemyFace::Sort compares by position after a swap; ~clEFacePoly releases entry 12 twelve times | the sort: not seen, two linked copies show two faces and one comparison cannot go wrong (it takes three or four cabinets); the release: as written, 24 releases of id 0 |
+| nose | A computer kart's nose bomb starts the pen's timer | as written: 27 uses (effect kind 22), rakugakiTimer 779 after a use, hanakusoTimer 0; a new use restarted the timer before it ran out, so the end (clearing the pen's 0x55) was not reached |
+| press | The press reaction's timer starts at 30, so only its first stage runs | as written: 60 press frames on 2 karts, e 0 to 29 |
+| dn-smoke | The DN start dinosaur's smoke boxes are read two points past each list | as written: the PC data equals main.dol; 57 puffs spread over (-628, -729) where (80, 279) was meant |
+
+The nose check gives every computer kart a list of nose bombs only
+(`g_aiItemLists`, three ids and the -1 end). Its `case` line has no code of
+its own (the compiler shares the pen's), so it probes the item's effect
+kind and the timers at the top of UpdateItemEffects. hanakusoTimer and
+rakugakiTimer are never set by the constructor (original_bugs.md,
+"Members the constructor leaves unset"); in the PC port they start as
+whatever the heap held, so a kart that has not used an item can show
+large numbers there.
