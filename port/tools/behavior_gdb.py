@@ -8,6 +8,11 @@
 #   {"name": "...", "loc": "clCarObject::LoseHitCoin" or "file.cpp:123",
 #    "cond": "gdb expression" (optional, the hit is skipped when it is 0),
 #    "vals": {"key": "gdb expression", ...},
+#    "every": N (optional: only the frames whose number N divides),
+#    "each": {"list": "array expression", "count": N, "if": "member",
+#             "vals": {"key": "member.member", ...}} (optional: logged as
+#            "each", one entry, with its index "i", per element whose member
+#            is not 0),
 #    "callers": N (optional: the names of N calling functions),
 #    "exec": ["gdb command", ...] (optional: run at every hit that passes cond),
 #    "quiet": true (optional: nothing is logged),
@@ -129,6 +134,8 @@ class Probe(gdb.Breakpoint):
                 return False
         except gdb.error:
             return False
+        if s.get("every") and now() % s["every"]:
+            return False
         for line in s.get("exec", ()):
             try:
                 gdb.execute(line, to_string=True)
@@ -140,6 +147,18 @@ class Probe(gdb.Breakpoint):
                 rec[k] = value(gdb.parse_and_eval(e))
             except (gdb.error, RuntimeError, ValueError):
                 rec[k] = None
+        if s.get("each"):
+            e = s["each"]
+            array, rec["each"] = gdb.parse_and_eval(e["list"]), []
+            for i in range(e["count"]):
+                if int(array[i][e["if"]]):
+                    entry = {"i": i}
+                    for k, path in e["vals"].items():
+                        v = array[i]
+                        for member in path.split("."):
+                            v = v[member]
+                        entry[k] = value(v)
+                    rec["each"].append(entry)
         if s.get("callers"):
             names, fr = [], gdb.selected_frame().older()
             while fr is not None and len(names) < s["callers"]:
