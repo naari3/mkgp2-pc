@@ -13,6 +13,13 @@ Two linked copies (one with --copies 1). A play, chosen from --seed:
              with one play less left (REMAIN, docs/port/census.md 97)
     new      the same, with a second coin and no card: the game sells one
     versus   both copies race each other
+    vcard    the same, each copy with its card put in (the first time bought):
+             the copies have to meet (one host, every copy racing) and every
+             card has to be written with one play less
+    vleave   a linked game with the cards, which one copy leaves the Esc
+             menu's way at some moment: at a selection screen, in the race,
+             after the goal. The others show the link error and leave it the
+             same way, or play on alone; every card has to stay readable
     leave    a race left through the way of the Esc menu's "Title"
     quit     a race with the card in, left the same way; the card play after it
              has to find the card still in the unit, or at the slot, and write it
@@ -57,13 +64,14 @@ import extra_plays  # noqa: E402
 import sanitize_play  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "docs", "wip", "notes", "card"))
 import mkgp2card  # noqa: E402
-from sync_smoke import Copies, crashed, say, status  # noqa: E402
+from sync_smoke import FLOW_ENTRY, Copies, crashed, say, status  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 MB = 1048576.0
 SHOWN = [("space_used", MB), ("space_largest", MB), ("private", MB), ("regions", 1), ("threads", 1), ("handles", 1),
-         ("disk", 1024.0), ("heap_used", 1024.0), ("heap_largest", 1024.0), ("heap_blocks", 1), ("heap_holes", 1)]
-WHAT = {"race": 3, "card": 3, "new": 1, "versus": 3, "leave": 4, "quit": 1, "fresh": 1, "select": 2, "test": 2, "join": 2, "wait": 1}
+         ("disk", 1024.0), ("heap_used", 1024.0), ("heap_largest", 1024.0), ("heap_blocks", 1), ("heap_holes", 1), ("net_channels", 1)]
+WHAT = {"race": 3, "card": 3, "new": 1, "versus": 3, "vcard": 3, "vleave": 2, "leave": 4, "quit": 1, "fresh": 1, "select": 2,
+        "test": 2, "join": 2, "wait": 1}
 
 
 def card_remain(path):
@@ -100,6 +108,22 @@ def usage(c):
     return {k: int(v) for k, v in re.findall(r"(\w+) (\d+)", " ".join(c.send("usage")[1]))}
 
 
+def net_channels(c):
+    """How many of the 64 request channels of the game's network library
+    (g_amNetChans, src/triforce/amnet.c) are taken; None when they cannot be
+    read. At the title, with the link asleep, it should stay where it
+    started: a channel nobody gives back stays taken, and with all 64 taken the
+    link can no longer send a request (docs/port/soak.md)."""
+    words = []
+    for half in (0, 32):
+        ok, lines, _ = c.send("u32 g_amNetChans+%d %d" % (half * 0x60, 32 * 0x18))
+        vals = [x for x in " ".join(lines).split() if len(x) == 8 and all(ch in "0123456789abcdef" for ch in x)]
+        if len(vals) != 32 * 0x18:
+            return None
+        words += [int(x, 16) for x in vals]
+    return sum(1 for j in range(64) if words[j * 0x18] >> 16 or words[j * 0x18 + 8] >> 16)
+
+
 class Soak:
     def __init__(self, args):
         self.args = args
@@ -111,6 +135,7 @@ class Soak:
         self.at_title = [[] for _ in range(self.n)]
         self.in_race = [[] for _ in range(self.n)]
         self.plays = []
+        self.linked_races, self.left_at = 0, []
         self.courses, self.next = sanitize_play.plays(["gp"]), 0
 
     def state(self, k):
@@ -145,6 +170,8 @@ class Soak:
                         self.in_race[k].append(usage(self.c.cs[k]))
                     time.sleep(0.1)
                     self.send(k, "wait 60")
+                elif len(who) > 1 and s.get("flow") == "3" and s.get("scene") == str(FLOW_ENTRY) and not self.c.met(self.c.states()):
+                    self.send(k, "wait 20")    # the entry starts the game with those there: not before all are
                 else:
                     if self.args.varied and s.get("flow") == "3" and s.get("scene") != "2":
                         self.send(k, *["press right 4", "wait 12"] * self.random.randrange(4))
@@ -153,9 +180,80 @@ class Soak:
     def back(self, k, s, raced):
         return raced and s.get("flow") == "3" and s.get("scene") == "2"
 
+    def cards_in(self, who):
+        """A coin in each of `who`, then its card. Returns {copy: (card file, REMAIN before or None: bought, log size)}."""
+        out = {}
+        for i in who:    # a card is bought in a play of its own (in a linked game the second coin came at another screen)
+            if not os.path.exists(os.path.join(self.c.dirs[i], "card.bin")):
+                self.play("card", i, self.random)
+                self.send(i, "flow=3,0", "wait 400")
+        for i in who:
+            card = os.path.join(self.c.dirs[i], "card.bin")
+            out[i] = (card, card_remain(card) if os.path.exists(card) else None,
+                      os.path.getsize(os.path.join(self.c.dirs[i], "log.txt")))
+            self.send(i, "coin")
+        for i in who:
+            self.send(i, "wait 60", "card")
+        return out
+
+    def cards_written(self, cards):
+        for i, (card, before, mark) in cards.items():
+            with open(os.path.join(self.c.dirs[i], "log.txt"), errors="replace") as f:
+                f.seek(mark)
+                written = "card: written" in f.read()
+            after = card_remain(card)
+            if not written or after is None or (before is not None and after >= before and before > 0):
+                raise RuntimeError("copy %d: the card was not written as a play (written %s, REMAIN %s -> %s)"
+                                   % (i + 1, written, before, after))
+
     def play(self, what, k, r):
         limit = self.args.limit
         who = [k]
+        if what == "vcard":
+            who = list(range(self.n))
+            cards = self.cards_in(who)
+            hosts = {}
+
+            def met(i, s, raced):
+                if s.get("flow") == "4" and s.get("race_started") == "1" and i not in hosts:
+                    hosts[i] = s.get("host")
+                return self.back(i, s, raced)
+            self.drive(who, met, limit)
+            if len(hosts) != self.n or list(hosts.values()).count("1") != 1:
+                raise RuntimeError("the copies did not race linked: host %s" % hosts)
+            self.cards_written(cards)
+            self.linked_races += 1
+        elif what == "vleave":
+            who = list(range(self.n))
+            cards = self.cards_in(who)
+            at = r.choice(("select", "race", "goal"))
+            frames = {"select": 0, "race": r.choice((60, 600, 2400)), "goal": 0}[at]
+            done = {}
+
+            def moment(i, s, raced):    # the others go on until the one leaving is there
+                if i != k:
+                    return done.get(k, False)
+                done[k] = reached(s)
+                return done[k]
+
+            def reached(s):
+                if at == "select":
+                    return s.get("scene") in ("11", "13", "19", "21", "27") or s.get("flow") == "4"
+                if at == "race":
+                    return s.get("flow") == "4" and s.get("race_started") == "1"
+                if s.get("flow") != "4" or s.get("race_started") != "1":
+                    return False
+                own = [ln for ln in self.c.cs[k].send("karts")[1] if " own " in ln]
+                m = re.search(r" time ([\d.]+)", own[0]) if own else None
+                return m is not None and float(m[1]) > 0    # its race time is set at the goal
+            self.drive(who, moment, limit)
+            self.send(k, "wait %d" % max(frames, 1), "flow=3,0")
+            self.drive([i for i in who if i != k], lambda i, s, raced: self.title(i) or
+                       (s.get("link_error") != "1" and self.back(i, s, raced)), limit)
+            for i, (card, _, _) in cards.items():
+                if os.path.exists(card) and card_remain(card) is None:
+                    raise RuntimeError("copy %d: the card cannot be read after the play was left (%s)" % (i + 1, at))
+            self.left_at.append(at)
         if what == "versus":
             who = list(range(self.n))
         if what in ("race", "card", "new", "versus"):
@@ -249,7 +347,7 @@ class Soak:
 
     def run(self):
         r = self.random = random.Random(self.args.seed)
-        names = self.args.what.split(",") if self.args.what else [w for w in WHAT if self.n > 1 or w not in ("versus", "join")]
+        names = self.args.what.split(",") if self.args.what else [w for w in WHAT if self.n > 1 or w not in ("versus", "vcard", "vleave", "join")]
         for c in self.c.cs:
             c.send("wait 600")
         began = time.time()
@@ -267,12 +365,18 @@ class Soak:
                 u = usage(c)
                 u["at"] = time.time() - began
                 u["disk"] = folder_bytes(self.c.dirs[i])
+                chans = net_channels(c)
+                if chans is not None:
+                    u["net_channels"] = chans
                 self.at_title[i].append(u)
-                line.append("used %.0f hole %.0f private %.0f disk %.0fK heap %.0fK/%d thr %d hnd %d" % (
-                    u["space_used"] / MB, u["space_largest"] / MB, u["private"] / MB, u["disk"] / 1024, u["heap_used"] / 1024, u["heap_holes"], u["threads"], u["handles"]))
+                line.append("used %.0f hole %.0f private %.0f disk %.0fK heap %.0fK/%d thr %d hnd %d chan %s" % (
+                    u["space_used"] / MB, u["space_largest"] / MB, u["private"] / MB, u["disk"] / 1024, u["heap_used"] / 1024, u["heap_holes"], u["threads"], u["handles"],
+                    u.get("net_channels", "?")))
             say("%3d %-6s copy %d %4.0f s | %s" % (n + 1, what, k + 1, time.time() - at, " | ".join(line)))
 
     def report(self):
+        if self.linked_races or self.left_at:
+            say("linked card races %d; linked card games left at %s" % (self.linked_races, ", ".join(self.left_at) or "none"))
         for title, rows in (("back at the title", self.at_title), ("at the start of a race", self.in_race)):
             for i, us in enumerate(rows):
                 if len(us) < 8:

@@ -28,6 +28,21 @@ with no plays left, which the game gave back unread, so no card was written.
 One card through its whole life, every write compared with the play:
 `port/tools/card_life.py` ([census.md](census.md) section 97).
 
+`vcard` is a network versus game with each copy's card: the copies must
+meet (one host, all racing), and every card must be written with one play
+less. `vleave` is a linked card game that one copy leaves the Esc menu's way
+(back to the title) at the character select, in the race or at the goal; the
+others see the link error and leave, or play on, and every card must still be
+readable afterwards. Before a linked game each copy buys its card in a play
+of its own; buying it with the second coin of a linked game lands on another
+screen. The copies wait at the entry screen until each counts the others
+(`Copies.met`), or the entry closes with one of them outside it and it plays
+alone.
+
+`chan` in each line is how many of the 64 request channels of the game's
+network library (`g_amNetChans`, `src/triforce/amnet.c`) are taken at the
+title. It must stay where it started; see "Linked card games in a row".
+
 `audio_frames` counts what was rendered for the sound device (32,000 a
 second). The device asks and the mixer answers in the same call; there is no
 queue between them that could grow.
@@ -130,3 +145,41 @@ python3 port/tools/soak.py --iso ISO --exe build/pc-gfx/cmake/mkgp2-gfx --copies
 `MKGP2PC_FAST_SHOW_HZ=0.5` is too few here: frames not shown keep what they
 loaded, and the software driver has the textures in the same 4 GB, which ran out at the second
 course. Not measured on real Windows.
+
+
+## Linked card games in a row (2027-01-01)
+
+Two linked copies with cards, `--what vcard,vleave`, in the cloud (Linux, and
+Wine for the Windows program).
+
+- **The 21st entry never linked.** On Linux, at the 21st network entry in one
+  run (any mix of races, leaves and entries left at once), both copies
+  connected but no byte went over, and the entry screen ended in the link
+  error; from then on no entry linked. Every request of the game to the
+  network board takes one of 64 channels until the game reads its answer.
+  When the port switches the link off at the end of a network game
+  (`mkgp2pc_netlink_set_active`), the listener's accept and the connects to
+  the cabinets that are not there are still open; `mkgp2pc_acsock_forget`
+  then took the answer when it was there and otherwise let the channel go
+  unseen. The answer came a retrace later and kept the channel: three each
+  time on Linux (one under Wine, which is why 24 plays there passed), so at
+  the 21st entry the link's select and receive found no channel. The arcade
+  program never loses its sockets that way. Now the channel is given back
+  with the request, and the late answer finds nobody waiting and is dropped
+  (`port/patches/parts/acsocket.inc`). Entry after entry: 45 of 45 linked,
+  4 to 5 channels taken during an entry and none at the title.
+- **The card after the Esc menu (PR 332).** After one copy left a linked card
+  game through the Esc menu, its card stayed in the unit, was read by the next
+  play and written at its end; the next linked game met as usual.
+
+| run | plays | linked races, games left | result |
+|---|---|---|---|
+| Linux, unpaced, before the fix | 20 of 60 | 16, 4 (select, goal) | the 21st play's entry never linked (above) |
+| Wine, unpaced, before the fix | 24 | 14, 10 (race, goal, select) | passed; handles 41 to 43, memory flat; `chan` +1 a game |
+| Linux, 60 frames a second, three pairs | 16 each | 30, 18 (select, race, goal) | passed |
+| Linux, unpaced, after the fix | 60 | | see below |
+
+Memory, threads and handles stayed flat in all of them, and every card had the
+plays it should. `private` grows by about 1 MB an entry when only entries are
+played, up to the 82 MB that races reach at once: memory touched for the
+first time, not a leak.
