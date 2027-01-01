@@ -44,6 +44,8 @@ void mkgp2pc_boot_cabinet(signed char *id);
 int mkgp2pc_netlink_address_ok(void);
 int mkgp2pc_netlink_socket_open(int s);
 int mkgp2pc_link_backlog(int kart, int queued);
+void mkgp2pc_link_host_wait(void);
+int mkgp2pc_link_client_wait(int pending);
 int mkgp2pc_link_kart(int kart, int own, int host, void *slot, const float *matrix);
 void mkgp2pc_link_kart_done(const float *matrix, float value, int part);
 int mkgp2pc_link_kart_part(int kart, int host);

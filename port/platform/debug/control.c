@@ -197,7 +197,8 @@ static struct {
   /* for "autodrive" without arguments */
   int active, node, lap, rank;
   float angle, speed, targetDistance;
-} s_auto = {0, 300.0f, 1.6f, 1, {0, 0, 0}, 0, 0.0f, 0, {0, 0}, 0, 0, 0.5f, NULL, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f};
+  float clock; /* the race clock at the last step seen */
+} s_auto = {0, 300.0f, 1.6f, 1, {0, 0, 0}, 0, 0.0f, 0, {0, 0}, 0, 0, 0.5f, NULL, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f};
 /* "autodrive goto <x> <z>": in a challenge game, which has no course path,
  * the automatic driver aims at this point; a script moves it. */
 static struct {
@@ -285,6 +286,16 @@ static void auto_tick(void) {
     auto_axes(0, 0, 0);
     return;
   }
+  if (s_auto.haveLast && IsRaceStarted__Fv() && !g_raceEnded && g_raceTimeRemaining == s_auto.clock &&
+      m[12] == s_auto.last[0] && m[13] == s_auto.last[1] && m[14] == s_auto.last[2]) {
+    /* No step of the race since the last retrace: in a linked race a copy
+     * at full speed waits for the other cabinets in most of its retraces
+     * (docs/port/cabinet_link.md "Full speed in a linked game"). Counted,
+     * they made the kart seem to stand and back away from nothing. The
+     * wheel and pedals stay as they were. */
+    return;
+  }
+  s_auto.clock = g_raceTimeRemaining;
   vx = s_auto.haveLast ? m[12] - s_auto.last[0] : 0;
   vz = s_auto.haveLast ? m[14] - s_auto.last[2] : 0;
   speed = sqrtf(vx * vx + vz * vz);
@@ -466,6 +477,8 @@ steer:
 }
 
 void mkgp2pc_control_host(const Mkgp2pcControlHost* host) { s_hooks = host; }
+volatile int mkgp2pc_control_speed = -1;
+volatile int mkgp2pc_full_speed;
 
 int mkgp2pc_control_inputs(Mkgp2pcControlInputs* in) {
   memset(in, 0, sizeof(*in));
@@ -1291,6 +1304,18 @@ static void command(Client* c, char* line) {
     }
     say(c, "= time %.2f held %d", (double)g_raceTimeRemaining, s_clockHeld);
     say(c, "ok");
+  } else if (strcmp(word, "speed") == 0) {
+    /* full speed on (as F10) or off, in the middle of a run: "speed full",
+     * "speed 60" (the no-graphics build takes any frame rate) */
+    if (strcmp(arg, "full") == 0) {
+      mkgp2pc_control_speed = 0;
+    } else if (atoi(arg) > 0) {
+      mkgp2pc_control_speed = atoi(arg);
+    } else {
+      say(c, "error speed full | speed <frames a second>");
+      return;
+    }
+    say(c, "ok");
   } else if (strcmp(word, "wait") == 0) {
     count = (unsigned)strtoul(arg, NULL, 0);
     c->waitUntil = s_at + (count > 0 ? count : 1); /* "ok" follows when that retrace has come */
@@ -1381,6 +1406,7 @@ static void command(Client* c, char* line) {
     say(c, "= steer <-1..1> accel <0..1> brake <0..1> | wait <frames> pause resume step | shot <file>");
     say(c, "= autodrive on|off: this copy's kart follows the course by itself");
     say(c, "= cardfault <cmd hex|any> <status chars|mute> [times] | off: the card unit answers with an error");
+    say(c, "= speed full|<hz>: full speed (F10) on or off while running");
     say(c, "= usage | sym <name> read|u32|u16|f32 <name[+off]|addr> [count] | w32 <name[+off]|addr> <value> | quit");
     say(c, "= scratch | call [fork] <name|addr> <v|i|f|d> [word|sym|f:x|d:x|$N|@N|[word] ...] [; rep N; ...; end; w32 word word ...]: game functions on the game's thread");
     say(c, "= and the script commands: coin card back flow=<n>,<e> menu dump debug debugpage sw= an<ch>= op=");

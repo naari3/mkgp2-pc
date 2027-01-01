@@ -255,3 +255,30 @@
              slot->primary = 0;
              slot->secondary = 0;
          }
+@@ -1353,6 +1473,10 @@ static void PCBCheck_ResetLinks(int requested)
+  * all links with a link error when the cabinet plays with this one, else
+  * only its own. This cabinet sends the sync table (g_pcbSyncReady) when no
+  * linked cabinet before it in id order has both connections up. */
++#ifndef __MWERKS__
++extern "C" unsigned mkgp2pc_netlink_ms(void);
++static unsigned s_portNoRecvSince[LINK_PCBS];
++#endif
+ int PCBCheck_ProcessLinks(void)
+ {
+     int candidate = -1;
+@@ -1372,7 +1496,15 @@ int PCBCheck_ProcessLinks(void)
+             slot->timeout = 0;
+         } else {
+             if (slot->primary != 0 && slot->primary->state == PCBCONN_ACTIVE) {
++#ifndef __MWERKS__
++                /* PC port: 180 frames and also 3 seconds (PcbConn.inc,
++                 * TCPConn_QuietTooLong): at full speed the other cabinet
++                 * had less than half a second to connect back. */
++                if (++slot->timeout == 1) s_portNoRecvSince[i] = mkgp2pc_netlink_ms();
++                if (slot->timeout > 180 && mkgp2pc_netlink_ms() - s_portNoRecvSince[i] >= 3000 - 100) recover = 1;
++#else
+                 if (++slot->timeout > 180) recover = 1;
++#endif
+             } else slot->timeout = 0;
+         }
+         if (recover == 1) {
