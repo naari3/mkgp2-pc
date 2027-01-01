@@ -808,7 +808,9 @@ void __wrap_GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts) {
  * 4:3 picture at whole scales) are not changed.
  */
 static float sCopyScaleX, sCopyScaleY;
+extern "C" int mkgp2pc_close_gaps; /* wide_sprite.c: a line in the title logo */
 extern "C" void mkgp2pc_copy_target(unsigned width, unsigned height) {
+  mkgp2pc_close_gaps = height > 480; /* at scale 1 nothing shows */
   sCopyScaleX = static_cast<float>(width) / 640.0f;
   sCopyScaleY = static_cast<float>(height) / 480.0f;
 }
@@ -994,7 +996,8 @@ VERTEX_CALL(GXParam4f32, (f32 x, f32 y, f32 z, f32 w), x, y, z, w)
  *    display lists under the 2D projection (the dash effect) are stretched
  *    like single full-width quads. The full list of rules and of the code
  *    that draws in screen space: docs/port/widescreen.md, "Census".
- *  - MKGP2PC_TRACE_WIDE=1 prints how each kept primitive was classified.
+ *  - MKGP2PC_TRACE_WIDE=1 prints how each kept primitive was classified,
+ *    =late what a rule got right one frame too late, =gap narrow gaps between sprites.
  *  - GXGetProjectionv gives back what the game set, not the narrowed
  *    matrix: the game saves and restores projections with it, and
  *    ProjectPoint__8clCameraFPfPfPfPffff computes 640x480 positions with it, which then land
@@ -1458,7 +1461,10 @@ static u32 wide_vertex_size(GXVtxFmt fmt) {
 
 static bool wide_trace() {
   static int v = -1;
-  if (v < 0) v = getenv("MKGP2PC_TRACE_WIDE") != nullptr;
+  if (v < 0) {
+    const char* e = getenv("MKGP2PC_TRACE_WIDE");
+    v = e != nullptr && strcmp(e, "late") != 0 && strcmp(e, "gap") != 0; /* wide_way, wide_gaps */
+  }
   return v != 0;
 }
 #if defined(__linux__)
@@ -1611,19 +1617,89 @@ static bool wide_start(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts) {
  */
 struct WideQuad {
   float lo, hi, ylo, yhi;
+  int res = -1;      /* the sprite's picture, -1: not a sprite */
+  bool row = false;  /* drawn stretched, as a piece of a row */
 };
 static std::vector<WideQuad> sQuads;
 static std::set<std::tuple<int, int, int, int>> sTiles;
 static std::set<std::tuple<int, int, int, int>> sRows;
+/* Picture, left and right edge (in 1/500) of the pieces of every row and of the
+ * edge tiles of every grid so far. Where the left piece is drawn first and
+ * nothing tells it in that frame, it is given here (MKGP2PC_TRACE_WIDE=late finds them). */
+static std::set<std::tuple<int, int, int>> sRowPieces = {
+    {5909, -500, 300}, /* the band of the cup, round and course select */
+    {6357, -500, 300}, /* the band of the camera screen */
+    {2621, -500, -300}, /* the title page */
+    {5222, -500, -300}, /* a page of the attract loop */
+    {7838, -500, 200}, /* the light curtain of the time attack course screen */
+};
+static std::set<std::tuple<int, int, int>> sTilePieces = {
+    {7701, -500, -400}, /* the coin tally and the card notice */
+    {7791, -500, -300}, /* the camera screen */
+    {6061, -500, -400}, /* the dimmed band behind the item panels before a race */
+};
 static std::set<std::tuple<int, int, int, int>> sTilesSeen; /* edge tiles of any frame so far */
 static std::tuple<int, int, int, int> tile_key(const WideQuad& q) {
   return {static_cast<int>(std::lround(q.lo * 500)), static_cast<int>(std::lround(q.hi * 500)),
           static_cast<int>(std::lround(q.ylo * 500)), static_cast<int>(std::lround(q.yhi * 500))};
 }
+static std::tuple<int, int, int> row_piece(const WideQuad& q) {
+  return {q.res, static_cast<int>(std::lround(q.lo * 500)), static_cast<int>(std::lround(q.hi * 500))};
+}
 typedef std::tuple<int, int, int, int> WideStillKey;
 static std::map<WideStillKey, int> sStillWas, sStillNow;
 enum { kStillFrames = 6 };
+/* MKGP2PC_TRACE_WIDE=late prints what was drawn in one way in one frame and
+ * in another in the next, at the same place: something the rules found out
+ * one frame too late, seen as a flicker. 0 in its place, 1 stretched, 3 a tile. */
+static std::map<std::tuple<int, int, int, int, int>, int> sWayWas, sWayNow;
+static void wide_way(const WideQuad& q, int way) {
+  static int late = -1;
+  if (late < 0) {
+    const char* e = getenv("MKGP2PC_TRACE_WIDE");
+    late = e != nullptr && std::strcmp(e, "late") == 0;
+  }
+  if (!late) {
+    return;
+  }
+  const auto key = std::tuple_cat(std::make_tuple(q.res), tile_key(q));
+  const auto was = sWayWas.find(key);
+  if (was != sWayWas.end() && was->second != way) {
+    fprintf(stderr, "wide: late: res %d x %.3f..%.3f y %.3f..%.3f way %d, then %d, retrace %u\n", q.res, q.lo, q.hi, q.ylo, q.yhi,
+            was->second, way, mkgp2pc_wide_retrace);
+  }
+  sWayNow[key] = way;
+}
+/* MKGP2PC_TRACE_WIDE=gap prints, once each, two sprites side by side with less
+ * than one pixel of the game's 640x480 between them. Such a gap falls between
+ * two pixels there and is a line in a larger picture. */
+static void wide_gaps() {
+  static int gap = -1;
+  if (gap < 0) {
+    const char* e = getenv("MKGP2PC_TRACE_WIDE");
+    gap = e != nullptr && std::strcmp(e, "gap") == 0;
+  }
+  if (!gap) {
+    return;
+  }
+  static std::set<std::pair<int, int>> seen;
+  for (const WideQuad& a : sQuads) {
+    for (const WideQuad& b : sQuads) {
+      const bool level = std::fabs(a.ylo - b.ylo) < 0.02f && std::fabs(a.yhi - b.yhi) < 0.02f;
+      const bool above = std::fabs(a.lo - b.lo) < 0.02f && std::fabs(a.hi - b.hi) < 0.02f;
+      const float dx = (b.lo - a.hi) * 320.0f, dy = (b.ylo - a.yhi) * 240.0f;
+      const float d = level ? dx : above ? dy : 0.0f;
+      if (a.res >= 0 && b.res >= 0 && d > 0.02f && d < 1.0f && seen.insert({a.res, b.res}).second) {
+        fprintf(stderr, "wide: gap: res %d and %d, %s %.3f pixels, x %.3f..%.3f y %.3f..%.3f, retrace %u\n", a.res, b.res,
+                level ? "across" : "up", d, a.lo, a.hi, a.ylo, a.yhi, mkgp2pc_wide_retrace);
+      }
+    }
+  }
+}
 void wide_tiles_frame(void) {
+  wide_gaps();
+  sWayWas.swap(sWayNow);
+  sWayNow.clear();
   sBarWas = sBarNow;
   sBarNow = WideBox();
   if (!sStillNow.empty() || !sQuads.empty()) { /* a frame that drew something */
@@ -1658,6 +1734,9 @@ void wide_tiles_frame(void) {
     if (j - i >= 2 && !grid && lo <= -0.98f && hi >= 0.98f) {
       for (size_t q = i; q < j; q++) {
         sRows.insert(tile_key(sQuads[q]));
+        if (sQuads[q].res >= 0 && sRowPieces.size() < 512) {
+          sRowPieces.insert(row_piece(sQuads[q]));
+        }
       }
     }
     i = j;
@@ -1684,6 +1763,9 @@ void wide_tiles_frame(void) {
       const bool same = std::fabs((n.hi - n.lo) - w) < 0.004f && std::fabs(n.ylo - q.ylo) < 0.004f && std::fabs(n.yhi - q.yhi) < 0.004f;
       if (it->second != i && same && ((left && std::fabs(n.lo - q.hi) < 0.004f) || (right && std::fabs(n.hi - q.lo) < 0.004f))) {
         sTiles.insert(tile_key(q));
+        if (q.res >= 0 && sTilePieces.size() < 512) {
+          sTilePieces.insert(row_piece(q));
+        }
         if (sTilesSeen.size() < 512) {
           sTilesSeen.insert(tile_key(q));
         }
@@ -1722,7 +1804,7 @@ static bool wide_tile_now(const WideQuad& q) {
   if (!(left || right) || w > 0.5f || w < 0.02f || sRows.count(tile_key(q)) != 0) {
     return false;
   }
-  if (sTilesSeen.count(tile_key(q)) != 0 || wide_neighbour(q, right)) {
+  if (sTilesSeen.count(tile_key(q)) != 0 || (q.res >= 0 && sTilePieces.count(row_piece(q)) != 0) || wide_neighbour(q, right)) {
     return true;
   }
   for (const WideQuad& n : sQuads) {
@@ -1730,6 +1812,34 @@ static bool wide_tile_now(const WideQuad& q) {
     if (column && (std::fabs(n.yhi - q.ylo) < 0.004f || std::fabs(n.ylo - q.yhi) < 0.004f) && wide_neighbour(n, right)) {
       return true;
     }
+  }
+  return false;
+}
+
+/* Rows are known one frame late too, and by their place: the first frame of
+ * a picture cut into 512 + 128 stood at the 4:3 place with one side black
+ * (the screen before a race), and a band that grows or slides to its place
+ * was at a new place in every frame, so it opened at the 4:3 width and then
+ * jumped to the full one (cup and round select, seen 2027-01-01). A quad is
+ * taken for a piece of a row at once when it is the left 512 pixels of a
+ * course picture (RES_BG_* of GameIds.h: 512 and 128 by turns), when its picture was a piece of a row before with
+ * the same left and right edges, at whatever height, or when it continues
+ * such a piece of this frame. Picture 2655 is the curtain behind the title
+ * logo, which opens from the left edge to the full width. */
+enum { RES_BG_FIRST = 2666, RES_BG_LAST = 2773 };
+static bool wide_row_now(const WideQuad& q) {
+  if (sRows.count(tile_key(q)) != 0) {
+    return true;
+  }
+  if (q.res >= RES_BG_FIRST && q.res <= RES_BG_LAST && (q.res & 1) == 0 && std::fabs(q.lo + 1.0f) < 0.004f && std::fabs(q.hi - 0.6f) < 0.004f) {
+    return true;
+  }
+  if (q.res == 2655 || (q.res >= 0 && sRowPieces.count(row_piece(q)) != 0)) {
+    return true;
+  }
+  if (!sQuads.empty()) {
+    const WideQuad& n = sQuads.back();
+    return n.row && std::fabs(n.ylo - q.ylo) < 0.004f && std::fabs(n.yhi - q.yhi) < 0.004f && std::fabs(n.hi - q.lo) < 0.004f;
   }
   return false;
 }
@@ -1794,6 +1904,7 @@ void mkgp2pc_wide_end(void) {
   float outLo = 1e9f, outHi = -1e9f, outYlo = 1e9f, outYhi = -1e9f;
   for (int g = 0; g < groups; g++) {
     float lo = 1e9f, hi = -1e9f, ylo = 1e9f, yhi = -1e9f;
+    bool row = false;
     for (int v = g * per; v < (g + 1) * per; v++) {
       float p[3] = {0, 0, 0};
       for (int c = 0; c < sWidePosN; c++) {
@@ -1809,9 +1920,28 @@ void mkgp2pc_wide_end(void) {
       yhi = y > yhi ? y : yhi;
     }
     if (per == 4 && groups == 1 && sQuads.size() < 4096) {
-      const WideQuad q{lo, hi, ylo, yhi};
-      const bool tile = sTiles.count(tile_key(q)) != 0 || wide_tile_now(q);
+      WideQuad q{lo, hi, ylo, yhi, sWideRes};
+      q.row = row = wide_row_now(q);
+      const bool tile = !row && (sTiles.count(tile_key(q)) != 0 || wide_tile_now(q));
       sQuads.push_back(q);
+      if ((sWideRes == 2653 || sWideRes == 2654) && hi - lo < 0.3f) {
+        /* the checkerboard behind the title logo: ten columns, every other one
+         * half a square lower. The two at each end again further out. */
+        const float w = hi - lo;
+        wide_replay(start[0], start[per], per);
+        for (float dir = -1.0f; dir < 2.0f; dir += 2.0f) {
+          if ((dir < 0 ? 1.0f + lo : 1.0f - hi) > 1.5f * w) {
+            continue;
+          }
+          for (int n = 1; n < 16 && 1.0f + (2 * n - 2) * w < mkgp2pc_wide_k; n++) {
+            send_projection(true, dir * 2 * n * w, false);
+            wide_replay(start[0], start[per], per);
+          }
+        }
+        send_projection(true);
+        return;
+      }
+      wide_way(q, tile ? 3 : row || hi - lo >= 1.96f ? 1 : 0);
       if (tile) {
         /* an edge tile of a background grid: draw it, then its copies */
         wide_census_draw(3);
@@ -1827,7 +1957,7 @@ void mkgp2pc_wide_end(void) {
     }
     /* As wide as the picture: stretched, wherever it is, so that a band
      * or a curtain that slides away keeps covering up to the real edge. */
-    kind[g] = hi - lo >= 1.96f || (per == 4 && groups == 1 && sRows.count(tile_key(WideQuad{lo, hi, ylo, yhi})) != 0);
+    kind[g] = hi - lo >= 1.96f || row;
     if (kind[g] == 0) {
       outLo = lo < outLo ? lo : outLo;
       outHi = hi > outHi ? hi : outHi;
@@ -1863,6 +1993,10 @@ void mkgp2pc_wide_end(void) {
    * would come apart, so a primitive that has been in the same place for
    * kStillFrames frames keeps its place and is clipped at the 4:3 edge. */
   float shift = 0.0f;
+  /* The drivers of the attract loop (Mario, Peach, Pac-Man ..., 512x480 each)
+   * slide in from a side and stand at the edge of the picture over the
+   * race: out to the real edge, all the way. */
+  const bool driver = sWideRes >= 2656 && sWideRes <= 2663;
   /* The title bar flies in and out turned, beyond the left edge, in
    * slices of 10 pixels that each would be moved by their own share: at
    * 4:3 placement (wide_hud center) it is clipped at the 4:3 edge instead,
@@ -1871,6 +2005,8 @@ void mkgp2pc_wide_end(void) {
   const float menu = outHi > outLo ? menu_shift(sWideRes, outLo, outHi, outYlo, outYhi, bar) : 0.0f;
   if (menu != 0.0f) {
     shift = menu;
+  } else if (driver) {
+    shift = outLo + outHi > 0.0f ? mkgp2pc_wide_k - 1.0f : 1.0f - mkgp2pc_wide_k;
   } else if (hud_edge()) {
     if (outHi >= outLo) {
       shift = hud_shift(outLo, outHi);
@@ -1886,14 +2022,22 @@ void mkgp2pc_wide_end(void) {
     const int frames = was != sStillWas.end() ? was->second + 1 : 1;
     int& now = sStillNow[key];
     now = frames > now ? frames : now;
-    if (frames > kStillFrames) {
+    /* parked wholly outside it stays out: its border showed as a line at the
+     * 4:3 edge (the second page of the course select) */
+    if (frames > kStillFrames && outLo < 0.996f && outHi > -0.996f) {
       shift = 0.0f;
     }
     if (wide_trace()) {
       fprintf(stderr, "wide: moved by %.3f (x %.3f..%.3f) retrace %u\n", shift, outLo, outHi, mkgp2pc_wide_retrace);
     }
   }
-  if (shift != 0.0f) {
+  /* Mario of the title page rests with his fist beyond the left edge: in his
+   * place, and not cut off there. */
+  const bool open = sWideRes == 2623;
+  if (open && shift < 0.0f) {
+    shift = 0.0f;
+  }
+  if (shift != 0.0f || open) {
     for (int g = 0; g < groups; g++) {
       kind[g] = kind[g] == 0 ? 2 : kind[g];
     }

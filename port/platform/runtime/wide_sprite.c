@@ -16,3 +16,13 @@ int mkgp2pc_view_copy(float x, int side) {
   const float out = (mkgp2pc_view_wide - 1.0f) * 0.5f;
   return side == 0 || (out > 0.0f && x > -out - 0.05f && x < 1.0f + out + 0.05f);
 }
+
+/* The logo of the title's first page is two sprites with half a pixel of the
+ * game's 640x480 between them. That falls between two pixels there and was a
+ * dark line through the logo in a larger picture: how far the left edge of
+ * the right sprite (2650) goes out to meet the other. 0 at scale 1
+ * and without graphics: the drawing stays main.dol's (docs/port/widescreen.md). */
+int mkgp2pc_close_gaps = 0;
+float mkgp2pc_sprite_out(int corner) {
+  return mkgp2pc_close_gaps && mkgp2pc_wide_sprite_res == 2650 && corner < 2 ? 0.51f : 0.0f;
+}
