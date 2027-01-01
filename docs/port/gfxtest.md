@@ -30,7 +30,7 @@ that card and its driver (`--backend vulkan` or `d3d11` for the others).
 | fog | the five kinds with a perspective view |
 | fogfar | the two fogs of the DK cup at eight distances, far plane 32000 ([`tev_check.md`](tev_check.md)) |
 | textures | I4, I8, IA4, IA8, RGB565, RGB5A3, RGBA8, CMPR, C4 and C8 with three kinds of palette, near and linear; clamp, repeat, mirror; swap tables |
-| mips | the level chosen at 8 sizes with bias -4 to +3.97, a floor, 4x anisotropy |
+| mips | the level chosen at 8 sizes with bias -4 to +3.97, a floor without and with 4x anisotropy, levels painted by hand ([`texture_check.md`](texture_check.md)) |
 | copies | the frame buffer into RGB565, RGBA8, I8, R4 and at half size, with and without clearing colour and depth |
 | lights | one and two lights, distance and spot, the shine of the second channel |
 | vertices | a display list by index, half words with shifts, strips and fans, culling, coordinates from normals and positions through matrices |

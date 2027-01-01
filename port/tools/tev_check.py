@@ -62,8 +62,8 @@ int main(int, char** v) {
 """
 
 
-def shaders(blobs):
-    """the pixel shader of each state, as Aurora writes it"""
+def shader_texts(blobs):
+    """the shader of each state, as Aurora writes it"""
     with open(os.path.join(OUT, "states.bin"), "wb") as f:
         f.write(b"".join(blobs))
     src, exe = os.path.join(OUT, "dump.cpp"), os.path.join(OUT, "dump")
@@ -74,7 +74,12 @@ def shaders(blobs):
                    [os.path.join(gx, n) for n in ("shader.cpp.o", "shader_info.cpp.o", "attr_fmt.cpp.o")] +
                    [os.path.join(GFX, "_deps", "fmt-build", "libfmt.a"), "-o", exe], check=True)
     text = subprocess.run([exe, os.path.join(OUT, "states.bin")], capture_output=True, text=True, check=True).stdout
-    return [s[s.index("@fragment"):].strip() for s in text.split("@@@\n")[1:]]
+    return text.split("@@@\n")[1:]
+
+
+def shaders(blobs):
+    """only the pixel shader of each"""
+    return [s[s.index("@fragment"):].strip() for s in shader_texts(blobs)]
 
 
 def as_cpp(shader):

@@ -1302,6 +1302,10 @@ int __wrap_main(int argc, char** argv) {
   config.appName = "mkgp2-pc";
   config.logCallback = &log_callback;
   config.imGuiInitCallback = &mkgp2pc_ui_init;
+  /* What GX_ANISO_4 means: four samples at most, as on the chip. Aurora's
+   * own value, 16, draws the far road sharper than the console does
+   * (docs/port/texture_check.md). */
+  config.maxTextureAnisotropy = 4;
   /* Textures drawn with no high-resolution picture (docs/port/hires_textures.md
    * "Finding what is not replaced"): with MKGP2PC_HIRES_MISSES=1 Aurora logs
    * every texture key it found no picture for, once, and writes the texture
