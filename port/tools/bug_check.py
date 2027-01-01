@@ -1181,6 +1181,29 @@ def check_peer_course(args):
     return rep
 
 
+def check_round_tile(args):
+    """clFlowRound::CreateTile: the selected tile's offset is flipped for
+    index 2 only (tiles 0-3; `j == 2 || j == 4`). Needs --card with rounds 0
+    and 1 cleared (veteran_card.py --preset round-2): the round screen then
+    opens on the third tile."""
+    rep = Report("original_bugs.md")
+    if not args.card:
+        rep.unseen("tile 2 flipped", "needs --card (veteran_card.py --preset round-2)")
+        return rep
+    f = os.path.join(SRC, "clFlowRound.cpp")
+    pos = {"name": "tile", "loc": line(f, "    slot->spr->SetPos(pos->x, pos->y + dy);", "void clFlowRound::CreateTile("),
+           "cond": "dy != 0.0f", "vals": {"index": "index", "dy": "dy", "y": "pos->y"}}
+    run = card_run(args, "round-tile", [B.MENU_PROBE, pos], args.card)
+    rs = run.records("tile", race_only=False)
+    if not rs:
+        rep.unseen("tile 2 flipped", "no tile was selected")
+        return rep
+    seen = sorted({(r["index"], r["dy"], r["y"]) for r in rs})
+    rep.agree("the selected tile 2 moves up (dy < 0) where the others move down", any(i == 2 and d < 0 for i, d, y in seen),
+              "(tile, offset, row y) %s" % seen)
+    return rep
+
+
 CHECKS = {
     "last-items": check_last_items,
     "vs-cpu": check_vs_cpu,
@@ -1222,6 +1245,7 @@ CHECKS = {
     "ranking": check_ranking,
     "namco": check_namco,
     "peer-course": check_peer_course,
+    "round-tile": check_round_tile,
 }
 
 

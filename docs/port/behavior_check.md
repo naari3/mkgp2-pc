@@ -190,6 +190,7 @@ once on different `--control` ports and displays.
 | ranking | The attract ranking page repeats the short course's normal record in its reverse row | not seen: the attract loop's steps (g_attractStatusEntries, read with gdb) have no ranking step, so the page is never shown (2027-01-01) |
 | namco | The Namco logo ends with a second Save (`--gfx`) | as written: the Draw reaches the closing Save (2027-01-01) |
 | peer-course | A peer's round 127 reads the course row past the table | the port reads x, y = 0, 0 there (console 0 and 0x801D8284, a denormal): the same place for the hidden icon (read with gdb) (2027-01-01) |
+| round-tile | The round screen flips the offset of tile 2 only (`--card`, veteran_card.py --preset round-2) | as written: tile 2 selected moves -10 / -15 (2027-01-01) |
 
 No fault of the port was found: every result is the original game's.
 The pictures `--shots` keeps show the moment the probe first fires, which
@@ -225,3 +226,24 @@ rakugakiTimer are never set by the constructor (original_bugs.md,
 "Members the constructor leaves unset"); in the PC port they start as
 whatever the heap held, so a kart that has not used an item can show
 large numbers there.
+
+## Cards of long players (2027-01-01)
+
+`port/tools/veteran_card.py BASE OUT --preset NAME` writes a card of a player
+who has played a long time over a card the game bought (`card_life.py
+--games 1`; never a player's own card, and no card file goes in the
+repository): every cup and URA cup cleared, every item, every course record,
+wins and losses at 999, the play count at 50, one play left, mileage near a
+milestone, near 65535 or near 99999. `card_life.py --card OUT --games 3`
+then plays it (GP in two classes and time attack) and checks every write.
+
+| Preset | Result (Linux, nogfx build) |
+|---|---|
+| maxed | no fault: the 4000 milestone passed (3995 -> 4009), the last play emptied the card and the renewal gave 48 more; play count stays 50 |
+| front-cleared, round-2, milestones, last-play | no fault: URA rounds and round 3 played, the 1470 kart milestone passed, renewal at 0 |
+| mileage-65535, mileage-high | the original game's fault: `card_unpack` keeps only the low 16 bits of COIN_MILAGE (`clrlwi r0, r0, 16` at 0x801D458C), so 65540 reads back as 4 and 99990 as 34454; the karts and the first-person view, which go by the mileage, lock again |
+
+The streak (RANKIN-TAG, time attack top three at 100cc, up to 31) is kept as
+its lowest bit only: the field is five 1-bit slots and the game writes slot
+0 (the maxed card's streak 1 became 2 in the play and was saved as 0).
+
