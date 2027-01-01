@@ -1,0 +1,25 @@
+--- a/src/game/clFlowCup.cpp
++++ b/src/game/clFlowCup.cpp
+@@ -710,6 +710,22 @@
+         slots[cursor].sprite->Draw();
+         if (mode == PAGE_SECOND) {
+             SpriteAnimSample info;
++#ifndef __MWERKS__
++            /* PC port: Sample does not find this part (it returns 0) and
++             * leaves info alone. On the arcade board info is the stack that
++             * clFlow::Draw's last Sprite::Draw of the shared sprites (the
++             * banner, at x 0, not turned) used a moment before: its matrix
++             * gives x 0 and y 0, the saved r31 gives a tiny red, and f29,
++             * which nothing from main down to here sets (__OSFPRInit clears
++             * it), gives green, blue and alpha 0. The star is drawn at
++             * (-40, 42) fully transparent: it is never seen. */
++            info.x = 0.0f;
++            info.y = 0.0f;
++            info.red = 0.0f;
++            info.green = 0.0f;
++            info.blue = 0.0f;
++            info.alpha = 0.0f;
++#endif
+ 
+             slots[cursor].sprite->Sample(g_cupIconIds[cursor].sub, &info);
+             SprSlot_Create(RES_CARDINFO_URA_STAR, 5, 0, 0, 0);
