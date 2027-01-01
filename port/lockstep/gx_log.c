@@ -63,19 +63,21 @@ static int by_seq(const void* a, const void* b) {
 }
 /* An image with a palette shorter than 256 colours must not use more: the
  * console would show what its texture memory held before, Aurora something else. */
-static uint32_t s_colours[64];
 static void palette_check(int k, const uint32_t* w) {
-  static uint32_t told[64];
-  if (k == k_GXLoadTlut) s_colours[w[3] & 63] = w[2] & 0xFFFF;
-  if (k != k_GXLoadTexObj || w[2] != 9) return;
-  uint32_t n = s_colours[w[3] >> 24 & 63], size = ((w[1] & 0xFFFF) + 7 & ~7u) * ((w[1] >> 16) + 3 & ~3u), most = 0;
+  static uint32_t colours[64], loaded[4], told[64]; /* (at the next draw: the palette may come after the image) */
+  if (k == k_GXLoadTlut) colours[w[3] & 63] = w[2] & 0xFFFF;
+  if (k == k_GXLoadTexObj && w[2] == 9) memcpy(loaded, w, sizeof loaded);
+  if (k != k_GXBegin && k != k_GXCallDisplayList || !loaded[0]) return;
+  uint32_t at = loaded[0], n = colours[loaded[3] >> 24 & 63], most = 0;
+  uint32_t size = ((loaded[1] & 0xFFFF) + 7 & ~7u) * ((loaded[1] >> 16) + 3 & ~3u);
+  loaded[0] = 0;
   if (n >= 256 || n == 0) return;
-  for (uint32_t i = 0; i < size; i++) if (((uint8_t*)(uintptr_t)w[0])[i] > most) most = ((uint8_t*)(uintptr_t)w[0])[i];
   for (int i = 0; i < 64; i++) {
-    if (told[i] == w[0]) return;
-    if (!told[i]) { told[i] = w[0]; break; }
+    if (told[i] == at) return;
+    if (!told[i]) { told[i] = at; break; }
   }
-  fprintf(stderr, "gx record: image %08x with %u colours uses %u%s\n", w[0], n, most + 1, most >= n ? " (TOO MANY)" : "");
+  for (uint32_t i = 0; i < size; i++) if (((uint8_t*)(uintptr_t)at)[i] > most) most = ((uint8_t*)(uintptr_t)at)[i];
+  fprintf(stderr, "gx record: image %08x with %u colours uses %u%s\n", at, n, most + 1, most >= n ? " (TOO MANY)" : "");
 }
 static void record(int k, const char* args, const GxLog* e) {
   if (s_frame % s_every == 0) for (int i = 0; i < e->n; i++) gx_put(&s_kept, e->w[i]);

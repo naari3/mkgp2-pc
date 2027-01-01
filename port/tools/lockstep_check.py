@@ -184,6 +184,8 @@ def small_arrays():
             if "zeroinitializer" not in m and "undef" not in m:
                 out[b"".join(re.sub(rb"\\([0-9A-F]{2})", lambda x: bytes([int(x.group(1), 16)]), c.encode("latin-1", "replace"))
                              for c in re.findall(r'c"([^"]*)"', m))] = 1
+        for m in re.findall(r"^@__const\.\S+ = .*constant %struct\.\S+ \{ (i8 -?\d+(?:, i8 -?\d+)+) \}, align 1$", text, re.M):
+            out[bytes(int(x) & 0xFF for x in re.findall(r"i8 (-?\d+)", m))] = 1  # (a GXColor)
     return out
 
 

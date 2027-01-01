@@ -37,6 +37,8 @@ to use must go into that table, or it is not compared. The `GX` line of
 - A colour of which the original never sets a member (`HSD_TExpSetReg`, the
   game's `PushChannelColors`) has the stack's old contents there. The checker
   marks its stack, and such a byte matches anything.
+- `MKGP2PC_LOCKSTEP_GX=20` prints both lists around a difference, from 8 calls
+  before it to 20 after it.
 - Every play of `dol_check.py`, `direct_call.py` and `direct_scene.py` does
   this now without an option.
 

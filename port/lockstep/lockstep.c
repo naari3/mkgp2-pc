@@ -75,6 +75,7 @@ static int s_nforeign;
 static FILE* s_out;
 static int s_on, s_notes = 6, s_total;
 static int s_depth; /* calls being compared, one inside the other */
+static int s_comparing; /* those of them whose console's side came to its end */
 static __thread int s_mine;
 static uint32_t s_end;
 static unsigned s_inner = 3000; /* checks of a function called from another checked one */
@@ -487,7 +488,8 @@ static int gx_command(const char* name) {
 /* Functions of the port's own library that fill an object of the game, or
  * only answer: the console's side calls the port's function too, on a copy
  * of the object. Arguments: oN a copy of N bytes, given back; cN the same,
- * only read; C a GXColor; i a word, h b (halves, bytes), l (two words), f. */
+ * only read; s text, of which two bytes are read and the place behind them is
+ * the result (it may have been written by the console's side in this call); C a GXColor; i a word, h b (halves, bytes), l (two words), f. */
 typedef struct { const char* name; void* fn; const char* args; } Library;
 #define LIB(n, a) {#n, (void*)n, a}
 #define WEAK(n) extern void n(void) __attribute__((weak));
@@ -505,7 +507,7 @@ static const Library kLibrary[] = {
     LIB(GXInitLightPos, "o64fff"), LIB(GXInitLightDir, "o64fff"), LIB(GXInitLightAttn, "o64ffffff"),
     LIB(GXInitLightAttnA, "o64fff"), LIB(GXInitLightAttnK, "o64fff"), LIB(GXInitLightSpot, "o64fi"),
     LIB(GXInitLightDistAttn, "o64ffi"), LIB(GXInitLightColor, "o64C"), LIB(GXInitSpecularDir, "o64fff"), LIB(GXInitSpecularDirHA, "o64ffffff"),
-    LIB(OSGetFontEncode, ""), LIB(OSGetFontTexture, "io4o4o4o4"), LIB(OSGetFontWidth, "io4"),
+    LIB(OSGetFontEncode, ""), LIB(OSGetFontTexture, "so4o4o4o4"), LIB(OSGetFontWidth, "so4"),
     LIB(OSTicksToCalendarTime, "lo40"),
     LIB(GXGetTexObjWidth, "c32"), LIB(GXGetTexObjHeight, "c32"), LIB(GXGetTexObjFmt, "c32"), LIB(GXGetTexObjData, "c32"),
 };
@@ -521,6 +523,8 @@ static int library(const char* name) {
   struct { uint32_t at; int size, back; uint8_t* p; } obj[8];
   uint32_t a[16] = {0}, stack = gk_r[1] + 8;
   int n = 0, objs = 0, g = 3, f = 1;
+  uint8_t text[4] = {0};
+  uint32_t textAt = 0;
   for (const char* s = l->args; *s;) {
     char type = *s++;
     if (type == 'f') { float x = (float)gk_f[f++][0]; memcpy(&a[n++], &x, 4); continue; }
@@ -537,6 +541,9 @@ static int library(const char* name) {
       for (int i = 0; i < size; i += 4) { gk_float_load = 1; uint32_t w = env_read(v + i, 4); gk_float_load = 0; memcpy(p + i, &w, 4); }
       obj[objs].at = v, obj[objs].size = size, obj[objs].back = type == 'o', obj[objs++].p = p;
       v = (uint32_t)(uintptr_t)p;
+    } else if (type == 's') {
+      text[0] = (uint8_t)env_read(v, 1), text[1] = text[0] ? (uint8_t)env_read(v + 1, 1) : 0;
+      textAt = v, v = (uint32_t)(uintptr_t)text;
     } else if (type == 'h') v = (uint16_t)v;
     else if (type == 'b') v = (uint8_t)v;
     else v = to_port(v);
@@ -544,6 +551,7 @@ static int library(const char* name) {
   }
   gk_r[3] = ((uint32_t(*)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t))l->fn)(
       a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9]);
+  if (textAt) gk_r[3] += textAt - (uint32_t)(uintptr_t)text;
   for (int k = 0; k < objs; k++)
     for (int i = 0; obj[k].back && i < obj[k].size; i += 4) { uint32_t w; memcpy(&w, obj[k].p + i, 4); env_write(obj[k].at + i, 4, w); }
   return 1;
@@ -987,7 +995,7 @@ int lockstep_enter(uint32_t* sp) {
   c->fn = f;
   c->ret = sp[1];
   s_inside = 1;
-  if (!s_depth) mkgp2pc_gx_port.n = 0;
+  if (!s_comparing) mkgp2pc_gx_port.n = 0;
   c->gxFrom = mkgp2pc_gx_port.n;
   s_gx.n = 0;
   if (s_tracing > 0) port_step(f, sp + 2);
@@ -1015,6 +1023,7 @@ int lockstep_enter(uint32_t* sp) {
   forget();
   s_inside = 0;
   s_depth++;
+  s_comparing += c->compare;
   if (s_tracing < 0) s_tracing = s_depth;
   sp[1] = (uint32_t)(uintptr_t)lockstep_exit;
   return 1;
@@ -1070,9 +1079,23 @@ static void note(Call* c, const char* where, uint32_t v, uint32_t h) {
     fprintf(s_out, "  %s: %s console %08x (%.9g) port %08x (%.9g)\n", c->fn->name, where, v, a, h, b);
 }
 
-int lockstep_logging(void) { return s_mine && s_depth && !s_inside; }
+int lockstep_logging(void) { return s_mine && s_comparing && !s_inside; }
 
 /* The two lists of a call side by side: the first difference is noted. */
+/* MKGP2PC_LOCKSTEP_GX=N: with a difference, both lists from 8 calls before it to N calls after it */
+static void gx_print(const char* side, const GxLog* l, int from, int k) {
+  static int count = -1;
+  if (count < 0) count = getenv("MKGP2PC_LOCKSTEP_GX") ? atoi(getenv("MKGP2PC_LOCKSTEP_GX")) : 0;
+  if (!count) return;
+  fprintf(s_out, "    %s:", side);
+  for (int i = from, at = 0; i < l->n && at < k + count; i += 1 + (l->w[i] & 0xFFFF), at++) {
+    if (at < k - 8) continue;
+    const char* name = kGx[l->w[i] >> 16].name;
+    fprintf(s_out, " %s", strncmp(name, "GXParam", 7) == 0 ? "" : name + 2);
+    for (int q = 1; q <= (int)(l->w[i] & 0xFFFF); q++) fprintf(s_out, "%s%x", q > 1 ? "," : "", l->w[i + q]);
+  }
+  fprintf(s_out, "\n");
+}
 static int gx_compare(Call* c) {
   const GxLog *a = &c->gx, *b = &mkgp2pc_gx_port;
   int i = 0, j = c->gxFrom, k = 0;
@@ -1091,6 +1114,7 @@ static int gx_compare(Call* c) {
       if (!same(a->w[i + q], b->w[j + q]) && a->w[i + q] != GX_UNSET) {
         snprintf(buf, sizeof buf, "GX call %d %s word %d", k, kGx[x].name, q - 1);
         note(c, buf, a->w[i + q], b->w[j + q]);
+        if (c->fn->notes <= (unsigned)s_notes) gx_print("console", a, 0, k), gx_print("port", b, c->gxFrom, k);
         return 1;
       }
     i += n + 1, j += m + 1;
@@ -1105,6 +1129,7 @@ static int gx_compare(Call* c) {
 
 uint32_t lockstep_leave(uint32_t eax, uint32_t edx, uint8_t* fpu, uint32_t esp) {
   Call* c = &s_call[--s_depth];
+  s_comparing -= c->compare;
   Fn* f = c->fn;
   int n = 0;
   s_inside = 1;

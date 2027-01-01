@@ -286,7 +286,7 @@ def compare(path, diffs, total, odd):
         c0 = at + 20 + 4 * n
         p0 = c0 + con
         at = p0 + port
-        ca, pa, started = c0, p0, False
+        ca, pa, started, due = c0, p0, False, 0
         for i in range(0, n, 4):
             k, cb, pb = marks[i], c0 + marks[i + 2], p0 + marks[i + 3]
             if k == 0xFFFF:
@@ -295,9 +295,13 @@ def compare(path, diffs, total, odd):
             if k in data:
                 if started:
                     total["vertex bytes"] += cb - ca
+                    due -= cb - ca
                     if d[ca:cb] != d[pa:pb]:
                         diffs["vertex data"].append((path, frame, i // 4, d[ca:cb].hex(), d[pa:pb].hex()))
             else:
+                if due:  # the recording must hold every vertex of the draw before
+                    diffs["vertex bytes missing"].append((path, frame, i // 4, due, 0))
+                    due = 0
                 a, b = sides[0].feed(d, ca, cb, False), sides[1].feed(d, pa, pb, True)
                 if started and a != b:
                     diffs[call[k] + ": commands"].append((path, frame, i // 4, str(a), str(b)))
@@ -320,6 +324,8 @@ def compare(path, diffs, total, odd):
                             state = fmts, drawn(sides[0], 0, fmts), drawn(sides[1], 1, fmts)
                             sides[0].changed = sides[1].changed = False
                         x, y = state[1:]
+                        if k == points_begin:
+                            due = (a[-1][1] << 8 | a[-1][2]) * sum(z[2] for z in sides[0].lister.st.layout(fmts[0]))
                         for o in sides[0].odd:
                             odd[o] += 1
                     if x != y:
