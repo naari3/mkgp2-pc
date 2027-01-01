@@ -110,3 +110,91 @@ invitation and the rule card's `DrawCaption`), `clCSSceneEnding` and
 `clStaffrollTask`, the card check pages (`clFlowCCDate`, `clFlowCCItem`,
 `clFlowCCCharaItem`, `clFlowCCGP`, `clFlowCCBattle`), `TripleHolder` (the
 banana train), `RecordBanner`, `TaPassword_Build`, `CoinContinue`.
+
+## The plays that counted on `--card` (2027-01-01)
+
+`sanitize_play.py --card` put no card in the reader until PR 331: each play
+with it bought a new card at the card screen. The checks that relied on it:
+
+- PR 233 (`checker_reach.md`): the kart screen with the coin mileage poked
+  (`--poke 11:g_playerData+0x1B4=...`) and the item screen of a Koopa cup
+  round. A new card is a card too, so both screens came; but the item
+  screen of a new card has nothing to choose from. Done again with a card
+  that owns every item (`veteran_card.py --preset maxed`, the ura cups
+  cleared, 3,995 coins of mileage, one play left): item screen, the
+  remaining-items prompt (`LastItemsPrompt`), the first-person view's
+  unlock on the coin screen (`ShowViewUnlock`) reached and compared. Two
+  differences came with it, neither the port's:
+  - `clFlowCup::Draw`, the ura page's star: ORIGINAL. `Sprite::Sample` does
+    not find the part it asks for (6016, it returns 0) and the star's place
+    is what the stack held before (gdb on the port: x 45, 185 or 263). The
+    console's star stands wherever its own stack had numbers.
+  - `Sci2Card_BuildItemGetCardFaceLine` with every item owned returns a
+    string of a table that main.dol has no name for: the checker cannot
+    match the two results.
+  Both are in `lockstep_known.txt`.
+- PR 233's time attack password and coin continue, and its "card GP": the
+  same screens with the card really inserted were compared in PR 331
+  (`jpn_ta_card`, `jpn_card_pages`): no difference. The conclusion stands.
+- `region_check.md`'s ENG(A) GP race with a card: played again with the
+  card inserted (taken in, written, ejected), under the checker: nothing
+  beyond the known list.
+
+## Functions never called, counted again (2027-01-01)
+
+Base: the never-called list of 2027-01-01 01:13 (1,381 game functions,
+project files `port/lockstep/lane1-direct-2026-12-31/`). With the plays of
+this page and of `region_check.md` under the checker, 118 more were called
+and compared; 1,263 are left (list and the reached ones in the project
+files, `port/lockstep/lane1-2027-01-01/`). Cases added for them:
+`jpn_ta_fpv` (first-person view: time attack, 4,000 coins of mileage,
+cancel in the race), `jpn_perfect` (every coin of the course, poked at the
+goal: `clCoinPerfect`), `jpn_items_dk`, `_wario`, `_yoshi`, `_bowser`
+(items whose use is an animation of the character's model: the punch, the
+banana train, the tongue; `SetAnimState` refuses a state the model has no
+part for, so Mario never enters them), `jpn_dn2_pump` (`PairHolder`),
+`jpn_ta_continue`. All of them under the checker: no new difference but the
+two above.
+
+Found on the way: handing Bowser's flame (`ITEM_HONOO_NO_MOTO`) to another
+character crashes in `Item_Tick_HonooNoMotoFlame` (a joint DK's model does
+not have). The roulette gives it only to Bowser, so no play meets it; the
+tool now hands only what the roulette would give.
+
+What is left, and why:
+
+| Group | Left | Why |
+|---|---|---|
+| developer screens | 372 | reached only from the debug scene list |
+| not watched | 298 | no body of the port's own to count (folded into the caller, or the port supplies one) |
+| race and results | 132 | below |
+| operator, power-on checks, hardware | 121 | test menu lines not played, power-on check faults, JVS/JAMMA inputs, backup faults, DVD faults. The service credit (`PlayStats_IncServiceCredit`) comes from the control panel's coin switch held, a JVS switch the PC has no key for |
+| card faults, old and used-up cards | 117 | the card unit's errors, renewing and rewriting old cards, printing; `cardfault` and `veteran_card.py` reach some (the card input replay is being done separately) |
+| link and versus | 88 | linked battles to their next race, the link layer (being done separately) |
+| effects | 56 | kart effects and steering effects: the checker's build draws nothing (`checker_reach.md`) |
+| developer parts in the normal units | 41 | `clEzMenu`, the test scene's message window, course adjustment |
+| attract parts | 36 | `clCSPartsNamco`, `Nintendo`, `Sales`, `Namcam`, `Ranking`: not in the attract loop's table, never made |
+| dead callers | 2 | `Min<f>`, `Max<f>` of `clDNFlash` |
+
+The 132 of the race and results:
+
+- Never reached in a cabinet's flow, from the code: the GP result's kart
+  models (`clCSKartModel`, 13: the board's `on` is never set); the time
+  attack's ghost notice (`clCSPartsAppearGhost`, the board goes straight to
+  its wait); the password read back in the time attack's result
+  (`TaPassword_Get*`, 7: only while a password is valid, and every race's
+  `clGame` constructor clears it; `jpn_ta_continue` shows it); base-class
+  virtuals that every derived class replaces (`clCSPartsInerface`,
+  `clMapEffect`, `clCGame`, `clTaskInterface` of the ending, about 25).
+- Items acting on the player's kart or on a CPU in a given state, which
+  the plays met only on CPU karts or not at all: the tornado and the
+  tractor beam lifting a kart (`CarBodyDamage`, `WhirlInTornado`), Boss
+  Galaga catching one, the seal missile clamping on, the Dossun drop,
+  eggs and barrels rolling away, an item deflected off a kart, Bowser's
+  flame on Bowser (handed, but the race ended first).
+- Rare race events: a drift of 5 s (`OnDriftEnd`), a shield blocking while
+  drifting (`OnShieldBlock`), overtaking voice (on one cabinet
+  `rankImproved` is never 1), the time-up display, the title checks
+  `FirstResult` and `UpgradedKartVsWin`.
+- The Koopa player kart's animations in the Koopa challenge (throw, drop,
+  jump, shell hit) that the challenge plays did not show.

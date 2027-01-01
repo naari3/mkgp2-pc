@@ -462,6 +462,12 @@ rest:
     checks of `nsWakeup`, `AnimState` of a pump shot's model) with
     constructors that take objects.
 
+### Counted again on 2027-01-01
+
+1,263 of 5,470 game functions never called after the plays of
+`reach_check.md` (118 more called and compared); the groups and the reasons
+for what is left are there.
+
 ### On the day's never-called list (2026-12-31, 19:00)
 
 The plays of 2026-12-31 (145 plays' notes; Grand Prix to cup 4 and part of

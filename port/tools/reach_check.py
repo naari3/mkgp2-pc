@@ -41,7 +41,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from mkgp2ctl import Control  # noqa: E402
 from frame_shots import read_xwd, save_png  # noqa: E402
-from extra_plays import Hand  # noqa: E402
+from extra_plays import Hand, CAR_DRIVER  # noqa: E402
 from sanitize_play import course_table, CUP_ROW  # noqa: E402
 
 ITEM_TRIPLE_KINOKO = 0x7D
@@ -70,6 +70,27 @@ CASES = {
     # time attack with a card: the password and the coin continue
     "jpn_ta_card": dict(mode="ta", cup=1, rnd=0, card=True),
     # the card check pages: the red button turns the page (clFlowCardCheck)
+    # screens no play under the checker had reached (never_called.py, 2027-01-01)
+    # the first-person view: time attack with 4000 coins of mileage, cancel in the race
+    "jpn_ta_fpv": dict(mode="ta", cup=1, rnd=0, card=True, card_preset="mileage-high",
+                       race_press=[("cancel", 15)]),
+    # a continue after a time attack: the second result screen. Its
+    # constructor reads the password back (TaPassword_Get*) only while one is
+    # valid, but every race's clGame constructor clears it, so that never
+    # happens in a cabinet's flow (kept as the play that shows it)
+    "jpn_ta_continue": dict(mode="ta", cup=1, rnd=0, card=True, plays=2, **{"continue": True}),
+    # every coin of the course: the coin screen's perfect bonus (clCoinPerfect)
+    "jpn_perfect": dict(cup=1, rnd=0, perfect=True),
+    # items whose use runs a kart animation of their own (KartItem.cpp, the
+    # BIYOYONPUNCH and CONGA states): the punch, the banana train, the tongue,
+    # handed to the player one after another
+    # (SetAnimState refuses a state the character's model has no part for, so
+    # Mario never enters them: one case per character with such items)
+    "jpn_char_items": dict(cup=6, rnd=0, give=[0x0B, 0x2A, 0x7A, 0x12] * 2),
+    "jpn_items_dk": dict(cup=6, rnd=0, chara=6, give=[0x0B, 0x2A, 0x7A, 0x12] * 2),
+    "jpn_items_wario": dict(cup=6, rnd=0, chara=2, give=[0x0B, 0x2A, 0x7A, 0x12] * 2),
+    "jpn_items_yoshi": dict(cup=6, rnd=0, chara=7, give=[0x0B, 0x2A, 0x7A, 0x12] * 2),
+    "jpn_items_bowser": dict(cup=6, rnd=0, chara=4, give=[0x0B, 0x2A, 0x7A, 0x12] * 2),
     "jpn_card_pages": dict(cup=1, rnd=0, card=True, presses={"9": ["cancel"] * 7}),
 }
 RATE = 32000
@@ -114,6 +135,12 @@ def run_case(args, name, spec, slot, boost=False):
         shutil.copy(os.path.join(args.backups, "backup_%s.bin" % region), os.path.join(work, "backup_ram.bin"))
     if card:
         shutil.copy(card, os.path.join(work, "card.bin"))
+        if spec.get("card_preset") or spec.get("card_fields"):
+            # a long player's card (veteran_card.py) over the game-written one
+            subprocess.run([sys.executable, "-I", os.path.join(HERE, "veteran_card.py"), card,
+                            os.path.join(work, "card.bin")]
+                           + (["--preset", spec["card_preset"]] if spec.get("card_preset") else [])
+                           + list(spec.get("card_fields", ())), check=True, stdout=subprocess.DEVNULL)
         env.update(MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=os.path.join(work, "card.bin"))
     if args.lockstep:
         env["MKGP2PC_LOCKSTEP"] = os.path.join(ROOT, "build", "lockstep", "table")
@@ -156,129 +183,175 @@ def run_case(args, name, spec, slot, boost=False):
                 time.sleep(0.5)
         if c is None:
             return name, {"result": "the control port did not answer"}
-        # the credits are cleared at boot (and the card reader's check takes a
-        # while): the coins go in once the attract loop runs
-        for _ in range(240):
-            d = status(c)
-            if d.get("flow") == "3" and d.get("scene") == "2":
-                break
-            time.sleep(0.5)
-        c.send("wait 120")
-        c.send("coin")
-        c.send("coin")
-        if card:
-            c.send("card")   # the card at the slot: the reader takes it in at the card screen
-        c.send("wait 300")
-        t0 = time.time()
-        picked = False
-        ta = {}
-        choice = []
-        while True:
-            if p.poll() is not None or time.time() - t0 > args.limit:
-                return name, {"result": "did not reach the race"}
-            d = status(c)
-            if d.get("flow") == "4":
-                break
-            sc = d.get("scene")
-            if presses.get(sc):
-                c.send("wait 90")
-                shot("00_scene%s_%d" % (sc, len(presses[sc])))
-                c.send("press %s 4" % presses[sc].pop(0))
-                c.send("wait 60")
-                continue
-            if sc == {"gp": "37", "ta": "38"}[mode]:
-                # the round's own course (CupCourse_GetRoundEntry's table), as
-                # the round screen would set it
-                lng, var, rev = course_table()[CUP_ROW[cup]][rnd]
-                choice = [("g_cupId", cup), ("g_roundIndex", rnd), ("g_longRoundFlag", lng),
-                          ("g_courseVariantIdx", var), ("g_reverseRoundFlag", rev)]
-                if cc is not None:
-                    choice.append(("g_ccClass", cc))
-                if region == "eng":
-                    # ENG offers the kart select (no card play) and the presses
-                    # take the second kart, which the autodrive does not win
-                    # with: the first kart, as the player picking it
-                    choice.append(("g_kartVariant", 0))
-                for names, off, val in spec.get("words", ()):
-                    for nm in names:
-                        r = c.send(f"sym {nm}")
-                        if r[0]:
-                            choice.append((hex(int(r[1][0].split()[-1], 16) + off), val))
-                            break
-                for n, v in choice:
-                    c.send(f"w32 {n} {v}")
-                if mode == "gp" and not picked:
-                    # the GP screen's constructor picked the prize for the round
-                    # the presses chose (clFlowGpPlease): pick again for this one
-                    c.send("call CardReward_RollRandomItem i")
-                    c.send(f"call CardReward_Pick i {cup} {rnd}")
-                    picked = True
-            held = mode == "ta" and sc == "11"   # the class screen: cancel held picks time attack
-            if held:
-                c.send("hold cancel")
-                c.send("wait 30")
-            c.send("press item 4")
-            c.send("wait 40")
-            if held:
-                c.send("release cancel")
-        c.send("wait 200")
-        c.send("autodrive on")
-        hand = Hand(c.send) if boost else None
-        last, since, pressed, n, shot_at = None, time.time(), 0.0, 0, 0.0
-        goal = None
-        pos = None
-        while time.time() - t0 < args.limit and p.poll() is None:
-            time.sleep(0.5)
-            d = status(c)
-            if goal is None:
-                if time.time() - pressed > 3:  # items as they come, as a player would
-                    if hand:
-                        sel, car = hand.player()
-                        if sel and car and hand.free(sel, car):
-                            hand.give_player(sel, ITEM_TRIPLE_KINOKO)
-                            c.send("wait 30")
-                    c.send("press item 2")
-                    pressed = time.time()
-                if d.get("race_ended") == "1":
-                    goal = time.time()
-                    pos = " ".join(c.send("u32 g_finalRacePosition")[1])
-                    if mode == "ta":
-                        # what decides the first clear (clGameTimeAttack::RecordCourseResult)
-                        for v in ("g_ccClass", "g_taGhostEnabled", "g_longRoundFlag",
-                                  "g_reverseRoundFlag", "g_totalRaceTime"):
-                            r = c.send(f"u32 {v}")
-                            ta[v] = r[1][0].split()[-1] if r[0] else r[2]
-                        for addr, _ in choice:
-                            if addr.startswith("0x"):
-                                ta[addr] = c.send(f"u32 {addr}")[1][0].split()[-1]
-                else:
+        continued = False
+        for play in range(spec.get("plays", 1)):
+            # the credits are cleared at boot (and the card reader's check takes a
+            # while): the coins go in once the attract loop runs
+            if not continued:
+                for _ in range(240):
+                    d = status(c)
+                    if d.get("flow") == "3" and d.get("scene") == "2":
+                        break
+                    time.sleep(0.5)
+                c.send("wait 120")
+                for button in spec.get("attract_press", ()):
+                    # the operator's buttons in the attract loop, held a second
+                    # (AmCoin counts a service credit after 7 polls held)
+                    c.send(f"hold {button}")
+                    c.send("wait 60")
+                    c.send(f"release {button}")
+                    c.send("wait 60")
+                c.send("coin")
+                c.send("coin")
+                if card:
+                    c.send("card")   # the card at the slot: the reader takes it in at the card screen
+                c.send("wait 300")
+            t0 = time.time()
+            picked = False
+            ta = {}
+            choice = []
+            while True:
+                if p.poll() is not None or time.time() - t0 > args.limit:
+                    return name, {"result": "did not reach the race"}
+                d = status(c)
+                if d.get("flow") == "4":
+                    break
+                sc = d.get("scene")
+                if presses.get(sc):
+                    c.send("wait 90")
+                    shot("00_scene%s_%d" % (sc, len(presses[sc])))
+                    c.send("press %s 4" % presses[sc].pop(0))
+                    c.send("wait 60")
                     continue
-            key = (d.get("flow"), d.get("scene"))
-            now = time.time()
-            size = os.path.getsize(audio) if os.path.exists(audio) else 0
-            if key != last:
-                if route:
-                    route[-1]["secs"] = round(now - since, 1)
-                    route[-1]["audio_end"] = size
-                n += 1
-                route.append({"flow": key[0], "scene": key[1], "retrace": d.get("retrace"), "audio_start": size,
-                              "pressed": 0})
-                last, since, shot_at = key, now, now
-                time.sleep(args.settle)
-                shot("%02d_flow%s_scene%s" % (n, key[0], key[1]))
-            elif args.gfx and now - shot_at > args.every:
-                shot("%02d_flow%s_scene%s_%04d" % (n, key[0], key[1], now - since))
-                shot_at = now
-            if key == last and now - since > args.idle and now - pressed > args.idle:
-                shot("%02d_flow%s_scene%s_wait%d" % (n, key[0], key[1], route[-1]["pressed"]))
+                if sc == {"gp": "37", "ta": "38"}[mode]:
+                    # the round's own course (CupCourse_GetRoundEntry's table), as
+                    # the round screen would set it
+                    lng, var, rev = course_table()[CUP_ROW[cup]][rnd]
+                    choice = [("g_cupId", cup), ("g_roundIndex", rnd), ("g_longRoundFlag", lng),
+                              ("g_courseVariantIdx", var), ("g_reverseRoundFlag", rev)]
+                    if cc is not None:
+                        choice.append(("g_ccClass", cc))
+                    if spec.get("chara") is not None:
+                        # the character (the race builds the driver from it)
+                        choice.append(("g_characterId", spec["chara"]))
+                    if region == "eng":
+                        # ENG offers the kart select (no card play) and the presses
+                        # take the second kart, which the autodrive does not win
+                        # with: the first kart, as the player picking it
+                        choice.append(("g_kartVariant", 0))
+                    for names, off, val in spec.get("words", ()):
+                        for nm in names:
+                            r = c.send(f"sym {nm}")
+                            if r[0]:
+                                choice.append((hex(int(r[1][0].split()[-1], 16) + off), val))
+                                break
+                    for n, v in choice:
+                        c.send(f"w32 {n} {v}")
+                    if mode == "gp" and not picked:
+                        # the GP screen's constructor picked the prize for the round
+                        # the presses chose (clFlowGpPlease): pick again for this one
+                        c.send("call CardReward_RollRandomItem i")
+                        c.send(f"call CardReward_Pick i {cup} {rnd}")
+                        picked = True
+                held = mode == "ta" and sc == "11"   # the class screen: cancel held picks time attack
+                if held:
+                    c.send("hold cancel")
+                    c.send("wait 30")
                 c.send("press item 4")
-                route[-1]["pressed"] += 1
-                pressed = now
-            if key == ("3", "2"):
-                note = "back in the attract loop"
+                c.send("wait 40")
+                if held:
+                    c.send("release cancel")
+            c.send("wait 200")
+            c.send("autodrive on")
+            hand = Hand(c.send) if boost or spec.get("give") else None
+            gives = list(spec.get("give", ()))
+            last, since, pressed, n, shot_at = None, time.time(), 0.0, 50 * play, 0.0
+            goal = None
+            race_pressed = {}
+            seen13 = False
+            pos = None
+            while time.time() - t0 < args.limit and p.poll() is None:
+                time.sleep(0.5)
+                d = status(c)
+                if goal is None:
+                    for button, every in spec.get("race_press", ()):
+                        if time.time() - race_pressed.get(button, 0) > every:
+                            c.send(f"press {button} 2")
+                            race_pressed[button] = time.time()
+                    if time.time() - pressed > 3:  # items as they come, as a player would
+                        if hand:
+                            sel, car = hand.player()
+                            if sel and car and hand.free(sel, car):
+                                item = gives.pop(0) if gives else ITEM_TRIPLE_KINOKO
+                                # only what the roulette would give this character
+                                # (Bowser's flame to another kart reads a joint its
+                                # model does not have: a crash no play can meet)
+                                if hand.may_hold(hand.u32(car + CAR_DRIVER), item):
+                                    hand.give_player(sel, item)
+                                c.send("wait 30")
+                        c.send("press item 2")
+                        pressed = time.time()
+                    if d.get("race_ended") == "1":
+                        goal = time.time()
+                        pos = " ".join(c.send("u32 g_finalRacePosition")[1])
+                        if spec.get("perfect"):
+                            # every coin of the course taken (the coin screen's perfect
+                            # bonus, CoinMilage.cpp): RoundResult coins = coinGoal
+                            rr = int(c.send("call RoundResult_GetInstance__Fv i")[1][0].split()[0], 0)
+                            goal_coins = int(c.send(f"u32 {hex(rr + 0x1C)}")[1][0].split()[-1], 16)
+                            c.send(f"w32 {hex(rr + 0x18)} {goal_coins}")
+                            ta["coinGoal"] = goal_coins
+                        if mode == "ta":
+                            # what decides the first clear (clGameTimeAttack::RecordCourseResult)
+                            for v in ("g_ccClass", "g_taGhostEnabled", "g_longRoundFlag",
+                                      "g_reverseRoundFlag", "g_totalRaceTime"):
+                                r = c.send(f"u32 {v}")
+                                ta[v] = r[1][0].split()[-1] if r[0] else r[2]
+                            for addr, _ in choice:
+                                if addr.startswith("0x"):
+                                    ta[addr] = c.send(f"u32 {addr}")[1][0].split()[-1]
+                    else:
+                        continue
+                key = (d.get("flow"), d.get("scene"))
+                now = time.time()
+                size = os.path.getsize(audio) if os.path.exists(audio) else 0
+                if key != last:
+                    if route:
+                        route[-1]["secs"] = round(now - since, 1)
+                        route[-1]["audio_end"] = size
+                    n += 1
+                    route.append({"flow": key[0], "scene": key[1], "retrace": d.get("retrace"), "audio_start": size,
+                                  "pressed": 0})
+                    last, since, shot_at = key, now, now
+                    time.sleep(args.settle)
+                    shot("%02d_flow%s_scene%s" % (n, key[0], key[1]))
+                elif args.gfx and now - shot_at > args.every:
+                    shot("%02d_flow%s_scene%s_%04d" % (n, key[0], key[1], now - since))
+                    shot_at = now
+                if key == last and now - since > args.idle and now - pressed > args.idle:
+                    shot("%02d_flow%s_scene%s_wait%d" % (n, key[0], key[1], route[-1]["pressed"]))
+                    c.send("press item 4")
+                    route[-1]["pressed"] += 1
+                    pressed = now
+                if key == ("3", "2"):
+                    note = "back in the attract loop"
+                    break
+                if spec.get("continue") and play + 1 < spec.get("plays", 1):
+                    # yes on the continue screen (the item button): the same game goes on
+                    if key[0] == "13":
+                        seen13 = True
+                    elif seen13:
+                        note = "continued"
+                        break
+                    if now - pressed > 4:
+                        c.send("press item 4")
+                        pressed = now
+            else:
+                note = note or ("ENDED with status %s" % p.returncode if p.poll() is not None else "time limit")
+            if note not in ("back in the attract loop", "continued") or play + 1 == spec.get("plays", 1):
                 break
-        else:
-            note = note or ("ENDED with status %s" % p.returncode if p.poll() is not None else "time limit")
+            continued = note == "continued"
+            note = ""
         if route and "secs" not in route[-1]:
             route[-1]["secs"] = round(time.time() - since, 1)
             route[-1]["audio_end"] = os.path.getsize(audio) if os.path.exists(audio) else 0
