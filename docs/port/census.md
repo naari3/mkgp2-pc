@@ -1750,6 +1750,7 @@ crescent with the ripple texture stands in the sky at the upper right.
   grid (retraces 8400, 8495 and 8670) showed neither a pale polygon across
   the road nor a ripple crescent in the upper-right sky. Short red strips
   were visible beside the karts. The grid-quad investigation remains open.
+  (Settled 2027-01-01, section 109: painted start lines.)
 
 ## 40. Guide pictures of the attract demo repeated sideways (2026-11-12)
 
@@ -4883,3 +4884,30 @@ changes the no-graphics build's calendar. Checked, Linux unless said:
 - Cards: `card_life.py --games 2`, 0 problems. The self-test failed at first
   only because `MKGP2_ISO` was exported in the shell that ran the check; it
   passes, and `windows_check.py` now takes the variable out for that part.
+
+## 109. Lighting, depth and the last copy beside the chip (2027-01-01)
+
+The steps of drawing that had only been compared on paper. Linux only, and
+beside the chip's documented behaviour, not a cabinet. Nothing was repaired.
+
+- **Lighting**: [`tev_check.md`](tev_check.md) "Lighting", with the new
+  `port/tools/light_check.py`. 3 of 255 apart at most.
+- **Depth**: a build for measuring only wrote each pixel's depth cut to the
+  chip's 24 bits (a changed `gx/shader.cpp` with a `frag_depth`, not kept in
+  the repository). The same 201 Grand Prix pictures as in section 108 (8
+  cups, the short and the long first course): in the middle 16 of 1.3 million
+  pixels differ by more than 16 of 255, 186 at most. The seven largest
+  patches were looked at. In six of them surfaces lie almost on each other
+  far away (windows of the KP cup's castle and the WC cup's tower, a beam
+  there, the RB cup's road), and with 24 bits one shows through the other in
+  stripes, here it does not; the seventh has nothing to see. So the cabinet
+  may flicker a little there, and no place was found where this port does and
+  the chip would not. Left as it is. How exactly the chip works out the depth
+  inside a triangle is not known and was not imitated.
+- **Alpha test, blending, filter and gamma of the last copy**: settled before
+  (tev_check.md, gx_features.md). New in the table there: the cabinet's
+  picture has colour only for every second pixel (4:2:2).
+- **The red bars beside the karts on the night Mario course** (section 39)
+  are painted start lines: nine vertices of the course's own model, flat on
+  the road. The day and evening versions have them in the same places; at
+  night they stand out because the road around them is dark.

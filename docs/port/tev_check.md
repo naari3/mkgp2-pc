@@ -98,10 +98,26 @@ Windows with Direct3D 12 too.
 ## Lighting
 
 The states use two kinds: up to 7 lights with a diffuse angle, spot and
-distance attenuation, and a highlight (the second channel). Aurora's formulas
-are the chip's; the chip rounds each light's share and the product with the
-material. Worked out with 400,000 random sets for each number of lights from
-1 to 7: 1 of 255 at most in 99.8 % of them, 3 at the very most.
+distance attenuation, and a highlight (the second channel). A third, without
+attenuation, is set now and then, but nothing is drawn with it. Aurora's
+formulas are the chip's; the chip rounds each light's share and the product with the material.
+
+`port/tools/light_check.py build/gx_play` takes every set of lights, ambient
+and material colour that a recorded draw was lit with and runs the lines
+Aurora writes into the vertex shader beside `port/tests/gekko/light_ref.cpp`.
+The normals are in the disc's arrays, which a recording leaves out, so every
+set gets 50 vertices or more with normals of all directions, 0.1 to 1,000
+around the model's place. 736 frames, 8,413 sets, 20 seconds:
+
+| | equal | 1 of 255 | 2 | 3 | more |
+|---|---|---|---|---|---|
+| angle and distance, 1 to 7 lights | 72.6 % | 25.6 % | 1.8 % | 0.03 % | none |
+| highlight, 1 to 4 lights | 43.8 % | 55.0 % | 1.2 % | none | none |
+
+The game uses eight different attenuations in these frames; none divides by
+zero or changes its sign. With the clamp and the distance taken out of the
+formula on purpose 93 % and 67 % of the vertices were off by 5 or more, so
+the check does see a mistake.
 
 ## Not covered
 
