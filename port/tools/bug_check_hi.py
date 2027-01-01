@@ -12,7 +12,7 @@ import os
 import time
 
 import behavior_check as B
-from bug_check import Report, SRC, gfx_env, line, versus, by_object, item_race, card_run
+from bug_check import Report, SRC, gfx_env, line, by_object, item_race, card_run
 
 
 def gp_race(args, name, probes, after=900, limit=600, choice=None, until=None):
@@ -204,7 +204,56 @@ def check_face_release(args):
     return rep
 
 
-def check_vs_faces(args):
+def versus_n(args, name, probes, copies, limit=90):
+    """bug_check.versus with 2 to 4 linked copies under gdb (network versus,
+    the first up is the host, cabinet 1)."""
+    runs = []
+    try:
+        for k in range(copies):
+            env = {"MKGP2PC_LINK_MODE": "network", "MKGP2PC_HZ": "60", "MKGP2PC_LINK_PORT": str(args.control + 310),
+                   "MKGP2PC_LINK_PACE": "0"}
+            env.update(gfx_env(args, k))
+            runs.append(B.Run(args, "%s%d" % (name, k + 1), probes, env=env, port_offset=k))
+            time.sleep(3)
+        # every copy at the title first: a copy that puts its coin in after the
+        # others have closed the entry plays a race of its own
+        end = time.time() + 600
+        while not all(d.get("flow") == "3" and d.get("scene") == "2" for d in (r.status() for r in runs)):
+            if time.time() > end:
+                raise RuntimeError("%s: not all copies at the title: %s" % (name, [r.status() for r in runs]))
+            time.sleep(1)
+        for r in runs:
+            r.send("coin")
+        end = time.time() + (900 if args.gfx else 300 + 150 * copies)
+        while time.time() < end:
+            st = [r.status() for r in runs]
+            if all(d.get("flow") == "4" for d in st):
+                for r, d in zip(runs, st):
+                    r.race_from = int(d["retrace"])
+                break
+            for r in runs:
+                r.send("press item 4")
+            time.sleep(0.7)
+        else:
+            raise RuntimeError("%s: not all copies reached the race: %s" % (name, [r.status() for r in runs]))
+        for r in runs:
+            r.wait_race_started(600 if args.gfx else 300)
+            r.send("autodrive on")
+        humans = [len([1 for s in r.send("karts")[1] if s.startswith("kart ")]) for r in runs]
+        if humans != [copies] * copies:
+            raise RuntimeError("%s: the copies are not in one race (karts seen %s)" % (name, humans))
+        end = time.time() + limit
+        while time.time() < end:
+            time.sleep(min(15, max(0, end - time.time())))
+            print("  " + " | ".join("retrace %s flow %s link_error %s" % (d.get("retrace"), d.get("flow"), d.get("link_error"))
+                                    for d in (r.status() for r in runs)), flush=True)
+    finally:
+        for r in runs:
+            r.stop()
+    return runs
+
+
+def check_vs_faces(args, copies=2):
     """Versus: clEnemyFace::Sort compares dist[] by position after swapping
     order[]; ~clEFacePoly releases sFaceSprites[12] (0) twelve times."""
     rep = Report("original_bugs.md")
@@ -214,7 +263,7 @@ def check_vs_faces(args):
                          + [("k%d" % i, "(unsigned long)karts[%d]" % i) for i in range(4)])}
     g = os.path.join(SRC, "EnmyFaceEffect.cpp")
     poly = {"name": "poly", "loc": line(g, "        ReleaseResource(sFaceSprites[12]);"), "vals": {"id": "sFaceSprites[12]"}}
-    runs = versus(args, "vs-faces", [sort, poly], limit=240)
+    runs = versus_n(args, "vs-faces" if copies == 2 else "vs-faces-%d" % copies, [sort, poly], copies, limit=240)
     ss = [r for run in runs for r in run.records("sorted")]
     if not ss:
         rep.unseen("the faces are sorted wrongly", "no face sort in the versus race")
@@ -351,6 +400,17 @@ def check_flow_panel(args):
     return rep
 
 
+
+def check_vs_faces3(args):
+    """vs-faces with three linked copies."""
+    return check_vs_faces(args, 3)
+
+
+def check_vs_faces4(args):
+    """vs-faces with four linked copies."""
+    return check_vs_faces(args, 4)
+
+
 CHECKS = {
     "crs-map": check_crs_map,
     "cpu-pace": check_cpu_pace,
@@ -359,6 +419,8 @@ CHECKS = {
     "rivals": check_rivals,
     "face-release": check_face_release,
     "vs-faces": check_vs_faces,
+    "vs-faces3": check_vs_faces3,
+    "vs-faces4": check_vs_faces4,
     "nose": check_nose,
     "press": check_press,
     "dn-smoke": check_dn_smoke,

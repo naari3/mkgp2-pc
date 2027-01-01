@@ -212,7 +212,9 @@ at the same time each keep a file of their own.
 | rival-avoid | The two wall probes share one distance; a squared distance is compared with 1000 | DIFFERS from the note: the first probe's hit stays when only it hits (1144 of 1761 frames it hit, the second replaced it in 678); the squared distance is never below 1000 (least 2832), so the steer only says whether either probe hit a wall |
 | rivals | DrawCaution twice a frame; STATE_RELEASE releases again every frame; RES_CP_FACE_MARIO never released | as written: 2 calls per face per frame over 46185 face frames; released again on 238 frames; 0xC49 loaded 3 times, released 0 |
 | face-release | ~clFaceEffect releases 0x540, which it never loads | as written: 6 faces deleted, 0x540 loaded 0 times, released 6 |
-| vs-faces | clEnemyFace::Sort compares by position after a swap; ~clEFacePoly releases entry 12 twelve times | the sort: not seen, two linked copies show two faces and one comparison cannot go wrong (it takes three or four cabinets); the release: as written, 24 releases of id 0 |
+| vs-faces | clEnemyFace::Sort compares by position after a swap; ~clEFacePoly releases entry 12 twelve times | the sort: not seen, two linked copies show two faces and one comparison cannot go wrong; the release: as written, 24 releases of id 0 |
+| vs-faces3 | the same with three linked copies | the sort: not seen, each copy still shows only two faces (the other two cabinets') |
+| vs-faces4 | the same with four linked copies | the sort: as written, 421 of 34272 frames with three faces out of order (distances 0, 0, 3834, 3753 drawn as order 3, 2, 1, 0: the nearer face first, so the farther one covers it); the release: 144 releases of id 0 |
 | nose | A computer kart's nose bomb starts the pen's timer | as written: 27 uses (effect kind 22), rakugakiTimer 779 after a use, hanakusoTimer 0; a new use restarted the timer before it ran out, so the end (clearing the pen's 0x55) was not reached |
 | press | The press reaction's timer starts at 30, so only its first stage runs | as written: 60 press frames on 2 karts, e 0 to 29 |
 | dn-smoke | The DN start dinosaur's smoke boxes are read two points past each list | as written: the PC data equals main.dol; 57 puffs spread over (-628, -729) where (80, 279) was meant |
@@ -226,6 +228,42 @@ rakugakiTimer are never set by the constructor (original_bugs.md,
 "Members the constructor leaves unset"); in the PC port they start as
 whatever the heap held, so a kart that has not used an item can show
 large numbers there.
+
+`versus_n` in bug_check_hi.py starts the copies 3 seconds apart, coins only
+once every copy is at the title and stops with an error if the copies did
+not all end up in one race (each copy's `karts` must list every cabinet).
+
+## Three and four linked copies (2027-01-01)
+
+Measured on one Linux machine, every copy on 127.0.0.1.
+
+- Photos (`photo_check.py --copies 3|4`, the first copy with the `test`
+  picture, the others with striped pictures): with 3 and 4 copies, with and
+  without graphics, every cabinet's photo is the same on every copy and
+  each is the right cabinet's. Pictures of the race show the other cabinets'
+  photos as the faces over their karts. A graphics copy on the processor is
+  slow: if it reaches the entry screen after the others closed it, it plays a
+  game of its own (it goes from the photo to the cup screen, not the versus
+  course screen), which looks like a photo that never arrived. photo_check
+  now brings every copy into the entry screen before pressing on, and fails
+  if the race does not have every copy (`--hz 60,60,20` makes one copy slow
+  without graphics).
+- Cards (`vs_cards.py --card BASE --copies 4 --races 3`, a different card
+  per copy made with veteran_card.py): in every race the four copies ran
+  together, each card lost one play, the winner's card counted one win and
+  the other three one loss, the mileage went up by that copy's own coins and
+  ranks and laps agreed on every copy. A race a copy was killed in (the
+  others show the link error) left all four cards as they were. When the
+  copies split into two games, vs_cards runs the race again instead of
+  checking the cards.
+- The PC port's cabinet numbers: four copies on one PC that coin in the same
+  second can leave one copy with no number (`linkflow.c` takes the lowest
+  free number by binding its port; two copies probing at once and the
+  3-second memory of who was heard made the fourth copy find numbers 3 and 4
+  taken, print "four cabinets are already there" and play alone). It happened
+  once in five races; coins a second apart (photo_check, link_soak,
+  vs_cards) have not shown it. Real cabinets have fixed numbers, so the
+  original game does not do this.
 
 ## Cards of long players (2027-01-01)
 

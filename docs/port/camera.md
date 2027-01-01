@@ -168,6 +168,10 @@ linked copies, one with `test` and one with `file:`, through the photo into
 the race; both hold the same two photos, and each shows the other's in the
 rival's icon (`--watch 24` takes pictures of the race).
 
+With three and four linked copies (2027-01-01, `--copies 3|4`) every copy
+holds every cabinet's photo, each the right cabinet's (docs/port/behavior_check.md,
+"Three and four linked copies").
+
 Known: at full speed (F10, Tab, `MKGP2PC_FAST=1`) frames that are not shown
 are not drawn, and the copy the game makes of the framed photo at the
 shutter is one of those drawings. A photo taken at full speed is therefore
