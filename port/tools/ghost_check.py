@@ -47,7 +47,7 @@ COMPLETED = 0x28
 # PathManager: entries of 0x98 bytes from 0x10 (port/platform/debug/control.c)
 ENTRY0, ENTRY_SIZE = 0x10, 0x98
 E_NODE, E_PX, E_TIME, E_LAP = 0x04, 0x0C, 0x4C, 0x50
-AROUND = 299    # frames of a recording before the start and after the goal (296 to 302 in the 32 plays)
+AROUND = 299    # frames of a recording before the start and after the goal (295 to 302 in the 32 plays)
 FAR = 600.0   # course units off the path that count as off the course (long jumps reach 511; before the fixes ghosts were thousands off)
 
 
@@ -192,12 +192,14 @@ def play1(args, port, spec, frames_of):
             px = u32(e + E_PX)
             frame = max(frame, u32("g_taGhostFrame"))
             if px and nodes and (frames is None or frame < frames):
-                x, z = f32(px), f32(px + 8)
+                # in one command: with two the game goes on in between. Probably the reason for one reading of
+                # 1,116 units "off the path" in a ghost that drove right (2027-01-01)
+                x, _, z = (float(v) for v in " ".join(c.send("f32 %s 3" % hex(px))[1]).split(":")[-1].split()[-3:])
                 dist = min(seg_dist(x, z, nodes[i], nodes[i - 1]) for i in range(len(nodes)))
                 far = max(far, dist)
-            if args.trace and px:
+            if args.trace and px and nodes and frame < (frames or 1 << 30):
                 print(name, "frame", frame, "lap", lap, "node", u32(e + E_NODE),
-                      "at %.0f %.0f, %.0f from the path" % (f32(px), f32(px + 8), dist), flush=True)
+                      "at %.0f %.0f, %.0f from the path" % (x, z, dist), flush=True)
             last_lap = max(last_lap, lap if lap < 100 else 0)
             goal = f32(e + E_TIME)
             if last_lap >= laps or d.get("race_ended") == "1":
