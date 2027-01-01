@@ -186,7 +186,7 @@ once on different `--control` ports and displays.
 | nise-coin | The fake coin's wrap adds a turn from 0 up and takes it off again | as written: the angle ends in 0-360 degrees (2027-01-01) |
 | kuppa-shell | A rolling Bowser shell drops its sideways slope | as written: rotation.z stays 0 over 205 rolling frames (2027-01-01) |
 | course-preload | The course screen preloads 9 of the 16 thumbnails | as written: rows 0-8 (time attack) (2027-01-01) |
-| tlut | Colour-indexed sprite textures read TLUT0 whatever TLUT their palette went to | not seen: no colour-indexed sprite texture was loaded in the menus and 60 s of a race, so nothing shows (2027-01-01) |
+| tlut | Colour-indexed sprite textures read TLUT0 whatever TLUT their palette went to | not seen: the menus and a race load some 170 of them, all drawn as first textures, whose palette goes into TLUT0; neither other path met one (2027-01-01) |
 | ranking | The attract ranking page repeats the short course's normal record in its reverse row | not seen: the attract loop's steps (g_attractStatusEntries, read with gdb) have no ranking step, so the page is never shown (2027-01-01) |
 | namco | The Namco logo ends with a second Save (`--gfx`) | as written: the Draw reaches the closing Save (2027-01-01) |
 | peer-course | A peer's round 127 reads the course row past the table | the port reads x, y = 0, 0 there (console 0 and 0x801D8284, a denormal): the same place for the hidden icon (read with gdb) (2027-01-01) |
@@ -197,6 +197,25 @@ The pictures `--shots` keeps show the moment the probe first fires, which
 is often another kart's item out of view; the numbers are the evidence.
 Under gdb the graphics build gets real-time signals from the renderer's
 threads; behavior_gdb.py passes SIG32 to SIG50 on without stopping.
+
+### The entries at 0x80200000 and above
+
+Their checks are in `port/tools/bug_check_top.py`. With
+`BUG_CHECK_KEPT=1` most of them judge the logs of their last run again
+instead of playing (for work on the verdicts).
+
+| Check | Bug | Result (2027-01-01) |
+|---|---|---|
+| hud | The race panels after the goal: the rank's last shrink goes to the slide, the face has no slide, hidden sprites are shown again, the time digits stop 1 to the left | as written; what is shown again stands off the screen (time x -158, digits -137, lap 750). The face's slide hangs on a timer nothing starts |
+| lastsecs | After a small extension the first last-seconds number due is not shown | as written: time set from 3.5 back to 4.5, then 2 is the next number shown, not 3 |
+| result-screens | Coins-to-go count, backdrop and dark layer vanish instead of fading | as written, with one cause corrected: the backdrop is hidden by clCSSceneCoinMilage::Update, a frame before clResultType00::Leave asks for the fade |
+| coin-wait | Linked continue: the "more coins" panel is stepped twice a frame | as written on both cabinets: open for 90 frames instead of 180 |
+| item-burst | The mirror's item burst is never freed when it ends | it never gets there: all 40 bursts went with their icon after 8 frames, still growing (entry corrected) |
+| face-pen | The pen's tilt on a face is taken as radians | as written: 152.1 and 314.4 degrees instead of 210 and 150. The faces are asked for through EnemyFace_Request, as a hit does |
+| dn-stop | The jump challenge's kart is not steered after its landing | only while it rolls to a stop: turned 15 degrees at the landing, it was steered back from 162 to 175 (entry corrected) |
+| kp-flame | A flame of Bowser hits at any height | as written: in all 42 frames with a hit the flame was 8 to 15 below the kart |
+| wc-left | The banana challenge leaves its bananas and edges allocated | as written |
+| ship | The Mario cup's fruit ship swings back once a round | as written: z -2084, back to -656, out to -2202 |
 
 ### The entries at 0x801D0000 and above
 
