@@ -4696,7 +4696,77 @@ shows at the original size is what the game draws itself (the shadow, the
 reflection, frame copies, the camera picture), a texture whose picture has
 not arrived yet, and one refused for lack of address space (`space:` line).
 
-## 102. Review of the sound PR, and the reverb's cost in silence (2027-01-01)
+## 102. The two textures of section 101 again (2026-12-31)
+
+- The race's shadow texture is already as fine as the screen. Aurora makes
+  every copy out of the frame buffer at the size of the picture on screen
+  (`scale_copy_dst` in GXFrameBuffer.cpp, the port's viewport policy is not
+  native): logged with a temporary line, at 16:9 and scale 2.25 the shadow's
+  480x480 copy is 1440x1080 and the 640x480 frame copies are 1920x1080. With
+  hires on or off alike; nothing to change.
+- The 128x128 CMPR sphere picture is not made by the game: it is in main.dol
+  at 0x803F7820 (`g_kartItemFlashImageDesc`, the environment picture of the
+  kart's item flash), which neither the generator nor the disc search of
+  hires_misses.py looked at. mkgp2-hires `--models` now scans main.dol's data
+  for image records (this is the only one) and makes it with the model
+  textures; hires_misses.py searches main.dol too. With the picture in the
+  folder, items 0x15 to 0x1E handed out again: only the shadow texture is
+  missing; with a folder of one picture the same items do log the sphere
+  picture, so it was drawn and found (Linux).
+
+## 103. The drawing commands compared with main.dol's (2026-12-31)
+
+Until now the checker compared a drawing function up to its GX calls. Now
+the calls themselves are compared, and what the GX library makes of them
+([`gx_check.md`](gx_check.md) says how). It was tried on a few frames of one
+grand prix course first and then widened.
+
+**From the game's data to the GX calls** (lockstep build, 2026-12-31, Linux):
+
+- one solo race to the goal, one versus race of two linked cabinets, the
+  item, attract, test menu, challenge and continue plays of `dol_check.py`,
+  and the functions called directly (`calls_low.txt`, `scenes_high.txt`,
+  `scenes_dev.txt`): no function sends something else, apart from the known
+  patches. The solo race alone compares about 54 million entries (calls and
+  vertex values).
+
+**From the calls to the chip's commands** (`gx_check.py`, Linux):
+
+- about 6,900 frames with 560,000 draws and 910,000 display lists: a solo
+  race, every item (0x01 to 0x9E), the attract mode, the test menu, eight
+  challenge games, a grand prix course of each of the eight cups and a time
+  attack course of each. No difference.
+- of the GX functions the game names, six were never in a recorded frame:
+  `GXAbortFrame`, `GXClearBoundingBox`, `GXWaitDrawDone`, `GXTexModeSync`,
+  `GXSetTevColorS10`, `GXSetViewportJitter`.
+
+**Result: nothing to repair.** No difference that a picture could show. Three
+things came up that a picture does not show, and two that differ on purpose;
+gx_check.md lists them. Put wrong on purpose for a test (one bit of one TEV
+stage, the last bit of a vertex coordinate, a light loaded into another slot),
+the tool named each.
+
+What came up was in the checker:
+
+- The original leaves members of some colours unset (`HSD_TExpSetReg`,
+  `PushChannelColors`): the console's side now marks its stack before a call.
+- Constants of the same name in several functions of one file (`color` in
+  KartItemRender.cpp) are told apart by their order.
+- `OSGetFontTexture` read the text from the port's memory, not the text the
+  console's side had just written, so a changed line of the test menu looked
+  different.
+- Two constant colours (the logos of the attract mode) that only main.dol has as
+  data were read in the other byte order.
+- The ninth argument of a library call is on the stack.
+- The list of calls grew without end while a function that is not compared
+  ran for minutes (the race's end); it is kept only inside compared ones now.
+
+**What this does not show:** the last step, from the commands to the picture
+(shaders, texture decoding, the graphics card), which has no counterpart in
+main.dol: [`gx_features.md`](gx_features.md) and [`gfxtest.md`](gfxtest.md).
+Nothing was compared with a cabinet's picture.
+
+## 104. Review of the sound PR, and the reverb's cost in silence (2027-01-01)
 
 Lane 2 read PR 281 again from its diff and ran it. `port/gfx/sound_console.c`
 does what section 99 says; the delay line of one sample is safe in the

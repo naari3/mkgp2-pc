@@ -1201,6 +1201,7 @@ static bool dat_bytes(Bytes& d);
 static void dat_textures(const Bytes& d, std::vector<Tex>& out, std::set<std::string>& seen, int& skipped, bool course,
                          std::set<std::pair<std::string, std::string>>& sources, const std::string& base);
 static bool course_archive(const std::string& name);
+static void dol_textures(const Disc& disc, std::vector<Tex>& out, std::set<std::string>& seen);
 
 struct Work {
   std::vector<Tex> sprites;
@@ -1317,6 +1318,10 @@ static Work collect(Disc& disc, const Options& o) {
     }
     wk.glyphs.push_back(j);
   }
+  if (o.models && (only.empty() || std::any_of(only.begin(), only.end(), [](const std::string& part) {
+                    return std::string("main.dol").find(part) != std::string::npos;
+                  })))
+    dol_textures(disc, wk.models, seen);
   // an outline texture whose main texture is the same picture as another
   // character's (dropped above as a duplicate) is enlarged like a sprite
   for (auto& m : glyphOutline)
@@ -1349,6 +1354,59 @@ static bool dat_bytes(Bytes& d) {
   d.assign((uint8_t*)p, (uint8_t*)p + len);
   free(p);
   return d.size() >= 0x20 && be32(&d[0]) == d.size();
+}
+
+// Image records in main.dol's own data: the same record as in the model
+// files, with an absolute address. One on this disc, the environment picture
+// of the kart's item flash (g_kartItemFlashImageDesc, 128x128 CMPR). Its
+// texture object (the word at +0x4C pointing at the record) gives the wrap.
+// main.dol is not opened through the disc's file table, so it has no line in
+// sources.txt: the picture is loaded when first drawn.
+static void dol_textures(const Disc& disc, std::vector<Tex>& out, std::set<std::string>& seen) {
+  static const int formats[] = {0, 1, 2, 3, 4, 5, 6, 14};
+  uint32_t lo = UINT32_MAX, hi = 0;
+  for (auto& sec : disc.sections) {
+    lo = std::min(lo, sec.first);
+    hi = std::max(hi, sec.first + (uint32_t)sec.second.size());
+  }
+  for (auto& sec : disc.sections) {
+    const Bytes& b = sec.second;
+    for (size_t i = 0; i + 0x18 <= b.size(); i += 4) {
+      uint32_t texels = be32(&b[i]), mip = be32(&b[i + 12]);
+      Entry e;
+      e.w = be16(&b[i + 4]);
+      e.h = be16(&b[i + 6]);
+      e.fmt = (int)be32(&b[i + 8]);
+      if (texels < lo || texels >= hi || texels % 32 || e.w < 4 || e.h < 4 || e.w > 1024 || e.h > 1024 || mip > 1 ||
+          std::find(std::begin(formats), std::end(formats), e.fmt) == std::end(formats))
+        continue;
+      uint32_t size = (uint32_t)tex_size(e.w, e.h, e.fmt);
+      const uint8_t* t = nullptr;
+      for (auto& s2 : disc.sections)
+        if (s2.first <= texels && (uint64_t)texels + size <= s2.first + s2.second.size()) t = &s2.second[texels - s2.first];
+      if (!t) continue;
+      auto data = std::make_shared<Bytes>(t, t + size);
+      e.off = 0;
+      Tex tex;
+      tex.data = data;
+      tex.e = e;
+      tex.model = true;
+      tex.mipped = mip != 0;
+      tex.stem = tex_key(*data, e);
+      if (tex.stem.empty() || !seen.insert(tex.stem).second) continue;
+      const uint32_t record = sec.first + (uint32_t)i;
+      for (auto& sec2 : disc.sections) {  // the texture object pointing here
+        const Bytes& c = sec2.second;
+        for (size_t j = 0x4C; j + 4 <= c.size(); j += 4) {
+          if (be32(&c[j]) != record) continue;
+          uint32_t ws = be32(&c[j - 0x4C + 0x34]), wt = be32(&c[j - 0x4C + 0x38]);
+          if (ws <= 2) tex.wrapS = (int)ws;
+          if (wt <= 2) tex.wrapT = (int)wt;
+        }
+      }
+      out.push_back(tex);
+    }
+  }
 }
 
 // The archives of the courses themselves: two or three capitals and an

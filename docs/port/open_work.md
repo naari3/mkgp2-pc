@@ -103,7 +103,7 @@ the new one wrote.
 - Sound: the console's filter, reverb and effect timing, checked sample by
   sample against main.dol's MusyX and the DSP's program (PR 281, census.md
   99); reviewed and run under the sanitizers with sound, and the reverb's
-  cost in long silence (denormals, 80 times) taken away (census.md 102).
+  cost in long silence (denormals, 80 times) taken away (census.md 104).
 - The developers' screens: ScrEff Test and GetTitle no longer end the
   game (PR 265); card flow steps as direct scenes (PR 271).
 - Checks: functions no play reaches called directly and compared with

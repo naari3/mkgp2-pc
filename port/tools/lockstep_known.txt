@@ -74,3 +74,4 @@ Update__7clCGameFv  # an int function with no return statement (the original's e
 Update__11clCGameDemoFv  # as Update__7clCGameFv: no return statement (direct call, lane 1)
 DList_GetWorldQuads__FP8HSD_JObjP8HSD_PObjP13DListQuadInfoi  # display lists keep the console's byte order, as DList_GetWorldFaces (direct call, lane 1)
 __ct__18clCSPartsMsgWindowFv  # the class's table pointer stands behind its members in main.dol
+Clamp<i>__Fiii  # a direct call on an object whose numbers are not set: a number that looks like an address of the port (0x0877F5D0) is turned into the console's, which is negative, so that the limits are met in another order (direct call)
