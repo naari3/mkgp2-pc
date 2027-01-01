@@ -4696,7 +4696,25 @@ shows at the original size is what the game draws itself (the shadow, the
 reflection, frame copies, the camera picture), a texture whose picture has
 not arrived yet, and one refused for lack of address space (`space:` line).
 
-## 102. The drawing commands compared with main.dol's (2026-12-31)
+## 102. The two textures of section 101 again (2026-12-31)
+
+- The race's shadow texture is already as fine as the screen. Aurora makes
+  every copy out of the frame buffer at the size of the picture on screen
+  (`scale_copy_dst` in GXFrameBuffer.cpp, the port's viewport policy is not
+  native): logged with a temporary line, at 16:9 and scale 2.25 the shadow's
+  480x480 copy is 1440x1080 and the 640x480 frame copies are 1920x1080. With
+  hires on or off alike; nothing to change.
+- The 128x128 CMPR sphere picture is not made by the game: it is in main.dol
+  at 0x803F7820 (`g_kartItemFlashImageDesc`, the environment picture of the
+  kart's item flash), which neither the generator nor the disc search of
+  hires_misses.py looked at. mkgp2-hires `--models` now scans main.dol's data
+  for image records (this is the only one) and makes it with the model
+  textures; hires_misses.py searches main.dol too. With the picture in the
+  folder, items 0x15 to 0x1E handed out again: only the shadow texture is
+  missing; with a folder of one picture the same items do log the sphere
+  picture, so it was drawn and found (Linux).
+
+## 103. The drawing commands compared with main.dol's (2026-12-31)
 
 Until now the checker compared a drawing function up to its GX calls. Now
 the calls themselves are compared, and what the GX library makes of them

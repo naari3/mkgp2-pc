@@ -209,7 +209,10 @@ mip flag} that a texture object points at from offset 0x4C; the texture
 object's wrap modes are at 0x34 and 0x38. The program looks at every pointer
 of the table instead of walking the model tree. Found: 3,641 different
 textures, 97 million texels (CMPR 2,937, RGB5A3 441, RGBA8 240, RGB565 50,
-IA4 5; no palette formats), 265 with mip levels.
+IA4 5; no palette formats), 265 with mip levels. main.dol has one such record in its own data, with absolute addresses
+(the environment picture of the kart's item flash, 128x128 CMPR); it is made
+with the models since 2026-12-31. It has no line in `sources.txt` (main.dol
+is not opened as a file), so it is loaded when first drawn.
 
 - Repeating and mirrored textures are extended by 4 texels of what the wrap
   mode puts beside them before enlarging, and cut back, so that no seam
@@ -394,11 +397,17 @@ Result on 2026-12-31 (census.md section 101, Linux, a folder made with
 card screens, test mode, a Grand Prix race to the podium, every one of the
 55 courses, every item 0x01 to 0x9E handed to the player and to computer
 karts and used, the attract loop, a continue, the eight challenge games and
-time attack and Grand Prix with a card. Two keys had no picture, both made
-by the game while it runs: the race's shadow texture (`clShadow`, 512x512
-I4, drawn into by the game every frame) and a 128x128 sphere picture of the
-surroundings that an item reflects. Nothing of the disc was left out, and no
-picture of the folder failed to match. A texture still shows at its
+time attack and Grand Prix with a card. Two keys had no picture. One is
+made by the game while it runs: the race's shadow texture (`clShadow`,
+512x512 I4). It is a copy of what the game draws into a corner of the frame
+buffer, and Aurora makes copies at the size of the picture on the screen
+(at 1920x1080 in 16:9 the shadow is 1440x1080 for the game's 480x480), so it
+is already as fine as the screen with or without the folder. The other, a
+128x128 CMPR sphere picture of the surroundings shown on a kart under some
+items (`g_kartItemFlashImageDesc`), is not in a file but in main.dol's own
+data, which the generator did not read until then; it now makes it with
+`--models` (the only image record in main.dol). No picture of the folder
+failed to match. A texture still shows at its
 original size when there is no room for its picture (`not loaded for lack
 of room` in the `space:` line, see above), or before its picture has
 arrived.

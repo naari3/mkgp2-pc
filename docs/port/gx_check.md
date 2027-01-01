@@ -15,7 +15,7 @@ picture has no counterpart in main.dol; for that see
 | compared by | the lockstep build (`port/lockstep/lockstep.c`, [`float_math.md`](float_math.md)) | `port/tools/gx_check.py` |
 | when | at every call of every game function that is compared | at every draw and copy of the recorded frames |
 
-Needs Linux and the disc image. Results: [`census.md`](census.md) section 102.
+Needs Linux and the disc image. Results: [`census.md`](census.md) section 103.
 
 ## 1. The calls
 
