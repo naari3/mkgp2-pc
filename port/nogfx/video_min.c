@@ -7,6 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <stdio.h>
+
+#include "mkgp2pc/control.h"
 
 /* port/platform/debug/debug.c */
 void mkgp2pc_debug_overlay_clear(void);
@@ -52,6 +55,13 @@ void VIWaitForRetrace(void) {
     hz = e != NULL ? atoi(e) : 0;
     clock_gettime(CLOCK_MONOTONIC, &next);
   }
+  if (mkgp2pc_control_speed >= 0) { /* the control port's "speed" */
+    hz = mkgp2pc_control_speed;
+    mkgp2pc_control_speed = -1;
+    clock_gettime(CLOCK_MONOTONIC, &next);
+    fprintf(stderr, "speed: %s at retrace %u\n", hz > 0 ? "frame limit on" : "full speed", (unsigned)s_retrace);
+  }
+  mkgp2pc_full_speed = hz <= 0;
   if (hz > 0) {
     /* MKGP2PC_HZ_CATCHUP=gfx: a late frame is made up as the rendering
      * build does it (port/gfx/video_aurora.c frame_limit: up to 4 periods,

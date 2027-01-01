@@ -41,6 +41,14 @@ first game, which the game rewrites as this game's at the first entry),
 card file, as two games started from the launcher of one installation do
 (two players on one PC: MKGP2PC_PAD_PLAYER 1, 2, ...).
 
+--arcade runs the arcade program's link instead (fixed cabinet numbers,
+MKGP2PC_PCB_ID 1, 2, ... in copy order). --fast WHEN:WHO puts copies at full
+speed as F10 does (control port `speed full`; the no-graphics build then
+runs as fast as it can, far faster than the graphics build): WHEN is entry
+(from the coin on) or race (10 s after the start), WHO a copy number or
+all; given more than once, each applies. Every copy is back at 60 frames a
+second when the race is over.
+
 Exit status 0 when every race without a drop ended with all copies agreed,
 and every drop ended in the link error screen for the others.
 Written for docs/port/census.md section 95.
@@ -149,6 +157,8 @@ class Soak:
         for kv in self.args.set:
             name, _, value = kv.partition("=")
             env[name] = value
+        if self.args.arcade:
+            env.update(MKGP2PC_LINK_MODE="arcade", MKGP2PC_PCB_ID=str(k + 1))
         if self.args.room:
             env.update(MKGP2PC_LINK_ROOM=f"soak {self.room}", MKGP2PC_LINK_SERVER=f"http://127.0.0.1:{self.args.server_port}",
                        MKGP2PC_LINK_STUN=f"127.0.0.1:{self.args.stun_port}")
@@ -200,8 +210,17 @@ class Soak:
                 else:
                     self.cs[k].send("wait 60")
 
+    def fast(self, when):
+        """`speed full` for the copies --fast names at this point."""
+        for spec in self.args.fast:
+            at, _, who = spec.partition(":")
+            if at == when:
+                for k in range(self.n) if who == "all" else [int(who) - 1]:
+                    self.cs[k].send("speed full")
+
     def race(self, num, drop):
         n, cs = self.n, self.cs
+        self.fast("entry")
         for c in cs:
             c.send("coin")
             # a second apart, as players do (coin_together.py checks coins
@@ -231,16 +250,21 @@ class Soak:
         for c in cs:
             c.send("autodrive on")
         start = time.time()
+        faster = any(s.startswith("race:") for s in self.args.fast)
         marks = [os.path.getsize(self.logs[k]) for k in range(n)]
         dropped, drop_at = None, None
         if drop:
             dropped = self.random.randrange(n)
             drop_at = self.random.uniform(15, 60)
-        gone, ended_at, held, settled, errored = set(), {}, {}, set(), {}
+        gone, ended_at, held, settled, errored, last = set(), {}, {}, set(), {}, {}
         pressed = 0.0
         while time.time() - start < self.args.limit:
-            time.sleep(1)
+            # at full speed a copy is at the goal for less than a second
+            time.sleep(0.2 if self.args.fast else 1)
             now = time.time() - start
+            if faster and now >= 10:
+                faster = False
+                self.fast("race")
             if dropped is not None and dropped not in gone and now >= drop_at:
                 kill_group(self.procs[dropped])
                 gone.add(dropped)
@@ -269,6 +293,8 @@ class Soak:
                 elif s.get("race_ended") == "1":
                     ended_at[k] = now
                     held[k] = karts(cs[k])
+                else:
+                    last[k] = f"flow {s.get('flow')} scene {s.get('scene')} time {s.get('time')}"
             if all(k in gone or k in settled for k in range(n)):
                 break
         speeds, delays, worst, still, buttons = [], [], 0, 0, []
@@ -308,7 +334,7 @@ class Soak:
             order = [{i: (lp, rk) for i, (lp, rk, t, o) in v.items()} for v in views]
             same = len(views) == n and all(v == order[0] for v in order[1:])
             if missing:
-                line += "; race NOT over for copies " + ",".join(str(k + 1) for k in missing)
+                line += "; race NOT over for copies " + ",".join(f"{k + 1} (last seen {last.get(k)})" for k in missing)
                 if errored:
                     line += " (link error screen: " + ",".join(str(k + 1) for k in sorted(errored)) + ")"
             line += "; ranks and laps " + ("agree" if same else "DIFFER")
@@ -317,6 +343,10 @@ class Soak:
                 line += f", times apart {apart:.3f} s"
                 line += ", ranks " + "".join(str(order[0][i][1] + 1) for i in sorted(order[0]))
             ok = ok and same and not missing
+        if self.args.fast:
+            for k in range(n):
+                if k not in gone:
+                    cs[k].send("speed 60")
         if dropped is not None:
             self.stop(dropped)
         alive = [k for k in range(n) if k != dropped]
@@ -413,6 +443,9 @@ def main():
     ap.add_argument("--hires", metavar="DIR", help="enlarged textures (MKGP2PC_HIRES=1)")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another setting")
     ap.add_argument("--same-folder", action="store_true", help="all copies in one folder, one card file")
+    ap.add_argument("--arcade", action="store_true", help="the arcade program's link, fixed cabinet numbers")
+    ap.add_argument("--fast", action="append", default=[], metavar="WHEN:WHO",
+                    help="full speed (F10): WHEN entry|race, WHO a copy number or all")
     args = ap.parse_args()
     if not args.iso:
         ap.error("no disc image: --iso or MKGP2_ISO")

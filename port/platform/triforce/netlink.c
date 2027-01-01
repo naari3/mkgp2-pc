@@ -98,6 +98,7 @@ static void no_reset_reports(HostSocket s) { (void)s; }
 #endif
 
 #include "mkgp2pc/camera.h"
+#include "mkgp2pc/control.h"
 #include "mkgp2pc/triforce.h"
 #include "netmeet.h"
 
@@ -176,6 +177,12 @@ static uint64_t now_ms(void) {
   return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
 #endif
 }
+
+/* The same clock for the game's link code in port/patches (PcbConn.cpp,
+ * PCBCheck.cpp): the waits that the arcade program counts in frames last at
+ * least as long as on the cabinet when this copy runs faster than 60 frames
+ * a second (full speed, F10/Tab). */
+unsigned mkgp2pc_netlink_ms(void) { return (unsigned)now_ms(); }
 
 #define TRACE(...) \
   do { \
@@ -1827,8 +1834,10 @@ int mkgp2pc_netlink_poll(uint16_t command, const uint32_t* arg, uint32_t* result
  * client then waits for two frames, as on the cabinet) and shrinks through
  * this rule when it is more than the connection needs.
  *
- * MKGP2PC_LINK_PACE=0: the arcade program's rule. */
+ * MKGP2PC_LINK_PACE=0: the arcade program's rule. While this copy runs at
+ * full speed another one holds (below). */
 static uint64_t s_holds;
+int mkgp2pc_link_host_rule(void);
 
 int mkgp2pc_link_backlog(int kart, int queued) {
   static const int level[4] = {2, 3, 4, 6}, frames[4] = {120, 40, 15, 4};
@@ -1838,6 +1847,13 @@ int mkgp2pc_link_backlog(int kart, int queued) {
   if (pace < 0) {
     const char* e = getenv("MKGP2PC_LINK_PACE");
     pace = e == NULL || e[0] != '0';
+  }
+  if (mkgp2pc_link_host_rule() && kart >= 0 && kart < MAX_CABINETS) { /* full speed, below */
+    if (queued >= 3) {
+      s_holds++;
+      return queued;
+    }
+    return 0;
   }
   if (!pace || kart < 0 || kart >= MAX_CABINETS) {
     if (queued >= 2) {
@@ -1859,6 +1875,52 @@ int mkgp2pc_link_backlog(int kart, int queued) {
   s_holds++;
   return queued;
 }
+
+/* ---- full speed (F10/Tab) in a linked race -----------------------------------------
+ *
+ * The arcade program counts on cabinets that all make 60 frames a second.
+ * A copy at full speed makes as many as the machine can, and two things
+ * then went wrong (docs/port/cabinet_link.md "Full speed in a linked game"):
+ *
+ * - A host at full speed waited for a client that is behind with a retrace
+ *   each time, and a retrace takes no time at full speed; the rule above
+ *   also lets a client hold several frames for a while. The host ran at
+ *   twice to six times the client's pace. The client, which drives its own
+ *   kart once per frame of its own (the own kart, below), moved it at half
+ *   the race's pace or less and never reached the goal; the host's frames
+ *   piled up in it. At full speed the host now waits whenever a client
+ *   holds three or more of its frames (two would let a client at 60 run dry
+ *   now and then: 0.92 to 0.97 of the race's pace, against 1.00), and a wait
+ *   lasts at least 8 ms, half a cabinet's retrace; up to four a frame, as
+ *   the arcade program has it. So the race goes at the pace of its slowest
+ *   cabinet.
+ * - A client at full speed plays the newest frame of the host again when no
+ *   newer one has come (the arcade program's rule against a late frame), once
+ *   per retrace of its own. Every such step moved its own kart once more: it
+ *   went round the course in 7 s. At full speed a client now waits for the
+ *   next frame of the host instead, one frame later than it would.
+ *
+ * With the frame limit on nothing changes. Full speed itself is not capped:
+ * when every cabinet runs at full speed the race goes as fast as the
+ * slowest of them. */
+int mkgp2pc_link_host_rule(void) { return mkgp2pc_full_speed; }
+
+/* The host's wait, after the retrace the game waited for itself from `from`
+ * (mkgp2pc_netlink_ms; port/platform does not call into the graphics build). */
+void mkgp2pc_link_host_wait(unsigned from) {
+  while (mkgp2pc_full_speed && (unsigned)now_ms() - from < 8) {
+#ifdef _WIN32
+    SwitchToThread(); /* Sleep(1) can take 15.6 ms there */
+#else
+    struct timespec ms = {0, 1000000};
+    nanosleep(&ms, NULL);
+#endif
+  }
+}
+
+/* The client, before its step: 1 to wait for the host's frames. `pending`
+ * counts them from the one this step plays, the newest included. */
+int mkgp2pc_link_client_wait(int pending) { return pending == 0 || (mkgp2pc_full_speed && pending < 2); }
 
 /* ---- the own kart ---------------------------------------------------------------
  *

@@ -42,8 +42,15 @@
      } else if (avail < msgPtr[1]) {
          msgPtr = 0;
      } else if (*msgPtr == 0) {
-@@ -413,8 +427,18 @@ int TCPConn::PollRecv()
+@@ -410,11 +424,25 @@ int TCPConn::PollRecv()
+     recvWritePosition -= readPosition;
+     readPosition = 0;
+     if (TCPConn_SelectReady(socket, 0) == 0) {
++#ifndef __MWERKS__
++        if (TCPConn_QuietTooLong(this)) state = PCBCONN_CUTTING;
++#else
          if (++recvRetries >= 180) state = PCBCONN_CUTTING;
++#endif
          return 0;
      }
 +#ifndef __MWERKS__
@@ -61,3 +68,15 @@
      recvPending = 1;
      return result;
  }
+@@ -434,7 +462,11 @@ int TCPConn::PollRecvComplete()
+     if (received == 0) {
+         state = PCBCONN_CUTTING;
+     } else if (received < 0) {
++#ifndef __MWERKS__
++        if (TCPConn_QuietTooLong(this)) state = PCBCONN_CUTTING;
++#else
+         if (++recvRetries >= 180) state = PCBCONN_CUTTING;
++#endif
+     } else {
+         recvWritePosition += received;
+         recvRetries = -1;

@@ -133,6 +133,7 @@ Time:
 | `wait <frames>` | answers `ok` when that many frames have passed; commands sent after it on the same connection are held back until then |
 | `pause` / `resume` | stops and continues the game (the P key, but saying which) |
 | `step` | while paused: one frame |
+| `speed full` / `speed <hz>` | full speed (F10) on, or off at that many frames a second (60 the usual); the nogfx build keeps the number as its pace. For tests of a linked game with one copy at full speed (`link_soak.py --fast`, [cabinet_link.md](cabinet_link.md) "Full speed in a linked game") |
 | `quit` | the game ends as when its window is closed |
 | `crash` | the game dies at once, on its own thread, by a write to address 8: to try the crash folder where the script cannot reach (the port's menu, a pause: the retrace count stands still there) |
 

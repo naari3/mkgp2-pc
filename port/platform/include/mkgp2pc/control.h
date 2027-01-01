@@ -50,6 +50,14 @@ typedef struct {
   size_t (*readable)(uintptr_t addr); /* bytes readable from there on */
 } Mkgp2pcControlHost;
 void mkgp2pc_control_host(const Mkgp2pcControlHost* host);
+/* The control port's "speed" (full speed as with F10, or a frame rate):
+ * -1 nothing asked, 0 full speed, N frames a second (the build with a
+ * window knows only full speed and its own limit: any N switches full speed
+ * off). The video code takes it and sets it back to -1. */
+extern volatile int mkgp2pc_control_speed;
+/* 1 while the game runs without its frame limit (full speed, F10/Tab, or the
+ * no-graphics build without MKGP2PC_HZ); set by the video code each frame. */
+extern volatile int mkgp2pc_full_speed;
 
 #ifdef __cplusplus
 }

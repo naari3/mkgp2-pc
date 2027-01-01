@@ -1679,7 +1679,13 @@ static void frame_limit(void) {
     off = getenv("MKGP2PC_NOLIMIT") != NULL;
   }
   s_limitWanted = 0;
+  if (mkgp2pc_control_speed >= 0) { /* the control port's "speed": as F10 */
+    s_fast = mkgp2pc_control_speed == 0;
+    mkgp2pc_control_speed = -1;
+    fprintf(stderr, "frame limit %s at retrace %u (control port)\n", s_fast ? "off" : "on", (unsigned)s_retrace);
+  }
   s_limitOn = !(off || s_fast || s_fastHeld || mkgp2pc_boot_fast);
+  mkgp2pc_full_speed = !s_limitOn;
   if (!s_limitOn) {
     next = 0; /* the pace starts afresh when the limit comes back */
     return;

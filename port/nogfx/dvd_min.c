@@ -301,9 +301,13 @@ static ssize_t disc_trouble(void* addr, size_t n, long long off, const char* nam
     }
     int fd = s_path != NULL ? open(s_path, ISO_OPEN_FLAGS) : -1;
     if (fd >= 0) {
-      int old = s_fd;
-      s_fd = fd;
-      close(old);
+      /* The file opened anew takes the place of the old one under the same
+       * number (dup2): another thread may be reading through s_fd at this
+       * moment. Closing the old number left that thread with a number that
+       * the next open() could hand to another file, whose bytes it would
+       * then have taken for the disc's. */
+      dup2(fd, s_fd);
+      close(fd);
       got = disc_pread(addr, n, off);
       if (got >= 0) {
         break;

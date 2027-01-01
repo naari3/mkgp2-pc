@@ -583,7 +583,8 @@ Read from `src/game/clGameBattle.cpp` (`clGameBattle::Update`) and
   waiting rule" below.
 - Time limits: 180 polls without data close a connection; a connected
   outgoing link with no incoming one for 180 ticks is reset; the socket
-  limits are 80 s.
+  limits are 80 s. (The port makes the first two last 3 s as well, for a
+  copy at full speed: "Full speed in a linked game" below.)
 
 So a client sees its own kart move only after its input has gone to the host
 and come back in a frame, and the host's player has no such wait.
@@ -609,6 +610,67 @@ have come (the arcade program's own rule, unchanged), and it shrinks through
 the rule above when it is more than the connection needs. A client that
 really is slower still slows the host, a few frames later than on the
 cabinet. `MKGP2PC_LINK_PACE=0` gives the arcade rule back.
+
+### Full speed in a linked game (2027-01-01)
+
+Full speed (F10, Tab held, `MKGP2PC_FAST=1`) runs the game's frames as fast
+as the machine can. The arcade program counts in frames and expects 60 of
+them a second on every cabinet, so a copy at full speed broke three of its
+assumptions. All three are fixed; at the usual 60 frames a second nothing
+changes, and full speed itself is not capped.
+
+**The link did not come up (fixed numbers with card readers).** The
+receive side cuts a connection that brings nothing for 180 polls, and a
+linked cabinet whose incoming connection is missing for 180 frames resets
+its link ("Time limits" above): 3 s on a cabinet. At full speed that was
+under half a second, less than the other cabinet takes to connect back
+through its nine ports. With two copies started a few seconds apart (the
+card reader's start-up shifts it) each then cut the other's new connection
+in turn, out of step, and they never linked: fixed numbers, card readers,
+no frame limit, 3 s apart: 0 of 3 linked. Both limits now also have to
+last 3 s (`TCPConn_QuietTooLong` in `port/patches/parts/PcbConn.inc`, the
+`slot->timeout` test in `PCBCheck.cpp.patch`, the clock
+`mkgp2pc_netlink_ms` in `netlink.c`): 3 of 3 at 3 s and at 8 s apart.
+
+**The host ran away from its clients.** A host waits for a client that
+holds two or more of its frames one retrace at a time, up to four a frame;
+at full speed a retrace takes no time, and the port's rule lets a client
+hold several frames for a while (above). A host at full speed ran at two to
+six times the pace of a client at 60. Every cabinet drives its own kart
+once per frame of its own (below), so that client's kart moved at half the
+race's pace or less and never reached the goal. At full speed the host now
+waits while a client holds three or more frames, at least 8 ms a wait
+(`mkgp2pc_link_backlog`, `mkgp2pc_link_host_wait`; two frames let the
+client run dry now and then, 0.92 to 0.97 of the race's pace).
+
+**A client at full speed drove its kart too often.** A client that has no
+newer frame plays the host's newest one again, and at full speed it did so
+once for every retrace of its own. Each time its own kart moved once more:
+it went round the course in 7 s, lapping the host's kart. At full speed a
+client now waits for the host's next frame (`mkgp2pc_link_client_wait`,
+`clGameBattle.cpp.patch`), one frame later than it would. The control
+port's automatic driver also took a retrace without a step for a kart that
+stands, and backed away from nothing; it now skips those.
+
+Measured with `link_soak.py --fast WHEN:WHO` (two nogfx copies on one
+machine, network versus, automatic driver; `entry`: before the coins,
+`race`: 10 s into the race; the control port's `speed full`):
+
+| full speed | race pace (median, worst second) | ranks and laps on both |
+|---|---|---|
+| neither | 1.00 (1.00) | agree |
+| host, from the entry / in the race | 1.00 (0.73) / 1.00 (0.70) | agree |
+| client, from the entry / in the race | 1.00 (1.00) / 1.00 (1.00) | agree |
+| both, from the entry / in the race | 4.60 (4.08) / 4.54 (1.00) | agree |
+
+Before: host at full speed 2.2 to 5.6 with the client's kart never at the
+goal; client at full speed with its kart lapping the host's. The same with
+fixed numbers (`--arcade`): host from the entry 1.00, client from the entry
+1.00, client in the race 1.00, both with card readers from the entry 4.38;
+and with rooms (`--room`): host from the entry 1.00, client from the entry
+1.00, both in the race 4.58; ranks and laps agreed in every race. Verified
+on Linux (nogfx build) only; the graphics build sets the same flag where it
+switches its frame limit (`frame_limit` in `video_aurora.c`).
 
 ### Measured again with UDP and the port's waiting rule (2026-11-12)
 
