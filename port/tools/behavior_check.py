@@ -984,9 +984,10 @@ def check_versus(args):
     return rep
 
 
-def link_race(args, name, hz, probes):
+def link_race(args, name, hz, probes, then=None):
     """Two linked copies under gdb through the menus to a race on autodrive;
-    hz is each copy's frame rate (MKGP2PC_HZ). Returns the runs."""
+    hz is each copy's frame rate (MKGP2PC_HZ); then(runs) is what to do in
+    the race (default: a minute of it). Returns the runs."""
     runs = []
     try:
         for k in range(2):
@@ -1009,7 +1010,7 @@ def link_race(args, name, hz, probes):
         for r in runs:
             r.wait_race_started(300)
             r.send("autodrive on")
-        time.sleep(60)
+        (then or (lambda runs: time.sleep(60)))(runs)
     finally:
         for r in runs:
             r.stop()
