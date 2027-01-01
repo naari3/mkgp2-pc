@@ -39,6 +39,29 @@ static ssize_t pread(int fd, void* buf, size_t n, long long off) {
 #endif
 
 #include "mkgp2pc/triforce.h"
+#include "../launcher/disc_check.h"
+
+/*
+ * Telling the player. The build with a window sets this (port/gfx/
+ * video_aurora.c, only when the settings program started the game): it
+ * shows `text` in a window and, with canRetry, asks whether to try again:
+ * 1 try again, 0 stop. It returns -1 when it showed nothing: then, as
+ * without it, the text is only in the log, and a failed read is tried again
+ * every second for a minute.
+ */
+int (*mkgp2pc_disc_box_hook)(const char* text, int canRetry);
+/* how the build with a window ends (video_aurora.c: without the library's
+ * shutdown, which does not survive exit() on Windows) */
+void (*mkgp2pc_disc_quit_hook)(int code);
+static void disc_end(int code) {
+  fflush(NULL);
+  if (mkgp2pc_disc_quit_hook != NULL) {
+    mkgp2pc_disc_quit_hook(code);
+  }
+  exit(code);
+}
+/* for the window the supervisor shows when the game dies (reset.c) */
+void mkgp2pc_reset_disc_note(const char* text);
 
 typedef struct DVDCommandBlock {
   struct DVDCommandBlock* next;
@@ -88,6 +111,21 @@ static const char* name_of(uint32_t i) { return (const char*)s_fst + s_entries *
  * throws the data away: what matters is that the system keeps it in its
  * cache, outside the game's memory. MKGP2PC_DISC_WARM=0 leaves it out.
  */
+/* The files in the order they lie in the image, for the check of their
+ * contents while the image is read ahead. */
+typedef struct WarmFile {
+  uint32_t at, length, index;
+} WarmFile;
+static int warm_by_place(const void* a, const void* b) {
+  const WarmFile* x = (const WarmFile*)a;
+  const WarmFile* y = (const WarmFile*)b;
+  return x->at < y->at ? -1 : x->at > y->at;
+}
+
+/* Whether the files' contents are those of the right image: 1 yes, 0 no,
+ * -1 not known (yet, or the image was not read to its end). */
+int mkgp2pc_disc_content_ok = -1;
+
 static void* warm_main(void* arg) {
   char* path = (char*)arg;
   enum { CHUNK = 1 << 20 };
@@ -95,6 +133,23 @@ static void* warm_main(void* arg) {
   char* buf = (char*)malloc(CHUNK);
   int fd = open(path, ISO_OPEN_FLAGS);
   long long total = 0;
+  /* The same pass checks every file's contents (disc_check.h,
+   * disc_content_add): the bytes are in hand anyway. */
+  uint32_t nfiles = 0, cur = 0, hash = DISC_FNV32_START;
+  uint64_t sum = 0;
+  int complete = 0;
+  WarmFile* files = (WarmFile*)malloc(sizeof(WarmFile) * (s_entries + 1));
+  if (files != NULL) {
+    for (uint32_t i = 1; i < s_entries; i++) {
+      if (!is_dir(i)) {
+        files[nfiles].at = be32(entry(i) + 4);
+        files[nfiles].length = be32(entry(i) + 8);
+        files[nfiles].index = i;
+        nfiles++;
+      }
+    }
+    qsort(files, nfiles, sizeof(WarmFile), warm_by_place);
+  }
 #ifdef _WIN32
   SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
 #endif
@@ -106,8 +161,30 @@ static void* warm_main(void* arg) {
 #else
       ssize_t n = read(fd, buf, CHUNK);
 #endif
-      if (n <= 0) {
+      if (n < 0) {
         break;
+      }
+      if (n == 0) {
+        complete = 1;
+        break;
+      }
+      /* the part of each file that lies in [total, total + n) */
+      long long from = total, to = total + n;
+      while (files != NULL && cur < nfiles) {
+        long long fa = files[cur].at, fe = fa + files[cur].length;
+        if (fa >= to) {
+          break;
+        }
+        long long a = fa > from ? fa : from, e = fe < to ? fe : to;
+        if (e > a) {
+          hash = disc_fnv32(hash, (const unsigned char*)buf + (a - from), (size_t)(e - a));
+        }
+        if (fe > to) {
+          break;
+        }
+        sum = disc_content_add(sum, files[cur].index, hash);
+        hash = DISC_FNV32_START;
+        cur++;
       }
       total += n;
     }
@@ -116,6 +193,19 @@ static void* warm_main(void* arg) {
   clock_gettime(CLOCK_MONOTONIC, &t1);
   fprintf(stderr, "disc: image read ahead, %lld MB in %.1f s\n", total >> 20,
           (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9);
+  if (complete && files != NULL && cur == nfiles) {
+    mkgp2pc_disc_content_ok = sum == DISC_EXPECT_CONTENT;
+    if (mkgp2pc_disc_content_ok) {
+      fprintf(stderr, "disc: the files are those of the original image\n");
+    } else {
+      fprintf(stderr, "disc: the files differ from those of the original image (0x%016llx): part of it may be "
+              "broken\n", (unsigned long long)sum);
+      mkgp2pc_reset_disc_note("ディスクイメージの中身に、元のものと違う所がありました。"
+                              "一部が壊れているかもしれません。元のディスクからもう一度作り直すと直ることがあります。");
+    }
+  }
+  fflush(stderr);
+  free(files);
   free(buf);
   free(path);
   return NULL;
@@ -135,6 +225,106 @@ static void warm_start(const char* path) {
   }
 }
 
+static char* s_path;     /* the image, to open again after a read failed */
+static uint32_t s_fstSize;
+
+/* the text for a refused image: what is wrong, then the file */
+static void disc_text(char* out, size_t n, const char* path, int code, const uint8_t* head) {
+  if (code < 0) {
+    snprintf(out, n, "ディスクイメージを開けません。\n%s\n\nファイルがあるか、読めるところにあるか確かめてください。", path);
+    return;
+  }
+  if (code == DISC_OTHER_GAME) {
+    char id[7], name[64];
+    disc_game_id(head, id);
+    disc_game_name(head, name, sizeof(name));
+    snprintf(out, n, "%s（%s「%s」）\n%s", disc_problem(code), id, name, path);
+    return;
+  }
+  if (code == DISC_COMPRESSED) {
+    snprintf(out, n, "%s（%s）\n%s", disc_problem(code), disc_format(head, 8), path);
+    return;
+  }
+  snprintf(out, n, "%s\n%s", disc_problem(code), path);
+}
+
+/* Not the image this build can play: says why and ends. */
+static void disc_refuse(const char* path, int code, const uint8_t* head) {
+  char text[1024];
+  disc_text(text, sizeof(text), path, code, head);
+  fprintf(stderr, "disc: refused (%d): %s\n", code, text);
+  fflush(stderr);
+  if (mkgp2pc_disc_box_hook != NULL) {
+    mkgp2pc_disc_box_hook(text, 0);
+  }
+  disc_end(2);
+}
+
+/*
+ * A read of the image failed while the game runs (a drive taken away, a
+ * network folder gone): the game waits here, on the thread that read, and
+ * says so; each try opens the file again. Only one thread asks at a time;
+ * the others wait and then try themselves. MKGP2PC_DISC_FAULT=FILE makes
+ * every read fail while FILE exists (port/tools/disc_check.py).
+ */
+static pthread_mutex_t s_troubleLock = PTHREAD_MUTEX_INITIALIZER;
+static const char* s_fault;
+static int disc_faulty(void) {
+  return s_fault != NULL && access(s_fault, F_OK) == 0;
+}
+static ssize_t disc_pread(void* addr, size_t n, long long off) {
+  if (s_fault != NULL && disc_faulty()) {
+    return -1;
+  }
+  return pread(s_fd, addr, n, off);
+}
+static ssize_t disc_trouble(void* addr, size_t n, long long off, const char* name) {
+  ssize_t got = -1;
+  pthread_mutex_lock(&s_troubleLock);
+  char text[1024];
+  snprintf(text, sizeof(text),
+           "ディスクイメージが読めなくなりました（%s）。\n%s\n\n"
+           "外付けのドライブやネットワークのフォルダーにあるときは、つながっているか確かめてください。",
+           name, s_path != NULL ? s_path : "");
+  for (int tries = 0;; tries++) {
+    got = disc_pread(addr, n, off); /* another thread may have got it back */
+    if (got >= 0) {
+      break;
+    }
+    int fd = s_path != NULL ? open(s_path, ISO_OPEN_FLAGS) : -1;
+    if (fd >= 0) {
+      int old = s_fd;
+      s_fd = fd;
+      close(old);
+      got = disc_pread(addr, n, off);
+      if (got >= 0) {
+        break;
+      }
+    }
+    if (tries == 0) {
+      fprintf(stderr, "disc: a read failed (%s at 0x%llx): the game waits until the image can be read again\n", name,
+              off);
+      fflush(stderr);
+    }
+    int answer = mkgp2pc_disc_box_hook != NULL ? mkgp2pc_disc_box_hook(text, 1) : -1;
+    if (answer == 0) {
+      fprintf(stderr, "disc: the player stopped the game\n");
+      disc_end(3);
+    }
+    if (answer < 0) {
+      if (tries >= 60) {
+        fprintf(stderr, "disc: the image could not be read for a minute; the game ends\n");
+        fflush(stderr);
+        disc_end(3);
+      }
+      sleep(1);
+    }
+  }
+  fprintf(stderr, "disc: the image can be read again\n");
+  pthread_mutex_unlock(&s_troubleLock);
+  return got;
+}
+
 static int disc(void) {
   static int tried;
   uint8_t head[0x440];
@@ -142,24 +332,52 @@ static int disc(void) {
     return s_fd >= 0;
   }
   tried = 1;
+  s_fault = getenv("MKGP2PC_DISC_FAULT");
   const char* path = getenv("MKGP2_ISO");
-  if (!path) {
+  if (!path || !*path) {
     fprintf(stderr, "nogfx: MKGP2_ISO is not set; there is no disc\n");
-    return 0;
+    if (mkgp2pc_disc_box_hook != NULL) {
+      mkgp2pc_disc_box_hook("ディスクイメージが選ばれていません。設定の「基本」のページで ISO を選んでください。", 0);
+    }
+    disc_end(2);
   }
+  s_path = strdup(path);
   s_fd = open(path, ISO_OPEN_FLAGS);
-  if (s_fd < 0 || pread(s_fd, head, sizeof(head), 0) != (ssize_t)sizeof(head)) {
-    fprintf(stderr, "nogfx: cannot read %s\n", path);
-    s_fd = -1;
-    return 0;
+  if (s_fd < 0) {
+    disc_refuse(path, -1, head);
   }
-  uint32_t off = be32(head + 0x424), size = be32(head + 0x428);
-  s_fst = (uint8_t*)malloc(size);
-  if (pread(s_fd, s_fst, size, off) != (ssize_t)size) {
-    s_fd = -1;
-    return 0;
+  /* What the file is, before anything of it is used: the header, the file
+   * table and the head of main.dol (port/launcher/disc_check.h). */
+  long long fileSize = (long long)lseek(s_fd, 0, SEEK_END);
+  memset(head, 0, sizeof(head));
+  ssize_t got = pread(s_fd, head, sizeof(head), 0);
+  uint32_t off = 0, size = 0;
+  uint8_t dol[DISC_DOL_HEAD];
+  int dolRead = 0;
+  if (got < 0 || fileSize < 0) {
+    disc_refuse(path, -1, head);
+  }
+  if (got == (ssize_t)sizeof(head) && disc_fst_place(head, fileSize, &off, &size)) {
+    s_fst = (uint8_t*)malloc(size);
+    if (s_fst != NULL && pread(s_fd, s_fst, size, off) != (ssize_t)size) {
+      free(s_fst);
+      s_fst = NULL;
+    }
+    dolRead = pread(s_fd, dol, sizeof(dol), be32(head + 0x420)) == (ssize_t)sizeof(dol);
+  }
+  int code = disc_check(head, got < (ssize_t)sizeof(head) ? got : fileSize, s_fst, size, dolRead ? dol : NULL);
+  const char* any = getenv("MKGP2PC_DISC_ANY");
+  const char* check = getenv("MKGP2PC_DISC_CHECK"); /* 0: the self-test's made-up image */
+  if (check != NULL && strcmp(check, "0") == 0 && s_fst != NULL) {
+    code = DISC_OK;
+  }
+  if (code == DISC_OTHER_VERSION && any != NULL && strcmp(any, "1") == 0) {
+    fprintf(stderr, "disc: %s is another version of the game; going on (MKGP2PC_DISC_ANY=1)\n", path);
+  } else if (code != DISC_OK) {
+    disc_refuse(path, code, head);
   }
   s_entries = be32(s_fst + 8);
+  s_fstSize = size;
   memcpy((void*)0x80000000u, head, 0x20); /* disk id, where the game expects it */
   warm_start(path);
   return 1;
@@ -255,7 +473,10 @@ uint64_t mkgp2pc_perf_dvd_ns, mkgp2pc_perf_dvd_bytes;
 static int32_t read_at(void* addr, int32_t length, uint32_t offset) {
   struct timespec t0, t1;
   clock_gettime(CLOCK_MONOTONIC, &t0);
-  ssize_t n = disc() ? pread(s_fd, addr, (size_t)length, (off_t)offset) : -1;
+  ssize_t n = disc() ? disc_pread(addr, (size_t)length, (long long)offset) : -1;
+  if (n < 0 && s_fd >= 0) {
+    n = disc_trouble(addr, (size_t)length, (long long)offset, mkgp2pc_perf_dvd_last);
+  }
   clock_gettime(CLOCK_MONOTONIC, &t1);
   mkgp2pc_perf_dvd_ns += (uint64_t)((int64_t)(t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec));
   mkgp2pc_perf_dvd_bytes += (uint64_t)(length > 0 ? length : 0);
