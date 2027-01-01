@@ -166,8 +166,9 @@ where the port has none (a constant start value) the guard reads as set.
 A GX call that only sends commands (`GXSet*`, `GXLoad*`, `GXBegin`, the vertex
 writes to the write-gather pipe, `GXCallDisplayList`, the copies and syncs)
 is passed over on the console's side, so that the drawing functions are
-compared up to what they hand to the graphics processor; what reaches the
-screen itself is not compared. `DebugPrintf` is passed over too. `rand` and
+compared up to what they hand to the graphics processor. What they hand over,
+each call with its arguments and each vertex value, is compared too
+([`gx_check.md`](gx_check.md)). `DebugPrintf` is passed over too. `rand` and
 `srand` run main.dol's code on the port's state (`mkgp2pc_rand_next` stands
 for `g_lcgState`), as do `__construct_array`, `__destroy_arr` and `GXProject`;
 `__ctype_map` and `Unit01` are read from main.dol.

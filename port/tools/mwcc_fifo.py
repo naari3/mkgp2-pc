@@ -14,7 +14,8 @@ Five units declare the pipe as an object of their own
 (`volatile PPCWGPipe GXWGFifo AT_ADDRESS(0xCC008000);`), which is an
 ordinary global on the host; stores to a global of that name count too.
 
-Only used for the rendering build (link_census.py --gfx).
+Used for the rendering build and the lockstep build (link_census.py --gfx,
+--lockstep), which compares the values (port/lockstep/gx_log.c).
 """
 import re
 
