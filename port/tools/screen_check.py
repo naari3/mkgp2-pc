@@ -56,6 +56,7 @@ import argparse
 import concurrent.futures
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -176,6 +177,9 @@ def run_play(args, name, play, slot, line):
     if args.hires:
         env.update(MKGP2PC_HIRES="1", MKGP2PC_HIRES_DIR=os.path.abspath(args.hires))
     env.update(play.get("env", {}))
+    if getattr(args, "backup", None):  # the cabinet's settings and records (backup_ram.bin in the play's folder)
+        shutil.copy(args.backup, os.path.join(work, "backup_ram.bin"))
+        env.pop("MKGP2PC_BACKUP_FILE", None)
     if "after_reset" in play:
         path = os.path.join(work, "after_reset.txt")
         with open(path, "w") as f:
@@ -403,6 +407,7 @@ def main():
     s.add_argument("--src", default=ROOT, help="the build's source: a folder or a git revision (default: this tree)")
     s.add_argument("--plays", help="comma-separated names, 'course_*' for every course, 'quick' for boot, menus and test")
     s.add_argument("--aspect", help="16:9 for the wide picture")
+    s.add_argument("--backup", help="a backup memory file (backup_ram.bin) every play starts with")
     s.add_argument("--hires", metavar="DIR", help="high-resolution textures from this folder")
     s.add_argument("--jobs", type=int, default=4)
     s.add_argument("--display", type=int, default=110, help="first Xvfb display number")

@@ -256,6 +256,23 @@ static void reply(void) {
   }
 }
 
+/* Without a picture source there is no camera here: the game's own switch
+ * turns it off, as the operator's test button would after the camera
+ * check's error screen. Done when the card reader starts (command 0x10,
+ * from the power-on checks) or, when those checks leave the reader out
+ * (CARD R/W OFF, or a record of the English versions), from BootDispatcher
+ * before the checks start (BootDispatcher.cpp.patch). */
+static void camera_off_without_source(void) {
+  if (!s_cameraOff && !mkgp2pc_camera_enabled()) {
+    s_cameraOff = 1;
+    CameraAvailable_Set__FUc(0);
+  }
+}
+
+void mkgp2pc_boot_checks_without_reader(void) {
+  camera_off_without_source();
+}
+
 static void command(uint8_t cmd, const uint8_t* data, int n) {
   s_lastCmd = cmd;
   s_err = '0';
@@ -268,10 +285,7 @@ static void command(uint8_t cmd, const uint8_t* data, int n) {
      * check would stop with an error screen until the operator presses
      * the test button and the game turns the camera off. Do that last
      * step now, with the game's own switch. */
-    if (!s_cameraOff && !mkgp2pc_camera_enabled()) {
-      s_cameraOff = 1;
-      CameraAvailable_Set__FUc(0);
-    }
+    camera_off_without_source();
     break;
   case 0x20: /* status */
   case 0x40: /* cancel the job */

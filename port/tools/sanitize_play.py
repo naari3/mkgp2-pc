@@ -105,6 +105,9 @@ def play(args, k, spec):
                UBSAN_OPTIONS="print_stacktrace=1")
     # the challenge games' driver steers from outside the game: real time there
     env["MKGP2PC_HZ" if mode == "ch" else "MKGP2PC_FAST"] = "60" if mode == "ch" else "1"
+    if getattr(args, "backup", None):  # the cabinet's settings and records (backup_ram.bin in the play's folder)
+        shutil.copy(args.backup, os.path.join(work, "backup_ram.bin"))
+        env.pop("MKGP2PC_BACKUP_FILE", None)
     if args.card:  # a card in the reader from the start (the card's screens, the time attack's password)
         shutil.copy(args.card, os.path.join(work, "card.bin"))
         env.update(MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=os.path.abspath(os.path.join(work, "card.bin")))
@@ -297,6 +300,8 @@ def main():
     ap.add_argument("--limit", type=int, default=400, help="seconds from the race to the attract loop")
     ap.add_argument("--only", help="plays whose name contains this")
     ap.add_argument("--card", help="a card.bin the game wrote: each play starts with a copy of it in the reader")
+    ap.add_argument("--backup", help="a backup memory file (backup_ram.bin) each play starts with: the settings, "
+                    "for example an overseas region (settings_check.py region_backup)")
     ap.add_argument("--poke", action="append", metavar="SCENE:NAME=VALUE[,NAME=VALUE]",
                     help="write these into the game (w32) while that selection screen shows, e.g. "
                          "11:g_playerData+0x1B4=99999 (a card's coin mileage: the kart and view unlocks) or "
