@@ -32,7 +32,7 @@ closed)").
 | ゲームに戻る / Resume | closes the menu |
 | 一つ前の画面に戻る / Back one screen | the same as the back key; grey outside the selection screens and in a linked play |
 | このレースをやり直す / Restart this race | during a race, not a linked one (one cabinet that starts again waits for the others for ever): the race is built again from the current choices and begins with the course introduction |
-| タイトル / Title | ends the play and goes to the attract loop (title, demo, ranking). In a linked play the only one of these rows that is not grey: the others keep the link up, and the other cabinets wait for this one for ever (census.md section 73) |
+| タイトル / Title | ends the play and goes to the attract loop (title, demo, ranking). In a linked play the only one of these rows that is not grey: the others keep the link up, and the other cabinets wait for this one for ever (census.md section 73). A card in the unit is given back with what was last written on it (normally after the last finished race), so the next play has to put it in again (`I`); a card just bought and not written yet is lost with the play ([leave_check.md](leave_check.md)) |
 | クラス選択 / Class selection | the class selection, as the game shows it after "continue" |
 | キャラクター選択 / Character selection | the character selection |
 | カップ・ラウンド選択 / Cup / round selection | the cup selection; the round selection while a cup is being played (the game's own rule) |
@@ -86,13 +86,13 @@ English. The network, card, controller and ISO settings stay there too.
 | なめらかな影 | `shadow_smooth` | at once |
 | ハイレゾテクスチャ (stays off when there is no folder `hires`) | `hires` | at once |
 | シェーダーを待たない | `async_pipelines` | at once |
-| ウィンドウのリサイズ (unstable on Windows, build.md) | `resizable` | next start |
+| ウィンドウのリサイズ (marked unstable: dragging the frame was never tried on a PC with a graphics card since the crash of the first Dawn package was fixed, build.md) | `resizable` | next start |
 
 Left / Right (or Enter) change a row. A value that is not in force yet has a
 `*` behind it and the row's note says "* は次回の起動から変わります". Window
 size, aspect, backend and anti-aliasing are given to the rendering library
 when the window is made; changing the window's size in a running game is
-what crashed on Windows (build.md), so none of them is tried live.
+what crashed on Windows with the first 32-bit Dawn package (build.md), so none of them is tried live.
 
 キー入力 lists the 24 actions with their two keys. Enter on an action opens
 its page: キー 1 / キー 2 (Enter, then the new key; Esc leaves it), and

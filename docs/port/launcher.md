@@ -77,24 +77,40 @@ window. Empty fields show their default as grey text.
 | 表示 | rendering backend (automatic, d3d12, d3d11, vulkan, opengl) | `MKGP2PC_BACKEND` |
 | 表示 | anti-aliasing: none, MSAA 4x, SSAA 2x, both (antialiasing.md) | `MKGP2PC_MSAA`, `MKGP2PC_SSAA` |
 | 表示 | smooth kart shadow (off = `1`) | `MKGP2PC_SHADOW_NEAREST` |
-| 表示 | high-resolution 2D textures from the folder `hires` (hires_textures.md says how the folder is made) | `MKGP2PC_HIRES` |
+| 表示 | 高解像度のテクスチャ: enlarged textures (2D, and models and courses when the folder has them) from the folder `hires` (hires_textures.md says how the folder is made); on without the folder, the start asks first | `MKGP2PC_HIRES` |
 | 表示 | 作成...: a window that makes the folder `hires` with `mkgp2-hires.exe` (method, size, progress, stop; hires_textures.md) | (launcher only) |
 | 表示 | start at full speed | `MKGP2PC_FAST` |
 | 表示 | coin tally popups as on the disc (English) | `MKGP2PC_GOODS_DISC` |
 | 表示 | do not wait for pipelines | `MKGP2PC_ASYNC_PIPELINES` |
-| 表示 | resizable window (crashes are known, see build.md) | `MKGP2PC_RESIZABLE` |
+| 表示 | resizable window, marked 不安定: the crash of the first Dawn package is fixed, but dragging the frame was never tried on a PC with a graphics card (build.md) | `MKGP2PC_RESIZABLE` |
 | 通信 | mode: ひとりで遊ぶ = `solo` (default; also sets `MKGP2PC_LINK=0`, the link is off), 通信対戦 = `network`, ゲーム内で選ぶ = `ask`, アーケード方式 = `arcade`. What each does is in cabinet_link.md | `MKGP2PC_LINK_MODE`, `MKGP2PC_LINK` |
 | 通信 | cabinet number 1-4; 自動 leaves the variable unset | `MKGP2PC_PCB_ID` |
 | 通信 | where the other cabinets are | `MKGP2PC_LINK_PEERS` |
 | 通信 | first port | `MKGP2PC_LINK_PORT` |
 | 通信 | room name and rendezvous server for play between distant PCs (internet_play.md) | `MKGP2PC_LINK_ROOM`, `MKGP2PC_LINK_SERVER` |
 | キー | two keys per action | `MKGP2PC_KEYS` |
-| コントローラ | game controller or wheel: on / off, which one, one source per action, steering dead zone and range, the curves of the wheel and the pedals, vibration (controller.md) | `MKGP2PC_PAD` |
-| その他 | free lines `NAME=VALUE` (applied last, so they win); ログを開く opens `gfx.log`, フォルダを開く the program's folder | any |
+| コントローラ | game controller or wheel: on / off, which one, one source per action, steering dead zone and range, how far the pedals go down (ペダルの踏み幅), the curves of the wheel and the pedals, vibration (controller.md) | `MKGP2PC_PAD` |
+| その他 | free lines `NAME=VALUE` (applied last, so they win); ログを開く opens `gfx.log`, フォルダを開く the program's folder, 記録の控えを作る... a copy of a crash or hang folder without photos and names (below) | any |
 
 Variables for investigation (`MKGP2PC_TRACE_*`, `MKGP2PC_SCRIPT`,
 `MKGP2PC_FRAMES`, ...) have no control of their own; they go into the free
 lines of the last page.
+
+## After a crash or a hang
+
+When a game started from the window ends and left a new folder in `dumps`
+(`crash_…` or `hang_f…`, [crash_trail.md](crash_trail.md)), the window says
+so once: what the folder holds (the game's memory and picture, the card and
+the cabinet's records with the names in them, the inputs, in a linked game
+what came from the other cabinets, with their photos and names) and asks
+whether to make a copy for handing on. はい makes the copy and opens it,
+いいえ opens the folder, キャンセル does nothing. 記録の控えを作る... on
+その他 does the same for any folder chosen in `dumps`.
+
+The copy is made by the game program itself, `mkgp2-gfx.exe --share
+<folder>` (no window, a few seconds), as `<folder>_share` next to it, with a
+`share.txt` saying what was left out and replaced. What the copy holds and
+what a playback of it loses: crash_trail.md, "A copy to hand on".
 
 ## Start-up screens: `MKGP2PC_BOOT_SKIP`
 

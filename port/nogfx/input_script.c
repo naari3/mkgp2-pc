@@ -81,6 +81,19 @@ static void parse_file(const char* path) {
     strcpy(s_entries[s_count++].cmd, cmd);
   }
   fclose(f);
+  /* By retrace, in the file's order within one (a recording with lines
+   * of another file after it, a "dump" at the end): the tick runs the
+   * entries in this order and stops at the first one still ahead. Nearly
+   * in order already, so an insertion sort. */
+  for (int i = 1; i < s_count; i++) {
+    Entry e = s_entries[i];
+    int j = i;
+    while (j > 0 && s_entries[j - 1].at > e.at) {
+      s_entries[j] = s_entries[j - 1];
+      j--;
+    }
+    s_entries[j] = e;
+  }
   s_fromFile = 1;
   fprintf(stderr, "input script: %d entries from %s\n", s_count, path);
 }

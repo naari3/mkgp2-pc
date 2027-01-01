@@ -23,6 +23,9 @@ void OSPanic(const char *file, int line, const char *msg, ...);
 
 /* The card reader still waits for a card (src/game/Sci2CardRW.cpp; clFlow.cpp's patch). */
 extern unsigned char g_cardInsertWaiting;
+/* port/platform/triforce/card_reader.c: the unit lets go of its card at once
+ * (a play left through the port's menu; clFlow.cpp's patch). */
+void mkgp2pc_card_give_back(void);
 
 /* port/platform/debug/debug.c. vreport and vpanic are the bodies of OSReport
  * and OSPanic, which the retail build emptied (Debug.cpp's patch); overlay

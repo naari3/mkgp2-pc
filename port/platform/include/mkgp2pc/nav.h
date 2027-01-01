@@ -17,6 +17,7 @@ enum {
   MKGP2PC_FLOW_MENU = 3,       /* "kart2": attract loop, coin, the selection screens */
   MKGP2PC_FLOW_RACE = 4,       /* "GameMain": the race of the current choices */
   MKGP2PC_FLOW_TEST = 12,      /* the test menu */
+  MKGP2PC_FLOW_RESULT = 13,    /* "result": the screens after a race, the continue, the game over */
   MKGP2PC_FLOW_CHALLENGE = 15, /* "miyazaki>cmain": the challenge game of a challenge cup (cups 9..16) */
   MKGP2PC_FLOW_SPRITE_VIEW = 16,
   MKGP2PC_FLOW_FLASH_VIEW = 17,

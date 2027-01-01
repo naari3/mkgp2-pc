@@ -467,7 +467,8 @@ rest:
 1,263 of 5,470 game functions never called after the plays of
 `reach_check.md` (118 more called and compared); the groups and the reasons
 for what is left are there. With the rare race events and the direct calls
-of `direct_calls.py` (same page) 1,201.
+of `direct_calls.py` (same page) 1,201; with more direct calls (effects,
+the steering wheel's effects, sounds) 1,149, where that page says why it stops.
 
 ### On the day's never-called list (2026-12-31, 19:00)
 

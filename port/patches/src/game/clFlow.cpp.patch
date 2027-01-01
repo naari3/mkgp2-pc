@@ -1,6 +1,14 @@
 --- a/src/game/clFlow.cpp
 +++ b/src/game/clFlow.cpp
-@@ -337,22 +337,38 @@ clFlow::clFlow() {
+@@ -52,6 +52,7 @@
+ #include "game/clJobRunner.h"
+ #include "game/types/clFlowProcess.h"
+ #include "game/KeepWithin.h"
++#include "port/patches/parts/clFlow.inc"
+ /* .bss: the countdown's sprites and their digits' anim params. */
+ Sprite *g_flowTimerDigitSprites[3];
+ Sprite *g_flowTimerRingSprites[4];
+@@ -337,22 +338,31 @@ clFlow::clFlow() {
                  SetTimerModeEnabled(0);
              }
              child = new clFlowClass;
@@ -28,21 +36,14 @@
          }
 -    } else
 +    } else {
-+        /* PC port: the title may come straight from a selection screen or a
-+         * race (Esc menu), without the game over screen that forgets the
-+         * card session: the reader's "still waiting for a card" stayed set
-+         * and the next player's card was never asked for. The reset keeps that
-+         * flag while a card is in the unit: a card bought for the play that was
-+         * left is given back first, and then the next one was not asked for. */
-+        CardSession_Reset();
-+        g_cardInsertWaiting = 0;
++        PortForgetPlay(); /* PC port */
          child = new clFlowTitle;
 +        mkgp2pc_nav_scene_begin(2);
 +    }
      g_continueChosen = 0;
      g_continueAsBattleGuest = 0;
      g_continueAfterGpClear = 0;
-@@ -636,6 +652,9 @@ int clFlow::Update() {
+@@ -636,6 +646,9 @@ int clFlow::Update() {
      clButtonLamp::GetInstance()->Update();
      int next = -1;
      if (child) next = child->Update();

@@ -21,6 +21,7 @@ void mkgp2pc_mediaboard_tick(void); /* port/platform/triforce/mediaboard.c */
 void mkgp2pc_netlink_pump(void);   /* port/platform/triforce/netlink.c */
 void mkgp2pc_script_tick(uint32_t retrace); /* input_script.c */
 void mkgp2pc_control_tick(uint32_t at, int counted); /* port/platform/debug/control.c */
+void mkgp2pc_frame_trace(uint32_t retrace);          /* port/platform/debug/control.c */
 
 typedef void (*VIRetraceCallback)(uint32_t retraceCount);
 typedef void (*GXDrawDoneCallback)(void);
@@ -121,6 +122,7 @@ void VIWaitForRetrace(void) {
   level = OSDisableInterrupts();
   s_retrace++;
   mkgp2pc_os_retrace = s_retrace;
+  mkgp2pc_frame_trace(s_retrace); /* MKGP2PC_FRAME_TRACE, as the graphics build */
   mkgp2pc_control_tick(s_retrace, 1);
   mkgp2pc_script_tick(s_retrace);
   mkgp2pc_mediaboard_tick();
