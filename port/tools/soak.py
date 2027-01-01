@@ -16,6 +16,9 @@ Two linked copies (one with --copies 1). A play, chosen from --seed:
     leave    a race left through the way of the Esc menu's "Title"
     quit     a race with the card in, left the same way; the card play after it
              has to find the card still in the unit, or at the slot, and write it
+    fresh    a race with a card just bought, left the same way: nothing was written
+             on that card, so the next card screen gives it back and has to ask
+             for another
     select   the selection screens left the same way
     test     the test menu, a few of its pages
     join     one copy leaves the test menu for the title, then all of them
@@ -36,7 +39,7 @@ A build with graphics takes its settings from the environment (MKGP2PC_ASPECT,
 MKGP2PC_SCALE, MKGP2PC_MSAA, MKGP2PC_HIRES, MKGP2PC_HIRES_DIR...). Its log then
 also gives the long frames of the running races: `game` is the game's own part
 of a frame, without the drawing, in frames longer than MKGP2PC_SPIKE_MS. Where
-the processor draws, MKGP2PC_FAST_SHOW_HZ=0.5 leaves nearly all the time to the
+the processor draws, MKGP2PC_FAST_SHOW_HZ=5 leaves most of the time to the
 game, and MKGP2PC_SPIKE_MS=6 shows what would be felt on a PC (soak.md, "With
 all the records on").
 """
@@ -60,7 +63,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 MB = 1048576.0
 SHOWN = [("space_used", MB), ("space_largest", MB), ("private", MB), ("regions", 1), ("threads", 1), ("handles", 1),
          ("disk", 1024.0), ("heap_used", 1024.0), ("heap_largest", 1024.0), ("heap_blocks", 1), ("heap_holes", 1)]
-WHAT = {"race": 3, "card": 3, "new": 1, "versus": 3, "leave": 4, "quit": 1, "select": 2, "test": 2, "join": 2, "wait": 1}
+WHAT = {"race": 3, "card": 3, "new": 1, "versus": 3, "leave": 4, "quit": 1, "fresh": 1, "select": 2, "test": 2, "join": 2, "wait": 1}
 
 
 def card_remain(path):
@@ -176,10 +179,12 @@ class Soak:
                 if not written or after is None or (before is not None and after >= before and before > 0):
                     raise RuntimeError("copy %d: the card was not written as a play (written %s, REMAIN %s -> %s)"
                                        % (k + 1, written, before, after))
-        elif what in ("leave", "quit"):
+        elif what in ("leave", "quit", "fresh"):
             self.send(k, "coin")
             if what == "quit":
                 self.send(k, "wait 60", "card")
+            elif what == "fresh":
+                self.send(k, "wait 20", "coin")
             self.drive([k], lambda i, s, raced: s.get("flow") == "4", limit)
             self.send(k, "wait %d" % r.choice((2, 60, 300, 900, 2000)), "flow=3,0")
         elif what == "course":
