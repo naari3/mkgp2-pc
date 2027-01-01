@@ -87,7 +87,7 @@ class Mount:
         self.kind, self.d, self.ok, self.why = kind, d, False, ""
         if WINDOWS:
             if kind == "ro":
-                r = subprocess.run(["icacls", d, "/deny", "*S-1-1-0:(OI)(CI)(W,D,DC)"], capture_output=True, text=True, errors="replace")
+                r = subprocess.run(["icacls", d, "/deny", "*S-1-1-0:(OI)(CI)(WD,AD,WEA,WA,DC,D)"], capture_output=True, text=True, errors="replace")
                 self.ok, self.why = r.returncode == 0, r.stdout + r.stderr
             else:
                 import windows_ci
@@ -121,6 +121,7 @@ class Mount:
             return
         if WINDOWS:
             if self.kind == "ro":
+                # not "W": that holds SYNCHRONIZE, without which nothing in the folder can even be started
                 subprocess.run(["icacls", self.d, "/remove:d", "*S-1-1-0"], capture_output=True)
             else:
                 self.disk.end()

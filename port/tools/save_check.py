@@ -19,6 +19,7 @@ import shutil
 import signal
 import stat
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -53,8 +54,12 @@ class Check:
             self.cmd = [args.wine_bin, self.exe]
             subprocess.call([args.wine_bin, "wineboot", "-i"], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         elif WINDOWS:
+            # built in a plain folder and copied: the linker cannot write into a
+            # folder with Japanese or emoji in its name (--work)
             self.exe = os.path.join(self.work, "drive.exe")
-            subprocess.check_call([shutil.which("i686-w64-mingw32-gcc") or "gcc", "-O1", "-D_WIN32_WINNT=0x0A00", "-static", inc] + src + ["-o", self.exe])
+            built = os.path.join(tempfile.mkdtemp(), "drive.exe")
+            subprocess.check_call([shutil.which("i686-w64-mingw32-gcc") or "gcc", "-O1", "-D_WIN32_WINNT=0x0A00", "-static", inc] + src + ["-o", built])
+            shutil.copy(built, self.exe)
             self.env, self.cmd = dict(os.environ), [self.exe]
         else:
             self.exe = os.path.join(self.work, "drive")
