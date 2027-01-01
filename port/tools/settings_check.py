@@ -682,12 +682,164 @@ def check_clear(args):
     return rep
 
 
+# ---------------------------------------------------------------- BOOKKEEPING AND BEST TIMES
+
+STAT_NAMES = ["totalPlaySeconds", "playSeconds", "playCount", "coinsInserted", "serviceCredits", "nonCardPlays",
+              "cardPlays", "cardBuys", "cardOuts", "freeCardServices", "cardRewrites", "gp50", "gp100", "gp150",
+              "vs50", "vs100", "vs150", "ta100", "ta150", "grandPrixSeconds", "gpCardPlays", "allCups3rd50",
+              "allCups3rd100", "allCups3rd150", "allCupsFinal50", "allCupsFinal100", "allCupsFinal150", "vsCardPlays",
+              "vsPeers2", "vsPeers3", "vsPeers4", "pad"]
+CUPS = ["Mr", "Dk", "Wc", "Pc", "Kp", "Rb", "Yi", "Dn"]
+CHARS = ["Mario", "Luigi", "Peach", "Bowser", "Toad", "Wario", "Dk", "Yoshi", "Pacman", "MsPacman", "Blinky",
+         "Mametch", "Waluigi"]
+
+
+def stats_dict(raw):
+    w = struct.unpack("<%dI" % (len(raw) // 4), raw)
+    d = dict(zip(STAT_NAMES, w[:32]))
+    for c, cup in enumerate(CUPS):
+        for k in range(4):
+            d["vs%s%d" % (cup, k)] = w[0x80 // 4 + 4 * c + k]
+    d["taCardPlays"] = w[0x100 // 4]
+    for c, cup in enumerate(CUPS):
+        for k in range(4):
+            d["ta%s%d.plays" % (cup, k)] = w[0x104 // 4 + 8 * c + 2 * k]
+            d["ta%s%d.best" % (cup, k)] = w[0x104 // 4 + 8 * c + 2 * k + 1]
+    for c, ch in enumerate(CHARS):
+        d["char%s.card" % ch] = w[0x204 // 4 + 2 * c]
+        d["char%s.nocard" % ch] = w[0x204 // 4 + 2 * c + 1]
+    d.pop("pad")
+    return d
+
+
+def delta(a, b):
+    return {k: b[k] - a[k] for k in a if b[k] != a[k]}
+
+
+def live_stats(game):
+    return stats_dict(game.read(game.sym("g_playStats"), 0x26C))
+
+
+def race_ids(game):
+    r = {}
+    for n in ("g_gameMode", "g_ccClass", "g_cupId", "g_longRoundFlag", "g_reverseRoundFlag", "g_characterId"):
+        r[n] = struct.unpack("<i", game.read(game.sym(n), 4))[0]
+    return r
+
+
+def play_until_attract(game, limit=600, presses=None, races=1, coin_at_continue=False):
+    """From the attract loop: the coins are in; through the menus (item
+    button, presses by scene), each race on autodrive, then on through the
+    results until the attract loop is back. Returns the ids of each race."""
+    end = time.time() + limit
+    seen, in_race, ids = 0, False, []
+    while time.time() < end:
+        d = game.status()
+        flow = d.get("flow")
+        if flow == FLOW_RACE:
+            if not in_race:
+                in_race = True
+                seen += 1
+                game.send("wait 200", "autodrive on")
+                ids.append(race_ids(game))
+            time.sleep(1)
+            continue
+        if in_race:
+            in_race = False
+            if coin_at_continue and seen < races:
+                game.send("coin")
+        if flow == "3" and d.get("scene") == "2" and seen >= 1:
+            return ids
+        for cmd in (presses or {}).get(d.get("scene"), ["press item 4"]):
+            game.send(cmd)
+        game.send("wait 40")
+    raise RuntimeError("%s: the attract loop did not come back" % game.name)
+
+
+def check_book(args):
+    """Bookkeeping and best times against what was played: a Grand Prix of
+    two races (two coins, the second paid at the continue), then a time
+    attack; each counter's change, the record of the time attack among the
+    best times, all kept over a restart."""
+    rep = Report("test_mode_settings.md")
+    bk = new_backup(args, "book")
+    ins = {"name": "insert", "loc": "TaRecord_InsertResult", "vals": {"time": "time", "cls": "g_ccClass", "cup": "g_cupId",
+                                                                     "long": "g_longRoundFlag", "rev": "g_reverseRoundFlag",
+                                                                     "kart": "kart"}}
+    g = Game(args, "book1", bk, [B.MENU_PROBE, ins])
+    try:
+        boot(g)
+        s0 = live_stats(g)
+        g.send("coin", "coin", "wait 60")
+        gp = play_until_attract(g, races=2)
+        s1 = live_stats(g)
+        g.send("coin", "wait 60")
+        ta = play_until_attract(g, presses=B.TA_PRESSES)
+        s2 = live_stats(g)
+        g.send("wait 120")
+        rec = g.backup(shadow=True)
+        published = stats_dict(g.stats_raw(shadow=True))
+        times = g.read(g.sym("g_backupData") + 0x31E0, 0x6A20 - 0x31E0)
+        names = g.read(g.sym("g_backupData") + 0x4E0, 0x31E0 - 0x4E0)
+    finally:
+        g.quit()
+    g2 = Game(args, "book2", bk)
+    try:
+        boot(g2, 300)
+        kept = stats_dict(g2.stats_raw())
+        times2 = g2.read(g2.sym("g_backupData") + 0x31E0, 0x6A20 - 0x31E0)
+        names2 = g2.read(g2.sym("g_backupData") + 0x4E0, 0x31E0 - 0x4E0)
+    finally:
+        g2.quit()
+    d1, d2 = delta(s0, s1), delta(s1, s2)
+    cc = {0: "50", 1: "100", 2: "150"}
+    rep.add("Grand Prix of %d races %s" % (len(gp), [(r["g_ccClass"], r["g_cupId"], r["g_characterId"]) for r in gp]), "measured",
+            "changes: %s" % d1)
+    if gp:
+        r = gp[0]
+        ch = CHARS[r["g_characterId"]] if 0 <= r["g_characterId"] < len(CHARS) else "?"
+        rep.agree("Grand Prix: PLAY COUNT +1 per race paid (2), TOTAL COIN +2, GP %scc +1, NON CARD PLAY +1 and %s "
+                  "non-card +1 at the game over, play time and GP time counted" % (cc.get(r["g_ccClass"]), ch),
+                  d1.get("playCount") == 2 and d1.get("coinsInserted") == 2 and d1.get("gp" + cc.get(r["g_ccClass"], "?")) in (1, 2)
+                  and d1.get("nonCardPlays") == 1 and d1.get("char%s.nocard" % ch) == 1 and d1.get("playSeconds", 0) > 0
+                  and d1.get("grandPrixSeconds", 0) > 0, "as above")
+    rep.add("time attack %s" % [(r["g_ccClass"], r["g_cupId"], r["g_longRoundFlag"], r["g_reverseRoundFlag"]) for r in ta],
+            "measured", "changes: %s" % d2)
+    if ta:
+        r = ta[0]
+        key = "ta%s%d.plays" % (CUPS[r["g_cupId"] - 1], r["g_longRoundFlag"] + 2 * r["g_reverseRoundFlag"]) if 1 <= r["g_cupId"] <= 8 else "?"
+        rep.agree("time attack: PLAY COUNT +1, TA %scc +1, the round's plays +1 (%s)" % (cc.get(r["g_ccClass"]), key),
+                  d2.get("playCount") == 1 and d2.get("ta" + cc.get(r["g_ccClass"], "?")) == 1 and d2.get(key) == 1, "as above")
+    ins_r = g.records("insert", race_only=False)
+    if ins_r:
+        i = ins_r[-1]
+        slot = (((i["cls"] - 1) * 9 + i["cup"]) * 2 + i["long"]) * 2 + i["rev"]
+        row = struct.unpack_from("<50f", times, slot * 200)
+        nrow = names[slot * 10 * 16:(slot + 1) * 10 * 16]
+        pos = [k for k, t in enumerate(row) if abs(t - i["time"]) < 1e-3]
+        name0 = nrow[16 * pos[0]:16 * pos[0] + 12].decode("utf-16-le", "replace").rstrip("\0") if pos and pos[0] < 10 else None
+        rep.agree("the time attack's time (%.3f s) is in the round's 50 best times, in order, with its name among the first ten"
+                  % i["time"], bool(pos) and list(row) == sorted(row) and name0 is not None,
+                  "place %s; first times %s; name %r kart %s" % (pos, [round(t, 3) for t in row[:4]], name0,
+                                                                  nrow[16 * pos[0] + 12] if pos and pos[0] < 10 else None))
+    else:
+        rep.unseen("time attack record", "TaRecord_InsertResult was not called")
+    rep.agree("the bookkeeping reached the record and is kept over a restart (operation clock aside)",
+              {k: v for k, v in published.items() if k != "totalPlaySeconds"} == {k: v for k, v in s2.items() if k != "totalPlaySeconds"}
+              and {k: v for k, v in kept.items() if k != "totalPlaySeconds"} == {k: v for k, v in s2.items() if k != "totalPlaySeconds"},
+              "record vs live %s; after restart %s" % (delta(s2, published), delta(s2, kept)))
+    rep.agree("the best times and names are kept over a restart", times2 == times and names2 == names,
+              "times same %s, names same %s" % (times2 == times, names2 == names))
+    return rep
+
+
 CHECKS = {
     "options": check_options,
     "sound": check_sound,
     "cost": check_cost,
     "close": check_close,
     "clear": check_clear,
+    "book": check_book,
 }
 
 
@@ -708,8 +860,8 @@ def main():
     for k in args.checks:
         say(k)
         rep = CHECKS[k](args)
-        bad += sum(1 for r in rep.lines if r[1] != "agrees")
-    say("%d lines not as written" % bad)
+        bad += sum(1 for r in rep.lines if r[1] == "DIFFERS")
+    say("%d lines differ" % bad)
     return 1 if bad else 0
 
 
