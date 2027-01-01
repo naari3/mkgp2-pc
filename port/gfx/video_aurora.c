@@ -80,7 +80,9 @@ static bool s_keyLeft, s_keyRight, s_keyAccel, s_keyBrake, s_keyItem, s_keyTest,
 static bool s_keyDevUp, s_keyDevDown, s_keyDevStart, s_keyDevSub;
 static bool s_keyCancel;
 static bool s_keyboardUsed;
-static int s_wheel; /* -0x7FFF .. 0x7FFF */
+static int s_wheel; /* the keys' wheel, -KEY_LOCK .. KEY_LOCK */
+/* what the game takes as full lock (SetSteeringCalibration__12clInputJAMMAFi) */
+#define KEY_LOCK 0x5000
 
 /*
  * Dumps. F9 writes a folder dumps/<n>_f<retrace>/ under the current
@@ -925,23 +927,21 @@ static void keyboard_tick(void) {
     padAccel = padAccel > ctl.axis[1] ? padAccel : ctl.axis[1];
     padBrake = padBrake > ctl.axis[2] ? padBrake : ctl.axis[2];
   }
-  int target = keyLeft == keyRight ? 0 : keyRight ? 0x7FFF : -0x7FFF;
-  int step = target == 0 ? 0x1000 : 0x0C00; /* full lock in about 10 frames */
+  int target = keyLeft == keyRight ? 0 : keyRight ? KEY_LOCK : -KEY_LOCK;
+  int step = target == 0 ? 0x1000 : 0x0C00; /* full lock in 7 frames, back in 5 */
   if (s_wheel < target) {
     s_wheel = s_wheel + step > target ? target : s_wheel + step;
   } else if (s_wheel > target) {
     s_wheel = s_wheel - step < target ? target : s_wheel - step;
   }
-  if (pad) {
-    /* The keys still work: their wheel adds to the controller's, a pedal
-     * key is the pedal to the floor. 0x5000: what the game takes as full
-     * lock (SetSteeringCalibration__12clInputJAMMAFi). */
-    float steer = padSteer + (float)s_wheel / (float)0x5000;
-    rec_analog(0, mkgp2pc_jvs_steer_raw(steer));
+  /* The keys' wheel adds to the controller's. It stops at the game's lock
+   * and is laid on the game's own centre: until 2027-01-01 it ran on to the
+   * ends of the 16 bits, so that a key let go was felt 3 frames later. */
+  rec_analog(0, mkgp2pc_jvs_steer_raw(padSteer + (float)s_wheel / (float)KEY_LOCK));
+  if (pad) { /* a pedal key is the pedal to the floor */
     rec_analog(1, keyAccel ? 0xFFFF : mkgp2pc_jvs_pedal_raw(0, padAccel));
     rec_analog(2, keyBrake ? 0xFFFF : mkgp2pc_jvs_pedal_raw(1, padBrake));
   } else {
-    rec_analog(0, (uint16_t)(0x8000 + s_wheel));
     rec_analog(1, keyAccel ? 0xFFFF : 0);
     rec_analog(2, keyBrake ? 0xFFFF : 0);
   }

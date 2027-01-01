@@ -32,9 +32,39 @@ its travel) is free play. The floats are used as they are (steering angle,
 throttle); the game also derives buttons from them (wheel beyond 0.6 = left /
 right in the menus, pedal beyond 0.7 = pressed).
 
-The keyboard sends the ends of the 16 bits (wheel `0x8000 +- 0x7FFF` reached
-over a few frames, pedals 0 or `0xFFFF`), which the game clips to -1, 0 or 1.
-That is unchanged.
+The keyboard's wheel turns 0x0C00 a frame to the side held, up to the game's
+full lock (7 frames), and 0x1000 a frame back to the centre (5 frames); its
+pedals are 0 or `0xFFFF`, which the game clips to 0 or 1.
+
+### Measured against the cabinet
+
+`python3 port/tools/input_check.py --iso ISO` (about a minute, Linux) moves
+SDL's made-up controllers over their travel and reads what the game's own
+`clInputJAMMA` makes of it; the keys are read frame by frame. 2027-01-01:
+
+| | cabinet (its code) | here |
+|---|---|---|
+| wheel's full lock | `0x5000` either side of the centre | reached at both ends of the stick or wheel axis, and by the keys; left and right equal to one step of 20480 |
+| centre | the calibrated reading, no dead zone | 0; a stick's 10 % and a wheel's 0 % are the port's `deadzone` |
+| pedals | 0 up to `0x800`, full at `0x4800` above the released reading | the same free play (the first ninth), full at the end of the axis |
+| steps | 16 bits on the channel; the lock is 20480 steps, a pedal 16384. What the board itself resolves is not known | no step of the game's is skipped by a 16-bit axis |
+| how fast the lock is reached | the player's arms | keys: 7 frames from the centre, 14 from the other lock |
+
+Two faults were repaired:
+
+- **A key let go was felt 3 frames late.** The keys' wheel ran on past the
+  game's lock to the end of the 16 bits and had to come back first: 4 frames at
+  full lock after the release, now 1 (the frame every input takes); from lock to
+  lock 19 frames, now 15. Turning in from the centre is as before. With nothing
+  held the wheel was one step right of the centre (0.00005), now 0.
+- **A wheel's pedals that had not moved yet counted as half pressed**, both
+  of them (0.44): such an axis reads 0, its middle, until its first report.
+  Now it is released until it says something else.
+
+A worn pedal or one with a stiff brake may never reach the end of its axis, and
+then the throttle is never full. That is now a setting: `pedalrange=`
+(ペダルの踏み幅), as `range=` for the wheel. Default 100: as before.
+Not tried: a real controller, wheel or pedal.
 
 ## What a controller does
 
@@ -133,6 +163,7 @@ Entries separated by `;`; what is not named keeps its default.
 | `range=<n>` | percent of the steering axis' travel that is full lock (default 100). The cabinet's wheel turns about 270 degrees; a 900 degree wheel set to 30 turns the same way |
 | `curve=<x>` | how the wheel follows the axis beyond the deadzone: position = travel ^ x (0.2 .. 5, default 1 = a straight line). 2 gives a stick finer control around the centre: at half its travel it turns a quarter, full travel is still full lock |
 | `pedalcurve=<x>` | the same for the accelerator and the brake (default 1) |
+| `pedalrange=<n>` | percent of a pedal axis' travel that is the floor (default 100). For pedals that do not reach the end of their axis: with 90 the last tenth is full as well. `MKGP2PC_PAD_LOG=1` shows how far they go |
 | `player=<n>` | without `device=`: the n-th controller of the default order instead of the first (two players on one PC, below). Default `MKGP2PC_PAD_PLAYER`, else 1 |
 | `rumble=<n>` | percent of the vibration (default 100, 0 = none) |
 | `background=0` | the controller counts only while the game window has the focus (default 1: also without it) |
@@ -163,12 +194,13 @@ which is the way to find them without the settings page.
 | 縁石や衝突で振動させる (off) | `rumble=0` |
 | ハンドルの遊び (%) | `deadzone=` |
 | ハンドルの切れ幅 (%) | `range=` |
+| ペダルの踏み幅 (%) | `pedalrange=` |
 | ハンドルの曲線 | `curve=` |
 | ペダルの曲線 | `pedalcurve=` |
 
 Only what differs from the defaults is written; with nothing changed the
 variable is not set. Ini file: section `[pad]` (`on`, `rumble`, `device`, `deadzone`,
-`range`, `curve`, `pedalcurve`, `steer` and the action names; empty = default, `-` = none).
+`range`, `pedalrange`, `curve`, `pedalcurve`, `steer` and the action names; empty = default, `-` = none).
 
 The numbers have to be the game's, and the game gets them from SDL, so the
 page reads the controllers through the `SDL3.dll` that lies next to the game

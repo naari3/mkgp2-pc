@@ -34,6 +34,8 @@
  *                   (a stick at half its travel turns a quarter), 0.5 the
  *                   other way. 0.2 .. 5
  *   pedalcurve=<x>  the same for the accelerator and the brake (default 1)
+ *   pedalrange=<n>  percent of a pedal's travel that is the floor (default
+ *                   100; for one that does not reach the end of its axis)
  *   player=<n>      without device=: take the n-th controller of the default
  *                   order (wheels, then gamepads, then joysticks, each in
  *                   the log's order) instead of the first, so that copies
@@ -105,7 +107,7 @@ static void (*s_fire)(int action, bool down);
 
 static bool s_off, s_log, s_ready, s_used;
 static char s_wanted[128]; /* device= */
-static int s_deadzone = -1, s_range = 100;
+static int s_deadzone = -1, s_range = 100, s_pedalRange = 100;
 static float s_curve = 1.0f, s_pedalCurve = 1.0f;
 static SDL_Joystick* s_joy;
 static SDL_Gamepad* s_gamepad;
@@ -253,6 +255,8 @@ static void parse_settings(void) {
       } else {
         s_pedalCurve = x;
       }
+    } else if (strcmp(item, "pedalrange") == 0) {
+      s_pedalRange = atoi(eq) < 1 ? 1 : atoi(eq) > 100 ? 100 : atoi(eq);
     } else if (strcmp(item, "range") == 0) {
       s_range = atoi(eq) < 1 ? 1 : atoi(eq) > 100 ? 100 : atoi(eq);
     } else {
@@ -523,14 +527,34 @@ static float steer_value(bool shaped) {
   return v < 0.0f ? -a : a;
 }
 
+/* A wheel's pedal that has not moved since the wheel was attached: many
+ * wheels (and SDL, until a first report) say 0 for it, the middle of the
+ * axis, which would hold the throttle and the brake half pressed until each
+ * has been pressed once. An axis taken by half rests at 0 and needs no care. */
+static bool pedal_silent(const Source* src) {
+  static SDL_JoystickID id;
+  static bool heard[64];
+  if (s_joy == NULL || src->kind != SRC_AXIS || (src->mode != AX_WHOLE && src->mode != AX_REVERSED) || src->index >= 64) {
+    return false;
+  }
+  if (SDL_GetJoystickID(s_joy) != id) {
+    id = SDL_GetJoystickID(s_joy);
+    memset(heard, 0, sizeof(heard));
+  }
+  heard[src->index] |= SDL_GetJoystickAxis(s_joy, src->index) != 0;
+  return !heard[src->index];
+}
+
 static float pedal_value(int action, bool shaped) {
   float best = 0.0f;
   for (int i = 0; action >= 0 && i < SOURCES; i++) {
-    if (is_axis(&s_map[action][i])) {
+    if (is_axis(&s_map[action][i]) && !pedal_silent(&s_map[action][i])) {
       float v = pressed(&s_map[action][i]);
       best = v > best ? v : best;
     }
   }
+  best = best * 100.0f / (float)s_pedalRange;
+  best = best > 1.0f ? 1.0f : best;
   if (shaped && s_pedalCurve != 1.0f) {
     best = powf(best, s_pedalCurve);
   }
