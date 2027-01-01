@@ -1,0 +1,13 @@
+--- a/src/game/clRsContinue.cpp
++++ b/src/game/clRsContinue.cpp
+@@ -108,6 +108,10 @@ inline clRsContinueGP::clRsContinueGP() {
+ 
+ /* Deferred generation: reverse target order. */
+ clRsContinue::~clRsContinue() {
++    if (child) { /* PC port: left in the middle, see ~clResult */
++        child->Destroy();
++        child = 0;
++    }
+     list->KillAll();
+     TitleDisplay_GetOrCreate()->Hide();
+     ReleaseResource(RES_SEL3_SHADOW);

@@ -227,6 +227,19 @@ static void take_in(void) {
   }
 }
 
+/* A play left through the port's menu: nobody is there any more to send the
+ * eject and wait for it. A new card that was never written is gone with it. */
+void mkgp2pc_card_give_back(void) {
+  if (s_pos == '0') {
+    return;
+  }
+  s_pos = '0';
+  if (!s_atSlot) {
+    path_leave();
+  }
+  fprintf(stderr, "card: given back%s\n", s_fresh ? " (new, never written)" : "");
+}
+
 static void reply(void) {
   uint8_t data[kTrack];
   int n = 0;
