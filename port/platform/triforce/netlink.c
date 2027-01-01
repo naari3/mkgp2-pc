@@ -1905,11 +1905,10 @@ int mkgp2pc_link_backlog(int kart, int queued) {
  * slowest of them. */
 int mkgp2pc_link_host_rule(void) { return mkgp2pc_full_speed; }
 
-void VIWaitForRetrace(void);
-void mkgp2pc_link_host_wait(void) {
-  uint64_t from = now_ms();
-  VIWaitForRetrace();
-  while (mkgp2pc_full_speed && now_ms() - from < 8) {
+/* The host's wait, after the retrace the game waited for itself from `from`
+ * (mkgp2pc_netlink_ms; port/platform does not call into the graphics build). */
+void mkgp2pc_link_host_wait(unsigned from) {
+  while (mkgp2pc_full_speed && (unsigned)now_ms() - from < 8) {
 #ifdef _WIN32
     SwitchToThread(); /* Sleep(1) can take 15.6 ms there */
 #else
