@@ -177,10 +177,11 @@ two systems, or that a change starts to use, gets a line in the self-test
 - Driving a running copy from a program, without window focus (buttons,
   picture, state; two copies side by side): `MKGP2PC_CONTROL=<port>` and
   `port/tools/mkgp2ctl.py`, [`control.md`](control.md).
-- A dump replays: feed its `input.txt` through `MKGP2PC_SCRIPT_FILE` with a
-  fresh copy of the card file. Scene timing differs between Linux and
-  Windows, so shift the script's frame numbers by the difference at race
-  start; lines must stay in frame order.
+- A dump replays: feed its `input.txt` through `MKGP2PC_SCRIPT_FILE`, its
+  `backup_start.bin` through `MKGP2PC_BACKUP_FILE`, its `card_start.bin` as
+  the card, and its `trail.bin` through `MKGP2PC_TRAIL_FILE`; with the trail
+  the race comes back to the bit on the same machine
+  ([`crash_trail.md`](crash_trail.md), Step 3).
 - gdb: `port/tools/gdb_hsd.py`. Never `call` a game function from gdb; the
   process gets stuck.
 - Sweeps: `port/tools/round_sweep.sh` (every cup and round of a solo Grand

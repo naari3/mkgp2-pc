@@ -20,6 +20,8 @@ void mkgp2pc_control_tick(uint32_t at, int counted);
 /* One line on where the game is (flow, screen, mode, cup and round, time,
  * cabinet, menus), for the log and crash folders (docs/port/crash_trail.md). */
 void mkgp2pc_where(char* out, size_t size, unsigned retrace);
+/* MKGP2PC_FRAME_TRACE: a line of state a retrace, to compare two runs */
+void mkgp2pc_frame_trace(uint32_t retrace);
 
 enum {
   MKGP2PC_CONTROL_LEFT, MKGP2PC_CONTROL_RIGHT, MKGP2PC_CONTROL_ACCEL, MKGP2PC_CONTROL_BRAKE,

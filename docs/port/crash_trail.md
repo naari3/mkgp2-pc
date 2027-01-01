@@ -105,6 +105,8 @@ machine stopped, or the log was emptied by a later start (ask for the
 - `card_start.bin`: the card as this run first read it (missing when no
   card was read). The card the game later wrote is in the player's
   `card.bin`; a playback needs this one.
+- `trail.bin`: the real-time trail, what the game's thread saw of the clock
+  and of the sound (below); a playback needs it to get the race right.
 
 ## Step 3: playing it back
 
@@ -115,9 +117,10 @@ cp <folder>/input.txt replay.txt
 echo "<retrace of the crash - 2> dump" >> replay.txt     # or "pause"
 cp <folder>/backup_start.bin backup.bin
 cp <folder>/card_start.bin card.bin                      # when there is one
+cp <folder>/trail.bin trail.bin
 env <the env lines of state.txt, without MKGP2_ISO and paths> \
     MKGP2_ISO=<the disc image> MKGP2PC_SCRIPT_FILE=replay.txt MKGP2PC_BACKUP_FILE=backup.bin \
-    [MKGP2PC_CARD=1 MKGP2PC_CARD_FILE=card.bin] <the game>
+    MKGP2PC_TRAIL_FILE=trail.bin [MKGP2PC_CARD=1 MKGP2PC_CARD_FILE=card.bin] <the game>
 ```
 
 (`MKGP2PC_SCRIPT_FILE` wins over `MKGP2PC_SCRIPT`; the file's lines need no
@@ -126,27 +129,88 @@ order.) The dump written at that retrace has its own `state.txt` with a
 `where` command of the control port ([control.md](control.md)) gives the
 same line at any time.
 
-What comes back and what does not, measured on Linux (main of 2027-01-01,
-a Grand Prix by script):
+A playback with the trail is silent (no sound device is opened) and may run
+as fast as the machine allows (`MKGP2PC_NOLIMIT=1`): it comes out the same.
 
-- The screens and choices come back at the same retraces: the `where:`
-  trail of the playback had every line of the original at the same retrace,
-  with the same cup, round and cabinet, with and without
-  `MKGP2PC_NOLIMIT=1`.
-- The race does not come back exactly. Loading the course takes real time,
-  so the countdown ends some frames earlier or later: at retrace 6000 the
-  race's TIME was 110.43 in the original and 110.38 in a playback at normal
-  speed, 110.80 in one as fast as possible; under Wine, slower, a run with
-  the same inputs had 108.71 where Linux had 111.03. The memory of the two
-  at retrace 6000 differed in 194 000 bytes. Recording the clock as well
-  (the time the game read at each retrace, played back in place of the wall
-  clock) gave the same 110.80 in every playback but not the original's
-  110.43, so it was not kept.
-- So for a crash in a race, stop the playback by the race's TIME of the
-  crash's `where` line rather than by its retrace, and read the state at
-  the crash itself from the folder's memory (`dump_inspect.py`). A crash
-  that follows from the choices and the screens (a menu, the set-up of a
-  race, a card) comes back by the inputs alone.
+### What comes back
+
+Measured on Linux (2027-01-01, a Grand Prix by script, steering and
+accelerator changing every 45 retraces, 15 000 retraces: the race, the goal
+and the results):
+
+- With the trail, the whole run comes back exactly. `MKGP2PC_FRAME_TRACE`
+  (below) of the original and of two playbacks, one at normal speed and one
+  with `MKGP2PC_NOLIMIT=1`, were the same on every one of the 15 000
+  retraces: flow, screen, the random number state, the race's TIME, the
+  karts' positions (to the bit). The trail was 584 KB.
+- A crash folder played back: the original crashed by script at retrace
+  9000 in the race; the playback of its `input.txt` with its `trail.bin`
+  had the same trace on all 9000 retraces and crashed at the same place
+  (TIME 60.57). Of the 24 MB of the two memories 3 bytes differed, in a
+  block of the game's heap that nothing points at.
+- Without the trail (as before), the screens and choices come back at the
+  same retraces, but the race does not: the countdown ends some frames
+  earlier or later (at retrace 6000 TIME 110.43 in the original, 110.38 in a
+  playback at normal speed, 110.80 in one as fast as possible; 194 000
+  bytes of the memory differed).
+
+What the trail does not cover: the control port's `press` and `autodrive`
+(not in `input.txt`), other threads' use of the clock (the network, the
+media board), and a trail past 64 MB (some 8 hours of play: the rest is not
+kept, and the playback says where it ran out).
+
+The trail names its callers by their addresses in the executable, so it
+plays back only on the same build for the same system: a Windows folder
+with the Windows build (under Wine is fine). Under Wine (Windows build of
+this change), a Grand Prix recorded at normal speed to retrace 6000 and
+played back as fast as possible had the same trace on all 6000 retraces;
+the same `trail.bin` on the Linux build went out of step at retrace 0
+(`trail: out of step at retrace 0: another caller ...`) and the run went on
+by the wall clock.
+
+### Why the race drifted, and what the trail keeps
+
+The countdown waits for Lakitu's voice to end (`clGameSingle::Update` asks
+`RaceVoice_IsSilent`). When a voice ends depends on two things the inputs do
+not fix: the times `OSGetTime` gives the game's thread (the clip's length
+is held against them) and how far the sound library has got, which moves
+on in 5 ms steps on the audio thread (SDL's callback runs `sndPCRender`).
+The trail (`port/nogfx/os_min.c`, `port/gfx/audio_musyx.c`) keeps, for the
+whole run:
+
+- every time `OSGetTime` or `OSGetTick` gave the game's main thread, as
+  runs: a loop that waits on the clock asks the same caller many times, and
+  is kept as the caller, the count, the first value and the last. The
+  profiling timers (`ScopedTimer`, `AccumTimer`, about 1000 reads a frame
+  that only feed the timing overlay) are left out, by the name of the
+  caller (`port/gfx/diag.c`).
+- each time the audio thread ran the sound library's steps: how many, and
+  after how many of the main thread's takings of the "interrupts" lock
+  (`OSDisableInterrupts`, `port/nogfx/os_thread.c`), the lock those steps
+  run under.
+
+A playback hands the same times back to the main thread, caller by caller,
+and runs the sound steps on the main thread at the same lock count. If the
+game asks from another caller than in the recording, or the trail runs out,
+the log says `trail: out of step at retrace <r>: ...` and the clock is the
+wall clock from there on. A normal run only records: it reads the same
+clock as before, a few bytes a frame (about 8 MB an hour, in memory until a
+dump writes it). Measured on Linux against main: boot to retrace 5400 of the
+Grand Prix as fast as possible took 53.0 to 54.0 s with and without the
+trail, and at normal speed the race's TIME at retrace 5400 was in the same
+range (117.20 to 117.45).
+
+### Comparing two runs: `MKGP2PC_FRAME_TRACE`
+
+`MKGP2PC_FRAME_TRACE=<file>` writes one line a retrace:
+
+```
+<retrace> <flow> <screen> <rand state> <TIME bits> <x,y,z bits of each kart> L<lock takings> T<trail time bytes> S<trail sound bytes>
+```
+
+Two traces of the same inputs are equal up to the retrace the runs went
+apart (`S` may differ in a playback, which merges sound steps). `L` is the
+first to move when the game's thread took a different path.
 
 ## The rehearsal of 2027-01-01
 
@@ -180,3 +244,5 @@ geometry instead ([dumps.md](dumps.md)).
   computer slept). A load that holds the game's thread for 10 s also
   writes one.
 - The control port's `where` and `crash`; the script's `hang`.
+- Later the same day: `trail.bin` in every folder, `MKGP2PC_TRAIL_FILE`,
+  `MKGP2PC_FRAME_TRACE` (Step 3).

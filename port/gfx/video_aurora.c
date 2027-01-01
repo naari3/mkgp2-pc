@@ -272,6 +272,7 @@ void mkgp2pc_debug_overlay_draw(void);
 
 extern const char mkgp2pc_build_id[]; /* build_id.c */
 int mkgp2pc_card_save_start(const char* path); /* card_reader.c */
+int mkgp2pc_trail_save(const char* path);      /* os_min.c */
 static void dump_text(const char* dir) {
   char path[600];
   snprintf(path, sizeof(path), "%s/input.txt", dir);
@@ -290,6 +291,9 @@ static void dump_text(const char* dir) {
   /* the card as it was when this run first read it (card_reader.c) */
   snprintf(path, sizeof(path), "%s/card_start.bin", dir);
   const int card = mkgp2pc_card_save_start(path);
+  /* the times and sound steps the game's thread saw (os_min.c) */
+  snprintf(path, sizeof(path), "%s/trail.bin", dir);
+  mkgp2pc_trail_save(path);
   snprintf(path, sizeof(path), "%s/state.txt", dir);
   f = fopen(path, "w");
   if (f != NULL) {
@@ -2480,6 +2484,7 @@ void VIWaitForRetrace(void) {
   int level = OSDisableInterrupts();
   s_retrace++;
   mkgp2pc_os_retrace = s_retrace;
+  mkgp2pc_frame_trace(s_retrace);
   window_size_check();
   mkgp2pc_script_tick(s_retrace);
   mkgp2pc_mediaboard_tick();
