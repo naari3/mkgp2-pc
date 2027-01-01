@@ -1,0 +1,26 @@
+--- a/src/game/DemoVfx.cpp
++++ b/src/game/DemoVfx.cpp
+@@ -123,7 +123,13 @@ void DemoVfx::Draw() {
+         GXChannel ch(roots[layer], HSD_JObjGetDObj(roots[layer]), RENDER_XLU, 1);
+ 
+         for (i = 0; i < 60; i++) {
+-            if (parts[i].active && parts[i].layer == layer) {
++            if (parts[i].active && parts[i].layer == layer)
++            /* u wraps at the edges of the 4:3 view: a wider picture has the
++             * same embers again on both sides */
++            for (int side = -1; side <= 1; side++) {
++                if (!mkgp2pc_view_copy(parts[i].u + side, side)) {
++                    continue;
++                }
+                 Vec pos;
+                 Mtx m;
+                 float z = parts[i].depth;
+@@ -131,7 +137,7 @@ void DemoVfx::Draw() {
+                 float hw = z * tanHalfX;
+                 hh = -z * tanHalf;
+ 
+-                pos.x = Lerp(hw, -hw, parts[i].u);
++                pos.x = Lerp(hw, -hw, parts[i].u + side);
+                 pos.y = Lerp(hh, -hh, parts[i].v);
+                 pos.z = z;
+                 PSMTXMultVec(proj, &pos, &pos);

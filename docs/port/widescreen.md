@@ -215,21 +215,78 @@ strip) or per display list:
 5. Everything else: its shape and place in the centred 4:3 picture,
    clipped at its edges.
 
-Rules 1 and 3 need the neighbours, so they act from the second frame a
-picture is on the screen.
+Rules 1 and 3 need the neighbours. The quads of the frame before give them, and
+so that the first frame is right too, every piece of a row and every edge tile
+found is remembered by its picture's resource id and its left and right edge
+(`sRowPieces`, `sTilePieces` in `gx_shim.cpp`). The few whose left piece is drawn
+first are written there from the start; a course picture (ids 2666 to 2773, 512 pixels at
+the left edge) is always a row. Before this (2027-01-01) a band that opens, which has a new height in
+every game frame, was 4:3 wide in every other picture, and a page was for its first picture.
+
+`MKGP2PC_TRACE_WIDE=late` prints whatever was drawn in one way in one frame and in
+another way in the next at the same place. In the Grand Prix, time attack, challenge, result, card and
+test screens nothing is left; in the attract loop one page (5229, 5230) is, for one
+picture while it slides in.
+
+Single pictures with a rule of their own, by resource id:
+
+| ids | what | rule |
+|---|---|---|
+| 2653, 2654 | checkerboard of the first title page | its two outer columns on each side again further out |
+| 2655 | the curtain behind that logo | stretched always |
+| 2656 to 2663 | the drivers' portraits over the attract demos | moved out to the real edge |
+| 2623 | Mario of the title page | in his place, not cut at the 4:3 edge |
+
+A sprite parked wholly outside the 4:3 picture stays outside (rule 4 put it back after
+it had rested for six frames; its border was a thin upright line right of the
+course select).
+
+`MKGP2PC_TRACE_WIDE=gap` prints sprites side by side with less than one pixel of 640x480 between
+them. The logo of the first title page is two sprites half a pixel apart, which is between two
+pixels at scale 1 and was a dark line through the logo from scale 2, at 4:3
+too. The right one now reaches the left one (`mkgp2pc_sprite_out`, not at scale 1). The other pairs
+found are not parts of one picture, or are transparent there.
 
 ### What this does not reach
 
 - A 3D effect that the game sizes to the edges of the 4:3 view (something
-  fixed in front of the camera) would end at the 4:3 edge. None was
-  identified; the dash effect was thought to be one and is not. It cannot
-  be told apart from scenery by the wide code.
+  fixed in front of the camera) cannot be told apart from scenery by the
+  wide code. The game's sources were read for them on 2027-01-01 and four
+  were repaired, see "Effects in front of the camera" below.
 - 2D that touches one edge only and rests there (title bars, HUD panels):
   rule 5, so it ends at the 4:3 edge. Deliberate: these are layout, and
   stretching a panel that is 26 pixels over the edge distorts it.
 - A whole-screen effect made of pieces that are not a row (left and right
   halves at different heights, a frame of four borders) would stay
   centred. None seen.
+
+### Effects in front of the camera
+
+Placed in 3D by the camera's own 4:3 aspect, so they ended at the 4:3 edges
+in every build before 2027-01-01. Their patches read `mkgp2pc_view_wide` (1
+at 4:3, set by `mkgp2pc_wide_frame`; `port/platform/runtime/wide_sprite.c`):
+
+| Effect | Where | Repair |
+|---|---|---|
+| The black fade at the start and end of the challenge demos and the attract demos | `DebugDraw_ScreenFill` (`miyazakishare.cpp`) | as wide as the picture |
+| Snow in Wario's colosseum, long round | `clWCSnow.cpp` | the flakes wrap at the 4:3 edges: drawn again one view to the left and right, so the density stays and there is no seam |
+| Embers of Bowser's castle in the challenge demo and challenge game | `DemoVfx.cpp` | the same |
+| The turning rings of the kart roulette | `clScreenEffect.cpp` | the model grows with the picture, so it reaches the corners as it does at 4:3 |
+
+Inside the 4:3 area the first three are the same to the pixel as before, and
+at 4:3 all four are. Read and found right: lens flare, rain on the screen,
+the face drawing items, the fireball, the sprites placed by a world point.
+
+Whole-screen copies and quads: the frame copied every frame
+(`g_backupBufferTexture`, for the fade, the shake, the roulette and the
+backdrop of the port's menu), the kart shadow (480x480), the camera photo.
+Looked at with `item_shots.py --what screen` at scale 1, 1.4, 1.7 and 2.25, with and
+without `MKGP2PC_MSAA=4`, `MKGP2PC_SSAA=2` and the hires folder, and with the window
+set to 1333x751, 700x600 and 1400x500 in the middle of each effect
+(`MKGP2PC_RESIZABLE=1`, Linux): no seam and no shift. When the window's
+shape changes during a fade or shake, the HUD of the copy made before is seen beside
+the new one until the effect ends. The pale 140 x 60 rectangle in the middle of
+the roulette is the game's own (a hole in its frame of four quads).
 
 ### Seen and not seen
 

@@ -47,6 +47,11 @@ void mkgp2pc_boot_phase(int on);
 void mkgp2pc_boot_checks_without_reader(void);
 int mkgp2pc_boot_skip(void);
 
+/* port/platform/runtime/wide_sprite.c: effects in front of the camera in a
+ * picture wider than 4:3 */
+extern float mkgp2pc_view_wide;
+int mkgp2pc_view_copy(float x, int side);
+
 /* port/platform/camera/photo.c */
 void mkgp2pc_namcam_photo(void *dst, const void *src, int w, int h, int left, int top, int right, int bottom, int outW, int outH);
 
@@ -105,6 +110,7 @@ int mkgp2pc_gamemenu_frame(void);
 /* port/platform/runtime/wide_sprite.c: pool index and resource of the sprite being
  * drawn (wide picture), set by SpriteHandle::DrawDefault */
 extern int mkgp2pc_wide_sprite, mkgp2pc_wide_sprite_res;
+float mkgp2pc_sprite_out(int corner);
 
 #ifdef __cplusplus
 }
