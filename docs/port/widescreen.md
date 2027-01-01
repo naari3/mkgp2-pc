@@ -221,15 +221,43 @@ picture is on the screen.
 ### What this does not reach
 
 - A 3D effect that the game sizes to the edges of the 4:3 view (something
-  fixed in front of the camera) would end at the 4:3 edge. None was
-  identified; the dash effect was thought to be one and is not. It cannot
-  be told apart from scenery by the wide code.
+  fixed in front of the camera) cannot be told apart from scenery by the
+  wide code. The game's sources were read for them on 2027-01-01 and four
+  were repaired, see "Effects in front of the camera" below.
 - 2D that touches one edge only and rests there (title bars, HUD panels):
   rule 5, so it ends at the 4:3 edge. Deliberate: these are layout, and
   stretching a panel that is 26 pixels over the edge distorts it.
 - A whole-screen effect made of pieces that are not a row (left and right
   halves at different heights, a frame of four borders) would stay
   centred. None seen.
+
+### Effects in front of the camera
+
+Placed in 3D by the camera's own 4:3 aspect, so they ended at the 4:3 edges
+in every build before 2027-01-01. Their patches read `mkgp2pc_view_wide` (1
+at 4:3, set by `mkgp2pc_wide_frame`; `port/platform/runtime/wide_sprite.c`):
+
+| Effect | Where | Repair |
+|---|---|---|
+| The black fade at the start and end of the challenge demos and the attract demos | `DebugDraw_ScreenFill` (`miyazakishare.cpp`) | as wide as the picture |
+| Snow in Wario's colosseum, long round | `clWCSnow.cpp` | the flakes wrap at the 4:3 edges: drawn again one view to the left and right, so the density stays and there is no seam |
+| Embers of Bowser's castle in the challenge demo and challenge game | `DemoVfx.cpp` | the same |
+| The turning rings of the kart roulette | `clScreenEffect.cpp` | the model grows with the picture, so it reaches the corners as it does at 4:3 |
+
+Inside the 4:3 area the first three are the same to the pixel as before, and
+at 4:3 all four are. Read and found right: lens flare, rain on the screen,
+the face drawing items, the fireball, the sprites placed by a world point.
+
+Whole-screen copies and quads: the frame copied every frame
+(`g_backupBufferTexture`, for the fade, the shake, the roulette and the
+backdrop of the port's menu), the kart shadow (480x480), the camera photo.
+Looked at with `item_shots.py --what screen` at scale 1, 1.4, 1.7 and 2.25, with and
+without `MKGP2PC_MSAA=4`, `MKGP2PC_SSAA=2` and the hires folder, and with the window
+set to 1333x751, 700x600 and 1400x500 in the middle of each effect
+(`MKGP2PC_RESIZABLE=1`, Linux): no seam and no shift. When the window's
+shape changes during a fade or shake, the HUD of the copy made before is seen beside
+the new one until the effect ends. The pale 140 x 60 rectangle in the middle of
+the roulette is the game's own (a hole in its frame of four quads).
 
 ### Seen and not seen
 

@@ -21,6 +21,13 @@ and takes a picture every few frames while the kart is in the air or drifts
 behind its shield. --sheets puts the pictures of an item in one row, one row
 below the other for each folder.
 
+--what screen starts each of the game's effects over the whole screen (--only
+picks some); with --resize 1333x751,700x600 the window's size is changed in the middle
+of each (xdotool; give a --size that holds them). --scene FLOW,NAME=VALUE,... sets variables and
+goes to a flow (nav.h): `--start 600 --env MKGP2PC_START_SCENE=3 --scene 14,g_cupId=13`
+is the demo of Bowser's challenge, `--start 300 --scene
+4,g_cupId=3,g_longRoundFlag=1` a race on the long round of Wario's colosseum.
+
 A group of --group items is one process. Linux only (Xvfb). Pictures of the
 game stay out of the repository.
 """
@@ -68,6 +75,8 @@ class Play:
             env["MKGP2PC_ASPECT"] = args.aspect
         if args.hires:
             env.update(MKGP2PC_HIRES="1", MKGP2PC_HIRES_DIR=os.path.abspath(args.hires))
+        if args.resize:
+            env["MKGP2PC_RESIZABLE"] = "1"
         for e in args.env:
             a, b = e.split("=", 1)
             env[a] = b
@@ -211,6 +220,53 @@ def items(args, k, group):
         pl.close()
 
 
+def resize(args, size):
+    env = dict(os.environ, DISPLAY=":%d" % args.display)
+    windows = subprocess.check_output(["xdotool", "search", "--onlyvisible", "--name", "."], env=env, text=True)
+    subprocess.check_call(["xdotool", "windowsize", windows.split()[0]] + size.split("x"), env=env)
+
+
+FX = (("fade", 1, 0.2), ("iris", 2, 0.4), ("flash", 3, 1.0), ("shake", 4, 2.0), ("warp", 6, 2.5))
+
+
+def scene(args, k):
+    """A flow of the game (nav.h) on a course, from the title: --scene FLOW[,NAME=VALUE ...]."""
+    flow, *sets = args.scene.split(",")
+    pl = Play(args, k, "scene")
+    try:
+        pl.send("flow=%s,0" % flow)
+        again = 10 if status(pl)["flow"] == flow else 0
+        while again or status(pl)["flow"] != flow:  # leaving the scene resets the choice: set until the new one is made
+            again = max(again - 1, 0)
+            for s in sets:
+                pl.send("w32 %s" % s.replace("=", " "))
+            pl.step(1)
+        pl.shots("scene")
+        return None
+    finally:
+        pl.close()
+
+
+def screen(args, k):
+    """The effects over the whole screen (clScreenEffect.cpp), one by one."""
+    pl = Play(args, k, "screen")
+    try:
+        race(pl, False)
+        for name, mode, seconds in FX:
+            if args.only and name not in args.only.split(","):
+                continue
+            pl.send("call Start__14clScreenEffectFfi i [ms_instance__29teSingleton<14clScreenEffect>] f:%g %d" % (seconds, mode))
+            pl.shots(name)
+            for size in args.resize.split(",") if args.resize else ():
+                resize(args, size)
+                pl.step(1)
+                pl.shot("%s_%s" % (name, size))
+            pl.step(170)
+        return None
+    finally:
+        pl.close()
+
+
 def hops(args, k):
     pl = Play(args, k, "hops")
     try:
@@ -272,6 +328,9 @@ def main():
     ap.add_argument("--items", default="0x01-0x9E", help="first-last, or single ones with commas")
     ap.add_argument("--what", default="use,hit")
     ap.add_argument("--at", default="12,40,90,150", type=lambda s: [int(x) for x in s.split(",")])
+    ap.add_argument("--only", help="with --what screen: fade, iris, flash, shake, warp, with commas")
+    ap.add_argument("--scene", metavar="FLOW,NAME=VALUE", help="instead: a flow of the game with these variables set")
+    ap.add_argument("--resize", metavar="WxH,...", help="with --what screen: the window's sizes in the middle of each effect")
     ap.add_argument("--hops", type=int, default=0, metavar="FRAMES")
     ap.add_argument("--every", type=int, default=6)
     ap.add_argument("--aspect")
@@ -294,6 +353,10 @@ def main():
     if args.sheets:
         return sheets(args.sheets[0], args.sheets[1:], args.columns, args.width)
     os.makedirs(args.out, exist_ok=True)
+    if args.scene:
+        return scene(args, 0)
+    if args.what == "screen":
+        return screen(args, 0)
     if args.hops:
         return hops(args, 0)
     ids = []

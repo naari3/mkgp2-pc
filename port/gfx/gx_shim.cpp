@@ -1002,6 +1002,7 @@ VERTEX_CALL(GXParam4f32, (f32 x, f32 y, f32 z, f32 w), x, y, z, w)
  */
 extern "C" {
 float mkgp2pc_wide_k = 1.0f;
+extern float mkgp2pc_view_wide; /* the same for the game's sources (wide_sprite.c) */
 unsigned mkgp2pc_wide_retrace;
 bool mkgp2pc_wide_on, mkgp2pc_wide_capture;
 void __real_GXSetViewport(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz);
@@ -1413,6 +1414,7 @@ void mkgp2pc_wide_frame(float k) {
   wide_tiles_frame();
   wide_census_frame();
   mkgp2pc_wide_k = k;
+  mkgp2pc_view_wide = k;
   mkgp2pc_wide_on = k > 1.001f;
   if (!mkgp2pc_wide_capture) {
     sRawStage = kRawCommand;

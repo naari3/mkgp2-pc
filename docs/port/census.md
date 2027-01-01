@@ -5112,3 +5112,19 @@ smoke. Linux, software renderer.
   the billboards there and one fills the picture for some frames. The same in 4:3 without
   hires, and the game's camera code equals main.dol's.
 - Not tried: real Windows.
+
+## 122. Copies of the screen and effects over the whole screen (2027-01-01)
+
+After the boost's seams (section 121) every place where the game copies the screen or
+covers it was looked up in its sources and looked at ([widescreen.md](widescreen.md), "Effects in
+front of the camera").
+
+- Repaired, in every build so far, 16:9 only: in the challenge demos and attract demos the
+  sides stayed lit while the picture faded to black; the snow of Wario's colosseum (long round) and
+  the embers of Bowser's castle stopped at the 4:3 edges; the rings of the kart roulette did
+  not reach the corners. 4:3 is as before.
+- Nothing found in the copies themselves: fade, iris, flash, shake, roulette, kart
+  shadow, camera photo, the menu's backdrop, at whole and odd scales, with
+  anti-aliasing, with hires, and with the window's size changed in the middle of each.
+- `item_shots.py` learned `--what screen`, `--only` and `--scene` (any flow on any course).
+- Not tried: real Windows.
