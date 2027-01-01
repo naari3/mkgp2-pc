@@ -895,8 +895,9 @@ static void scene_edges(void) {
 
 static const struct { const char* name; void (*draw)(void); } s_scenes[] = {
     {"tev", scene_tev},           {"blend", scene_blend},   {"alpha", scene_alpha},   {"depth", scene_depth},
-    {"fog", scene_fog},           {"fogfar", scene_fogfar},   {"textures", scene_textures}, {"mips", scene_mips},  {"copies", scene_copies},
-    {"lights", scene_lights},     {"vertices", scene_vertices}, {"flare", scene_flare}, {"edges", scene_edges},
+    {"fog", scene_fog},           {"textures", scene_textures}, {"mips", scene_mips},  {"copies", scene_copies},
+    {"lights", scene_lights},     {"vertices", scene_vertices}, {"flare", scene_flare},
+    {"fogfar", scene_fogfar},     {"edges", scene_edges}, /* edges last, copies and flare in their places: see SCENES - 1 */
 };
 enum { SCENES = sizeof(s_scenes) / sizeof(s_scenes[0]) };
 
