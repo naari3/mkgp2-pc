@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+"""Screens a normal player reaches only late: the challenge invitation and
+the staff roll, played to with the usual one-cabinet game and watched to the
+end.
+
+    python3 -I port/tools/reach_check.py --iso ISO [--cases NAME,...] [--gfx] [--lockstep]
+
+A case wins one GP round on autodrive with the round chosen in the game's
+own variables at the round screen (g_cupId, g_roundIndex, as
+sanitize_play.py does), in a cabinet whose record says JPN, ENG(A) or ENG
+(region_check.py backups). After the goal nothing is pressed for a while;
+where a screen still stands after --idle seconds, the copy presses the
+pedal (item) once, as a player would. The route of scenes after the goal,
+and the time each stood, goes to the report; --gfx also keeps a picture of
+every scene (the graphics build under Xvfb) and the sound of the whole play
+(MKGP2PC_AUDIO_DUMP, 16-bit stereo 32 kHz), with the loudness of each scene
+in the report. --lockstep runs the checker build with MKGP2PC_LOCKSTEP
+(docs/port/float_math.md); `lockstep_check.py report` afterwards.
+
+Why these rounds (src/game/card2.cpp PlayerData::RecordRoundClear,
+clCSSceneAccolade.cpp, clResultType00.cpp): a round won for the first time
+raises the cup's rank; the invitation (clCSPartsChallenge) comes with the
+win that makes the rank 4 (round 4, index 3) or 9 (round 8, index 7), and
+the staff roll (clCSSceneEnding) with the first win of round 4 or 8 of the
+Rainbow cup (cup 6) where card play counts, and of round 4 or 8 of any cup
+in ENG and in ENG(A) with CARD R/W OFF. Without a card the player's record
+starts empty, so one win does both. Results: docs/port/reach_check.md.
+"""
+import argparse
+import array
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+from mkgp2ctl import Control  # noqa: E402
+from frame_shots import read_xwd, save_png  # noqa: E402
+from extra_plays import Hand  # noqa: E402
+from sanitize_play import course_table, CUP_ROW  # noqa: E402
+
+ITEM_TRIPLE_KINOKO = 0x7D
+
+# name: region record (None: a new JPN one), cup, round index, class (None:
+# the one the presses give, 100cc), mode, a card in the reader (a file the
+# game wrote), and presses on a scene before the race (scene: [buttons]).
+CASES = {
+    "jpn_rb4": dict(cup=6, rnd=3),
+    "jpn_rb8": dict(cup=6, rnd=7),
+    "enga_rb4": dict(region="enga", cup=6, rnd=3),
+    "eng_rb4": dict(region="eng", cup=6, rnd=3),
+    "eng_rb8": dict(region="eng", cup=6, rnd=7),
+    # prizes shown as more than one model (clCSSceneAccolade's ItemShowcase):
+    # the banana train (three, DK cup round 3) and the pump (two, cup 8 round 2)
+    "jpn_dk3_train": dict(cup=2, rnd=2),
+    "jpn_dn2_pump": dict(cup=8, rnd=1),
+    # time attack at 150cc without a ghost, faster than the cabinet's record:
+    # the ghost message of the result and the banner of the accolade
+    # (firstClear, clGameTimeAttack::RecordCourseResult)
+    # The disc's time to beat there (taNormalRecords[0][0], 122.1 s) is out of
+    # the autodrive's reach (about 138 s at 150cc), so the case raises it to
+    # 999 s: what follows the goal is as after a player's faster time.
+    "jpn_ta150": dict(mode="ta", cup=1, rnd=0, cc=2,
+                      words=[(("taNormalRecords", "_ZL15taNormalRecords"), 12, 0x4479C000)]),
+    # time attack with a card: the password and the coin continue
+    "jpn_ta_card": dict(mode="ta", cup=1, rnd=0, card=True),
+    # the card check pages: the red button turns the page (clFlowCardCheck)
+    "jpn_card_pages": dict(cup=1, rnd=0, card=True, presses={"9": ["cancel"] * 7}),
+}
+RATE = 32000
+
+
+def status(c):
+    return dict(re.findall(r"(\w+) (-?[\d.]+)", " ".join(c.send("status")[1])))
+
+
+def loudness(path, start, end):
+    """RMS of the dump between two byte offsets (16-bit stereo)."""
+    if not os.path.exists(path):
+        return None
+    with open(path, "rb") as f:
+        f.seek(start)
+        data = f.read(max(0, end - start) & ~3)
+    if not data:
+        return 0.0
+    a = array.array("h")
+    a.frombytes(data)
+    step = max(1, len(a) // 200000)
+    s = a[::step]
+    return (sum(x * x for x in s) / len(s)) ** 0.5
+
+
+def run_case(args, name, spec, slot, boost=False):
+    """boost: after a lost try, the player is handed three mushrooms whenever
+    the item slot is empty (through the roulette's given-item slot, as
+    extra_plays.py giveitems), so that the autodrive wins the round."""
+    region, cup, rnd, cc = spec.get("region"), spec["cup"], spec["rnd"], spec.get("cc")
+    mode = spec.get("mode", "gp")
+    card = args.card if spec.get("card") else None
+    presses = {k: list(v) for k, v in spec.get("presses", {}).items()}
+    work = os.path.join(args.out, name)
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(os.path.join(work, "shots"))
+    port = args.control + slot
+    env = dict(os.environ, MKGP2_ISO=os.path.abspath(args.iso), MKGP2PC_CONTROL=str(port), MKGP2PC_CARD="0",
+               MKGP2PC_LINK="0", SDL_AUDIODRIVER="dummy")
+    env.pop("MKGP2PC_BACKUP_FILE", None)
+    if region:
+        shutil.copy(os.path.join(args.backups, "backup_%s.bin" % region), os.path.join(work, "backup_ram.bin"))
+    if card:
+        shutil.copy(card, os.path.join(work, "card.bin"))
+        env.update(MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=os.path.join(work, "card.bin"))
+    if args.lockstep:
+        env["MKGP2PC_LOCKSTEP"] = os.path.join(ROOT, "build", "lockstep", "table")
+    audio = os.path.join(work, "sound.raw")
+    xvfb = None
+    fb = os.path.join(work, "fb")
+    if args.gfx:
+        os.makedirs(fb)
+        display = args.display + slot
+        xvfb = subprocess.Popen(["Xvfb", f":{display}", "-screen", "0", "1280x1024x24", "-fbdir", fb],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(1.0)
+        env.update(DISPLAY=f":{display}", XDG_DATA_HOME=os.path.join(work, "user"), MKGP2PC_NOLIMIT="1",
+                   MKGP2PC_FRAME_CLOCK="1", MKGP2PC_AUDIO_DUMP=audio, MKGP2PC_SPIKE_MS="0", MKGP2PC_STALL_MS="0")
+    else:
+        env["MKGP2PC_FAST"] = "1"
+    log = open(os.path.join(work, "log.txt"), "w")
+    p = subprocess.Popen([os.path.abspath(args.exe)], cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT,
+                         start_new_session=True)
+    route, note = [], ""
+
+    def shot(label):
+        if args.gfx:
+            try:
+                w, h, rows = read_xwd(os.path.join(fb, "Xvfb_screen0"))
+                save_png(os.path.join(work, "shots", label + ".png"), w, h, rows)
+            except Exception as e:  # a picture half written: the next one
+                return str(e)
+        return ""
+
+    try:
+        c = None
+        for _ in range(600):
+            try:
+                c = Control(port=port, timeout=900.0)
+                break
+            except Exception:
+                if p.poll() is not None:
+                    break
+                time.sleep(0.5)
+        if c is None:
+            return name, {"result": "the control port did not answer"}
+        # the credits are cleared at boot (and the card reader's check takes a
+        # while): the coins go in once the attract loop runs
+        for _ in range(240):
+            d = status(c)
+            if d.get("flow") == "3" and d.get("scene") == "2":
+                break
+            time.sleep(0.5)
+        c.send("wait 120")
+        c.send("coin")
+        c.send("coin")
+        if card:
+            c.send("card")   # the card at the slot: the reader takes it in at the card screen
+        c.send("wait 300")
+        t0 = time.time()
+        picked = False
+        ta = {}
+        choice = []
+        while True:
+            if p.poll() is not None or time.time() - t0 > args.limit:
+                return name, {"result": "did not reach the race"}
+            d = status(c)
+            if d.get("flow") == "4":
+                break
+            sc = d.get("scene")
+            if presses.get(sc):
+                c.send("wait 90")
+                shot("00_scene%s_%d" % (sc, len(presses[sc])))
+                c.send("press %s 4" % presses[sc].pop(0))
+                c.send("wait 60")
+                continue
+            if sc == {"gp": "37", "ta": "38"}[mode]:
+                # the round's own course (CupCourse_GetRoundEntry's table), as
+                # the round screen would set it
+                lng, var, rev = course_table()[CUP_ROW[cup]][rnd]
+                choice = [("g_cupId", cup), ("g_roundIndex", rnd), ("g_longRoundFlag", lng),
+                          ("g_courseVariantIdx", var), ("g_reverseRoundFlag", rev)]
+                if cc is not None:
+                    choice.append(("g_ccClass", cc))
+                if region == "eng":
+                    # ENG offers the kart select (no card play) and the presses
+                    # take the second kart, which the autodrive does not win
+                    # with: the first kart, as the player picking it
+                    choice.append(("g_kartVariant", 0))
+                for names, off, val in spec.get("words", ()):
+                    for nm in names:
+                        r = c.send(f"sym {nm}")
+                        if r[0]:
+                            choice.append((hex(int(r[1][0].split()[-1], 16) + off), val))
+                            break
+                for n, v in choice:
+                    c.send(f"w32 {n} {v}")
+                if mode == "gp" and not picked:
+                    # the GP screen's constructor picked the prize for the round
+                    # the presses chose (clFlowGpPlease): pick again for this one
+                    c.send("call CardReward_RollRandomItem i")
+                    c.send(f"call CardReward_Pick i {cup} {rnd}")
+                    picked = True
+            held = mode == "ta" and sc == "11"   # the class screen: cancel held picks time attack
+            if held:
+                c.send("hold cancel")
+                c.send("wait 30")
+            c.send("press item 4")
+            c.send("wait 40")
+            if held:
+                c.send("release cancel")
+        c.send("wait 200")
+        c.send("autodrive on")
+        hand = Hand(c.send) if boost else None
+        last, since, pressed, n, shot_at = None, time.time(), 0.0, 0, 0.0
+        goal = None
+        pos = None
+        while time.time() - t0 < args.limit and p.poll() is None:
+            time.sleep(0.5)
+            d = status(c)
+            if goal is None:
+                if time.time() - pressed > 3:  # items as they come, as a player would
+                    if hand:
+                        sel, car = hand.player()
+                        if sel and car and hand.free(sel, car):
+                            hand.give_player(sel, ITEM_TRIPLE_KINOKO)
+                            c.send("wait 30")
+                    c.send("press item 2")
+                    pressed = time.time()
+                if d.get("race_ended") == "1":
+                    goal = time.time()
+                    pos = " ".join(c.send("u32 g_finalRacePosition")[1])
+                    if mode == "ta":
+                        # what decides the first clear (clGameTimeAttack::RecordCourseResult)
+                        for v in ("g_ccClass", "g_taGhostEnabled", "g_longRoundFlag",
+                                  "g_reverseRoundFlag", "g_totalRaceTime"):
+                            r = c.send(f"u32 {v}")
+                            ta[v] = r[1][0].split()[-1] if r[0] else r[2]
+                        for addr, _ in choice:
+                            if addr.startswith("0x"):
+                                ta[addr] = c.send(f"u32 {addr}")[1][0].split()[-1]
+                else:
+                    continue
+            key = (d.get("flow"), d.get("scene"))
+            now = time.time()
+            size = os.path.getsize(audio) if os.path.exists(audio) else 0
+            if key != last:
+                if route:
+                    route[-1]["secs"] = round(now - since, 1)
+                    route[-1]["audio_end"] = size
+                n += 1
+                route.append({"flow": key[0], "scene": key[1], "retrace": d.get("retrace"), "audio_start": size,
+                              "pressed": 0})
+                last, since, shot_at = key, now, now
+                time.sleep(args.settle)
+                shot("%02d_flow%s_scene%s" % (n, key[0], key[1]))
+            elif args.gfx and now - shot_at > args.every:
+                shot("%02d_flow%s_scene%s_%04d" % (n, key[0], key[1], now - since))
+                shot_at = now
+            if key == last and now - since > args.idle and now - pressed > args.idle:
+                shot("%02d_flow%s_scene%s_wait%d" % (n, key[0], key[1], route[-1]["pressed"]))
+                c.send("press item 4")
+                route[-1]["pressed"] += 1
+                pressed = now
+            if key == ("3", "2"):
+                note = "back in the attract loop"
+                break
+        else:
+            note = note or ("ENDED with status %s" % p.returncode if p.poll() is not None else "time limit")
+        if route and "secs" not in route[-1]:
+            route[-1]["secs"] = round(time.time() - since, 1)
+            route[-1]["audio_end"] = os.path.getsize(audio) if os.path.exists(audio) else 0
+        for r in route:
+            if args.gfx:
+                r["rms"] = round(loudness(audio, r.pop("audio_start"), r.pop("audio_end")) or 0, 1)
+            else:
+                r.pop("audio_start", None)
+                r.pop("audio_end", None)
+        try:
+            c.send("quit")
+        except Exception:
+            pass
+        time.sleep(3)
+        return name, {"result": note, "position": pos, "route": route, "ta": ta}
+    except Exception as e:
+        return name, {"result": "ENDED with status %s (%s)" % (p.poll(), e), "route": route}
+    finally:
+        try:
+            os.killpg(p.pid, 9)
+        except Exception:
+            pass
+        if xvfb:
+            xvfb.kill()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--iso", default=os.environ.get("MKGP2_ISO", ""))
+    ap.add_argument("--cases", default=",".join(CASES))
+    ap.add_argument("--gfx", action="store_true", help="the graphics build: pictures and sound")
+    ap.add_argument("--lockstep", action="store_true", help="the checker build against main.dol")
+    ap.add_argument("--exe")
+    ap.add_argument("--out", default=os.path.join(ROOT, "build", "reach_check"))
+    ap.add_argument("--backups", default=os.path.join(ROOT, "build", "region_check"))
+    ap.add_argument("--card", default=os.path.join(ROOT, "build", "region_check", "card.bin"),
+                    help="a card file the game wrote (copied; never the player's own)")
+    ap.add_argument("--control", type=int, default=35500)
+    ap.add_argument("--display", type=int, default=140)
+    ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--limit", type=int, default=1800, help="seconds for a case")
+    ap.add_argument("--idle", type=float, default=300,
+                    help="seconds a screen may stand before the pedal (the staff roll ends early on it)")
+    ap.add_argument("--every", type=float, default=4.0, help="--gfx: seconds between pictures of one scene")
+    ap.add_argument("--tries", type=int, default=4, help="plays of a case until the round is won")
+    ap.add_argument("--settle", type=float, default=1.0, help="seconds before a scene's picture")
+    args = ap.parse_args()
+    args.out = os.path.abspath(args.out)
+    if not args.exe:
+        args.exe = os.path.join(ROOT, "build", "pc-gfx", "cmake", "mkgp2-gfx") if args.gfx else \
+            os.path.join(ROOT, "build", "pc-census-lockstep" if args.lockstep else "pc-census", "mkgp2-nogfx")
+    import concurrent.futures
+    names = args.cases.split(",")
+    results = {}
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as ex:
+        def until_won(slot, name):
+            for k in range(args.tries):
+                nm, r = run_case(args, name, CASES[name], slot, boost=k >= 1)
+                r["tries"] = k + 1
+                r["boosted"] = k >= 1
+                if CASES[name].get("mode") == "ta" or r.get("position") is None or \
+                        r["position"].endswith("00000000"):
+                    return nm, r
+            return nm, r
+        for name, r in ex.map(lambda ns: until_won(ns[0], ns[1]), enumerate(names)):
+            results[name] = r
+            print(time.strftime("%H:%M:%S"), name, r.get("result"), "position", r.get("position"),
+                  "tries", r.get("tries"), "(mushrooms handed)" if r.get("boosted") else "",
+                  r.get("ta") or "", flush=True)
+            for x in r.get("route", []):
+                print("   flow %s scene %s  %5.1f s  pressed %d%s" % (
+                    x["flow"], x["scene"], x.get("secs", 0), x["pressed"],
+                    "  rms %.0f" % x["rms"] if "rms" in x else ""), flush=True)
+    os.makedirs(args.out, exist_ok=True)
+    json.dump(results, open(os.path.join(args.out, "report.json"), "w"), indent=1)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

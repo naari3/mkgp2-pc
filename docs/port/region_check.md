@@ -75,7 +75,10 @@ says:
 `plays` under the checker (`MKGP2PC_LOCKSTEP`, docs/port/float_math.md),
 once per region: GP cup 1 round 3, cup 5 round 1, cup 3 last round, time
 attack cup 2, a continue, the test menu pages, the attract loop for 15
-minutes, the challenge games, and for ENG(A) a GP race with a card.
+minutes, the challenge games, and for ENG(A) a GP race with a card (that
+race, it was found later, bought a new card at the card screen instead of
+using the one given: `sanitize_play.py --card` did not put the card in the
+reader until `reach_check.md`).
 
 With the checker built just before PR 317 (Linux; the change there only
 touches the power-on check with the reader on, which these plays leave off): every play got round to the attract loop in both
@@ -89,4 +92,4 @@ Not reached: the challenge invitation's rule card (`clCSPartsChallenge::
 DrawCaption`, where the English rules with their filled-in numbers are
 drawn) comes only within a GP when the invitation arrives, which these
 plays do not reach; the challenge plays start the games directly. The
-English staff roll needs a cup won to its end.
+English staff roll needs a cup won to its end. Both were reached later: `reach_check.md`.
