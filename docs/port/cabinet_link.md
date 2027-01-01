@@ -668,7 +668,7 @@ goal; client at full speed with its kart lapping the host's. The same with
 fixed numbers (`--arcade`): host from the entry 1.00, client from the entry
 1.00, client in the race 1.00, both with card readers from the entry 4.38;
 and with rooms (`--room`): host from the entry 1.00, client from the entry
-1.00, both in the race 4.58; ranks and laps agreed in every race. Verified
+1.00, both in the race 4.58; ranks and laps agreed in every race. Three and four copies (`--copies 3|4`): host at full speed from the entry 1.00 (3) and 0.97 (4, worst second 0.80), one client at full speed 1.00 and 1.00, all at full speed from the entry 4.00 (3) and 2.28 (4, four copies sharing the machine's four cores); ranks and laps agreed on every copy. Verified
 on Linux (nogfx build) only; the graphics build sets the same flag where it
 switches its frame limit (`frame_limit` in `video_aurora.c`).
 
