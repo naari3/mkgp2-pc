@@ -112,6 +112,8 @@ int mkgp2pc_card_enabled(void) {
 
 static int present(void) { return s_pos == '1' || s_pos == '2' || s_pos == '3'; }
 
+static uint8_t s_startCard[kFileMax];
+static int s_startLen;
 static int file_load(void) {
   uint8_t data[kFileMax + 1];
   int n = mkgp2pc_save_read(s_path, data, sizeof(data));
@@ -126,7 +128,26 @@ static int file_load(void) {
   }
   memcpy(s_card, data, (size_t)n);
   s_cardLen = n;
+  if (s_startLen == 0) { /* the first card this run read: for dumps */
+    memcpy(s_startCard, data, (size_t)n);
+    s_startLen = n;
+  }
   return 1;
+}
+
+/* The card as this run first read it, for a dump folder (card_start.bin):
+ * a playback of the recorded inputs that inserts the card needs the card as
+ * it was then, not as the game later wrote it. 0: no card was read. */
+int mkgp2pc_card_save_start(const char* path) {
+  if (s_startLen == 0) {
+    return 0;
+  }
+  FILE* f = fopen(path, "wb");
+  if (f == NULL) {
+    return 0;
+  }
+  const int ok = fwrite(s_startCard, 1, (size_t)s_startLen, f) == (size_t)s_startLen;
+  return fclose(f) == 0 && ok;
 }
 
 static void file_save(void) {
