@@ -71,7 +71,6 @@ the new one wrote.
 | F9 dumps with a black picture | fixed 2026-12-30 (dumps.md), not yet tried on Windows | dumps.md |
 | Dragging the window's frame to resize | fixed in the Dawn package (`-r2`); a size set by the program works with D3D12 in software (CI), dragging on a PC not tried, so the window stays fixed unless `MKGP2PC_RESIZABLE=1` | build.md |
 | Exit code 0xC0000005 after `MKGP2PC_FRAMES` | seen 2026-11-11, shutdown path; the game now ends without Aurora's shutdown | build.md |
-| Thin red horizontal quads at the grid on the night Mario course | seen on Linux; whether the cabinet shows them is not known | census.md 38 family |
 | "Coins until next prize" popup: the cabinet's release | needs the cabinet's test menu system information page (VER line) against this dump's `MK2100-1-NA-MPR0-A36`, `Feb  6 2007 08:25:20` | census.md 31 |
 
 ## C. Waits for naari3's answer
