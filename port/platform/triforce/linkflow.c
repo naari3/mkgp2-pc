@@ -52,6 +52,10 @@ unsigned mkgp2pc_netlink_claimed_mask(unsigned nonce);
 int mkgp2pc_netlink_claim(int index, unsigned nonce);
 void mkgp2pc_netlink_claim_end(void);
 unsigned mkgp2pc_netlink_nonce(void);
+/* linkjournal.c: the room server's answers are kept for a playback too */
+int mkgp2pc_journal_playing(void);
+uint64_t mkgp2pc_journal_answer(int tag, uint64_t value);
+#define JOURNAL(tag, live) mkgp2pc_journal_answer(tag, mkgp2pc_journal_playing() ? 0 : (uint64_t)(uint32_t)(live))
 
 static int s_onDemand = -1;
 static int s_choosing; /* the question is on the screen */
@@ -267,13 +271,13 @@ int mkgp2pc_linkflow_begin(int taken) {
      * and leave their game port and connections to the ones started next
      * (seen: the entry screen of every copy refusing the others). */
     heard = mkgp2pc_netlink_heard_mask();
-    if (mkgp2pc_meet_on()) {
+    if (JOURNAL('I', mkgp2pc_meet_on())) {
       /* With a room the players are not heard before the link is on, and all
        * of them would take cabinet 1: the room's server says which number is
        * free (the one it gave at boot if nobody took it since). It forgot this
        * copy while the link slept, so ask again. Waits for the answer, five
        * seconds at most (twice), as at boot. */
-      room = mkgp2pc_meet_boot_id(mkgp2pc_meet_given());
+      room = (int)(uint32_t)JOURNAL('J', mkgp2pc_meet_boot_id(mkgp2pc_meet_given()));
       if (room >= 1 && room <= 4 && (heard & (1u << (room - 1))) == 0) {
         taken = room - 1;
       }
@@ -367,7 +371,7 @@ static void lobby_room_line(void) {
     line = english ? "ANOTHER PLAYER RUNS ANOTHER BUILD" : "相手と プログラムの版が違います";
   } else if (other & 2) { /* VERSION_DISC */
     line = english ? "ANOTHER PLAYER HAS ANOTHER DISC IMAGE" : "相手と ディスクが違います";
-  } else switch (mkgp2pc_meet_state(&others)) {
+  } else switch (others = 0, (int)(uint32_t)JOURNAL('T', mkgp2pc_meet_state(&others))) {
   case MEET_NO_SERVER:
     line = english ? "NO ANSWER FROM THE ROOM SERVER" : "へやに つながりません";
     break;
@@ -381,6 +385,7 @@ static void lobby_room_line(void) {
     line = english ? "THE ROOM SERVER REFUSED THIS PLAYER" : "へやに入れません";
     break;
   case MEET_OK:
+    others = (int)(uint32_t)JOURNAL('U', others);
     if (others == 0) {
       line = english ? "NOBODY ELSE IN THIS ROOM" : "このへやには ほかの人がいません";
     } else if (count == 0) { /* heard: the others, not this one */

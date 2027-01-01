@@ -184,8 +184,8 @@ two systems, or that a change starts to use, gets a line in the self-test
 - A dump replays: feed its `input.txt` through `MKGP2PC_SCRIPT_FILE`, its
   `backup_start.bin` through `MKGP2PC_BACKUP_FILE`, its `card_start.bin` as
   the card, and its `trail.bin` through `MKGP2PC_TRAIL_FILE`; with the trail
-  the race comes back to the bit on the same machine
-  ([`crash_trail.md`](crash_trail.md), Step 3).
+  the race comes back to the bit on the same machine, a linked copy's too,
+  without the other copies ([`crash_trail.md`](crash_trail.md), Step 3).
 - gdb: `port/tools/gdb_hsd.py`. Never `call` a game function from gdb; the
   process gets stuck.
 - Sweeps: `port/tools/round_sweep.sh` (every cup and round of a solo Grand

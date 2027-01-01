@@ -102,6 +102,11 @@ static void no_reset_reports(HostSocket s) { (void)s; }
 #include "mkgp2pc/triforce.h"
 #include "netmeet.h"
 
+/* linkflow.c's link journal (linkjournal.c): a playback of a dump answers
+ * the game's questions to the link from it and opens no socket. */
+int mkgp2pc_journal_playing(void);
+uint64_t mkgp2pc_journal_answer(int tag, uint64_t value);
+
 /* Error numbers as the game's log names them (AcError_LogIfError in src/game/NamCam.cpp
  * knows 9, 23, 24, 50, 55): the BSD ones. */
 enum { E_BADF = 9, E_INVAL = 22, E_NFILE = 23, E_WOULDBLOCK = 35, E_NETDOWN = 50, E_NOTCONN = 57, E_TIMEDOUT = 60, E_CONNREFUSED = 61 };
@@ -182,7 +187,7 @@ static uint64_t now_ms(void) {
  * PCBCheck.cpp): the waits that the arcade program counts in frames last at
  * least as long as on the cabinet when this copy runs faster than 60 frames
  * a second (full speed, F10/Tab). */
-unsigned mkgp2pc_netlink_ms(void) { return (unsigned)now_ms(); }
+static unsigned netlink_ms_live(void) { return (unsigned)now_ms(); }
 
 #define TRACE(...) \
   do { \
@@ -257,7 +262,7 @@ static int configured(void) {
 static int enabled(void) { return configured() && s_active; }
 /* For port/gfx/video_aurora.c (hires_wait): a hold of the game longer than
  * the link's patience would cut linked copies off. */
-int mkgp2pc_netlink_enabled(void) { return enabled(); }
+static int netlink_enabled_live(void) { return enabled(); }
 
 /* 192.168.29.150 is cabinet index 0. -1: not a cabinet address. */
 static int cabinet_index(const uint8_t* a) {
@@ -297,10 +302,22 @@ static void wire_out(int peer, const uint8_t* data, int length) {
   }
 }
 
+/* The numbers of the loss and delay options: not the C library's rand(),
+ * which is the game's own random numbers (Rand15 in src/game/Rand.cpp): a
+ * test with loss moved the game's items and the karts, and a playback of
+ * such a run (linkjournal.c), which sends nothing, went apart at the entry. */
+static int wire_random(void) {
+  static uint32_t x = 0x2545f491u;
+  x ^= x << 13;
+  x ^= x >> 17;
+  x ^= x << 5;
+  return (int)(x >> 1);
+}
+
 static void wire_send(int peer, const uint8_t* data, int length) {
   Late *e, **p;
   s_datagrams++;
-  if (s_loss > 0 && rand() % 100 < s_loss) {
+  if (s_loss > 0 && wire_random() % 100 < s_loss) {
     s_lost++;
     return;
   }
@@ -312,7 +329,7 @@ static void wire_send(int peer, const uint8_t* data, int length) {
   if (e == NULL) {
     return;
   }
-  e->at = now_ms() + (uint64_t)(s_delay > 0 ? s_delay : 0) + (s_jitter > 0 ? (uint64_t)(rand() % (s_jitter + 1)) : 0);
+  e->at = now_ms() + (uint64_t)(s_delay > 0 ? s_delay : 0) + (s_jitter > 0 ? (uint64_t)(wire_random() % (s_jitter + 1)) : 0);
   e->peer = peer;
   e->length = length;
   memcpy(e->data, data, (size_t)length);
@@ -776,7 +793,7 @@ static void wire_input(HostSocket source, uint64_t now) {
   }
 }
 
-void mkgp2pc_netlink_pump(void) {
+static void netlink_pump_live(void) {
   uint64_t now;
   if (s_state != 1 || !s_active || s_announce == NO_SOCKET) {
     return;
@@ -934,7 +951,7 @@ static void claim_send(uint64_t now) {
 
 /* Bit k: another copy claimed cabinet k+1 lately with a smaller nonce than
  * `nonce`, or announced it (heard in the last 3 s). */
-unsigned mkgp2pc_netlink_claimed_mask(uint32_t nonce) {
+static unsigned claimed_mask_live(uint32_t nonce) {
   unsigned mask = 0;
   uint64_t now = now_ms();
   if (!configured()) {
@@ -954,7 +971,7 @@ unsigned mkgp2pc_netlink_claimed_mask(uint32_t nonce) {
 /* One frame of claiming cabinet index+1 with `nonce`. 0: nothing against
  * it so far; 1: another copy has it or claims it first; -1: its port stays
  * taken on this PC. */
-int mkgp2pc_netlink_claim(int index, uint32_t nonce) {
+static int claim_live(int index, uint32_t nonce) {
   uint64_t now;
   if (!configured() || s_state != 1 || index < 0 || index >= MAX_CABINETS) {
     return -1;
@@ -991,12 +1008,12 @@ int mkgp2pc_netlink_claim(int index, uint32_t nonce) {
   if (s_claimSent == 0 || now - s_claimSent >= 100) {
     claim_send(now);
   }
-  return (mkgp2pc_netlink_claimed_mask(nonce) >> index) & 1;
+  return (claimed_mask_live(nonce) >> index) & 1;
 }
 
 /* A number for a claim, different in every copy and every time: the
  * process, the clock to the microsecond and a counter, mixed. */
-unsigned mkgp2pc_netlink_nonce(void) {
+static unsigned nonce_live(void) {
   static uint64_t count;
   uint64_t x;
 #ifdef _WIN32
@@ -1016,7 +1033,7 @@ unsigned mkgp2pc_netlink_nonce(void) {
 }
 
 /* The claim is given up (or was not needed): its port is let go. */
-void mkgp2pc_netlink_claim_end(void) {
+static void claim_end_live(void) {
   if (s_claim != NO_SOCKET) {
     close_host(s_claim);
     s_claim = NO_SOCKET;
@@ -1182,7 +1199,7 @@ static void version_input(const uint8_t* v, uint64_t now) {
  * runs another build, or one so old that it says nothing about it (heard
  * for 5 s without a version datagram); VERSION_DISC for another disc
  * image. */
-int mkgp2pc_netlink_mismatch(void) {
+static int mismatch_live(void) {
   int other = 0;
   uint64_t now = now_ms();
   if (!configured()) {
@@ -1903,12 +1920,14 @@ int mkgp2pc_link_backlog(int kart, int queued) {
  * With the frame limit on nothing changes. Full speed itself is not capped:
  * when every cabinet runs at full speed the race goes as fast as the
  * slowest of them. */
-int mkgp2pc_link_host_rule(void) { return mkgp2pc_full_speed; }
+/* Kept in the link journal: a playback of a dump runs as fast as it can,
+ * but the game must take the recorded run's turns. */
+int mkgp2pc_link_host_rule(void) { return (int)mkgp2pc_journal_answer('F', mkgp2pc_journal_playing() ? 0 : (uint64_t)(mkgp2pc_full_speed != 0)); }
 
 /* The host's wait, after the retrace the game waited for itself from `from`
  * (mkgp2pc_netlink_ms; port/platform does not call into the graphics build). */
 void mkgp2pc_link_host_wait(unsigned from) {
-  while (mkgp2pc_full_speed && (unsigned)now_ms() - from < 8) {
+  while (mkgp2pc_full_speed && !mkgp2pc_journal_playing() && (unsigned)now_ms() - from < 8) {
 #ifdef _WIN32
     SwitchToThread(); /* Sleep(1) can take 15.6 ms there */
 #else
@@ -1920,7 +1939,7 @@ void mkgp2pc_link_host_wait(unsigned from) {
 
 /* The client, before its step: 1 to wait for the host's frames. `pending`
  * counts them from the one this step plays, the newest included. */
-int mkgp2pc_link_client_wait(int pending) { return pending == 0 || (mkgp2pc_full_speed && pending < 2); }
+int mkgp2pc_link_client_wait(int pending) { return pending == 0 || (mkgp2pc_link_host_rule() && pending < 2); }
 
 /* ---- the own kart ---------------------------------------------------------------
  *
@@ -2091,7 +2110,7 @@ int mkgp2pc_link_kart(int kart, int own, int host, char* slot, const float* matr
       return 0;
     }
     if (!s_startArmed) { /* until the start: how long this client has to hold its countdown */
-      int trip = round_trip(kart), longest = 0;
+      int trip = (int)(uint32_t)mkgp2pc_journal_answer('R', mkgp2pc_journal_playing() ? 0 : (uint32_t)round_trip(kart)), longest = 0;
       uint16_t hold;
       s_trip[kart] = trip < 0 ? -1 : trip + START_TURN;
       for (int k = 0; k < MAX_CABINETS; k++) {
@@ -2193,7 +2212,7 @@ int mkgp2pc_link_start_due(int host, const char* ownSlot) {
   if (!own_kart()) {
     return 1;
   }
-  now = now_ms();
+  now = mkgp2pc_journal_answer('N', mkgp2pc_journal_playing() ? 0 : now_ms());
   if (s_startFirst == 0) {
     s_startFirst = now;
   }
@@ -2326,15 +2345,26 @@ static void probe_tick(uint64_t now) {
   }
 }
 
-void mkgp2pc_netlink_tick(void) {
-  if (configured()) {
-    uint64_t now = now_ms();
-    announce_tick(now);
-    if (!s_active) {
-      return;
-    }
-    mkgp2pc_netlink_pump();
-    own_kart_tick();
+/* The link's part of the retrace tick, up to the own kart: 1 when the own
+ * kart's tick is to run (the journal keeps this, and the own kart's tick
+ * runs in a playback too, after it). */
+static uint64_t s_tickNow;
+static int netlink_tick_live(void) {
+  if (!configured()) {
+    return 0;
+  }
+  s_tickNow = now_ms();
+  announce_tick(s_tickNow);
+  if (!s_active) {
+    return 0;
+  }
+  mkgp2pc_netlink_pump();
+  return 1;
+}
+/* The rest, after the own kart, when not playing back. */
+static void netlink_tick_after(void) {
+  const uint64_t now = s_tickNow;
+  {
     if (s_probe) {
       probe_tick(now);
     }
@@ -2373,7 +2403,7 @@ void mkgp2pc_netlink_tick(void) {
  * its own: baseboard.c) makes the copy cabinet 1;
  * MKGP2PC_PCB_ID=1..4 says otherwise. The test menu changes it for the rest
  * of the run as on the cabinet. */
-void mkgp2pc_boot_cabinet(signed char* id) {
+static void boot_cabinet_live(signed char* id) {
   const char* e = getenv("MKGP2PC_PCB_ID");
   if (e != NULL && atoi(e) >= 1 && atoi(e) <= MAX_CABINETS) {
     *id = (signed char)atoi(e);
@@ -2390,7 +2420,7 @@ void mkgp2pc_boot_cabinet(signed char* id) {
 /* From netmeet.c: the room says where cabinet `index` is. It is sent the
  * announcements like one named in MKGP2PC_LINK_PEERS, which is also what
  * opens this side's router for its datagrams. */
-void mkgp2pc_netlink_room_peer(int index, uint32_t host, uint16_t port) {
+static void room_peer_live(int index, uint32_t host, uint16_t port) {
   if (index < 0 || index >= MAX_CABINETS || s_peer[index].fixed == 1) {
     return;
   }
@@ -2429,7 +2459,7 @@ void mkgp2pc_netlink_bad_message(int cabinet, int type, int length, int why) {
  * announcing itself and every socket command fails, as with MKGP2PC_LINK=0
  * (which stays off whatever is asked here). On: commands work again; the
  * game sets its address anew (MODIFY_MY_IP) and opens its sockets. */
-void mkgp2pc_netlink_set_active(int on) {
+static void set_active_live(int on) {
   on = on != 0;
   if (on == s_active) {
     return;
@@ -2466,14 +2496,14 @@ void mkgp2pc_netlink_set_active(int on) {
 /* Does the game's socket number name a socket here? After the link was
  * switched off none of the numbers the game's link objects still hold does
  * (only the camera's sockets stay). */
-int mkgp2pc_netlink_socket_open(int s) { return s >= 0 && s < MAX_SOCKETS && s_sock[s].kind != FREE; }
+static int socket_open_live(int s) { return s >= 0 && s < MAX_SOCKETS && s_sock[s].kind != FREE; }
 
 /* Bit k: cabinet k+1 was heard in the last 3 s, on this PC or on the network.
  * This copy's own number is not in it (unless mkgp2pc_netlink_address_ok()
  * says it belongs to somebody else). Also answers while the link is off
  * and before the game has set an address; the first answer after a start may
  * come up to a second too early to be complete. */
-unsigned mkgp2pc_netlink_heard_mask(void) {
+static unsigned heard_mask_live(void) {
   unsigned mask = 0;
   uint64_t now;
   if (!configured()) {
@@ -2493,6 +2523,57 @@ unsigned mkgp2pc_netlink_heard_mask(void) {
 
 /* After the game has set its address: 0 when that cabinet number's port
  * could not be taken, because another copy on this PC has the number. */
-int mkgp2pc_netlink_address_ok(void) {
+static int address_ok_live(void) {
   return s_state != 1 || !s_active || s_announceIndex < 0 || s_announce != NO_SOCKET;
+}
+
+/* ---- the entry points the game reaches, with the link journal ----------------------
+ *
+ * Each answer the game gets from the link is kept in the journal
+ * (linkjournal.c); in a playback of a dump the journal answers and nothing
+ * here touches the network. The own kart's bookkeeping (own_kart_tick) still
+ * runs there when the recorded run ran it: it works on the game's memory. */
+#define JOURNAL(tag, live) mkgp2pc_journal_answer(tag, mkgp2pc_journal_playing() ? 0 : (uint64_t)(live))
+unsigned mkgp2pc_netlink_ms(void) { return (unsigned)JOURNAL('M', netlink_ms_live()); }
+int mkgp2pc_netlink_enabled(void) { return (int)JOURNAL('E', netlink_enabled_live()); }
+unsigned mkgp2pc_netlink_claimed_mask(uint32_t nonce) { return (unsigned)JOURNAL('C', claimed_mask_live(nonce)); }
+int mkgp2pc_netlink_claim(int index, uint32_t nonce) { return (int)(uint32_t)JOURNAL('L', (uint32_t)claim_live(index, nonce)); }
+unsigned mkgp2pc_netlink_nonce(void) { return (unsigned)JOURNAL('O', nonce_live()); }
+int mkgp2pc_netlink_mismatch(void) { return (int)(uint32_t)JOURNAL('X', (uint32_t)mismatch_live()); }
+int mkgp2pc_netlink_socket_open(int s) { return (int)JOURNAL('S', socket_open_live(s)); }
+unsigned mkgp2pc_netlink_heard_mask(void) { return (unsigned)JOURNAL('H', heard_mask_live()); }
+int mkgp2pc_netlink_address_ok(void) { return (int)JOURNAL('D', address_ok_live()); }
+void mkgp2pc_boot_cabinet(signed char* id) {
+  if (!mkgp2pc_journal_playing()) {
+    boot_cabinet_live(id);
+  }
+  *id = (signed char)(uint8_t)mkgp2pc_journal_answer('B', (uint8_t)*id);
+}
+void mkgp2pc_netlink_tick(void) {
+  if (JOURNAL('K', netlink_tick_live())) {
+    own_kart_tick();
+    if (!mkgp2pc_journal_playing()) {
+      netlink_tick_after();
+    }
+  }
+}
+void mkgp2pc_netlink_pump(void) {
+  if (!mkgp2pc_journal_playing()) {
+    netlink_pump_live();
+  }
+}
+void mkgp2pc_netlink_claim_end(void) {
+  if (!mkgp2pc_journal_playing()) {
+    claim_end_live();
+  }
+}
+void mkgp2pc_netlink_set_active(int on) {
+  if (!mkgp2pc_journal_playing()) {
+    set_active_live(on);
+  }
+}
+void mkgp2pc_netlink_room_peer(int index, uint32_t host, uint16_t port) {
+  if (!mkgp2pc_journal_playing()) {
+    room_peer_live(index, host, port);
+  }
 }
