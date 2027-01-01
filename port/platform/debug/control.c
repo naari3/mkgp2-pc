@@ -316,6 +316,18 @@ static float path_bend(void* manager, int total, int at, float t, float ahead) {
  * A time attack has no roulette but three dash mushrooms: one goes every
  * five seconds where the road ahead is straight.
  */
+/* With MKGP2PC_HITCH_LOG, the driver's items and drifts go in the log
+ * beside the "hitch:" lines, to tell what a frame's new pipelines or
+ * textures came with (docs/port/census.md 121). */
+static int auto_events(void) {
+  static int on = -1;
+  if (on < 0) {
+    const char* e = getenv("MKGP2PC_HITCH_LOG");
+    on = e != NULL && *e != 0 && strcmp(e, "0") != 0;
+  }
+  return on;
+}
+
 static void auto_items(void* manager, int entry, void* car, const float* m, float hx, float hz) {
   /* (the solo race leaves its pointer behind when it frees the roulette, so
    * it is read only in the two kinds of race that make one) */
@@ -342,6 +354,9 @@ static void auto_items(void* manager, int entry, void* car, const float* m, floa
       press = 1;
       s_auto.itemsUsed++;
       s_auto.itemHeld = 0;
+      if (auto_events()) {
+        fprintf(stderr, "autodrive: dash mushroom used at retrace %u\n", (unsigned)s_at);
+      }
     }
   } else if (sel->timer > 1) {
     s_auto.itemHeld = 0;
@@ -366,6 +381,9 @@ static void auto_items(void* manager, int entry, void* car, const float* m, floa
       if (press) {
         s_auto.itemsUsed++;
         s_auto.itemHeld = 0;
+        if (auto_events() && sel->slot < 10) {
+          fprintf(stderr, "autodrive: item %d used at retrace %u\n", sel->slots[sel->slot].itemId, (unsigned)s_at);
+        }
       }
     }
   } else {
@@ -624,6 +642,9 @@ steer:
   if (challenge_kart() == NULL && s_auto.on) {
     int drifting = ((const unsigned char*)car)[CAR_DRIFTING] != 0;
     float slip = 0.0f;
+    if (drifting && !s_auto.drifting && auto_events()) {
+      fprintf(stderr, "autodrive: drift (shield) begins at retrace %u\n", (unsigned)s_at);
+    }
     s_auto.drifting = drifting;
     auto_items(manager, entry, car, m, hx, hz);
     if (s_auto.hopWait > 0) {

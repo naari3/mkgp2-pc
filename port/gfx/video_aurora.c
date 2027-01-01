@@ -2123,6 +2123,8 @@ static void pump_events(void) { pump_events_now(); }
  *   begin     waiting for the rendering thread to give a frame back: long
  *             when the GPU side is behind
  *   disc      reads from the disc image during the frame, on any thread
+ *   textures  texture objects new to Aurora in the frame (it reads, converts
+ *             and hands to the GPU those it has not made already)
  *   lock      time this thread waited for the "interrupts off" lock while
  *             the sound or another thread held it
  *   [loading] draws waited for their pipelines in this frame (the game had
@@ -2132,12 +2134,15 @@ static void pump_events(void) { pump_events_now(); }
  */
 uint64_t mkgp2pc_perf_lock_wait_ns(void);                   /* port/nogfx/os_thread.c */
 extern uint64_t mkgp2pc_perf_dvd_ns, mkgp2pc_perf_dvd_bytes; /* port/nogfx/dvd_min.c */
+void mkgp2pc_texture_counts(uint64_t out[3]);                  /* gx_shim.cpp */
 static void spike_log(const Uint64 t[7], bool skip) {
   static double limitMs = -1.0;
   static uint32_t pipelines, lines;
-  static uint64_t dvdNs, dvdBytes, lockNs;
+  static uint64_t dvdNs, dvdBytes, lockNs, texNew, texBytes;
   const AuroraStats* stats = aurora_get_stats();
   uint64_t lockNow = mkgp2pc_perf_lock_wait_ns();
+  uint64_t tex[3];
+  mkgp2pc_texture_counts(tex);
   if (limitMs < 0.0) {
     const char* text = getenv("MKGP2PC_SPIKE_MS");
     limitMs = text != NULL ? strtod(text, NULL) : 25.0;
@@ -2149,15 +2154,18 @@ static void spike_log(const Uint64 t[7], bool skip) {
     lines++;
     fprintf(stderr,
             "spike: retrace %u frame %.1f ms: game %.1f end %.1f events %.1f sleep %.1f (late %.1f) retrace %.1f "
-            "begin %.1f | pipelines +%u (%u waiting) disc %.1f ms %u KB lock %.1f ms%s%s\n",
+            "begin %.1f | pipelines +%u (%u waiting) textures +%u (%u KB) disc %.1f ms %u KB lock %.1f ms%s%s\n",
             (unsigned)s_retrace, MS(t[0], t[6]), MS(t[0], t[1]), MS(t[1], t[2]), MS(t[2], t[3]), slept,
             late > 0.0 ? late : 0.0, MS(t[4], t[5]), MS(t[5], t[6]), (unsigned)(stats->createdPipelines - pipelines),
-            (unsigned)stats->queuedPipelines, (double)(mkgp2pc_perf_dvd_ns - dvdNs) / 1e6,
+            (unsigned)stats->queuedPipelines, (unsigned)(tex[0] - texNew), (unsigned)((tex[1] - texBytes) >> 10),
+            (double)(mkgp2pc_perf_dvd_ns - dvdNs) / 1e6,
             (unsigned)((mkgp2pc_perf_dvd_bytes - dvdBytes) >> 10), (double)(lockNow - lockNs) / 1e6,
             s_drawsWait ? " [loading]" : "", s_fast || s_fastHeld ? " [full speed]" : "");
   }
 #undef MS
   pipelines = stats->createdPipelines;
+  texNew = tex[0];
+  texBytes = tex[1];
   dvdNs = mkgp2pc_perf_dvd_ns;
   dvdBytes = mkgp2pc_perf_dvd_bytes;
   lockNs = lockNow;
@@ -2371,8 +2379,12 @@ static void stall_beat(bool gameRuns) {
  *     in 1118 frames
  *
  * "in N frames": how many frames of the running race had any of these.
+ * "hires +N (KB)" at the end: high-resolution pictures Aurora handed to the
+ * GPU (MKGP2PC_HIRES; 0 when they all came before the race, as they should).
  * MKGP2PC_HITCH_LOG=1 also writes one "hitch:" line for every frame of a
- * race with any of them, with the file opened last.
+ * race with any of them, with the file opened last, and the automatic
+ * driver's items and drifts ("autodrive:" lines, control.c) to go with them
+ * (census.md 121).
  */
 extern struct {
   void* begin;
@@ -2382,8 +2394,9 @@ extern char mkgp2pc_perf_dvd_last[64];                                  /* port/
 extern uint64_t mkgp2pc_perf_dvd_reads;                                 /* port/nogfx/dvd_min.c */
 extern uint64_t mkgp2pc_perf_big_allocs, mkgp2pc_perf_big_alloc_bytes; /* gx_shim.cpp */
 void mkgp2pc_texture_counts(uint64_t out[3]);                           /* gx_shim.cpp */
+void mkgp2pc_hires_frame(uint64_t out[3]);                              /* gx_shim.cpp */
 static void hitch_log(void) {
-  enum { PIPELINES, UPLOAD, TEXTURES, TEXTURE_BYTES, CONVERTED, READS, READ_BYTES, ALLOCS, ALLOC_BYTES, N };
+  enum { PIPELINES, UPLOAD, TEXTURES, TEXTURE_BYTES, CONVERTED, READS, READ_BYTES, ALLOCS, ALLOC_BYTES, HIRES, HIRES_BYTES, N };
   enum { START_FRAMES = 120 };
   static int detail = -1;
   static bool racing;
@@ -2413,6 +2426,15 @@ static void hitch_log(void) {
   now[READ_BYTES] = mkgp2pc_perf_dvd_bytes;
   now[ALLOCS] = mkgp2pc_perf_big_allocs;
   now[ALLOC_BYTES] = mkgp2pc_perf_big_alloc_bytes;
+  {
+    /* Aurora's count is of its last frame; a change is added, as above */
+    static uint64_t seen[2];
+    uint64_t h[3];
+    mkgp2pc_hires_frame(h);
+    now[HIRES] = last[HIRES] + (h[0] != seen[0] || h[1] != seen[1] ? h[0] : 0);
+    now[HIRES_BYTES] = last[HIRES_BYTES] + (h[0] != seen[0] || h[1] != seen[1] ? h[1] : 0);
+    seen[0] = h[0], seen[1] = h[1];
+  }
   bool live = g_frameHooks.begin != NULL;
   if (live && !racing) {
     racing = true;
@@ -2427,30 +2449,30 @@ static void hitch_log(void) {
       d[i] = now[i] - last[i];
       (frame < START_FRAMES ? start : running)[i] += d[i];
     }
-    any = d[PIPELINES] || d[UPLOAD] || d[TEXTURES] || d[CONVERTED] || d[READS] || d[ALLOCS];
+    any = d[PIPELINES] || d[UPLOAD] || d[TEXTURES] || d[CONVERTED] || d[READS] || d[ALLOCS] || d[HIRES];
     if (any && frame >= START_FRAMES) {
       eventFrames++;
     }
     if (any && detail) {
       fprintf(stderr,
               "hitch: race frame %u retrace %u | pipelines +%u upload %u KB textures +%u (%u KB) files +%u disc %u reads %u KB (%s) "
-              "allocs %u (%u KB)\n",
+              "allocs %u (%u KB) hires +%u (%u KB)\n",
               frame, (unsigned)s_retrace, (unsigned)d[PIPELINES], (unsigned)(d[UPLOAD] >> 10), (unsigned)d[TEXTURES],
               (unsigned)(d[TEXTURE_BYTES] >> 10), (unsigned)d[CONVERTED], (unsigned)d[READS],
               (unsigned)(d[READ_BYTES] >> 10), mkgp2pc_perf_dvd_last, (unsigned)d[ALLOCS],
-              (unsigned)(d[ALLOC_BYTES] >> 10));
+              (unsigned)(d[ALLOC_BYTES] >> 10), (unsigned)d[HIRES], (unsigned)(d[HIRES_BYTES] >> 10));
     }
     frame++;
     if (!live) {
       racing = false;
-      char part[2][200];
+      char part[2][240];
       for (int k = 0; k < 2; k++) {
         const uint64_t* c = k == 0 ? start : running;
         snprintf(part[k], sizeof(part[k]),
-                 "pipelines +%u upload %u KB textures +%u (%u KB) files +%u disc %u reads %u KB allocs %u (%u KB)",
+                 "pipelines +%u upload %u KB textures +%u (%u KB) files +%u disc %u reads %u KB allocs %u (%u KB) hires +%u (%u KB)",
                  (unsigned)c[PIPELINES], (unsigned)(c[UPLOAD] >> 10), (unsigned)c[TEXTURES], (unsigned)(c[TEXTURE_BYTES] >> 10),
                  (unsigned)c[CONVERTED], (unsigned)c[READS], (unsigned)(c[READ_BYTES] >> 10), (unsigned)c[ALLOCS],
-                 (unsigned)(c[ALLOC_BYTES] >> 10));
+                 (unsigned)(c[ALLOC_BYTES] >> 10), (unsigned)c[HIRES], (unsigned)(c[HIRES_BYTES] >> 10));
       }
       fprintf(stderr, "race events: %u frames from retrace %u | start: %s | running: %s in %u frames\n", frame,
               firstRetrace, part[0], part[1], eventFrames);

@@ -2390,6 +2390,14 @@ unsigned mkgp2pc_hires_ask(void) {
 /* How many textures Aurora's threads are still loading or have not handed
  * to the GPU yet (as of the end of the last frame). */
 unsigned mkgp2pc_hires_pending(void) { return static_cast<unsigned>(aurora::gx::texture_stats().pendingLoads); }
+/* High-resolution pictures handed to the GPU in the frame Aurora finished
+ * last, their bytes, and how many are still being read (hitch_log). */
+void mkgp2pc_hires_frame(uint64_t out[3]) {
+  const auto& st = aurora::gx::texture_stats();
+  out[0] = st.publishes;
+  out[1] = st.publishBytes;
+  out[2] = st.pendingLoads;
+}
 }
 
 /* Texture objects made for Aurora, for the race event count (video_aurora.c,
