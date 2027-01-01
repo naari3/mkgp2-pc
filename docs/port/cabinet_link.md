@@ -781,7 +781,8 @@ and item boxes for every kart; ranks, laps and times agreed in every race.
 How far apart: with the own kart, in 4-copy races, a kart hit 16 to 18
 times on three screens was hit 6 times on the screen of the cabinet that
 drives it, and the items used differed by up to two for a kart (a use the
-game refuses on a screen where the kart is spinning). With the arcade rule
+game refuses on a screen where the kart is spinning or hopping, see "Items
+used apart" below). With the arcade rule
 every copy counted the same items used in every race, and one copy counted
 one hit more or less than the others (in the 4-copy races one copy per race,
 the host in one of them); under loss one race was one hit apart and one apart only in the hops or item boxes (that run did not print which). The input
@@ -833,9 +834,32 @@ where it is a little ahead, an item did reach it. Both are counted once per
 second and kart; with four copies a screen sees three karts driven
 elsewhere. Still apart: the hits credited to the thrower (`hit_given`,
 counted on each screen where the item reached the kart) and the item boxes
-a kart driven elsewhere runs through, as without the switch; items used
-differ where a kart spins on one screen a few frames longer than on another
-(the game refuses an item during a spin or a hop).
+a kart driven elsewhere runs through, as without the switch; and the items
+used, see the next section.
+
+### Items used apart: the hop (2027-01-01)
+
+On the bad link above a client's own kart used one or two items more on its
+own screen than on the host's, with and without `MKGP2PC_LINK_HITS=owner`.
+The game lets the item button use an item only while the kart is not
+hopping (`ItemSelect::Update`: `car->IsJumping() != 1`) and not damaged
+(`clCarObject::UseItem`). A client's pedals act on its own kart at once, and
+a hop is pedals (`InputCmd`); its item button goes through the host's frame
+as before and acts in the same frame on every cabinet. The host's copy of
+that kart hops when the client's pedals reach it, one way later, so in the
+frame in which the button acts the kart can be in the air on one screen and
+on the road on the other: the use goes through on one and is refused on the
+other. The host's own kart has no such gap (its pedals and buttons travel in
+the same frame). Measured with the switch on and the automatic driver's hops
+off (`autodrive hops off`), same link, three races: items used the same on
+both copies in all three (with hops: none of three).
+
+Without more delay this cannot be made to agree: the host would need the
+client's pedals of a frame when it steps that frame, which is what the own
+kart gave up. Ways out, for naari3 to choose: the client's buttons act on
+its kart at once as its pedals do and the kart's cabinet says which item
+uses went through (the shape of the hits switch above), or the client's
+pedals wait for the host as its buttons do (the arcade rule's delay).
 
 ### Laps lost at a course's jumps (2026-12-22)
 
