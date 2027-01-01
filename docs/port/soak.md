@@ -82,3 +82,48 @@ Two faults were found:
   open requests of the old link first: without that the sanitizer build showed
   the answer to an old accept being written into the deleted listener.) `--what join`
   plays exactly this.
+
+## With all the records on (2027-01-01)
+
+Does what is kept for tracing a crash ([crash_trail.md](crash_trail.md): the real-time
+trail, the inputs, the trail of screens) cost anything in a long play? Two builds side by side, Linux
+with graphics, naari3's settings: 16:9, 1920x1080, MSAA 4x, the whole hires folder
+with courses at four times the size, card unit on. 21 plays each, the same ones (card, race,
+courses, races left, test menu, attract loop): 306,000 retraces, 85 minutes of play.
+`b2af5f4e1` has no trail yet; the other build is main with PR 332.
+
+| back at the title, median of the first / second half | b2af5f4e1 | with the trail |
+|---|---|---|
+| private memory | 1252 / 1265 MB | 1254 / 1272 MB |
+| address space used | 3084 / 3110 MB | 3081 / 3092 MB |
+| the game's heap | flat | flat |
+| threads, handles | 20, 19 | 20, 19 |
+| the copy's folder (nearly all of it the log, with every frame above 6 ms) | 3.9 MB | 3.9 MB |
+
+The trail shows as some 7 MB more. Nothing of it is written to the disk while the game
+runs; only a dump writes it.
+
+Two copies and the software renderer share four cores there, so the long frames say
+little: counts of both builds differed by half either way from one pair of runs to the next. So
+one Grand Prix race by script (`port/tests/motion/gp.txt`, 2,990 frames of it) was run alone,
+five times a build in turn, with one picture every 5 s. The game's own part of a frame, without the
+drawing:
+
+| | median | 99 % | longest |
+|---|---|---|---|
+| b2af5f4e1 | 1.9 ms | 2.7 ms | 3.0 ms |
+| main with PR 324 to 329 | 2.0 ms | 2.7 ms | 3.2 ms |
+| the same with PR 330 and 332 | 2.0 ms | 2.8 ms | 3.2 ms |
+
+(Each frame's shortest of the five runs, so that what the machine did besides is left
+out: a hitch the recording made would come at the same frame every time.) 0.1 ms of 16.7.
+
+```sh
+MKGP2PC_ALLOW_CPU=1 MKGP2PC_ASPECT=16:9 MKGP2PC_SCALE=2.25 MKGP2PC_MSAA=4 MKGP2PC_HIRES=1 \
+MKGP2PC_HIRES_DIR=<folder> MKGP2PC_FAST_SHOW_HZ=5 MKGP2PC_SPIKE_MS=6 \
+python3 port/tools/soak.py --iso ISO --exe build/pc-gfx/cmake/mkgp2-gfx --copies 1 --plays 20
+```
+
+`MKGP2PC_FAST_SHOW_HZ=0.5` is too few here: frames not shown keep what they
+loaded, and the software driver has the textures in the same 4 GB, which ran out at the second
+course. Not measured on real Windows.

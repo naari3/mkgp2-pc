@@ -21,6 +21,9 @@ extern "C" {
 /* The game's own panic and report (src/game/Debug.cpp). */
 void OSPanic(const char *file, int line, const char *msg, ...);
 
+/* The card reader still waits for a card (src/game/Sci2CardRW.cpp; clFlow.cpp's patch). */
+extern unsigned char g_cardInsertWaiting;
+
 /* port/platform/debug/debug.c. vreport and vpanic are the bodies of OSReport
  * and OSPanic, which the retail build emptied (Debug.cpp's patch); overlay
  * text is the drawing OverlayText lost (Profiler.cpp's patch). */

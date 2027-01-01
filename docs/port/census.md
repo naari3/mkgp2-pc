@@ -5036,7 +5036,14 @@ Checked with `soak.py`'s plays on Linux without graphics: card, selection left a
 class screen, card: unread before, written after; the same left at the character screen; left
 at the card screen and then in a race with the card in (new play `quit`), card: written.
 
-In the same change `input.txt`'s text in memory grows in blocks of 64 KB that stay
+A second way into the same fault came out of 85 minutes of play later: a card bought
+for a play that is then left stays in the unit with nothing written on it. The reset
+keeps the flag while a card is in, the next card screen gives the blank card back,
+and again nothing asked for the player's own. The title screen clears the flag
+itself now. New play `fresh` in `soak.py`; bought and left, then a card: unread before, written
+after.
+
+In the first of the two changes `input.txt`'s text in memory grows in blocks of 64 KB that stay
 where they are. It was one piece that doubled: with a wheel it gains some MB an hour,
 and each doubling copied all of it in the middle of a race. The dump's file is the same
 to the byte (119 KB of wheel and pedals, before and after).
