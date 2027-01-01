@@ -269,6 +269,25 @@ static void trail_put(TrailLog* log, uint8_t byte) {
   log->blocks[block][log->used & 0xffff] = byte;
   log->used++;
 }
+/* Both logs together stop at 64 MB (some 8 hours of play) or at
+ * MKGP2PC_TRAIL_KB, between two entries: a playback then goes by the wall
+ * clock from where the kept part ends. */
+static int s_trailFull = -1; /* -1: the limit not read yet */
+static uint32_t s_trailLimit;
+static int trail_room(void) {
+  if (s_trailFull < 0) {
+    const char* e = getenv("MKGP2PC_TRAIL_KB");
+    const unsigned long kb = e != NULL && e[0] != 0 ? strtoul(e, NULL, 10) : 65536;
+    s_trailLimit = (uint32_t)((kb < 65536 ? kb : 65536) * 1024);
+    s_trailFull = 0;
+  }
+  if (!s_trailFull && s_timeLog.used + s_soundLog.used + 64 > s_trailLimit) {
+    s_trailFull = 1;
+    fprintf(stderr, "trail: %u KB kept, the limit; the rest of this run is not kept (a playback goes by the wall clock after retrace %u)\n",
+            (unsigned)((s_timeLog.used + s_soundLog.used) >> 10), (unsigned)mkgp2pc_os_retrace);
+  }
+  return !s_trailFull;
+}
 static void trail_varint(TrailLog* log, uint64_t v) {
   while (v >= 0x80) {
     trail_put(log, (uint8_t)(v | 0x80));
@@ -361,7 +380,7 @@ uint32_t mkgp2pc_trail_sound_bytes(void) { return s_soundLog.used; }
  * lock, after the main thread had taken it `mainLocks` times */
 static uint64_t s_lastSoundAt;
 void mkgp2pc_trail_sound(uint64_t mainLocks, uint32_t steps) {
-  if (steps == 0) {
+  if (steps == 0 || !trail_room()) {
     return;
   }
   trail_varint(&s_soundLog, mainLocks - s_lastSoundAt);
@@ -446,6 +465,9 @@ extern volatile uint32_t mkgp2pc_os_retrace;
 extern volatile uint64_t mkgp2pc_main_locks;
 static void run_encode(TrailLog* log, const TimeRun* r, int64_t* last) {
   int isNew;
+  if (log != &s_tailLog && !trail_room()) {
+    return;
+  }
   const uint32_t index = ra_index(r->ra, &isNew);
   trail_varint(log, isNew ? 0 : index);
   if (isNew) {
@@ -553,7 +575,7 @@ int mkgp2pc_trail_save(const char* path) {
    * state: the real one goes on) */
   uint8_t tail[64];
   uint32_t tailBytes = 0;
-  if (s_run.count > 0) {
+  if (s_run.count > 0 && trail_room()) {
     TrailLog* scratch = &s_tailLog;
     scratch->used = 0;
     int64_t last = s_encodedLast;

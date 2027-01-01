@@ -157,8 +157,12 @@ Windows executables without and with graphics: the self-test, one round of
 the attract loop, a solo race, a linked race of two copies, and 28
 pictures (texts included; the last plays with MSAA 4x and with enlarged
 textures at 16:9) compared with those of the Linux build, and the pause
-and the Esc menu opened and closed where the game is busy (stop_check.py);
-about ten minutes after the build. CI cannot do this, as it has no disc image: from
+and the Esc menu opened and closed where the game is busy (stop_check.py),
+and the motion check: a race by script whose karts and random numbers must
+be those of `port/tests/motion/gp.ref` on Linux and under Wine
+(motion_check.py; a change that moves them on purpose writes a new
+reference with `--update` and says why, [`crash_trail.md`](crash_trail.md),
+"The motion check"); about twelve minutes after the build. CI cannot do this, as it has no disc image: from
 PR 229 to PR 239 every Windows build stopped in the attract loop while CI and
 all Linux checks were green. Documents, tests and tools that are not part of
 a build are exempt. Without a disc image at hand, say so in the pull request

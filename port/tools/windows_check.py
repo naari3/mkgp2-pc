@@ -37,6 +37,11 @@ and nothing said so.
             linked entry, while a card is written, at the character
             selection, while the course loads and in the race; the game has
             to go on after each
+  motion    motion_check.py with the Linux build and the Windows build under
+            Wine: a Grand Prix race by script, in which the karts' positions
+            and the random numbers of every retrace have to be those of the
+            reference in port/tests/motion/ (a change that alters them on
+            purpose makes a new one: motion_check.py --update, and says so)
 
 --build links the four executables first (docs/port/build.md): the two
 without graphics, build-linux32.sh and build-win32.sh. The graphics ones need
@@ -63,10 +68,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import screen_check  # noqa: E402
+import motion_check  # noqa: E402
 import stub_diff  # noqa: E402
 from mkgp2ctl import Control  # noqa: E402
 
-CHECKS = ["stubs", "selftest", "attract", "solo", "versus", "pictures", "stops"]
+CHECKS = ["stubs", "selftest", "attract", "solo", "versus", "pictures", "stops", "motion"]
 DIRS = "game sound ui util resource triforce sysdolphin".split()
 WINE = os.path.join(HERE, "wine_nogfx.sh")
 WINE_GFX = os.path.join(HERE, "wine_gfx.sh")
@@ -284,6 +290,19 @@ def stops(args):
     return r.returncode == 0, (last[-1][9:] if r.returncode == 0 and last else "\n    ".join(last[-15:]))
 
 
+def motion(args):
+    for f in (WIN_GFX, LINUX_GFX):
+        if not os.path.exists(f):
+            return False, f"no {os.path.relpath(f, ROOT)}: --build, or leave `motion` out (--only) and say so"
+    jobs = [(LINUX_GFX, False, "linux", args.display + 30), (WIN_GFX, True, "wine", args.display + 31)]
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        traces = list(pool.map(lambda j: motion_check.run(j[0], j[1], args.iso, os.path.join(args.work, "motion", j[2]),
+                                                          j[3], 900), jobs))
+    results = [(j[2],) + motion_check.check(t, os.path.join(args.work, "motion", j[2])) for j, t in zip(jobs, traces)]
+    bad = [f"{name}: {text}" for name, passed, text in results if not passed]
+    return not bad, "\n    ".join(bad) if bad else "Linux and Wine: " + results[0][2]
+
+
 def differing(a, b):
     """Pixels that differ inside the game's window. Under Wine a window
     manager puts it a pixel or two away from where it is without one."""
@@ -344,6 +363,8 @@ def main():
         report("pictures", pictures)
     if "stops" in args.only:
         report("stops", stops)
+    if "motion" in args.only:
+        report("motion", motion)
     left = [n for n in CHECKS if n not in args.only]
     say(f"{'PASS' if ok else 'FAIL'} under Wine after {time.time() - began:.0f} s" + (f"; left out: {', '.join(left)}" if left else ""))
     return 0 if ok else 1

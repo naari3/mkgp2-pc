@@ -243,8 +243,11 @@ sync; the checks below do.
    ```
 
    The first line builds the four executables, then runs the self-test, one
-   round of the attract loop, a solo and a linked race and the comparison of
-   pictures. The second compares the float operations of the two builds (0
+   round of the attract loop, a solo and a linked race, the comparison of
+   pictures and the motion check (a race whose karts and random numbers
+   must match `port/tests/motion/gp.ref`; a sync should never move them, and
+   if one does, find the upstream change that did, as for the pictures:
+   [`crash_trail.md`](crash_trail.md), "The motion check"). The second compares the float operations of the two builds (0
    must differ). Alone on the machine, or the races take
    twice as long. This is where a fault only Windows has shows: another
    calling convention, structure layout or C library. A name the Windows link
