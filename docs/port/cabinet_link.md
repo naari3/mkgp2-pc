@@ -351,7 +351,15 @@ patches):
   objects does not count as run out. The same patch draws the
   number of players and the hint.
 - The link is switched off again when the entry screen ends with nobody
-  else, and when the attract loop starts (`clFlowTitle`).
+  else, and when the attract loop starts (`clFlowTitle`). Since 2027-01-01
+  the attract loop after a network game also puts the test menu's PCB ID
+  back (it was saved with the next record before) and starts the game's
+  link objects again as at power-on (`PortEndNetwork` in
+  `port/patches/parts/clFlowTitle.inc`): without that, when the winner of a
+  versus race played on with VS BONUS, the other copy still saw it entering
+  a versus game, opened the versus screen (`FLOW_FIGURE_BT`) and stopped in
+  the link error screen. Found and checked with `settings_check.py netcab`
+  and `vsbonus` ([`settings_check.md`](settings_check.md)).
 
 Checked 2026-11-12 with two copies of the no-graphics build on one Linux
 machine, inputs from scripts: both choose NETWORK VS by steering, get
