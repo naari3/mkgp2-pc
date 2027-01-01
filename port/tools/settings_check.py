@@ -1026,6 +1026,228 @@ def check_vsbonus(args):
     return rep
 
 
+# ---------------------------------------------------------------- COIN (prices in yen or coins) with the card costs
+
+def gfx_env(args, k=0):
+    import bug_check
+    return bug_check.gfx_env(args, k)
+
+
+def check_prices(args):
+    """COIN (JPN: 100 YEN or 1 COIN) with BUY A CARD FREE off and on: the
+    attract loop's coin line and the card screen's prices, as pictures
+    (--gfx --shots DIR; without --gfx only the values the screens read)."""
+    rep = Report("test_mode_settings.md")
+    src = "src/game/clMnYesNoWindow.cpp"
+    probes = [{"name": "needed", "loc": "CreditMgr_GetCoinsNeeded", "vals": {"slot": "slot", "coin": "g_backupData.options.coin",
+                                                                          "free": "g_backupData.freeCard.buy"}, "every": 30}]
+    shots = {}
+    for coin in (1, 0):
+        for free in (0, 1):
+            name = "prices_%s_%s" % ("yen" if coin else "coin", "free" if free else "paid")
+            g = Game(args, name, new_backup(args, name), [B.MENU_PROBE] + probes, env=dict(gfx_env(args), MKGP2PC_CARD="1"))
+            try:
+                def pic(tag, wait=0):
+                    if wait:
+                        g.send("wait %d" % wait)
+                    if args.gfx and args.shots:
+                        os.makedirs(args.shots, exist_ok=True)
+                        p = os.path.abspath(os.path.join(args.shots, "%s_%s.png" % (name, tag)))
+                        g.send("shot " + p)
+                        shots["%s_%s" % (name, tag)] = p
+                for _ in range(300):
+                    d = g.status()
+                    if d.get("flow") == "3" and d.get("scene") == "2":
+                        break
+                    g.send("wait 30")
+                g.set_field("coin", coin)
+                g.set_field("freeBuy", free)
+                pic("attract1", 200)
+                pic("attract2", 45)
+                g.send("coin")
+                pic("coin1", 60)
+                pic("coin2", 45)
+                for _ in range(60):
+                    d = g.status()
+                    if d.get("scene") == "9":
+                        break
+                    g.send("press item 4", "wait 40")
+                pic("card", 240)
+                g.send("press item 4")      # NO (no card): the card can be bought
+                pic("buy1", 120)
+                pic("buy2", 60)
+                costs = coin_costs(g)
+            finally:
+                g.quit()
+            rep.add("COIN %s, BUY A CARD FREE %s" % ("100 YEN" if coin else "1 COIN", "ON" if free else "OFF"), "measured",
+                    "card screen reached %s; (per start, needed) by slot %s" % (d.get("scene") == "9", costs))
+    if shots:
+        rep.add("pictures", "measured", ", ".join(sorted(shots.values())))
+    return rep
+
+
+# ---------------------------------------------------------------- PCB ID AND THE NUMBER OF CABINETS
+
+def check_cabinets(args):
+    """PCB ID with the number of cabinets, as the arcade program links them
+    (MKGP2PC_LINK_MODE=arcade, the number from the settings): 1 and 3 (a
+    gap), 2 alone, and two copies both set to 1. Each copy gets a coin and
+    the item button; seen is who links, who plays alone, and that every copy
+    comes back to the attract loop."""
+    rep = Report("test_mode_settings.md")
+    cases = (("1+3", [1, 3]), ("2 alone", [2]), ("1+1", [1, 1]))
+    for name, ids in cases:
+        games = []
+        try:
+            for k, pcb in enumerate(ids):
+                bk = new_backup(args, "cab_%s_%d" % (name.replace("+", "_").replace(" ", "_"), k))
+                g = Game(args, "cab_%s_%d" % (name.replace("+", "_").replace(" ", "_"), k), bk,
+                         env={"MKGP2PC_LINK_MODE": "arcade", "MKGP2PC_LINK_PORT": str(args.control + 320),
+                              "MKGP2PC_LINK_PACE": "0", "MKGP2PC_PCB_ID": str(pcb)}, port_offset=k)
+                games.append(g)
+                time.sleep(2)
+            for g in games:
+                boot(g, 300)
+            for g in games:
+                g.send("wait 300", "coin")
+            end = time.time() + 420
+            raced = [False] * len(games)
+            scenes = [set() for _ in games]
+            back = [False] * len(games)
+            while time.time() < end and not all(back):
+                for k, g in enumerate(games):
+                    d = g.status()
+                    scenes[k].add(int(d.get("scene", -1)))
+                    if d.get("flow") == FLOW_RACE:
+                        if not raced[k]:
+                            raced[k] = True
+                            g.send("autodrive on")
+                        continue
+                    if d.get("link_error") == "1":
+                        back[k] = "link error"
+                        continue
+                    if raced[k] and d.get("flow") == "3" and d.get("scene") == "2":
+                        back[k] = True
+                        continue
+                    g.send("press item 4")
+                time.sleep(0.7)
+        finally:
+            for g in games:
+                g.quit()
+        linked = [bool(s & {7, 25, 39}) for s in scenes]   # the entry screen, the versus course select, BT_PLEASE
+        logs = []
+        for g in games:
+            with open(os.path.join(g.work, "gdb.txt"), errors="replace") as f:
+                logs.append([ln.strip() for ln in f if ln.startswith("link:") and ("in use" in ln or "cabinet" in ln)][:3])
+        rep.add("PCB ID %s" % name, "measured", "raced %s; versus screens %s; back in the attract loop %s; log %s" % (
+            raced, linked, back, logs))
+        if name == "1+3":
+            rep.agree("PCB ID 1 and 3: the two link and race each other, both come back", all(raced) and all(linked)
+                      and all(b is True for b in back), "see above")
+        elif name == "2 alone":
+            rep.agree("PCB ID 2 with no cabinet 1: plays alone and comes back", raced == [True] and back == [True], "see above")
+        else:
+            rep.agree("two copies both PCB ID 1: nothing hangs (each plays, alone or linked, and comes back)",
+                      all(raced) and all(b is True for b in back), "see above")
+    return rep
+
+
+# ---------------------------------------------------------------- REGION
+
+def check_region(args):
+    """The region (no test menu line sets it, and a new backup is always
+    JPN: Backup_LoadFromMemoryOrInit): a record saying ENG(A) or ENG, kept
+    over a restart. The top menu and GAME OPTIONS of that region stepped
+    through; a Grand Prix race with the card reader fitted: is the card
+    screen shown, which speed unit, the play counted as a card-less play."""
+    rep = Report("test_mode_settings.md")
+    tach = {"name": "tach", "loc": "Tachometer.cpp:%d" % B.line_of("src/game/Tachometer.cpp",
+                                                                  "    g_tachUnit = g_backupData.options.speedKmh;"),
+            "vals": {"kmh": "g_backupData.options.speedKmh"}}
+    for region, label in ((1, "ENG(A)"), (2, "ENG")):
+        bk = new_backup(args, "region%d" % region)
+        g = Game(args, "region%d_set" % region, bk, card=True)
+        try:
+            boot(g, 300)
+            g.set_field("region", region)
+            call_i(g, "Backup_PublishShadowCopy__Fv")
+            g.send("wait 30")
+        finally:
+            g.quit()
+        g = Game(args, "region%d" % region, bk, [B.MENU_PROBE, tach], card=True)
+        try:
+            boot(g)
+            kept = g.backup()["region"]
+            card_play = call_i(g, "IsCardPlayAvailable__Fv")
+            top, opts, steps = [], [], {}
+            if g.enter_test():
+                for _ in range(12):
+                    g.button("service")
+                    top.append(g.tstate()["top"])
+                g.to_line_top = None
+                while g.tstate()["top"] != 0:
+                    g.button("service")
+                g.button("test")
+                g.send("wait 10")
+                for _ in range(10):
+                    g.button("service")
+                    opts.append(g.tstate()["cursor"])
+                last = 8 if region == 1 else 6
+                names = ["PCB ID", "GAME MODE", "CARD R/W", "STEERING POWER", "CAMERA", "SPEEDOMETER", "VS BONUS",
+                         "ITEM BUTTON"] if region == 1 else ["PCB ID", "STEERING POWER", "CAMERA", "SPEEDOMETER", "VS BONUS",
+                                                             "ITEM BUTTON"]
+                for line, n in enumerate(names):
+                    if n == "PCB ID":
+                        continue
+                    if not g.to_line(line):
+                        steps[n] = "not reachable"
+                        continue
+                    seq = []
+                    for _ in range(2):
+                        b0 = g.backup()
+                        g.button("test")
+                        b1 = g.backup()
+                        seq.append({k: (b0[k], b1[k]) for k in DEFAULTS if b0[k] != b1[k]})
+                    steps[n] = seq
+                g.to_line(last)
+                g.button("test")
+                g.send("wait 30")
+            # leave test mode (top menu EXIT) and play
+            while g.tstate()["top"] != TOP["exit"] and g.status().get("flow") == FLOW_TEST:
+                g.button("service")
+            g.button("test")
+            g.send("wait 300")
+            for _ in range(100):
+                d = g.status()
+                if d.get("flow") == "3" and d.get("scene") == "2":
+                    break
+                g.send("wait 60")
+            s0 = live_stats(g)
+            g.send("coin", "wait 60")
+            play_until_attract(g)
+            s1 = live_stats(g)
+        finally:
+            g.quit()
+        scenes = []
+        with open(os.path.join(g.work, "gdb.txt"), errors="replace") as f:
+            for ln in f:
+                if ln.startswith("nav: screen"):
+                    scenes.append(ln.split()[-1])
+        t = [r["kmh"] for r in g.records("tach", race_only=False)]
+        rep.add("region %s" % label, "measured", "kept %s; IsCardPlayAvailable %s; top menu cursor %s; GAME OPTIONS cursor %s; "
+                "TEST on each line %s; screens %s; speed unit km/h %s; stats change %s" % (
+                    kept, card_play, top, opts, steps, scenes[-12:], t[:1], delta(s0, s1)))
+        if region == 2:
+            rep.agree("ENG: kept; no card play; the top menu skips the three card lines (4-6); GAME OPTIONS of ENG; the race "
+                      "counts as a play without card", kept == 2 and card_play == 0 and not ({4, 5, 6} & set(top))
+                      and delta(s0, s1).get("nonCardPlays") == 1, "see above (the card screen, 9, still comes when the "
+                      "record has CARD R/W on, which only a record written as JPN has)")
+        else:
+            rep.agree("ENG(A): kept; card play with GAME MODE and CARD R/W on; the card screen comes", kept == 1
+                      and card_play == 1 and "9" in scenes[-12:], "see above")
+    return rep
+
+
 CHECKS = {
     "options": check_options,
     "sound": check_sound,
@@ -1037,6 +1259,9 @@ CHECKS = {
     "items": check_items,
     "camera": check_camera,
     "vsbonus": check_vsbonus,
+    "prices": check_prices,
+    "cabinets": check_cabinets,
+    "region": check_region,
 }
 
 
@@ -1048,16 +1273,26 @@ def main():
     ap.add_argument("--work", default=os.path.join(B.ROOT, "build", "settings_check"))
     ap.add_argument("--control", type=int, default=31950)
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--gfx", action="store_true", help="the graphics build (--exe) on an Xvfb display")
+    ap.add_argument("--shots", help="pictures of the screens a check names (with --gfx)")
+    ap.add_argument("--display", type=int, default=77)
     args = ap.parse_args()
     if args.list or not args.checks:
         for k, f in CHECKS.items():
             print(f"{k:12} {f.__doc__.splitlines()[0]}")
         return 0
     bad = 0
-    for k in args.checks:
-        say(k)
-        rep = CHECKS[k](args)
-        bad += sum(1 for r in rep.lines if r[1] == "DIFFERS")
+    try:
+        for k in args.checks:
+            say(k)
+            rep = CHECKS[k](args)
+            bad += sum(1 for r in rep.lines if r[1] == "DIFFERS")
+    finally:
+        for x in getattr(args, "_xvfb", []):
+            try:
+                os.killpg(x.pid, 9)
+            except Exception:
+                pass
     say("%d lines differ" % bad)
     return 1 if bad else 0
 
