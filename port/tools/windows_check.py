@@ -43,6 +43,13 @@ and nothing said so.
             reference in port/tests/motion/ (a change that alters them on
             purpose makes a new one: motion_check.py --update, and says so)
 
+  card      only when asked (--only card, or --with card beside the rest),
+            and in the daily sync: motion_check.py --play card with both
+            builds, a short play with the card (a card bought, a race to the
+            goal, the card written); the trace and the card the game wrote
+            have to be the reference's. Some 8 minutes more (the
+            rest takes some 12)
+
 --build links the four executables first (docs/port/build.md): the two
 without graphics, build-linux32.sh and build-win32.sh. The graphics ones need
 more packages (and MKGP2PC_DAWN_URL unset: both read it, for two different
@@ -73,6 +80,7 @@ import stub_diff  # noqa: E402
 from mkgp2ctl import Control  # noqa: E402
 
 CHECKS = ["stubs", "selftest", "attract", "solo", "versus", "pictures", "stops", "motion"]
+ASKED = ["card"]   # only when asked
 DIRS = "game sound ui util resource triforce sysdolphin".split()
 WINE = os.path.join(HERE, "wine_nogfx.sh")
 WINE_GFX = os.path.join(HERE, "wine_gfx.sh")
@@ -290,15 +298,16 @@ def stops(args):
     return r.returncode == 0, (last[-1][9:] if r.returncode == 0 and last else "\n    ".join(last[-15:]))
 
 
-def motion(args):
+def motion(args, play="gp"):
+    name = "motion" if play == "gp" else play
     for f in (WIN_GFX, LINUX_GFX):
         if not os.path.exists(f):
-            return False, f"no {os.path.relpath(f, ROOT)}: --build, or leave `motion` out (--only) and say so"
+            return False, f"no {os.path.relpath(f, ROOT)}: --build, or leave `{name}` out (--only) and say so"
     jobs = [(LINUX_GFX, False, "linux", args.display + 30), (WIN_GFX, True, "wine", args.display + 31)]
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        traces = list(pool.map(lambda j: motion_check.run(j[0], j[1], args.iso, os.path.join(args.work, "motion", j[2]),
-                                                          j[3], 900), jobs))
-    results = [(j[2],) + motion_check.check(t, os.path.join(args.work, "motion", j[2])) for j, t in zip(jobs, traces)]
+        traces = list(pool.map(lambda j: motion_check.run(j[0], j[1], args.iso, os.path.join(args.work, name, j[2]),
+                                                          j[3], 900 if play == "gp" else 3600, play), jobs))
+    results = [(j[2],) + motion_check.check(t, os.path.join(args.work, name, j[2]), play) for j, t in zip(jobs, traces)]
     bad = [f"{name}: {text}" for name, passed, text in results if not passed]
     return not bad, "\n    ".join(bad) if bad else "Linux and Wine: " + results[0][2]
 
@@ -323,15 +332,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--iso", default=os.environ.get("MKGP2_ISO"), help="disc image (default: MKGP2_ISO)")
     ap.add_argument("--build", action="store_true", help="link the executables first")
-    ap.add_argument("--only", default=",".join(CHECKS), help="some of: " + ", ".join(CHECKS))
+    ap.add_argument("--only", default=",".join(CHECKS), help="some of: " + ", ".join(CHECKS + ASKED))
+    ap.add_argument("--with", dest="also", default="", help="checks run only when asked, beside the rest: card")
     ap.add_argument("--work", default=os.path.join(ROOT, "build", "windows_check"))
     ap.add_argument("--control", type=int, default=30300, help="first of about 60 control ports")
     ap.add_argument("--display", type=int, default=160, help="first of 10 Xvfb displays")
     ap.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4)), help="copies with graphics side by side")
     args = ap.parse_args()
-    args.only = args.only.split(",")
-    if set(args.only) - set(CHECKS):
-        ap.error("--only takes " + ", ".join(CHECKS))
+    args.only = args.only.split(",") + [n for n in args.also.split(",") if n]
+    if set(args.only) - set(CHECKS + ASKED):
+        ap.error("--only and --with take " + ", ".join(CHECKS + ASKED))
     if not args.iso:
         ap.error("no disc image: --iso or MKGP2_ISO")
     args.work = os.path.abspath(args.work)
@@ -365,6 +375,8 @@ def main():
         report("stops", stops)
     if "motion" in args.only:
         report("motion", motion)
+    if "card" in args.only:
+        report("card", motion, "card")
     left = [n for n in CHECKS if n not in args.only]
     say(f"{'PASS' if ok else 'FAIL'} under Wine after {time.time() - began:.0f} s" + (f"; left out: {', '.join(left)}" if left else ""))
     return 0 if ok else 1
