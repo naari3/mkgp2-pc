@@ -35,6 +35,7 @@ void mkgp2pc_camera_request(void) {}
 const uint8_t* mkgp2pc_camera_reply(uint32_t* n) { return *n = 0, NULL; }
 void* DVDGetFSTLocation(void) { return NULL; }
 void* RingBuffer_GetKartSlot__Fi(int kart) { return (void)kart, NULL; }
+volatile int mkgp2pc_full_speed; /* port/platform/debug/control.c */
 unsigned char g_namCam[0x400], g_isCommHost[8], g_pcbBroadcastSlot[0x400], g_raceTimeRemaining[8], g_syncTarget[8], g_vsMyPcb[8];
 
 static uint64_t now_ms(void) {
