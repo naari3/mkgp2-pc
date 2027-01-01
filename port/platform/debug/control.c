@@ -1293,7 +1293,8 @@ static void command(Client* c, char* line) {
     say(c, "ok");
   } else if (strcmp(word, "wait") == 0) {
     count = (unsigned)strtoul(arg, NULL, 0);
-    c->waitUntil = s_at + (count > 0 ? count : 1); /* "ok" follows when that retrace has come */
+    c->waitUntil = s_at + (count > 0 ? count : 1);
+    c->waitUntil += c->waitUntil == 0; /* "ok" follows when that retrace has come */
   } else if (strcmp(word, "pause") == 0 || strcmp(word, "resume") == 0) {
     int want = word[0] == 'p';
     if (s_hooks == NULL || s_hooks->paused == NULL) {
@@ -1428,7 +1429,7 @@ static void serve(Client* c) {
       say(c, done > 0 ? "ok" : "error the picture could not be read here");
     }
     if (c->waitUntil != 0) {
-      if (s_at < c->waitUntil) {
+      if ((int32_t)(s_at - c->waitUntil) < 0) { /* the count may start anew at 2^32 */
         return;
       }
       c->waitUntil = 0;

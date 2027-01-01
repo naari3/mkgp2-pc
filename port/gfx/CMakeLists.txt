@@ -59,6 +59,7 @@ function (mkgp2_aurora_changed target source) # a path under lib/, then pairs: t
     endif ()
     string(REPLACE "${_old}" "${_new}" _text "${_text}")
   endforeach ()
+  string(REPLACE "#include \"../../" "#include \"${_dir}/lib/" _text "${_text}") # two folders down
   string(REPLACE "#include \"../" "#include \"${_dir}/lib/" _text "${_text}")
   file(CONFIGURE OUTPUT "${_to}" CONTENT "${_text}" @ONLY)
   get_target_property(_sources ${target} SOURCES)
@@ -78,6 +79,16 @@ mkgp2_aurora_changed(aurora_gx gfx/pipeline_cache.cpp [=[if (offscreen.key != sc
 # Aurora divides by the same 8388638 and draws the fog the
 # arguments ask for.
 mkgp2_aurora_changed(aurora_gx gx/regs.cpp [=[8388638.0f]=] [=[8388608.0f]=])
+
+# A game left running for weeks (docs/port/uptime.md). Aurora gives every
+# palette that is loaded a new number and ends the program when the 2^32 are
+# used up; the game loads palettes anew for each sprite it draws. The numbers
+# start again at 1 instead: whatever Aurora kept under an old number was given
+# up long before (texture::ObjectCacheIdleFrames).
+mkgp2_aurora_changed(aurora_gx dolphin/gx/GXTexture.cpp
+  [=[    FATAL("tlutObj ID overflow");
+]=] [=[    sNextTlutObjId = 1;
+]=])
 
 # High-resolution pictures only while the address space has room for them
 # (docs/port/hires_textures.md "When the address space gets short"): Aurora's

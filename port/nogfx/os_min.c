@@ -297,28 +297,44 @@ static int clock_override(int64_t* local) {
   return 1;
 }
 
+/* The computer's local time now, in ticks since 2000. With MKGP2PC_CLOCK the
+ * time given there, moved on by as much as the computer's since the start. */
+static int64_t computer_clock(void) {
+  static int64_t moved;
+  static int looked, given;
+  struct timespec rt;
+  struct tm tm;
+  int64_t local, from;
+  clock_gettime(CLOCK_REALTIME, &rt);
+  time_t now = rt.tv_sec;
+  if (!looked) {
+    given = clock_override(&from);
+    if (given) {
+      moved = from - (int64_t)now;
+    }
+    looked = 1;
+  }
+  if (given) {
+    local = (int64_t)now + moved;
+  } else {
+#ifdef _WIN32
+    localtime_s(&tm, &now);
+#else
+    localtime_r(&now, &tm);
+#endif
+    local = days_from_civil(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday) * 86400 + tm.tm_hour * 3600 +
+            tm.tm_min * 60 + tm.tm_sec;
+  }
+  return (local - EPOCH_2000) * TICKS_PER_SEC + (int64_t)rt.tv_nsec * TICKS_PER_SEC / 1000000000ll;
+}
+
 /* The wall clock: the local time at the first call, then a steady clock. */
 static int64_t raw_clock(void) {
   static int64_t base;
   static int have;
   int64_t mono = steady_ticks();
   if (!have) {
-    struct timespec rt;
-    struct tm tm;
-    int64_t local;
-    clock_gettime(CLOCK_REALTIME, &rt);
-    if (!clock_override(&local)) {
-      time_t now = rt.tv_sec;
-#ifdef _WIN32
-      localtime_s(&tm, &now);
-#else
-      localtime_r(&now, &tm);
-#endif
-      local = days_from_civil(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday) * 86400 + tm.tm_hour * 3600 +
-              tm.tm_min * 60 + tm.tm_sec;
-    }
-    int64_t wall = (local - EPOCH_2000) * TICKS_PER_SEC + (int64_t)rt.tv_nsec * TICKS_PER_SEC / 1000000000ll;
-    base = wall - mono;
+    base = computer_clock() - mono;
     have = 1;
   }
   return base + mono;
@@ -332,7 +348,7 @@ __attribute__((constructor)) static void time_base_init(void) { (void)OSGetTime(
 typedef struct {
   int sec, min, hour, mday, mon, year, wday, yday, msec, usec;
 } PortCalendarTime;
-void OSTicksToCalendarTime(int64_t ticks, PortCalendarTime* td) {
+static void calendar(int64_t ticks, PortCalendarTime* td) {
   /* By arithmetic, not gmtime: the 32-bit build's time_t ends in 2038. */
   int64_t us = ticks / TICKS_PER_SEC * 1000000ll + ticks % TICKS_PER_SEC * 1000000ll / TICKS_PER_SEC;
   int64_t sec = us / 1000000ll;
@@ -363,6 +379,32 @@ void OSTicksToCalendarTime(int64_t ticks, PortCalendarTime* td) {
   td->yday = (int)(days - days_from_civil(y, 1, 1));
   td->msec = (int)(us / 1000), td->usec = (int)(us % 1000);
 }
+
+/* The game's clock leaves out the time the computer sleeps and the time the
+ * game stands still (above), and it does not follow when the computer's own
+ * clock is set. A game left open for days then showed yesterday's date, in
+ * the test menu, on the records and the card, and in what goes by the hour.
+ * The game turns a time into a date only for "now" (every call in src/ does
+ * it with OSGetTime()), so such a time gets the computer's date instead. Any
+ * other time is turned into the date it stands for. */
+void OSTicksToCalendarTime(int64_t ticks, PortCalendarTime* td) {
+  if (!frame_clock()) {
+    int64_t age = OSGetTime() - ticks;
+    if (age >= 0 && age < TICKS_PER_SEC / 10) {
+      int64_t now = computer_clock();
+      if (now - ticks > 2 * TICKS_PER_SEC || ticks - now > 2 * TICKS_PER_SEC) {
+        ticks = now;
+      }
+    }
+  }
+  calendar(ticks, td);
+}
+
+/* For a stretch of time measured in hours of the day (OperationClockState.cpp,
+ * the cabinet's hours of operation): the game's own clock, which never goes
+ * back. With the computer's, a clock set back by a minute would count as a
+ * day, and the hours asleep as operation. */
+void mkgp2pc_os_running_calendar(int64_t ticks, void* td) { calendar(ticks, (PortCalendarTime*)td); }
 int64_t __OSGetSystemTime(void) { return OSGetTime(); }
 
 void* OSAllocFromArenaLo(uint32_t size, uint32_t align) {
