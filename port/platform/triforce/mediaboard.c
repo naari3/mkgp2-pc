@@ -75,7 +75,16 @@ static uint8_t* page(uint32_t address, int create) {
   return s_pages[i];
 }
 
+/* linkjournal.c: the link's answers kept for a playback */
+int mkgp2pc_journal_playing(void);
+void mkgp2pc_journal_begin(int poll);
+void mkgp2pc_journal_polls(void);
+void mkgp2pc_journal_store(uint32_t address, const uint8_t* data, uint32_t length);
+void mkgp2pc_journal_end(uint32_t k, int state, uint32_t result, int poll);
+int mkgp2pc_journal_request(uint32_t k, uint32_t* result);
+
 void mkgp2pc_mediaboard_store(uint32_t address, const uint8_t* data, uint32_t length) {
+  mkgp2pc_journal_store(address, data, length); /* kept only while the link answers a request */
   while (length) {
     uint32_t off = address % PAGE;
     uint32_t n = PAGE - off < length ? PAGE - off : length;
@@ -121,9 +130,11 @@ int mkgp2pc_mediaboard_irq(void) {
 typedef struct {
   Board* board;
   Packet packet;
+  uint32_t k; /* the request's number among those given to the link (linkjournal.c) */
 } Waiting;
 static Waiting s_answers[MAX_WAITING], s_later[MAX_WAITING];
 static int s_answerCount, s_laterCount;
+static uint32_t s_linkRequests; /* requests given to the link so far */
 
 static void deliver(void) {
   for (int i = 0; i < s_answerCount; i++) {
@@ -173,14 +184,30 @@ static void request(Board* b, const Packet* in) {
   case 0x0301: /* serial number: 16 characters, amsys inserts the '-' at 4 */
     memcpy(&out.result, b->serial, 16);
     break;
-  default:
-    host_args(in, arg);
-    switch (mkgp2pc_netlink_command(in->command, arg, &out.result)) {
+  default: {
+    /* The requests come one at a time from the board library's send thread
+     * in the order the game made them: a playback answers request k from
+     * the journal, with no network (linkjournal.c). */
+    const uint32_t k = s_linkRequests++;
+    int state;
+    if (mkgp2pc_journal_playing()) {
+      state = mkgp2pc_journal_request(k, &out.result);
+      if (state == MKGP2PC_NETLINK_LATER) {
+        return; /* not answered in the recorded run */
+      }
+    } else {
+      host_args(in, arg);
+      mkgp2pc_journal_begin(0);
+      state = mkgp2pc_netlink_command(in->command, arg, &out.result);
+      mkgp2pc_journal_end(k, state, out.result, 0);
+    }
+    switch (state) {
     case MKGP2PC_NETLINK_DONE:
       break;
     case MKGP2PC_NETLINK_LATER:
       if (s_laterCount < MAX_WAITING) {
         s_later[s_laterCount].board = b;
+        s_later[s_laterCount].k = k;
         s_later[s_laterCount++].packet = *in;
         return;
       }
@@ -191,17 +218,24 @@ static void request(Board* b, const Packet* in) {
     }
     break;
   }
+  }
   answer(b, &out, 1, out.result);
 }
 
 void mkgp2pc_mediaboard_tick(void) {
   mkgp2pc_netlink_tick();
   mkgp2pc_camera_tick();
+  if (mkgp2pc_journal_playing()) {
+    mkgp2pc_journal_polls();
+  }
   for (int i = 0; i < s_laterCount; i++) {
     Waiting w = s_later[i];
     uint32_t arg[6], result = 0;
     host_args(&w.packet, arg);
-    if (mkgp2pc_netlink_poll(w.packet.command, arg, &result) != MKGP2PC_NETLINK_LATER) {
+    mkgp2pc_journal_begin(1);
+    const int state = mkgp2pc_netlink_poll(w.packet.command, arg, &result);
+    mkgp2pc_journal_end(w.k, state, result, 1);
+    if (state != MKGP2PC_NETLINK_LATER) {
       memmove(&s_later[i], &s_later[i + 1], (size_t)(s_laterCount - i - 1) * sizeof(Waiting));
       s_laterCount--;
       i--;

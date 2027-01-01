@@ -25,6 +25,14 @@ random numbers) gives a new reference with --update, run on Linux and then
 checked under Wine (windows_check.py --only motion), and says so in its pull
 request.
 
+--play card is a short play with the card instead (port/tests/motion/card.txt,
+some 20 700 retraces): two coins, a new card bought, the menus, a Grand Prix
+race on the control port's autodrive to the goal, the results, the card
+written and taken out, back at the title. Besides the trace, the card the
+game wrote has to be the reference's (a hash of it in card.ref). About
+three times as long as the Grand Prix, so windows_check.py runs it only
+when asked (`--only card`) and in the daily sync.
+
 Exit status 0 when the trace matches. The trace stays in --work.
 """
 import argparse
@@ -38,13 +46,15 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 TESTS = os.path.join(ROOT, "port", "tests", "motion")
-SCRIPT = os.path.join(TESTS, "gp.txt")
-REFERENCE = os.path.join(TESTS, "gp.ref")
+# name: (script, reference, retraces compared, with a card)
+PLAYS = {
+    "gp": ("gp.txt", "gp.ref", 6000, False),     # the race from the countdown (about 2870) for some 50 s
+    "card": ("card.txt", "card.ref", 20640, True),  # to the title after the card is written (20 602)
+}
 LINUX_GFX = os.path.join(ROOT, "build", "pc-gfx", "cmake", "mkgp2-gfx")
 WIN_GFX = os.path.join(ROOT, "build", "pc-gfx-win", "dist", "mkgp2-gfx.exe")
 WINE_GFX = os.path.join(HERE, "wine_gfx.sh")
 BLOCK = 60
-END = 6000   # the race from the countdown (about 2870) for some 50 s
 
 
 def state(line):
@@ -61,19 +71,22 @@ def blocks(lines):
     return out
 
 
-def run(exe, wine, iso, work, display, timeout):
+def run(exe, wine, iso, work, display, timeout, play="gp"):
+    name, _, end, card = PLAYS[play]
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
-    script = os.path.join(work, "gp.txt")
-    with open(SCRIPT) as f, open(script, "w") as g:
+    script = os.path.join(work, "script.txt")
+    with open(os.path.join(TESTS, name)) as f, open(script, "w") as g:
         g.write(f.read())
-        g.write(f"{END} quit\n")
+        g.write(f"{end} quit\n")
     env = dict(os.environ, DISPLAY=f":{display}", XDG_DATA_HOME=os.path.join(work, "user"),
-               MKGP2PC_NOLIMIT="1", MKGP2PC_CARD="0", MKGP2PC_LINK="0", SDL_AUDIODRIVER="dummy",
+               MKGP2PC_NOLIMIT="1", MKGP2PC_CARD="1" if card else "0", MKGP2PC_LINK="0", SDL_AUDIODRIVER="dummy",
                MKGP2PC_SPIKE_MS="0", MKGP2PC_STALL_MS="0", MKGP2PC_FRAME_CLOCK="1",
-               MKGP2PC_SCRIPT_FILE="gp.txt", MKGP2PC_FRAME_TRACE="trace.txt", MKGP2PC_ALLOW_CPU="1",
+               MKGP2PC_SCRIPT_FILE="script.txt", MKGP2PC_FRAME_TRACE="trace.txt", MKGP2PC_ALLOW_CPU="1",
                MKGP2PC_BACKEND="vulkan", LP_NUM_THREADS="2")
-    for k in ("MKGP2PC_SCRIPT", "MKGP2PC_BACKUP_FILE", "MKGP2PC_TRAIL_FILE", "MKGP2PC_ASPECT", "MKGP2PC_HIRES",
+    if card:  # none at the start: the play buys one
+        env["MKGP2PC_CARD_FILE"] = "card.bin"
+    for k in ("MKGP2PC_SCRIPT", "MKGP2PC_BACKUP_FILE", "MKGP2PC_TRAIL_FILE", "MKGP2PC_CARD_FILE" if not card else "", "MKGP2PC_ASPECT", "MKGP2PC_HIRES",
               "MKGP2PC_CONTROL", "MKGP2PC_MSAA"):
         env.pop(k, None)
     if wine:
@@ -102,20 +115,39 @@ def run(exe, wine, iso, work, display, timeout):
     return open(path).read().splitlines() if os.path.exists(path) else []
 
 
-def read_reference():
-    out = []
-    for line in open(REFERENCE):
-        if line.strip() and not line.startswith("#"):
+def card_hash(work):
+    path = os.path.join(work, "card.bin")
+    return hashlib.sha1(open(path, "rb").read()).hexdigest()[:16] if os.path.exists(path) else "none"
+
+
+def read_reference(play="gp"):
+    out, card = [], None
+    for line in open(os.path.join(TESTS, PLAYS[play][1])):
+        if line.startswith("card "):
+            card = line.split()[1]
+        elif line.strip() and not line.startswith("#"):
             r, h = line.split()
             out.append((int(r), h))
-    return out
+    return out, card
 
 
-def check(lines, where):
+def write_reference(lines, work, play="gp"):
+    name, ref, end, card = PLAYS[play]
+    with open(os.path.join(TESTS, ref), "w") as f:
+        f.write(f"# motion_check.py: sha1 (16 digits) of every {BLOCK} lines of MKGP2PC_FRAME_TRACE without L/T/S\n"
+                f"# (first retrace of the block, hash), retraces 1 to {end} of port/tests/motion/{name}\n")
+        if card:
+            f.write(f"card {card_hash(work)}\n")
+        for r, h in blocks(lines[:end]):
+            f.write(f"{r} {h}\n")
+
+
+def check(lines, where, play="gp"):
     """(passed, text)"""
+    END = PLAYS[play][2]
     if len(lines) < END:
         return False, f"the trace stops at retrace {len(lines)} of {END} ({where}/log.txt)"
-    got, want = blocks(lines[:END]), read_reference()
+    (want, card), got = read_reference(play), blocks(lines[:END])
     for (r, a), (_, b) in zip(got, want):
         if a != b:
             first = "\n      ".join(lines[r - 1:r + 2])
@@ -124,8 +156,10 @@ def check(lines, where):
                            f"before (this tool with --exe and --work elsewhere, then `cmp` the two trace.txt)")
     if len(got) != len(want):
         return False, f"{len(got)} blocks, the reference has {len(want)}"
+    if card is not None and card_hash(where) != card:
+        return False, f"the trace is the reference's, the card the game wrote is not ({where}/card.bin)"
     tail = lines[END - 1].split()
-    return True, f"{END} retraces as the reference (race TIME bits {tail[4]})"
+    return True, f"{END} retraces as the reference (race TIME bits {tail[4]})" + (", the same card" if card else "")
 
 
 def main():
@@ -137,6 +171,7 @@ def main():
     ap.add_argument("--display", type=int, default=150, help="Xvfb display")
     ap.add_argument("--timeout", type=int, default=900, help="seconds for the run")
     ap.add_argument("--update", action="store_true", help="write the reference from this run")
+    ap.add_argument("--play", choices=sorted(PLAYS), default="gp", help="gp (default) or card")
     args = ap.parse_args()
     if not args.iso:
         ap.error("no disc image: --iso or MKGP2_ISO")
@@ -144,20 +179,19 @@ def main():
     if not os.path.exists(exe):
         print(f"motion: no {exe}", file=sys.stderr)
         return 1
-    work = os.path.abspath(args.work or os.path.join(ROOT, "build", "motion_check", "wine" if args.wine else "linux"))
-    lines = run(exe, args.wine, args.iso, work, args.display, args.timeout)
+    work = os.path.abspath(args.work or os.path.join(ROOT, "build", "motion_check",
+                                                     ("wine" if args.wine else "linux") + ("" if args.play == "gp" else "-" + args.play)))
+    timeout = args.timeout * (4 if args.play == "card" and args.timeout == 900 else 1)
+    lines = run(exe, args.wine, args.iso, work, args.display, timeout, args.play)
+    END = PLAYS[args.play][2]
     if args.update:
         if len(lines) < END:
             print(f"motion: the trace stops at retrace {len(lines)} of {END} ({work}/log.txt)", file=sys.stderr)
             return 1
-        with open(REFERENCE, "w") as f:
-            f.write(f"# motion_check.py: sha1 (16 digits) of every {BLOCK} lines of MKGP2PC_FRAME_TRACE without L/T/S\n"
-                    f"# (first retrace of the block, hash), retraces 1 to {END} of port/tests/motion/gp.txt\n")
-            for r, h in blocks(lines[:END]):
-                f.write(f"{r} {h}\n")
-        print(f"motion: a new reference from {END} retraces ({os.path.relpath(REFERENCE, ROOT)})")
+        write_reference(lines, work, args.play)
+        print(f"motion: a new reference from {END} retraces (port/tests/motion/{PLAYS[args.play][1]})")
         return 0
-    passed, text = check(lines, work)
+    passed, text = check(lines, work, args.play)
     print(f"motion: {'PASS' if passed else 'FAIL'}: {text}")
     return 0 if passed else 1
 

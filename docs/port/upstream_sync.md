@@ -238,7 +238,7 @@ sync; the checks below do.
    link):
 
    ```
-   python3 port/tools/windows_check.py --iso <image> --build
+   python3 port/tools/windows_check.py --iso <image> --build --with card
    python3 port/tools/float_ops_diff.py
    ```
 
@@ -247,7 +247,10 @@ sync; the checks below do.
    pictures and the motion check (a race whose karts and random numbers
    must match `port/tests/motion/gp.ref`; a sync should never move them, and
    if one does, find the upstream change that did, as for the pictures:
-   [`crash_trail.md`](crash_trail.md), "The motion check"). The second compares the float operations of the two builds (0
+   [`crash_trail.md`](crash_trail.md), "The motion check"), and, with
+   `--with card`, the short play with the card (a card bought, a race to the
+   goal, the card written: `port/tests/motion/card.ref`; some 6 minutes more,
+   so a pull request's check leaves it out). The second compares the float operations of the two builds (0
    must differ). Alone on the machine, or the races take
    twice as long. This is where a fault only Windows has shows: another
    calling convention, structure layout or C library. A name the Windows link

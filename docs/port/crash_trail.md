@@ -158,10 +158,10 @@ What goes into `input.txt` and so comes back: the keys, a controller, the
 script's lines and the control port's buttons, wheel, pedals and
 `autodrive` (they reach the game through the same switches and pedals and
 are written down there), its `coin` and `card`. What does not: the control
-port's memory writes and calls (`w32`, `call`), and the other copies of a
-linked race (below).
+port's memory writes and calls (`w32`, `call`). What the other copies of a
+linked race sent is in the trail (below).
 
-A trail stops at 64 MB (some 8 hours of play), between two entries; the log
+A trail stops at 64 MB (some 6 hours of play, two of linked play), between two entries; the log
 says `trail: <n> KB kept, the limit; ... after retrace <r>`, and a playback
 goes by the wall clock from that retrace (`trail: out of step at retrace
 <r>: the recorded times are used up`). `MKGP2PC_TRAIL_KB=<n>` sets a lower
@@ -234,33 +234,88 @@ the same `trail.bin` on the Linux build went out of step at retrace 0
 (`trail: out of step at retrace 0: another caller ...`) and the run went on
 by the wall clock.
 
-### A linked race: not yet
+### A linked race
 
-A copy in a linked race cannot be played back alone, and recording what it
-received is more than an addition to the trail, so it was left for now
-(2027-01-01). What it would take:
+Since 2027-01-01 a copy of a linked race plays back alone, from its own
+folder: the trail also keeps what the link gave the game (the link
+journal, `port/platform/triforce/linkjournal.c`), and a playback opens no
+socket and hands the game the same answers instead.
 
-- What the other copies sent reaches the game through the media board's
-  socket commands (`port/platform/triforce/mediaboard.c` hands them to
-  `netlink.c`): connect, accept, receive, select, with answers that come
-  some retraces later (`mkgp2pc_mediaboard_tick`). The link keeps its own
-  clock (`now_ms`, the host's monotonic clock, not `OSGetTime`) for its
-  time-outs and its resends, and reads real sockets.
-- `port/platform/triforce/linkflow.c` asks the link which cabinet numbers
-  are heard and taken (`mkgp2pc_netlink_heard_mask`, `_claim`, `_nonce`,
-  `_address_ok`, `_mismatch`) and chooses screens by the answers.
-- So a recording has to sit at the media board: every answer packet with
-  its result, the bytes each receive copies into the board's memory, and
-  when it was delivered (the main thread's lock count, as for the sound
-  steps), plus each answer of those `linkflow.c` questions. A playback would
-  then leave the network closed and hand the game the same answers at the
-  same places. That is a second recorder and player of its own, beside the
-  trail, with the camera's connection (the same commands) to keep apart,
-  and it has to be tried with two copies and with the link's loss and delay
-  options.
+The game sees the link in two places only:
 
-Until then, a linked race is traced from the folders of both copies as in
-the rehearsal (below): the `where` lines, the stacks and the memory.
+- the media board's requests (connect, accept, send, receive, select,
+  close...), which the board library sends one at a time from its own
+  thread in the order the game made them (`mediaboard.c` to `netlink.c`).
+  The journal keeps, for request number k, its answer and result and every
+  block the link wrote into the board's memory for it (what a receive
+  copied in: the other cabinets' data). A request that waits
+  (`mkgp2pc_mediaboard_tick`) is kept when it ends. When the game's thread
+  sees the answer is the trail's part, as for every answer of the board.
+- the questions the game's thread asks the link directly: which cabinet
+  numbers are heard and taken, the link's clock, whether a start is due,
+  the round trip, the room's state (`netlink.c`, `linkflow.c`; each has a
+  letter in the journal). They come in the same order in a playback, and
+  the journal keeps each answer. If a playback asks another question than
+  the recorded run, the log says `link journal: out of step at retrace
+  <r>: ...` and the link answers nothing from there on.
+
+What the link does on its own (announcements, resends, the room server,
+the time-outs) does not run in a playback. The parts of `netlink.c` that
+only work on the game's memory (the own kart, the start) still do.
+
+Play back as in Step 3, and leave `MKGP2PC_LINK` as `state.txt` says
+(`1`, and the same room and cabinet settings): with the link off, the game
+asks other questions and the playback goes out of step at once. The other
+copies are not needed, nor any network.
+
+**Measured** on Linux (2027-01-01), two copies linked on one machine by
+`link_soak.py --gfx` (entry, a race on autodrive with items, the goal),
+dumps every 3000 retraces, the last dump of each copy played back alone as
+fast as possible:
+
+- the host and the client each had the same trace as their recorded run on
+  all 17 998 retraces (the entry, the race, the goal);
+- the same with the link's test options for a bad line (80 ms round trip,
+  30 ms of jitter, 5 % of the packets lost): both copies again the same on
+  all 17 998 retraces. The first try went apart on the client at the
+  entry: those options drew their numbers from the C library's `rand()`,
+  which is the game's own random numbers (`Rand15`), so a test with loss
+  changed the game's randomness (and a playback, which sends nothing,
+  did not). They have their own numbers now (`wire_random` in
+  `netlink.c`).
+
+**What it holds.** Everything that came over the link is in `trail.bin`,
+so a folder of a linked race carries:
+
+- the other players' photos (the camera pictures the copies exchange at the
+  entry), their names and what their cards show at the entry, their kart
+  and character choices, and every frame of their karts' positions, inputs
+  and items in the race;
+- the room's name and the cabinets' numbers and addresses as the link saw
+  them;
+- this cabinet's own camera pictures: the camera is a web server reached
+  through the same board requests, so its pictures are kept too, in a solo
+  game as well (only when a camera source is set, `MKGP2PC_CAMERA`).
+
+A folder was already private (the memory, the card); with this it holds
+the other players' data too. It stays on the player's machine and the
+developer's, and never goes into a repository or an issue.
+
+**Size.** The blocks change little from one frame to the next, so each is
+kept as its difference to the last block written at the same address
+(runs of unchanged bytes are a count): the journal of a 5-minute linked
+play was 1.0 to 1.3 MB on the host and 1.7 to 2.0 MB on the client (raw
+the client's was 6.6 MB): 12 to 24 MB an hour, beside some 10 MB an hour
+for the rest of the trail. A game without the link adds about 1.5 MB an
+hour (the board requests the game makes anyway, one byte each). The
+trail's limit of 64 MB is reached after about two hours of linked play
+(some 6 hours of play without the link); after that a playback goes by the
+wall clock (Step 3). A normal run only records: per frame it compares a
+few hundred bytes with the last ones and appends the difference, in
+memory. The linked races of the measurements above passed `link_soak.py`
+(race clock 0.44 to 0.48 of real time under the software renderer, input
+delay 32 to 39 ms on average); a side-by-side timing against a build
+without the journal was not made.
 
 ### Why the race drifted, and what the trail keeps
 
@@ -285,6 +340,7 @@ whole run:
 - which of the main thread's questions for an answer of the media board
   (`NetChan_HasReply`, `port/patches/src/triforce/amnet.c.patch`) found
   one.
+- what the link gave the game: the link journal ("A linked race" above).
 
 A playback hands the same times back to the main thread, caller by caller,
 and runs the sound steps on the main thread at the same lock count, and
@@ -292,7 +348,7 @@ gives the media board's answers at the same questions. If the
 game asks from another caller than in the recording, or the trail runs out,
 the log says `trail: out of step at retrace <r>: ...` and the clock is the
 wall clock from there on. A normal run only records: it reads the same
-clock as before, a few bytes a frame (about 8 MB an hour, in memory until a
+clock as before, a few bytes a frame (about 10 MB an hour with the link journal of a game without the link, in memory until a
 dump writes it). Measured on Linux against main: boot to retrace 5400 of the
 Grand Prix as fast as possible took 53.0 to 54.0 s with and without the
 trail, and at normal speed the race's TIME at retrace 5400 was in the same
@@ -353,6 +409,26 @@ python3 port/tools/windows_check.py --iso <image> --only motion   # the Windows 
 
 and commits `port/tests/motion/gp.ref` with the change, with a line in the
 pull request on why the karts move differently now.
+
+### The card play
+
+`motion_check.py --play card` plays `port/tests/motion/card.txt` instead:
+two coins, a new card bought, the menus, a Grand Prix race driven by the
+control port's `autodrive` to the goal, the results, the card written and
+taken out, and the title again (20 640 retraces). Besides the trace, the
+card the game wrote has to be the reference's (`card.ref` keeps a hash of
+it, not the card). The script is the `input.txt` of a dump of such a play
+recorded with `card_life.py` (`MKGP2PC_FRAME_CLOCK=1`): the wheel of the
+autodrive is in it line by line, as `ctl:autodrive_on` in a script steers
+a little differently from the frame it starts (3 retraces later the karts
+were apart). Played back by script it had the same trace as the recorded
+play on all 20 640 retraces, and the same card.
+
+It takes some 6 minutes on Linux (three times the Grand Prix), so a pull
+request's `windows_check.py` leaves it out; the daily sync runs it
+(`windows_check.py --with card`, both builds), and so can a change of the
+card's code (`--only card`). A new reference: `motion_check.py --play card
+--update`.
 
 ## The rehearsal of 2027-01-01
 
