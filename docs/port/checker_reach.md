@@ -557,7 +557,9 @@ differences of these plays came from an executable built before PR 264: in
 constructor the values are written one word off, the checker taking a
 virtual table a freed object left behind for an object with its table behind
 its members, which PR 264 fixed. `Sprite::Load` (1 on the port, 0 on the
-console, in the only call that does not open a file) is thought to be the
-same, not yet rerun. The plays: `ta_cup3_round5` (`Sprite::Load`),
-`ta_cup5_round4` (`FlowPanel`), `ta_cup8_round1` (`clFilterNode::Draw`,
-`clCSSceneCoinMilage::Update`, the TEV functions).
+console, in the only call that does not open a file), `clFilterNode::Draw`
+and `clCSSceneCoinMilage::Update` were the same. The plays were rerun on main
+of 2027-01-01: `ta_cup3_round5` (`Sprite::Load`), `ta_cup5_round4`
+(`FlowPanel`), `ta_cup8_round1` (`clFilterNode::Draw`,
+`clCSSceneCoinMilage::Update`, the TEV functions), `ta_cup5_round1` and
+`ta_cup5_round2` (`TObjMakeTExp`): no difference but the known lines.
