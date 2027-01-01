@@ -109,6 +109,8 @@ enum { E_BADF = 9, E_INVAL = 22, E_NFILE = 23, E_WOULDBLOCK = 35, E_NETDOWN = 50
 #define MAX_CABINETS 4
 #define ANNOUNCE_SIZE 12
 #define VERSION_SIZE 32 /* the version datagram after each announcement (version_build) */
+#define CLAIM_SIZE 16   /* "MKGP2PCC", the claimed cabinet's game address, a nonce (mkgp2pc_netlink_claim) */
+#define CLAIM_KEEP 1500 /* ms a claim heard counts */
 
 typedef enum { FREE, FRESH, LISTENING, CONNECTING, CONNECTED, CAMERA } Kind;
 
@@ -148,6 +150,13 @@ static HostSocket s_observe = NO_SOCKET; /* hears the announcements without a ca
 static uint64_t s_heard[MAX_CABINETS];   /* when each cabinet was last heard; 0 never */
 static uint64_t s_probeAt;               /* the next local_probe */
 static unsigned s_probeFailed[MAX_CABINETS]; /* probes in a row that found the port taken */
+static HostSocket s_claim = NO_SOCKET;   /* the port of the number this copy is claiming (mkgp2pc_netlink_claim) */
+static int s_claimIndex = -1;
+static uint32_t s_claimNonce;
+static int s_claimBindFails;
+static uint64_t s_claimSent;
+static uint64_t s_claimHeardAt[MAX_CABINETS];   /* another copy's claim of each number, when last heard */
+static uint32_t s_claimHeardNonce[MAX_CABINETS]; /* and the smallest nonce among those heard lately */
 static int s_active = 1; /* mkgp2pc_netlink_set_active */
 static uint64_t s_announced;
 static int s_state; /* 0 not looked at, 1 on, -1 off */
@@ -723,6 +732,9 @@ static void announce_input(const uint8_t* msg, const struct sockaddr_in* from, u
 /* Everything that has arrived at one of the two ports. */
 static void version_input(const uint8_t* v, uint64_t now);
 
+static void claim_input(const uint8_t* d, uint64_t now);
+void mkgp2pc_netlink_claim_end(void);
+
 static void wire_input(HostSocket source, uint64_t now) {
   uint8_t d[HEADER + MSS + 64]; /* room for a relay's framing */
   struct sockaddr_in from;
@@ -747,6 +759,8 @@ static void wire_input(HostSocket source, uint64_t now) {
       announce_input(d, &from, now);
     } else if (n == VERSION_SIZE && memcmp(d, "MKGP2PCV", 8) == 0) {
       version_input(d, now);
+    } else if (n == CLAIM_SIZE && memcmp(d, "MKGP2PCC", 8) == 0) {
+      claim_input(d, now);
     } else if (n >= 4 && memcmp(d, "MKL2", 4) == 0 && source == s_announce && s_active) {
       chan_input(d, n, &from, now);
     } else {
@@ -825,7 +839,12 @@ static void local_probe(uint64_t now) {
   s_probeAt = now + 600 + (pause >> 16) % 700;
   for (int k = 0; k < MAX_CABINETS; k++) {
     struct sockaddr_in a;
-    HostSocket s = socket(AF_INET, SOCK_DGRAM, 0);
+    HostSocket s;
+    if (k == s_claimIndex && s_claim != NO_SOCKET) {
+      s_probeFailed[k] = 0; /* this copy holds it */
+      continue;
+    }
+    s = socket(AF_INET, SOCK_DGRAM, 0);
     if (s == NO_SOCKET) {
       return;
     }
@@ -839,6 +858,163 @@ static void local_probe(uint64_t now) {
     }
     close_host(s);
   }
+}
+
+/* ---- claiming a cabinet number (network versus on demand, linkflow.c) ------
+ *
+ * The link sleeps at the title, so a copy coming to the network entry
+ * screen hears only the cabinets already in a game. Two players who press
+ * start in the same instant on two PCs found the same number free, both
+ * took cabinet 1, did not listen to each other's announcements (their own
+ * number) and each played alone; on one PC the port probes of copies
+ * without a number could make a number look taken for an instant. So a
+ * number is claimed first, for half a second:
+ *  - on this PC by binding its port, which only one copy can hold (a bind
+ *    that fails is tried again on later frames: another copy's probe holds
+ *    a port only for a moment);
+ *  - towards the other PCs by a claim datagram every 100 ms to the port
+ *    everybody listens on: whoever hears a claim of its number with a
+ *    smaller nonce gives the number up and claims the next free one; a
+ *    copy that has the number already announces itself at once.
+ * Builds without this drop the claim datagram as not understood; their
+ * announcement, which they send at once when they take a number, makes a
+ * claiming copy give the number up just the same. */
+static void claim_input(const uint8_t* d, uint64_t now) {
+  int index = cabinet_index(d + 8);
+  uint32_t nonce;
+  memcpy(&nonce, d + 12, 4);
+  if (index < 0) {
+    return;
+  }
+  if (index == s_claimIndex && nonce == s_claimNonce) {
+    return; /* this copy's own, back through the broadcast */
+  }
+  if (index == s_announceIndex && s_announce != NO_SOCKET) {
+    s_announced = 0; /* the number is ours: say so now, not in up to a second */
+    return;
+  }
+  if (s_claimHeardAt[index] == 0 || now - s_claimHeardAt[index] > CLAIM_KEEP || nonce < s_claimHeardNonce[index]) {
+    s_claimHeardNonce[index] = nonce;
+  }
+  s_claimHeardAt[index] = now;
+}
+
+static void claim_send(uint64_t now) {
+  uint8_t msg[CLAIM_SIZE];
+  int on = 1;
+  struct sockaddr_in to;
+  memcpy(msg, "MKGP2PCC", 8);
+  msg[8] = 192;
+  msg[9] = 168;
+  msg[10] = 29;
+  msg[11] = (uint8_t)(150 + s_claimIndex);
+  memcpy(msg + 12, &s_claimNonce, 4);
+  s_claimSent = now;
+  setsockopt(s_claim, SOL_SOCKET, SO_BROADCAST, (const char*)&on, sizeof(on));
+  memset(&to, 0, sizeof(to));
+  to.sin_family = AF_INET;
+  to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+  to.sin_port = htons((uint16_t)OBSERVE_PORT);
+  sendto(s_claim, (const char*)msg, sizeof(msg), 0, (struct sockaddr*)&to, sizeof(to));
+  for (int k = 0; k < MAX_CABINETS; k++) { /* a cabinet named by hand, which a broadcast may not reach */
+    if (s_peer[k].fixed) {
+      to.sin_addr = s_peer[k].host;
+      to.sin_port = s_peer[k].port;
+      sendto(s_claim, (const char*)msg, sizeof(msg), 0, (struct sockaddr*)&to, sizeof(to));
+    }
+  }
+}
+
+/* Bit k: another copy claimed cabinet k+1 lately with a smaller nonce than
+ * `nonce`, or announced it (heard in the last 3 s). */
+unsigned mkgp2pc_netlink_claimed_mask(uint32_t nonce) {
+  unsigned mask = 0;
+  uint64_t now = now_ms();
+  if (!configured()) {
+    return 0;
+  }
+  for (int k = 0; k < MAX_CABINETS; k++) {
+    if (s_claimHeardAt[k] != 0 && now - s_claimHeardAt[k] <= CLAIM_KEEP && s_claimHeardNonce[k] < nonce) {
+      mask |= 1u << k;
+    }
+    if (k != s_announceIndex && s_heard[k] != 0 && now - s_heard[k] < 3000) {
+      mask |= 1u << k; /* local_probe leaves the number claimed alone: this is another copy's announcement */
+    }
+  }
+  return mask;
+}
+
+/* One frame of claiming cabinet index+1 with `nonce`. 0: nothing against
+ * it so far; 1: another copy has it or claims it first; -1: its port stays
+ * taken on this PC. */
+int mkgp2pc_netlink_claim(int index, uint32_t nonce) {
+  uint64_t now;
+  if (!configured() || s_state != 1 || index < 0 || index >= MAX_CABINETS) {
+    return -1;
+  }
+  now = now_ms();
+  if (index != s_claimIndex || nonce != s_claimNonce) {
+    mkgp2pc_netlink_claim_end();
+    s_claimIndex = index;
+    s_claimNonce = nonce;
+    s_claimBindFails = 0;
+  }
+  if (s_claim == NO_SOCKET) {
+    struct sockaddr_in a;
+    s_claim = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s_claim == NO_SOCKET) {
+      return -1;
+    }
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_ANY);
+    a.sin_port = htons((uint16_t)(s_base + 64 + index));
+    if (bind(s_claim, (struct sockaddr*)&a, sizeof(a)) != 0) {
+      close_host(s_claim);
+      s_claim = NO_SOCKET;
+      return ++s_claimBindFails >= 6 ? -1 : 0;
+    }
+    non_blocking(s_claim);
+    no_reset_reports(s_claim);
+    s_claimSent = 0;
+  }
+  observe_open();
+  wire_input(s_observe, now);
+  wire_input(s_claim, now);
+  if (s_claimSent == 0 || now - s_claimSent >= 100) {
+    claim_send(now);
+  }
+  return (mkgp2pc_netlink_claimed_mask(nonce) >> index) & 1;
+}
+
+/* A number for a claim, different in every copy and every time: the
+ * process, the clock to the microsecond and a counter, mixed. */
+unsigned mkgp2pc_netlink_nonce(void) {
+  static uint64_t count;
+  uint64_t x;
+#ifdef _WIN32
+  LARGE_INTEGER c;
+  QueryPerformanceCounter(&c);
+  x = (uint64_t)c.QuadPart ^ ((uint64_t)GetCurrentProcessId() << 32);
+#else
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  x = (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec ^ ((uint64_t)getpid() << 32);
+#endif
+  x += ++count * 0x9E3779B97F4A7C15ull; /* splitmix64 */
+  x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+  x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+  x ^= x >> 31;
+  return (uint32_t)x;
+}
+
+/* The claim is given up (or was not needed): its port is let go. */
+void mkgp2pc_netlink_claim_end(void) {
+  if (s_claim != NO_SOCKET) {
+    close_host(s_claim);
+    s_claim = NO_SOCKET;
+  }
+  s_claimIndex = -1;
 }
 
 static void announce_open(void) {
@@ -856,7 +1032,14 @@ static void announce_open(void) {
   if (index < 0) {
     return;
   }
-  s_announce = socket(AF_INET, SOCK_DGRAM, 0);
+  if (s_claim != NO_SOCKET && s_claimIndex == index) {
+    s_announce = s_claim; /* claimed (mkgp2pc_netlink_claim): the port is this copy's already */
+    s_claim = NO_SOCKET;
+    s_claimIndex = -1;
+  } else {
+    mkgp2pc_netlink_claim_end();
+    s_announce = socket(AF_INET, SOCK_DGRAM, 0);
+  }
   if (s_announce == NO_SOCKET) {
     return;
   }
@@ -865,7 +1048,7 @@ static void announce_open(void) {
   a.sin_family = AF_INET;
   a.sin_addr.s_addr = htonl(INADDR_ANY);
   a.sin_port = htons((uint16_t)(s_base + 64 + index));
-  if (bind(s_announce, (struct sockaddr*)&a, sizeof(a)) != 0) {
+  if (!bound_to(s_announce, s_base + 64 + index) && bind(s_announce, (struct sockaddr*)&a, sizeof(a)) != 0) {
     uint64_t start = now_ms(); /* a copy without a number may be looking at the port this instant (local_probe) */
     while (now_ms() - start < 3 && bind(s_announce, (struct sockaddr*)&a, sizeof(a)) != 0) {
     }
@@ -1060,6 +1243,7 @@ static void announce_tick(uint64_t now) {
   observe_open();
   wire_input(s_observe, now);
   mkgp2pc_meet_tick((uintptr_t)s_announce, s_announce != NO_SOCKET ? s_announceIndex : -1, now);
+  wire_input(s_claim, now); /* copies on this PC announce to the port claimed as well */
   if (s_announce == NO_SOCKET) {
     if (now >= s_probeAt) {
       local_probe(now);
@@ -2206,6 +2390,7 @@ void mkgp2pc_netlink_set_active(int on) {
       s_announce = NO_SOCKET;
     }
     s_announceIndex = -1;
+    mkgp2pc_netlink_claim_end();
     memset(s_address, 0, sizeof(s_address));
     for (int k = 0; k < MAX_CABINETS; k++) {
       if (!s_peer[k].fixed) {

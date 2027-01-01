@@ -48,6 +48,10 @@ void mkgp2pc_netlink_set_active(int on);
 unsigned mkgp2pc_netlink_heard_mask(void);
 int mkgp2pc_netlink_mismatch(void);
 int mkgp2pc_netlink_address_ok(void);
+unsigned mkgp2pc_netlink_claimed_mask(unsigned nonce);
+int mkgp2pc_netlink_claim(int index, unsigned nonce);
+void mkgp2pc_netlink_claim_end(void);
+unsigned mkgp2pc_netlink_nonce(void);
 
 static int s_onDemand = -1;
 static int s_choosing; /* the question is on the screen */
@@ -64,6 +68,11 @@ static int s_counting; /* the entry screen's timer has been seen running */
 static int s_frames;   /* frames of the entry screen so far */
 static float s_timer;  /* the entry screen's timer as last seen */
 static int s_lobbyDrawn;
+static int s_claiming;     /* a cabinet number is being claimed (mkgp2pc_linkflow_begin) */
+static int s_claimId;      /* the number */
+static int s_claimFrames;  /* frames it has been claimed with nothing against it */
+static unsigned s_nonce;   /* this claim's nonce: the smaller wins */
+#define CLAIM_FRAMES 30    /* half a second: five claim datagrams (netlink.c) */
 
 /* MKGP2PC_LINK_MODE, set before the start (the launcher's 通信 page):
  *   solo     no question, a coin goes on alone (also when not set)
@@ -111,6 +120,10 @@ void mkgp2pc_linkflow_boot(void) {
 
 /* The attract loop starts (clFlowTitle): a network game, if any, is over. */
 void mkgp2pc_linkflow_idle(void) {
+  if (s_claiming) {
+    s_claiming = 0;
+    mkgp2pc_netlink_claim_end();
+  }
   s_choosing = 0;
   s_network = 0;
   s_go = 0;
@@ -120,7 +133,9 @@ void mkgp2pc_linkflow_idle(void) {
 }
 
 int mkgp2pc_linkflow_network(void) { return s_network; }
-int mkgp2pc_linkflow_choosing(void) { return s_choosing; }
+/* The question is up, or the number for network versus is being claimed:
+ * clFlowTitle asks mkgp2pc_linkflow_choose every frame. */
+int mkgp2pc_linkflow_choosing(void) { return s_choosing || s_claiming; }
 
 /* The coin was confirmed: put the question up. */
 void mkgp2pc_linkflow_ask(void) {
@@ -160,7 +175,11 @@ void mkgp2pc_linkflow_draw(void) {
  * network versus. MKGP2PC_NET_CHOICE=1 or 2 answers at once (for scripted
  * runs). */
 int mkgp2pc_linkflow_choose(int left, int right, int decide) {
-  const char* e = getenv("MKGP2PC_NET_CHOICE");
+  const char* e;
+  if (s_claiming && !s_choosing) {
+    return 2; /* network versus, still claiming the number: go on with it */
+  }
+  e = getenv("MKGP2PC_NET_CHOICE");
   int scripted = e != NULL && (e[0] == '1' || e[0] == '2');
   if (scripted) {
     s_cursor = e[0] - '1';
@@ -194,37 +213,89 @@ int mkgp2pc_linkflow_choose(int left, int right, int decide) {
 /* Network versus was chosen: link on, and the cabinet number to take: the
  * lowest one not heard, starting after `taken` (0 for the first try; the
  * number just tried when mkgp2pc_netlink_address_ok() said no); with a room
- * first the one its server gives. 0: all four are in use. */
-int mkgp2pc_linkflow_begin(int taken) {
-  unsigned heard;
-  int id, room = 0;
-  mkgp2pc_netlink_set_active(1);
-  heard = mkgp2pc_netlink_heard_mask();
-  if (taken == 0 && mkgp2pc_meet_on()) {
-    /* With a room the players are not heard before the link is on, and all
-     * of them would take cabinet 1: the room's server says which number is
-     * free (the one it gave at boot if nobody took it since). It forgot this
-     * copy while the link slept, so ask again. Waits for the answer, five
-     * seconds at most (twice), as at boot. */
-    room = mkgp2pc_meet_boot_id(mkgp2pc_meet_given());
-    if (room >= 1 && room <= 4 && (heard & (1u << (room - 1))) == 0) {
-      taken = room - 1;
-    }
-  }
-  for (id = taken + 1; id <= 4; id++) {
-    if ((heard & (1u << (id - 1))) == 0) {
-      s_network = 1;
-      s_go = 0;
-      s_counting = 0;
-      s_frames = 0;
-      fprintf(stderr, "link: network versus, this copy is cabinet %d\n", id);
+ * first the one its server gives. 0: all four are in use.
+ *
+ * The first try claims the number before it is taken (netlink.c, "claiming
+ * a cabinet number"): -1 while that goes on. clFlowTitle calls again on the
+ * next frames (mkgp2pc_linkflow_choosing) until a number is settled; one
+ * that another copy has or claims first is given up for the next free one.
+ * Players who press start in the same instant, on one PC or on several,
+ * then get numbers of their own instead of one number each playing alone. */
+static int first_free(int after, unsigned taken) {
+  for (int id = after + 1; id <= 4; id++) {
+    if ((taken & (1u << (id - 1))) == 0) {
       return id;
     }
   }
+  return 0;
+}
+
+static int none_free(void) {
+  s_claiming = 0;
+  mkgp2pc_netlink_claim_end();
   s_network = 0;
   mkgp2pc_netlink_set_active(0);
   fprintf(stderr, "link: network versus: four cabinets are already there\n");
   return 0;
+}
+
+static int settled(int id) {
+  s_claiming = 0;
+  s_network = 1;
+  s_go = 0;
+  s_counting = 0;
+  s_frames = 0;
+  fprintf(stderr, "link: network versus, this copy is cabinet %d\n", id);
+  return id;
+}
+
+int mkgp2pc_linkflow_begin(int taken) {
+  unsigned heard;
+  int room = 0, r;
+  if (taken != 0) { /* the port of the number settled was not free after all: the next one at once */
+    int id;
+    s_claiming = 0;
+    mkgp2pc_netlink_claim_end();
+    id = first_free(taken, mkgp2pc_netlink_heard_mask());
+    return id != 0 ? settled(id) : none_free();
+  }
+  if (!s_claiming) {
+    mkgp2pc_netlink_set_active(1);
+    heard = mkgp2pc_netlink_heard_mask();
+    if (mkgp2pc_meet_on()) {
+      /* With a room the players are not heard before the link is on, and all
+       * of them would take cabinet 1: the room's server says which number is
+       * free (the one it gave at boot if nobody took it since). It forgot this
+       * copy while the link slept, so ask again. Waits for the answer, five
+       * seconds at most (twice), as at boot. */
+      room = mkgp2pc_meet_boot_id(mkgp2pc_meet_given());
+      if (room >= 1 && room <= 4 && (heard & (1u << (room - 1))) == 0) {
+        taken = room - 1;
+      }
+    }
+    s_nonce = mkgp2pc_netlink_nonce();
+    s_claimId = first_free(taken, heard | mkgp2pc_netlink_claimed_mask(s_nonce));
+    if (s_claimId == 0) {
+      return none_free();
+    }
+    s_claiming = 1;
+    s_claimFrames = 0;
+  }
+  r = mkgp2pc_netlink_claim(s_claimId - 1, s_nonce);
+  if (r != 0) {
+    int next = first_free(s_claimId, mkgp2pc_netlink_heard_mask() | mkgp2pc_netlink_claimed_mask(s_nonce));
+    fprintf(stderr, "link: cabinet %d is another copy's, trying %d\n", s_claimId, next);
+    if (next == 0) {
+      return none_free();
+    }
+    s_claimId = next;
+    s_claimFrames = 0;
+    return -1;
+  }
+  if (++s_claimFrames < CLAIM_FRAMES) {
+    return -1;
+  }
+  return settled(s_claimId);
 }
 
 /* PCBComm_UpdateSyncPhase1, on the cabinet that counts the entry screen's

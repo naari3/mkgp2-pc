@@ -107,7 +107,7 @@ def main():
             c.send("wait 600")
         for c in cs:
             c.send("coin")
-            time.sleep(1)  # a second apart, as players do: copies on one PC that take their numbers at once may miss each other
+            time.sleep(1)  # a second apart, as players do
         cs[0].send("wait 300")
         # bring every copy into the entry screen (scene 7; the title waits for
         # the start button after the coin) before going on: a slow copy (the

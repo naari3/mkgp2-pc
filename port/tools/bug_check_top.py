@@ -68,7 +68,6 @@ def check_hud(args):
     """The race panels as they leave the screen after the goal (rank, face,
     time, lap), and the time digits that stop 1 to the left."""
     rep = G.Report("original_bugs.md")
-    value = "this->%s.ptr_->value"
     probes = [
         {"name": "rank", "loc": "clRnkDisp::Update", "cond": "this->state >= 4 && this->state != 8",
          "vals": {"state": "this->state", "scale": "*this->scale.ptr_", "slide": "*this->slide.ptr_"}},
@@ -114,7 +113,6 @@ def check_hud(args):
     rep.agree("the digits' slide-out hides sprites 0 to 3 only; the others stay left of the screen (clRecDisp.cpp)",
               (4, 5, 6, 7, 8, 9) in still and not any(r["on5"] for r in left),
               "shown after the slide-out: %s, x %s" % (sorted(still)[:3], left[-1]["x5"] if left else None))
-    moved = sorted({r["x5"] - r["x"] for r in digits if r["state"] == 1 and r["f"] > run.records("digits")[0]["f"] + 40})
     first = sorted({(r["obj"], r["x5"] - r["x"]) for r in digits if r["state"] == 5 and r["f"] == [q for q in digits if q["state"] == 5][0]["f"]})
     rep.agree("the time digits stop at an offset of 1, not 0 (clRecDisp.cpp)",
               any(d == 50 for _, d in first) and any(d == 51 for _, d in first),

@@ -1199,8 +1199,12 @@ def check_round_tile(args):
         rep.unseen("tile 2 flipped", "no tile was selected")
         return rep
     seen = sorted({(r["index"], r["dy"], r["y"]) for r in rs})
-    rep.agree("the selected tile 2 moves up (dy < 0) where the others move down", any(i == 2 and d < 0 for i, d, y in seen),
-              "(tile, offset, row y) %s" % seen)
+    others = [(i, d) for i, d, y in seen if i != 2]
+    # the probe sees the selected tile only: the other tiles are judged by
+    # those the cursor passed over, if any
+    rep.agree("the selected tile 2 moves up (dy < 0) where the others move down",
+              any(i == 2 and d < 0 for i, d, y in seen) and all(d > 0 for i, d in others),
+              "(tile, offset, row y) %s%s" % (seen, "" if others else "; no other tile was selected"))
     return rep
 
 

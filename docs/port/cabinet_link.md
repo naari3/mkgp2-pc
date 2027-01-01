@@ -335,10 +335,10 @@ patches):
   up for three frames after the window opened; before that, holding the
   accelerator a quarter of a second longer than needed for the coin answered
   "1 PLAYER" unseen. "1 PLAYER" goes on
-  as the arcade program does alone. "NETWORK VS" switches the link on, takes
-  the lowest cabinet number that `mkgp2pc_netlink_heard_mask()` does not
-  report (the next one if `mkgp2pc_netlink_address_ok()` says the number was
-  taken at the same moment), writes it where the test menu keeps the PCB ID,
+  as the arcade program does alone. "NETWORK VS" switches the link on,
+  claims the lowest cabinet number that `mkgp2pc_netlink_heard_mask()` does
+  not report for half a second ("Start at the same moment" below), writes it
+  where the test menu keeps the PCB ID,
   and does what the arcade program does around its test menu:
   `PcbIdToIpAndModify`, `PcbComm_Shutdown`, `PCBComm_Init`. Then the entry
   screen.
@@ -375,6 +375,74 @@ an unknown word plays alone without a question; `ask` gives the question.
 Known gap: a copy only hears about a network game after choosing NETWORK VS
 itself; the arcade program's invitation in the attract loop (scene 6) does
 not appear, because the link of a waiting copy is off.
+
+### Start at the same moment (2027-01-01)
+
+Players who press start in the same instant ("one, two, three, go") did not
+always end up in one race. The link sleeps at the title, so a copy coming to
+the entry screen hears only the cabinets that are already in a game:
+
+- on several PCs (a LAN, measured with a network namespace per copy), two
+  copies that pressed start together both found every number free, both
+  took cabinet 1, ignored each other's announcements (their own number) and
+  each played alone: 2 of 2 tries with two copies;
+- on one PC, a copy without a number looks for the numbers taken by binding
+  their ports (`local_probe`), and another copy's probe holds a port for an
+  instant: once in five races with four copies coining in the same second,
+  the fourth copy found numbers 3 and 4 "in use", said "four cabinets are
+  already there" and played alone.
+
+Since 2027-01-01 the number is claimed before it is taken
+(`mkgp2pc_linkflow_begin`, netlink.c "claiming a cabinet number"): for 30
+frames the copy holds the number's port (only one copy on a PC can; a bind
+that fails is tried again on later frames) and sends a claim datagram
+(`MKGP2PCC`, the number and a random nonce) every 100 ms to the port every
+copy listens on. A copy that hears its number claimed with a smaller nonce,
+or announced, gives it up and claims the next free one; a copy that has the
+number already answers a claim with its announcement at once. The title
+waits those frames (`mkgp2pc_linkflow_choosing`, `PortStartNetwork` gives
+-1). Builds from before drop the claim datagram as not understood, and the
+announcement they send as soon as they take a number makes a claiming copy
+give that number up, so old and new builds still meet.
+
+`port/tools/coin_together.py` presses start on 2 to 4 copies in the same
+instant (`--spread S`: up to S seconds apart), checks the numbers and that
+every copy is in one race, and goes back to the title for the next try;
+`--lan` puts each copy in a network namespace of its own on one bridge,
+`--other-exe` runs some copies from another build. Results on Linux (no
+graphics build, MKGP2PC_HZ=60):
+
+| Copies | Where | Presses | Before | After |
+|---|---|---|---|---|
+| 2 | LAN | together | 0 of 2 in one race (both cabinet 1) | 3 of 3 |
+| 4 | LAN | together | 0 of 3 (cabinets 1, 1, 2, 2) | 10 of 10 |
+| 4 | one PC | together | 4 of 5 races (port/tools/vs_cards.py, coins in the same second) | 10 of 10 |
+| 3 | LAN | within 0.4 s | | 6 of 6 |
+| 4 | LAN | within 1.5 s | | 6 of 6 |
+| 3 new, 1 old | LAN | together | | 6 of 6 (the old build took a number first, the new ones the others) |
+| 2 new, 2 old | one PC | together | | 4 of 4 |
+
+With two old builds on a LAN (2 new, 2 old) the two old ones still took
+the same number as each other (the new ones kept clear of it): the old
+build's own fault, which only updating it cures.
+
+The first runs pressed start after the coins; a coin at the title starts
+the game by itself, so those were coins a few milliseconds apart. The tool
+now puts the coin in inside the simultaneous moment; LAN, 4 copies, 6 of 6
+again.
+
+What a slow copy sees (one copy without graphics, one with graphics on the
+processor, started together): the entry screen of a network game stays
+open until somebody presses start, then closes 3 s later. A copy that puts
+its coin in within those 3 s joins the group and plays with the others. One
+that comes after the entry closed sees its own entry screen, "現在の参加者
+1人", "しばらくお待ちください", "他の参加者を待っています" and the START
+hint, with the timer held at 10; nothing says that the others are already
+in a game, and START then goes on alone (Grand Prix). This is the arcade
+program's entry: the group is made when the entry closes, and a cabinet
+that comes later plays alone; the port's on-demand link only adds that the
+late copy cannot see the others' game before its own coin (the arcade
+program's invitation in the attract loop, "Known gap" above).
 
 ### A second network game in the same run (2026-12-22)
 
