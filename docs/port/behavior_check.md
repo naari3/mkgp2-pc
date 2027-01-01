@@ -186,7 +186,7 @@ once on different `--control` ports and displays.
 | nise-coin | The fake coin's wrap adds a turn from 0 up and takes it off again | as written: the angle ends in 0-360 degrees (2027-01-01) |
 | kuppa-shell | A rolling Bowser shell drops its sideways slope | as written: rotation.z stays 0 over 205 rolling frames (2027-01-01) |
 | course-preload | The course screen preloads 9 of the 16 thumbnails | as written: rows 0-8 (time attack) (2027-01-01) |
-| tlut | Colour-indexed sprite textures read TLUT0 whatever TLUT their palette went to | not seen: no colour-indexed sprite texture was loaded in the menus and 60 s of a race, so nothing shows (2027-01-01) |
+| tlut | Colour-indexed sprite textures read TLUT0 whatever TLUT their palette went to | not seen: the menus and a race load some 170 of them, all drawn as first textures, whose palette goes into TLUT0; neither other path met one (2027-01-01) |
 | ranking | The attract ranking page repeats the short course's normal record in its reverse row | not seen: the attract loop's steps (g_attractStatusEntries, read with gdb) have no ranking step, so the page is never shown (2027-01-01) |
 | namco | The Namco logo ends with a second Save (`--gfx`) | as written: the Draw reaches the closing Save (2027-01-01) |
 | peer-course | A peer's round 127 reads the course row past the table | the port reads x, y = 0, 0 there (console 0 and 0x801D8284, a denormal): the same place for the hidden icon (read with gdb) (2027-01-01) |
@@ -197,6 +197,25 @@ The pictures `--shots` keeps show the moment the probe first fires, which
 is often another kart's item out of view; the numbers are the evidence.
 Under gdb the graphics build gets real-time signals from the renderer's
 threads; behavior_gdb.py passes SIG32 to SIG50 on without stopping.
+
+### The entries at 0x80200000 and above
+
+Their checks are in `port/tools/bug_check_top.py`. With
+`BUG_CHECK_KEPT=1` most of them judge the logs of their last run again
+instead of playing (for work on the verdicts).
+
+| Check | Bug | Result (2027-01-01) |
+|---|---|---|
+| hud | The race panels after the goal: the rank's last shrink goes to the slide, the face has no slide, hidden sprites are shown again, the time digits stop 1 to the left | as written; what is shown again stands off the screen (time x -158, digits -137, lap 750). The face's slide hangs on a timer nothing starts |
+| lastsecs | After a small extension the first last-seconds number due is not shown | as written: time set from 3.5 back to 4.5, then 2 is the next number shown, not 3 |
+| result-screens | Coins-to-go count, backdrop and dark layer vanish instead of fading | as written, with one cause corrected: the backdrop is hidden by clCSSceneCoinMilage::Update, a frame before clResultType00::Leave asks for the fade |
+| coin-wait | Linked continue: the "more coins" panel is stepped twice a frame | as written on both cabinets: open for 90 frames instead of 180 |
+| item-burst | The mirror's item burst is never freed when it ends | it never gets there: all 40 bursts went with their icon after 8 frames, still growing (entry corrected) |
+| face-pen | The pen's tilt on a face is taken as radians | as written: 152.1 and 314.4 degrees instead of 210 and 150. The faces are asked for through EnemyFace_Request, as a hit does |
+| dn-stop | The jump challenge's kart is not steered after its landing | only while it rolls to a stop: turned 15 degrees at the landing, it was steered back from 162 to 175 (entry corrected) |
+| kp-flame | A flame of Bowser hits at any height | as written: in all 42 frames with a hit the flame was 8 to 15 below the kart |
+| wc-left | The banana challenge leaves its bananas and edges allocated | as written |
+| ship | The Mario cup's fruit ship swings back once a round | as written: z -2084, back to -656, out to -2202 |
 
 ### The entries at 0x801D0000 and above
 
@@ -232,6 +251,30 @@ large numbers there.
 `versus_n` in bug_check_hi.py starts the copies 3 seconds apart, coins only
 once every copy is at the title and stops with an error if the copies did
 not all end up in one race (each copy's `karts` must list every cabinet).
+
+### The entries below 0x80140000 (lane 1)
+
+Their checks are in `port/tools/bug_check_low.py`. Those of this range
+measured before are in bug_check.py (lane 3's list).
+
+| Check | Bug | Result (2027-01-01) |
+|---|---|---|
+| rank-local | IsLocalSlot's range test is never true | as written, and it changes nothing in a GP race: only the player's slot 0 asks (18 item boxes counted; no computer kart's call reaches it) |
+| cam-shake | Nothing starts the race camera's shake | as written: 9,429 camera steps with the timer 0, PlayCamShake::Step never ran |
+| high-beam | With a wall nearer than 5 the lamp's near light spot is neither moved nor hidden | as written: 22 frames with the wall nearer than 5, the spot unchanged in all; driving straight into the wall the height test had hidden it further out, so nothing stayed on the screen |
+| demo-kp-wind | The Bowser challenge demo's wind fade test is always true | as written: the fade line ran on 374 of 380 frames outside 120-125, with the level clamped to 0 or 255 there |
+
+Not run from this range, by reason: the end of an item pose reading
+`parts[-1]` (KartDriver::ItemStateMachine) needs an item taken from the
+player while held (Bagubaguti, the heart, the Pakkun flower, hand-over,
+Bero) and the sanitizer build has already seen it; the Jigen bomb's height
+needs a grown or shrunk kart; ItemEffectBus::Commit needs oil ending on a
+punctured or snowed-on kart; DispatchHit's point is replaced by one toward
+the camera, which the code alone decides. The kart and sprite effects
+(side water, shield sound, hit splash, magnet glow, ink, IsOnScreen,
+Resource_LoadTexUV) are small screen effects, and the input ring
+(ScanDoubleAccel), the recorder (LinePath_Step), GetSlotItemId and
+SpriteHandle::Draw's counter are decided by the code alone.
 
 ## Three and four linked copies (2027-01-01)
 
@@ -284,4 +327,31 @@ then plays it (GP in two classes and time attack) and checks every write.
 The streak (RANKIN-TAG, time attack top three at 100cc, up to 31) is kept as
 its lowest bit only: the field is five 1-bit slots and the game writes slot
 0 (the maxed card's streak 1 became 2 in the play and was saved as 0).
+
+### Milestones, titles and versus with these cards
+
+`port/tools/veteran_play.py --base CARD milestones|titles|versus` (Linux,
+nogfx build; milestones and titles under gdb):
+
+- **milestones**: 93 races, each from a card one coin short of a milestone,
+  and two more. Every milestone opened its window of the table's kind
+  (kart and tuned kart of the table's character in
+  g_coinMilestoneCharas order, wig 0..9, item, first-person view), the item
+  given is the one shown and is on the card with LAST-GET-ITEM, the card's
+  mileage grew by the coins counted, and the "next" window named the next
+  milestone. 90 coins over 1429 (the test sets g_earnedCoins) opened the
+  1430 item, 1470 kart and 1510 wig windows in that order. A card with every
+  item skips the 3670 item window (no item left; "Get item error" in the
+  log) and names 4000 next. No fault.
+- **titles**: the coin mileage titles (1470, 4000, 10000) are picked at the
+  goal, before the coin screen adds the race's coins, so they come the race
+  after the mileage enters the range (1480 gave 0x3C; 1469 crossing 1470 did
+  not). Every front cup cleared at 100cc gave title 2 (8 with MISS-GP), a
+  cup's first round 3 clear 0xF, the time attack streak 1 -> 2 title 0x1D;
+  each showed the new title screen and was written to the card.
+- **versus** (two linked copies, each with a card): 998/998 -> the winner
+  999/998 and an item, the loser 998/999; 999/999 stays 999/999 on both
+  (every item owned: no item); 99 wins and 0 losses losing -> 100 races,
+  title 0x18; 2 wins and 0 losses winning -> title 1 (three wins, no loss);
+  the 100th win -> title 0x14. No fault.
 
