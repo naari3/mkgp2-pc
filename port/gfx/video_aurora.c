@@ -100,6 +100,7 @@ static int s_wheel; /* -0x7FFF .. 0x7FFF */
  * pauses plays back without them.
  */
 static bool s_paused, s_step, s_dumpWanted, s_hangWanted;
+static unsigned s_standWanted; /* ms: "stand=" in a script */
 static char* s_rec;
 static size_t s_recLen, s_recCap;
 static uint32_t s_retrace;
@@ -573,6 +574,7 @@ static int script_extra(const char* cmd) {
      * answering (docs/port/crash_trail.md): once VIWaitForRetrace has handed
      * the frame to the game, the game's thread never comes back */
     s_hangWanted = true;
+  } else if (sscanf(cmd, "stand=%u", &s_standWanted) == 1) { /* the same for so many ms only */
   } else if (strcmp(cmd, "overflow") == 0) {
     /* the same for a stack overflow: a function that calls itself */
     script_overflow(NULL);
@@ -1765,6 +1767,7 @@ static void pace_note(int k, Uint64 interval, Uint64 slept) {
     }
   }
 }
+void mkgp2pc_audio_report(const char* what); /* audio_musyx.c */
 static void pace_report(int k, const char* what) {
   Pace* p = &s_pace[k];
   if (p->frames != 0) {
@@ -1774,6 +1777,7 @@ static void pace_report(int k, const char* what) {
             what, p->frames, p->off, p->longest, p->shortest, p->late, p->lateMax);
   }
   memset(p, 0, sizeof(*p));
+  mkgp2pc_audio_report(what);
 }
 /* The display the window is on, looked at two seconds in and then every
  * five seconds; a line when its rate changes (another display, another
@@ -2542,6 +2546,11 @@ void VIWaitForRetrace(void) {
   spike_log(t, skip);
   hitch_log();
   stall_beat(true);
+  if (s_standWanted != 0) {
+    fprintf(stderr, "script: standing still for %u ms at retrace %u\n", s_standWanted, (unsigned)s_retrace);
+    SDL_Delay(s_standWanted);
+    s_standWanted = 0;
+  }
   if (s_hangWanted) {
     fprintf(stderr, "script: hang at retrace %u\n", (unsigned)s_retrace);
     fflush(stderr);

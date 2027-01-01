@@ -11,6 +11,7 @@
 #include <mkgp2pc/usage.h>
 
 void mkgp2pc_audio_event(const SDL_Event* e);
+void mkgp2pc_audio_frame(void);
 int32_t __wrap_sndInit(uint8_t, uint8_t, uint8_t, uint8_t, uint32_t, uint32_t);
 
 typedef struct SND_PC_CONFIG SND_PC_CONFIG;
@@ -32,6 +33,8 @@ unsigned long sndPCRender(int16_t* out, size_t frames) {
 int32_t __real_sndInit(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint32_t e, uint32_t f) {
   return (void)a, (void)b, (void)c, (void)d, (void)e, (void)f, 0;
 }
+uint32_t __real_sndFXStartEx(uint16_t a, uint8_t b, uint8_t c, uint8_t d) { return (void)a, (void)b, (void)c, (void)d, 0; }
+void (*mkgp2pc_sound_report_hook)(const char* what);
 int OSDisableInterrupts(void) { return 1; }
 int OSRestoreInterrupts(int level) { return level; }
 void mkgp2pc_usage_audio(int frames) { (void)frames; }
@@ -73,6 +76,7 @@ int main(int argc, char** argv) {
     while (SDL_PollEvent(&e)) {
       mkgp2pc_audio_event(&e);
     }
+    mkgp2pc_audio_frame(); /* the game goes on */
     SDL_Delay(10);
     if (SDL_GetTicks() / 1000 != said) { /* a second's worth is 32000 */
       static unsigned before;

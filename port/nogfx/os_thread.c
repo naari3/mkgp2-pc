@@ -78,6 +78,25 @@ int OSRestoreInterrupts(int wasEnabled) {
   }
   return was;
 }
+/* A call that puts the caller to sleep with its interrupts off (DVDReadPrio):
+ * on the console the other threads and the interrupts run meanwhile, and the
+ * caller's state is back when it goes on. The sound's thread needs that: a
+ * slow disc would otherwise hold it up, and a window that stops the sound
+ * (disc_box, video_aurora.c) would wait for it forever. */
+int mkgp2pc_interrupts_open(void) {
+  const int depth = s_depth;
+  if (depth > 0) {
+    s_depth = 0;
+    pthread_mutex_unlock(&s_lock);
+  }
+  return depth;
+}
+void mkgp2pc_interrupts_close(int depth) {
+  if (depth > 0) {
+    OSDisableInterrupts(); /* a taking like the others, for the trail's count */
+    s_depth = depth;
+  }
+}
 int OSEnableInterrupts(void) { return OSRestoreInterrupts(1); }
 
 /* Sleep until `*done` becomes true; called with any lock depth. */

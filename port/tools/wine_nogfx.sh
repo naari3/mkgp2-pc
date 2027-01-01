@@ -27,7 +27,7 @@ if [ -e "$zdir/libzlib1.dll" ] && [ ! -e "$(dirname "$exe")/libzlib1.dll" ]; the
   pass+=("WINEPATH=Z:${zdir//\//\\}")
 fi
 while IFS= read -r -d '' v; do
-  case $v in MKGP2*|SDL_*) pass+=("$v");; esac
+  case $v in MKGP2*|SDL_*|PULSE_*) pass+=("$v");; esac
 done < <(env -0)
 wine=/usr/lib/wine/wine
 [ -x "$wine" ] || wine=wine

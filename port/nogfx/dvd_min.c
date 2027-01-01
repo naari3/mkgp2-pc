@@ -265,16 +265,21 @@ static void disc_refuse(const char* path, int code, const uint8_t* head) {
  * network folder gone): the game waits here, on the thread that read, and
  * says so; each try opens the file again. Only one thread asks at a time;
  * the others wait and then try themselves. MKGP2PC_DISC_FAULT=FILE makes
- * every read fail while FILE exists (port/tools/disc_check.py).
+ * every read fail while FILE exists (port/tools/disc_check.py);
+ * MKGP2PC_DISC_SLOW=MS makes each take so much longer (sound_delay.py).
  */
 static pthread_mutex_t s_troubleLock = PTHREAD_MUTEX_INITIALIZER;
 static const char* s_fault;
+static int s_slow;
 static int disc_faulty(void) {
   return s_fault != NULL && access(s_fault, F_OK) == 0;
 }
 static ssize_t disc_pread(void* addr, size_t n, long long off) {
   if (s_fault != NULL && disc_faulty()) {
     return -1;
+  }
+  if (s_slow > 0) {
+    usleep((unsigned)s_slow * 1000u);
   }
   return pread(s_fd, addr, n, off);
 }
@@ -336,6 +341,7 @@ static int disc(void) {
   }
   tried = 1;
   s_fault = getenv("MKGP2PC_DISC_FAULT");
+  s_slow = getenv("MKGP2PC_DISC_SLOW") != NULL ? atoi(getenv("MKGP2PC_DISC_SLOW")) : 0;
   const char* path = getenv("MKGP2_ISO");
   if (!path || !*path) {
     fprintf(stderr, "nogfx: MKGP2_ISO is not set; there is no disc\n");
@@ -494,14 +500,21 @@ static int32_t read_at(void* addr, int32_t length, uint32_t offset) {
   return length;
 }
 
+int mkgp2pc_interrupts_open(void); /* os_thread.c */
+void mkgp2pc_interrupts_close(int depth);
 int32_t DVDReadPrio(DVDFileInfo* fi, void* addr, int32_t length, int32_t offset, int32_t prio) {
   (void)prio;
-  return read_at(addr, length, fi->startAddr + (uint32_t)offset);
+  /* clStream::updateAll reads the music with the interrupts off */
+  const int depth = mkgp2pc_interrupts_open();
+  const int32_t n = read_at(addr, length, fi->startAddr + (uint32_t)offset);
+  mkgp2pc_interrupts_close(depth);
+  return n;
 }
 
 int DVDReadAsyncPrio(DVDFileInfo* fi, void* addr, int32_t length, int32_t offset,
                      void (*callback)(int32_t, DVDFileInfo*), int32_t prio) {
-  int32_t n = DVDReadPrio(fi, addr, length, offset, prio);
+  (void)prio;
+  int32_t n = read_at(addr, length, fi->startAddr + (uint32_t)offset);
   fi->cb.transferredSize = (uint32_t)(n < 0 ? 0 : n);
   if (callback) {
     callback(n, fi);
