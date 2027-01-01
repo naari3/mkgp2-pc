@@ -1,6 +1,6 @@
 --- a/src/game/clFlowTitle.cpp
 +++ b/src/game/clFlowTitle.cpp
-@@ -20,7 +20,13 @@
+@@ -20,7 +20,15 @@
  #include "game/clAttract.h"
  
  
@@ -8,13 +8,15 @@
  clFlowTitle::clFlowTitle() {
 +#ifndef __MWERKS__
 +    /* PC port: a network game is over, the link sleeps again
-+     * (port/platform/triforce/linkflow.c). */
++     * (port/platform/triforce/linkflow.c), and the cabinet has its own
++     * PCB ID back. */
 +    mkgp2pc_linkflow_idle();
++    PortRestoreCabinet();
 +#endif
      g_flowTitleActive = 1;
      SetSyncTarget(FLOW_TITLE);
      child = clAttract_Create();
-@@ -63,6 +69,11 @@ void clFlowTitle::Draw() {
+@@ -63,6 +71,11 @@ void clFlowTitle::Draw() {
      if (child != 0) {
          child->Draw();
      }
@@ -26,7 +28,7 @@
  }
  
  /* The entry check: a start press with the coins in, or a linked cabinet that
-@@ -76,6 +87,12 @@ int clFlowTitle::PollEntry() {
+@@ -76,6 +89,12 @@ int clFlowTitle::PollEntry() {
          ready = 1;
      }
      clInputInterface *player = GetInputManager()->GetPlayer(0);
@@ -39,7 +41,7 @@
      unsigned char confirmed = 0;
      if (g_creditReadyAtTitle == 1) {
          if (player->IsPressed(INPUT_ITEM | INPUT_ACCEL) && CreditMgr_TryConfirmPlay(CREDIT_SLOT_GAME)) {
-@@ -86,6 +103,16 @@ int clFlowTitle::PollEntry() {
+@@ -86,6 +105,16 @@ int clFlowTitle::PollEntry() {
      }
      if (confirmed) {
          g_playConfirmed = 1;

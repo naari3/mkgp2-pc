@@ -30,11 +30,17 @@ void mkgp2pc_link_forget_old(void) {
         if (!mkgp2pc_netlink_socket_open(s)) mkgp2pc_acsock_forget(s);
     }
 }
+/* The PCB ID the test menu set, while a network game runs under the number
+ * the port took for it; 0 when none does. */
+static signed char s_ownCabinet;
+
 /* The link is switched on, a free cabinet number goes where the test menu
  * keeps the PCB ID, and the game's link objects start again as they do
- * around the test menu (ServiceMenu). 0: no number was free. */
+ * around the test menu (ServiceMenu). 0: no number was free. The number is
+ * for this game only: PortRestoreCabinet puts the test menu's back. */
 static int PortStartNetwork(void) {
     int id = mkgp2pc_linkflow_begin(0);
+    if (id != 0 && s_ownCabinet == 0) s_ownCabinet = g_backupData.options.cabinet;
     while (id != 0) {
         g_backupData.options.cabinet = (signed char)id;
         PcbIdToIpAndModify(0);
@@ -57,6 +63,20 @@ static int PortStartNetwork(void) {
     }
     PCBComm_Init();
     return 1;
+}
+/* Back in the attract loop, the link asleep: the PCB ID of the test menu
+ * again, in the board's address and in the saved settings. Without this the
+ * number of the last network game stayed, was saved with the next record
+ * and was read at the next start (port/tools/settings_check.py netcab):
+ * GAME OPTIONS then showed that PCB ID and left VS BONUS out. */
+static void PortRestoreCabinet(void) {
+    if (s_ownCabinet == 0) return;
+    if (g_backupData.options.cabinet != s_ownCabinet) {
+        g_backupData.options.cabinet = s_ownCabinet;
+        PcbIdToIpAndModify(0);
+        Backup_PublishShadowCopy_Inline();
+    }
+    s_ownCabinet = 0;
 }
 /* 1: on alone, as the arcade program does with no cabinet connected.
  * 2: network versus, the entry screen. 0: not decided yet. */

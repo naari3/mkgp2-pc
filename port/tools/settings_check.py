@@ -833,6 +833,95 @@ def check_book(args):
     return rep
 
 
+# ---------------------------------------------------------------- PCB ID AND THE PORT'S NETWORK VERSUS
+
+def linked_pair(args, name, backups, env=None, probes=()):
+    games = []
+    for k in range(2):
+        e = {"MKGP2PC_LINK_MODE": "network", "MKGP2PC_LINK_PORT": str(args.control + 310), "MKGP2PC_LINK_PACE": "0"}
+        e.update(env or {})
+        games.append(Game(args, "%s%d" % (name, k + 1), backups[k], probes, env=e, port_offset=k))
+        time.sleep(3)
+    return games
+
+
+def versus_to_attract(games, limit=500):
+    """Both copies: a coin, the entry screen, the menus, one versus race on
+    autodrive, the results, until both are back in the attract loop."""
+    for g in games:
+        g.send("wait 600", "coin")
+    end = time.time() + limit
+    raced = [False, False]
+    for g in games:
+        g.cabinets = set()
+    while time.time() < end:
+        st = [g.status() for g in games]
+        for g, d in zip(games, st):
+            g.cabinets.add(int(d.get("cabinet", 0)))
+        for k, (g, d) in enumerate(zip(games, st)):
+            if d.get("flow") == FLOW_RACE:
+                if not raced[k]:
+                    raced[k] = True
+                    g.send("autodrive on")
+                continue
+            if raced[k] and d.get("flow") == "3" and d.get("scene") == "2":
+                continue
+            g.send("press item 4")
+        if all(raced) and all(d.get("flow") == "3" and d.get("scene") == "2" for d in st):
+            return True
+        time.sleep(0.7)
+    return False
+
+
+def check_netcab(args):
+    """PCB ID and the PC version's network versus (port/patches/parts/clFlowTitle.inc
+    gives the copy a free cabinet number): does the number it took stay in
+    the saved settings after the game, and what does the test menu then
+    allow?"""
+    rep = Report("test_mode_settings.md")
+    bks = [new_backup(args, "netcab%d" % k) for k in (1, 2)]
+    games = linked_pair(args, "netcab", bks)
+    try:
+        for g in games:
+            boot(g)
+        before = [g.backup()["cabinet"] for g in games]
+        done = versus_to_attract(games)
+        during = [sorted(g.cabinets) for g in games]
+        after = [(g.backup()["cabinet"], g.backup(shadow=True)["cabinet"]) for g in games]
+        done2 = versus_to_attract(games)     # a second network game in the same run
+        during2 = [sorted(g.cabinets) for g in games]
+        after2 = [(g.backup()["cabinet"], g.backup(shadow=True)["cabinet"]) for g in games]
+        for g in games:
+            g.send("wait 120")
+    finally:
+        for g in games:
+            g.quit()
+    k2 = [k for k, a in enumerate(after + after2) if a[0] != 1]
+    rep.add("two network versus games of two copies in a row (saved PCB ID 1 on both)", "measured",
+            "races done %s, %s; PCB ID before %s; cabinet numbers seen %s, %s; after each game (working, saved copy) %s, %s" % (
+                done, done2, before, during, during2, after, after2))
+    if not k2:
+        rep.agree("the copy that took cabinet 2 for the network games keeps its saved PCB ID", done and done2
+                  and any(2 in c for c in during) and any(2 in c for c in during2), "no copy changed")
+        return rep
+    k = k2[0]
+    g = Game(args, "netcab_after", bks[k])
+    try:
+        boot(g)
+        cab = g.backup()["cabinet"]
+        skip = None
+        if g.enter_test() and g.open_page(TOP["options"]):
+            skip = []
+            for _ in range(8):
+                g.button("service")
+                skip.append(g.tstate()["cursor"])
+    finally:
+        g.quit()
+    rep.agree("after the network game and a restart the copy is back to its own PCB ID (1)", cab == 1,
+              "PCB ID read at the next start %d; GAME OPTIONS cursor lines %s (5 = VS BONUS)" % (cab, skip))
+    return rep
+
+
 CHECKS = {
     "options": check_options,
     "sound": check_sound,
@@ -840,6 +929,7 @@ CHECKS = {
     "close": check_close,
     "clear": check_clear,
     "book": check_book,
+    "netcab": check_netcab,
 }
 
 
