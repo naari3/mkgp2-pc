@@ -50,6 +50,7 @@ build time; everything else is under `port/`. How to build and run:
 | [`camera.md`](camera.md) | The player camera: how the game reads it, the webcam / still picture / test picture that stand in, `MKGP2PC_CAMERA`, what was tested |
 | [`backup_memory.md`](backup_memory.md) | The cabinet's backup memory (time attack records, test menu settings, credits) kept in `backup_ram.bin`: format, safe writing, two copies on one PC, what was checked |
 | [`settings_check.md`](settings_check.md) | Every test menu setting changed in the running game: stepped, saved, kept over a restart, cleared, and what it changes in play (`port/tools/settings_check.py`); two network versus faults fixed on the way |
+| [`link_settings_check.md`](link_settings_check.md) | Two linked copies with different test menu and coin settings: whose setting counts, continues, cards, linking again (`port/tools/link_settings_check.py`); an original coin mileage hang and an arcade-link join fault found |
 | [`launcher.md`](launcher.md) | The settings program `mkgp2-launcher.exe`: what it sets, the ini file, `MKGP2PC_KEYS`, how it is built |
 | [`controller.md`](controller.md) | Game controllers and racing wheels: the wheel and pedals as analog values, what the game expects on the JVS channels, `MKGP2PC_PAD`, the settings page, what was tested |
 | [`control.md`](control.md) | Development control port (`MKGP2PC_CONTROL`): a program presses the buttons, takes the picture and reads the state of a running copy without window focus; client and MCP server `port/tools/mkgp2ctl.py` |
