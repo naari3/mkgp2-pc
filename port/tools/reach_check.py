@@ -274,7 +274,7 @@ def run_case(args, name, spec, slot, boost=False):
                 if held:
                     c.send("release cancel")
             c.send("wait 200")
-            c.send("autodrive on")
+            c.send("autodrive on plain")
             hand = Hand(c.send) if boost or spec.get("give") or spec.get("cpu_give") else None
             cpu_gives, cpu_at = list(spec.get("cpu_give", ())), time.time()
             drift_at, drift_dir, drift_n = time.time(), 1, 0
@@ -323,7 +323,7 @@ def run_case(args, name, spec, slot, boost=False):
                                 t = c.send("f32 %s" % hex(car + 0xB4))
                                 print("drift", hex(w), t[1], flush=True)
                         c.send("steer 0")
-                        c.send("autodrive on")
+                        c.send("autodrive on plain")
                         drift_dir = -drift_dir
                         drift_at = time.time()
                         r = c.send("u32 g_longDriftDone")

@@ -249,7 +249,7 @@ def check_coins(args):
         try:
             run.to_race(presses=TA_PRESSES)
             run.wait_race_started()
-            run.send("autodrive on")
+            run.send("autodrive on plain")
             end = time.time() + 600
             while time.time() < end and not race_ended(run):
                 time.sleep(1)
@@ -325,10 +325,10 @@ def check_walls(args):
         side = 1
         for i in range(14):
             # into the side of the road, held there for a while, then back
-            run.send("autodrive on", "wait %d" % (150 + 37 * i), "autodrive off", "accel 1",
+            run.send("autodrive on plain", "wait %d" % (150 + 37 * i), "autodrive off", "accel 1",
                      "steer %d" % side, "wait %d" % (40 + 15 * i))
             side = -side
-        run.send("autodrive on", "wait 200")
+        run.send("autodrive on plain", "wait 200")
     finally:
         run.stop()
     recs = per_frame(run.records("car"))
@@ -385,7 +385,7 @@ def wait_race_end(run, limit=600):
 
 def race_to_end(run, limit=600):
     run.wait_race_started()
-    run.send("autodrive on")
+    run.send("autodrive on plain")
     wait_race_end(run, limit)
 
 
@@ -509,7 +509,7 @@ def check_hop(args):
     try:
         run.to_race(presses=TA_PRESSES)
         run.wait_race_started()
-        run.send("autodrive on", "wait 300")
+        run.send("autodrive on plain", "wait 300")
         for i in range(6):
             # the item button: no hop
             f = int(run.status()["retrace"])
@@ -521,7 +521,7 @@ def check_hop(args):
             f = int(run.status()["retrace"])
             run.send("brake 1", "wait 3", "brake 0", "wait 2", "brake 1", "wait 3", "brake 0", "wait 30", "steer 0", "wait 50")
             tests.append(("brake", f))
-            run.send("autodrive on", "wait 200")
+            run.send("autodrive on plain", "wait 200")
     finally:
         run.stop()
     recs = per_frame(run.records("car"))
@@ -588,7 +588,7 @@ def check_roulette(args):
     try:
         run.to_race()
         run.wait_race_started()
-        run.send("autodrive on")
+        run.send("autodrive on plain")
         import random
         rnd = random.Random(7)
         end = time.time() + 400
@@ -732,7 +732,7 @@ def check_hits(args):
     try:
         run.to_race()  # a GP race: time attack has no item effects set up (clRubStar)
         run.wait_race_started()
-        run.send("autodrive on", "clock hold", "wait 300")
+        run.send("autodrive on plain", "clock hold", "wait 300")
         for item in BODY_ITEMS + EFFECT_ITEMS:
             if not wait_for(run, idle, 120):
                 rep.unseen(item, "the kart did not come back to its plain state")
@@ -752,7 +752,7 @@ def check_hits(args):
         # a drift's shield
         run.send("wait 60", "autodrive off", "accel 1", "steer 0.6", "wait 20", "brake 1", "wait 3", "brake 0")
         run.mailbox("when ((clCarObject *)this)->drifting == 1 ; bh-inject ITEM_BANANA")
-        run.send("wait 120", "steer 0", "autodrive on", "wait 120")
+        run.send("wait 120", "steer 0", "autodrive on plain", "wait 120")
     finally:
         run.stop()
     recs = per_frame(run.records("car"))
@@ -942,8 +942,8 @@ def check_versus(args):
                 c.send("press item 4")
             run.send("wait 40")
         run.wait_race_started()
-        other.send("autodrive on")
-        run.send("wait 400", "autodrive on")  # this copy's kart starts late: behind the other human
+        other.send("autodrive on plain")
+        run.send("wait 400", "autodrive on plain")  # this copy's kart starts late: behind the other human
         end = time.time() + 400
         while time.time() < end and not race_ended(run):
             time.sleep(2)
@@ -1010,7 +1010,7 @@ def link_race(args, name, hz, probes, then=None, extra=None):
             time.sleep(0.7)
         for r in runs:
             r.wait_race_started(300)
-            r.send("autodrive on")
+            r.send("autodrive on plain")
         (then or (lambda runs: time.sleep(60)))(runs)
     finally:
         for r in runs:
@@ -1099,7 +1099,7 @@ def check_flow(args):
         try:
             run.to_race(presses=presses)
             run.wait_race_started()
-            run.send("autodrive on")
+            run.send("autodrive on plain")
             wait_race_end(run, 900)
             end = time.time() + 400
             while time.time() < end and run.status().get("flow") != "3":  # 3: the menus again
@@ -1314,7 +1314,7 @@ def check_voices(args):
     try:
         run.to_race()
         run.wait_race_started()
-        run.send("autodrive on", "wait 300")
+        run.send("autodrive on plain", "wait 300")
         for item in VOICE_WANT:
             wait_for(run, idle, 120)
             run.send("wait 30")
@@ -1323,11 +1323,11 @@ def check_voices(args):
             time.sleep(0.2)
         wait_for(run, idle, 120)
         f = int(run.status()["retrace"])
-        run.send("autodrive off", "accel 1", "steer 1", "wait 90", "autodrive on", "wait 120")
+        run.send("autodrive off", "accel 1", "steer 1", "wait 90", "autodrive on plain", "wait 120")
         events.append(("wall", f))
         f = int(run.status()["retrace"])
         run.send("autodrive off", "accel 1", "steer 0.6", "wait 20", "brake 1", "wait 3", "brake 0", "wait 60", "steer 0",
-                 "autodrive on")
+                 "autodrive on plain")
         events.append(("hop", f))
         end = time.time() + 400
         while time.time() < end and not race_ended(run):
