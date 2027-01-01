@@ -430,6 +430,8 @@ static uint32_t gx_word(uint32_t at, int size) { /* as it stands in the port's m
 static void gx_words(uint32_t at, int size, int count) {
   for (int i = 0; i < count; i++) gx_put(&s_gx, at ? gx_word(at + i * size, size) : 0);
 }
+void sound_console_begin(void); /* sound.c */
+int sound_console(const char* name, uint32_t* r3);
 static void gx_console(const char* name) {
   int k = gx_kind(name), head = s_gx.n, g = 3, f = 1;
   if (k < 0) return;
@@ -780,7 +782,7 @@ static int env_call(uint32_t* fn) {
     if (strcmp(os, "OSGetTime") == 0) { int64_t t = console_time(); gk_r[3] = t >> 32, gk_r[4] = (uint32_t)t; return 1; }
     if (strcmp(os, "DebugPrintf") == 0) return 1; /* a line on the console's debug output, nothing in memory */
     gx_console(os);
-    if (transform(os) || gx_command(os)) return 1;
+    if (transform(os) || gx_command(os) || sound_console(os, &gk_r[3])) return 1;
     /* taken and given back within one function; the port's threads never
      * switch in the middle of the console's side */
     if (strcmp(os, "OSWaitSemaphore") == 0 || strcmp(os, "OSTryWaitSemaphore") == 0 || strcmp(os, "OSSignalSemaphore") == 0 ||
@@ -992,7 +994,7 @@ int lockstep_enter(uint32_t* sp) {
    * and then; (3) called often enough. One that has differed before may do so
    * now: what its caller then shows is not the caller's own. */
   int endless = f->endless >= 3 && !f->checked;
-  if (endless || (f->seconds > 1 && f->checked >= 100 && f->calls % 16) || s_depth >= 500 || (!inner && f->left <= 0) ||
+  if (endless || (f->seconds > 1 && f->left < 1000000 && f->checked >= 100 && f->calls % 16) || s_depth >= 500 || (!inner && f->left <= 0) ||
       (inner && f->checked + f->stopped > s_inner)) {
     if (endless) f->stopped++;
     if (inner && f->differ) s_call[s_depth - 1].childDiffers = 1;
@@ -1007,6 +1009,7 @@ int lockstep_enter(uint32_t* sp) {
   if (!s_comparing) mkgp2pc_gx_port.n = 0;
   c->gxFrom = mkgp2pc_gx_port.n;
   s_gx.n = 0;
+  sound_console_begin();
   if (s_tracing > 0) port_step(f, sp + 2);
   if (f->trace && !s_tracing) s_tracing = -1, s_ncon = s_nport = 0;
   struct timespec from, to;
