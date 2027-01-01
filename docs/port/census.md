@@ -4695,3 +4695,38 @@ So the folder covers everything of the disc the game drew here; what still
 shows at the original size is what the game draws itself (the shadow, the
 reflection, frame copies, the camera picture), a texture whose picture has
 not arrived yet, and one refused for lack of address space (`space:` line).
+
+## 102. Review of the sound PR, and the reverb's cost in silence (2027-01-01)
+
+Lane 2 read PR 281 again from its diff and ran it. `port/gfx/sound_console.c`
+does what section 99 says; the delay line of one sample is safe in the
+library's `HandlePreDelay` (it wraps at `preDelayLine + preDelayTime`, and the
+3,200 samples allocated are still freed), and holding the effects back one
+cycle is three copies of 160 words.
+
+**Under the sanitizers with sound** (gfx-san, SDL's disk driver): a grand prix
+of three races with the item button pressed every 4 s, a pause of 20 s
+in the first race, the result screens and the music changes between them;
+then a linked versus of two copies. Only the reports already listed in
+sanitize.md. The sound written: silent exactly during the pause and
+while courses load, 28 clipped samples in 23 minutes. gfx-san cannot start
+with the shipped `initial_pipeline_cache.db` next to it (ASan's 32-bit
+allocator runs out while the 1,267 listed pipelines are built): run a copy of
+the executable from a folder without that file.
+
+**The reverb's cost.** 10 minutes of sound through the library's ReverbHI
+(the game's settings) cost the same before and after PR 281 (1.18 s and
+1.17 s on one core of the cloud machine). But when everything is quiet for a
+while, the tail in the reverb's lines decays into denormal numbers, which
+the x86 processor handles on a slow path: 10 minutes of silence after one
+burst cost 98 s, 80 times as much (the console's processor counts such
+numbers as 0). This was so before PR 281. Fixed in `sound_console.c`
+(part 4): every 32 cycles (0.16 s) the numbers below 2^-64 in the reverb's
+lines become 0, in the reverb's memory only; the game's floating-point mode
+is not touched. 3 minutes of silence now cost 0.3 s instead of 18 s, and
+3 minutes with a burst every 10 s 0.40 s instead of 0.26 s (under 0.1 % of
+a core). `sound_check.py` with an extra
+case of 200 s of silence after a reverberated effect: all 18 cases give the
+same samples as before the change, byte for byte.
+
+Linux only.

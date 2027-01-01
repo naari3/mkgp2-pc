@@ -78,13 +78,65 @@ typedef struct {
   AuxCallback effect;
   void* user;
   int32_t held[3][CYCLE];
+  uint32_t cycles;
 } AuxBus;
 static AuxBus s_bus[2];
+
+/*
+ * 4. Not a difference of the sound, but of its cost. When everything is quiet
+ * the reverb's lines keep a tail that grows smaller each pass, and after some
+ * seconds its numbers are so small that the x86 processor takes a slow path
+ * for each (denormals): the reverb then costs about 80 times as much, for
+ * as long as the silence lasts. The console's processor counts them as 0.
+ * Every 32 cycles (0.16 s) the numbers below 2^-64 in the reverb's own lines
+ * become 0. Such a number changes no sample (a line value decays from 2^-64 to
+ * a denormal only over tens of seconds, and an int sample is far from it);
+ * only the reverb's memory is touched, not the floating-point mode of the
+ * game. Checked with port/tools/sound_check.py: the same samples.
+ */
+typedef struct {
+  int32_t in, out, length; /* length in bytes */
+  float* inputs;
+  float last;
+} ReverbLine;
+typedef struct {
+  ReverbLine allpass[9], comb[9];
+  float coef[10], lowpass[3], level, damping;
+  int32_t pre_delay;
+  float crosstalk;
+  float* pre_line[3];
+} ReverbWork;
+_Static_assert(sizeof(void*) != 4 || offsetof(ReverbWork, pre_delay) == offsetof(ReverbHead, pre_delay), "the reverb's work area");
+
+static void to_zero(float* p, int32_t n) {
+  for (int32_t i = 0; i < n; i++) {
+    uint32_t bits;
+    memcpy(&bits, &p[i], sizeof bits);
+    if (((bits >> 23) & 0xFF) < 127 - 64) p[i] = 0.0f;
+  }
+}
+
+static void reverb_tail(ReverbWork* w) {
+  for (int i = 0; i < 9; i++) {
+    ReverbLine* line[2] = {&w->allpass[i], &w->comb[i]};
+    for (int j = 0; j < 2; j++) {
+      if (line[j]->inputs != NULL) to_zero(line[j]->inputs, line[j]->length / (int32_t)sizeof(float));
+      to_zero(&line[j]->last, 1);
+    }
+  }
+  to_zero(w->lowpass, 3);
+  for (int k = 0; k < 3; k++) {
+    if (w->pre_line[k] != NULL) to_zero(w->pre_line[k], w->pre_delay);
+  }
+}
+
+extern void sndAuxCallbackReverbHI(uint8_t reason, void* info, void* user);
 
 static void cycle_later(uint8_t reason, void* info, void* user) {
   AuxBus* bus = (AuxBus*)user;
   bus->effect(reason, info, bus->user);
   if (reason != 0) return; /* 0: the buffers */
+  if (bus->effect == (AuxCallback)sndAuxCallbackReverbHI && (++bus->cycles & 31) == 0) reverb_tail((ReverbWork*)bus->user);
   AuxBuffers* b = (AuxBuffers*)info;
   for (int c = 0; c < 3; c++) {
     int32_t now[CYCLE];
@@ -94,7 +146,6 @@ static void cycle_later(uint8_t reason, void* info, void* user) {
   }
 }
 
-extern void sndAuxCallbackReverbHI(uint8_t reason, void* info, void* user);
 extern void __real_sndSetAuxProcessingCallbacks(uint8_t studio, AuxCallback a, void* user_a, uint8_t midi_a, uint32_t seq_a,
                                                 AuxCallback b, void* user_b, uint8_t midi_b, uint32_t seq_b);
 void __wrap_sndSetAuxProcessingCallbacks(uint8_t studio, AuxCallback a, void* user_a, uint8_t midi_a, uint32_t seq_a,
