@@ -1152,7 +1152,24 @@ Two trials change this, each by itself and off by default:
 With the second switch a player who opens the menu in a race leaves the kart
 without input: outside 150cc the game's own rule for a kart without pedals for 4 s
 (`g_vsIdleAutoSteer`, clGameBattle.cpp) then gives it the accelerator, as on
-the cabinet when a player lets go.
+the cabinet when a player lets go. That rule runs on every screen by the
+screen's own clock, so the kart gets the accelerator at a slightly different
+moment on each: in the tests below its goal time came 1 to 2 s apart between
+the two copies (ranks and laps agreed; without a menu the times are 0.01 s
+apart). A player who lets go of the pedals for 4 s in a linked race should
+see the same without the switch (not measured).
+
+Checked (Linux cloud, `link_soak.py`): the first switch with 2 copies and 4
+copies on a bad link (rtt 100 ms, jitter 20, loss 5 %), 3 races each, the
+host dropping and a client dropping (`--between drop --drop-who host|client
+--error-title`): every time the others got the link error screen and were
+at the title by themselves 9-10 s after it, and the copy that was ended
+joined the next race. The second switch with the graphics build, 2 copies
+(`--menu 30`): the host's menu for 10 s in two races and a client's for 40 s
+in two, every race ended agreed; the window showed the menu over the
+running race. Without it, the host paused 10 s held and 90 s was cut (see
+above). Under Wine `windows_check.py --build` passed with both in the build
+(switches off).
 
 ### The rest keep racing: what it would take
 
