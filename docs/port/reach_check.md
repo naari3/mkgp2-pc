@@ -458,5 +458,5 @@ New cases for the last kind:
   none.
 
 Under the checker (`--lockstep`), no new difference. `ChooseYes` was compared
-15 times. The time-up banner's `Draw` is not called in the checker's build,
-which draws nothing.
+15 times. The time-up banner's `Draw` was not called in the checker's build
+(no graphics), though its `run` was, 240 times.
