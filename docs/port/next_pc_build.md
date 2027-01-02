@@ -8,7 +8,7 @@ Sources: the pull requests named in each line and the pages they link.
 
 ## 新しいビルドを入れてから、最初に遊ぶまで
 
-今の PC のビルド（12 月 22 日の `e83af8e2`）の dist に候補を上書きし、遊んで、戻すところまでを、1 月 2 日にクラウドの Wine で通しました（census.md 133）。Windows の実機ではまだです。
+今の PC のビルド（12 月 22 日の `e83af8e2`）の dist に候補を上書きし、遊んで、戻すところまでを、1 月 2 日にクラウドの Wine で通しました（census.md 134）。Windows の実機ではまだです。
 
 **すること**
 

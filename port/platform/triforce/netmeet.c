@@ -30,8 +30,10 @@
  *
  * Behind a symmetric router this cabinet can still be reached through a
  * TURN relay (netrelay.c): it then names the relay's address in the room.
- *   MKGP2PC_LINK_RELAY=auto|1|0    auto (default): only behind a symmetric
- *                                  router; 1 always; 0 never
+ *   MKGP2PC_LINK_RELAY=auto|1|0    auto (default): only when direct fails:
+ *                                  behind a symmetric router, or when a
+ *                                  cabinet of the room has sent nothing
+ *                                  in NO_DIRECT_MS; 1 always; 0 never
  *   MKGP2PC_LINK_TURN=host:port    the relay server; else the rendezvous
  *   MKGP2PC_LINK_TURN_USER=<name>  server names one with its credentials
  *   MKGP2PC_LINK_TURN_PASS=<text>  (port/server/rendezvous, TURN_KEY_ID)
@@ -84,6 +86,7 @@ static int s_stunCount;
 static char s_token[17];
 static int s_relayMode = -1;     /* -1 auto, 0 never, 1 always */
 static char s_turnEnv[160];      /* host:port from the environment */
+static char s_envUser[160], s_envPass[160]; /* its credentials from the environment */
 
 /* shared with the thread */
 static Lock s_lock;
@@ -115,13 +118,21 @@ static uint16_t s_seenPort[STUN_SERVERS];
 static uint32_t s_seenHost[STUN_SERVERS];
 static int s_natSaid;
 static int s_symmetric;
+static int s_noDirect; /* a cabinet of the room stayed silent: direct does not get through */
 static uint32_t s_relaySaid;
 static int s_threadStarted;
 static struct {
   int placed;
   uint32_t host;
   uint16_t port;
+  uint64_t at;    /* when it was placed there */
+  uint64_t heard; /* when a datagram from it came last, 0 not since placed */
 } s_placed[MAX_CABINETS];
+/* A cabinet placed this long ago that has sent nothing: datagrams between
+ * the two do not get through (a firewall, a router that drops what it
+ * did not ask for) and the relay is asked for (MKGP2PC_LINK_RELAY=auto).
+ * Every cabinet of a room sends its announcements once a second. */
+#define NO_DIRECT_MS 12000
 
 static uint64_t now_ms(void) {
 #ifdef _WIN32
@@ -202,8 +213,10 @@ static int configured(void) {
     read_text("MKGP2PC_LINK_STUN", stun, sizeof(stun));
     read_text("MKGP2PC_LINK_RELAY", relay, sizeof(relay));
     read_text("MKGP2PC_LINK_TURN", s_turnEnv, sizeof(s_turnEnv));
-    read_text("MKGP2PC_LINK_TURN_USER", s_turnUser, sizeof(s_turnUser));
-    read_text("MKGP2PC_LINK_TURN_PASS", s_turnPass, sizeof(s_turnPass));
+    /* not into s_turnUser/s_turnPass: turn_found copies into those and
+     * compares with them (a copy onto itself left them empty) */
+    read_text("MKGP2PC_LINK_TURN_USER", s_envUser, sizeof(s_envUser));
+    read_text("MKGP2PC_LINK_TURN_PASS", s_envPass, sizeof(s_envPass));
     s_relayMode = relay[0] == '1' ? 1 : relay[0] == '0' ? 0 : -1;
     for (p = room; *p != 0 && n < (int)sizeof(s_room) - 4; p++) {
       unsigned char c = (unsigned char)*p;
@@ -505,7 +518,7 @@ static void* meet_thread(void* unused) {
     if (colon != NULL) {
       *colon = 0;
     }
-    for (int tries = 0; tries < 3 && !turn_found(name, colon != NULL ? atoi(colon + 1) : 3478, s_turnUser, s_turnPass); tries++) {
+    for (int tries = 0; tries < 3 && !turn_found(name, colon != NULL ? atoi(colon + 1) : 3478, s_envUser, s_envPass); tries++) {
       sleep_ms(2000);
     }
   }
@@ -555,7 +568,10 @@ static void* meet_thread(void* unused) {
     }
     if (id != 0 && mapped != 0) {
       char answer[1024];
-      ask(id, mapped, mappedPort, relay && s_turnEnv[0] == 0, answer, sizeof(answer));
+      /* relay=1 also with a relay of the settings: the server then allows
+       * its address if it knows it (RELAY_ADDRESSES), and its own turn line
+       * is not taken */
+      ask(id, mapped, mappedPort, relay, answer, sizeof(answer));
       if (answer[0] != 0) {
         said(parse_answer(answer, 1) != 0 ? MEET_OK : strncmp(answer, "full", 4) == 0 ? MEET_FULL : MEET_REFUSED);
       } else {
@@ -720,6 +736,17 @@ int mkgp2pc_meet_allows(uint32_t host) {
   return 0;
 }
 
+void mkgp2pc_meet_heard(uint32_t host, uint64_t now) {
+  if (s_state != 1) {
+    return;
+  }
+  for (int k = 0; k < MAX_CABINETS; k++) {
+    if (s_placed[k].placed && s_placed[k].host == host) {
+      s_placed[k].heard = now;
+    }
+  }
+}
+
 int mkgp2pc_meet_send(uintptr_t socket_, const uint8_t* d, int n, const void* to_) {
   const struct sockaddr_in* to = (const struct sockaddr_in*)to_;
   if (s_state != 1 || on_this_lan(to->sin_addr.s_addr)) {
@@ -747,6 +774,7 @@ void mkgp2pc_meet_tick(uintptr_t socket_, int index, uint64_t now) {
     memset(s_heardStun, 0, sizeof(s_heardStun));
     s_natSaid = 0;
     s_symmetric = 0;
+    s_noDirect = 0;
     s_relaySaid = 0;
     mkgp2pc_relay_reset();
     lock(&s_lock);
@@ -765,7 +793,7 @@ void mkgp2pc_meet_tick(uintptr_t socket_, int index, uint64_t now) {
   memcpy(listed, s_listed, sizeof(listed));
   mapped = s_mapped;
   {
-    int wanted = s_relayMode == 1 || (s_relayMode < 0 && s_symmetric);
+    int wanted = s_relayMode == 1 || (s_relayMode < 0 && (s_symmetric || s_noDirect));
     uint32_t relayHost = 0;
     uint16_t relayPort = 0;
     s_relayWanted = wanted && index >= 0;
@@ -816,7 +844,21 @@ void mkgp2pc_meet_tick(uintptr_t socket_, int index, uint64_t now) {
         s_placed[k].placed = 1;
         s_placed[k].host = listed[k].host;
         s_placed[k].port = listed[k].port;
+        s_placed[k].at = now;
+        s_placed[k].heard = 0;
         mkgp2pc_netlink_room_peer(k, listed[k].host, listed[k].port);
+      }
+    }
+  }
+  if (index >= 0 && s_relayMode < 0 && !s_symmetric && !s_noDirect) {
+    for (int k = 0; k < MAX_CABINETS; k++) {
+      if (k != index && s_placed[k].placed && s_placed[k].heard == 0 && now - s_placed[k].at >= NO_DIRECT_MS) {
+        const uint8_t* a = (const uint8_t*)&s_placed[k].host;
+        fprintf(stderr,
+                "link: relay: nothing came from cabinet %d at %u.%u.%u.%u:%u in %d s; this cabinet asks for the relay\n",
+                k + 1, a[0], a[1], a[2], a[3], (unsigned)ntohs(s_placed[k].port), NO_DIRECT_MS / 1000);
+        s_noDirect = 1;
+        break;
       }
     }
   }

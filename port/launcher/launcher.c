@@ -107,6 +107,10 @@ typedef struct {
   wchar_t peers[256];
   wchar_t room[64];
   wchar_t server[200];
+  /* a TURN relay for when direct does not get through (internet_play.md),
+   * only in the file, no field in the window: "auto" "1" "0", host:port,
+   * its user and password. Without turn the rendezvous server names one. */
+  wchar_t relay[8], turn[160], turnUser[160], turnPass[160];
   wchar_t port[16];
   int keys[ACTIONS][KEY_SLOTS];
   /* the controller (MKGP2PC_PAD): row 0 is the wheel, row i + 1 is kActions[i].
@@ -203,6 +207,10 @@ static void load_settings(Settings* s) {
   s->pcbId = clampi(ini_int(L"pcb_id", 1), 0, 4, 1);
   ini_str(L"room", s->room, LEN(s->room));
   ini_str(L"server", s->server, LEN(s->server));
+  ini_str(L"relay", s->relay, LEN(s->relay));
+  ini_str(L"turn", s->turn, LEN(s->turn));
+  ini_str(L"turn_user", s->turnUser, LEN(s->turnUser));
+  ini_str(L"turn_pass", s->turnPass, LEN(s->turnPass));
   ini_str(L"peers", s->peers, LEN(s->peers));
   ini_str(L"port", s->port, LEN(s->port));
   for (int i = 0; i < ACTIONS; i++) {
@@ -374,6 +382,10 @@ static int save_settings(const Settings* s) {
   put_str(L"peers", s->peers);
   put_str(L"room", s->room);
   put_str(L"server", s->server);
+  if (s->relay[0] != 0) put_str(L"relay", s->relay);
+  if (s->turn[0] != 0) put_str(L"turn", s->turn);
+  if (s->turnUser[0] != 0) put_str(L"turn_user", s->turnUser);
+  if (s->turnPass[0] != 0) put_str(L"turn_pass", s->turnPass);
   put_str(L"port", s->port);
   for (int i = 0; i < ACTIONS; i++) {
     wchar_t text[32];
@@ -500,6 +512,10 @@ static void apply_environment(const Settings* s) {
   env_text(L"MKGP2PC_PCB_ID", s->pcbId > 0 ? text : NULL);
   env_text(L"MKGP2PC_LINK_ROOM", s->room);
   env_text(L"MKGP2PC_LINK_SERVER", s->server);
+  env_text(L"MKGP2PC_LINK_RELAY", s->relay);
+  env_text(L"MKGP2PC_LINK_TURN", s->turn);
+  env_text(L"MKGP2PC_LINK_TURN_USER", s->turnUser);
+  env_text(L"MKGP2PC_LINK_TURN_PASS", s->turnPass);
   env_text(L"MKGP2PC_LINK_PEERS", s->peers);
   env_text(L"MKGP2PC_LINK_PORT", s->port);
   if (keys_are_default(s)) {

@@ -143,6 +143,29 @@ export function relayFromIceServers(answer) {
   return null;
 }
 
+// Credentials for a TURN server of one's own (coturn with use-auth-secret
+// and static-auth-secret, the "TURN REST API" scheme): the user name is the
+// time they end (Unix seconds) and a label, the password the base64 of
+// HMAC-SHA1(secret, user name). The server checks them with the same secret
+// and refuses them once the time has passed; the secret itself never leaves
+// the Worker. server: "host:port" (port 3478 if left out). Returns
+// {host, port, user, pass}, or null when server or secret is missing.
+export async function relayFromSecret(server, secret, now, ttlSeconds) {
+  const m = /^([A-Za-z0-9.-]{1,253})(?::(\d{1,5}))?$/.exec(String(server || "").trim());
+  if (m === null || !secret) {
+    return null;
+  }
+  const port = m[2] !== undefined ? Number(m[2]) : 3478;
+  if (port < 1 || port > 65535) {
+    return null;
+  }
+  const user = `${Math.floor(now / 1000) + ttlSeconds}:mkgp2pc`;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-1" }, false,
+    ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(user)));
+  return { host: m[1], port, user, pass: btoa(String.fromCharCode(...mac)) };
+}
+
 // "/v1/room/<name>" -> the name as it stands in the path (still
 // percent-encoded: it is only ever compared), or null.
 export function roomOf(pathname) {

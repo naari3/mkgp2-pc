@@ -3,6 +3,9 @@
 #                                       \_ r2 (203.0.113.12) -- h2 (192.168.2.2)
 #                                       \_ ... up to HOMES (default 2, at most 4)
 # NAT1..NAT4=masq (port kept, like most home routers) or random (another outside port per destination)
+# BLOCK_DIRECT=1: no router lets a datagram out to another home (a firewall
+# that lets nothing through but the servers at 203.0.113.1); only a relay
+# there links the homes.
 HOMES=${HOMES:-2}
 for n in inet r1 r2 r3 r4 h1 h2 h3 h4; do ip netns del $n 2>/dev/null; done
 set -e
@@ -26,3 +29,10 @@ for i in $(seq 1 "$HOMES"); do
   ip netns exec r$i iptables -A FORWARD -i w$i -j DROP
   ip netns exec r$i iptables -A INPUT -i w$i -j DROP  # as home routers do; an answered or rejected datagram would occupy the port pair
 done
+if [ "${BLOCK_DIRECT:-0}" = 1 ]; then
+  for i in $(seq 1 "$HOMES"); do
+    for j in $(seq 1 "$HOMES"); do
+      [ "$i" = "$j" ] || ip netns exec r$i iptables -I FORWARD -o w$i -d 203.0.113.1$j -j DROP
+    done
+  done
+fi

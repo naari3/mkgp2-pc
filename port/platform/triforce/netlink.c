@@ -781,6 +781,7 @@ static void wire_input(HostSocket source, uint64_t now) {
       s_dropped++; /* with a room, only its members and this LAN are heard */
       continue;
     }
+    mkgp2pc_meet_heard(from.sin_addr.s_addr, now);
     if (n == ANNOUNCE_SIZE && memcmp(d, "MKGP2PC1", 8) == 0) {
       announce_input(d, &from, now);
     } else if (n == ANNOUNCE_SIZE && memcmp(d, "MKGP2PC0", 8) == 0) {

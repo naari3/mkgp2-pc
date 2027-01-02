@@ -1355,7 +1355,7 @@ int mkgp2pc_dump_verify(const char* dir, const char* tag) {
  * other (dumps.md).
  */
 static const char* volatile s_part;   /* what the report does now */
-static volatile uint64_t s_partStart; /* ms */
+static volatile uint32_t s_partStart; /* ms, the low 32 bits: one store even in a 32-bit program */
 static volatile unsigned long s_endCode;
 static char s_reportDir[600];
 #ifdef _WIN32
@@ -1380,7 +1380,7 @@ static void raw_err(const char* text) { /* past the C library's locks, which a s
 #endif
 }
 static void part(const char* what) {
-  s_partStart = now_ms();
+  s_partStart = (uint32_t)now_ms();
   s_part = what;
 }
 static unsigned report_part_s(void) {
@@ -1402,14 +1402,18 @@ static void watch_run(void) {
       continue;
     }
     const uint64_t now = now_ms();
-    if (now - s_partStart > limit || now - begun > 4 * limit) {
+    const uint32_t inPart = (uint32_t)now - s_partStart; /* right across a wrap of the low bits too */
+    if (inPart > limit || now - begun > 4 * limit) {
       char text[800];
       snprintf(text, sizeof(text),
-               "crash: the report stood %u s in \"%s\" (%u s in all); the game ends here, %s keeps what was written "
-               "before\n",
-               (unsigned)((now - s_partStart) / 1000), what, (unsigned)((now - begun) / 1000), s_reportDir);
+               "crash: the report stood %u s in \"%s\" (%u s in all); the game ends here, %s%s\n",
+               (unsigned)(inPart / 1000), what, (unsigned)((now - begun) / 1000), s_reportDir[0] != 0 ? s_reportDir : "",
+               s_reportDir[0] != 0 ? " keeps what was written before" : "before its folder was made");
       raw_err(text);
-      mkgp2pc_reset_report(s_reportDir, 1);
+      /* not complete: the first process says so and keeps a copy of the log */
+      if (s_reportDir[0] != 0) {
+        mkgp2pc_reset_report(s_reportDir, 0);
+      }
 #ifdef _WIN32
       TerminateProcess(GetCurrentProcess(), s_endCode != 0 ? (UINT)s_endCode : 3);
 #else

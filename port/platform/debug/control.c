@@ -56,6 +56,7 @@ static void non_blocking(HostSocket s) { fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) 
 #include "mkgp2pc/control.h"
 #include "mkgp2pc/debug.h"
 #include "mkgp2pc/nav.h"
+#include "mkgp2pc/secret_env.h"
 #include "mkgp2pc/usage.h"
 
 int mkgp2pc_script_try(const char* cmd, uint32_t at); /* port/nogfx/input_script.c */
@@ -785,7 +786,9 @@ static int rec_write(void) {
   if (f != NULL) {
     fprintf(f, "retrace %u\n", (unsigned)s_at);
     for (char** e = rec_environ; e != NULL && *e != NULL; e++) {
-      if (strncmp(*e, "MKGP2", 5) == 0) {
+      if (strncmp(*e, "MKGP2", 5) == 0 && mkgp2pc_env_secret(*e)) {
+        fprintf(f, "hidden %.*s\n", (int)strcspn(*e, "="), *e);
+      } else if (strncmp(*e, "MKGP2", 5) == 0) {
         fprintf(f, "env %s\n", *e);
       }
     }
