@@ -5913,3 +5913,14 @@ race per condition). The Windows build was checked under Wine only.
   the newest frame again as before.
 - internet_play.md, "A slower PC, or one that stops"; cabinet_link.md,
   "The host's waiting rule in the port".
+
+## 145. The candidate moved to 821a11174 (2027-01-02)
+
+PR 392 to 398 since `57133bb83` (section 143): only linked play changes (hits decided by the kart's cabinet by default,
+PR 397; everybody at a slower PC's pace, PR 398, section 144).
+
+- Pictures: `screen_check.py` at 4:3, plays boot, menus, card, test, gp: 49 pictures, all equal to the last
+  candidate's to the pixel.
+- Cards: `card_life.py --games 2`: 0 problems. Two linked copies with graphics (`sync_smoke.py versus`): passed.
+- Wine: `windows_check.py --build` on fresh builds, every check.
+- Not tried: real Windows.
