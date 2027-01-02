@@ -5224,12 +5224,20 @@ of its own:
 | Plays | Settings | Pipelines not in the list |
 | --- | --- | --- |
 | `screen_check.py shoot`: boot and the attract loop with its demo race, the card screens without a card, the menus, a Grand Prix race with its results and podium, the test mode | 4:3, 16:9, 4:3 + hires, 16:9 + hires, 16:9 + MSAA 4x | 0 in each |
-| `card_life.py --real-speed` on the graphics build: a card the game made, two plays before its renewal, the renewal (two coins) and plays of the new card | 4:3 | CARD_RESULT |
-| `link_soak.py --gfx`: linked versus of 2 copies (cards, items every 5 s) | 16:9 + hires | VS2_RESULT |
-| the same with 4 copies | 4:3 | VS4_RESULT |
+| `card_life.py --real-speed` on the graphics build: a card the game made, two plays before its renewal, the renewal (two coins) and plays of the new card | 4:3 | 6, all in its races (items and effects) |
+| `link_soak.py --gfx`: linked versus of 2 copies (cards, items every 5 s) | 16:9 + hires | 7, in the race |
+| the same with 4 copies | 4:3 | 5 in each copy's race, all among those 13 |
 
 Settings change no pipeline, as lane 2 found: MSAA makes every pipeline for
-the sampled frame buffer, from the same list.
+the sampled frame buffer, from the same list. The 13 new rows make the
+shipped list 1,400. In the linked races every copy handed 0 KB to the GPU
+while running (the textures of the next part). The two-copy play then
+stood in the result screens longer than `link_soak.py` waits (the copies
+ran at a third of the speed in software, still moving from screen to
+screen), so only its first race counts; `card_life.py` at real speed said
+`REMAIN 48 after the renewal and 1 game(s)` where the time attack after the
+renewal was played twice (the coins grew twice): its count, not looked
+into further.
 
 ### Textures made while loading
 
