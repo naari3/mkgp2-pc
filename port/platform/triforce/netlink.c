@@ -1931,14 +1931,19 @@ int mkgp2pc_netlink_poll(uint16_t command, const uint32_t* arg, uint32_t* result
  * client then waits for two frames, as on the cabinet) and shrinks through
  * this rule when it is more than the connection needs.
  *
- * A count that has not grown since this client's last wait makes the host
- * wait at most once in 30 frames. Over a long way a few datagrams lost in a
- * row hold a client still for a round trip; then 20 frames and more come at
- * once, and the host waited a retrace for each of them in a row: the race
- * of everybody went at 0.75 for a second and more, two or three times a
- * race (300 ms, 5 % lost, four cabinets; census.md 138). Now those frames are
- * worked off at 0.97 over a few seconds. A client that falls further behind
- * (a slower machine) is waited for as before.
+ * Frames that come in a bunch (the count jumps by 3 or more, to 6 or more)
+ * make the host wait at most once in 30 frames until the count is down to
+ * 5. Over a long way a few datagrams lost in a row hold a client still for a
+ * round trip; then 20 frames and more come at once, and the host waited a
+ * retrace for each of them in a row: the race of everybody went at 0.75 for
+ * a second and more, two or three times a race (300 ms, 5 % lost, four
+ * cabinets; census.md 138). Now those frames are worked off at 0.97 over a
+ * few seconds. A count that climbs step by step to 6 is a slower client
+ * (a PC that makes 50, 40 or 30 frames a second): then the host waits at
+ * every ask while it is 6 or more, up to four retraces a frame as the
+ * arcade program allows. Before, after each wait the count had to stay up
+ * for four frames again, so at most one wait in five: a client at 40 fell
+ * further behind all race and the race did not end (census.md 144).
  *
  * MKGP2PC_LINK_PACE=0: the arcade program's rule. While this copy runs at
  * full speed another one holds (below). */
@@ -1948,8 +1953,8 @@ int mkgp2pc_link_host_rule(void);
 int mkgp2pc_link_backlog(int kart, int queued) {
   static const int level[4] = {2, 3, 4, 6}, frames[4] = {120, 40, 15, 4};
   static int run[MAX_CABINETS][4];
-  static int held[MAX_CABINETS];                  /* the count at this client's last wait */
-  static unsigned heldAt[MAX_CABINETS], asked[MAX_CABINETS]; /* and when, counted in calls */
+  static int last[MAX_CABINETS], bunch[MAX_CABINETS]; /* the count before; the one a bunch came at */
+  static unsigned heldAt[MAX_CABINETS], asked[MAX_CABINETS]; /* the last wait, counted in calls */
   static int pace = -1;
   int behind = 0;
   if (pace < 0) {
@@ -1970,9 +1975,12 @@ int mkgp2pc_link_backlog(int kart, int queued) {
     return queued;
   }
   const unsigned frame = ++asked[kart]; /* once a retrace, the host's waits included */
-  if (frame - heldAt[kart] >= 30 && held[kart] > queued) {
-    held[kart] = queued; /* what it came down to */
+  if (queued >= 6 && queued >= last[kart] + 3) {
+    bunch[kart] = queued; /* many frames at once: they came late, the client is not slow */
+  } else if (bunch[kart] > 0 && (queued <= 5 || queued > bunch[kart] + 4)) {
+    bunch[kart] = 0; /* worked off, or it grows on: a slower client after all */
   }
+  last[kart] = queued;
   for (int t = 0; t < 4; t++) {
     if (queued < level[t]) {
       run[kart][t] = 0;
@@ -1983,11 +1991,16 @@ int mkgp2pc_link_backlog(int kart, int queued) {
   if (!behind) {
     return 0;
   }
-  memset(run[kart], 0, sizeof(run[kart]));
-  if (queued <= held[kart] && frame - heldAt[kart] < 30) {
-    return 0; /* not grown since the last wait: spread the waits (below) */
+  if (bunch[kart] > 0) {
+    memset(run[kart], 0, sizeof(run[kart]));
+    if (frame - heldAt[kart] < 30) {
+      return 0; /* a bunch: spread the waits (above) */
+    }
+  } else if (queued >= 6) {
+    run[kart][0] = run[kart][1] = run[kart][2] = 0; /* far behind: wait at every ask */
+  } else {
+    memset(run[kart], 0, sizeof(run[kart]));
   }
-  held[kart] = queued;
   heldAt[kart] = frame;
   s_holds++;
   return queued;
@@ -2038,8 +2051,39 @@ void mkgp2pc_link_host_wait(unsigned from) {
 }
 
 /* The client, before its step: 1 to wait for the host's frames. `pending`
- * counts them from the one this step plays, the newest included. */
-int mkgp2pc_link_client_wait(int pending) { return pending == 0 || (mkgp2pc_link_host_rule() && pending < 2); }
+ * counts them from the one this step plays, the newest included.
+ *
+ * With only the newest there (pending 1) the arcade program plays it
+ * again, and so did a client that drives its own kart (below) at the usual
+ * speed too: each such step moved its own kart once more while the race
+ * stood. It stood on every client at each of the host's waits, and on a
+ * client at 60 frames a second with a host that makes fewer all the time:
+ * with the host at 40, the clients' karts went round the course in two
+ * thirds of the race's time and the host's kart did not reach the goal
+ * before the race ended; with a client at 50, the host waited ten times a
+ * second and the other clients' karts gained as much (census.md 144). Such a
+ * client now waits for the next frame of the host, as at full speed. It
+ * sees the host's frames one frame later; its own kart still answers at
+ * once. MKGP2PC_LINK_REPLAY=1: as before. */
+static int s_driving; /* client: this cabinet's kart is driven here (the own kart, below) */
+static int waits_for_next(void) {
+  static int replay = -1;
+  if (replay < 0) {
+    const char* e = getenv("MKGP2PC_LINK_REPLAY");
+    replay = e != NULL && e[0] == '1';
+  }
+  return s_driving && !replay && !mkgp2pc_link_host_rule();
+}
+int mkgp2pc_link_client_wait(int pending) { return pending == 0 || ((mkgp2pc_link_host_rule() || waits_for_next()) && pending < 2); }
+
+/* The client's count of the host's frames for the host's rule (pace, above):
+ * a client that waits for the next frame holds one frame more than one that
+ * plays the newest again, and counting that one made the host wait for it
+ * (300 ms, 60 ms jitter: the race at 0.97). The full speed rule counts from
+ * 3 as before. PCBCheck.cpp.patch, PCBComm_BuildBroadcastSlot. */
+int mkgp2pc_link_queued(int count) {
+  return count > 0 && waits_for_next() ? count - 1 : count;
+}
 
 /* ---- the own kart ---------------------------------------------------------------
  *
@@ -2098,7 +2142,6 @@ extern unsigned char g_pcbBroadcastSlot[];
 enum { KART_CAN = 0x5A, KART_DOES = 0xA5, KART_PART = 0xB0 };
 enum { START_TURN = 50, START_SETTLE = 1000, START_MOST = 500 }; /* ms */
 static int s_ownKart = -1;
-static int s_driving;            /* client: this cabinet's kart is driven here */
 static uint8_t s_sample;         /* client: number of the last sample */
 static int s_placedSample[MAX_CABINETS]; /* host: last sample placed, -1 none */
 static int s_part[MAX_CABINETS];         /* host: the part of the course the client's kart is on, -1 not said */

@@ -5810,3 +5810,46 @@ per condition). The Windows build was checked under Wine only.
   host + new clients and new host + old clients both raced to the end,
   agreeing; the gain comes with a new host.
 - internet_play.md, "Every byte five times over a long way".
+
+## 144. A slower PC in a linked race: everybody at its pace, and fair (2027-01-02)
+
+Linux only (four nogfx copies on one computer, `link_conditions.py`, one
+race per condition). The Windows build was checked under Wine only.
+
+- **Measured.** `--event "rate K at S to R"` (new) makes copy K run R frames
+  a second from S s after the start, through the control port's `speed`.
+  Host or one client at 50, 40 and 30; one copy stopped for 2 and 4 s.
+- **Two faults, both fixed in netlink.c:**
+  - A client that drives its own kart played the host's newest frame again
+    when the next had not come (the arcade program's rule), and each time
+    its kart moved once more while the race stood. With the host at 40 the
+    clients' karts went round in two thirds of the race's time (race times
+    98 s against 145) and the host's kart did not reach the goal before the
+    race ended. The same, less, at every wait of the host. Now such a
+    client waits for the next frame (`mkgp2pc_link_client_wait`;
+    `MKGP2PC_LINK_REPLAY=1` as before) and tells the host one frame less
+    (`mkgp2pc_link_queued`, PCBCheck.cpp.patch `PCBComm_BuildBroadcastSlot`):
+    counted, that frame made the host wait three times as often at 300 ms
+    with jitter (the race at 0.97).
+  - The host waited too little for a slower client: after each wait the
+    count had to stay up four frames again, at most one wait in five, and
+    section 138 asked for a new high besides. A client at 40 fell behind
+    all race (item button 1.5 s, the race did not end); at 50 the host ran
+    at 0.92 instead of 0.83. Now a count that climbs step by step to 6 gets
+    a wait at every ask; a bunch (a jump of 3 or more to 6 or more) is still
+    worked off once in 30 frames.
+- **After.** Every copy at the slow copy's pace (0.83, 0.67, 0.50), all
+  karts at the goal with race times of 143-148 s as at 60, every copy
+  agreeing. The slow client's item button: 142, 208, 304 ms at 50, 40, 30.
+  Unchanged: 300 ms 5 % with and without 60 ms jitter, no second under
+  0.95; no delay, none. The cost: the item button on a client is one frame
+  later (0 ms: 88-100 ms, before 66-83).
+- **Stops** (SIGSTOP, four copies): 2 s of the host or a client, the race
+  goes on and the copies agree; 4 s, every copy ends on the link error
+  screen, as the arcade program's 3 s limit wants. Moving, minimizing and
+  covering the window were tried before (interruptions.md).
+- **Older builds** mix (no delay): an old host with new clients and a new
+  host with old clients both raced to the goal, agreeing. Old clients play
+  the newest frame again as before.
+- internet_play.md, "A slower PC, or one that stops"; cabinet_link.md,
+  "The host's waiting rule in the port".

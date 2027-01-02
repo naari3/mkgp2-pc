@@ -611,6 +611,14 @@ the rule above when it is more than the connection needs. A client that
 really is slower still slows the host, a few frames later than on the
 cabinet. `MKGP2PC_LINK_PACE=0` gives the arcade rule back.
 
+Since census.md 138 and 144 frames that come in a bunch (a jump of 3 or
+more to 6 or more) are worked off with a wait at most every 30 frames, and
+a count that climbs step by step to 6 (a PC making 50, 40 or 30 frames a
+second) makes the host wait at every ask, up to four retraces a frame. A
+client that drives its own kart waits for the host's next frame instead of
+playing the newest again, and counts one frame less for this rule
+(internet_play.md, "A slower PC, or one that stops").
+
 ### Full speed in a linked game (2027-01-01)
 
 Full speed (F10, Tab held, `MKGP2PC_FAST=1`) runs the game's frames as fast

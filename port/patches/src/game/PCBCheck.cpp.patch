@@ -367,3 +367,15 @@
                  PCBCheck_ResetLinks(-1);
                  g_pcbLinkError = 1;
                  g_pcbSyncReady = 0;
+@@ -1453,5 +1638,11 @@ void PCBComm_BuildBroadcastSlot(void)
+     int read = g_ringReadIdx;
+     int write = g_ringWriteIdx;
+     while ((read + count) % 64 != write) ++count;
++#ifndef __MWERKS__
++    /* PC port: a client that drives its own kart keeps the host's newest
++     * frame until the next one comes instead of playing it again; that one
++     * is not behind ("The client, before its step" in netlink.c) */
++    count = (unsigned char)mkgp2pc_link_queued(count);
++#endif
+     slot->queued = count;
+ }

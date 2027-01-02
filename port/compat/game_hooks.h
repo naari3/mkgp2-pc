@@ -63,6 +63,7 @@ int mkgp2pc_link_backlog(int kart, int queued);
 unsigned mkgp2pc_netlink_ms(void);
 void mkgp2pc_link_host_wait(unsigned from);
 int mkgp2pc_link_client_wait(int pending);
+int mkgp2pc_link_queued(int count);
 int mkgp2pc_link_kart(int kart, int own, int host, void *slot, const float *matrix);
 void mkgp2pc_link_kart_done(const float *matrix, float value, int part);
 int mkgp2pc_link_kart_part(int kart, int host);
