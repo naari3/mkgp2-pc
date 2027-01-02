@@ -145,9 +145,11 @@ static void pipeline_worker() {
   [=[template <typename PipelineConfig>
 static size_t load_pipeline_cache_entries(]=] [=[static void list_worker(int number) {
   const bool whileRunning = number < mkgp2pc_shader_threads_running();
+  static const bool low = std::getenv("MKGP2PC_SHADER_LOW") == nullptr || std::atoi(std::getenv("MKGP2PC_SHADER_LOW")) != 0;
   for (;;) {
     mkgp2_leave_rest_of_list();
     PendingPipeline pending;
+    bool behind;
     {
       std::unique_lock lock{g_pipelineMutex};
       const bool more = g_listCv.wait_for(lock, std::chrono::seconds(5), [=] {
@@ -162,8 +164,17 @@ static size_t load_pipeline_cache_entries(]=] [=[static void list_worker(int num
       }
       pending = std::move(g_backgroundPipelineQueue.front());
       g_backgroundPipelineQueue.pop_front();
+      behind = low && !g_listHeld;
+    }
+    /* beside the running game it gives way to it, but not while it holds
+       the lock the game's thread may wait for */
+    if (behind) {
+      SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
     }
     auto result = pending.create();
+    if (behind) {
+      SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_NORMAL);
+    }
     const auto pipelineCount = result.pipeline_count();
     {
       std::lock_guard lock{g_pipelineMutex};
