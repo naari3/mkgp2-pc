@@ -102,9 +102,10 @@ static size_t load_pipeline_cache_entries(]=] [=[static void list_worker() {
     PendingPipeline pending;
     {
       std::unique_lock lock{g_pipelineMutex};
-      g_listCv.wait(lock, [] { return !g_backgroundPipelineQueue.empty() || g_pipelineThreadEnd; });
-      if (g_pipelineThreadEnd) {
-        return;
+      const bool more = g_listCv.wait_for(lock, std::chrono::seconds(5),
+                                          [] { return !g_backgroundPipelineQueue.empty() || g_pipelineThreadEnd; });
+      if (!more || g_pipelineThreadEnd) {
+        return; /* the list is through: give the thread's memory back */
       }
       pending = std::move(g_backgroundPipelineQueue.front());
       g_backgroundPipelineQueue.pop_front();
