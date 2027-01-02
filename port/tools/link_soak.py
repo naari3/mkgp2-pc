@@ -62,7 +62,7 @@ screen to the copies (run with --set MKGP2PC_LINK_ERROR_TITLE=N, docs/port/
 cabinet_link.md "When a cabinet leaves"): they are not sent to the title, and
 the line says how long they took. --menu S (--gfx): S s into every race
 without a drop the first copy presses P (`pausekey`) and has the port's menu
-open for 10 s; with --set MKGP2PC_LINK_NOSTOP=1 the race goes on and ends
+open for 10 s (a picture of it after 5 s in --work); with --set MKGP2PC_LINK_NOSTOP=1 the race goes on and ends
 agreed, without it the others get the link error screen.
 
 Exit status 0 when every race without a drop ended with all copies agreed,
@@ -304,6 +304,7 @@ class Soak:
         tallies = {}
         pressed = 0.0
         menu = None if drop or not self.args.menu else "wanted"   # --menu: the first copy's P and Esc in the race
+        menu_shot = None
         while time.time() - start < self.args.limit:
             # at full speed a copy is at the goal for less than a second
             time.sleep(0.2 if self.args.fast else 1)
@@ -323,6 +324,9 @@ class Soak:
                 cs[0].send("pausekey")
                 cs[0].send("menu")
                 menu, menu_at = "open", now
+            elif menu == "open" and now >= menu_at + 5 and not menu_shot:
+                menu_shot = os.path.join(self.args.work, f"menu-race{num}.png")
+                cs[0].send("shot " + menu_shot)   # the menu over the game as it is then
             elif menu == "open" and now >= menu_at + 10:
                 s0 = self.st(ks[0])
                 menu = f"menu {s0.get('menu')} paused {s0.get('paused')}"
@@ -383,7 +387,7 @@ class Soak:
         line += f", {still} retraces without a step"
         ok = together
         if menu is not None:
-            line += f"; copy {ks[0] + 1} pressed P and opened the menu for 10 s ({menu} after 10 s)"
+            line += f"; copy {ks[0] + 1} pressed P and opened the menu for 10 s ({menu} after 10 s, picture {menu_shot})"
         if dropped is not None:
             others = [k for k in range(n) if k != dropped]
             fine = all(k in errored for k in others)
