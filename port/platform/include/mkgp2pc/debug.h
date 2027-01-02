@@ -43,6 +43,7 @@ int mkgp2pc_debug_start_scene(int mode);
 #include "mkgp2pc/tally.h"
 void mkgp2pc_race_tally(int slot, int what);
 int mkgp2pc_race_tally_get(int slot, int what);
+void mkgp2pc_race_tally_add(int slot, int what, int n);
 
 #ifdef __cplusplus
 }

@@ -1,6 +1,6 @@
 --- a/src/game/ItemSelect.cpp
 +++ b/src/game/ItemSelect.cpp
-@@ -261,7 +261,11 @@ inline void ItemSelect::StopSpin(unsigned int buttons) {
+@@ -261,7 +261,11 @@
              timer = 1;
              spinning = 0;
          }
@@ -12,7 +12,29 @@
          lastSlot = result;
          timer = 1;
          spinning = 0;
-@@ -392,7 +396,11 @@ int ItemSelect::StartRouletteSpin(KartDriver *kart, int unused, int hostSlot) {
+@@ -343,8 +347,21 @@
+         }
+     } else {
+         result = -1;
++#ifndef __MWERKS__
++        /* PC port: MKGP2PC_LINK_HITS=owner, the cabinet that drives a kart
++         * decides its item uses ("Item uses" in
++         * port/platform/triforce/netlink.c); otherwise as the game does */
++        unsigned int local = mkgp2pc_link_local_buttons();
++        if (mkgp2pc_link_item_use(kart->slot, car->IsJumping() != 1 && slot >= 0 && Input_IsItemButtonPressed(buttons),
++                                  car->IsJumping() != 1 && slot >= 0 && Input_IsItemButtonPressed(local),
++                                  Input_IsItemButtonPressed(local) != 0, slot >= 0)) {
++#else
+         if (car->IsJumping() != 1 && slot >= 0 && Input_IsItemButtonPressed(buttons)) {
++#endif
+             if (UseItem(car, slot, value) == 1) {
++#ifndef __MWERKS__
++                mkgp2pc_link_item_used(kart->slot);
++#endif
+                 usesLeft--;
+                 if (usesLeft <= 0) {
+                     slot = -1;
+@@ -392,7 +409,11 @@
      if (g_gameMode == GAMEMODE_VS) {
          if (g_isCommHost == 1) {
              RollSlot();

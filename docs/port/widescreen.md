@@ -272,9 +272,11 @@ at 4:3, set by `mkgp2pc_wide_frame`; `port/platform/runtime/wide_sprite.c`):
 | Snow in Wario's colosseum, long round | `clWCSnow.cpp` | the flakes wrap at the 4:3 edges: drawn again one view to the left and right, so the density stays and there is no seam |
 | Embers of Bowser's castle in the challenge demo and challenge game | `DemoVfx.cpp` | the same |
 | The turning rings of the kart roulette | `clScreenEffect.cpp` | the model grows with the picture, so it reaches the corners as it does at 4:3 |
+| Confetti of the podium, the challenge result and the opening demo | `ConfettiField.cpp` | the pieces start across the 4:3 view: each is drawn again one view to the left and right |
+| The blurred onlookers in front of the podium | `clCSPartsPlatform.cpp` | ten pictures, the outer two cut at the 4:3 edges: four of them are drawn again over the cuts and beyond |
 
-Inside the 4:3 area the first three are the same to the pixel as before, and
-at 4:3 all four are. Read and found right: lens flare, rain on the screen,
+Inside the 4:3 area the fade, snow, embers and confetti are the same to the
+pixel as before, and at 4:3 all six are. Read and found right: lens flare, rain on the screen,
 the face drawing items, the fireball, the sprites placed by a world point.
 
 Whole-screen copies and quads: the frame copied every frame
@@ -475,6 +477,27 @@ Consequence: if only the projection matrix is widened (what an emulator
 widescreen hack does), objects pop in and out inside the side strips. If the
 camera's aspect itself is widened, projection and culling follow together.
 This is the main reason to change the camera rather than the matrix.
+
+What decides that something is not drawn, read in the code (2027-01-02):
+
+- this frustum, for everything in 3D: course boxes (`BBox::Visible`), map
+  objects (`clModel::InView`), karts, items, coins, effects. The port widens
+  it with the picture (`__wrap_Build__13CameraFrustumFffff`);
+- occluders: quads in the world, independent of the picture's shape;
+- zones by the camera's position: `ZoneVisibility` (course joints of the
+  Wario, Pac-Man, Bowser and Rainbow cups), the model masks of
+  `clModelMgr::Draw`, `CourseEnvironment`.
+
+Looked at in the running game at 16:9: the same Grand Prix race in two
+or three copies side by side, one as it is, one with the frustum three times
+as wide and no occluders, one with every zone shown; their pictures compared
+every 40 frames (16 for the zones of cups 3 and 5) over both courses of
+all eight cups, both directions. The frustum and the occluders leave nothing
+out at the sides; what differs is arrows and waterfalls that only move while
+in view. The zones hide a few distant pieces at the sides (and in the middle,
+as on the cabinet); no gap shows, and showing them puts floors seen through
+walls, towers from behind and the sky of the other half of Rainbow Road into
+the picture. They are left as they are.
 
 ### 3D point to screen position
 

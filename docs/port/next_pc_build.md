@@ -2,13 +2,13 @@
 
 For naari3, in Japanese: what a player notices between the build on the
 Windows PC (main `e83af8e2`, 2026-12-22) and the candidate for the next
-build (`ee0489758`, PR 117 to 356), how the update itself went in a rehearsal, and
+build (`4ffe073aa`, PR 117 to 365), how the update itself went in a rehearsal, and
 what only the Windows PC can check, in the order a normal session meets it.
 Sources: the pull requests named in each line and the pages they link.
 
-## 次のビルドの候補：main `ee0489758`（1 月 2 日、PR 356 まで）
+## 次のビルドの候補：main `4ffe073aa`（1 月 2 日、PR 365 まで）
 
-次に PC でビルドするのは、このコミット（`ee0489758`）か、これより新しい main で下の「確かめ直す所」に当たる PR がないものです。クラウドの Linux（CPU 描画）と Wine で、naari3 さんの設定（16:9、1920x1080、MSAA 4x、hires コース 4 倍、カードあり）で通して遊び、落ちたものはありません。Windows の実機ではまだです（census.md 96）。
+次に PC でビルドするのは、このコミット（`4ffe073aa`）か、これより新しい main で下の「確かめ直す所」に当たる PR がないものです。クラウドの Linux（CPU 描画）と Wine で、naari3 さんの設定（16:9、1920x1080、MSAA 4x、hires コース 4 倍、カードあり）で通して遊び、落ちたものはありません。Windows の実機ではまだです（census.md 96）。
 
 - **遊んだもの**：起動、新しいカードを買う、そのカードでグランプリ（入るときとレース後にカードが書かれる）、レース中にウィンドウを閉じて再起動し同じカードでもう一度、タイムアタック（記録更新つき）、チャレンジ（ワリオとドンキー）、テストメニュー、選択画面や Esc からタイトルへ、P のポーズと Esc メニュー（デモ、エントリー、カード書き込み中、キャラ選択、コース読み込み中、レース中）、タイトルとレース中での終了。対戦（1 台 2 画面、ネット 2 台と 4 台）はレーン 2 が a74b071b3 で見て、順位と周回が一致しました。
 - **Wine**：`windows_check.py --build` がすべて通りました（1 人用、デモ、対戦、画像 28 枚、ポーズと Esc）。
@@ -60,9 +60,15 @@ Sources: the pull requests named in each line and the pages they link.
   - デコンプの取り込み（PR 350）。ほかはツールと資料と、ふだんは切ってある試し用のスイッチ（PR 355）です
 
   起動・メニュー・テスト・カード・グランプリ 1 レースの 49 枚は、4:3 で 6339552f3 と 1 画素も違いません。1 コマの計算時間も同じです（どちらも中央値 2.0 ミリ秒）。カード 2 回の読み書きと、Wine の `windows_check.py --build` もすべて通りました。hires フォルダと設定はそのまま使えます。
-- **`ee0489758` のあとに入ったもの（候補にはまだ入っていません）**：
+- **ee0489758 からの PR 357〜365**（census.md 127）：ゲームに入る変更は次のとおりです。
+  - 通信対戦で、相手を待つあいだ画面が一瞬真っ黒になることがあったのを直した（ふつうの速さでも出ていたもの。PR 364、[`cabinet_link.md`](cabinet_link.md)）
+  - 16:9 で、表彰台の紙ふぶきと手前の観客が 4:3 の端で切れていたのを、画面の端まで出るようにした（PR 364、[`widescreen.md`](widescreen.md)）
   - アイテムやシールドが初めて出るときの引っかかりを減らす直し（PR 359）
-- **このあとの PR で確かめ直す所**：ゲームの動きが変わる PR（`port/patches`、`src/`、`port/platform`、`port/gfx`、`port/nogfx` を変えるもの）が入ったら、`screen_check.py` で `ee0489758` と画面を比べ、違いのある場面とカードの読み書きだけを遊び直してください。ドキュメントとツールだけの PR なら、遊び直しは要りません。
+  - レースで使うテクスチャを読み込み中に作っておき、結果画面の hires の絵も 2 回目からは先に読むようにした（PR 365）
+  - ほかはツールと資料と、ふだんは切ってある試し用のスイッチ（PR 363）です
+
+  起動・メニュー・テスト・カード・グランプリ 1 レースの 49 枚は、4:3 で ee0489758 と 1 画素も違いません。1 コマの計算時間も同じです（中央値 1.6 ミリ秒）。hires、倍率 2.25、MSAA 4x でコースの読み込みにかかる時間は変わらず（ふつうの速さでどちらも約 1.5 秒）、グラフィックスのメモリは最大 879 MB から 910 MB に増えました（クラウドの CPU 描画での値）。カード 2 回の読み書き、対戦、Wine の `windows_check.py --build` もすべて通りました。hires フォルダと設定はそのまま使えます。
+- **このあとの PR で確かめ直す所**：ゲームの動きが変わる PR（`port/patches`、`src/`、`port/platform`、`port/gfx`、`port/nogfx` を変えるもの）が入ったら、`screen_check.py` で `4ffe073aa` と画面を比べ、違いのある場面とカードの読み書きだけを遊び直してください。ドキュメントとツールだけの PR なら、遊び直しは要りません。
 
 前のビルドにあった機能で、なくなったものはありません。環境変数やランチャーの設定は、そのまま使えます。下の確認は、ほかのページに散っている手順を集め、ふだん遊ぶ順に並べたものです。どれも Linux か Wine では確かめましたが、Windows の実機ではまだです。
 
@@ -98,7 +104,8 @@ Sources: the pull requests named in each line and the pages they link.
    - レースのあとの `space:` の行を 1 つ送ってください。32 ビットのアドレス空間が、一番少ないときに何 MB 残っていたか（`never below N MB`）が書いてあります。2.4 GB 以上残ると見積もっていますが、本物のグラフィックドライバーでは測っていません。最後の `not loaded for lack of room` は 0 のはずです。0 でなければ、空きが足りずに元の解像度のまま出した画像があったということなので、その行を送ってください（hires_textures.md「When the address space gets short」）。
 5. **レースを 2〜3 回遊んだあとの `gfx.log`**（いつもの設定のまま）：
    - `race events:` の行の `running:` のあとの `pipelines +N` が 0 か。0 でなければ送ってください（census.md 67）。アイテムやシールドが出るレースでも 0 のはずです（1 月 1 日に一覧へ 105 個足しました、census.md 123）。
-   - 走っていて一瞬引っかかったら、そのときの `spike:` の行に `textures +N` があるか（初めて描くテクスチャの数です）。クラウドでは時間が測れないので、テクスチャを初めて作るときに本物の PC で何ミリ秒かかるかは分かっていません。`hires +N` が `race events:` の `running:` で 0 でなければ、それも送ってください。
+   - `race events:` の `running:` のあとの `upload N KB` が 0 に近いか（初めて描くテクスチャを、読み込み中に作っておくようにしました。クラウドでは 16.6 MB が 0.5 MB になりました、census.md 126）。レースの前に出る `textures: N made ahead since the last race (… ms in … frames)` の行も送ってください（本物の PC で何ミリ秒かかるか）。
+   - 走っていて一瞬引っかかったら、そのときの `spike:` の行に `textures +N` があるか（初めて描くテクスチャの数です）。`hires +N` が `race events:` の `running:` で 0 でなければ、それも送ってください。結果画面の hires の絵は、同じ順位を 2 回目に取ったときから読み込み中に渡すようにしました（hires フォルダに `opened_in_races.txt` ができます）。
    - `pace: display ...` の行と、レースごとの `pace: race: ...` の行（census.md 85）。
    - 走っていて引っかかりを感じたら、そのときの `spike:` と `stall:` の行。`spike:` で `disc` が 0.0 ms でないものがあれば、それも送ってください。
 

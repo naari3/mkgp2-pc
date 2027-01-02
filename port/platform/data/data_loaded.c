@@ -39,6 +39,45 @@ static int seen(uint32_t* done, uint32_t* n, uint32_t offset) {
   return 0;
 }
 
+/* A TPL image (converted already) for making it ahead of its first draw
+ * (mkgp2pc_tex_note): as the game's TEXGetGXTexObjFromPalette(CI) makes
+ * its texture object (src/game/SpriteHandle.cpp), mipmaps when the least
+ * and the greatest level differ. TEXHeader: u16 height, width, u32 format,
+ * data offset, wrap s, t, filters, f32 bias, u8 edge, min, max level;
+ * CLUTHeader: u16 entries, u8, u8, u32 format, data offset. */
+static void tpl_texture(uint8_t* d, uint32_t size, uint32_t image, uint32_t clut) {
+  Mkgp2pcTexRecord r;
+  uint32_t data, lut;
+  if (!mkgp2pc_tex_records_on || image == 0 || image + 0x24 > size) {
+    return;
+  }
+  memset(&r, 0, sizeof(r));
+  memcpy(&r.height, d + image, 2);
+  memcpy(&r.width, d + image + 2, 2);
+  memcpy(&r.format, d + image + 4, 4);
+  memcpy(&data, d + image + 8, 4);
+  r.minLod = d[image + 0x21];
+  r.maxLod = d[image + 0x22];
+  r.mipmap = d[image + 0x21] != d[image + 0x22];
+  if (data == 0 || data >= size || r.width == 0 || r.height == 0 || r.width > 1024 || r.height > 1024 || r.format > 14) {
+    return;
+  }
+  r.data = d + data;
+  if (r.format == 8 || r.format == 9 || r.format == 10) {
+    if (clut == 0 || clut + 0xC > size) {
+      return;
+    }
+    memcpy(&r.entries, d + clut, 2);
+    memcpy(&r.lutFormat, d + clut + 4, 4);
+    memcpy(&lut, d + clut + 8, 4);
+    if (lut == 0 || lut >= size || r.entries == 0) {
+      return;
+    }
+    r.lut = d + lut;
+  }
+  mkgp2pc_tex_note(&r, d, size);
+}
+
 static void tpl(uint8_t* d, uint32_t size) {
   if (size < 12 || mkgp2pc_be32(d) != 0x0020AF30u) {
     return; /* not a TPL, or already converted */
@@ -67,6 +106,7 @@ static void tpl(uint8_t* d, uint32_t size) {
       swap16(h);
       swap32n(h + 4, 2);
     }
+    tpl_texture(d, size, image, clut);
   }
   free(done);
 }
