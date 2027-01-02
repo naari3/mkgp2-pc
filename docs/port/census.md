@@ -5859,3 +5859,14 @@ median 11.3 / 8.2 ms).
   size); nothing failed. llvmpipe keeps the textures and shader caches in
   the process, so the numbers are not those of Windows (the user's PC
   peaked at 711 MB private with the x4 pack).
+
+## 143. The title first, the rest of the pipeline list behind it; candidate 57133bb83 (2027-01-02)
+
+Page: [`start_time.md`](start_time.md). PR 393. Of the 2,324 listed pipelines 228 are what the screens before a race
+draw with; only those are waited for before the title (CI's Windows, first start: 4.9 s in place of 61 to 84 s). The
+others follow on spare threads, and the loading of a race, or the choice of network versus, waits for what is left.
+Four pipelines the list lacked were found on the way (selection screens). The port's holds now show a panel
+in the picture.
+
+Checks against `1ea6106eb`: 49 pictures equal to the pixel, two races without a pipeline made while running,
+`card_life.py --games 2` 0 problems, `windows_check.py --build` every check under Wine. Not tried: real Windows.
