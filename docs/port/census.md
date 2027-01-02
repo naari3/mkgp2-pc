@@ -5819,3 +5819,13 @@ frames of all Grand Prix courses no frame had more than 9.7 ms of work. The `spi
 themselves (`cpu`). Found on the way: 920 pipelines the shipped list lacked, most of them a kart's
 material with the tint of an item or a hit, which cost a moment without that part of the kart, once per machine.
 `port/tools/pipeline_cover.py` finds them. CI's `pace` set now waits for the list, as the game does.
+
+## 141. The candidate moved to 1ea6106eb (2027-01-02)
+
+PR 386 to 390 since `e37db5291` (section 137).
+
+- Pictures: `screen_check.py` at 4:3, plays boot, menus, card, test, gp: 49 pictures, all
+  equal to the last candidate's to the pixel.
+- Cards: `card_life.py --games 2`: 0 problems.
+- Wine: `windows_check.py --build` on fresh builds, every check.
+- Not tried: real Windows.
