@@ -5484,6 +5484,7 @@ built-in filter); a folder made by the neural enlarger is not in the cloud:
 | Race during a repair (slowed down so that it lasts) | no file and no CPU time from the loading to the results, and in the attract loop's race; goes on in the menus |
 | Frame time in the boot and title screens, normal speed, with and without the repair | median 16.7 ms, 99 % 16.9 ms for both |
 | Game killed during it | the program ends too |
+| The build before it at the repaired folder, then this one again | no picture changes (`repaired.txt`; without it 167 edges were cut a second time, found while the next candidate was checked) |
 
 Also repaired: three textures of added light among the sprites (the glow of
 the item choice and the count-down) were still filled in their empty part, in new
