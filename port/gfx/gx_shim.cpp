@@ -2246,10 +2246,9 @@ void hires_file_opened(const char* name) {
 /* Reads sources.txt. False when it is missing or not current (its first line
  * names the version; a folder made before PR 209 has none). Version 1 holds
  * the same lines and is used until the folder is brought up to date (2: the
- * characters with the outlines and open gaps of 2027-01-02); with quiet only
- * a current one is read. */
+ * characters with the outlines and open gaps of 2027-01-02). */
 const char SOURCES_HEADER[] = "# mkgp2-hires sources ";
-bool hires_read_sources(const char* dir, bool quiet) {
+bool hires_read_sources(const char* dir) {
   std::error_code ec;
   const std::filesystem::path path = std::filesystem::u8path(dir) / "sources.txt";
   FILE* f = std::filesystem::exists(path, ec) ? fopen(path.string().c_str(), "rb") : nullptr;
@@ -2259,17 +2258,9 @@ bool hires_read_sources(const char* dir, bool quiet) {
     f = nullptr;
   }
   const bool current = f != nullptr && atoi(line + strlen(SOURCES_HEADER)) >= 2;
-  if (quiet && !current) {
-    if (f != nullptr) {
-      fclose(f);
-    }
-    return false;
-  }
   sHiresSources.clear();
   if (f == nullptr) {
-    if (!quiet) {
-      fprintf(stderr, "hires: no current sources.txt in '%s'; textures load when first drawn until it is made\n", dir);
-    }
+    fprintf(stderr, "hires: no sources.txt in '%s'; textures load when first drawn until it is made\n", dir);
     return false;
   }
   size_t n = 0;
@@ -2290,20 +2281,30 @@ bool hires_read_sources(const char* dir, bool quiet) {
   return current;
 }
 
+bool sHiresOn;
+const char* hires_dir() {
+  const char* dir = getenv("MKGP2PC_HIRES_DIR");
+  return dir != nullptr && *dir != 0 ? dir : "hires";
+}
+
 /* A folder without a current sources.txt: mkgp2-hires next to the game
  * (the settings program hands it out) is started in the background with
- * --index-only, which reads the disc image and writes sources.txt and, when
- * the folder's characters were made by an older one, these (a few seconds; no
- * other picture is touched). The game does not wait for it: until
- * the file is there textures load when first drawn, as before, and every
- * 60 frames the game looks whether it has come. Nothing changes when the
- * program or the disc image is missing or the run fails. */
-SDL_Process* sSourcesMaker;
-unsigned sSourcesWait; /* frames since it was started; 0 = not waiting */
+ * --index-only, which writes sources.txt and repairs what an older one got
+ * wrong in the pictures (docs/port/hires_textures.md; what it replaces is
+ * kept beside the folder). The game does not wait for it. --follow: it works
+ * with one thread at the lowest priority, stands still from "pause" to "go"
+ * on its input (a race, from its loading to its end) and stops when the input
+ * ends, which is when the game does, however that came about; the next start
+ * goes on. What it says comes here. Nothing changes when the program or the
+ * disc image is missing. */
+SDL_Process* sMaker; /* while it runs */
+bool sMakerPaused;
+std::string sMakerSaid;
+int sMakerFailed; /* the pictures could not be kept or written */
 void hires_make_sources(const char* dir) {
   const char* iso = getenv("MKGP2_ISO");
   const char* base = SDL_GetBasePath();
-  if (iso == nullptr || *iso == 0 || base == nullptr) {
+  if (sMaker != nullptr || iso == nullptr || *iso == 0 || base == nullptr) {
     return;
   }
 #ifdef _WIN32
@@ -2316,31 +2317,33 @@ void hires_make_sources(const char* dir) {
     fprintf(stderr, "hires: no %s to make sources.txt with\n", exe.c_str());
     return;
   }
-  const char* args[] = {exe.c_str(), "--iso", iso, "--out", dir, "--index-only", nullptr};
+  const char* args[] = {exe.c_str(), "--iso", iso, "--out", dir, "--index-only", "--follow", nullptr};
   SDL_PropertiesID props = SDL_CreateProperties();
   SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void*)args);
-  SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true); /* no console window, no output */
-  if (sSourcesMaker != nullptr) {
-    SDL_DestroyProcess(sSourcesMaker);
-  }
-  sSourcesMaker = SDL_CreateProcessWithProperties(props);
+  SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true); /* no console window */
+  SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_APP);
+  SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
+  sMaker = SDL_CreateProcessWithProperties(props);
   SDL_DestroyProperties(props);
-  if (sSourcesMaker == nullptr) {
+  if (sMaker == nullptr) {
     fprintf(stderr, "hires: could not start %s: %s\n", exe.c_str(), SDL_GetError());
     return;
   }
-  sSourcesWait = 1;
-  fprintf(stderr, "hires: bringing the folder up to date with %s --index-only in the background\n", exe.c_str());
+  sMakerPaused = false;
+  sMakerFailed = 0;
+  sMakerSaid.clear();
+  fprintf(stderr, "hires: bringing the folder up to date with %s in the background\n", exe.c_str());
 }
-void hires_sources_poll(const char* dir) {
-  if (sSourcesWait == 0 || ++sSourcesWait % 60 != 0) {
-    return;
+void hires_maker_said(const std::string& line) {
+  const bool failed = line.compare(0, 6, "error ") == 0;
+  if (failed || line.compare(0, 5, "note ") == 0) {
+    fprintf(stderr, "hires: %s: %s\n", failed ? "the folder was not brought up to date" : "folder", line.c_str() + (failed ? 6 : 5));
   }
-  if (hires_read_sources(dir, true)) {
-    sSourcesWait = 0;
-  } else if (sSourcesWait > 60 * 120) {
-    fprintf(stderr, "hires: sources.txt did not come in 2 minutes; textures load when first drawn\n");
-    sSourcesWait = 0;
+  if (failed) {
+    sMakerFailed = 1;
+  }
+  if (sHiresOn && sHiresSources.empty() && line.size() > 8 && line.compare(line.size() - 8, 8, " sources") == 0) {
+    hires_read_sources(hires_dir());
   }
 }
 
@@ -2426,11 +2429,6 @@ void mkgp2pc_hires_release(uint64_t room) noexcept {
 
 namespace {
 aurora::texture::ReplacementGroup sHiresGroup;
-bool sHiresOn;
-const char* hires_dir() {
-  const char* dir = getenv("MKGP2PC_HIRES_DIR");
-  return dir != nullptr && *dir != 0 ? dir : "hires";
-}
 void hires_set(bool on) {
   if (on == sHiresOn) {
     return;
@@ -2450,7 +2448,7 @@ void hires_set(bool on) {
     sHiresGroup = aurora::texture::load_replacement_directory(hires_dir());
     fprintf(stderr, "hires: on, %u textures from '%s'\n", static_cast<unsigned>(sHiresGroup.registrations.size()),
             hires_dir());
-    if (!hires_read_sources(hires_dir(), false)) {
+    if (!hires_read_sources(hires_dir())) {
       hires_make_sources(hires_dir());
     }
     mkgp2pc_dvd_open_hook = hires_file_opened;
@@ -2460,13 +2458,44 @@ void hires_set(bool on) {
     aurora::texture::unregister_replacements(sHiresGroup);
     sHiresGroup.registrations.clear();
     sHiresSources.clear();
-    sSourcesWait = 0;
     fprintf(stderr, "hires: off\n");
   }
 }
 } // namespace
 
 extern "C" {
+/* Every retrace (video_aurora.c): hears what mkgp2-hires in the background
+ * says, and holds it while a race runs. Nothing is read in a race. */
+void mkgp2pc_hires_maker(int racing) {
+  if (sMaker == nullptr) {
+    return;
+  }
+  if (sMakerPaused != (racing != 0)) {
+    sMakerPaused = racing != 0;
+    SDL_IOStream* in = SDL_GetProcessInput(sMaker);
+    const char* word = racing ? "pause\n" : "go\n";
+    SDL_WriteIO(in, word, strlen(word));
+    SDL_FlushIO(in);
+  }
+  if (racing) {
+    return;
+  }
+  SDL_IOStream* out = SDL_GetProcessOutput(sMaker);
+  char part[512];
+  const size_t n = SDL_ReadIO(out, part, sizeof(part));
+  sMakerSaid.append(part, n);
+  for (size_t end; (end = sMakerSaid.find('\n')) != std::string::npos;) {
+    hires_maker_said(sMakerSaid.substr(0, end));
+    sMakerSaid.erase(0, end + 1);
+  }
+  if (n == 0 && SDL_GetIOStatus(out) != SDL_IO_STATUS_NOT_READY) { /* it has ended */
+    SDL_DestroyProcess(sMaker);
+    sMaker = nullptr;
+  }
+}
+/* for the menu's note: 1 when the folder could not be brought up to date */
+int mkgp2pc_hires_maker_failed(void) { return sMakerFailed; }
+
 /* after aurora_initialize */
 void mkgp2pc_hires_init(void) {
   mkgp2pc_space_take();
@@ -2582,7 +2611,6 @@ unsigned mkgp2pc_hires_ask_later(int demo) {
     return 0;
   }
   later_read();
-  hires_sources_poll(hires_dir());
   alignas(8) static const unsigned char noObject[64] = {};
   unsigned asked = 0, files = 0;
   const std::string kind = demo ? "demo " : "race ";
@@ -2620,7 +2648,6 @@ unsigned mkgp2pc_hires_ask(int racing, int demo) {
   if (!sHiresOn) {
     return 0;
   }
-  hires_sources_poll(hires_dir());
   alignas(8) static const unsigned char noObject[64] = {}; /* only read for a texture without a file */
   std::string late;
   for (const std::string& name : opened) {

@@ -2556,8 +2556,10 @@ static void tex_ahead(void) {
   }
   mkgp2pc_tex_ahead(live ? 8.0 : 3.0);
 }
+void mkgp2pc_hires_maker(int racing); /* gx_shim.cpp */
 static void hires_wait(void) {
   bool live = g_frameHooks.begin != NULL;
+  mkgp2pc_hires_maker(live);
   s_hiresLiveFrames = live ? s_hiresLiveFrames + 1 : 0;
   if (s_hiresAsked == 0 || s_inFrame) {
     return;
