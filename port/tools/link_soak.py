@@ -55,6 +55,16 @@ runs as fast as it can, far faster than the graphics build): WHEN is entry
 all; given more than once, each applies. Every copy is back at 60 frames a
 second when the race is over.
 
+--between KIND has KIND between every two races instead of the choice by
+--seed; --drop-who host|client says which copy a drop ends (the host is the
+cabinet whose race the others follow). --error-title leaves the link error
+screen to the copies (run with --set MKGP2PC_LINK_ERROR_TITLE=N, docs/port/
+cabinet_link.md "When a cabinet leaves"): they are not sent to the title, and
+the line says how long they took. --menu S (--gfx): S s into every race
+without a drop the first copy (--menu-who) presses P (`pausekey`) and has the
+port's menu open for 10 s (--menu-hold); with --set MKGP2PC_LINK_NOSTOP=1 the race goes on and ends
+agreed, without it the others get the link error screen.
+
 Exit status 0 when every race without a drop ended with all copies agreed,
 and every drop ended in the link error screen for the others.
 Written for docs/port/census.md section 95.
@@ -236,7 +246,7 @@ class Soak:
                 if self.procs[k].poll() is not None:
                     raise RuntimeError(f"copy {k + 1} ENDED (exit {self.procs[k].returncode}), see {self.logs[k]}")
                 s = self.st(k)
-                if s.get("link_error") == "1":
+                if s.get("link_error") == "1" and not self.args.error_title:
                     self.cs[k].send("flow=3,0")
                 if s.get("flow") == "3" and s.get("scene") == "2":
                     left.discard(k)
@@ -293,6 +303,7 @@ class Soak:
         gone, ended_at, held, settled, errored, last = set(), {}, {}, set(), {}, {}
         tallies = {}
         pressed = 0.0
+        menu = None if drop or not self.args.menu else "wanted"   # --menu: the first copy's P and Esc in the race
         while time.time() - start < self.args.limit:
             # at full speed a copy is at the goal for less than a second
             time.sleep(0.2 if self.args.fast else 1)
@@ -301,8 +312,25 @@ class Soak:
                 faster = False
                 self.fast("race")
             if dropped is not None and dropped not in gone and now >= drop_at:
+                if self.args.drop_who != "any":
+                    # the host is the cabinet whose link the others follow
+                    want = "1" if self.args.drop_who == "host" else "0"
+                    fit = [k for k in range(n) if k not in gone and self.st(ks[k]).get("host") == want]
+                    dropped = self.random.choice(fit) if fit else dropped
                 kill_group(self.procs[ks[dropped]])
                 gone.add(dropped)
+            if menu == "wanted" and now >= self.args.menu:
+                mc = cs[self.args.menu_who - 1]
+                mc.send("pausekey")
+                mc.send("menu")
+                menu, menu_at = "open", now
+            elif menu == "open" and now >= menu_at + self.args.menu_hold:
+                s0 = self.st(ks[self.args.menu_who - 1])
+                menu = f"menu {s0.get('menu')} paused {s0.get('paused')}"
+                if s0.get("paused") == "1":
+                    mc.send("resume")   # without MKGP2PC_LINK_NOSTOP the P key paused it
+                if s0.get("menu") == "1":
+                    mc.send("menu")
             if self.args.items and now - pressed >= self.args.items:
                 pressed = now
                 for k in range(n):
@@ -358,6 +386,9 @@ class Soak:
                 line += f", item {sum(a * c for a, _, c in buttons) / presses:.0f} ms (worst {max(w for _, w, _ in buttons)})"
         line += f", {still} retraces without a step"
         ok = together
+        if menu is not None:
+            line += f"; copy {ks[self.args.menu_who - 1] + 1} pressed P and opened the menu for {self.args.menu_hold:.0f} s " \
+                f"({menu} then)"
         if dropped is not None:
             others = [k for k in range(n) if k != dropped]
             fine = all(k in errored for k in others)
@@ -416,7 +447,10 @@ class Soak:
         if dropped is not None:
             self.stop(ks[dropped])
         alive = [k for k in range(n) if k != dropped]
+        begun = time.time()
         self.to_title([ks[k] for k in alive], self.args.limit)
+        if dropped is not None and self.args.error_title:
+            line += f"; the others at the title by themselves {time.time() - begun:.0f} s after the race"
         if dropped is not None:
             self.start(ks[dropped])
             self.to_title([ks[dropped]], 120)
@@ -468,6 +502,7 @@ class Soak:
             bad += not ok
             self.sample(num)
             between = r.choices(list(WHAT), list(WHAT.values()))[0] if num > 1 else "race"
+            between = self.args.between or between
             if between == "sitout" and self.n < 3:
                 between = "race"
         return bad
@@ -529,6 +564,14 @@ def main():
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another setting")
     ap.add_argument("--same-folder", action="store_true", help="all copies in one folder, one card file")
     ap.add_argument("--arcade", action="store_true", help="the arcade program's link, fixed cabinet numbers")
+    ap.add_argument("--menu", type=float, metavar="S",
+                    help="--gfx: S s into each race without a drop the first copy presses P and has the menu open for 10 s")
+    ap.add_argument("--menu-hold", type=float, default=10, metavar="S", help="--menu: so many seconds")
+    ap.add_argument("--menu-who", type=int, default=1, metavar="N", help="--menu: the copy that does it")
+    ap.add_argument("--between", choices=list(WHAT), help="this between every two races, not a random choice")
+    ap.add_argument("--drop-who", choices=["any", "host", "client"], default="any", help="which copy a drop ends")
+    ap.add_argument("--error-title", action="store_true",
+                    help="the copies leave the link error screen by themselves (with --set MKGP2PC_LINK_ERROR_TITLE=N)")
     ap.add_argument("--fast", action="append", default=[], metavar="WHEN:WHO",
                     help="full speed (F10): WHEN entry|race, WHO a copy number or all")
     args = ap.parse_args()

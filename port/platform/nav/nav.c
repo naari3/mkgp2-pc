@@ -15,6 +15,7 @@
 #include <mkgp2pc/nav.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* ---- top-level flows -------------------------------------------------- */
@@ -42,6 +43,7 @@ static int in_linked_play(void) {
 }
 int mkgp2pc_nav_can_restart(void) { return s_flowNow == MKGP2PC_FLOW_RACE && !in_linked_play(); }
 int mkgp2pc_nav_can_jump(void) { return !in_linked_play(); }
+int mkgp2pc_nav_linked_play(void) { return in_linked_play(); }
 
 void mkgp2pc_nav_request_flow(int flow, int entry) {
   if (in_linked_play() && !(flow == MKGP2PC_FLOW_MENU && entry == MKGP2PC_ENTRY_TITLE)) {
@@ -91,12 +93,40 @@ int mkgp2pc_nav_flow_hook(int current, int* entry) {
  * far apart as they were, so that it still knows whether the menu flow ran
  * last. */
 static unsigned s_errorTick = ~0u;
+static unsigned s_errorFrames; /* of the link error screen shown now */
+
+/* MKGP2PC_LINK_ERROR_TITLE=<seconds> (a trial, off by default): the link
+ * error screen goes to the title by itself after so many seconds, as the
+ * port's menu does when "to the title" is chosen there. The cabinet stays
+ * on that screen until the operator presses TEST, and so does the port
+ * without the switch (docs/port/cabinet_link.md, "When a cabinet leaves"). */
+static unsigned error_title_frames(void) {
+  static int frames = -1;
+  if (frames < 0) {
+    const char* v = getenv("MKGP2PC_LINK_ERROR_TITLE");
+    long seconds = v != NULL ? strtol(v, NULL, 10) : 0;
+    frames = seconds > 0 && seconds < 3600 ? (int)seconds * 60 : 0;
+    if (frames > 0) {
+      fprintf(stderr, "nav: MKGP2PC_LINK_ERROR_TITLE=%ld: the link error screen goes to the title after %ld s\n", seconds,
+              seconds);
+    }
+  }
+  return (unsigned)frames;
+}
+
 int mkgp2pc_nav_link_error_hook(void) {
+  const unsigned limit = error_title_frames();
+  s_errorFrames = s_errorTick == s_flowTicks ? s_errorFrames + 1 : 1;
   if (s_sceneTick == s_flowTicks) {
     s_sceneTick++;
   }
   s_flowTicks++;
   s_errorTick = s_flowTicks;
+  if (limit != 0 && s_errorFrames == limit && !s_flowPending) {
+    fprintf(stderr, "nav: the link error screen has been up for %u s: to the title (MKGP2PC_LINK_ERROR_TITLE)\n",
+            limit / 60);
+    mkgp2pc_nav_request_flow(MKGP2PC_FLOW_MENU, MKGP2PC_ENTRY_TITLE);
+  }
   return s_flowPending;
 }
 int mkgp2pc_nav_link_error_shown(void) { return s_errorTick == s_flowTicks; }
