@@ -119,7 +119,7 @@ core dump on Linux). The handler runs in the dying thread and uses the C
 library; if the crash was inside the C library's own locks the folder may
 stay incomplete, which is why the log lines come first.
 
-The report has a time limit (since 2027-01-02, census.md 130). A part of it
+The report has a time limit (since 2027-01-02, census.md 131). A part of it
 can wait for ever, inside a library or for a lock the dead thread held (on
 CI's Windows, with no graphics memory left, a report once stood 10
 minutes). A watch thread, made at the start because none can be made safely

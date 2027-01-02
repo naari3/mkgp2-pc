@@ -39,6 +39,7 @@ uploaded.
    ```
    mkgp2-hires.exe --iso <image> --out hires [--scale 4]
    mkgp2-hires.exe --iso <image> --out hires --index-only     (brings an older folder up to date)
+   mkgp2-hires.exe --restore hires                            (puts back what that replaced)
    mkgp2-hires.exe --iso <image> --check hires [--pictures <folder>]   (what an enlarger changed)
    mkgp2-hires.exe --iso <image> --out hires --ai realesrgan-x4plus-anime --work hires-ai --download
    ```
@@ -99,32 +100,68 @@ held for like the course's, their original textures made ahead too
 A file first opened in a running race is written down in the user folder
 (`opened_in_races.txt`, `race <file>` or `demo <file>`), and its family is
 read ahead from the next race on. Deleting the file forgets what it added. A folder without `sources.txt` loads textures when first
-drawn and says so (`hires: no current sources.txt ...`), and the game
-starts `mkgp2-hires --iso <MKGP2_ISO> --out <folder> --index-only` from its
-own folder in the background (SDL_CreateProcess, no window); the game
-looks for the file every 60 frames for two minutes and uses it from then on.
-Without the program, the disc image path or a good run nothing changes.
-The first line, `# mkgp2-hires sources 2`, names the format; a file
-without it counts as missing.
+drawn and says so (`hires: no sources.txt ...`), and the game
+starts `mkgp2-hires --iso <MKGP2_ISO> --out <folder> --index-only --follow`
+from its own folder in the background (SDL_CreateProcess, no window) and uses
+the list as soon as it is there. Without the program, the disc image path or a
+good run nothing changes. The first line, `# mkgp2-hires sources 2`, names the
+format; a file without it counts as missing.
 
 **Bringing an older folder up to date.** Version 2 (2027-01-02) is the same
 list; the number says that the pictures have the repairs of that day
 (census.md 128). With a version 1 file the game uses the list as before and
-starts the same program in the background. `--index-only` then remakes, each
-file written beside the old one and renamed, and `sources.txt` last, so a run
-that is cut off is done again:
+starts the same program in the background. `--index-only` then repairs:
 
 - the 1,304 characters (always this program's filter, whatever enlarged the
-  rest), only in a folder that has them as this program makes them;
-- the 26 textures whose colour is shown without their alpha (below), with the
-  built-in filter at the folder's own size, also in a folder of an outside
-  enlarger: they are small lights;
+  rest), only those that are the picture this program made before (mean
+  difference up to 4 of 255): somebody's own lettering stays;
+- the 26 textures whose colour is shown without their alpha (below): the
+  transparent part gets the colour the game has there, the rest of the picture,
+  an outside enlarger's too, stays;
 - the smaller levels of 21 model textures that had none, reduced from the
   picture that is there;
 - the alpha (only that) of about 230 model textures that are cut out (below).
 
-Everything else stays untouched. Pictures the game has already read keep their
-old form until the next start.
+A picture that is not the game's texture enlarged (its colour more than 24 of
+255 away on average, or another outline in more than 3 % of its texels) is
+somebody's own and is left alone; the log counts them. Everything else stays
+untouched. Pictures the game has already read keep their old form until the
+next start.
+
+*What it replaces is kept.* Before a picture is replaced the old one gets a
+second name in `<folder>.before-repair` beside the folder (a hard link: no
+room, and the old bytes are never written to; a checked copy where the disk
+has no hard links). The new one is written beside the old one, flushed and
+renamed. To put the old pictures back:
+
+```
+mkgp2-hires.exe --restore hires
+```
+
+(end the game first). Every file is then byte for byte what it was, the
+levels that were added are gone, and `sources.txt` says version 2 so that the
+game does not repair the folder again. When the new pictures are right,
+`hires.before-repair` can be deleted; the game never reads it. Making a whole
+new folder renames it to `hires.earlier-folder`, since it no longer belongs to
+the folder beside it.
+
+*When it cannot be kept or written* (disk full: 200 MB are left free; folder
+or the one above it read-only), nothing more is replaced. The log says what
+failed (`hires: the folder was not brought up to date: ...`), the note
+under ハイレゾテクスチャ in the game's menu says it too, and the next start tries again.
+
+*Ended half way* (game closed, crash, power cut): each file is either the old
+or the new one. `sources.txt` still says version 1, so the next start goes on.
+A file that differs from its kept one is done; the others are made from the
+kept one, so nothing is repaired twice and the result is the same as from one
+run. `hires.before-repair/unfinished.txt` is there until it is through.
+
+*While playing* (`--follow`): one thread at the lowest priority. The game
+writes `pause` to the program's input when a race starts to load and `go` when
+it is over (the attract loop's race too), and reads what it says only
+outside races. The program ends when that input does, so it never outlives the
+game. Two copies of the game at one folder: the second leaves it to the first
+(`repair.lock`).
 
 Mip levels: a file `<name>_mip<N>.png` beside the base picture is level N.
 Aurora samples replacements through all their levels even when the game's
