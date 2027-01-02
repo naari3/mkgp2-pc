@@ -5535,3 +5535,25 @@ a standstill as after sleep.
   window's pixels and Aurora makes the surface anew, the same path as a
   resize (gfxtest `sizes`, CI). next_pc_build.md item 19 asks for another
   scale, another resolution and a monitor unplugged on the PC.
+
+## 132. The candidate moved to c6f1430dd (2027-01-02)
+
+PR 366 to 377 since `4ffe073aa` (section 127).
+
+- Pictures: `screen_check.py` at 4:3, plays boot, menus, card, test, gp: 49 pictures, all
+  equal to the last candidate's to the pixel (enlarged textures off; with them on the
+  picture changes as section 128 says).
+- The game's own part of a frame: median 1.7 ms for both, 99 % 2.3 and 2.4 ms, two runs each in turn.
+- With hires, 16:9, scale 2.25, MSAA 4x, one Grand Prix, the built-in filter's folder:
+  graphics memory at most 485 MB (`4ffe073aa`) and 491 MB. Lowest free address space 1,394 and 1,417 MB.
+- Course loading at normal speed (hires, scale 0.5, software Vulkan): the long frames of the
+  loading add up to 0.47 s before and 0.63, 0.79 s now (one and two runs): the late files of
+  section 129 are read there.
+- Cards: `card_life.py --games 10` (restart, closed in the race, power cut): 0 problems. Ended
+  while a card is being written, with every `fsync` held 0.7 s: closed three times, the new
+  card is there; SIGKILL four times, the old one is whole.
+- Linked versus of two copies with cards, 16:9: one race, ranks and laps agree.
+- Cards, versus, memory and times were measured at `0084da930` (PR 375). After it came PR 376
+  (crash reports) and 377 (the picture program only); the pictures and the Wine check are of this commit's files.
+- Wine: `windows_check.py --build` on fresh builds, every check.
+- Not tried: real Windows.
