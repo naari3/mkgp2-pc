@@ -113,3 +113,22 @@ static int PCBCheck_MessageOk(int i, unsigned short type, unsigned short length,
     mkgp2pc_netlink_bad_message(i + 1, type, length, why);
     return 0;
 }
+
+/* MKGP2PC_LINK_STAY=1: cabinet i left the play (netlink.c, "a cabinet that
+ * leaves"). Both its connections are shut and nothing is sent to it or
+ * taken from it any more; its slot keeps what it last said (its role, its
+ * choices), so that its kart stays in the play and is counted as before.
+ * The link's end (PCBComm_Shutdown, the reset after a link error) finds
+ * nothing of it left to close. */
+static void PCBCheck_PortGone(int i)
+{
+    PcbLinkSlot *slot = &g_pcbLinkSlots[i];
+    if (slot->primary != 0) slot->primary->Close();
+    if (slot->secondary != 0) slot->secondary->Close();
+    slot->primary = 0;
+    slot->secondary = 0;
+    slot->flags.byte.recvUp = 0;
+    slot->flags.byte.sendUp = 0;
+    slot->timeout = 0;
+    slot->flags.byte.received = 1;
+}
