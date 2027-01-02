@@ -5641,3 +5641,45 @@ does not get through, the item choice's glow in the repair of a hires folder.
 - Wine: `windows_check.py --build` on fresh builds, every check (one player, demo, versus, pictures, pause and menu, motion).
 - The rehearsal of section 134 was made with `c6f1430dd` and the repair of PR 381.
 - Not tried: real Windows.
+
+## 136. How much delay a linked race stands; the wheel's motor on a force feedback wheel (2027-01-02)
+
+Linux only. The Windows build was checked under Wine only, and no real
+wheel was used.
+
+- **Delay.** `link_conditions.py` ran 2 and 4 nogfx copies, one race per
+  condition:
+  - round trips of 0, 50, 100, 200 and 300 ms with 10 to 60 ms jitter and
+    1 to 5 % loss;
+  - at 200 ms, one client held still for 2 s, and in another race for
+    3.5 s.
+
+  All races finished, and every copy agreed on ranks and laps. The only
+  exception was the 3.5 s stop, which ended on the link error screen, as
+  intended.
+- **What the delay changes.** The wheel and pedals act at once at every
+  delay. The item button on a client takes 66 ms plus one more round trip.
+  The host waits a few dozen times a race, a frame or two each time.
+- **Where it stops playing well.** Up to 200 ms round trip the race speed
+  holds. At 300 ms with 5 % loss, a race of two still plays, but in a race
+  of four the host waited 239 times and 9 to 17 seconds ran slower.
+- **The margin.** A client may stay silent for 3 s less the round trip.
+  The table is in internet_play.md, "How much delay a race stands".
+- **Wheel force.** The game sends the cabinet's wheel board, every frame,
+  a position, a spring, a damper and a vibration. The PC passed on only the
+  vibration, to rumble motors. With `force=<percent>` in `MKGP2PC_PAD` (ini
+  `[pad]` `force=`, default 0 = off), the rest now goes to SDL's spring and
+  damper effects and a constant force (`input_pad.c`). `drive_board.c`
+  keeps the last whole packet for this (`mkgp2pc_wheel_force`).
+- **Checked with the test wheel** and `MKGP2PC_PAD_FORCE_TEST=1` (the
+  commands go to the log), in a solo race on autodrive:
+  - the spring rises to level 40 and the damper to 30 over a second at the
+    start;
+  - kerbs give ±88 and the end of a drift ±127;
+  - everything falls back to 0 after the goal.
+
+  The test wheel without that variable has no force feedback, so the
+  program logs "nothing changes" and keeps rumble.
+- **Not covered.** The direction and the strength on a real wheel are
+  next_pc_build.md item 22. The table of commands is in controller.md,
+  "Wheel force".

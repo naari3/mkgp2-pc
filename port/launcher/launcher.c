@@ -117,6 +117,7 @@ typedef struct {
    * A row holds a source as the game reads it ("a2~", "b3"), "" for the
    * game's default and "-" for nothing. */
   int padOn, padRumble;
+  int padForce; /* [pad] force=0..100, percent of the wheel's motor; 0 off (no field in the window yet) */
   wchar_t padDevice[128]; /* "" = the game's own choice */
   wchar_t padDeadzone[8], padRange[8], padCurve[8], padPedalCurve[8], padPedalRange[8];
   wchar_t pad[ACTIONS + 1][24];
@@ -225,6 +226,7 @@ static void load_settings(Settings* s) {
   }
   s->padOn = (int)GetPrivateProfileIntW(L"pad", L"on", 1, g_ini) != 0;
   s->padRumble = (int)GetPrivateProfileIntW(L"pad", L"rumble", 1, g_ini) != 0;
+  s->padForce = clampi((int)GetPrivateProfileIntW(L"pad", L"force", 0, g_ini), 0, 100, 0);
   GetPrivateProfileStringW(L"pad", L"device", L"", s->padDevice, LEN(s->padDevice), g_ini);
   GetPrivateProfileStringW(L"pad", L"deadzone", L"", s->padDeadzone, LEN(s->padDeadzone), g_ini);
   GetPrivateProfileStringW(L"pad", L"range", L"", s->padRange, LEN(s->padRange), g_ini);
@@ -395,6 +397,11 @@ static int save_settings(const Settings* s) {
   /* [pad] holds more names than the actions: "on", "rumble", ... */
   ini_put(L"pad", L"on", s->padOn ? L"1" : L"0");
   ini_put(L"pad", L"rumble", s->padRumble ? L"1" : L"0");
+  if (s->padForce > 0) {
+    wchar_t force[8];
+    swprintf(force, LEN(force), L"%d", s->padForce);
+    ini_put(L"pad", L"force", force);
+  }
   ini_put(L"pad", L"device", s->padDevice);
   ini_put(L"pad", L"deadzone", s->padDeadzone);
   ini_put(L"pad", L"range", s->padRange);
@@ -549,6 +556,7 @@ static void apply_environment(const Settings* s) {
     if (s->padPedalCurve[0] != 0 && _wtof(s->padPedalCurve) > 0)
       n += swprintf(text + n, LEN(text) - n, L"pedalcurve=%.2f;", _wtof(s->padPedalCurve));
     if (!s->padRumble) n += swprintf(text + n, LEN(text) - n, L"rumble=0;");
+    if (s->padForce > 0) n += swprintf(text + n, LEN(text) - n, L"force=%d;", s->padForce);
     for (int i = 0; i < PAD_ROWS; i++) {
       if (s->pad[i][0] != 0) {
         n += swprintf(text + n, LEN(text) - n, L"%ls=%ls;", pad_id(i), s->pad[i][0] == L'-' ? L"" : s->pad[i]);

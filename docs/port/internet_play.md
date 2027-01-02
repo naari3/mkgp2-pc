@@ -266,6 +266,53 @@ through the relay at A:P`, `relay: datagrams to A:P go through the relay`;
 `relay: refused (error 401, the credentials)` and `no answer from the
 relay server` when it does not work (tried again every 30 s).
 
+## How much delay a race stands
+
+A relay makes the way between players longer. How a race plays with a
+longer way, measured on 2027-01-02 with `port/tools/link_conditions.py` (Linux, no-graphics
+copies on one computer, the delay, jitter and loss added inside each copy
+on every datagram, both ways; census.md 136). One whole race each, on the
+automatic driver with the item button pressed over and over.
+
+| round trip, jitter, loss | copies | race finished, all agree | race speed: seconds under 0.95 (worst second) | item button on a client (host) | the host waited for a client | round trip seen |
+|---|---|---|---|---|---|---|
+| 0 ms | 2 | yes | 0 (0.98) | 66 ms (17) | 3 times | 3 ms |
+| 0 ms | 4 | yes | 0 (0.98) | 72-81 ms (17) | 10 | 5 ms |
+| 50 ms, 10, 1 % | 2 | yes | 0 (0.98) | 162 ms (16) | 23 | 62 ms |
+| 50 ms, 10, 1 % | 4 | yes | 0 (0.97) | 154-158 ms (16) | 49 | 64 ms |
+| 100 ms, 20, 2 % | 2 | yes | 0 (0.97) | 223 ms (17) | 26 | 122 ms |
+| 100 ms, 20, 2 % | 4 | yes | 0 (0.95) | 217-222 ms (17) | 38 | 123 ms |
+| 200 ms, 40, 3 % | 2 | yes | 1-2 (0.74) | 355 ms (17) | 39 | 242 ms |
+| 200 ms, 40, 3 % | 4 | yes | 0 (0.97) | 346-351 ms (17) | 45 | 249 ms |
+| 300 ms, 60, 5 % | 2 | yes | 0 (0.97) | 463 ms (16) | 38 | 369 ms |
+| 300 ms, 60, 5 % | 4 | yes, but slowed | 9-17 (0.52) | 353-473 ms, worst 1 s (17) | 239 | 372 ms |
+
+- **The wheel and pedals** of every player act on that player's own kart
+  at once, at any delay ("own input" 0 ms on a client, one frame on the
+  host), because each client drives its own kart. What the delay changes
+  is where the others' karts are seen and when an item arrives.
+- **The item button** goes through the host: on a client it takes about
+  66 ms and the round trip once more. With 100 ms round trip that is
+  about a fifth of a second; with 200 ms about a third.
+- **Waits**: the host waits when a client's frame is late (`the host
+  waited N times` in the log). Up to 200 ms that is a few dozen times in a
+  race of two and a half minutes, each a frame or two. It cannot be seen
+  as a speed change: the race clock stays at 1.00. At 300 ms with 5 % loss and four players it
+  is 239 times, and 9 to 17 seconds of the race run slower (down to half
+  speed in the worst second).
+- **Before the link breaks**: a player that sends nothing for 3 s ends the
+  race for everyone with the game's link error screen (the arcade's rule,
+  census.md 72). At 200 ms round trip a client held still for 2 s came
+  back, and the race went on with its times 1.1 s behind. Held still for
+  3.5 s, it ended on the link error screen after 35 s. The margin is
+  therefore the 3 s less the round trip.
+
+So: up to 100 ms round trip (most of Japan, or a relay in the same
+country) a race plays as on one network except that items arrive a little
+later. 200 ms (across an ocean) still plays, with items about a third of a
+second late. 300 ms plays for two; for four it becomes uneven. These are
+lines made worse evenly; a real line with bursts of loss can do worse.
+
 ## After the choice: the steps
 
 Nothing of this is done yet; the live Worker hands out no relay. Either

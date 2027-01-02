@@ -106,8 +106,46 @@ have levels 88 and 127 in the rhythm the game's code gives them, the test
 gamepad receives strength 45410 of 65535 for level 88 and 0 after it, and
 nothing with `rumble=0`. **No real controller has vibrated yet.**
 
-Not done: the wheel's own motor (centring force and damping) on a racing
-wheel; why is in stand_ins.md.
+### Wheel force
+
+The cabinet's wheel has a motor on its own board (the "STR PCB" on the
+baseboard's serial port 0, `StrPcbDevice.cpp`). The board is a position
+servo. Each frame the game sends it one 10-byte packet, and the board pulls
+the wheel to a position with a spring and damps it. What the game sends,
+and what the PC does with it (since 2027-01-02, census.md 136):
+
+| what | in the packet | set by the game (decomp) | PC, default | PC with `force=` |
+|---|---|---|---|---|
+| position: where the wheel is held, 0..0x3FF, 0x1FF straight | bytes 2-3 | the calibrated centre (`SetPositionTarget`: boot, test menu's HANDLE, the volume calibration), moved aside by `SetPositionOffset` (`clCarObject::SetWheelPosition`, only from the steering effects' shake and lock, which the game never starts: stand_ins.md) | dropped | the spring's centre |
+| spring: how hard it pulls there, 0..127 | byte 4 | 45 at ForceRun, 40 for a kart in the race (`ResetWheel`), 0..127 from the steering effects (`SetWheelForce`; never started) | dropped | SDL spring, strength level/127 |
+| damper, 0..127 | byte 6 | 20 at ForceRun, 30 in the race, the steering effects (never started) | dropped | SDL damper |
+| vibration, -127..127 | byte 8 | `StartShake` (kerbs and wooden roads ±88 for 3 frames, the end of a drift and being hit ±127), `StartPulse` (touching a kart, ±76 for 12 frames), `SetWheelVibration` (the vibrate effect, never started) | the controller's rumble motors (above) | a constant force that follows it, in place of rumble |
+| the motor on or off | JVS output bit 0x80 | on for a human kart in the race (`ForceRun` in its constructor, the system menu), off in the attract loop and menus; the levels ramp over 60 frames both ways | the stand-in answers as the board would | effects only while on |
+| steering power OFF / half / full | (scales bytes 4 and 8) | test menu, `SetIntensityMode` | as the game scales | as the game scales; OFF leaves the motor off |
+
+`force=<percent>` in `MKGP2PC_PAD` (ini `[pad]` `force=`, no field in the
+window yet) turns it on; the default 0 is off. With it, the wheel gets
+SDL's spring and damper effects and a constant force (`input_pad.c`,
+`force_tick`). Each effect is updated only when its value changed. All
+stop when the motor bit goes low or no packet came for 12 frames (pause,
+end). The wheel's own autocentre is switched off so that the game's spring
+does the centring. A controller without force feedback (most gamepads) gets
+one line in the log (`pad: force: '<name>' has no force feedback; nothing
+changes`) and keeps its rumble.
+
+`MKGP2PC_PAD_FORCE_TEST=1` sends nothing and writes each change to the log
+(`pad: force: spring centre C strength S, damper D, shake V`). Checked that
+way on 2027-01-02 (Linux, the test wheel, a solo race on autodrive):
+- At the start of the race the spring and damper rise from 0 to 10320 and
+  7740 (levels 40 and 30) over a second.
+- Kerbs give ±22704 (88) and the end of a drift ±32767.
+- After the goal the values fall back to 0, and the motor is off in the
+  menus.
+- The test wheel without that setting says it has no force feedback.
+
+Not seen on a real wheel: whether a larger position is to the right (the
+spring's centre could be mirrored), and how strong level 40 feels
+(next_pc_build.md item 22).
 
 ### Two players on one PC
 
@@ -166,6 +204,7 @@ Entries separated by `;`; what is not named keeps its default.
 | `pedalrange=<n>` | percent of a pedal axis' travel that is the floor (default 100). For pedals that do not reach the end of their axis: with 90 the last tenth is full as well. `MKGP2PC_PAD_LOG=1` shows how far they go |
 | `player=<n>` | without `device=`: the n-th controller of the default order instead of the first (two players on one PC, below). Default `MKGP2PC_PAD_PLAYER`, else 1 |
 | `rumble=<n>` | percent of the vibration (default 100, 0 = none) |
+| `force=<n>` | percent of the cabinet wheel's motor on a wheel with force feedback (default 0 = off; "Wheel force" above) |
 | `background=0` | the controller counts only while the game window has the focus (default 1: also without it) |
 
 Sources:
@@ -199,7 +238,7 @@ which is the way to find them without the settings page.
 | ペダルの曲線 | `pedalcurve=` |
 
 Only what differs from the defaults is written; with nothing changed the
-variable is not set. Ini file: section `[pad]` (`on`, `rumble`, `device`, `deadzone`,
+variable is not set. Ini file: section `[pad]` (`on`, `rumble`, `force`, `device`, `deadzone`,
 `range`, `pedalrange`, `curve`, `pedalcurve`, `steer` and the action names; empty = default, `-` = none).
 
 The numbers have to be the game's, and the game gets them from SDL, so the

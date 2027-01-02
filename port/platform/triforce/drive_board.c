@@ -25,8 +25,8 @@
  * strength, 0, damper, 0, vibration (signed, -127..127, already scaled by
  * the test menu's steering power), 0. The vibration is kept for the
  * controller's rumble motors (port/gfx/input_pad.c); position, strength and
- * damper would need a wheel with a motor and are dropped
- * (docs/port/stand_ins.md).
+ * damper go to a wheel with force feedback when the player switches that on
+ * (input_pad.c, force=; docs/port/controller.md, "Wheel force").
  */
 #include <stdint.h>
 #include <string.h>
@@ -36,6 +36,7 @@
 static uint8_t s_rx[64];
 static int s_rxLen;
 static uint8_t s_tx[10];
+static uint8_t s_last[10]; /* the last whole packet */
 static int s_txCount;
 static int s_vibration;
 static unsigned s_packets;
@@ -67,6 +68,7 @@ void mkgp2pc_serial_write(int port, const uint8_t* data, int n) {
       continue;
     }
     s_txCount = 0;
+    memcpy(s_last, s_tx, sizeof(s_last));
     s_vibration = (int8_t)s_tx[8];
     s_packets++;
     if (s_rxLen + 3 <= (int)sizeof(s_rx)) {
@@ -76,6 +78,15 @@ void mkgp2pc_serial_write(int port, const uint8_t* data, int n) {
       s_rxLen += 3;
     }
   }
+}
+
+unsigned mkgp2pc_wheel_force(MkgpWheelForce* out) {
+  out->position = s_last[2] | ((s_last[3] & 0x3F) << 8);
+  out->spring = s_last[4];
+  out->damper = s_last[6];
+  out->vibration = (int8_t)s_last[8];
+  out->running = s_enabled;
+  return s_packets;
 }
 
 unsigned mkgp2pc_wheel_vibration(int* level) {
