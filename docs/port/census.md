@@ -5779,7 +5779,39 @@ was 43 KB, 40 MB of the heap was taken, and about 30 of the blocks were
   the executable (PR 367). Started from a folder without it (sanitize.md),
   16 plays with the new ones passed with no new report.
 
-## 139. The long frames of a race; the karts' tints prepared (2027-01-02)
+## 139. Over a long way every byte goes out five times: no client stands still for a few lost datagrams (2027-01-02)
+
+Linux only (nogfx copies on one computer, `link_conditions.py`, one race
+per condition). The Windows build was checked under Wine only.
+
+- **What was left after section 138.** At 300 ms a frame's bytes, about
+  415 to each client, went out in about three datagrams (each one filled
+  up to 1,200 bytes with the unconfirmed bytes before). Three or four lost
+  in a row stopped that client for the repeat, a round trip and more.
+- **The change** (netlink.c `flush`): each new byte goes out
+  `MKGP2PC_LINK_COVER` times in all, default 5, as long as it is not
+  confirmed: after the filled-up datagram one or two more with the earlier
+  unconfirmed bytes, at most 2,400 bytes. `MKGP2PC_LINK_LOSS_RUN=<n>` (for
+  tests) loses n datagrams in a row to a cabinet each time. The link's log
+  line now also tells the bytes handed to the wire and the extra datagrams.
+- **Measured** (seconds under 0.95 on each copy, before → after; all copies
+  agreed on ranks and laps in every race):
+  - four copies, 300 ms, 5 %: 2-8 → 0;
+  - four, 300 ms, 1 % losses of four in a row: 16-29 → 0-1;
+  - four, 300 ms, 60 ms jitter, 5 %: 1-3 → 0;
+  - two, 300 ms, 5 %: 2-5 → 0;
+  - four, 0 ms: 0 → 0, and not one datagram more.
+- **Cost.** The host's bytes on the wire at 300 ms with three clients, one
+  run of about three minutes: 44 → 67 MB. Clients' unchanged. Tried and
+  left: a fixed 1,200 or 2,400 bytes more per frame (the host 87 or 122 MB);
+  one run with 1,200 and losses of four in a row ended at the entry on the
+  link error (cause not found; five and six times entered in all nine runs).
+- **Older builds** take the extra datagrams like any repeated bytes. Old
+  host + new clients and new host + old clients both raced to the end,
+  agreeing; the gain comes with a new host.
+- internet_play.md, "Every byte five times over a long way".
+
+## 140. The long frames of a race; the karts' tints prepared (2027-01-02)
 
 Page: [`long_frames.md`](long_frames.md). The frames over 25 ms left in a race are the cloud's (the
 processor also draws): none comes again at the same place, and without the drawing none is left. In 877,551
