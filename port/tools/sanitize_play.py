@@ -124,7 +124,8 @@ def play(args, k, spec):
                ASAN_OPTIONS="halt_on_error=0:detect_leaks=0" + (":" + os.environ["ASAN_OPTIONS"] if os.environ.get("ASAN_OPTIONS") else ""),
                UBSAN_OPTIONS="print_stacktrace=1")
     # the challenge games' driver steers from outside the game: real time there
-    env["MKGP2PC_HZ" if mode == "ch" else "MKGP2PC_FAST"] = "60" if mode == "ch" else "1"
+    fast = "MKGP2PC_NOLIMIT" if args.every_frame else "MKGP2PC_FAST"
+    env["MKGP2PC_HZ" if mode == "ch" else fast] = "60" if mode == "ch" else "1"
     if getattr(args, "backup", None):  # the cabinet's settings and records (backup_ram.bin in the play's folder)
         shutil.copy(args.backup, os.path.join(work, "backup_ram.bin"))
         env.pop("MKGP2PC_BACKUP_FILE", None)
@@ -383,6 +384,9 @@ def main():
     ap.add_argument("--gfx", action="store_true",
                     help="the build with graphics (default build/pc-gfx/cmake/mkgp2-gfx): each race must compile no "
                          "pipeline and hand the GPU no texture data while it runs")
+    ap.add_argument("--every-frame", action="store_true",
+                    help="draw every frame (MKGP2PC_NOLIMIT): MKGP2PC_FAST leaves most out, and what "
+                         "only they would have drawn is not met; with MKGP2PC_BACKEND=null almost as fast")
     ap.add_argument("--report", metavar="WORK", help="only the report of an earlier run")
     args = ap.parse_args()
     if args.gfx:

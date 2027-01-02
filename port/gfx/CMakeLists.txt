@@ -93,12 +93,51 @@ static std::condition_variable g_listCv;
     g_pipelineQueueCv.notify_one();
     g_listCv.notify_one();
 ]=]
+  [=[static void pipeline_worker() {
+]=] [=[/* No room in the 32-bit address space for the rest of the list: what is left
+   of it is made when it is first drawn with. */
+static void mkgp2_leave_rest_of_list() {
+  {
+    std::lock_guard lock{g_pipelineMutex};
+    if (g_backgroundPipelineQueue.empty()) {
+      return;
+    }
+  }
+  if (mkgp2pc_shader_room()) {
+    return;
+  }
+  uint32_t left = 0;
+  {
+    std::lock_guard lock{g_pipelineMutex};
+    for (const auto& pending : g_backgroundPipelineQueue) {
+      g_pendingPipelines.erase(pending.hash);
+      --queuedPipelines;
+      ++left;
+    }
+    g_backgroundPipelineQueue.clear();
+  }
+  mkgp2pc_shaders_left(left);
+}
+
+static void pipeline_worker() {
+]=]
+  [=[    PendingPipeline pending;
+    {
+      std::unique_lock lock{g_pipelineMutex};
+      if (g_hasPipelineThread) {
+]=] [=[    mkgp2_leave_rest_of_list();
+    PendingPipeline pending;
+    {
+      std::unique_lock lock{g_pipelineMutex};
+      if (g_hasPipelineThread) {
+]=]
   [=[        if (!hasMore) {
           g_pipelineQueueCv.wait(]=] [=[        { /* another thread may have taken the last one */
           g_pipelineQueueCv.wait(]=]
   [=[template <typename PipelineConfig>
 static size_t load_pipeline_cache_entries(]=] [=[static void list_worker() {
   for (;;) {
+    mkgp2_leave_rest_of_list();
     PendingPipeline pending;
     {
       std::unique_lock lock{g_pipelineMutex};

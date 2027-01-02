@@ -2948,3 +2948,29 @@ extern "C" void mkgp2pc_tex_ahead_drop(void) {
 }
 
 extern "C" int mkgp2pc_shader_thread_count(void) { return mkgp2pc_shader_threads(); }
+
+/* Half of what is free at the start stays for the course, the enlarged
+ * textures (HIRES_KEEP_FREE) and the race. MKGP2PC_SHADER_ROOM=<MB> asks for
+ * another limit. */
+bool mkgp2pc_shader_room() noexcept {
+  static const unsigned long long keep = [] {
+    const char* text = getenv("MKGP2PC_SHADER_ROOM");
+    return (text != nullptr ? strtoull(text, nullptr, 10) : 1200ull) << 20;
+  }();
+  static std::atomic<unsigned> asked;
+  static std::atomic<bool> full;
+  if (asked++ % 16 == 0 && !full) {
+    unsigned long long left, largest;
+    mkgp2pc_space(&left, &largest);
+    full = left < keep;
+  }
+  return !full;
+}
+static std::atomic<unsigned> sShadersLeft;
+extern "C" unsigned mkgp2pc_shaders_left_out(void) { return sShadersLeft; }
+void mkgp2pc_shaders_left(unsigned left) noexcept {
+  sShadersLeft += left;
+  if (left != 0) {
+    fprintf(stderr, "shaders: %u of the list not prepared, the address space is short; each is made when it is first drawn with\n", left);
+  }
+}
