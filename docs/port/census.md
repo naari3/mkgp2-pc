@@ -5374,3 +5374,91 @@ brighter because its strokes are no longer half grey. Two long sweeps of more
 than eight courses each ended with the address space full
 (`std::bad_alloc`): the software driver's textures are in the same 4 GB and
 frames that are skipped keep theirs; the sweep was done in groups of eight.
+
+## 129. The race's late files read ahead, the card written aside, and a short check (2027-01-02)
+
+Linux only, in the cloud (software Vulkan driver); not yet on Windows.
+
+**The result screen's pictures.** The result screen opens its place
+pictures in the running race, and which ones depends on the place (section
+126). At each race's loading the port now reads every file of the families
+a race opens late from the disc itself (`mkgp2pc_race_files_ahead` in
+port/gfx/gx_shim.cpp, with `mkgp2pc_dvd_file` / `mkgp2pc_dvd_read_file` of
+port/nogfx/dvd_min.c, which go round the game's open hook): the six place
+pictures are known without a race (`sp_res_no_s.tpl`, `tpl2_sp_res_no_1.tpl`
+and the like; a digit run stands for any number, so all places come with
+them, 21 files), and the attract loop's demo cuts (`AT_demo_cut2.dat` ...,
+16 files) at the demo's loading. A file a running race opens that is not in
+a known family is written down in the user folder (`opened_in_races.txt`,
+no longer the hires folder) and its family read from the next race on. The
+disc's TPL files are zlib streams after an 8-byte header (the unpacked
+size, little-endian; ZlibInflate_BufferToBuffer), unpacked with zlib's
+`uncompress`; the .dat archives are converted whole
+(`mkgp2pc_hsd_archive_file`). Their textures go to the content cache with
+the course's (section 126), their enlarged pictures are asked for and held
+for at the loading; the copies are freed, and their records forgotten, at
+the next loading. The log: `race files: 21 files the race opens late taken
+ahead (1797 KB of textures read, 21 textures, 21 hires pictures asked for)`.
+
+| GP cup 2 round 1, first race, empty user folder | before | now |
+|---|---|---|
+| running race: texture data to the GPU, plain | 1,024 KB | 0 KB |
+| the same with hires | 4,096 KB | 15 KB, no picture |
+| address space taken, hires, at the most | 3,014 MB | 2,990 MB |
+| GPU memory, hires, at the most | 1,043 MB | 1,043 MB |
+
+The 28 MB of all places' enlarged pictures are held in every race now;
+the address space has room for them (with the cloud's hires folder the
+largest free piece at the result was 308 MB). On the PC the pictures are in the GPU's own memory.
+
+**Long frames from anything but drawing.** A card play of six games on the
+build without graphics under `strace -f -T` (file, descriptor, network,
+memory and sleep calls of every thread): on the game's thread no call took
+longer than 2 ms. Sound streaming and disc reads are 13 KB reads from the
+image (1.6 ms at the most, section 67's read ahead), the log a few lines a
+race (`stderr` unbuffered, into the file), allocations a few hundred `brk`,
+the link's sockets non-blocking, the backup memory written by its own
+thread. What did wait: every card write (`file_save`, command 0x53) called
+`fsync` (`_commit` on Windows) on the game's thread, 0.25 ms here but up to
+tens of milliseconds on a Windows disk, six or seven times a play. Now
+`mkgp2pc_save_write_later` (port/platform/runtime/save_file.c) writes the
+new file on the game's thread, which still catches a read-only file or a
+full disk at once, and puts it on the disk and in place of the old one on a
+thread of its own. As a real unit does while it writes, the next answer to the game's
+question (ENQ) says the job still runs (status `--3`, as the `busy` card
+fault of extra_plays.py); the game asks again some 160 ms later, and that
+answer waits for the thread if it is not done yet (it always was in the
+cloud) and is the same as before: an error when another program holds the file without
+letting it be replaced (save_check.py, Windows CI), success otherwise. Always one such answer, whatever
+the disk takes, so playbacks take the same turns; a card write now takes
+the game some 160 ms longer than before (a real unit takes longer still). The card file is read or written again and
+its lock given back only once that thread is done (`mkgp2pc_save_wait`).
+Every way out waits for it as well: `mkgp2pc_baseboard_flush`, which a
+reset (execv, TerminateProcess), closing the window and the Esc menu's end
+all call past atexit, waits first. A crash in those moments leaves the old
+card whole (the new one is `card.bin.new` until the rename), as a crash
+just before the write would. card_life.py, 6 plays: 0 problems, no `fsync`
+left on the game's thread; 8 plays with the thread held 0.7 s before each
+write (a play left in the race, the game closed between plays): 0 problems.
+
+The records of the files read ahead are forgotten with their copies
+(`mkgp2pc_array_forget`, also those the graphics layer took already,
+`mkgp2pc_tex_forget_hook`), and their reads are left out of the disc counts
+of the `race events` / `hitch` lines.
+
+**The check.** `sanitize_play.py --gfx` plays on the build with graphics,
+each play with its own user folder, and fails when a race's `race events:`
+line says the running race compiled a pipeline, handed more than 64 KB of
+texture data or an enlarged picture to the GPU:
+
+    python3 port/tools/sanitize_play.py --gfx --only gp_cup2_round1
+
+about a minute in the cloud (`MKGP2PC_BACKEND=vulkan MKGP2PC_ALLOW_CPU=1`;
+add `MKGP2PC_HIRES=1 MKGP2PC_HIRES_DIR=...` for the enlarged pictures). It
+warns when the pipeline list beside the executable lacks pipelines of the
+shipped one; an executable without the list failed it with `pipelines
++112`. build-linux32.sh now merges the shipped list into the one beside the
+executable, which it used to leave as it was (1,387 rows against 1,400).
+
+Pictures: screen_check.py boot, gp, menus, card, test at 4:3, 0 pixels
+differ from 4ffe073aa.
