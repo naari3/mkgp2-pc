@@ -423,3 +423,40 @@ and the dropped Bagubaguti (`Item_Bagubaguti_Dropped`,
 takes about 15 minutes under the checker with three at a time, so the other
 38 Grand Prix courses were left out; `sanitize_play.py gp --chara-cycle`
 without `--only` plays all 55 in about four and a half hours.
+
+## The functions no play has called, by kind (2027-01-02)
+
+The never-called list of 2027-01-01 with every play since (the new driver's
+17 races, the 38 other Grand Prix courses as far as they have run): 1,137
+game functions. Sorted into what decides whether a play can call them (list
+in the project files, `port/lockstep/lane1-2027-01-01/never_called_groups_2027-01-02.tsv`):
+
+| Kind | Functions | |
+|---|---|---|
+| never called by the game | 137 | virtuals of classes nothing makes, dead callers |
+| only on the developers' screens | 372 | the debug scene list (`direct_scene.py` makes them) |
+| only with a device, the operator or an error | 205 | card unit and printer faults, power-on checks, test menu, JVS/JAMMA, backup and DVD faults, the network layer |
+| only in linked versus | 19 | the rivals' floating faces (`clEFacePolyEffect`: only over another cabinet's kart), the battle flows and their continue |
+| should come in normal play | 94 | items on the player's kart, rare race events, the result's kart models; about 25 are base-class virtuals every class replaces |
+| not countable | 310 | no body of the port's own to count |
+
+New cases for the last kind:
+
+- `jpn_timeup`: the time limit cut to 5 s once the race runs
+  (`g_raceTimeRemaining`; below 150 cc a kart left alone drives on by itself,
+  so a race cannot be lost by standing still). Fifth place, the continue
+  screen, game over.
+- `jpn_timeup_coin`: the same with one coin for the first play; on the
+  continue screen no is chosen and two coins go in: the credit moves the
+  cursor back to yes (`clRsContinueTask::ChooseYes`), and yes plays the round
+  again. Two coins at the start leave a credit, and the screen then opens
+  ready and never does it. The automatic driver has to be off on that screen:
+  it holds the wheel and the accelerator, which is the decide button there.
+- `jpn_roll`: the rolling egg, the barrel, the bean block, the petit monster
+  and the klaxon handed to the player. The egg and the barrel rolling off
+  (`RollAndFade`) need one that misses and falls or times out; this race had
+  none.
+
+Under the checker (`--lockstep`), no new difference. `ChooseYes` was compared
+15 times. The time-up banner's `Draw` was not called in the checker's build
+(no graphics), though its `run` was, 240 times.
