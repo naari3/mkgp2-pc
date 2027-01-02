@@ -61,6 +61,7 @@ int mkgp2pc_nav_scene_hook(int next);
 void mkgp2pc_nav_play_linked(int linked); /* the play is one of several cabinets */
 int mkgp2pc_nav_can_restart(void);        /* a race that one player may begin again */
 int mkgp2pc_nav_can_jump(void);           /* no linked play: another place than the title may be gone to */
+int mkgp2pc_nav_linked_play(void);        /* a linked play runs (the screens behind the entry, the race, the results) */
 int mkgp2pc_nav_link_error_hook(void);  /* 1: another flow is wanted */
 int mkgp2pc_nav_link_error_shown(void); /* the link error screen is up */
 void mkgp2pc_nav_scene_begin(int scene);

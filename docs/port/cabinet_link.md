@@ -1126,6 +1126,74 @@ Options of the port for such measurements:
 | `MKGP2PC_LINK_PROBE=1` | the once-a-second line described above, since 2026-11-12 with the retraces in which the race clock stood still |
 | `MKGP2PC_HZ=60` | no-graphics build only: real time instead of fast-forward; the delayed sends are released every millisecond there, once a frame in the rendering build |
 
+## When a cabinet leaves (2027-01-02)
+
+What happens now, as on the cabinets: when one cabinet of a linked play goes
+away (closed, crashed, its network gone, or stopped for more than 3 s), every
+other one loses it in `PCBCheck_ProcessLinks` (no answer for 180 frames, or
+the connection cut), sets `g_pcbLinkError`, and `FlowDispatcher::MainLoop`
+leaves the race for the link error screen. The arcade program waits there
+for the operator's TEST button; the port also goes on from there when "to the
+title" is chosen in its menu (Esc). Nothing of the race is written to the
+cards. A copy that is paused (P) or has its menu open (Esc) stands still too,
+so after 3 s the others cut the link and show that screen.
+
+Two trials change this, each by itself and off by default:
+
+| Switch | What it does | Checked |
+| --- | --- | --- |
+| `MKGP2PC_LINK_ERROR_TITLE=<seconds>` | the link error screen goes to the title by itself after so many seconds (60 of the game's frames a second; 1 to 3599), the same way as "to the title" in the menu. The log says `nav: the link error screen has been up for N s: to the title` | see below |
+| `MKGP2PC_LINK_NOSTOP=1` | in a linked play (the screens after the entry, the race, the results) P does nothing (`pause: not in a linked play` in the log) and the menu opens over the running game: it is drawn on the game's frames, the kart gets no input while it is open (keys and controller work the menu), the game and the link go on. Elsewhere both work as before. The control port's and the script's `pause` still stop the game (tests use them to stand a copy still); the script's `pausekey` is the P key with this rule | see below |
+
+With the second switch a player who opens the menu in a race leaves the kart
+without input: outside 150cc the game's own rule for a kart without pedals for 4 s
+(`g_vsIdleAutoSteer`, clGameBattle.cpp) then gives it the accelerator, as on
+the cabinet when a player lets go.
+
+### The rest keep racing: what it would take
+
+Not made; an estimate, from the code as decompiled.
+
+- **The link error has to stay away.** `PCBCheck_ProcessLinks` raises it
+  for any cabinet of the group that is lost. The port would have to tell it
+  which cabinet left for good (netlink.c knows: the goodbye datagram at link
+  off, or no answer for 3 s) and have it treat that slot as an empty one, on
+  every remaining cabinet.
+- **The kart of the cabinet that left.** Its inputs stop. The game has a
+  driver for karts without a player: karts past the goal drive on with
+  `AutoDrive_CalcInput` (clGameBattle.cpp). Giving the gone kart that driver
+  keeps it on the course; standing still is simpler but blocks the road.
+  Taking it out of the race is not something the game does anywhere.
+- **A client leaves: about a day or two.** The host goes on making the
+  race's frames; it fills the gone kart's slot itself (the driver above)
+  and the other clients read it from the host's frames as now. Besides the
+  link error, netlink.c's waits must not wait for the gone cabinet (the
+  host's waiting rule, the owner switch's `hits_all`, the sample gaps).
+- **The host leaves: several days, with a risk.** The host is not only one
+  of the karts. It runs the CPU karts and sends their places
+  (`RingBuffer_GetCpuSlot`), counts the laps for everyone
+  (`CommBroadcast_SetKartLap`, PathManager.cpp), starts the item roulettes
+  (ItemSelect.cpp), decides the start and the race phases
+  (`g_vsSyncPhase`) and the CPU karts' items (clEnemyItemDegu.cpp,
+  clEnemyThinkBox.cpp); `g_isCommHost` is read in about 40 places of the game.
+  One of the clients would have to become host in the middle of a race:
+  all cabinets agree which one, it starts making frames from the last one
+  everybody has, the others connect to it, and the host-only state above
+  (the CPU karts' thinking, the roulettes running, the lap counts) has to
+  be correct on it from that frame on, though it was only copied from the
+  old host until then. That last part is where it can go wrong in ways a
+  short test does not show.
+- **Cards and ranks.** A versus race counts a win for the first place and a
+  loss for everyone else (`clRankLog::HandleRaceResult`, RankLog.cpp, up to
+  999 each, plus the win streak and the titles). If the rest race on, their
+  cards get that result with the gone kart among the places: driven by the
+  game it can still finish ahead of someone, standing still it is last.
+  The player who left gets nothing written, as now (that copy is gone). Today a
+  leaver costs the others the race without a result; then they would get
+  one. Which counts as fair (count it, count it without the gone kart,
+  or not count races someone left) is a rule to decide, not a technical
+  question.
+
 ## Found on the way
 
 - Course selection crashed both linked copies: the course voted for is read
