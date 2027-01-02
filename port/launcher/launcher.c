@@ -95,6 +95,7 @@ typedef struct {
   int scale;           /* window height in hundredths of 480 lines: 150 = 720 */
   wchar_t backend[16]; /* "" = the library's own choice */
   int resizable;
+  int fullscreen; /* borderless, Alt+Enter in the game (docs/port/fullscreen.md) */
   int shadowSmooth;
   int fast;
   int asyncPipelines;
@@ -185,6 +186,7 @@ static void load_settings(Settings* s) {
   }
   ini_str(L"backend", s->backend, LEN(s->backend));
   s->resizable = ini_int(L"resizable", 0) != 0;
+  s->fullscreen = ini_int(L"fullscreen", 0) != 0;
   s->shadowSmooth = ini_int(L"shadow_smooth", 1) != 0;
   s->fast = ini_int(L"fast", 0) != 0;
   s->asyncPipelines = ini_int(L"async_pipelines", 0) != 0;
@@ -360,6 +362,7 @@ static int save_settings(const Settings* s) {
   }
   put_str(L"backend", s->backend);
   put_int(L"resizable", s->resizable);
+  put_int(L"fullscreen", s->fullscreen);
   put_int(L"shadow_smooth", s->shadowSmooth);
   put_int(L"fast", s->fast);
   put_int(L"async_pipelines", s->asyncPipelines);
@@ -480,6 +483,7 @@ static void apply_environment(const Settings* s) {
   env_text(L"MKGP2PC_WIDE_HUD", s->wide && s->wideHudEdge ? L"edge" : NULL);
   env_text(L"MKGP2PC_BACKEND", s->backend);
   env_flag(L"MKGP2PC_RESIZABLE", s->resizable);
+  env_flag(L"MKGP2PC_FULLSCREEN", s->fullscreen);
   env_flag(L"MKGP2PC_SHADOW_NEAREST", !s->shadowSmooth);
   env_flag(L"MKGP2PC_FAST", s->fast);
   env_flag(L"MKGP2PC_ASYNC_PIPELINES", s->asyncPipelines);
@@ -905,7 +909,7 @@ static void log_exit_code(DWORD code) {
 enum {
   ID_TAB = 100, ID_SAVE, ID_START, ID_STATUS,
   ID_ISO, ID_ISO_BROWSE, ID_CARD, ID_CARD_FILE, ID_CARD_BROWSE, ID_CLOSE_ON_START, ID_BOOT_SKIP, ID_CAMERA,
-  ID_ASPECT, ID_WIDE_HUD, ID_SCALE, ID_BACKEND, ID_RESIZABLE, ID_SHADOW, ID_FAST, ID_ASYNC, ID_GOODS, ID_HIRES, ID_HIRES_MAKE, ID_AA,
+  ID_ASPECT, ID_WIDE_HUD, ID_SCALE, ID_BACKEND, ID_RESIZABLE, ID_FULLSCREEN, ID_SHADOW, ID_FAST, ID_ASYNC, ID_GOODS, ID_HIRES, ID_HIRES_MAKE, ID_AA,
   ID_LINK, ID_PCB, ID_PEERS, ID_PORT, ID_ROOM, ID_SERVER,
   ID_KEYS, ID_KEY_SET1, ID_KEY_SET2, ID_KEY_CLEAR1, ID_KEY_CLEAR2, ID_KEY_RESET,
   ID_EXTRA, ID_OPEN_LOG, ID_OPEN_FOLDER, ID_SHARE,
@@ -1068,6 +1072,9 @@ static void create_controls(void) {
   y += 34;
   label(1, L"窓の大きさ", X, y + 3, 110, 18);
   combo(1, X + 116, y, 220, ID_SCALE);
+  /* the picture keeps the window's size, scaled up to the screen; the game
+   * switches with Alt+Enter and keeps its choice here */
+  check(1, L"全画面 (Alt+Enter)", X + 344, y + 2, W - 344, ID_FULLSCREEN);
   y += 34;
   label(1, L"描画方式", X, y + 3, 110, 18);
   c = combo(1, X + 116, y, 220, ID_BACKEND);
@@ -1316,6 +1323,7 @@ static void settings_to_window(void) {
   }
   SendDlgItemMessageW(g_wnd, ID_BACKEND, CB_SETCURSEL, (WPARAM)backend, 0);
   CheckDlgButton(g_wnd, ID_RESIZABLE, g_set.resizable);
+  CheckDlgButton(g_wnd, ID_FULLSCREEN, g_set.fullscreen);
   CheckDlgButton(g_wnd, ID_SHADOW, g_set.shadowSmooth);
   CheckDlgButton(g_wnd, ID_FAST, g_set.fast);
   CheckDlgButton(g_wnd, ID_ASYNC, g_set.asyncPipelines);
@@ -1354,6 +1362,7 @@ static void window_to_settings(void) {
   int backend = (int)SendDlgItemMessageW(g_wnd, ID_BACKEND, CB_GETCURSEL, 0, 0);
   wcscpy(g_set.backend, kBackendIds[backend < 0 || backend >= LEN(kBackendIds) ? 0 : backend]);
   g_set.resizable = checked(ID_RESIZABLE);
+  g_set.fullscreen = checked(ID_FULLSCREEN);
   g_set.shadowSmooth = checked(ID_SHADOW);
   g_set.fast = checked(ID_FAST);
   g_set.asyncPipelines = checked(ID_ASYNC);
