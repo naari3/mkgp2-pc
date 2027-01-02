@@ -1191,6 +1191,20 @@ static int by_size(const void* a, const void* b) {
   const double x = *(const double*)a, y = *(const double*)b;
   return x < y ? -1 : x > y;
 }
+double mkgp2pc_thread_cpu_ms(void); /* video_aurora.c */
+/* The cpu column of the spike log: what it counts while this thread works
+ * for 200 ms and while it sleeps as long. */
+static bool pace_cpu(void) {
+  const double a = mkgp2pc_thread_cpu_ms();
+  for (const Uint64 start = SDL_GetTicksNS(); SDL_GetTicksNS() - start < 200000000;) {
+  }
+  const double b = mkgp2pc_thread_cpu_ms();
+  SDL_Delay(200);
+  const double c = mkgp2pc_thread_cpu_ms();
+  const bool ok = a >= 0 && b - a > 60 && b - a < 220 && c - b < 40;
+  printf("gfxtest: pace: cpu of 200 ms of work %.1f ms, of 200 ms asleep %.1f ms%s\n", b - a, c - b, ok ? "" : " WRONG");
+  return ok;
+}
 static bool pace(int frames) {
   const double period = 1001.0 / 60.0;
   double* ms = malloc((size_t)frames * sizeof(double));
@@ -1263,6 +1277,7 @@ int mkgp2pc_gfxtest(const char* dir, SDL_Window* window, int (*shot)(const char*
   const char* paced = getenv("MKGP2PC_GFXTEST_PACE");
   if (paced != NULL) {
     ok = pace(atoi(paced)) && ok;
+    ok = pace_cpu() && ok;
   }
   /* MKGP2PC_GFXTEST_SIZES=800x600,...: the window changes its size and the
    * same scenes go on */

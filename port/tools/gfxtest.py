@@ -152,7 +152,7 @@ def run(args, name, env, out):
                 XDG_DATA_HOME=os.path.join(out, "user"))
     full.update(env)
     full = {k: v for k, v in full.items() if v is not None and k != "MKGP2_ISO"}
-    if "pipelines" not in name:
+    if "pipelines" not in name and name != "pace":  # pace: as in the game, which starts when the list is made
         full["MKGP2PC_NO_SHADER_WAIT"] = "1"
     elif name == "pipelines" and os.name == "nt" and os.environ.get("GITHUB_ACTIONS"):
         # a first start: without the compiled shaders the sets before have left (on CI's computer only;
