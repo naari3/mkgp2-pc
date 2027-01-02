@@ -73,6 +73,7 @@ static int s_frames;   /* frames of the entry screen so far */
 static float s_timer;  /* the entry screen's timer as last seen */
 static int s_lobbyDrawn;
 static int s_claiming;     /* a cabinet number is being claimed (mkgp2pc_linkflow_begin) */
+static int s_starting;     /* the frame before that */
 static int s_claimId;      /* the number */
 static int s_claimFrames;  /* frames it has been claimed with nothing against it */
 static unsigned s_nonce;   /* this claim's nonce: the smaller wins */
@@ -129,6 +130,7 @@ void mkgp2pc_linkflow_idle(void) {
     mkgp2pc_netlink_claim_end();
   }
   s_choosing = 0;
+  s_starting = 0;
   s_network = 0;
   s_go = 0;
   if (mkgp2pc_linkflow_on_demand()) {
@@ -139,7 +141,10 @@ void mkgp2pc_linkflow_idle(void) {
 int mkgp2pc_linkflow_network(void) { return s_network; }
 /* The question is up, or the number for network versus is being claimed:
  * clFlowTitle asks mkgp2pc_linkflow_choose every frame. */
-int mkgp2pc_linkflow_choosing(void) { return s_choosing || s_claiming; }
+int mkgp2pc_linkflow_choosing(void) { return s_choosing || s_starting || s_claiming; }
+/* Network versus was chosen and nobody has heard of this copy yet: the last
+ * frame in which the game may be held for long (video_aurora.c, list_wait). */
+int mkgp2pc_linkflow_starting(void) { return s_starting; }
 
 /* The coin was confirmed: put the question up. */
 void mkgp2pc_linkflow_ask(void) {
@@ -180,7 +185,7 @@ void mkgp2pc_linkflow_draw(void) {
  * runs). */
 int mkgp2pc_linkflow_choose(int left, int right, int decide) {
   const char* e;
-  if (s_claiming && !s_choosing) {
+  if ((s_starting || s_claiming) && !s_choosing) {
     return 2; /* network versus, still claiming the number: go on with it */
   }
   e = getenv("MKGP2PC_NET_CHOICE");
@@ -259,12 +264,18 @@ int mkgp2pc_linkflow_begin(int taken) {
   int room = 0, r;
   if (taken != 0) { /* the port of the number settled was not free after all: the next one at once */
     int id;
+    s_starting = 0;
     s_claiming = 0;
     mkgp2pc_netlink_claim_end();
     id = first_free(taken, mkgp2pc_netlink_heard_mask());
     return id != 0 ? settled(id) : none_free();
   }
+  if (!s_claiming && !s_starting) {
+    s_starting = 1;
+    return -1;
+  }
   if (!s_claiming) {
+    s_starting = 0;
     /* The link stays asleep while the number is claimed (the claim has
      * sockets of its own): switched on now, the game's link objects of the
      * attract loop would run on it for those frames, under the old number,

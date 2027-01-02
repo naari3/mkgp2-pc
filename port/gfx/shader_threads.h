@@ -13,6 +13,15 @@ inline int mkgp2pc_shader_threads() {
   return n < 1 ? 1 : n > most ? most : n;
 }
 
+/* So many of the added threads go on with the list while the game runs (the
+ * title, the menus): two cores stay for the game. The others, and Aurora's
+ * own thread, which answers what the game itself waits for, join in again
+ * when the game is held. */
+inline int mkgp2pc_shader_threads_running() {
+  const int n = static_cast<int>(std::thread::hardware_concurrency()) - 2;
+  return n < 1 ? 1 : n;
+}
+
 /* Room for another pipeline of the list? A driver keeps what it compiles in
  * the process, and a software driver takes about 1.5 MB for each: the list of
  * 2,316 would fill the 4 GB before the game starts. Asked before each one is

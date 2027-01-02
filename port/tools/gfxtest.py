@@ -40,7 +40,7 @@ SETS = {
     # minimized, hidden, moved off the screen, the display's mode changed (docs/port/interruptions.md)
     "window": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_WINDOW": "1"},
     # the game's own speed, as in play: 59.94 frames a second, the clocks
-    "pace": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_PACE": "600", "MKGP2PC_NOLIMIT": None},
+    "pace": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_PACE": "600", "MKGP2PC_NOLIMIT": None, "MKGP2PC_WHOLE_LIST": "1"},
     # the graphics device is taken away: the program ends and says why
     "lost": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_LOSE": "1"},
     # no memory left on the card: the same (--only full; Linux's llvmpipe promises any amount and dies of it)
@@ -50,9 +50,9 @@ SETS = {
     "stand": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_LOSE": "1", "MKGP2PC_REPORT_STAND": "memory",
               "MKGP2PC_REPORT_PART_S": "10"},
     # every pipeline of the shipped list (GX states only, already public)
-    "pipelines": {"MKGP2PC_GFXTEST_ONLY": NONE},
+    "pipelines": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_WHOLE_LIST": "1"},
     # and no more than that: with MSAA Aurora made each twice (CMakeLists.txt of port/gfx)
-    "msaa_pipelines": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_MSAA": "4"},
+    "msaa_pipelines": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_MSAA": "4", "MKGP2PC_WHOLE_LIST": "1"},
 }
 STEP = 3          # of 255 in a channel: rounding, not a difference
 STEPS = {"mips": 16}  # how two levels are mixed is the graphics driver's own
@@ -152,7 +152,7 @@ def run(args, name, env, out):
                 XDG_DATA_HOME=os.path.join(out, "user"))
     full.update(env)
     full = {k: v for k, v in full.items() if v is not None and k != "MKGP2_ISO"}
-    if "pipelines" not in name and name != "pace":  # pace: as in the game, which starts when the list is made
+    if "pipelines" not in name and name != "pace":  # pace: as in a race, which starts when the list is made
         full["MKGP2PC_NO_SHADER_WAIT"] = "1"
     elif name == "pipelines" and os.name == "nt" and os.environ.get("GITHUB_ACTIONS"):
         # a first start: without the compiled shaders the sets before have left (on CI's computer only;
@@ -294,6 +294,9 @@ def main():
             # (on Windows the scenes of the sets before are in the user's list by now: 178 more)
             elif int(made.group(1)) > int(rows.group(1)) * 1.5:
                 bad.append("many more pipelines were made than the list has")
+            first = re.search(r"shaders: (\d+) pipelines prepared before the game .*; (\d+) left to the title", log)
+            if name == "pipelines" and not (first and int(first.group(1)) < int(first.group(2))):  # start_time.md
+                bad.append("the title did not get its part of the list first")
         elif name not in ("lost", "full", "stand"):
             bad += judge(args, name, out)
         for line in bad:

@@ -16,6 +16,12 @@ item after the other:
            original with parts), on a course without fog and on one with it
   courses  every course of the Grand Prix, for the seven other karts, the
            course's lights and its fog
+  screens  what comes before a race: the attract loop up to its demo race, the
+           test menu, and the selection screens, wandered through with every
+           character, with and without a card. --mark gives these rows
+           first_frame_used 0 in the shipped list: the game waits for them
+           before its start, and makes the others behind the title and the
+           menus (docs/port/start_time.md)
 
 Every frame is drawn (MKGP2PC_NOLIMIT, not MKGP2PC_FAST, which leaves frames
 out), on the graphics library's null backend, which makes no picture and
@@ -26,6 +32,7 @@ Linux only (Xvfb).
 """
 import argparse
 import os
+import random
 import shutil
 import sqlite3
 import subprocess
@@ -60,10 +67,152 @@ def plays(sets):
             out += [("kart_%d_%d_cup%d" % (chara, kart, cup), course, chara, kart) for chara in range(13) for kart in range(3)]
     if "courses" in sets:
         out += [("course_%d_%d_%d_%d" % c, c, i % 13, i % 3) for i, c in enumerate(courses)]
+    if "screens" in sets:
+        out += [(name, None) for name in SCREENS]
     return out
 
 
+SCREENS = (["attract"] + ["test"] + ["char_%d_%s" % (c, m) for c in range(13) for m in ("gp", "card", "ta")])
+
+
+def play_screens(args, k, name):
+    """One play of the set `screens`; it ends where a race begins to load."""
+    work = os.path.abspath(os.path.join(args.work, name))
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    exe = os.path.join(work, "mkgp2-gfx")  # a folder without the shipped list: what is recorded is what was drawn with
+    shutil.copy(args.exe, exe)
+    disp, port = args.display + k, args.control + k
+    kind = name.split("_")
+    rnd = random.Random(name)
+    env = dict(os.environ, DISPLAY=":%d" % disp, XDG_DATA_HOME=os.path.join(work, "user"), HOME=work,
+               MKGP2_ISO=os.path.abspath(args.iso), MKGP2PC_BACKEND="null", MKGP2PC_ALLOW_CPU="1", MKGP2PC_NOLIMIT="1",
+               MKGP2PC_CARD="1" if kind[-1] == "card" else "0", MKGP2PC_LINK="0", MKGP2PC_BACKUP="0", MKGP2PC_SCALE="0.25",
+               MKGP2PC_ASPECT="16:9" if k % 2 else "4:3", SDL_AUDIODRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
+               MKGP2PC_CONTROL=str(port))
+    x = subprocess.Popen(["Xvfb", ":%d" % disp, "-screen", "0", "640x480x24"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    p = subprocess.Popen([exe], cwd=work, env=env, stdout=open(os.path.join(work, "log.txt"), "w"), stderr=subprocess.STDOUT)
+    seen = set()
+    try:
+        def connect():
+            end = time.time() + 60
+            while p.poll() is None and time.time() < end:
+                try:
+                    return Control(port=port, timeout=60.0)
+                except Exception:
+                    time.sleep(0.2)
+            raise RuntimeError("no control port")
+
+        c = connect()
+
+        def status():
+            w = " ".join(c.send("status")[1]).replace("=", " ").split()
+            return dict(zip(w[::2], w[1::2]))
+
+        if kind[0] == "attract":
+            c.send("wait 1350")  # its demo race loads at about 1,400
+            seen.add("pages")
+        elif kind[0] == "test":
+            i, end = 0, time.time() + args.limit
+            while time.time() < end:
+                try:
+                    if status().get("flow") == "3":
+                        c.send("press test 6")  # the switch starts the program again, into the test menu
+                    c.send("wait %d" % rnd.randint(20, 60))
+                    c.send("press %s 6" % ("service" if i % 7 == 3 or rnd.random() < .6 else "test"))
+                    i += 1
+                except Exception:  # so does the menu's way out
+                    time.sleep(1)
+                    c = connect()
+            seen.add("flow %s" % status().get("flow"))
+        else:
+            chara = int(kind[1])
+            end = time.time() + 30
+            while status().get("scene") != "2" and time.time() < end:  # the title; later with the card reader on
+                c.send("wait 20")
+            c.send("wait 30")
+            c.send("coin")
+            c.send("coin")
+            if kind[-1] == "card" and chara % 2:
+                c.send("card")
+            c.send("wait 60")
+            end = time.time() + args.limit
+            entries, last = iter((1, 2, 3, 1, 3)), None
+            while time.time() < end and p.poll() is None:
+                d = status()
+                if d.get("flow") != "3":
+                    break
+                scene = d.get("scene")
+                seen.add(scene)
+                if int(scene) > 2:
+                    c.send("w32 g_characterId %d" % chara)
+                    if scene == "15":
+                        c.send("w32 g_kartVariant %d" % rnd.randrange(3))
+                if scene == "11":  # a card's mileage: the kart and view choices
+                    c.send("w32 g_playerData+0x1B4 %d" % rnd.choice((0, 99999)))
+                if scene == "27":  # the Koopa cup lets the items be chosen
+                    c.send("w32 g_cupId %d" % rnd.choice((1, 5)))
+                if rnd.random() < .1:  # the port's own menu, drawn by the game
+                    c.send("menu")
+                    time.sleep(0.3)  # the game's frames stand still meanwhile
+                    c.send("menu")
+                if scene in ("37", "38"):  # the last screen before the race: again from another place
+                    entry = next(entries, None)
+                    if entry is not None:
+                        c.send("wait 20")
+                        c.send("flow=3,%d" % entry)
+                        c.send("wait 60")
+                        continue
+                if scene != last and scene == "11" and kind[-1] == "ta":
+                    c.send("hold cancel")
+                    c.send("wait 30")
+                    c.send("press item 4")
+                    c.send("wait 20")
+                    c.send("release cancel")
+                last = scene
+                for _ in range(rnd.randint(0, 3)):
+                    c.send("steer %s" % rnd.choice(("-1", "1")))
+                    c.send("wait %d" % rnd.randint(8, 30))
+                    c.send("steer 0")
+                    c.send("wait 6")
+                c.send("press item 4")
+                c.send("wait %d" % rnd.randint(15, 60))
+        result = "screens " + " ".join(sorted(seen))
+    except Exception as e:
+        result = "FAILED: %s (status %s)" % (e, p.poll())
+    finally:
+        p.terminate()
+        try:
+            p.wait(10)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+        x.terminate()
+        x.wait()
+        if os.path.exists(exe):
+            os.remove(exe)
+    return name, result
+
+
+def mark(rows):
+    """first_frame_used 0 for these of the shipped list, 1 and up for the others."""
+    have = pipeline_list.read(SHIPPED)[1]
+    db = sqlite3.connect(SHIPPED)
+    others = [r for r in sorted(have, key=lambda r: r[5]) if (r[0], r[1]) not in rows]
+    db.executemany("UPDATE pipeline_cache SET first_frame_used = ? WHERE type = ? AND hash = ?",
+                   [(0,) + k for k in rows] + [(i + 1, r[0], r[1]) for i, r in enumerate(others)])
+    db.commit()
+    db.execute("VACUUM")
+    db.close()
+    print("marked %d of %d rows of %s" % (len(have) - len(others), len(have), SHIPPED))
+
+
 def play(args, k, spec):
+    if args.reuse:
+        return spec[0], "played before"
+    if spec[1] is None:
+        return play_screens(args, k, spec[0])
     name, (cup, lng, variant, reverse), chara, kart = spec
     work = os.path.abspath(os.path.join(args.work, name))
     shutil.rmtree(work, ignore_errors=True)
@@ -198,6 +347,8 @@ def main():
     ap.add_argument("--display", type=int, default=420)
     ap.add_argument("--control", type=int, default=8420)
     ap.add_argument("--merge", action="store_true", help="write the new ones into the shipped list")
+    ap.add_argument("--reuse", action="store_true", help="no plays: what those in --work recorded")
+    ap.add_argument("--mark", action="store_true", help="with --sets screens: give what was met first_frame_used 0")
     args = ap.parse_args()
     todo = [p for p in plays(args.sets.split(",")) if args.only in p[0]]
     print("%d plays, %d at a time" % (len(todo), args.jobs), flush=True)
@@ -211,11 +362,12 @@ def main():
             free.append(k)
 
     have = {(r[0], r[1]) for r in pipeline_list.read(SHIPPED)[1]}
-    new, bad = {}, 0
+    new, bad, met = {}, 0, {}
     with ThreadPoolExecutor(args.jobs) as ex:
         for name, result in ex.map(one, todo):
             db = os.path.join(args.work, name, "user", "mkgp2-pc", "pipeline_cache.db")
             rows = pipeline_list.read(db)[1] if os.path.exists(db) else []
+            met.update({(r[0], r[1]): len(met) for r in rows if (r[0], r[1]) not in met})
             first = [r for r in rows if (r[0], r[1]) not in have and (r[0], r[1]) not in new]
             new.update({(r[0], r[1]): r for r in first})
             bad += result.startswith("FAILED") or not rows
@@ -223,6 +375,10 @@ def main():
     print("%d pipelines not in the list, %d plays failed" % (len(new), bad))
     if args.merge and new:
         merge(new)
+    if args.sets == "screens":
+        print("%d pipelines met in all" % len(met))
+        if args.mark and not bad:
+            mark(set(met))
     return 1 if bad else 0
 
 
