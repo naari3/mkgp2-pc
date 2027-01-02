@@ -1,6 +1,8 @@
 /* Included by src/game/FlowDispatcher.cpp (its patch in port/patches). */
 
 #include "game/clGame.h"
+#include "game/CreditMgr.h"
+#include "game/sprite/Sprite.h"
 #include "dolphin/dvd.h"
 /* PC port: the developers' set-up page also offers courses that have no
  * data: stage 0 ("TEST") names no collision file, and DN stadium long at
@@ -33,6 +35,16 @@ static void PortTestMenuLink(int currentIndex, int index) {
         mkgp2pc_link_forget_old();
         TCPConn_InitBuffers();
         PCBComm_Init();
+        /* The menu's destructor also starts a sprite preload list
+         * (SpriteSystem_EnsureInit, for the start that follows on the
+         * cabinet) and its constructor stops the counting of coins
+         * (g_testModeActive). With the list kept no sprite gives its
+         * resources back: the attract loop after it filled the game's heap
+         * within a minute, and TEXLoadPalette_Retry waited for room for
+         * ever (parts-sales screen, 2027-01-02). Nothing is on the list
+         * yet: the menu's sprite was deleted before it began. */
+        SpriteSystem_ReleaseResources();
+        g_testModeActive = 0;
     }
     if (index == MKGP2PC_FLOW_TEST) {
         /* it makes its own */

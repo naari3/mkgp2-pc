@@ -5603,3 +5603,53 @@ relay or one of its own is the owner's choice; neither is set up
   process logs it and keeps `dumps/ended_*.log`. Before, it was marked
   complete. Cut before the folder exists, it names none. The start of the
   part is kept in 32 bits, so the watch thread always reads it whole.
+
+## 135. The long run of 2 January: the test menu left for the title filled the game's heap (2027-01-02)
+
+A run of many hours on main 1a7a7f469 with the build with graphics
+(16:9, high-resolution pictures with course textures at x4, a card, sound,
+a settings file, Linux, Xvfb with openbox), `port/tools/soak.py` with the new
+plays below, stopped after 37 plays: in the attract loop the game stood for
+good at the parts-sales screen. `TEXLoadPalette_Retry` (texPalette.cpp)
+asked for 131,680 bytes of the game's heap again and again; the largest hole
+was 43 KB, 40 MB of the heap was taken, and about 30 of the blocks were
+512 KB texture palettes of the attract loop's pictures.
+
+- **Cause.** The play before had gone into the test menu (flow 12) and back
+  to the title, which the Esc menu's タイトル row does (and the control
+  port's `flow=3,0`). The menu's destructor (clTestMode.cpp) ends with
+  `SpriteSystem_EnsureInit`, which starts a sprite preload list for the
+  start that follows on the cabinet, where the test menu always ends by
+  starting the machine anew. While such a list is kept, sprites that are
+  deleted keep their resources loaded (SpriteAnimData.cpp); only the
+  selection flows end a list. The attract loop after it loaded every
+  picture of every screen and gave none back: 15.7 MB taken at the title,
+  39.7 MB a minute later, and a hang at the same frame each time (retrace
+  4217 from a fresh start). The list also has room for 50 entries, which
+  is not checked. Its constructor also stops the counting of coins into
+  the statistics and their sound (`g_testModeActive`), which nothing set
+  back.
+- **Repair.** `PortTestMenuLink` (port/patches/parts/FlowDispatcher.inc),
+  where the other things the test menu leaves were already put right,
+  ends the list (nothing is on it: the menu's own sprite is deleted before
+  it starts) and sets `g_testModeActive` back. With it the attract loop
+  after the test menu takes at most 26.6 MB, as after a start (4 times
+  6,000 frames, with and without high-resolution pictures).
+- **New plays of soak.py**: `full` (full screen switched 2 to 4 times on the
+  title, a selection screen and in the race, each switch must report
+  "changed 0 times"), `renew` (REMAIN set to 0, the card renewed with two
+  coins), `remake` (card file taken away, a new one bought), `restart` (the
+  copy ended and started again in its folder). `--ini` gives each copy a
+  settings file that must read the same after every play, and every card
+  must pass `mkgp2card.check`. `--desktop WxH` runs each copy with an Xvfb
+  screen of that size and openbox. The frame times are compared between
+  the first and second half of the run.
+- **soak.py itself.** `--varied` pressed right on the card screen, which
+  there means playing without a card; the card play then found no card
+  written. And a press in the frames right after the card is put in plays
+  without it (the card stays at the slot, as a real unit does when the
+  game does not take it in); the card plays now wait 30 frames.
+- **Sanitizer build.** `mkgp2-gfx-san` ran out of the 32-bit address space
+  before the title since the build puts the shipped pipeline list beside
+  the executable (PR 367). Started from a folder without it (sanitize.md),
+  16 plays with the new ones passed with no new report.

@@ -107,6 +107,14 @@ linked in.
   `delete` (a `std::unique_ptr<ImDrawList>`) that ImGui allocated with its
   `MallocWrapper`; reported every frame (`aurora/lib/imgui.cpp`), harmless
   with the same heap underneath.
+- Start the copy of `mkgp2-gfx-san` from a folder without
+  `initial_pipeline_cache.db` (since PR 367 the build puts the shipped
+  pipeline list beside the executable, and Aurora compiles all of its 1,400
+  rows at the start): under ASan llvmpipe then runs out of the 32-bit
+  address space before the title, as with an old user pipeline list
+  (2027-01-02: `mkdir build/gfx-san-nolist; cp
+  build/pc-gfx/cmake/mkgp2-gfx-san build/gfx-san-nolist/`). A fresh
+  `XDG_DATA_HOME` for the same reason.
 - Under the software renderer a race takes about 9 minutes.
 - The attract loop does not fit: the copy runs out of memory in the first
   play demo, even started on it. `extra_plays.py attractparts` runs it in six
