@@ -2419,9 +2419,10 @@ static void spike_log(const Uint64 t[7], bool skip) {
  * none of the listed pipelines is compiled while the game runs. With the
  * compiled blobs in dawn_cache.db this is a second or less; without them (first
  * start on a machine, new driver) every pipeline is compiled, 60 to 90 ms
- * each on D3D12. The title bar counts down meanwhile.
+ * each on D3D12, on up to four threads (shader_threads.h, docs/port/start_time.md). The title bar counts down meanwhile.
  * MKGP2PC_NO_SHADER_WAIT=1 lets the game start at once as before.
  */
+int mkgp2pc_shader_thread_count(void);
 static void shader_wait(void) {
   static int off = -1;
   const AuroraStats* stats = aurora_get_stats();
@@ -2470,8 +2471,8 @@ static void shader_wait(void) {
     SDL_SetWindowTitle(s_window, title);
   }
   SDL_free(title);
-  fprintf(stderr, "shaders: %u pipelines prepared before the game in %.1f s\n", (unsigned)(first - stats->queuedPipelines),
-          (double)(SDL_GetTicksNS() - start) / 1e9);
+  fprintf(stderr, "shaders: %u pipelines prepared before the game in %.1f s, %d threads\n",
+          (unsigned)(first - stats->queuedPipelines), (double)(SDL_GetTicksNS() - start) / 1e9, mkgp2pc_shader_thread_count());
 }
 
 /* The stall watch. The spike log says how long the game's own part of a

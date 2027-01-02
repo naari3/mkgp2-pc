@@ -154,6 +154,14 @@ def run(args, name, env, out):
     full = {k: v for k, v in full.items() if v is not None and k != "MKGP2_ISO"}
     if "pipelines" not in name:
         full["MKGP2PC_NO_SHADER_WAIT"] = "1"
+    elif name == "pipelines" and os.name == "nt" and os.environ.get("GITHUB_ACTIONS"):
+        # a first start: without the compiled shaders the sets before have left (on CI's computer only;
+        # on another one they may be the player's). docs/port/start_time.md has the times.
+        home = os.path.join(os.environ["APPDATA"], "mkgp2-pc")
+        gone = [n for n in os.listdir(home) if n.startswith("dawn_cache.db")] if os.path.isdir(home) else []
+        for n in gone:
+            os.remove(os.path.join(home, n))
+        print(f"{len(gone)} files of compiled shaders removed for a first start")
     screen = None
     if os.name != "nt":
         screen = subprocess.Popen(["Xvfb", f":{args.display}", "-screen", "0", "1920x1200x24", "-fbdir", out, "-nocursor"], stderr=subprocess.DEVNULL)

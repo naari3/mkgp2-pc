@@ -71,7 +71,73 @@ function (mkgp2_aurora_changed target source) # a path under lib/, then pairs: t
   set_source_files_properties("${_to}" TARGET_DIRECTORY ${target} PROPERTIES
     INCLUDE_DIRECTORIES "${_dir}/lib/${_part};${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
 endfunction ()
-mkgp2_aurora_changed(aurora_gx gfx/pipeline_cache.cpp [=[if (offscreen.key != scene.key) {]=] [=[if (false) {]=])
+# The list is compiled on several threads before the game starts
+# (docs/port/start_time.md). Aurora has one thread for it, and a first start
+# compiles every listed shader. The added threads (shader_threads.h) take from
+# the list only: what the game meets while it runs goes to Aurora's own thread
+# as before, so a race has no more work beside it than it had.
+mkgp2_aurora_changed(aurora_gx gfx/pipeline_cache.cpp
+  [=[if (offscreen.key != scene.key) {]=] [=[if (false) {]=]
+  [=[#include "pipeline_cache.hpp"
+]=] [=[#include "pipeline_cache.hpp"
+#include "shader_threads.h"
+]=]
+  [=[static std::thread g_pipelineThread;
+]=] [=[static std::thread g_pipelineThread;
+static std::vector<std::thread> g_listThreads;
+static std::condition_variable g_listCv;
+]=]
+  [=[  if (notifyWorker) {
+    g_pipelineQueueCv.notify_one();
+]=] [=[  if (notifyWorker) {
+    g_pipelineQueueCv.notify_one();
+    g_listCv.notify_one();
+]=]
+  [=[        if (!hasMore) {
+          g_pipelineQueueCv.wait(]=] [=[        { /* another thread may have taken the last one */
+          g_pipelineQueueCv.wait(]=]
+  [=[template <typename PipelineConfig>
+static size_t load_pipeline_cache_entries(]=] [=[static void list_worker() {
+  for (;;) {
+    PendingPipeline pending;
+    {
+      std::unique_lock lock{g_pipelineMutex};
+      const bool more = g_listCv.wait_for(lock, std::chrono::seconds(5),
+                                          [] { return !g_backgroundPipelineQueue.empty() || g_pipelineThreadEnd; });
+      if (!more || g_pipelineThreadEnd) {
+        return; /* the list is through: give the thread's memory back */
+      }
+      pending = std::move(g_backgroundPipelineQueue.front());
+      g_backgroundPipelineQueue.pop_front();
+    }
+    auto result = pending.create();
+    const auto pipelineCount = result.pipeline_count();
+    {
+      std::lock_guard lock{g_pipelineMutex};
+      g_pipelines.try_emplace(pending.hash, std::move(result));
+      g_pendingPipelines.erase(pending.hash);
+    }
+    notify_pipeline_ready(true, pipelineCount);
+  }
+}
+
+template <typename PipelineConfig>
+static size_t load_pipeline_cache_entries(]=]
+  [=[    g_pipelineThread = std::thread(pipeline_worker);
+]=] [=[    g_pipelineThread = std::thread(pipeline_worker);
+    for (int i = mkgp2pc_shader_threads(); i > 1; i--) {
+      g_listThreads.emplace_back(list_worker);
+    }
+]=]
+  [=[    g_pipelineThread.join();
+]=] [=[    { std::lock_guard lock{g_pipelineMutex}; }
+    g_listCv.notify_all();
+    for (auto& thread : g_listThreads) {
+      thread.join();
+    }
+    g_listThreads.clear();
+    g_pipelineThread.join();
+]=])
 
 # Fog in the distance (docs/port/tev_check.md). The SDK's GXSetFog writes the
 # constant B as B * 8388638, 30 more than 2^23; the chip takes the register as
