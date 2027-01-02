@@ -54,6 +54,9 @@ void mkgp2pc_reset_report(const char* dir, int done);
 void mkgp2pc_reset_device_lost(void);
 /* The same for a graphics card without memory left. */
 void mkgp2pc_reset_gpu_full(void);
+/* The same for the program's own memory (the 4 GB of a 32-bit program)
+ * nearly all taken when it died (port/gfx/diag.c). */
+void mkgp2pc_reset_space_full(void);
 /* The program ends on purpose, without exit(). */
 void mkgp2pc_reset_leaving(void);
 /* From the sound output, any thread. */

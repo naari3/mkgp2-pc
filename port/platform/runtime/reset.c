@@ -98,7 +98,7 @@ typedef struct ResetShare {
   uint32_t report;
   char reportDir[600];
   uint32_t left; /* the game ends on purpose (mkgp2pc_reset_leaving) */
-  uint32_t deviceLost; /* 1 mkgp2pc_reset_device_lost, 2 mkgp2pc_reset_gpu_full */
+  uint32_t deviceLost; /* 1 mkgp2pc_reset_device_lost, 2 mkgp2pc_reset_gpu_full, 3 mkgp2pc_reset_space_full */
   char discNote[600];  /* mkgp2pc_reset_disc_note, UTF-8 */
 } ResetShare;
 static ResetShare* s_share;
@@ -127,6 +127,12 @@ void mkgp2pc_reset_device_lost(void) {
 void mkgp2pc_reset_gpu_full(void) {
   if (s_share != NULL) {
     s_share->deviceLost = 2;
+  }
+}
+
+void mkgp2pc_reset_space_full(void) {
+  if (s_share != NULL && s_share->deviceLost == 0) {
+    s_share->deviceLost = 3;
   }
 }
 
@@ -271,7 +277,12 @@ static int start_again(const ResetShare* share) {
     return 0;
   }
   const wchar_t* text =
-      share->deviceLost == 2
+      share->deviceLost == 3
+          ? L"ゲームが使えるメモリ（32 ビットのプログラムの 4 GB）がほとんど埋まったため、ゲームを終わりました。\n\n"
+            L"ランチャーで「高解像度のテクスチャ」と「アンチエイリアス」を切ると、使う量が減ります。\n\n"
+            L"カードと記録は、最後に保存したところまで残っています。途中だったレースは残りません。\n\n"
+            L"詳しい記録は gfx.log と dumps フォルダにあります。\n\nもう一度起動しますか？"
+      : share->deviceLost == 2
           ? L"グラフィックカードのメモリが足りなくなったため、画面を描けなくなりました。ゲームを終わりました。\n\n"
             L"ほかのゲームやブラウザーを閉じるか、ランチャーで「高解像度のテクスチャ」と「アンチエイリアス」を切り、"
             L"「窓の大きさ」を小さくしてください。\n\n"
@@ -428,6 +439,7 @@ void mkgp2pc_reset_report(const char* dir, int done) { (void)dir, (void)done; }
 void mkgp2pc_reset_leaving(void) {}
 void mkgp2pc_reset_device_lost(void) {}
 void mkgp2pc_reset_gpu_full(void) {}
+void mkgp2pc_reset_space_full(void) {}
 void mkgp2pc_reset_disc_note(const char* text) { (void)text; }
 
 __attribute__((constructor(101))) static void reset_start(void) {
