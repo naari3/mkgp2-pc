@@ -24,6 +24,16 @@ int mkgp2pc_save_read(const char* path, uint8_t* buf, int max);
  * file marked read-only is left alone (0). `keep` (NULL: none): the old file
  * is not replaced but renamed to that. */
 int mkgp2pc_save_write(const char* path, const uint8_t* data, int n, const char* keep);
+/* The same in two halves, for the game's own thread: the new file is
+ * written here (0: it could not be, the old file is untouched), and put on
+ * the disk and in place of the old one by a thread of its own, which calls
+ * `done` (NULL: nothing) with what mkgp2pc_save_write would have returned.
+ * Writing the file to the disk took 0.3 ms in the cloud but can take tens of
+ * milliseconds on Windows (docs/port/census.md section 129). */
+int mkgp2pc_save_write_later(const char* path, const uint8_t* data, int n, const char* keep, void (*done)(int ok));
+/* Until the save left to the thread is done (the file is read or written
+ * again, the game ends). */
+void mkgp2pc_save_wait(void);
 /* Why the last mkgp2pc_save_write of `path` failed, in words for the log
  * (read-only file, full disk, or the system's reason). */
 const char* mkgp2pc_save_reason(const char* path);

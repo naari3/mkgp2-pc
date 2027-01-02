@@ -474,6 +474,35 @@ int DVDOpen(const char* name, DVDFileInfo* fi) {
   return DVDFastOpen(e, fi);
 }
 
+/* For the graphics layer (port/gfx/gx_shim.cpp, "Files the race opens
+ * late"): the disc's files one by one (name, size; 0 at the end), and a
+ * whole file read without counting as the game's open. */
+int mkgp2pc_dvd_file(uint32_t i, const char** name, uint32_t* size) {
+  if (!disc()) {
+    return 0;
+  }
+  for (; i < s_entries; i++) {
+    if (!is_dir(i)) {
+      *name = name_of(i);
+      *size = be32(entry(i) + 8);
+      return (int)i;
+    }
+  }
+  return 0;
+}
+static int32_t read_at(void* addr, int32_t length, uint32_t offset);
+extern uint64_t mkgp2pc_perf_dvd_ns, mkgp2pc_perf_dvd_bytes;
+int32_t mkgp2pc_dvd_read_file(uint32_t i, void* buf, uint32_t size) {
+  if (!disc() || i == 0 || i >= s_entries || is_dir(i) || size > be32(entry(i) + 8)) {
+    return -1;
+  }
+  /* not the game's reads: left out of the frame-time log's counts */
+  const uint64_t ns = mkgp2pc_perf_dvd_ns, bytes = mkgp2pc_perf_dvd_bytes, reads = mkgp2pc_perf_dvd_reads;
+  const int32_t n = read_at(buf, (int32_t)size, be32(entry(i) + 4));
+  mkgp2pc_perf_dvd_ns = ns, mkgp2pc_perf_dvd_bytes = bytes, mkgp2pc_perf_dvd_reads = reads;
+  return n;
+}
+
 int DVDClose(DVDFileInfo* fi) {
   (void)fi;
   return 1;

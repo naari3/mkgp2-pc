@@ -400,9 +400,16 @@ void mkgp2pc_tex_records_clear(void) {
   unlock(&s_texLock);
 }
 
+/* Set by the graphics layer: the records it has taken already (port/platform
+ * does not call into port/gfx). */
+void (*mkgp2pc_tex_forget_hook)(uintptr_t lo, uintptr_t hi);
+
 /* Records whose data lies in [lo, hi) are dropped: that memory is something else now. */
 static void tex_forget(uintptr_t lo, uintptr_t hi) {
   uint32_t i, kept = 0;
+  if (mkgp2pc_tex_forget_hook != NULL) {
+    mkgp2pc_tex_forget_hook(lo, hi);
+  }
   if (!s_texLockMade || s_texCount == 0 || hi <= s_texLo || lo >= s_texHi) {
     return;
   }
@@ -736,6 +743,31 @@ static void scene(Ctx* c, uint32_t o) {
 void mkgp2pc_hsd_archive_header(void* header) {
   Ctx c = {(uint8_t*)header, 0x20, NULL, 0, NULL, 0, 0};
   s32n(&c, 0, 5);
+}
+
+void mkgp2pc_hsd_archive(void* archive);
+/* A whole .dat file as on the disc (the graphics layer reads some ahead for
+ * their textures, port/gfx/gx_shim.cpp "Files the race opens late"). */
+void mkgp2pc_hsd_archive_file(void* file, uint32_t size) {
+  uint8_t* f = (uint8_t*)file;
+  Archive a;
+  uint64_t end;
+  if (size < 0x20) {
+    return;
+  }
+  memset(&a, 0, sizeof(a));
+  mkgp2pc_hsd_archive_header(f);
+  memcpy(&a, f, 20);
+  end = 0x20ull + a.data_size + (uint64_t)a.nb_reloc * 4 + (uint64_t)a.nb_public * 8 + (uint64_t)a.nb_extern * 8;
+  if (a.file_size > size || end > a.file_size) {
+    return;
+  }
+  a.data = f + 0x20;
+  a.reloc_info = (uint32_t*)(a.data + a.data_size);
+  a.public_info = a.reloc_info + a.nb_reloc;
+  a.extern_info = a.public_info + a.nb_public * 2;
+  a.symbols = (char*)(a.extern_info + a.nb_extern * 2);
+  mkgp2pc_hsd_archive(&a);
 }
 
 void mkgp2pc_hsd_archive(void* archive) {

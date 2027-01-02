@@ -5339,3 +5339,152 @@ PR 357 to 365 since `ee0489758` (section 124).
   16:9, scale 2.25: one race to the results, no black picture in the race.
 - Wine: `windows_check.py --build` on fresh builds of this commit, every check.
 - Not tried: real Windows.
+
+## 128. High-resolution pictures on and off, every screen (2027-01-02)
+
+Every screen with `MKGP2PC_HIRES` on beside the same frame with it off, at
+16:9 and scale 2.25: boot, menus, card screens, a Grand Prix with its
+results and podium (`screen_check.py`), and the 55 courses at four places
+each. The folder was the built-in filter's (sprites and models twice the
+size); the pictures a neural enlarger made on the user's PC are not in the
+cloud. Differences were looked at from the largest down, after a blur that
+takes out what is only sharper. In software on Linux.
+
+Found and repaired. None of these was an enlarged picture that has to be
+drawn again; all were the program that makes them or the way the game uses
+them:
+
+| What was seen | Cause | Repair |
+| --- | --- | --- |
+| The outline of small text was a third too thin | characters of the 16 pixel font taken from the 24 pixel font took its outline too | the character's own outline (`mkgp2-hires`) |
+| Dense kanji (書, 員, 置) were filled in | the edge was put at 50 % coverage, which the gaps of the original never go under | half way between the darkest and brightest neighbour |
+| Distant roads flat and dark (Pac-Man's courses, the jungle and others) | the game's own smaller levels were put back only where Aurora took them for painted | always (`port/gfx/hires_levels.h`) |
+| The jungle's puddle did not glow in the distance | five textures share their first level, so their picture, with another that has other smaller ones | levels told apart by their content |
+| 21 textures had no smaller levels | the first disc file read decided | all files together |
+| Shooting stars of the Rainbow course with a tail too long or too short, and other added light | the colour of transparent texels: filled from the neighbours, and read as black where CMPR has one | not filled where the material ignores the alpha; the console's colour |
+| A rim of the background three times as wide round holes (Yoshi Park's wooden floor) | the faint outer end of the enlarged alpha still writes depth | the game's own edge for 229 cut out textures |
+
+An older folder is brought up to date by the game in the background, in a
+few seconds (`sources.txt` version 2; `hires_textures.md`). `mkgp2-hires
+--check` is new and lists the pictures an enlarger changed most.
+
+What is left is edges that are only sharper. Not faults: the lens flare that
+comes some frames later after a single step (the harness), and text a little
+brighter because its strokes are no longer half grey. Two long sweeps of more
+than eight courses each ended with the address space full
+(`std::bad_alloc`): the software driver's textures are in the same 4 GB and
+frames that are skipped keep theirs; the sweep was done in groups of eight.
+
+## 129. The race's late files read ahead, the card written aside, and a short check (2027-01-02)
+
+Linux only, in the cloud (software Vulkan driver); not yet on Windows.
+
+**The result screen's pictures.** The result screen opens its place
+pictures in the running race, and which ones depends on the place (section
+126). At each race's loading the port now reads every file of the families
+a race opens late from the disc itself (`mkgp2pc_race_files_ahead` in
+port/gfx/gx_shim.cpp, with `mkgp2pc_dvd_file` / `mkgp2pc_dvd_read_file` of
+port/nogfx/dvd_min.c, which go round the game's open hook): the six place
+pictures are known without a race (`sp_res_no_s.tpl`, `tpl2_sp_res_no_1.tpl`
+and the like; a digit run stands for any number, so all places come with
+them, 21 files), and the attract loop's demo cuts (`AT_demo_cut2.dat` ...,
+16 files) at the demo's loading. A file a running race opens that is not in
+a known family is written down in the user folder (`opened_in_races.txt`,
+no longer the hires folder) and its family read from the next race on. The
+disc's TPL files are zlib streams after an 8-byte header (the unpacked
+size, little-endian; ZlibInflate_BufferToBuffer), unpacked with zlib's
+`uncompress`; the .dat archives are converted whole
+(`mkgp2pc_hsd_archive_file`). Their textures go to the content cache with
+the course's (section 126), their enlarged pictures are asked for and held
+for at the loading; the copies are freed, and their records forgotten, at
+the next loading. The log: `race files: 21 files the race opens late taken
+ahead (1797 KB of textures read, 21 textures, 21 hires pictures asked for)`.
+
+| GP cup 2 round 1, first race, empty user folder | before | now |
+|---|---|---|
+| running race: texture data to the GPU, plain | 1,024 KB | 0 KB |
+| the same with hires | 4,096 KB | 15 KB, no picture |
+| address space taken, hires, at the most | 3,014 MB | 2,990 MB |
+| GPU memory, hires, at the most | 1,043 MB | 1,043 MB |
+
+The 28 MB of all places' enlarged pictures are held in every race now;
+the address space has room for them (with the cloud's hires folder the
+largest free piece at the result was 308 MB). On the PC the pictures are in the GPU's own memory.
+
+**Long frames from anything but drawing.** A card play of six games on the
+build without graphics under `strace -f -T` (file, descriptor, network,
+memory and sleep calls of every thread): on the game's thread no call took
+longer than 2 ms. Sound streaming and disc reads are 13 KB reads from the
+image (1.6 ms at the most, section 67's read ahead), the log a few lines a
+race (`stderr` unbuffered, into the file), allocations a few hundred `brk`,
+the link's sockets non-blocking, the backup memory written by its own
+thread. What did wait: every card write (`file_save`, command 0x53) called
+`fsync` (`_commit` on Windows) on the game's thread, 0.25 ms here but up to
+tens of milliseconds on a Windows disk, six or seven times a play. Now
+`mkgp2pc_save_write_later` (port/platform/runtime/save_file.c) writes the
+new file on the game's thread, which still catches a read-only file or a
+full disk at once, and puts it on the disk and in place of the old one on a
+thread of its own. As a real unit does while it writes, the next answer to the game's
+question (ENQ) says the job still runs (status `--3`, as the `busy` card
+fault of extra_plays.py); the game asks again some 160 ms later, and that
+answer waits for the thread if it is not done yet (it always was in the
+cloud) and is the same as before: an error when another program holds the file without
+letting it be replaced (save_check.py, Windows CI), success otherwise. Always one such answer, whatever
+the disk takes, so playbacks take the same turns; a card write now takes
+the game some 160 ms longer than before (a real unit takes longer still). The card file is read or written again and
+its lock given back only once that thread is done (`mkgp2pc_save_wait`).
+Every way out waits for it as well: `mkgp2pc_baseboard_flush`, which a
+reset (execv, TerminateProcess), closing the window and the Esc menu's end
+all call past atexit, waits first. A crash in those moments leaves the old
+card whole (the new one is `card.bin.new` until the rename), as a crash
+just before the write would. card_life.py, 6 plays: 0 problems, no `fsync`
+left on the game's thread; 8 plays with the thread held 0.7 s before each
+write (a play left in the race, the game closed between plays): 0 problems.
+
+The records of the files read ahead are forgotten with their copies
+(`mkgp2pc_array_forget`, also those the graphics layer took already,
+`mkgp2pc_tex_forget_hook`), and their reads are left out of the disc counts
+of the `race events` / `hitch` lines.
+
+**The check.** `sanitize_play.py --gfx` plays on the build with graphics,
+each play with its own user folder, and fails when a race's `race events:`
+line says the running race compiled a pipeline, handed more than 64 KB of
+texture data or an enlarged picture to the GPU:
+
+    python3 port/tools/sanitize_play.py --gfx --only gp_cup2_round1
+
+about a minute in the cloud (`MKGP2PC_BACKEND=vulkan MKGP2PC_ALLOW_CPU=1`;
+add `MKGP2PC_HIRES=1 MKGP2PC_HIRES_DIR=...` for the enlarged pictures). It
+warns when the pipeline list beside the executable lacks pipelines of the
+shipped one; an executable without the list failed it with `pipelines
++112`. build-linux32.sh now merges the shipped list into the one beside the
+executable, which it used to leave as it was (1,387 rows against 1,400).
+
+Pictures: screen_check.py boot, gp, menus, card, test at 4:3, 0 pixels
+differ from 4ffe073aa.
+
+## 130. The repair of an older folder of enlarged pictures made safe (2027-01-02)
+
+Section 128's repair rewrote pictures in place of the old ones, kept nothing,
+could take somebody's own picture for an old one, and ran with every core also
+in a race. A folder an outside enlarger made takes its owner an hour, so now
+what is replaced is kept, and the rest as in
+[`hires_textures.md`](hires_textures.md) ("Bringing an older folder up to
+date"). Tried on Linux, with a folder of the version before (15,659 pictures,
+built-in filter); a folder made by the neural enlarger is not in the cloud:
+
+| | |
+| --- | --- |
+| Whole run | 8,098 pictures replaced, 112 added, 5 s with 3 threads; the result as section 128's but for the lights: 23 keep the picture they had (less than 3 of 255 apart on average), and the three below |
+| `--restore` | every file byte for byte the old one |
+| Killed (SIGKILL) six times at different moments, then run through | no broken picture, result byte for byte that of one run |
+| 150 MB free; read-only disk; folder above not writable | nothing replaced, said in the log and the menu |
+| 164 pictures drawn over (mirrored or thickened characters, other colours, turned) | 157 untouched; 7 were so like the original that they passed: 6 got the edge of their alpha, 1 light its empty part |
+| 62 pictures as an enlarger makes them (twice the size again, sharpened, noise) | repaired, opaque texels changed by at most 1 of 255 |
+| Race during a repair (slowed down so that it lasts) | no file and no CPU time from the loading to the results, and in the attract loop's race; goes on in the menus |
+| Frame time in the boot and title screens, normal speed, with and without the repair | median 16.7 ms, 99 % 16.9 ms for both |
+| Game killed during it | the program ends too |
+
+Also repaired: three textures of added light among the sprites (the glow of
+the item choice and the count-down) were still filled in their empty part, in new
+folders too.

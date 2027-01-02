@@ -1272,6 +1272,7 @@ static bool cache_lock(const char* path) {
 #endif
 /* The folder for this copy's caches; NULL when it is Aurora's default (the
  * user directory). The string stays allocated: Aurora keeps the pointer. */
+const char* mkgp2pc_user_dir; /* this copy's folder, ending in a separator (gx_shim.cpp) */
 static const char* cache_check(const char* appName) {
   char* base = SDL_GetPrefPath(NULL, appName); /* what Aurora uses when no cache path is given */
   char* dir = base;
@@ -1641,6 +1642,7 @@ int __wrap_main(int argc, char** argv) {
   mkgp2pc_control_host(&s_controlHost);
   mkgp2pc_script_record = &rec_script;
   config.cachePath = cache_check(config.appName);
+  mkgp2pc_user_dir = config.cachePath != NULL ? config.cachePath : SDL_GetPrefPath(NULL, config.appName);
   {
     const AuroraInfo got = aurora_initialize(argc, argv, &config);
     s_window = got.window;
@@ -2556,7 +2558,7 @@ unsigned mkgp2pc_hires_ask(int racing, int demo); /* gx_shim.cpp */
 unsigned mkgp2pc_hires_pending(void); /* gx_shim.cpp */
 int mkgp2pc_netlink_enabled(void);    /* port/platform/triforce/netlink.c */
 static unsigned s_hiresAsked, s_hiresLiveFrames;
-unsigned mkgp2pc_hires_ask_later(int demo); /* gx_shim.cpp */
+unsigned mkgp2pc_race_files_ahead(int demo); /* gx_shim.cpp */
 static void hires_ask(void) {
   static bool askedLater;
   bool live = g_frameHooks.begin != NULL;
@@ -2568,11 +2570,11 @@ static void hires_ask(void) {
     int demo = flow != MKGP2PC_FLOW_RACE && flow != MKGP2PC_FLOW_CHALLENGE; /* the attract loop's race */
     s_hiresAsked += mkgp2pc_hires_ask(live && s_hiresLiveFrames > 120, demo);
     if (live && !askedLater && s_hiresLiveFrames <= 120 && (!demo || s_hiresLiveFrames >= 60)) {
-      /* the result screen's files, opened in earlier races (the flow
+      /* the files the race opens late, the result screen's (the flow
        * becomes the race's some 20 frames into the loading; still the
        * attract loop's at frame 60: its demo race) */
       askedLater = true;
-      s_hiresAsked += mkgp2pc_hires_ask_later(demo);
+      s_hiresAsked += mkgp2pc_race_files_ahead(demo);
     }
   }
 }
@@ -2593,8 +2595,10 @@ static void tex_ahead(void) {
   }
   mkgp2pc_tex_ahead(live ? 8.0 : 3.0);
 }
+void mkgp2pc_hires_maker(int racing); /* gx_shim.cpp */
 static void hires_wait(void) {
   bool live = g_frameHooks.begin != NULL;
+  mkgp2pc_hires_maker(live);
   s_hiresLiveFrames = live ? s_hiresLiveFrames + 1 : 0;
   if (s_hiresAsked == 0 || s_inFrame) {
     return;

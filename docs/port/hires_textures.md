@@ -38,7 +38,9 @@ uploaded.
 
    ```
    mkgp2-hires.exe --iso <image> --out hires [--scale 4]
-   mkgp2-hires.exe --iso <image> --out hires --index-only     (only sources.txt, for an older folder)
+   mkgp2-hires.exe --iso <image> --out hires --index-only     (brings an older folder up to date)
+   mkgp2-hires.exe --restore hires                            (puts back what that replaced)
+   mkgp2-hires.exe --iso <image> --check hires [--pictures <folder>]   (what an enlarger changed)
    mkgp2-hires.exe --iso <image> --out hires --ai realesrgan-x4plus-anime --work hires-ai --download
    ```
 
@@ -88,23 +90,78 @@ the first 120 frames of one, the course loading) it is held between two
 frames until they are all on the GPU; meanwhile the last picture is shown
 again (`port/gfx/video_aurora.c`, `hires_wait`). The log says
 `hires: N textures of the opened files ready at retrace R, held S s`; the
-title bar counts down when it takes longer than 0.3 s. In a linked play there is no hold: the other copies give up on one that sends nothing for 180 polls (census.md 72), which at full speed is much less than 3 s; the textures asked for at the file opening come over during the loading frames instead (census.md 84). A file opened in the
-running race (the results' pictures near the goal, one set for each place)
-is handed over a frame at a time as before, and written down in the folder
-(`opened_in_races.txt`, `race <file>` or `demo <file>` for the attract
-loop's race); at the next race's loading the pictures of the files written
-there are asked for with the course's and held for the same way
-(`hires: N textures of M files opened in earlier races asked for at the
-loading`), so only the first time a file is met is it late (census.md 126).
-Deleting the file forgets them. A folder without `sources.txt` loads textures when first
-drawn and says so (`hires: no current sources.txt ...`), and the game
-starts `mkgp2-hires --iso <MKGP2_ISO> --out <folder> --index-only` from its
-own folder in the background (SDL_CreateProcess, no window), which writes
-only `sources.txt` in a few seconds without touching any picture; the game
-looks for it every 60 frames for two minutes and uses it from then on.
-Without the program, the disc image path or a good run nothing changes.
-The first line, `# mkgp2-hires sources 1`, names the format; a file
-without it counts as missing.
+title bar counts down when it takes longer than 0.3 s. In a linked play there is no hold: the other copies give up on one that sends nothing for 180 polls (census.md 72), which at full speed is much less than 3 s; the textures asked for at the file opening come over during the loading frames instead (census.md 84). The files the
+race opens while it runs (the results' pictures near the goal, one set for
+each place, and the attract loop's demo cuts) are read from the disc at the
+race's loading instead: every file of the same families (`sp_res_no_s.tpl`,
+`tpl2_sp_res_no_#...`, `at_demo_cut#.dat`), their pictures asked for and
+held for like the course's, their original textures made ahead too
+(`race files: N files the race opens late taken ahead ...`, census.md 129).
+A file first opened in a running race is written down in the user folder
+(`opened_in_races.txt`, `race <file>` or `demo <file>`), and its family is
+read ahead from the next race on. Deleting the file forgets what it added. A folder without `sources.txt` loads textures when first
+drawn and says so (`hires: no sources.txt ...`), and the game
+starts `mkgp2-hires --iso <MKGP2_ISO> --out <folder> --index-only --follow`
+from its own folder in the background (SDL_CreateProcess, no window) and uses
+the list as soon as it is there. Without the program, the disc image path or a
+good run nothing changes. The first line, `# mkgp2-hires sources 2`, names the
+format; a file without it counts as missing.
+
+**Bringing an older folder up to date.** Version 2 (2027-01-02) is the same
+list; the number says that the pictures have the repairs of that day
+(census.md 128). With a version 1 file the game uses the list as before and
+starts the same program in the background. `--index-only` then repairs:
+
+- the 1,304 characters (always this program's filter, whatever enlarged the
+  rest), only those that are the picture this program made before (mean
+  difference up to 4 of 255): somebody's own lettering stays;
+- the 26 textures whose colour is shown without their alpha (below): the
+  transparent part gets the colour the game has there, the rest of the picture,
+  an outside enlarger's too, stays;
+- the smaller levels of 21 model textures that had none, reduced from the
+  picture that is there;
+- the alpha (only that) of about 230 model textures that are cut out (below).
+
+A picture that is not the game's texture enlarged (its colour more than 24 of
+255 away on average, or another outline in more than 3 % of its texels) is
+somebody's own and is left alone; the log counts them. Everything else stays
+untouched. Pictures the game has already read keep their old form until the
+next start.
+
+*What it replaces is kept.* Before a picture is replaced the old one gets a
+second name in `<folder>.before-repair` beside the folder (a hard link: no
+room, and the old bytes are never written to; a checked copy where the disk
+has no hard links). The new one is written beside the old one, flushed and
+renamed. To put the old pictures back:
+
+```
+mkgp2-hires.exe --restore hires
+```
+
+(end the game first). Every file is then byte for byte what it was, the
+levels that were added are gone, and `sources.txt` says version 2 so that the
+game does not repair the folder again. When the new pictures are right,
+`hires.before-repair` can be deleted; the game never reads it. Making a whole
+new folder renames it to `hires.earlier-folder`, since it no longer belongs to
+the folder beside it.
+
+*When it cannot be kept or written* (disk full: 200 MB are left free; folder
+or the one above it read-only), nothing more is replaced. The log says what
+failed (`hires: the folder was not brought up to date: ...`), the note
+under ハイレゾテクスチャ in the game's menu says it too, and the next start tries again.
+
+*Ended half way* (game closed, crash, power cut): each file is either the old
+or the new one. `sources.txt` still says version 1, so the next start goes on.
+A file that differs from its kept one is done; the others are made from the
+kept one, so nothing is repaired twice and the result is the same as from one
+run. `hires.before-repair/unfinished.txt` is there until it is through.
+
+*While playing* (`--follow`): one thread at the lowest priority. The game
+writes `pause` to the program's input when a race starts to load and `go` when
+it is over (the attract loop's race too), and reads what it says only
+outside races. The program ends when that input does, so it never outlives the
+game. Two copies of the game at one folder: the second leaves it to the first
+(`repair.lock`).
 
 Mip levels: a file `<name>_mip<N>.png` beside the base picture is level N.
 Aurora samples replacements through all their levels even when the game's
@@ -114,11 +171,10 @@ original size (at twice, bilinear sampling of a 2:1 reduction is already an
 exact average).
 
 Since 2027-01-01 the game's own limit holds for a picture too: the smallest
-level used is the one with the size of the original's smallest. And where the
-original's smaller levels are painted by hand (46 textures, lines and lights
-that fade out with the distance), the game puts them in the place of the
-picture's when it first uses it, so a folder does not have to be made again
-([`texture_check.md`](texture_check.md)).
+level used is the one with the size of the original's smallest. The levels of
+the original's size and below are the game's own: the game puts them in the
+place of the picture's when it first uses it, so a folder does not have to be
+made again ([`texture_check.md`](texture_check.md)).
 
 Because the naming is Dolphin's, a texture pack made for Dolphin from the
 same disc should load as well (not tried).
@@ -160,6 +216,14 @@ C8, IA4, CMPR, RGB5A3, RGBA8, RGB565, IA8):
    neighbourhood, so that the enlargement does not draw a dark rim into
    every outline. (The original shows such rims where the game filters
    across them; this is the one place the result differs on purpose.)
+   Not for a texture whose colour is shown without its alpha, because the
+   empty texels are seen there and have to stay black: formats without an
+   alpha of their own (I4, I8) and model textures whose material ignores it
+   (TObj flags, alpha map = none; light added to the picture, such as the
+   shooting stars of the Rainbow course). 26 textures. (A transparent texel
+   of CMPR is not black either: the console gives it the colour half way
+   between the block's two, a PC's DXT1 gives black. The program read it as
+   black until 2027-01-02.)
 2. Bicubic enlargement at four times, clamped to the smallest and largest
    value of the source's 3x3 neighbourhood (no ringing, no colour that was
    not there).
@@ -182,9 +246,14 @@ is drawn from another typeface:
 
 - Bicubic enlargement four times, then the soft edge is narrowed around the
   half-coverage line (gain 3 for the character, 1.6 for the outline texture,
-  which keeps most of its soft fall-off). Two mip levels.
-- The outline texture is enlarged from the original outline texture, so its
-  width and its offset to the lower right are the original's.
+  which keeps most of its soft fall-off). The line is half way between the
+  darkest and the brightest of the 3x3 neighbourhood, not a fixed 50 %: the
+  gaps of dense kanji (書, 員, 置) never fall below 50 % in the original and
+  were filled in. Two mip levels.
+- The outline texture is always enlarged from the character's own outline
+  texture, so its width and its offset to the lower right are the original's.
+  (Until 2027-01-02 a 16 pixel character taken from the 24 pixel font took
+  that font's outline too, which is a third thinner at this size.)
 - A character of the 16 pixel font is too small to enlarge well (kanji
   strokes are one texel). Where the 24 pixel font has the same drawing, its
   bitmap is used instead, fitted ink box onto ink box so the character sits
@@ -230,6 +299,19 @@ is not opened as a file), so it is loaded when first drawn.
 - Repeating and mirrored textures are extended by 4 texels of what the wrap
   mode puts beside them before enlarging, and cut back, so that no seam
   shows where two copies meet.
+- A texture can be in several files with different settings (one file with
+  smaller levels, another without): the picture is made for all of them
+  together. Until 2027-01-02 the first file read decided, and 21 textures had
+  no smaller levels.
+- A texture that is cut out (every texel fully transparent or fully opaque:
+  railings, wooden frames, trees) keeps the game's edge. It is drawn with an
+  alpha test, writes depth even where it is nearly clear, and what is behind
+  it may be drawn later, so its faint texels show as a rim in the colour of
+  the background. The original has that rim too, one texel wide (Yoshi Park's
+  wooden floor, green). Enlarged the usual way the alpha reached a quarter of
+  a texel further, and the level with the texture's own size, reduced from
+  that, a whole texel: the rim was three times as wide. Now the edge is made
+  steeper with the same middle, and that level has the texture's own alpha.
 - Mip levels are written only where the original has them. A first try
   gave every model texture a level of the original size: the start banner
   of Yoshi Park then came out softer than the original, without the level
@@ -244,6 +326,22 @@ back on purpose, and they are seen through perspective and motion. The
 user expected these to go through the neural enlarger (2026-11-12, "AI
 拡大してないの？"), see `--ai-models` below. Memory of the 32-bit game
 with a whole course's textures doubled has not been measured on Windows.
+
+### What an enlarger changed (`--check`)
+
+```sh
+mkgp2-hires --iso <image> --check hires --pictures differences
+```
+
+reduces every picture of the folder to the texture's own size and compares it
+with the texture (largest difference of a 3x3 texel average, 0 to 255, of the
+colour as seen and of the alpha). `check.txt` (in the folder, or in the one of `--pictures`) lists all of them,
+the worst first; `--pictures` also writes the 60 worst as original | picture
+side by side. An enlargement that only sharpens stays under about 24; a thinner
+outline, a lost dot pattern or a picture that is another one does not. With
+the built-in filter no sprite and no model texture is over 48. It changes
+nothing in the folder. An outside enlarger's folder exists only on the user's
+PC, so it has not been run on one.
 
 ### An outside enlarger for the sprites
 

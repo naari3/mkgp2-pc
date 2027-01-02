@@ -14,6 +14,7 @@ import math
 import os
 import random
 import re
+import struct
 import sys
 import time
 
@@ -214,8 +215,116 @@ def check_items(args):
     return rep
 
 
+CREDIT_PROBES = [
+    {"name": "confirm", "loc": "CreditMgr_TryConfirmPlay", "callers": 2,
+     "vals": {"slot": "slot", "active": "g_creditActiveSlot"}},
+    {"name": "active", "loc": "CreditMgr_SetActiveSlot", "callers": 2,
+     "vals": {"slot": "slot", "old": "g_creditActiveSlot", "test": "g_playerData.locTestCard"}},
+]
+
+
+def credit_lines(run, rep, names):
+    for probe, what in (("active", "made the active slot"), ("confirm", "paid for")):
+        seen = collections.OrderedDict()
+        for r in run.records(probe, race_only=False):
+            if probe == "active" and r["slot"] == r["old"]:
+                continue
+            seen.setdefault((r["slot"], r["callers"][0], r["callers"][1]), []).append(r["f"])
+        for (v, c0, c1), fs in seen.items():
+            rep.add("%s: %d %s" % (what, v, names.get(v, "?")), "measured",
+                    "by %s < %s, frames %s" % (c0, c1, fs[:4]))
+
+
+def check_credit(args):
+    """CreditSlot (CreditIds.h): what each slot is made active and paid for at.
+    A play with one coin to a race cut to 5 s, no, then two coins on the
+    continue screen (the next race); then a play with a new card, bought at
+    the card screen."""
+    text = open(os.path.join(B.ROOT, "include", "game", "CreditIds.h"), encoding="utf-8").read()
+    names = {}
+    for name, v in re.findall(r"(CREDIT_SLOT_\w+) = (-?\d+)", text):
+        names[int(v)] = name
+    rep = B.Report("CreditIds.h")
+    run = B.Run(args, "credit", [B.MENU_PROBE] + CREDIT_PROBES)
+    try:
+        run.send("wait 600", "coin", "wait 300")
+        end = time.time() + 300
+        while time.time() < end and run.status().get("flow") != "4":
+            run.send("press item 4", "wait 40")
+        run.wait_race_started()
+        run.send("w32 g_raceTimeRemaining 0x%08x" % struct.unpack("<I", struct.pack("<f", 5.0))[0])
+        run.send("autodrive on plain")
+        end, paid = time.time() + 600, False
+        while time.time() < end:
+            d = run.status()
+            if d.get("flow") == "13" and not paid and run.send("u32 g_creditActiveSlot")[1][0].split()[-1] not in ("0", "00000000"):
+                run.send("autodrive off", "accel 0", "wait 45", "steer 1", "wait 15", "steer 0", "wait 30",
+                         "coin", "coin", "wait 400", "press item 4", "autodrive on plain")
+                paid = True
+            if paid and d.get("flow") == "4":
+                break
+            time.sleep(0.5)
+        credit_lines(run, rep, names)
+    finally:
+        run.stop()
+    card = os.path.join(os.path.abspath(args.work), "credit_card", "card.bin")
+    run = B.Run(args, "credit_card", [B.MENU_PROBE] + CREDIT_PROBES,
+                env={"MKGP2PC_CARD": "1", "MKGP2PC_CARD_FILE": card})
+    try:
+        run.send("wait 600", "coin", "coin", "card", "wait 300")
+        end = time.time() + 400
+        while time.time() < end and run.status().get("flow") != "4":
+            run.send("press item 4", "wait 40")
+        credit_lines(run, rep, names)
+    finally:
+        run.stop()
+    for v in (0, 1):
+        # a card of the first game, of card version v: taken over by a rewrite
+        # or a renewal (extra_plays.py cardfaults gp1_v0 / gp1_v1)
+        name = "credit_gp1v%d" % v
+        card = os.path.join(os.path.abspath(args.work), name + ".bin")
+        X.blank_card(card, v)
+        run = B.Run(args, name, [B.MENU_PROBE] + CREDIT_PROBES,
+                    env={"MKGP2PC_CARD": "1", "MKGP2PC_CARD_FILE": card})
+        try:
+            run.send("wait 600", "coin", "coin", "wait 60", "card", "wait 300")
+            end = time.time() + 400
+            while time.time() < end and run.status().get("flow") != "4":
+                run.send("press item 4", "wait 40")
+            credit_lines(run, rep, names)
+        finally:
+            run.stop()
+    return rep
+
+
+def check_voice(args):
+    """VoicePriority (VoiceIds.h): the priority of every announcer line pushed
+    in a race driven with items and hops, and who pushed it."""
+    text = open(os.path.join(B.ROOT, "include", "game", "VoiceIds.h"), encoding="utf-8").read()
+    names = {int(v): n for n, v in re.findall(r"(VOICE_PRIORITY_\w+) = (-?\d+)", text)}
+    rep = B.Report("VoiceIds.h")
+    run = B.Run(args, "voice", [B.MENU_PROBE, {"name": "push", "loc": "VoiceQueue_Push", "callers": 2,
+                                                "vals": {"id": "id", "pri": "priority"}}])
+    try:
+        run.to_race()
+        run.wait_race_started()
+        run.send("autodrive on")
+        end = time.time() + args.secs
+        while time.time() < end and run.status().get("race_ended") != "1":
+            time.sleep(1)
+        seen = collections.OrderedDict()
+        for r in run.records("push", race_only=False):
+            seen.setdefault((r["pri"], r["callers"][0]), []).append(r["id"])
+        for (pri, c0), ids in sorted(seen.items()):
+            rep.add("%d %s" % (pri, names.get(pri, "?")), "measured",
+                    "%d push(es) by %s, clips %s" % (len(ids), c0, sorted(set(ids))[:8]))
+    finally:
+        run.stop()
+    return rep
+
+
 CHECKS = {"sync": check_sync, "syncsolo": check_syncsolo, "synclink": check_synclink, "synccoin": check_synccoin,
-          "synccard": check_synccard, "items": check_items}
+          "synccard": check_synccard, "items": check_items, "credit": check_credit, "voice": check_voice}
 
 
 def main():

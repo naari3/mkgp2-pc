@@ -15,4 +15,7 @@ bool mkgp2pc_hires_queue_free() noexcept;
 void mkgp2pc_hires_release(std::uint64_t room) noexcept;
 // A picture that could not be read (broken, cut off, or gone from the
 // folder): counted for the menu, the log and the settings program.
+// A picture did not load on a loading thread: true (after a moment) when it
+// is worth another try because mkgp2-hires is replacing pictures.
+bool mkgp2pc_hires_again(int tries) noexcept;
 void mkgp2pc_hires_unreadable(const std::filesystem::path& png) noexcept;

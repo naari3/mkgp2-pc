@@ -60,7 +60,12 @@ That part was right. Two things were not:
   lost: what should fade out did not. The game now puts the original's own
   levels in their places when it first uses such a picture, and moves the
   level as for the original. Existing folders stay as they are; nothing has to
-  be made again.
+  be made again. (Since 2027-01-02 for every texture with smaller levels, not
+  only those Aurora takes for painted: many roads get a flat or a lighter
+  smaller level that its test does not notice. And by the content of the
+  levels: five textures share their first level with another texture whose
+  smaller ones differ, such as the jungle's puddle, whose far levels glow.
+  census.md 128.)
 - The pictures have levels down to a few texels, and all were used. About 2,000
   of the recorded draws use a texture that stops at level 1, 2 or 3. The
   game's limits now hold for the picture as well, counted from the level with
