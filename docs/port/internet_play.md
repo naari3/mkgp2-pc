@@ -387,7 +387,60 @@ datagrams in a row each time):
   is taken as before, so the builds mix. Only what a build sends changes:
   a new host with old clients raced with no second under 0.95; an old host
   with new clients raced as before (one client 4 seconds, 0.73).
-- The item button on a client stays its 66 ms plus a round trip.
+- The item button on a client stays its 66 ms plus a round trip (since
+  census.md 144 one frame more, below).
+
+## A slower PC, or one that stops
+
+The arcade program makes every cabinet go at the pace of the slowest: the
+host waits for a client that falls behind, and the clients wait for the
+host's frames. Measured 2027-01-02 (Linux, four nogfx copies, no delay
+added, one race each; `link_conditions.py --event "rate host at 5 to 40"`
+makes one copy 40 frames a second from 5 s after the start, as a PC that
+cannot keep 60; census.md 144):
+
+| the slow copy | every copy's race clock | race times (60 frames: 142-153 s) | the slow copy's item button | ended |
+|---|---|---|---|---|
+| host at 50 | 0.83 | 144-146 s | 20 ms | all at the goal, all agree |
+| host at 40 | 0.67 | 143-145 s | 25 ms | the same |
+| host at 30 | 0.50 | 144-145 s | 33 ms | the same |
+| a client at 50 | 0.83 | 145-147 s | 142 ms | the same |
+| a client at 40 | 0.67 | 144-145 s | 208 ms | the same |
+| a client at 30 | 0.50 | 144-148 s | 304 ms | the same |
+
+So a PC at 40 frames a second makes the race of everybody go at two
+thirds of its speed, as a slow cabinet would, and nobody is cut off. The
+race times stay those of a race at 60: neither the slower PC's kart nor the
+others' gain or lose by it.
+
+Two things went wrong before (census.md 144):
+
+- **A slow host gave the clients faster karts.** Each client drives its
+  own kart (cabinet_link.md "The own kart"). When the host's next frame had
+  not come, a client played the newest again, as the arcade program does,
+  and that moved its own kart once more while the race stood. With the host
+  at 40 the clients' karts went round in two thirds of the race's time and
+  the host's kart did not reach the goal before the race ended. The same
+  happened, a little, at each wait of the host: with a client at 50 the
+  host waits ten times a second, and the other clients' karts gained as
+  much. Now a client that drives its own kart waits for the host's next
+  frame instead. It sees the host's frames one frame later, so the item
+  button on a client takes one frame more (0 ms: 66-83 ms before, 88-100
+  ms now); its own wheel and pedals still act at once.
+- **A slow client fell further behind all race.** After each wait the
+  host wanted a client's count to stay up for four frames again: at most
+  one wait in five, not enough for a client at 40 (the host ran at 0.75,
+  the client at 0.67, and its frames piled up: the item button 1.5 s late
+  and the race did not end). Census.md 138 made it worse at 50. Now a count
+  that climbs step by step to 6 makes the host wait at every ask.
+
+**Stops.** Moving the window, minimizing it and another program in front
+do not stop the game on Windows (interruptions.md; under Wine). A PC that
+stands still altogether (four copies, one stopped by SIGSTOP 20 s into
+the race): for 2 s, host or client, the race goes on after one to three
+slow seconds on each copy, and every copy agrees at the goal; for 4 s, host or
+client, every copy ends on the game's link error screen, the arcade's
+limit of 3 s (census.md 72).
 
 ## After the choice: the steps
 

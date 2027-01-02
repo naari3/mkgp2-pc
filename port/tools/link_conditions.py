@@ -22,6 +22,8 @@ retraces had no step.
   stop K at S for D    copy K stands still for D seconds (SIGSTOP; a PC that hangs)
   pause K at S for D   the game's own pause (the P key) for D seconds; only the rendering build has it
   title K at S         copy K leaves the race for the title (the Esc menu's row)
+  rate K at S to R     copy K makes R frames a second from then on (a slower PC;
+                       the control port's "speed", so no-graphics build only for R other than 60)
 
 --entry-only stops once all copies are in the race and says whether they
 are in one race together. --press-once K lets only copy K press the entry
@@ -87,6 +89,10 @@ def karts(c):
 def parse_event(text):
     if not text:
         return None
+    r = re.fullmatch(r"rate (\d|host|client) at (\d+(?:\.\d+)?) to (\d+)", text.strip())
+    if r:
+        who = r.group(1)
+        return "rate", int(who) - 1 if who.isdigit() else who, float(r.group(2)), float(r.group(3))
     m = re.fullmatch(r"(kill|stop|pause|title) (\d|host|client) at (\d+(?:\.\d+)?)(?: for (\d+(?:\.\d+)?))?", text.strip())
     if not m or (m.group(1) in ("stop", "pause")) != (m.group(4) is not None):
         raise SystemExit(f"--event: cannot read {text!r}")
@@ -238,6 +244,8 @@ def main():
                 elif what == "title":
                     cs[k].send("flow=3,0")
                     gone.add(k)
+                elif what == "rate":
+                    cs[k].send(f"speed {int(dur)}")
             if resumed and now >= resumed[0]:
                 resumed[1]()
                 say("event over")
