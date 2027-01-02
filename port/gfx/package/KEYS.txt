@@ -19,6 +19,8 @@ Keyboard (the game window needs the focus)
                  Tab does the same while held. In a linked race the other
                  cabinets keep their own pace
   F8             enlarged textures (hires folder) on / off
+  Alt+Enter      full screen on / off (no frame; the picture keeps the
+                 window's size, scaled up to the screen)
   F3 / F4        the game's debug output / its next page
   PageUp, PageDown, End, Home
                  the buttons of the developers' scenes (debug menu only)

@@ -68,6 +68,9 @@ void mkgp2pc_video_pipeline_async_set(int async);
 /* gx_shim.cpp */
 int mkgp2pc_hires_on(void);
 void mkgp2pc_hires_set(int on);
+/* video_aurora.c: borderless full screen, switched at the next frame */
+int mkgp2pc_fullscreen_get(void);
+void mkgp2pc_fullscreen_set(int on);
 /* high-resolution pictures that could not be read since hires was switched on */
 unsigned mkgp2pc_hires_unread(void);
 int mkgp2pc_shadow_smooth(void);
