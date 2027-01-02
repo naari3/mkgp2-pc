@@ -5696,3 +5696,35 @@ PR 383 and 384 since `1034a437e` (section 135).
 - Cards: `card_life.py --games 2`: 0 problems.
 - Wine: `windows_check.py --build` on fresh builds, every check.
 - Not tried: real Windows.
+
+## 138. Four players on a long, lossy way no longer slow down together (2027-01-02)
+
+Linux only (nogfx copies on one computer, `link_conditions.py`, one race
+per condition). The Windows build was checked under Wine only.
+
+- **Where the time went.** At 300 ms round trip and 5 % loss, four copies
+  had 5 to 17 seconds a race under 0.95 of the race's pace. Each of delay,
+  jitter and loss alone kept pace, and four copies without loss did too, so
+  it was neither the computer nor the reordering. Logged per event: a few
+  times a race, three or four datagrams in a row to one client were lost,
+  more than the fill-up of the next datagram covers at that distance. The
+  client stood still until the repeat, 22 frames. Then the 22 frames came
+  at once, and the host's pace rule (`mkgp2pc_link_backlog`) waited a
+  retrace for each of them in 1.4 s, so every copy ran at 0.75.
+- **The change.** A count that has not grown since the host's last wait for
+  that client makes the host wait for it at most once in 30 frames
+  (netlink.c). A client that falls further behind is waited for as before.
+  Sending each byte a second time as well was tried first and had nothing
+  to send: the stop is the repeat's round trip, which no transport shortens.
+- **Measured after** (four copies unless said; seconds under 0.95, host
+  waits, all copies agreeing on ranks and laps in every race):
+  - 300 ms, 0, 5 %: host 1, clients 0-2 (was 5-6 in the same build without
+    the change); 81 waits (115).
+  - 300 ms, 60 ms, 5 %: host 1, clients 2-3 (was 11-14); 92 waits (253).
+  - 300 ms, 0, 5 %, two copies: host 2, client 5 (the client's own stops);
+    72 waits.
+  - 200 ms, 40 ms, 3 %: 0 on all; 52 waits. 0 ms: 0 on all; 19 waits.
+- **Left as it is.** The client that lost the datagrams still stands still
+  for about a third of a second (worst second 0.65). The item button on a
+  client stays 66 ms plus a round trip (300 ms with jitter: 419-445 ms).
+  internet_play.md, "Why four players on a long, lossy way ran slow".
