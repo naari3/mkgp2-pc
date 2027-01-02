@@ -122,9 +122,9 @@ def unchanged(out, stamp_name, cmd, sources):
     if os.path.exists(out) and stamp_is(stamp, value):
         print(f"{os.path.basename(out)}: sources unchanged, kept", flush=True)
         return True, (stamp, value)
-    try:  # (another check building the same part at once may have taken it away)
+    try:  # (another check building the same part at once may be taking it away)
         os.remove(stamp)
-    except FileNotFoundError:
+    except OSError:
         pass
     return False, (stamp, value)
 
