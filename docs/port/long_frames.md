@@ -49,9 +49,10 @@ A longer list costs time at the start and memory. Measured with 2,316 rows (`gfx
 On the PC a row cost 17 to 61 ms (2026-11-12), so the 1,540 rows its build of 12-22 does not have are estimated at
 7 to 30 s on four threads, once. Not tried there.
 
-The software drivers of the cloud keep about 1.5 MB in the process for each, and 2,316 do not fit in 4 GB.
+The software drivers of the cloud keep about 1.5 MB in the process for each, and 2,320 do not fit in 4 GB.
 So the list stops when less than 1,200 MB are free (`MKGP2PC_SHADER_ROOM=<MB>`) and the log says
-`shaders: N of the list not prepared`. The new rows come last, so a short machine has what it had.
+`shaders: N of the list not prepared`: about 1,530 of them are made on Linux and 670 under Wine, whose software
+driver leaves less. The new rows come last. On Direct3D 12 a row takes about 0.1 MB and all are made.
 
 ## Reading gfx.log
 

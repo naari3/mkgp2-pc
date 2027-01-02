@@ -97,7 +97,8 @@ PLAYS = {
     "msaa": dict(input=screen_check.GP_INPUT, env={"MKGP2PC_MSAA": "4"}, shots=RACE),
     "hires": dict(input=screen_check.GP_INPUT, env={"MKGP2PC_ASPECT": "16:9", "MKGP2PC_SCALE": "1.25"}, shots=RACE, hires=True),
     # the same with the list of pipelines, which leaves too little room for all of them here
-    "tight": dict(input=screen_check.GP_INPUT, env={"MKGP2PC_ASPECT": "16:9", "MKGP2PC_SCALE": "1.25"},
+    "tight": dict(input=screen_check.GP_INPUT, env={"MKGP2PC_ASPECT": "16:9", "MKGP2PC_SCALE": "1.25",
+                                                       "MKGP2PC_SHADER_ROOM": "400"},  # the list takes all but that
                   shots={2300: "intro"}, hires=True, tight=True),
 }
 # disc files (parts of their names) whose textures the play "hires" has enlarged
