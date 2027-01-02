@@ -611,6 +611,10 @@ program is started from (`MKGP2PC_CARD_FILE` names another file).
   or a file was made, the disc was read or a heap block of 64 KB or more was
   taken. Without it there is one `race events:` line per race (census.md
   section 67).
+- `MKGP2PC_TEX_AHEAD=0`: textures are made at their first draw, as before.
+  By default the textures of the files the game loads are made in the
+  frames of the loading scene, so that a race hands almost nothing to the
+  GPU while it runs (census.md section 126).
 - `MKGP2PC_DISC_WARM=0`: no reading ahead of the disc image. By default a
   thread reads the whole image once at start-up so that the system keeps it
   in its file cache, and the game's reads during a race (streamed music and

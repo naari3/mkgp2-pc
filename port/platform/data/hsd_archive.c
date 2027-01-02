@@ -23,6 +23,20 @@
 
 #include <mkgp2pc/data.h>
 
+#ifdef _WIN32
+#include <windows.h>
+typedef CRITICAL_SECTION Lock;
+#define lock_init(l) InitializeCriticalSection(l)
+#define lock(l) EnterCriticalSection(l)
+#define unlock(l) LeaveCriticalSection(l)
+#else
+#include <pthread.h>
+typedef pthread_mutex_t Lock;
+#define lock_init(l) pthread_mutex_init(l, NULL)
+#define lock(l) pthread_mutex_lock(l)
+#define unlock(l) pthread_mutex_unlock(l)
+#endif
+
 /* The game's Archive (src/game/DVDLoad.cpp). */
 typedef struct {
   uint32_t file_size, data_size, nb_reloc, nb_public, nb_extern, pad[3];
@@ -92,9 +106,13 @@ static void extent_drop(uintptr_t lo, uintptr_t hi) {
  * it out again): the buffers recorded there are gone. Without this a buffer
  * the game allocates itself, where an archive used to be, was given the
  * extent of that archive's vertex buffer (docs/port/census.md section 39). */
+static void tex_forget(uintptr_t lo, uintptr_t hi);
 void mkgp2pc_array_forget(const void* base, uint32_t size) {
   uintptr_t lo = (uintptr_t)base, hi = lo + size;
   uint32_t i;
+  if (size != 0) {
+    tex_forget(lo, hi);
+  }
   if (s_nb_extents == 0 || size == 0) {
     return;
   }
@@ -272,6 +290,136 @@ static void pobj(Ctx* c, uint32_t o) {
   }
 }
 
+/*
+ * Textures met on the walk (mkgp2pc_tex_records_take). The list is short
+ * lived: the graphics layer takes it in the frames after the load, and
+ * memory the heap hands out again drops what was recorded there
+ * (mkgp2pc_array_forget). At most 8192 are kept; older ones go first.
+ */
+enum { TEX_RECORDS_MAX = 8192 };
+int mkgp2pc_tex_records_on;
+static Mkgp2pcTexRecord s_tex[TEX_RECORDS_MAX];
+static uint32_t s_texHead, s_texCount;
+static uintptr_t s_texLo = UINTPTR_MAX, s_texHi; /* where the recorded data lies */
+static Lock s_texLock;
+static int s_texLockMade;
+static void tex_lock(void) {
+  if (!s_texLockMade) { /* the first archive is converted before any other thread asks */
+    lock_init(&s_texLock);
+    s_texLockMade = 1;
+  }
+  lock(&s_texLock);
+}
+
+static int palette_format(uint32_t f) { return f == 8 || f == 9 || f == 10; }
+
+/* The image at `img` (converted already) with the palette at `lut` (or NONE). */
+static void tex_record(Ctx* c, uint32_t img, uint32_t lut) {
+  Mkgp2pcTexRecord r;
+  uint32_t data, mip;
+  if (!mkgp2pc_tex_records_on || img == NONE || img + 0x18 > c->size || (data = ptr(c, img)) == NONE || data >= c->size) {
+    return;
+  }
+  memset(&r, 0, sizeof(r));
+  r.data = c->d + data;
+  memcpy(&r.width, c->d + img + 4, 2);
+  memcpy(&r.height, c->d + img + 6, 2);
+  memcpy(&r.format, c->d + img + 8, 4);
+  memcpy(&mip, c->d + img + 12, 4);
+  memcpy(&r.minLod, c->d + img + 16, 4);
+  memcpy(&r.maxLod, c->d + img + 20, 4);
+  r.mipmap = mip != 0;
+  if (r.width == 0 || r.height == 0 || r.width > 1024 || r.height > 1024 || r.format > 14) {
+    return;
+  }
+  if (palette_format(r.format)) {
+    uint32_t lutData;
+    if (lut == NONE || lut + 0x10 > c->size || (lutData = ptr(c, lut)) == NONE || lutData >= c->size) {
+      return;
+    }
+    r.lut = c->d + lutData;
+    memcpy(&r.lutFormat, c->d + lut + 4, 4);
+    memcpy(&r.entries, c->d + lut + 12, 2);
+    if (r.entries == 0) {
+      return;
+    }
+  }
+  mkgp2pc_tex_note(&r, c->d, c->size);
+}
+
+/* A texture of the file at [base, base + size) (also TPL files, data_loaded.c). */
+void mkgp2pc_tex_note(const Mkgp2pcTexRecord* r, const void* base, uint32_t size) {
+  if (!mkgp2pc_tex_records_on) {
+    return;
+  }
+  tex_lock();
+  if ((uintptr_t)base < s_texLo) {
+    s_texLo = (uintptr_t)base;
+  }
+  if ((uintptr_t)base + size > s_texHi) {
+    s_texHi = (uintptr_t)base + size;
+  }
+  s_tex[(s_texHead + s_texCount) % TEX_RECORDS_MAX] = *r;
+  if (s_texCount < TEX_RECORDS_MAX) {
+    s_texCount++;
+  } else {
+    s_texHead = (s_texHead + 1) % TEX_RECORDS_MAX;
+  }
+  unlock(&s_texLock);
+}
+
+uint32_t mkgp2pc_tex_records_take(Mkgp2pcTexRecord* out, uint32_t max) {
+  uint32_t n = 0;
+  if (!s_texLockMade) {
+    return 0;
+  }
+  tex_lock();
+  while (n < max && s_texCount != 0) {
+    out[n++] = s_tex[s_texHead];
+    s_texHead = (s_texHead + 1) % TEX_RECORDS_MAX;
+    s_texCount--;
+  }
+  if (s_texCount == 0) {
+    s_texLo = UINTPTR_MAX;
+    s_texHi = 0;
+  }
+  unlock(&s_texLock);
+  return n;
+}
+
+uint32_t mkgp2pc_tex_records_waiting(void) { return s_texCount; }
+
+void mkgp2pc_tex_records_clear(void) {
+  if (!s_texLockMade) {
+    return;
+  }
+  tex_lock();
+  s_texHead = s_texCount = 0;
+  s_texLo = UINTPTR_MAX;
+  s_texHi = 0;
+  unlock(&s_texLock);
+}
+
+/* Records whose data lies in [lo, hi) are dropped: that memory is something else now. */
+static void tex_forget(uintptr_t lo, uintptr_t hi) {
+  uint32_t i, kept = 0;
+  if (!s_texLockMade || s_texCount == 0 || hi <= s_texLo || lo >= s_texHi) {
+    return;
+  }
+  tex_lock();
+  for (i = 0; i < s_texCount; i++) {
+    const Mkgp2pcTexRecord* r = &s_tex[(s_texHead + i) % TEX_RECORDS_MAX];
+    uintptr_t a = (uintptr_t)r->data, l = (uintptr_t)r->lut;
+    if ((a >= lo && a < hi) || (l != 0 && l >= lo && l < hi)) {
+      continue;
+    }
+    s_tex[(s_texHead + kept) % TEX_RECORDS_MAX] = *r;
+    kept++;
+  }
+  s_texCount = kept;
+  unlock(&s_texLock);
+}
+
 static void image(Ctx* c, uint32_t o) {
   if (enter(c, o, 0x18)) {
     s16(c, o + 4);
@@ -294,6 +442,7 @@ static void tobj(Ctx* c, uint32_t o) {
     s32n(c, o + 0x40, 3); /* flags, blending, mag filter */
     image(c, ptr(c, o + 0x4C));
     tlut(c, ptr(c, o + 0x50));
+    tex_record(c, ptr(c, o + 0x4C), ptr(c, o + 0x50));
     if (enter(c, t = ptr(c, o + 0x54), 0x10)) { /* LOD */
       s32n(c, t, 2);
       s32(c, t + 12);
@@ -408,6 +557,11 @@ static void texanim(Ctx* c, uint32_t o) {
       for (i = 0; i < nt; i++) {
         tlut(c, ptr(c, t + i * 4));
       }
+    }
+    /* the animation's frames: image i with palette i (the first one past the last) */
+    for (i = 0; i < ni && ptr(c, o + 12) != NONE; i++) {
+      uint32_t lt = ptr(c, o + 16), li = i < nt ? i : 0;
+      tex_record(c, ptr(c, ptr(c, o + 12) + i * 4), lt != NONE && nt != 0 ? ptr(c, lt + li * 4) : NONE);
     }
     o = next;
   }

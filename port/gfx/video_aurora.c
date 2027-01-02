@@ -475,6 +475,23 @@ void mkgp2pc_video_before_copy_disp(void) {
   }
 }
 
+/* A retrace for which the game copied nothing to its display buffer: it
+ * waits inside its own frame, after the drawing and before the copy (the
+ * host of a linked race for the other cabinets' inputs, a client for the
+ * host's frame, clGameBattle::Update). The console goes on showing the last
+ * buffer. Ending Aurora's frame here showed an empty one and lost the
+ * drawing, so the picture was black for that retrace: the frame is kept open
+ * instead, the window keeps its picture, and at full speed a frame whose
+ * drawing was dropped is not turned into one that is shown. */
+extern bool mkgp2pc_display_copied; /* gx_shim.cpp */
+static bool frame_held(bool menuFrame) {
+  static bool first; /* before the game's first picture there is none to keep */
+  const bool copied = mkgp2pc_display_copied;
+  first |= copied;
+  mkgp2pc_display_copied = false;
+  return s_inFrame && !copied && first && !menuFrame;
+}
+
 static void dump_poll(void) {
   if (s_shotWait == 0) {
     return;
@@ -2498,14 +2515,46 @@ static void hitch_log(void) {
  * loading frames, a frame's worth at a time (a linked race at real speed
  * handed over 0 KB while running, census.md 84).
  */
-unsigned mkgp2pc_hires_ask(void);     /* gx_shim.cpp */
+unsigned mkgp2pc_hires_ask(int racing, int demo); /* gx_shim.cpp */
 unsigned mkgp2pc_hires_pending(void); /* gx_shim.cpp */
 int mkgp2pc_netlink_enabled(void);    /* port/platform/triforce/netlink.c */
 static unsigned s_hiresAsked, s_hiresLiveFrames;
+unsigned mkgp2pc_hires_ask_later(int demo); /* gx_shim.cpp */
 static void hires_ask(void) {
-  if (s_inFrame) {
-    s_hiresAsked += mkgp2pc_hires_ask();
+  static bool askedLater;
+  bool live = g_frameHooks.begin != NULL;
+  if (!live) {
+    askedLater = false;
   }
+  if (s_inFrame) {
+    int flow = mkgp2pc_nav_current_flow();
+    int demo = flow != MKGP2PC_FLOW_RACE && flow != MKGP2PC_FLOW_CHALLENGE; /* the attract loop's race */
+    s_hiresAsked += mkgp2pc_hires_ask(live && s_hiresLiveFrames > 120, demo);
+    if (live && !askedLater && s_hiresLiveFrames <= 120 && (!demo || s_hiresLiveFrames >= 60)) {
+      /* the result screen's files, opened in earlier races (the flow
+       * becomes the race's some 20 frames into the loading; still the
+       * attract loop's at frame 60: its demo race) */
+      askedLater = true;
+      s_hiresAsked += mkgp2pc_hires_ask_later(demo);
+    }
+  }
+}
+/* Textures of the files loaded since, made ahead of their first draw in the
+ * frames of a loading scene: outside a race 3 ms a frame, in a race's first
+ * 120 frames (the course loading, no karts drawn yet) 8 ms; later in the race
+ * what is left is dropped (gx_shim.cpp, "Textures made while loading"). */
+unsigned mkgp2pc_tex_ahead(double budgetMs); /* gx_shim.cpp */
+void mkgp2pc_tex_ahead_drop(void);          /* gx_shim.cpp */
+static void tex_ahead(void) {
+  bool live = g_frameHooks.begin != NULL;
+  if (!s_inFrame) {
+    return;
+  }
+  if (live && s_hiresLiveFrames > 120) {
+    mkgp2pc_tex_ahead_drop();
+    return;
+  }
+  mkgp2pc_tex_ahead(live ? 8.0 : 3.0);
 }
 static void hires_wait(void) {
   bool live = g_frameHooks.begin != NULL;
@@ -2610,7 +2659,8 @@ void VIWaitForRetrace(void) {
   t[1] = SDL_GetTicksNS();
   stall_beat(false);
   mkgp2pc_ni_mode_frame();
-  if (s_inFrame && !mkgp2pc_skip_draw) {
+  const bool held = frame_held(menuFrame);
+  if (s_inFrame && !mkgp2pc_skip_draw && !held) {
     /* A frame without a display copy (none seen so far) is taken here. */
     start_wanted_shot();
     dump_files();
@@ -2746,7 +2796,10 @@ void VIWaitForRetrace(void) {
     }
   }
   hires_ask();
-  mkgp2pc_skip_draw = s_inFrame && !show_next_frame();
+  tex_ahead();
+  if (!held) {
+    mkgp2pc_skip_draw = s_inFrame && !show_next_frame();
+  }
   t[6] = lastReturn = SDL_GetTicksNS();
   {
     static unsigned raceFrames;
