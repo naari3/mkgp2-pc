@@ -5603,3 +5603,29 @@ relay or one of its own is the owner's choice; neither is set up
   process logs it and keeps `dumps/ended_*.log`. Before, it was marked
   complete. Cut before the folder exists, it names none. The start of the
   part is kept in 32 bits, so the watch thread always reads it whole.
+
+## 134. The update rehearsed again, with the repair of the enlarged pictures (2027-01-02)
+
+Under Wine, `e83af8e2` (the build on the PC) to `c6f1430dd` plus the repair below; no real Windows.
+
+- The old Windows build, built again, played twice with a test card through the launcher, 16:9,
+  scale 2.25, MSAA 4x, hires with courses x4, one dump. The stand-in for the PC's folder was made by
+  the November generator with another enlarger (Lanczos, median, strong sharpening, grain): 17,968
+  files, 5.3 GB, no `sources.txt`.
+- The new build copied over it as `wsl-build.sh` does: no file gone, two new ones (`README.txt`,
+  `mkgp2-files.txt`), ini, card, `backup_ram.bin`, logs, dumps and hires untouched. The ini was
+  still the same after the first start, and the old card played on.
+- First start: the repair began, stood still in the race and was cut off by the quit at 5,067 pictures. Second start: through, 8,230
+  pictures, each kept original equal to the pack's. Third start: the repaired text on screen.
+- Alone, in the game's way (`--follow`, one idle thread): 101 s, 218 MB more on the disk. The
+  originals kept are what costs: 8,230 files.
+- `--restore`: 5 s, all 17,968 files equal to the pack by md5, no folder of originals left, and the next start
+  repaired nothing. Done twice.
+- Repaired in the generator: in I4 and I8 the colour is the alpha, so a harsh enlarger's filled empty
+  part looked like "somebody else's picture" (the item choice's glow, 512x64). There the shape alone decides now,
+  unless the picture has colour. The built-in filter's folder comes out byte for byte as before.
+- Wine only: with the 1,400 prepared pipelines the software renderer leaves 360 to 490 MB of the 4 GB, and below
+  600 MB the game refuses enlarged pictures ("not loaded for lack of room"). The same start with one
+  pipeline has 1,914 MB and loads all of them, so look at hires pictures under Wine with
+  `initial_pipeline_cache.db` and the user folder's `pipeline_cache.db` moved away. On Windows
+  the driver's memory is not in this count; the `space:` line of the PC's log tells.
