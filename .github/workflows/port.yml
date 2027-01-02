@@ -43,7 +43,7 @@ jobs:
 
       - name: Rendezvous server (room logic, broken and many requests)
         run: |
-          node --test port/server/rendezvous/src/room.test.js
+          node --test port/server/rendezvous/src/room.test.js port/server/rendezvous/src/worker.test.js
           python3 -I port/server/rendezvous/test/server_fuzz.py --seed 1
 
 

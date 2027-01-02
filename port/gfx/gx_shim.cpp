@@ -66,6 +66,7 @@
 #include <mkgp2pc/data.h>
 #include <mkgp2pc/usage.h>
 #include "hires_room.h"
+#include "shader_threads.h"
 
 extern "C" {
 void __real_GXInitTexObj(GXTexObj*, const void*, u16, u16, GXTexFmt, GXTexWrapMode, GXTexWrapMode, GXBool);
@@ -2945,3 +2946,5 @@ extern "C" void mkgp2pc_tex_ahead_drop(void) {
   }
   sAheadSeen.clear();
 }
+
+extern "C" int mkgp2pc_shader_thread_count(void) { return mkgp2pc_shader_threads(); }

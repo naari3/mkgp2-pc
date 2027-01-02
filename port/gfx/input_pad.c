@@ -49,6 +49,13 @@
  *   rumble=<n>      percent of the controller's vibration (default 100, 0 =
  *                   none): what shakes the cabinet's wheel (kerbs,
  *                   landings, bumps) runs the controller's motors instead
+ *   force=<n>       percent of the cabinet wheel's motor on a wheel with
+ *                   force feedback (default 0 = off): the pull back to the
+ *                   centre, the damping, the shakes, and where the game
+ *                   holds the wheel (docs/port/controller.md, "Wheel
+ *                   force"). Nothing changes on a controller without it.
+ *                   MKGP2PC_PAD_FORCE_TEST=1 writes what would be sent to
+ *                   the log instead (no wheel needed)
  * A source is
  *   a<n>            joystick axis n, its whole travel: lowest value =
  *                   released (pedal) or left (wheel)
@@ -123,10 +130,14 @@ static SDL_JoystickID s_back; /* the one to take, whatever the order */
 #define VIRTUALS 4
 static SDL_Joystick* s_virtual[VIRTUALS];
 static int s_rumble = 100;
+static int s_force; /* force= percent, 0 off */
+static bool s_forceOn; /* the opened controller takes the commands */
 static int s_player; /* player= (0: MKGP2PC_PAD_PLAYER, else 1) */
 static bool s_background = true;
 static float s_rest[3]; /* steer, accel, brake when the controller was opened */
 static bool s_restKnown;
+static void force_open(void);
+static void force_close(void);
 
 static int find_action(const char* name, size_t len) {
   if (len == 5 && strncmp(name, "steer", 5) == 0) {
@@ -243,6 +254,8 @@ static void parse_settings(void) {
       s_deadzone = atoi(eq) < 0 ? 0 : atoi(eq) > 90 ? 90 : atoi(eq);
     } else if (strcmp(item, "player") == 0) {
       s_player = atoi(eq) < 1 ? 1 : atoi(eq) > 8 ? 8 : atoi(eq);
+    } else if (strcmp(item, "force") == 0) {
+      s_force = atoi(eq) < 0 ? 0 : atoi(eq) > 100 ? 100 : atoi(eq);
     } else if (strcmp(item, "rumble") == 0) {
       s_rumble = atoi(eq) < 0 ? 0 : atoi(eq) > 100 ? 100 : atoi(eq);
     } else if (strcmp(item, "background") == 0) {
@@ -361,6 +374,7 @@ static void close_device(void) {
       s_fire(i, false);
     }
   }
+  force_close();
   if (s_gamepad != NULL) SDL_CloseGamepad(s_gamepad);
   if (s_joy != NULL) SDL_CloseJoystick(s_joy);
   s_gamepad = NULL;
@@ -433,6 +447,7 @@ static void open_device(bool list) {
 #endif
       s_gamepad = SDL_IsGamepad(s_id) ? SDL_OpenGamepad(s_id) : NULL;
       default_map(s_gamepad != NULL);
+      force_open();
       char player[24] = "";
       if (s_wanted[0] == 0 && s_player > 1) {
         snprintf(player, sizeof(player), "; player %d", s_player);
@@ -753,7 +768,7 @@ static void rumble(void) {
   static int level, held, sent, age;
   int now;
   unsigned n = mkgp2pc_wheel_vibration(&now);
-  if (s_rumble == 0 || !s_used) {
+  if (s_rumble == 0 || !s_used || s_forceOn) { /* with force the wheel's motor shakes instead */
     return;
   }
   if (n == packets) {
@@ -779,6 +794,151 @@ static void rumble(void) {
   if (!SDL_RumbleJoystick(s_joy, strength, strength, 200) && !told) {
     told = true;
     fprintf(stderr, "pad: this controller does not vibrate: %s\n", SDL_GetError());
+  }
+}
+
+/*
+ * The cabinet wheel's motor on a wheel with force feedback (force=).
+ *
+ * The cabinet's drive board is a position servo: each frame the game names
+ * where the wheel is to be held (the calibrated centre, moved aside by
+ * some effects), how hard it pulls there (spring, 0..127), how much it
+ * damps (0..127) and a vibration (-127..127, flipped every few frames for
+ * a shake). In a race it keeps a spring of about 40 and a damper of 20-30,
+ * so the wheel comes back to the centre by itself; with the motor off
+ * (attract loop, menus, steering power OFF in the test menu) the wheel is
+ * free. Here the spring is SDL's spring effect with its centre where the
+ * game holds the wheel, the damper SDL's damper, the vibration a constant
+ * force whose level follows it. Each is sent only when it changed. When the
+ * game stops sending (pause, the end) or lowers the motor bit, all stop.
+ * Which side is which has not been seen on a real wheel (next_pc_build.md).
+ */
+static SDL_Haptic* s_haptic;
+static int s_fx[3] = {-1, -1, -1}; /* spring, damper, constant */
+static bool s_forceTest;
+
+static void force_close(void) {
+  if (s_haptic != NULL) {
+    SDL_StopHapticEffects(s_haptic);
+    SDL_CloseHaptic(s_haptic);
+  }
+  s_haptic = NULL;
+  s_fx[0] = s_fx[1] = s_fx[2] = -1;
+  s_forceOn = false;
+}
+
+static void force_effect(SDL_HapticEffect* e, int which, int centre, int level) {
+  memset(e, 0, sizeof(*e));
+  if (which < 2) {
+    e->condition.type = which == 0 ? SDL_HAPTIC_SPRING : SDL_HAPTIC_DAMPER;
+    e->condition.length = SDL_HAPTIC_INFINITY;
+    e->condition.right_sat[0] = e->condition.left_sat[0] = 0xFFFF;
+    e->condition.right_coeff[0] = e->condition.left_coeff[0] = (Sint16)level;
+    e->condition.center[0] = (Sint16)centre;
+  } else {
+    e->constant.type = SDL_HAPTIC_CONSTANT;
+    e->constant.direction.type = SDL_HAPTIC_CARTESIAN;
+    e->constant.direction.dir[0] = 1;
+    e->constant.length = SDL_HAPTIC_INFINITY;
+    e->constant.level = (Sint16)level;
+  }
+}
+
+static void force_open(void) {
+  static const char* const names[3] = {"spring", "damper", "constant force"};
+  force_close();
+  if (s_force == 0 || s_joy == NULL) {
+    return;
+  }
+  const char* name = SDL_GetJoystickName(s_joy);
+  s_forceTest = getenv("MKGP2PC_PAD_FORCE_TEST") != NULL && atoi(getenv("MKGP2PC_PAD_FORCE_TEST")) != 0;
+  if (s_forceTest) {
+    s_forceOn = true;
+    fprintf(stderr, "pad: force %d %%: test, the commands go to this log\n", s_force);
+    return;
+  }
+  if (!SDL_WasInit(SDL_INIT_HAPTIC) && !SDL_InitSubSystem(SDL_INIT_HAPTIC)) {
+    fprintf(stderr, "pad: force: SDL has no force feedback here (%s); nothing changes\n", SDL_GetError());
+    return;
+  }
+  if (!SDL_IsJoystickHaptic(s_joy) || (s_haptic = SDL_OpenHapticFromJoystick(s_joy)) == NULL) {
+    fprintf(stderr, "pad: force: '%s' has no force feedback; nothing changes\n", name ? name : "?");
+    return;
+  }
+  Uint32 features = SDL_GetHapticFeatures(s_haptic);
+  if (features & SDL_HAPTIC_AUTOCENTER) {
+    SDL_SetHapticAutocenter(s_haptic, 0); /* the game's spring does it */
+  }
+  if (features & SDL_HAPTIC_GAIN) {
+    SDL_SetHapticGain(s_haptic, 100);
+  }
+  char have[80] = "";
+  for (int i = 0; i < 3; i++) {
+    SDL_HapticEffect e;
+    force_effect(&e, i, 0, 0);
+    if (SDL_HapticEffectSupported(s_haptic, &e)) {
+      s_fx[i] = SDL_CreateHapticEffect(s_haptic, &e);
+    }
+    if (s_fx[i] >= 0) {
+      snprintf(have + strlen(have), sizeof(have) - strlen(have), "%s%s", have[0] ? ", " : "", names[i]);
+    }
+  }
+  if (s_fx[0] < 0 && s_fx[2] < 0) {
+    fprintf(stderr, "pad: force: '%s' has neither a spring nor a constant force; nothing changes\n", name ? name : "?");
+    force_close();
+    return;
+  }
+  s_forceOn = true;
+  fprintf(stderr, "pad: force %d %% on '%s': %s\n", s_force, name ? name : "?", have);
+}
+
+static void force_tick(void) {
+  static unsigned packets, quiet;
+  static int sent[3][2] = {{-1, -1}, {-1, -1}, {-1, -1}};
+  static bool running[3];
+  static int logged;
+  MkgpWheelForce w;
+  if (!s_forceOn) {
+    return;
+  }
+  unsigned n = mkgp2pc_wheel_force(&w);
+  quiet = n == packets ? quiet + 1 : 0;
+  packets = n;
+  bool on = w.running && quiet < 12; /* about 12 frames without a packet: paused or ended */
+  int centre = (w.position - 0x1FF) * 32767 / 0x200;
+  int want[3][2] = {
+      {centre, on ? w.spring * 32767 / 127 * s_force / 100 : 0},
+      {0, on ? w.damper * 32767 / 127 * s_force / 100 : 0},
+      {0, on ? w.vibration * 32767 / 127 * s_force / 100 : 0},
+  };
+  if (s_forceTest) {
+    if (memcmp(want, sent, sizeof(want)) != 0 && logged < 4000) {
+      logged++;
+      fprintf(stderr, "pad: force: spring centre %d strength %d, damper %d, shake %d%s\n", want[0][0], want[0][1],
+              want[1][1], want[2][1], on ? "" : " (motor off)");
+    }
+    memcpy(sent, want, sizeof(sent));
+    return;
+  }
+  for (int i = 0; i < 3; i++) {
+    if (s_fx[i] < 0 || (want[i][0] == sent[i][0] && want[i][1] == sent[i][1])) {
+      continue;
+    }
+    sent[i][0] = want[i][0];
+    sent[i][1] = want[i][1];
+    if (want[i][1] == 0) {
+      if (running[i]) {
+        SDL_StopHapticEffect(s_haptic, s_fx[i]);
+        running[i] = false;
+      }
+      continue;
+    }
+    SDL_HapticEffect e;
+    force_effect(&e, i, want[i][0], want[i][1]);
+    SDL_UpdateHapticEffect(s_haptic, s_fx[i], &e);
+    if (!running[i]) {
+      running[i] = SDL_RunHapticEffect(s_haptic, s_fx[i], 1);
+    }
   }
 }
 
@@ -822,6 +982,7 @@ void mkgp2pc_pad_poll(void) {
     }
   }
   rumble();
+  force_tick();
 }
 
 /* The wheel (-1 left .. 1 right) and the pedals (0 .. 1). false: no

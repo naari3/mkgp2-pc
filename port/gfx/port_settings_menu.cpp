@@ -228,6 +228,10 @@ ListMenu& graphics() {
         g_next.scale = list[cycle(at, dir, SCALES)];
         save_scale();
       }));
+  /* Full screen without a frame (video_aurora.c, fullscreen.md): applies at
+   * once, as Alt+Enter, and is kept for the next start. */
+  rows.push_back(live_row(Text{"Full screen (Alt+Enter)", "全画面 (Alt+Enter)", "全画面 Alt+Enter"}, mkgp2pc_fullscreen_get,
+                          mkgp2pc_fullscreen_set, "fullscreen"));
   /* Where the race HUD and the corner parts of menu screens sit in a wide
    * picture (gx_shim.cpp, widescreen.md):
    * applies at once; there is nothing to choose in a 4:3 picture. */

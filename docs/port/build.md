@@ -597,6 +597,8 @@ program is started from (`MKGP2PC_CARD_FILE` names another file).
   `pipeline_cache.db` plus `initial_pipeline_cache.db` from the executable's
   folder, if there is one (`port/tools/pipeline_list.py`,
   `port/tools/pipeline_sweep.sh`; census.md section 36).
+- `MKGP2PC_SHADER_THREADS=N`: how many threads make that list at the start (up to 4, cores less
+  one; 1 is the old way). [`start_time.md`](start_time.md).
 - `MKGP2PC_STALL_MS=N`: when the game's own part of a frame runs longer
   than N milliseconds (150; `0` turns it off), a second thread writes every
   thread's stack to `dumps/stall_f<retrace>/stacks.txt` and a `stall:` line

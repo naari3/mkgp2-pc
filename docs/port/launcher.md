@@ -74,6 +74,7 @@ window. Empty fields show their default as grey text.
 | 表示 | aspect 4:3 or 16:9 (4:3 = not set); what 16:9 does is in widescreen.md | `MKGP2PC_ASPECT` |
 | 表示 | 16:9 only (grey at 4:3): race HUD and the corner parts of menu screens (title bar, timer, CREDIT) where 4:3 has them (centre, not set) or at the edges (`edge`); shown as UI は中央 / UI は両端; ini `wide_hud=center|edge` (widescreen.md) | `MKGP2PC_WIDE_HUD` |
 | 表示 | window size: height 480 x factor, width from the aspect. 4:3 offers 1 to 6, 16:9 offers 1, 1.5 (1280x720), 2, 2.25 (1920x1080), 3, 4.5. | `MKGP2PC_SCALE` |
+| 表示 | 全画面 (Alt+Enter), beside the window size: full screen without a frame from the start; the game's Alt+Enter and menu row change it in the file (fullscreen.md) | `MKGP2PC_FULLSCREEN` |
 | 表示 | rendering backend (automatic, d3d12, d3d11, vulkan, opengl) | `MKGP2PC_BACKEND` |
 | 表示 | anti-aliasing: none, MSAA 4x, SSAA 2x, both (antialiasing.md) | `MKGP2PC_MSAA`, `MKGP2PC_SSAA` |
 | 表示 | smooth kart shadow (off = `1`) | `MKGP2PC_SHADOW_NEAREST` |

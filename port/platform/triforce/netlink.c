@@ -781,6 +781,7 @@ static void wire_input(HostSocket source, uint64_t now) {
       s_dropped++; /* with a room, only its members and this LAN are heard */
       continue;
     }
+    mkgp2pc_meet_heard(from.sin_addr.s_addr, now);
     if (n == ANNOUNCE_SIZE && memcmp(d, "MKGP2PC1", 8) == 0) {
       announce_input(d, &from, now);
     } else if (n == ANNOUNCE_SIZE && memcmp(d, "MKGP2PC0", 8) == 0) {
@@ -1881,6 +1882,15 @@ int mkgp2pc_netlink_poll(uint16_t command, const uint32_t* arg, uint32_t* result
  * client then waits for two frames, as on the cabinet) and shrinks through
  * this rule when it is more than the connection needs.
  *
+ * A count that has not grown since this client's last wait makes the host
+ * wait at most once in 30 frames. Over a long way a few datagrams lost in a
+ * row hold a client still for a round trip; then 20 frames and more come at
+ * once, and the host waited a retrace for each of them in a row: the race
+ * of everybody went at 0.75 for a second and more, two or three times a
+ * race (300 ms, 5 % lost, four cabinets; census.md 138). Now those frames are
+ * worked off at 0.97 over a few seconds. A client that falls further behind
+ * (a slower machine) is waited for as before.
+ *
  * MKGP2PC_LINK_PACE=0: the arcade program's rule. While this copy runs at
  * full speed another one holds (below). */
 static uint64_t s_holds;
@@ -1889,6 +1899,8 @@ int mkgp2pc_link_host_rule(void);
 int mkgp2pc_link_backlog(int kart, int queued) {
   static const int level[4] = {2, 3, 4, 6}, frames[4] = {120, 40, 15, 4};
   static int run[MAX_CABINETS][4];
+  static int held[MAX_CABINETS];                  /* the count at this client's last wait */
+  static unsigned heldAt[MAX_CABINETS], asked[MAX_CABINETS]; /* and when, counted in calls */
   static int pace = -1;
   int behind = 0;
   if (pace < 0) {
@@ -1908,6 +1920,10 @@ int mkgp2pc_link_backlog(int kart, int queued) {
     }
     return queued;
   }
+  const unsigned frame = ++asked[kart]; /* once a retrace, the host's waits included */
+  if (frame - heldAt[kart] >= 30 && held[kart] > queued) {
+    held[kart] = queued; /* what it came down to */
+  }
   for (int t = 0; t < 4; t++) {
     if (queued < level[t]) {
       run[kart][t] = 0;
@@ -1919,6 +1935,11 @@ int mkgp2pc_link_backlog(int kart, int queued) {
     return 0;
   }
   memset(run[kart], 0, sizeof(run[kart]));
+  if (queued <= held[kart] && frame - heldAt[kart] < 30) {
+    return 0; /* not grown since the last wait: spread the waits (below) */
+  }
+  held[kart] = queued;
+  heldAt[kart] = frame;
   s_holds++;
   return queued;
 }

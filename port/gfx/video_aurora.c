@@ -26,6 +26,7 @@ int OSRestoreInterrupts(int);
 void mkgp2pc_mediaboard_tick(void); /* port/platform/triforce/mediaboard.c */
 #include <mkgp2pc/nav.h>
 #include <mkgp2pc/save_file.h>
+#include <mkgp2pc/secret_env.h>
 #include <mkgp2pc/usage.h>
 
 /* port/platform/triforce/baseboard.c: the backup memory and its file */
@@ -327,7 +328,9 @@ static void dump_text(const char* dir) {
      * them all as MKGP2* variables): a playback needs the same */
     char** vars = SDL_GetEnvironmentVariables(SDL_GetEnvironment());
     for (char** e = vars; e != NULL && *e != NULL; e++) {
-      if (strncmp(*e, "MKGP2", 5) == 0) {
+      if (strncmp(*e, "MKGP2", 5) == 0 && mkgp2pc_env_secret(*e)) {
+        fprintf(f, "hidden %.*s\n", (int)strcspn(*e, "="), *e); /* a password or key */
+      } else if (strncmp(*e, "MKGP2", 5) == 0) {
         fprintf(f, "env %s\n", *e);
       }
     }
@@ -615,6 +618,9 @@ __attribute__((noinline)) static int script_overflow(volatile char* outer) {
 }
 void mkgp2pc_video_quit(void);
 int mkgp2pc_pump_script(const char* cmd);
+static void fullscreen_toggle(void);
+static void fullscreen_report_start(void);
+void mkgp2pc_fullscreen_set(int on);
 static int script_extra(const char* cmd) {
   if (strcmp(cmd, "quit") == 0) {
     fprintf(stderr, "script: quit at retrace %u\n", (unsigned)s_retrace);
@@ -628,6 +634,13 @@ static int script_extra(const char* cmd) {
     pause_key();
   } else if (strcmp(cmd, "step") == 0) {
     s_step = true;
+  } else if (strcmp(cmd, "fullscreen") == 0) { /* as Alt+Enter */
+    fullscreen_toggle();
+  } else if (strcmp(cmd, "fullscreen=report") == 0) {
+    fullscreen_report_start();
+  } else if (strcmp(cmd, "fullscreen=1") == 0 || strcmp(cmd, "fullscreen=0") == 0) {
+    mkgp2pc_fullscreen_set(cmd[11] == '1');
+    mkgp2pc_settings_save_int("fullscreen", cmd[11] == '1');
   } else if (strcmp(cmd, "dump") == 0) {
     s_dumpWanted = true;
   } else if (strcmp(cmd, "crash") == 0) {
@@ -813,6 +826,15 @@ static void input_event(const SDL_Event* e, int padAction, bool padDown) {
   bool down = e != NULL ? e->type == SDL_EVENT_KEY_DOWN : padDown;
   bool press = e != NULL ? down && !e->key.repeat : padDown;
   bool control = false;
+  if (e != NULL && press && !s_capture.on && (e->key.mod & SDL_KMOD_ALT) != 0 &&
+      (e->key.scancode == SDL_SCANCODE_RETURN || e->key.scancode == SDL_SCANCODE_KP_ENTER)) {
+    /* Alt+Enter: full screen on and off (fullscreen_frame). The Enter of it
+     * is not passed on: not to the item button (Enter by default), not to
+     * the menu's "decide". Keys set for actions are taken as they are, so
+     * Alt can be one of them. */
+    fullscreen_toggle();
+    return;
+  }
   if (mkgp2pc_menu_is_open()) {
     /* The menu has the keyboard: the arrow keys, Enter and Esc always work,
      * and so do the keys and controller buttons given to accelerator /
@@ -1318,6 +1340,154 @@ static const char* cache_check(const char* appName) {
   return dir != base ? dir : NULL;
 }
 
+/*
+ * Borderless full screen (docs/port/fullscreen.md). Off unless asked for:
+ * Alt+Enter, the settings program's 全画面 (MKGP2PC_FULLSCREEN=1 at the
+ * start), the menu's row, the script command `fullscreen [on|off]`. The
+ * window covers its screen without a frame and without a change of the
+ * screen's mode (SDL's "desktop" full screen, no exclusive mode).
+ *
+ * The picture the game draws stays what it is in the window: before the
+ * window grows, the frame buffer is held at the height it has in the window
+ * (VISetFrameBufferScale, the means supersampling uses too), and the
+ * library scales that picture up to the screen with bars where the shapes
+ * differ. So no render target, texture or pipeline is made by the switch,
+ * and the aspect, size, anti-aliasing and hires stay. One exception: a wide
+ * picture (MKGP2PC_ASPECT=16:9) takes the screen's shape, as in a window
+ * made wider, because the library gives a wide frame buffer the surface's
+ * shape; on a 16:9 screen that is the window's shape.
+ *
+ * The switch is made at the start of a frame, never from inside the event
+ * pump. Each switch is followed 90 frames later by a line in the log: the
+ * window's client area, the frame buffer before and after, and the
+ * pipelines and textures made in between (both 0 when nothing was made).
+ */
+static bool s_fullscreen;           /* in force */
+static int s_fullscreenWanted = -1; /* asked for: 0 or 1; -1 nothing */
+static bool s_fullscreenPinned;     /* the frame buffer scale set here */
+static bool s_fullscreenHold;       /* full screen, or left and the window not yet back to its size */
+static int s_windowedW, s_windowedH; /* the client area before the switch */
+static struct {
+  long retrace; /* of the switch; -1: nothing to report */
+  uint32_t fbW, fbH, pipelines;
+  uint64_t textures;
+  double worstMs;
+  unsigned fbChanges; /* frames whose frame buffer size differed from the one before */
+  unsigned frames;    /* counted here: retraces do not advance while the game stands */
+  uint32_t lastW, lastH;
+} s_fsReport = {-1};
+static void fullscreen_report_start(void);
+void mkgp2pc_texture_counts(uint64_t out[3]); /* gx_shim.cpp */
+int mkgp2pc_fullscreen_get(void) { return s_fullscreenWanted >= 0 ? s_fullscreenWanted : s_fullscreen; }
+void mkgp2pc_fullscreen_set(int on) { s_fullscreenWanted = on ? 1 : 0; }
+static void fullscreen_toggle(void) {
+  mkgp2pc_fullscreen_set(!mkgp2pc_fullscreen_get());
+  /* kept for the next start when the settings file is in use (Alt+Enter and
+   * the menu's row alike); the settings program shows it when the game ends */
+  mkgp2pc_settings_save_int("fullscreen", mkgp2pc_fullscreen_get());
+}
+static double s_ssaa;
+static bool s_wide;
+static void fullscreen_frame(void) {
+  if (s_fullscreenHold && !s_fullscreen && s_fullscreenWanted < 0) {
+    /* Left: the window takes its size again a frame or two later (the
+     * window system answers when it has), and the library's size follows
+     * the frame after. Until both have it the frame buffer stays held and
+     * supersampling and the wide picture go by the window's old size, or
+     * they would make a frame buffer of the screen's size for a frame. */
+    AuroraWindowSize size = aurora_get_window_size();
+    if (size.native_fb_width == (uint32_t)s_windowedW && size.native_fb_height == (uint32_t)s_windowedH) {
+      s_fullscreenHold = false;
+      if (s_fullscreenPinned) {
+        /* the frame buffer follows the window again, as before the first switch */
+        VISetFrameBufferScale(0.0f);
+        s_fullscreenPinned = false;
+      }
+    }
+  }
+  if (s_fullscreenWanted < 0 || s_window == NULL) {
+    return;
+  }
+  const bool on = s_fullscreenWanted == 1;
+  s_fullscreenWanted = -1;
+  if (on == s_fullscreen) {
+    return;
+  }
+  if (on && !s_fullscreenHold) {
+    SDL_GetWindowSizeInPixels(s_window, &s_windowedW, &s_windowedH);
+    /* supersampling holds the frame buffer itself (ssaa_frame) */
+    if (s_ssaa <= 1 && s_windowedH > 0) {
+      VISetFrameBufferScale((float)s_windowedH / 480.0f);
+      s_fullscreenPinned = true;
+    }
+    if (!s_wide) {
+      /* A 4:3 picture: the library's policy is "fit" from the start, but
+       * its frame buffer takes the surface's shape until the policy is set
+       * once (gx.cpp, update); set, the frame buffer keeps 4:3 and the
+       * screen gets bars at the sides. The same in a 4:3 window. */
+      AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
+    }
+  }
+  if (!SDL_SetWindowFullscreen(s_window, on)) {
+    fprintf(stderr, "fullscreen: could not be %s: %s\n", on ? "entered" : "left", SDL_GetError());
+    return;
+  }
+  s_fullscreen = on;
+  s_fullscreenHold = true; /* until the window has its size again (above) */
+  fullscreen_report_start();
+  fprintf(stderr, "fullscreen: %s at retrace %u (window %dx%d)\n", on ? "on" : "off", (unsigned)s_retrace,
+          s_windowedW, s_windowedH);
+}
+/* the counts of the next 90 frames; `fullscreen=report` alone gives them
+ * for frames without a switch, to compare with */
+static void fullscreen_report_start(void) {
+  AuroraWindowSize size = aurora_get_window_size();
+  uint64_t tex[3];
+  mkgp2pc_texture_counts(tex);
+  s_fsReport.retrace = (long)s_retrace;
+  s_fsReport.fbW = size.fb_width;
+  s_fsReport.fbH = size.fb_height;
+  s_fsReport.pipelines = aurora_get_stats()->createdPipelines;
+  s_fsReport.textures = tex[0];
+  s_fsReport.worstMs = 0;
+  s_fsReport.fbChanges = 0;
+  s_fsReport.frames = 0;
+  s_fsReport.lastW = size.fb_width;
+  s_fsReport.lastH = size.fb_height;
+}
+/* frameMs: the frame just ended */
+static void fullscreen_report(double frameMs) {
+  if (s_fsReport.retrace < 0) {
+    return;
+  }
+  if (frameMs > s_fsReport.worstMs) {
+    s_fsReport.worstMs = frameMs;
+  }
+  {
+    AuroraWindowSize now = aurora_get_window_size();
+    if (now.fb_width != s_fsReport.lastW || now.fb_height != s_fsReport.lastH) {
+      s_fsReport.fbChanges++;
+      s_fsReport.lastW = now.fb_width;
+      s_fsReport.lastH = now.fb_height;
+    }
+  }
+  if (++s_fsReport.frames < 90) {
+    return;
+  }
+  int w = 0, h = 0;
+  SDL_GetWindowSizeInPixels(s_window, &w, &h);
+  AuroraWindowSize size = aurora_get_window_size();
+  uint64_t tex[3];
+  mkgp2pc_texture_counts(tex);
+  fprintf(stderr,
+          "fullscreen: %s, client area %dx%d, frame buffer %ux%u (before %ux%u, changed %u times); in 90 frames "
+          "pipelines +%u, textures +%u, longest frame %.1f ms\n",
+          s_fullscreen ? "on" : "off", w, h, (unsigned)size.fb_width, (unsigned)size.fb_height, (unsigned)s_fsReport.fbW,
+          (unsigned)s_fsReport.fbH, s_fsReport.fbChanges, (unsigned)(aurora_get_stats()->createdPipelines - s_fsReport.pipelines),
+          (unsigned)(tex[0] - s_fsReport.textures), s_fsReport.worstMs);
+  s_fsReport.retrace = -1;
+}
+
 /* Wide picture (MKGP2PC_ASPECT, docs/port/widescreen.md). The rendering
  * library is told to let the frame buffer take the window's shape and to
  * spread the game's 640x480 over it; gx_shim.cpp narrows the game's
@@ -1344,6 +1514,11 @@ static void wide_frame(void) {
    * shape is taken from the window, not from the frame buffer, which under
    * "fit" keeps 4:3. */
   static bool s_fit;
+  if (s_fullscreenHold) {
+    /* the window's shape decides, not the screen's (fullscreen_frame) */
+    size.native_fb_width = (uint32_t)s_windowedW;
+    size.native_fb_height = (uint32_t)s_windowedH;
+  }
   const bool fit = size.native_fb_width * 3 <= size.native_fb_height * 4;
   if (size.native_fb_width != 0 && size.native_fb_height != 0 && fit != s_fit) {
     s_fit = fit;
@@ -1380,7 +1555,7 @@ static void window_size_check(void) {
  * The frame buffer's size is given to the library as a multiple of the
  * game's own frame buffer height, so the factor is worked out from the
  * window's real height, again whenever that changes. */
-static double s_ssaa = 1;
+static double s_ssaa = 1; /* declared above, for fullscreen_frame */
 static void ssaa_frame(void) {
   static uint32_t wantW, wantH;
   static float scaleSet;
@@ -1389,6 +1564,11 @@ static void ssaa_frame(void) {
     return;
   }
   AuroraWindowSize size = aurora_get_window_size();
+  if (s_fullscreenHold) {
+    /* the picture keeps the window's size (fullscreen_frame) */
+    size.native_fb_width = (uint32_t)s_windowedW;
+    size.native_fb_height = (uint32_t)s_windowedH;
+  }
   if (size.native_fb_height == 0 || size.fb_height == 0) {
     return;
   }
@@ -1688,6 +1868,10 @@ int __wrap_main(int argc, char** argv) {
     /* each window pixel is the mean of the frame buffer pixels under it */
     aurora_set_resampler(SAMPLER_AREA);
   }
+  if (getenv("MKGP2PC_FULLSCREEN") != NULL && strcmp(getenv("MKGP2PC_FULLSCREEN"), "0") != 0) {
+    s_fullscreenWanted = 1; /* the settings program's 全画面 */
+  }
+  fullscreen_frame();
   ssaa_frame();
   s_inFrame = aurora_begin_frame();
   begin_frame_state();
@@ -2235,9 +2419,10 @@ static void spike_log(const Uint64 t[7], bool skip) {
  * none of the listed pipelines is compiled while the game runs. With the
  * compiled blobs in dawn_cache.db this is a second or less; without them (first
  * start on a machine, new driver) every pipeline is compiled, 60 to 90 ms
- * each on D3D12. The title bar counts down meanwhile.
+ * each on D3D12, on up to four threads (shader_threads.h, docs/port/start_time.md). The title bar counts down meanwhile.
  * MKGP2PC_NO_SHADER_WAIT=1 lets the game start at once as before.
  */
+int mkgp2pc_shader_thread_count(void);
 static void shader_wait(void) {
   static int off = -1;
   const AuroraStats* stats = aurora_get_stats();
@@ -2286,8 +2471,8 @@ static void shader_wait(void) {
     SDL_SetWindowTitle(s_window, title);
   }
   SDL_free(title);
-  fprintf(stderr, "shaders: %u pipelines prepared before the game in %.1f s\n", (unsigned)(first - stats->queuedPipelines),
-          (double)(SDL_GetTicksNS() - start) / 1e9);
+  fprintf(stderr, "shaders: %u pipelines prepared before the game in %.1f s, %d threads\n",
+          (unsigned)(first - stats->queuedPipelines), (double)(SDL_GetTicksNS() - start) / 1e9, mkgp2pc_shader_thread_count());
 }
 
 /* The stall watch. The spike log says how long the game's own part of a
@@ -2659,17 +2844,24 @@ static void hires_wait(void) {
 static void hold_while_stopped(bool menuFrame) {
   stand_still(menuFrame || (s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame && !s_menuLive));
   while ((s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame && !s_menuLive)) {
-    if (mkgp2pc_menu_is_open()) {
+    fullscreen_frame(); /* Alt+Enter while the game stands */
+    if (mkgp2pc_menu_is_open() || s_fsReport.retrace >= 0) {
       /* The game's last picture stays (it is the copy the game made of its
-       * frame buffer); each pass presents it again with the menu on top. */
+       * frame buffer); each pass presents it again with the menu on top.
+       * Paused without the menu, the same for the 90 frames after a switch
+       * of full screen, so that the window of the new size is not left
+       * empty. */
       if (!s_inFrame) {
         s_inFrame = aurora_begin_frame();
       }
       if (s_inFrame) {
-        mkgp2pc_menu_draw();
+        if (mkgp2pc_menu_is_open()) {
+          mkgp2pc_menu_draw();
+        }
         aurora_end_frame();
         s_inFrame = false;
       }
+      fullscreen_report(0.0);
     }
     SDL_Delay(10);
     pump_events();
@@ -2789,8 +2981,10 @@ void VIWaitForRetrace(void) {
     if (!s_inFrame) {
       s_inFrame = aurora_begin_frame();
       begin_frame_state();
+      fullscreen_frame(); /* Alt+Enter works while the game stands (menu, pause) */
       wide_frame();
     }
+    fullscreen_report(0.0);
     mkgp2pc_skip_draw = false;
     lastReturn = SDL_GetTicksNS();
     stall_beat(true);
@@ -2826,6 +3020,7 @@ void VIWaitForRetrace(void) {
   if (!s_inFrame) {
     s_inFrame = aurora_begin_frame();
     begin_frame_state();
+    fullscreen_frame();
     ssaa_frame();
     wide_frame();
   }
@@ -2858,6 +3053,7 @@ void VIWaitForRetrace(void) {
   }
   display_check();
   spike_log(t, skip);
+  fullscreen_report(t[0] != 0 ? (double)(t[6] - t[0]) / 1e6 : 0.0);
   hitch_log();
   stall_beat(true);
   if (s_standWanted != 0) {
