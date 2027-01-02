@@ -2254,11 +2254,16 @@ int mkgp2pc_link_kart_part(int kart, int host) {
  * cabinet leaves the frame's button out for that kart and uses its held item
  * once for each use said, hop or not (the game's other refusals, in
  * clCarObject::UseItem, still stand: a use refused here is tried again in the
- * next steps, for up to USE_WINDOW (a spin here lasts a while), then dropped). Whether the kart holds an item still
- * comes from the host (the roulette). Kinds of `tally`: use_waits and use_ms,
- * how long the own kart's item button was down before the item went (ms,
- * summed), with or without the switch. */
-enum { HIT_MARK = 0x8000, HIT_ID = 0x01FF, HIT_WINDOW = 1000, HIT_PENDING = 8, USE_WINDOW = 3000 };
+ * next steps, for up to USE_WINDOW steps of that kart, three seconds, then
+ * dropped; steps, not the wall clock, so that a playback of the journal
+ * comes out the same). Whether the kart holds an item still comes from the
+ * host (the roulette; see mkgp2pc_link_roulette_ok). Kinds of `tally`:
+ * use_waits and use_ms, how long the own kart's item button was down before
+ * the item went (ms, summed), with or without the switch.
+ *
+ * Every cabinet of the race must have the switch (hits_all): with one
+ * without it, all do as without the switch, and the log says so once. */
+enum { HIT_MARK = 0x8000, HIT_ID = 0x01FF, HIT_WINDOW = 1000, HIT_PENDING = 8, USE_WINDOW = 180 };
 extern void* g_carObjects[];
 extern int g_vsMyPcb; /* this cabinet's kart */
 int mkgp2pc_car_replay_hit(void* car, int id);
@@ -2267,7 +2272,11 @@ static int s_hitCount, s_hitReplaying;
 static int s_useCount;                      /* own kart: items used */
 static int s_useLast[MAX_CABINETS] = {-1, -1, -1, -1}; /* last use count said by that kart's cabinet */
 static int s_usePending[MAX_CABINETS];      /* uses said and not made here yet */
-static uint64_t s_usePendingAt[MAX_CABINETS]; /* when the oldest of them was said */
+static int s_usePendingSteps[MAX_CABINETS]; /* steps of that kart since then */
+static unsigned s_peerKarts, s_peerMarked; /* karts driven elsewhere in this race, and those whose cabinet has the switch */
+static unsigned s_peerTold; /* karts whose cabinet was said to be without the switch */
+static int s_peerUnmarked[MAX_CABINETS];
+static int s_useWaitEmpty, s_useWaitSteps; /* own kart: used its item, the host's copy not seen empty since */
 static int s_useDown;                       /* own kart: the item button was down at the last look */
 static uint64_t s_useDownAt;
 static uint16_t s_hitWord;
@@ -2281,6 +2290,14 @@ static int hits_owner(void) {
     s_hitsOwner = e != NULL && strcmp(e, "owner") == 0;
   }
   return s_hitsOwner && own_kart();
+}
+
+/* The switch acts only when every other cabinet in the race has it too (its
+ * kart's word carries HIT_MARK from the first frame of the race); with one
+ * that has not (switched off, or an older build), this cabinet does as
+ * without it, and says so once in the log. */
+static int hits_all(void) {
+  return hits_owner() && s_peerKarts != 0 && (s_peerMarked & s_peerKarts) == s_peerKarts;
 }
 
 /* A touch (0) or a replayed hit (1) of kart `kart`: matched with one of the
@@ -2328,14 +2345,19 @@ static void hits_reset(void) {
     s_hitLast[k] = -1;
     s_useLast[k] = -1;
     s_usePending[k] = 0;
+    s_usePendingSteps[k] = 0;
     s_hitTouch[k] = 0;
   }
+  s_useWaitEmpty = s_useWaitSteps = 0;
+  s_peerKarts = s_peerMarked = 0;
+  s_peerTold = 0;
+  memset(s_peerUnmarked, 0, sizeof s_peerUnmarked);
 }
 
 /* car.cpp: whether an item may hit kart `slot` on this cabinet. */
 int mkgp2pc_link_hit_here(int slot) {
   uint64_t now;
-  if (!hits_owner() || s_hitReplaying || slot < 0 || slot >= MAX_CABINETS || slot == g_vsMyPcb || s_hitLast[slot] < 0) {
+  if (!hits_all() || s_hitReplaying || slot < 0 || slot >= MAX_CABINETS || slot == g_vsMyPcb || s_hitLast[slot] < 0) {
     return 1;
   }
   now = now_ms();
@@ -2367,15 +2389,15 @@ int mkgp2pc_link_item_use(int kart, int frame, int local, int button, int ready)
       s_useDownAt = now_ms();
     }
     s_useDown = button;
-    if (hits_owner() && s_startArmed) {
+    if (hits_all() && s_startArmed) {
       return local;
     }
     return frame;
   }
-  if (!hits_owner() || kart < 0 || kart >= MAX_CABINETS || s_useLast[kart] < 0) {
+  if (!hits_all() || kart < 0 || kart >= MAX_CABINETS || s_useLast[kart] < 0) {
     return frame;
   }
-  if (s_usePending[kart] > 0 && now_ms() - s_usePendingAt[kart] > USE_WINDOW) {
+  if (s_usePending[kart] > 0 && s_usePendingSteps[kart] > USE_WINDOW) {
     s_usePending[kart] = 0; /* refused here for three seconds (the kart damaged here, or without the item) */
     mkgp2pc_race_tally(kart, MKGP2PC_TALLY_USE_DROPPED);
   }
@@ -2383,19 +2405,23 @@ int mkgp2pc_link_item_use(int kart, int frame, int local, int button, int ready)
 }
 
 /* clGameBattle.cpp: whether a client may start kart `kart`'s roulette from
- * the host's slot in this frame. The host sets the slot for a kart's next
- * roulette when the kart's item is used up there; a kart that used its item
- * here first would start a roulette from the old slot and get an item the
- * host never gave it. So the own kart waits until the host's frame has the
- * uses counted here (the count in its entry's +0x26, passed through by the
- * host in the frame in which the host makes them). */
-int mkgp2pc_link_roulette_ok(int kart, const void* entry) {
-  uint16_t w;
-  if (!hits_owner() || kart != g_vsMyPcb || entry == NULL || !s_startArmed) {
+ * the host's slot (`hostSlot`, the host's slot + 1) in this frame. The host
+ * publishes a kart's slot while its copy of the kart holds an item, and 0
+ * once the item is used up there. A client's own kart that used its item
+ * here first would otherwise start a roulette from the slot of the item the
+ * host's copy still holds, and get an item the host never gave it (the other
+ * screens then have no item to use when it is used: "uses said but not
+ * made"). So after a use of the own kart, its roulette waits until the
+ * host's frame has shown the kart empty (0), or USE_WINDOW steps. */
+int mkgp2pc_link_roulette_ok(int kart, int hostSlot) {
+  if (!hits_all() || kart != g_vsMyPcb || !s_startArmed || !s_useWaitEmpty) {
     return 1;
   }
-  memcpy(&w, (const uint8_t*)entry + 0x26, 2);
-  return !(w & HIT_MARK) || ((w >> 9) & 7) == (s_useCount & 7);
+  if (hostSlot == 0 || ++s_useWaitSteps > USE_WINDOW) {
+    s_useWaitEmpty = 0;
+    return 1;
+  }
+  return 0;
 }
 
 /* ItemSelect.cpp: this cabinet's newest buttons (its input sample). */
@@ -2410,7 +2436,7 @@ void mkgp2pc_link_item_used(int kart) {
   if (kart != g_vsMyPcb) {
     if (kart >= 0 && kart < MAX_CABINETS && s_usePending[kart] > 0) {
       s_usePending[kart]--;
-      s_usePendingAt[kart] = now_ms();
+      s_usePendingSteps[kart] = 0;
     }
     return;
   }
@@ -2422,6 +2448,10 @@ void mkgp2pc_link_item_used(int kart) {
   if (hits_owner() && s_startArmed) {
     s_useCount++;
     s_hitWord = (uint16_t)((s_hitWord & ~0x0E00) | HIT_MARK | ((s_useCount & 7) << 9));
+    if (hits_all()) {
+      s_useWaitEmpty = 1;
+      s_useWaitSteps = 0;
+    }
   }
 }
 
@@ -2448,8 +2478,19 @@ static void hits_in(int kart, const uint8_t* b) {
   now = now_ms();
   hits_expire(now, 0);
   memcpy(&w, b + 0x26, 2);
+  s_peerKarts |= 1u << kart;
   if (!(w & HIT_MARK)) {
+    /* (the first frames of the race can come before that cabinet's start) */
+    if (!(s_peerTold & (1u << kart)) && ++s_peerUnmarked[kart] == 120) {
+      s_peerTold |= 1u << kart;
+      fprintf(stderr, "link: MKGP2PC_LINK_HITS=owner: cabinet %d is without it (switched off or an older build); "
+                      "hits and item uses are judged on every screen as without the switch in this race\n", kart + 1);
+    }
     return;
+  }
+  s_peerMarked |= 1u << kart;
+  if (s_usePending[kart] > 0) {
+    s_usePendingSteps[kart]++;
   }
   count = (w >> 9) & 7;
   if (s_useLast[kart] < 0) {
@@ -2457,9 +2498,11 @@ static void hits_in(int kart, const uint8_t* b) {
   } else {
     int more = (count - s_useLast[kart]) & 7;
     if (more > 0 && s_usePending[kart] == 0) {
-      s_usePendingAt[kart] = now;
+      s_usePendingSteps[kart] = 0;
     }
-    s_usePending[kart] += more;
+    if (hits_all()) {
+      s_usePending[kart] += more;
+    }
     s_useLast[kart] = count;
   }
   count = (w >> 12) & 7;
@@ -2467,7 +2510,7 @@ static void hits_in(int kart, const uint8_t* b) {
     s_hitLast[kart] = count;
     return;
   }
-  n = (count - s_hitLast[kart]) & 7;
+  n = hits_all() ? (count - s_hitLast[kart]) & 7 : 0;
   s_hitLast[kart] = count;
   while (n-- > 0) {
     mkgp2pc_race_tally(kart, MKGP2PC_TALLY_REPLAYED);

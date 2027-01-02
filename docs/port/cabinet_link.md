@@ -872,12 +872,14 @@ the same two bytes as the hits (three bits of use count; the hit count keeps
 three bits and the item id nine), and the other cabinets, instead of the
 button, use that kart's item once for each use counted, in the first frame
 in which their copy lets it (the kart holds an item and is not hopping or
-damaged there), giving up after three seconds. A client's own kart then
-starts its next roulette only once the host's frame carries its uses: the
-host gives a kart its next roulette slot when the item is used up on the
-host's copy, and a kart that used its item first would otherwise start a
-roulette from the old slot and get an item the host never gave it (seen
-as one kart with 24 uses on its own screen and 14 on the other). Code:
+damaged there), giving up after three seconds of that kart's steps (steps,
+not the wall clock, so that a playback of a linked race's journal comes out
+the same). A client's own kart, after a use, starts its next roulette only
+once the host's frame has shown the kart empty: the host publishes a kart's
+slot while its copy of the kart holds an item and 0 once it is used up there
+(`clGameBattle::PublishRouletteSlots`), and a kart that used its item first
+would otherwise start a roulette from the slot of the item the host's copy
+still holds, and get an item the host never gave it. Code:
 "Item uses" in `netlink.c`, `ItemSelect.cpp`'s patch (`ItemSelect::Update`)
 and `clGameBattle.cpp`'s patch (the client's roulettes). `tally` counts, for
 a cabinet's own kart, the uses and the milliseconds from the button to the
@@ -893,13 +895,53 @@ Measured as in "Items seen apart", three races each:
 | 4, no delay | on | 3 of 3 | 3 of 3 | 0 ms | 0 |
 | 2, bad link as above | on | 1 of 3 (the client's kart 1 and 2 uses fewer on the host) | 3 of 3 | 0 ms | 0, 1, 2 |
 | 4, bad link as above | on | 1 of 3 (twice two karts, each one use apart on one screen) | 3 of 3 | 0 ms | 0, 6, 6 |
+| 4, bad link as above, the roulette waiting for the host's empty kart (below) | on | 4 of 4 | 4 of 4 | 0 ms | 0, 0, 0, 0 |
+| 2, bad link as above, the same | on | 3 of 3 | 3 of 3 | 0 ms | 0, 0, 0 |
 
 So the item button of a client's own kart acts at once, as its pedals do
-(without the switch it waits for the host's frame, as before), and the uses
-agree far more often, but not always: on a bad link a use the kart's cabinet
-made is sometimes refused on another screen for three seconds (why there,
-damage, a hop or no item yet, is not traced); that screen then keeps the
-item, and the kart's next roulette can come later there.
+(without the switch it waits for the host's frame, as before). The rows
+before the last two came from a first version whose client roulette waited
+only until the host's frame carried the uses said, not until the host had
+made them: logged on every screen, each use said and never made there was
+of a kart with no item on that screen for the whole three seconds (the kart
+had started a roulette from the slot of the item the host's copy still
+held). Uses the game refuses for a while on one screen (the 30 frames
+after a use in which `KartDriver::UseItem` takes no other, a hop there)
+come late, about half a second, and are made.
+
+**A fault the trial had, fixed (2027-01-02).** A hit said by the kart's
+cabinet was started on the other copies with an item made up on the stack,
+its place the kart's very place and its other fields whatever the stack
+held. `clCarObject::ApplyImpact` divides by the distance between the item
+and the kart, and `ItemStateBlock`'s `Projectile` and `Explosion` normalize
+the item's velocity: the kart's velocity, then its place, became NaN on
+that copy. Seen once in a race of four on the bad link: the host's copy of
+a client's kart went NaN, the host's frames then carried NaN, the clients
+left them out as a message no copy sends ("a number out of range") and one
+client's race stood still (and the same copy earlier "stood still at 85 s",
+then thought a test's doing). The made-up item is now cleared first, as the
+game does where it makes up a hit, and comes from 8 units in front of the
+kart, moving back against it. Not seen again in 13 races of four copies
+and three of three.
+
+**Cabinets with and without the switch.** The switch acts only when every
+cabinet of the race has it: each marks its kart's word from the race's
+first frame, and a cabinet that sees a kart driven elsewhere without the
+mark (switched off, or an older build, which sends 0 there) does as without
+the switch for the whole race, and says once in the log: `link:
+MKGP2PC_LINK_HITS=owner: cabinet N is without it (switched off or an older
+build); hits and item uses are judged on every screen as without the switch
+in this race`. Measured with three copies, the second without the switch:
+the two others logged it, and all three counted as without the switch (the
+own item button to use 58 ms, hits taken apart).
+
+**Also checked with the switch** (Linux, no graphics): `vs_cards.py`, four
+copies with a card each, two plain races, one in which a copy is killed,
+one more after it came back: every check of the tool held after every race
+(wins and losses by the agreed ranks, the races left, the card's own
+numbers); the sanitizer build (address and undefined
+behaviour), four copies with cards, five races with leaving and sitting
+out: nothing but the reports already in [sanitize.md](sanitize.md).
 
 The other two counters are not made to agree this way. The hits credited to
 the thrower (`hit_given`) are counted on the screen where the item reaches
