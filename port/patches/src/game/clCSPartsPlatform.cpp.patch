@@ -1,0 +1,31 @@
+--- a/src/game/clCSPartsPlatform.cpp
++++ b/src/game/clCSPartsPlatform.cpp
+@@ -523,6 +523,28 @@ void clCSPartsPlatform::Render() {
+             }
+         }
+         stage->RenderJObjEx(front, 6);
++        /* the blurred onlookers in front are ten pictures, the outer two cut
++         * at the edges of the 4:3 view: a wider picture has some of them
++         * again over the cuts and beyond */
++        static const struct {
++            int joint;
++            float x, y, z;
++        } again[4] = {{4, -36.0f, -1.5f, 1.5f}, {2, -10.8f, 1.0f, 2.5f}, {7, 29.0f, 0.5f, 1.0f}, {5, 27.5f, 2.0f, 2.0f}};
++        for (int i = 0; i < 4 && front && mkgp2pc_view_copy(0.5f, 1); i++) {
++            HSD_JObj *joint = front->child;
++            for (int k = 0; joint && k < again[i].joint; k++) {
++                joint = joint->next;
++            }
++            if (joint) {
++                joint->mtx[0][3] += again[i].x;
++                joint->mtx[1][3] += again[i].y;
++                joint->mtx[2][3] += again[i].z;
++                stage->RenderJObjEx(joint, 6);
++                joint->mtx[0][3] -= again[i].x;
++                joint->mtx[1][3] -= again[i].y;
++                joint->mtx[2][3] -= again[i].z;
++            }
++        }
+         cam->Render();
+     }
+ }

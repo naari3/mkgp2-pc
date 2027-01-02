@@ -475,6 +475,23 @@ void mkgp2pc_video_before_copy_disp(void) {
   }
 }
 
+/* A retrace for which the game copied nothing to its display buffer: it
+ * waits inside its own frame, after the drawing and before the copy (the
+ * host of a linked race for the other cabinets' inputs, a client for the
+ * host's frame, clGameBattle::Update). The console goes on showing the last
+ * buffer. Ending Aurora's frame here showed an empty one and lost the
+ * drawing, so the picture was black for that retrace: the frame is kept open
+ * instead, the window keeps its picture, and at full speed a frame whose
+ * drawing was dropped is not turned into one that is shown. */
+extern bool mkgp2pc_display_copied; /* gx_shim.cpp */
+static bool frame_held(bool menuFrame) {
+  static bool first; /* before the game's first picture there is none to keep */
+  const bool copied = mkgp2pc_display_copied;
+  first |= copied;
+  mkgp2pc_display_copied = false;
+  return s_inFrame && !copied && first && !menuFrame;
+}
+
 static void dump_poll(void) {
   if (s_shotWait == 0) {
     return;
@@ -2642,7 +2659,8 @@ void VIWaitForRetrace(void) {
   t[1] = SDL_GetTicksNS();
   stall_beat(false);
   mkgp2pc_ni_mode_frame();
-  if (s_inFrame && !mkgp2pc_skip_draw) {
+  const bool held = frame_held(menuFrame);
+  if (s_inFrame && !mkgp2pc_skip_draw && !held) {
     /* A frame without a display copy (none seen so far) is taken here. */
     start_wanted_shot();
     dump_files();
@@ -2779,7 +2797,9 @@ void VIWaitForRetrace(void) {
   }
   hires_ask();
   tex_ahead();
-  mkgp2pc_skip_draw = s_inFrame && !show_next_frame();
+  if (!held) {
+    mkgp2pc_skip_draw = s_inFrame && !show_next_frame();
+  }
   t[6] = lastReturn = SDL_GetTicksNS();
   {
     static unsigned raceFrames;

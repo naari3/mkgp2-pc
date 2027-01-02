@@ -95,7 +95,7 @@ is handed over a frame at a time as before, and written down in the folder
 loop's race); at the next race's loading the pictures of the files written
 there are asked for with the course's and held for the same way
 (`hires: N textures of M files opened in earlier races asked for at the
-loading`), so only the first time a file is met is it late (census.md 125).
+loading`), so only the first time a file is met is it late (census.md 126).
 Deleting the file forgets them. A folder without `sources.txt` loads textures when first
 drawn and says so (`hires: no current sources.txt ...`), and the game
 starts `mkgp2-hires --iso <MKGP2_ISO> --out <folder> --index-only` from its

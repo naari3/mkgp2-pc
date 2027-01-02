@@ -918,7 +918,9 @@ static void peek_z_flush(void) {
 }
 void __real_GXCopyDisp(void* dest, GXBool clear);
 void mkgp2pc_video_before_copy_disp(void); /* video_aurora.c: a dump's picture */
+bool mkgp2pc_display_copied = false; /* video_aurora.c, frame_held */
 void __wrap_GXCopyDisp(void* dest, GXBool clear) {
+  mkgp2pc_display_copied = true;
   if (s_showHold) {
     s_showHold = false;
     mkgp2pc_skip_draw = false;
