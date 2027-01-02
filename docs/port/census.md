@@ -5683,3 +5683,16 @@ wheel was used.
 - **Not covered.** The direction and the strength on a real wheel are
   next_pc_build.md item 22. The table of commands is in controller.md,
   "Wheel force".
+
+## 137. The start made shorter; the candidate moved to e37db5291 (2027-01-02)
+
+PR 383 and 384 since `1034a437e` (section 135).
+
+- Start: the shipped list of pipelines grew from 780 to 1,400 rows and was made on one thread at every
+  start. Now on up to four (start_time.md): Direct3D 12 in CI 57.3 to 35.0 s at a first start, 2.4 to 1.4 s later;
+  Linux 14.6 to 5.0 and 10.5 to 3.4 s. The repair of a hires folder adds at most 0.4 s.
+- Pictures: `screen_check.py` at 4:3, plays boot, menus, card, test, gp: 49 pictures, all
+  equal to the last candidate's to the pixel.
+- Cards: `card_life.py --games 2`: 0 problems.
+- Wine: `windows_check.py --build` on fresh builds, every check.
+- Not tried: real Windows.
