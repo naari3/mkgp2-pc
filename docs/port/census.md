@@ -1664,6 +1664,9 @@ executable.
   config version the old rows are dropped by the tool and the list has to
   be collected again.
 
+- 2027-01-01: 1,387 GX pipelines (section 123): every Grand Prix course
+  twice and every time attack course with the automatic driver's items and
+  hops, then every Grand Prix course with hires and a wandering driver.
 - 2026-12-31, later: 1,282 GX pipelines (section 96): the candidate check
   with the user's settings (16:9, 2.25, MSAA 4x, hires) and real cards.
 - 2026-12-31: 1,267 GX pipelines (section 84): linked versus with two
@@ -5134,4 +5137,76 @@ front of the camera").
 - `MKGP2PC_TRACE_WIDE=late` and `=gap` find such places without looking at pictures.
 - The photo of a (made-up) camera was seen on the camera screen and in the race's portrait, 16:9 at 1.4 and 2.25, and 4:3.
 - `item_shots.py` learned `--what screen`, `--only` and `--scene` (any flow on any course).
+- Not tried: real Windows.
+
+## 123. Items, shields and smoke the first time they show (2027-01-01)
+
+Since PR 344 the automatic driver uses its items and hops in the turns (the
+hop's drift holds a shield), so the races of the measuring tools now show
+what earlier ones never did. Measured in the cloud (Linux, Vulkan in
+software), so only counts, no times: `sanitize_play.py` on the graphics
+build with `MKGP2PC_HITCH_LOG=1`, each play in a user folder of its own (no
+pipeline list of its own: the first start on a new machine, with only the
+shipped list).
+
+New in the log for this: `race events:` and `hitch:` lines end with
+`hires +N (KB)`, the high-resolution pictures handed to the GPU; with
+`MKGP2PC_HITCH_LOG` the driver writes `autodrive: item N used`,
+`autodrive: dash mushroom used` and `autodrive: drift (shield) begins`
+lines with the retrace; `spike:` lines name the frame's new texture objects
+(`textures +N (KB)`), so a long frame on the PC tells whether textures came
+with it.
+
+What a running race (after its first 120 frames) met, with the shipped list
+of 1,282 rows:
+
+| Plays | Races | Races with a pipeline not prepared | Pipelines |
+| --- | --- | --- | --- |
+| Grand Prix, every course, two races each | 109 | 51 | 134 |
+| Time attack, every course, two races each (only the dash mushrooms) | 109 | 4 | 4 |
+
+With items (the player's and the seven others', the shields, their
+smoke) a race met one or two pipelines not prepared on average; without
+items almost none. They come a little after items and drifts, not at the
+first one of a race: the eight karts' items and effects differ from race to
+race. 100 new rows from these runs went into the shipped list (1,282 ->
+1,382). Then every Grand Prix course again, with hires and `--wander 20`
+(the driver leaves its line now and then: grass, water, walls): 4 of 57
+races met 6 pipelines, all late in the race; those 5 rows make 1,387.
+A course played twice, once in a fresh user folder and once in the same
+folder again: 0 in either (the list already held them). A played list keeps
+growing slowly, as in section 36.
+
+Textures: a running race makes 120 to 240 texture objects new to Aurora
+(3 to 4 MB of the game's data; 2 to 16 MB handed to the GPU in the first
+race, less in the next, which finds many among those Aurora has already
+made). All come from the HSD archives (`.dat`) read while the course loads:
+the countdown, lap and position pictures, items and effects, drawn for the
+first time. Aurora makes a texture when a draw on its FIFO thread samples
+it (`resolve_sampled_textures`); there is no way to make one without a draw,
+and drawing the port's own triangles between the game's would change the
+game's GX state, so they are left as they are. Whether such a frame is long
+on a real PC shows in the `spike:` line (next_pc_build.md).
+
+Sound: no sample or group is loaded while racing. The only files opened
+are the commentator's lines and the music (`live_*.dsp`, `bgm*.dsp`, 13 KB
+reads), as on the cabinet (section 67, the disc image read ahead).
+
+Hires (`/tmp` pack of the cloud, built-in filter, courses x4): 0 pictures
+handed over while driving. After the goal the result screen's pictures
+(`sp_res_no_s.tpl`, `tpl2_sp_res_no_2.tpl`) arrive 1 to 4 MB at a time
+over a few frames: the race is still live for the hold of section 76, so
+they are not held. Left so: a hold there would stand the result screen
+still for as long as the loading takes.
+
+## 124. The candidate moved to ee0489758 (2027-01-02)
+
+PR 343 to 356 since `6339552f3` (section 120).
+
+- Pictures: `screen_check.py` at 4:3, plays boot, menus, card, test, gp: 49 pictures, all
+  equal to the last candidate's to the pixel. At 16:9 what sections 121 and 122 repaired differs.
+- The game's own part of a frame: median 2.0 ms, 99 % 2.8 ms against 2.0 and 2.7 ms, no difference ([soak.md](soak.md)).
+- Cards: `card_life.py --games 2`, 0 problems.
+- Wine: `windows_check.py --build` on fresh builds of this commit, every check.
+- Not in it: PR 359 (first use of item effects), merged while these checks ran.
 - Not tried: real Windows.
