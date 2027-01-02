@@ -88,15 +88,16 @@ the first 120 frames of one, the course loading) it is held between two
 frames until they are all on the GPU; meanwhile the last picture is shown
 again (`port/gfx/video_aurora.c`, `hires_wait`). The log says
 `hires: N textures of the opened files ready at retrace R, held S s`; the
-title bar counts down when it takes longer than 0.3 s. In a linked play there is no hold: the other copies give up on one that sends nothing for 180 polls (census.md 72), which at full speed is much less than 3 s; the textures asked for at the file opening come over during the loading frames instead (census.md 84). A file opened in the
-running race (the results' pictures near the goal, one set for each place)
-is handed over a frame at a time as before, and written down in the folder
-(`opened_in_races.txt`, `race <file>` or `demo <file>` for the attract
-loop's race); at the next race's loading the pictures of the files written
-there are asked for with the course's and held for the same way
-(`hires: N textures of M files opened in earlier races asked for at the
-loading`), so only the first time a file is met is it late (census.md 126).
-Deleting the file forgets them. A folder without `sources.txt` loads textures when first
+title bar counts down when it takes longer than 0.3 s. In a linked play there is no hold: the other copies give up on one that sends nothing for 180 polls (census.md 72), which at full speed is much less than 3 s; the textures asked for at the file opening come over during the loading frames instead (census.md 84). The files the
+race opens while it runs (the results' pictures near the goal, one set for
+each place, and the attract loop's demo cuts) are read from the disc at the
+race's loading instead: every file of the same families (`sp_res_no_s.tpl`,
+`tpl2_sp_res_no_#...`, `at_demo_cut#.dat`), their pictures asked for and
+held for like the course's, their original textures made ahead too
+(`race files: N files the race opens late taken ahead ...`, census.md 128).
+A file first opened in a running race is written down in the user folder
+(`opened_in_races.txt`, `race <file>` or `demo <file>`), and its family is
+read ahead from the next race on. Deleting the file forgets what it added. A folder without `sources.txt` loads textures when first
 drawn and says so (`hires: no current sources.txt ...`), and the game
 starts `mkgp2-hires --iso <MKGP2_ISO> --out <folder> --index-only` from its
 own folder in the background (SDL_CreateProcess, no window), which writes

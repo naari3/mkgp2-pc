@@ -84,7 +84,10 @@ static char s_faultStatus[3] = {'-', '-', '-'};
 static char s_path[1024];
 static SaveLock s_lock;
 
-static void path_leave(void) { mkgp2pc_save_unlock(&s_lock); }
+static void path_leave(void) {
+  mkgp2pc_save_wait(); /* the card's write, before another copy may take the file */
+  mkgp2pc_save_unlock(&s_lock);
+}
 
 /* 0: all four are in use. */
 static int path_choose(void) {
@@ -116,6 +119,7 @@ static uint8_t s_startCard[kFileMax];
 static int s_startLen;
 static int file_load(void) {
   uint8_t data[kFileMax + 1];
+  mkgp2pc_save_wait();
   int n = mkgp2pc_save_read(s_path, data, sizeof(data));
   if (n < 0) {
     fprintf(stderr, "card: %s cannot be read\n", s_path);
@@ -150,10 +154,28 @@ int mkgp2pc_card_save_start(const char* path) {
   return fclose(f) == 0 && ok;
 }
 
+static char s_keptAs[1100];
+/* On the thread of mkgp2pc_save_write_later; the game's thread waits for it
+ * before it reads or writes the card file again. */
+static void file_saved(int ok) {
+  if (!ok) {
+    fprintf(stderr, "card: cannot write %s (%s); it is as it was\n", s_path, mkgp2pc_save_reason(s_path));
+    mkgp2pc_save_set_problem(SAVE_CARD, 1);
+    return;
+  }
+  if (s_keptAs[0] != 0) {
+    fprintf(stderr, "card: the card already there was kept as %s\n", s_keptAs);
+  }
+  s_fresh = 0;
+  mkgp2pc_save_set_problem(SAVE_CARD, 0);
+  fprintf(stderr, "card: written to %s\n", s_path);
+}
+
 static void file_save(void) {
   char bak[1100];
   uint8_t byte;
   int kept = 0;
+  mkgp2pc_save_wait(); /* the last write, s_fresh */
   if (s_fresh && mkgp2pc_save_read(s_path, &byte, 1) != SAVE_MISSING) {
     for (int i = 1; i < 1000 && !kept; i++) {
       snprintf(bak, sizeof(bak), "%s.bak%d", s_path, i);
@@ -166,18 +188,17 @@ static void file_save(void) {
       return;
     }
   }
-  if (!mkgp2pc_save_write(s_path, s_card, s_cardLen, kept ? bak : NULL)) {
+  /* The file goes to the disk on a thread of its own: the game's thread
+   * waited for that (fsync) on each write. The answer stays the same, at
+   * once, so that a playback takes the recorded turns; what fails past the
+   * written file (the disk, the rename) is told in the log and the title. */
+  snprintf(s_keptAs, sizeof(s_keptAs), "%s", kept ? bak : "");
+  if (!mkgp2pc_save_write_later(s_path, s_card, s_cardLen, kept ? bak : NULL, file_saved)) {
     fprintf(stderr, "card: cannot write %s (%s); it is as it was\n", s_path, mkgp2pc_save_reason(s_path));
     s_err = '2';
     mkgp2pc_save_set_problem(SAVE_CARD, 1);
     return;
   }
-  if (kept) {
-    fprintf(stderr, "card: the card already there was kept as %s\n", bak);
-  }
-  s_fresh = 0;
-  mkgp2pc_save_set_problem(SAVE_CARD, 0);
-  fprintf(stderr, "card: written to %s\n", s_path);
 }
 
 int mkgp2pc_card_fault(int cmd, const char* status, int times) {

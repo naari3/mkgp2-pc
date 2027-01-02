@@ -45,6 +45,22 @@ the game's win state after a few seconds (marked "assisted" in the result),
 so that the code after a win is played too. Then it waits for the attract
 loop like the others.
 
+--gfx plays on the build with graphics instead (build/pc-gfx/cmake/mkgp2-gfx
+unless --exe says otherwise; under xvfb-run when there is no DISPLAY; in the
+cloud also MKGP2PC_BACKEND=vulkan MKGP2PC_ALLOW_CPU=1), each play with a
+user folder of its own, so only the pipeline list beside the executable
+(port/gfx/package/initial_pipeline_cache.db) is known at the start. Each
+race's `race events:` line then has to say that the running race, past its
+first two seconds, compiled no pipeline, handed at most 64 KB of texture data
+to the GPU and no enlarged picture ("NEW IN THE RACE" in the result
+otherwise, and the run fails). A pipeline or texture first met in a race
+shows up so in about a minute and a half:
+
+    python3 port/tools/sanitize_play.py --gfx --only gp_cup2_round1
+
+(census.md 127; the hitch: lines in the play's log.txt say in which frame
+and after which file.)
+
 The report (report.txt in --work, also printed) gives each place a sanitizer
 named once, with how many plays reached it, the first play and the first
 frames of its stack.
@@ -115,9 +131,13 @@ def play(args, k, spec):
     if args.card:  # a card in the reader from the start (the card's screens, the time attack's password)
         shutil.copy(args.card, os.path.join(work, "card.bin"))
         env.update(MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=os.path.abspath(os.path.join(work, "card.bin")))
+    cmd = [os.path.abspath(args.exe)]
+    if args.gfx:
+        env.update(XDG_DATA_HOME=os.path.join(work, "user"), MKGP2PC_HITCH_LOG="1")
+        if not os.environ.get("DISPLAY"):
+            cmd = ["xvfb-run", "-a", "-s", "-screen 0 1280x960x24"] + cmd
     log = open(os.path.join(work, "log.txt"), "w")
-    p = subprocess.Popen([os.path.abspath(args.exe)], cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT,
-                         start_new_session=True)
+    p = subprocess.Popen(cmd, cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     before = {"gp": "37", "ta": "38", "ch": "37"}[mode]
     pokes = {}
     for spec in args.poke or ():
@@ -253,7 +273,42 @@ def play(args, k, spec):
             os.killpg(p.pid, 9)
         except Exception:
             pass
+    if args.gfx:
+        result += race_events(os.path.join(work, "log.txt"))
     return name, result
+
+
+# the running race of the build with graphics, past its first 120 frames
+RUNNING = re.compile(r"^race events: .*\| running: pipelines \+(\d+) upload (\d+) KB .* hires \+(\d+) \((\d+) KB\)", re.M)
+
+
+def race_events(log):
+    """What the races of a play with graphics met while running: ", races
+    clean" or ", NEW IN THE RACE: ..." (pipelines compiled, texture data
+    handed to the GPU above 64 KB, enlarged pictures)."""
+    text = open(log, errors="replace").read()
+    found = [tuple(int(x) for x in m) for m in RUNNING.findall(text)]
+    if not found:
+        return ", no race events line"
+    bad = [f"race {i + 1}: pipelines +{pl}, upload {up} KB, hires +{h} ({hk} KB)"
+           for i, (pl, up, h, hk) in enumerate(found) if pl > 0 or up > 64 or h > 0]
+    return f", NEW IN THE RACE: {'; '.join(bad)}" if bad else f", {len(found)} race(s) met nothing new"
+
+
+def pipeline_list_check(exe):
+    """The pipelines of the shipped list that the list beside the executable
+    lacks (an older copy makes them look new in the race)."""
+    here = os.path.join(os.path.dirname(os.path.abspath(exe)), "initial_pipeline_cache.db")
+    shipped = os.path.join(ROOT, "port", "gfx", "package", "initial_pipeline_cache.db")
+    if not os.path.exists(here):
+        return f"no {here}: every pipeline is new"
+    import pipeline_list
+    key = lambda r: (r[0], r[1])  # noqa: E731 (type, hash)
+    have = {key(r) for r in pipeline_list.read(here)[1]}
+    lacks = sum(key(r) not in have for r in pipeline_list.read(shipped)[1])
+    if lacks:
+        return f"{here} lacks {lacks} pipelines of {shipped}: copy it over"
+    return None
 
 
 def report(work):
@@ -325,8 +380,17 @@ def main():
     ap.add_argument("--chara-cycle", action="store_true",
                     help="the player's character goes round the 13 from play to play (written with the course), "
                          "so that the automatic driver meets each one's own items")
+    ap.add_argument("--gfx", action="store_true",
+                    help="the build with graphics (default build/pc-gfx/cmake/mkgp2-gfx): each race must compile no "
+                         "pipeline and hand the GPU no texture data while it runs")
     ap.add_argument("--report", metavar="WORK", help="only the report of an earlier run")
     args = ap.parse_args()
+    if args.gfx:
+        if args.exe == ap.get_default("exe"):
+            args.exe = os.path.join(ROOT, "build", "pc-gfx", "cmake", "mkgp2-gfx")
+        warn = pipeline_list_check(args.exe)
+        if warn:
+            say("WARNING:", warn)
     if args.report:
         sys.stdout.write(report(args.report))
         return 0
@@ -337,7 +401,7 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as ex:
         for name, result in ex.map(lambda ks: play(args, ks[0], ks[1]), enumerate(todo)):
             say(name, result)
-            bad += "NOT" in result or "ENDED with" in result or "did not" in result
+            bad += "NOT" in result or "ENDED with" in result or "did not" in result or "NEW IN THE RACE" in result
     text = report(args.work)
     open(os.path.join(args.work, "report.txt"), "w").write(text)
     sys.stdout.write(text)

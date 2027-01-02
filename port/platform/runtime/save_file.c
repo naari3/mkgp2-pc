@@ -1,6 +1,7 @@
 /* Reading, replacing and locking the player's files: mkgp2pc/save_file.h. */
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifdef _WIN32
@@ -8,6 +9,7 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
+#include <pthread.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -144,18 +146,29 @@ void mkgp2pc_save_unlock(SaveLock* lock) {
 
 #endif
 
-int mkgp2pc_save_write(const char* path, const uint8_t* data, int n, const char* keep) {
-  char fresh[1100];
+/* The new file, written and closed: the quick half of a save. */
+static int write_fresh(const char* path, const char* fresh, const uint8_t* data, int n) {
   if (read_only(path)) {
     return 0;
   }
-  snprintf(fresh, sizeof(fresh), "%s.new", path);
   FILE* f = fopen(fresh, "wb");
   if (f == NULL) {
     return 0;
   }
-  int ok = fwrite(data, 1, (size_t)n, f) == (size_t)n && fflush(f) == 0 && flush_file(f);
+  int ok = fwrite(data, 1, (size_t)n, f) == (size_t)n && fflush(f) == 0;
   ok = fclose(f) == 0 && ok;
+  if (!ok) {
+    remove(fresh);
+  }
+  return ok;
+}
+
+/* The slow half: the new file on the disk (which can take tens of
+ * milliseconds on Windows), then in place of the old one. */
+static int put_fresh(const char* path, const char* fresh, const char* keep) {
+  FILE* f = fopen(fresh, "r+b");
+  int ok = f != NULL && flush_file(f);
+  ok = f != NULL && fclose(f) == 0 && ok;
   /* The new file is on the disk before the old one is touched. */
   int moved = ok && keep != NULL && exists(path);
   if (moved && (exists(keep) || !rename_over(path, keep))) {
@@ -167,6 +180,79 @@ int mkgp2pc_save_write(const char* path, const uint8_t* data, int n, const char*
     }
     remove(fresh);
     return 0;
+  }
+  return 1;
+}
+
+int mkgp2pc_save_write(const char* path, const uint8_t* data, int n, const char* keep) {
+  char fresh[1100];
+  mkgp2pc_save_wait();
+  snprintf(fresh, sizeof(fresh), "%s.new", path);
+  return write_fresh(path, fresh, data, n) && put_fresh(path, fresh, keep);
+}
+
+/* The save that mkgp2pc_save_write_later left to its thread. */
+static struct {
+  char path[1024], fresh[1100], keep[1100];
+  int hasKeep;
+  void (*done)(int ok);
+  int running;
+#ifdef _WIN32
+  HANDLE thread;
+#else
+  pthread_t thread;
+#endif
+} s_later;
+
+#ifdef _WIN32
+static DWORD WINAPI later_main(LPVOID unused) {
+#else
+static void* later_main(void* unused) {
+#endif
+  (void)unused;
+  int ok = put_fresh(s_later.path, s_later.fresh, s_later.hasKeep ? s_later.keep : NULL);
+  if (s_later.done != NULL) {
+    s_later.done(ok);
+  }
+  return 0;
+}
+
+void mkgp2pc_save_wait(void) {
+  if (!s_later.running) {
+    return;
+  }
+#ifdef _WIN32
+  WaitForSingleObject(s_later.thread, INFINITE);
+  CloseHandle(s_later.thread);
+#else
+  pthread_join(s_later.thread, NULL);
+#endif
+  s_later.running = 0;
+}
+
+int mkgp2pc_save_write_later(const char* path, const uint8_t* data, int n, const char* keep, void (*done)(int ok)) {
+  static int s_atexit;
+  mkgp2pc_save_wait();
+  snprintf(s_later.path, sizeof(s_later.path), "%s", path);
+  snprintf(s_later.fresh, sizeof(s_later.fresh), "%s.new", path);
+  snprintf(s_later.keep, sizeof(s_later.keep), "%s", keep != NULL ? keep : "");
+  s_later.hasKeep = keep != NULL;
+  s_later.done = done;
+  if (!write_fresh(path, s_later.fresh, data, n)) {
+    return 0;
+  }
+  if (!s_atexit) {
+    s_atexit = 1;
+    atexit(mkgp2pc_save_wait);
+  }
+#ifdef _WIN32
+  s_later.thread = CreateThread(NULL, 0, later_main, NULL, 0, NULL);
+  s_later.running = s_later.thread != NULL;
+#else
+  s_later.running = pthread_create(&s_later.thread, NULL, later_main, NULL) == 0;
+#endif
+  if (!s_later.running) {
+    later_main(NULL);
   }
   return 1;
 }

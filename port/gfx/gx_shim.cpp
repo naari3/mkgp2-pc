@@ -2242,6 +2242,8 @@ void hires_file_opened(const char* name) {
   std::lock_guard<std::mutex> g(sOpenedLock);
   sOpened.push_back(std::move(n));
 }
+/* always: the files a race opens late are noted with the textures off too */
+const bool sOpenHookSet = (mkgp2pc_dvd_open_hook = hires_file_opened, true);
 
 /* Reads sources.txt. False when it is missing or of another format (the
  * first line names it; a folder made before PR 209 has none). */
@@ -2444,7 +2446,6 @@ void hires_set(bool on) {
     }
     mkgp2pc_dvd_open_hook = hires_file_opened;
   } else {
-    mkgp2pc_dvd_open_hook = nullptr;
     aurora::gfx::texture_replacement::mkgp2pc_hires_retry(); /* forgets them */
     aurora::texture::unregister_replacements(sHiresGroup);
     sHiresGroup.registrations.clear();
@@ -2519,20 +2520,67 @@ int mkgp2pc_hires_on(void) { return sHiresOn; }
 void mkgp2pc_hires_set(int on) { hires_set(on != 0); }
 
 /*
- * Files opened while a race runs (past its loading): the result screen's
- * (sp_res_no_1.tpl and the like, one set for each place). Their pictures
- * were asked for when the result screen opened, and handed to the GPU a few
- * frames later while it showed, 1 to 4 MB (census.md section 123). Such
- * files are written down in the hires folder (opened_in_races.txt, as
- * sources.txt the game's own list), and at the next race's loading their
- * pictures are asked for with the course's, so that the game is held until
- * they are on the GPU too. The first time a file is met it is still handed
- * over late.
+ * Files the race opens late.
+ *
+ * The result screen opens its place pictures when it appears, in the
+ * running race (sp_res_no_s.tpl, and tpl2_sp_res_no_1.tpl, _1_a, _1_2,
+ * _1_2_a for the first place, the same with 2 to 6 for the others). Their
+ * textures were made, and their high-resolution pictures handed to the GPU,
+ * in the frames after (0.5 MB and 4 MB in a Grand Prix race, census.md 126).
+ * Which place is known only at the goal, so at every race's loading all of
+ * them are taken ahead: each file is read from the disc
+ * (mkgp2pc_dvd_read_file, which is not the game's open) and converted, so
+ * that its textures are made with the loading's (mkgp2pc_tex_ahead), and
+ * its pictures are asked for and held for as the course's. The game's own
+ * read later finds both made.
+ *
+ * Which files: every disc file (.tpl or .dat) whose name, with each run of
+ * digits taken as one, is that of a file opened while an earlier race ran
+ * (past its loading), or of the place pictures above, which are known
+ * without a race (and the attract loop's demo cuts, AT_demo_cut2.dat and
+ * the like). Files opened so are written down in the user folder
+ * (opened_in_races.txt, `race <file>` or `demo <file>` for the attract
+ * loop's race, whose demo cuts come the same way), so that a later start
+ * knows them too. At most 96 files and 16 MB are read at one loading.
  */
+extern "C" const char* mkgp2pc_user_dir;                                             /* video_aurora.c */
+extern "C" int mkgp2pc_dvd_file(uint32_t i, const char** name, uint32_t* size);     /* port/nogfx/dvd_min.c */
+extern "C" int32_t mkgp2pc_dvd_read_file(uint32_t i, void* buf, uint32_t size);      /* port/nogfx/dvd_min.c */
+extern "C" void mkgp2pc_hsd_archive_file(void* file, uint32_t size);                 /* port/platform/data/hsd_archive.c */
+extern "C" int uncompress(unsigned char* dest, unsigned long* destLen, const unsigned char* source,
+                          unsigned long sourceLen); /* zlib without its header (diag.c) */
 namespace {
-std::set<std::string> sLater; /* "race NAME" or "demo NAME" (the attract loop's race) */
+std::set<std::string> sLater; /* "race name" or "demo name", lower case */
 bool sLaterRead;
-std::string later_path() { return std::string(hires_dir()) + "/opened_in_races.txt"; }
+const char* const kLaterKnown[] = {"race sp_res_no_1.tpl",      "race sp_res_no_s.tpl",       "race tpl2_sp_res_no_1.tpl",
+                                   "race tpl2_sp_res_no_1_a.tpl", "race tpl2_sp_res_no_1_2.tpl", "race tpl2_sp_res_no_1_2_a.tpl",
+                                   "demo at_demo_cut2.dat"};
+std::vector<std::pair<void*, uint32_t>> sLaterFiles; /* read at the last loading, kept until the next */
+std::string later_path() {
+  return std::string(mkgp2pc_user_dir != nullptr ? mkgp2pc_user_dir : "") + "opened_in_races.txt";
+}
+std::string lower(std::string n) {
+  for (char& c : n) {
+    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+  }
+  return n;
+}
+std::string family(const std::string& name) { /* digits taken as one */
+  std::string f;
+  for (size_t i = 0; i < name.size(); i++) {
+    if (isdigit(static_cast<unsigned char>(name[i]))) {
+      if (f.empty() || f.back() != '#') {
+        f += '#';
+      }
+    } else {
+      f += name[i];
+    }
+  }
+  return f;
+}
+bool carries_textures(const std::string& name) {
+  return name.size() > 4 && (name.compare(name.size() - 4, 4, ".tpl") == 0 || name.compare(name.size() - 4, 4, ".dat") == 0);
+}
 void later_read() {
   if (sLaterRead) {
     return;
@@ -2549,50 +2597,108 @@ void later_read() {
     }
   }
 }
-void later_add(const std::string& name) {
+void later_add(const std::string& line) {
   later_read();
-  if (!sLater.insert(name).second) {
+  if (!sLater.insert(line).second) {
     return;
   }
   const std::string path = later_path();
   const bool fresh = !std::filesystem::exists(std::filesystem::u8path(path));
   std::ofstream out(std::filesystem::u8path(path), std::ios::app);
   if (fresh) {
-    out << "# mkgp2-pc: files opened while a race (or the attract loop's race, demo) runs; their pictures are asked for at the "
-           "next one's loading\n";
+    out << "# mkgp2-pc: files opened while a race (or the attract loop's race, demo) runs; files of the same names "
+           "are taken ahead at each one's loading\n";
   }
-  out << name << "\n";
+  out << line << "\n";
 }
 } // namespace
 
-/* At a race's loading (video_aurora.c): asks for the pictures of those files. */
-unsigned mkgp2pc_hires_ask_later(int demo) {
-  if (!sHiresOn) {
+/* At a race's loading (video_aurora.c). Returns the high-resolution pictures asked for. */
+unsigned mkgp2pc_race_files_ahead(int demo) {
+  later_read();
+  for (const auto& f : sLaterFiles) {
+    mkgp2pc_array_forget(f.first, f.second); /* its textures and vertex buffers recorded */
+    free(f.first);
+  }
+  sLaterFiles.clear();
+  const std::string kind = demo ? "demo " : "race ";
+  std::set<std::string> families;
+  std::set<std::string> lines(sLater);
+  lines.insert(std::begin(kLaterKnown), std::end(kLaterKnown));
+  for (const std::string& line : lines) {
+    if (line.compare(0, kind.size(), kind) == 0) {
+      families.insert(family(line.substr(kind.size())));
+    }
+  }
+  if (families.empty()) {
     return 0;
   }
-  later_read();
-  hires_sources_poll(hires_dir());
+  if (sHiresOn) {
+    hires_sources_poll(hires_dir());
+  }
   alignas(8) static const unsigned char noObject[64] = {};
-  unsigned asked = 0, files = 0;
-  const std::string kind = demo ? "demo " : "race ";
-  for (const std::string& line : sLater) {
-    if (line.compare(0, kind.size(), kind) != 0) {
+  unsigned files = 0, asked = 0;
+  const unsigned recordsBefore = mkgp2pc_tex_records_waiting();
+  uint64_t bytes = 0;
+  const char* name;
+  uint32_t size;
+  for (int i = mkgp2pc_dvd_file(1, &name, &size); i != 0 && files < 96; i = mkgp2pc_dvd_file(static_cast<uint32_t>(i) + 1, &name, &size)) {
+    const std::string n = lower(name);
+    if (!carries_textures(n) || families.count(family(n)) == 0) {
       continue;
     }
     files++;
-    const auto it = sHiresSources.find(line.substr(kind.size()));
-    if (it == sHiresSources.end()) {
-      continue;
+    if (sHiresOn) {
+      if (const auto it = sHiresSources.find(n); it != sHiresSources.end()) {
+        for (const auto& key : it->second) {
+          (void)aurora::gfx::texture_replacement::find_source_replacement(*reinterpret_cast<const GXTexObj_*>(noObject), key);
+          asked++;
+        }
+      }
     }
-    for (const auto& key : it->second) {
-      (void)aurora::gfx::texture_replacement::find_source_replacement(*reinterpret_cast<const GXTexObj_*>(noObject),
-                                                                      key);
-      asked++;
+    if (n.compare(n.size() - 4, 4, ".dat") == 0 && size > 0x20 && bytes + size <= (16u << 20)) {
+      void* data = malloc(size);
+      if (data != nullptr && mkgp2pc_dvd_read_file(static_cast<uint32_t>(i), data, size) == static_cast<int32_t>(size)) {
+        mkgp2pc_hsd_archive_file(data, size); /* converted, its textures recorded */
+        sLaterFiles.emplace_back(data, size);
+        bytes += size;
+      } else {
+        free(data);
+      }
+    }
+    if (n.compare(n.size() - 4, 4, ".tpl") == 0 && size > 8 && bytes + size <= (16u << 20)) {
+      std::vector<uint8_t> file(size);
+      if (mkgp2pc_dvd_read_file(static_cast<uint32_t>(i), file.data(), size) != static_cast<int32_t>(size)) {
+        continue;
+      }
+      /* The disc's TPL files are zlib streams after an 8-byte header that
+       * begins with the size unpacked, little-endian (the game's
+       * ZlibInflate_BufferToBuffer). */
+      uint32_t unpacked = size;
+      void* data = nullptr;
+      if (file[8] == 0x78) {
+        unpacked = static_cast<uint32_t>(file[0] | file[1] << 8 | file[2] << 16 | file[3] << 24);
+        unsigned long got = unpacked;
+        data = unpacked <= (4u << 20) ? malloc(unpacked) : nullptr;
+        if (data != nullptr && (uncompress(static_cast<unsigned char*>(data), &got, file.data() + 8, size - 8) != 0 || got != unpacked)) {
+          free(data);
+          data = nullptr;
+        }
+      } else {
+        data = malloc(size);
+        if (data != nullptr) {
+          std::memcpy(data, file.data(), size);
+        }
+      }
+      if (data != nullptr) {
+        mkgp2pc_data_loaded(1 /* PORT_DATA_TPL */, data, unpacked); /* converted, its textures recorded */
+        sLaterFiles.emplace_back(data, unpacked);
+        bytes += unpacked;
+      }
     }
   }
-  if (asked != 0) {
-    fprintf(stderr, "hires: %u textures of %u files opened in earlier races asked for at the loading\n", asked, files);
-  }
+  fprintf(stderr, "race files: %u files the race opens late taken ahead (%llu KB of textures read, %u textures, %u hires pictures asked for)\n",
+          files, (unsigned long long)(bytes >> 10), mkgp2pc_tex_records_waiting() - recordsBefore, asked);
   sHiresAsked += asked;
   return asked;
 }
@@ -2606,29 +2712,33 @@ unsigned mkgp2pc_hires_ask(int racing, int demo) {
     opened.swap(sOpened);
   }
   unsigned asked = 0;
+  if (racing) { /* files the race opens late: taken ahead at the next one's loading */
+    std::string late;
+    for (const std::string& name : opened) {
+      if (carries_textures(name) && late.find(" " + name + " ") == std::string::npos) {
+        late += " " + name + " ";
+        later_add((demo ? "demo " : "race ") + name);
+      }
+    }
+    if (!late.empty()) {
+      fprintf(stderr, "race files: opened in the race:%s\n", late.c_str());
+    }
+  }
   if (!sHiresOn) {
     return 0;
   }
   hires_sources_poll(hires_dir());
   alignas(8) static const unsigned char noObject[64] = {}; /* only read for a texture without a file */
-  std::string late;
   for (const std::string& name : opened) {
     const auto it = sHiresSources.find(name);
     if (it == sHiresSources.end()) {
       continue;
-    }
-    if (racing && late.find(" " + name + " ") == std::string::npos) {
-      late += " " + name + " ";
-      later_add((demo ? "demo " : "race ") + name);
     }
     for (const auto& key : it->second) {
       (void)aurora::gfx::texture_replacement::find_source_replacement(*reinterpret_cast<const GXTexObj_*>(noObject),
                                                                       key);
       asked++;
     }
-  }
-  if (!late.empty()) { /* handed over while the race runs */
-    fprintf(stderr, "hires: opened in the race:%s\n", late.c_str());
   }
   sHiresAsked += asked;
   return asked;

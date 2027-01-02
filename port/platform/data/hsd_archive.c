@@ -738,6 +738,31 @@ void mkgp2pc_hsd_archive_header(void* header) {
   s32n(&c, 0, 5);
 }
 
+void mkgp2pc_hsd_archive(void* archive);
+/* A whole .dat file as on the disc (the graphics layer reads some ahead for
+ * their textures, port/gfx/gx_shim.cpp "Files the race opens late"). */
+void mkgp2pc_hsd_archive_file(void* file, uint32_t size) {
+  uint8_t* f = (uint8_t*)file;
+  Archive a;
+  uint64_t end;
+  if (size < 0x20) {
+    return;
+  }
+  memset(&a, 0, sizeof(a));
+  mkgp2pc_hsd_archive_header(f);
+  memcpy(&a, f, 20);
+  end = 0x20ull + a.data_size + (uint64_t)a.nb_reloc * 4 + (uint64_t)a.nb_public * 8 + (uint64_t)a.nb_extern * 8;
+  if (a.file_size > size || end > a.file_size) {
+    return;
+  }
+  a.data = f + 0x20;
+  a.reloc_info = (uint32_t*)(a.data + a.data_size);
+  a.public_info = a.reloc_info + a.nb_reloc;
+  a.extern_info = a.public_info + a.nb_public * 2;
+  a.symbols = (char*)(a.extern_info + a.nb_extern * 2);
+  mkgp2pc_hsd_archive(&a);
+}
+
 void mkgp2pc_hsd_archive(void* archive) {
   Archive* a = (Archive*)archive;
   Ctx c = {a->data, a->data_size, NULL, 0, NULL, 0, 0};

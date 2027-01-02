@@ -89,5 +89,13 @@ python3 port/tools/link_census.py $DIRS --gfx --link
 
 step "mkgp2-gfx"
 cmake --build build/pc-gfx/cmake --target mkgp2-gfx
-[ -f build/pc-gfx/cmake/initial_pipeline_cache.db ] || cp port/gfx/package/initial_pipeline_cache.db build/pc-gfx/cmake/
+# the shader list: the shipped one, merged into one already there (which a
+# build used to keep as it was, older than the shipped list)
+SEED=build/pc-gfx/cmake/initial_pipeline_cache.db
+if [ -f "$SEED" ]; then
+  python3 -I port/tools/pipeline_list.py -o "$SEED.new" "$SEED" port/gfx/package/initial_pipeline_cache.db >/dev/null \
+    && mv -f "$SEED.new" "$SEED"
+else
+  cp port/gfx/package/initial_pipeline_cache.db "$SEED"
+fi
 ls -l build/pc-gfx/cmake/mkgp2-gfx
