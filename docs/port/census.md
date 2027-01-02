@@ -5462,3 +5462,98 @@ executable, which it used to leave as it was (1,387 rows against 1,400).
 
 Pictures: screen_check.py boot, gp, menus, card, test at 4:3, 0 pixels
 differ from 4ffe073aa.
+
+## 130. The repair of an older folder of enlarged pictures made safe (2027-01-02)
+
+Section 128's repair rewrote pictures in place of the old ones, kept nothing,
+could take somebody's own picture for an old one, and ran with every core also
+in a race. A folder an outside enlarger made takes its owner an hour, so now
+what is replaced is kept, and the rest as in
+[`hires_textures.md`](hires_textures.md) ("Bringing an older folder up to
+date"). Tried on Linux, with a folder of the version before (15,659 pictures,
+built-in filter); a folder made by the neural enlarger is not in the cloud:
+
+| | |
+| --- | --- |
+| Whole run | 8,098 pictures replaced, 112 added, 5 s with 3 threads; the result as section 128's but for the lights: 23 keep the picture they had (less than 3 of 255 apart on average), and the three below |
+| `--restore` | every file byte for byte the old one |
+| Killed (SIGKILL) six times at different moments, then run through | no broken picture, result byte for byte that of one run |
+| 150 MB free; read-only disk; folder above not writable | nothing replaced, said in the log and the menu |
+| 164 pictures drawn over (mirrored or thickened characters, other colours, turned) | 157 untouched; 7 were so like the original that they passed: 6 got the edge of their alpha, 1 light its empty part |
+| 62 pictures as an enlarger makes them (twice the size again, sharpened, noise) | repaired, opaque texels changed by at most 1 of 255 |
+| Race during a repair (slowed down so that it lasts) | no file and no CPU time from the loading to the results, and in the attract loop's race; goes on in the menus |
+| Frame time in the boot and title screens, normal speed, with and without the repair | median 16.7 ms, 99 % 16.9 ms for both |
+| Game killed during it | the program ends too |
+| The build before it at the repaired folder, then this one again | no picture changes (`repaired.txt`; without it 167 edges were cut a second time, found while the next candidate was checked) |
+
+Also repaired: three textures of added light among the sprites (the glow of
+the item choice and the count-down) were still filled in their empty part, in new
+folders too.
+
+## 131. When graphics go wrong: the crash report's time limit, memory, monitors (2027-01-02)
+
+Linux and under Wine only; the report's limit also in CI on Windows
+(Direct3D 12 by software). What was there already (docs/port/interruptions.md,
+2026-12-31): a lost device, a minimized or covered window, a resize,
+a standstill as after sleep.
+
+- **The crash report stood 10 minutes** once on CI's Windows with no
+  graphics memory left. It now has a time limit (port/gfx/diag.c, dumps.md
+  "When the program dies"). A watch thread made at the start is woken when a
+  report begins. A part taking more than 30 s, or the whole more than 120 s,
+  ends the program with the crash's code. The log then says which part
+  stood, and the folder keeps what came before. Tried with
+  `MKGP2PC_REPORT_STAND=memory`: Linux 5 s after the crash with
+  `MKGP2PC_REPORT_PART_S=5`, under Wine 24 s with 10 s (`crash.dmp` alone
+  took 4 s there). `gfxtest.py --only stand` runs in CI, where a lost device
+  is followed by a report that stands. A crash without it still completes
+  in about 1 s.
+- **The program's 4 GB.** An allocation that fails shows up as a crash
+  somewhere else. With `MKGP2PC_SPACE_TAKEN=2300` it was a `std::bad_alloc`
+  in Dawn's shader compiler; with 2700 it was the compiler's own error
+  (SIGILL in `tint::InternalCompilerError`). The report now has `crash:
+  memory: N MB of the program's 4 GB free, the largest piece M MB` (1 MB in
+  both). Below 128 MB free, or with no piece of 64 MB, it adds "nearly all
+  taken, most likely why it ended". The first process then shows a window
+  of its own (reset.c, `mkgp2pc_reset_space_full`): the memory ran out, and
+  hires textures and anti-aliasing use less when off. An ordinary crash in
+  the attract loop showed 1,539 MB free and no such words.
+- **The card and the records.** The last part of a report brings the backup
+  memory up to date and waits for a card write still under way (census.md
+  129). Tried with a temporary crash right after a card write, with the
+  write's thread held 1.5 s: the new card was in `card.bin` and no
+  `card.bin.new` was left. The device-lost and graphics-full ends call the
+  same flush before their report. The settings (`mkgp2-pc.ini`) are written
+  when they are changed, never at the end.
+- **Monitors.** `port/tools/display_check.py` (Xvfb with openbox, xrandr,
+  xdotool) runs the game in the attract loop. In turn it splits the screen
+  into two monitors, adds a second, moves the window onto it, takes the
+  first away and then both, minimizes, restores and moves the window back.
+  The game ran on through each, under Linux and under Wine (retrace counts
+  moving, no crash or hang). Xvfb cannot change its resolution, and the
+  display scale cannot be changed in the cloud. On Windows SDL resizes the
+  window's pixels and Aurora makes the surface anew, the same path as a
+  resize (gfxtest `sizes`, CI). next_pc_build.md item 19 asks for another
+  scale, another resolution and a monitor unplugged on the PC.
+
+## 132. The candidate moved to c6f1430dd (2027-01-02)
+
+PR 366 to 377 since `4ffe073aa` (section 127).
+
+- Pictures: `screen_check.py` at 4:3, plays boot, menus, card, test, gp: 49 pictures, all
+  equal to the last candidate's to the pixel (enlarged textures off; with them on the
+  picture changes as section 128 says).
+- The game's own part of a frame: median 1.7 ms for both, 99 % 2.3 and 2.4 ms, two runs each in turn.
+- With hires, 16:9, scale 2.25, MSAA 4x, one Grand Prix, the built-in filter's folder:
+  graphics memory at most 485 MB (`4ffe073aa`) and 491 MB. Lowest free address space 1,394 and 1,417 MB.
+- Course loading at normal speed (hires, scale 0.5, software Vulkan): the long frames of the
+  loading add up to 0.47 s before and 0.63, 0.79 s now (one and two runs): the late files of
+  section 129 are read there.
+- Cards: `card_life.py --games 10` (restart, closed in the race, power cut): 0 problems. Ended
+  while a card is being written, with every `fsync` held 0.7 s: closed three times, the new
+  card is there; SIGKILL four times, the old one is whole.
+- Linked versus of two copies with cards, 16:9: one race, ranks and laps agree.
+- Cards, versus, memory and times were measured at `0084da930` (PR 375). After it came PR 376
+  (crash reports) and 377 (the picture program only); the pictures and the Wine check are of this commit's files.
+- Wine: `windows_check.py --build` on fresh builds, every check.
+- Not tried: real Windows.

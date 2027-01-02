@@ -121,6 +121,9 @@ std::vector<uint64_t> s_refusedIds; /* s_registryMutex */
       refused = room == 0;
       if (!refused) {
         texture = load_file_replacement(job.entry);
+        for (int tries = 0; !texture.has_value() && mkgp2pc_hires_again(tries); tries++) {
+          texture = load_file_replacement(job.entry);
+        }
         if (const auto* key = std::get_if<TextureSourceKey>(&job.entry.key); key != nullptr && texture.has_value()) {
           texture = mkgp2pc_every_level(std::move(*texture), key->width);
         }

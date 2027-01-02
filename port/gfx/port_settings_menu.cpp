@@ -139,8 +139,16 @@ Item restart_row(Text label, std::function<Text()> value, std::function<void(int
 /* the note of the row 高解像度のテクスチャ (filled in on the menu's thread) */
 char s_hiresNoteEn[120], s_hiresNoteJa[160], s_hiresNoteGame[160];
 constexpr const char* kHiresUnreadJa = "読めないテクスチャ %u 枚 (ランチャーで作り直せます)";
+constexpr const char* kHiresOldJa = "古い絵を直せません。空き容量を確認してください";
+constexpr const char* kHiresOldGame = "テクスチャを直せません。ディスクの空きを確認してください"; /* the font lacks 古 絵 容 */
 void hires_note_update() {
   const unsigned n = mkgp2pc_hires_unread();
+  if (n == 0 && mkgp2pc_hires_maker_failed()) { /* the log says what could not be written */
+    std::snprintf(s_hiresNoteEn, sizeof(s_hiresNoteEn), "Old pictures not repaired: check free disk space");
+    std::snprintf(s_hiresNoteJa, sizeof(s_hiresNoteJa), "%s", kHiresOldJa);
+    std::snprintf(s_hiresNoteGame, sizeof(s_hiresNoteGame), "%s", kHiresOldGame);
+    return;
+  }
   if (n == 0) {
     std::snprintf(s_hiresNoteEn, sizeof(s_hiresNoteEn), "Needs the folder hires, made in the settings program");
     std::snprintf(s_hiresNoteJa, sizeof(s_hiresNoteJa), "hires フォルダが必要です (ランチャーで作成)");
@@ -254,6 +262,7 @@ ListMenu& graphics() {
     Item hires = live_row(Text{"High-resolution textures", "高解像度のテクスチャ", "ハイレゾテクスチャ"}, mkgp2pc_hires_on,
                           mkgp2pc_hires_set, "hires", Text{s_hiresNoteEn, s_hiresNoteJa, s_hiresNoteGame});
     portui::announce(kHiresUnreadJa);
+    portui::announce(kHiresOldGame);
     hires_note_update();
     auto value = hires.value;
     hires.value = [value] {

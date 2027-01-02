@@ -61,6 +61,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <link.h>
+#include <pthread.h>
 #include <semaphore.h>
 #include <signal.h>
 #include <sys/stat.h>
@@ -96,6 +97,7 @@ typedef FILE* gzFile;
 #define MAX_THREADS 128
 #define MAX_LINES 96 /* per thread */
 
+void mkgp2pc_baseboard_flush(void); /* port/platform/triforce/baseboard.c */
 /* video_aurora.c sets this: writes input.txt and state.txt into a folder */
 void (*mkgp2pc_diag_extra)(const char* dir);
 
@@ -1341,11 +1343,149 @@ int mkgp2pc_dump_verify(const char* dir, const char* tag) {
   return 0;
 }
 
+/*
+ * A time limit for the crash report. A part of it can wait for ever: on
+ * Windows' CI, with no graphics memory left, the report once stood for 10
+ * minutes, and the game with it. A watch thread, made at the start (none
+ * can be made safely while dying), is woken when a report begins. A part
+ * taking longer than MKGP2PC_REPORT_PART_S (30 s), or the whole longer than
+ * 4 times that, ends the process: the log says which part, the folder keeps
+ * what was written before it, and the first process shows its window as
+ * after any crash. Each part is in its own file, so a cut one spoils no
+ * other (dumps.md).
+ */
+static const char* volatile s_part;   /* what the report does now */
+static volatile uint64_t s_partStart; /* ms */
+static volatile unsigned long s_endCode;
+static char s_reportDir[600];
+#ifdef _WIN32
+static HANDLE s_watchWake;
+static uint64_t now_ms(void) { return GetTickCount64(); }
+#else
+static sem_t s_watchWake;
+static bool s_watchMade;
+static uint64_t now_ms(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u;
+}
+#endif
+static void raw_err(const char* text) { /* past the C library's locks, which a stuck part may hold */
+#ifdef _WIN32
+  DWORD n;
+  WriteFile(GetStdHandle(STD_ERROR_HANDLE), text, (DWORD)strlen(text), &n, NULL);
+#else
+  ssize_t n = write(2, text, strlen(text));
+  (void)n;
+#endif
+}
+static void part(const char* what) {
+  s_partStart = now_ms();
+  s_part = what;
+}
+static unsigned report_part_s(void) {
+  const char* e = getenv("MKGP2PC_REPORT_PART_S");
+  const int v = e != NULL ? atoi(e) : 0;
+  return v > 0 ? (unsigned)v : 30;
+}
+static void watch_run(void) {
+  const uint64_t begun = now_ms();
+  const uint64_t limit = report_part_s() * 1000ull;
+  for (;;) {
+#ifdef _WIN32
+    Sleep(100);
+#else
+    usleep(100000);
+#endif
+    const char* what = s_part;
+    if (what == NULL) {
+      continue;
+    }
+    const uint64_t now = now_ms();
+    if (now - s_partStart > limit || now - begun > 4 * limit) {
+      char text[800];
+      snprintf(text, sizeof(text),
+               "crash: the report stood %u s in \"%s\" (%u s in all); the game ends here, %s keeps what was written "
+               "before\n",
+               (unsigned)((now - s_partStart) / 1000), what, (unsigned)((now - begun) / 1000), s_reportDir);
+      raw_err(text);
+      mkgp2pc_reset_report(s_reportDir, 1);
+#ifdef _WIN32
+      TerminateProcess(GetCurrentProcess(), s_endCode != 0 ? (UINT)s_endCode : 3);
+#else
+      _exit(s_endCode != 0 ? (int)s_endCode : 134);
+#endif
+    }
+  }
+}
+#ifdef _WIN32
+static DWORD WINAPI watch_main(LPVOID unused) {
+  (void)unused;
+  WaitForSingleObject(s_watchWake, INFINITE);
+  watch_run();
+  return 0;
+}
+#else
+static void* watch_main(void* unused) {
+  (void)unused;
+  while (sem_wait(&s_watchWake) != 0) {
+  }
+  watch_run();
+  return NULL;
+}
+#endif
+static void watch_make(void) {
+#ifdef _WIN32
+  s_watchWake = CreateEventA(NULL, TRUE, FALSE, NULL);
+  HANDLE th = s_watchWake != NULL ? CreateThread(NULL, 64 * 1024, &watch_main, NULL, 0, NULL) : NULL;
+  if (th != NULL) {
+    CloseHandle(th);
+  }
+#else
+  pthread_t th;
+  pthread_attr_t a;
+  if (sem_init(&s_watchWake, 0, 0) != 0) {
+    return;
+  }
+  pthread_attr_init(&a);
+  pthread_attr_setstacksize(&a, 64 * 1024);
+  s_watchMade = pthread_create(&th, &a, &watch_main, NULL) == 0;
+  if (s_watchMade) {
+    pthread_detach(th);
+  }
+  pthread_attr_destroy(&a);
+#endif
+}
+static void watch_start(unsigned long code) { /* async-signal-safe */
+  s_endCode = code;
+  part("the lines for the log");
+#ifdef _WIN32
+  if (s_watchWake != NULL) {
+    SetEvent(s_watchWake);
+  }
+#else
+  if (s_watchMade) {
+    sem_post(&s_watchWake);
+  }
+#endif
+}
+/* A test (MKGP2PC_REPORT_STAND=<part>): that part of the report stands for ever. */
+static void part_test(const char* what) {
+  const char* e = getenv("MKGP2PC_REPORT_STAND");
+  part(what);
+  if (e != NULL && strstr(what, e) != NULL) {
+    for (;;) {
+      nap();
+    }
+  }
+}
+
 /* The lines for the log first, then the folder. `t` holds the dying thread
  * with its stack already copied; `osInfo` is the EXCEPTION_POINTERS on
  * Windows. */
 static void crash_write(const char* why, const Shot* t, void* osInfo) {
   char dir[600];
+  part_test("the lines for the log");
   exe_need();
   s_file = NULL;
   s_toLog = true;
@@ -1353,24 +1493,54 @@ static void crash_write(const char* why, const Shot* t, void* osInfo) {
   shot_print(t, "");
   s_toLog = false;
   fflush(stderr);
+  part_test("the program's memory");
+  {
+    /* An allocation that failed shows up as a crash anywhere (a library's
+     * abort, its own error, a null pointer): say so when the 4 GB of the
+     * 32-bit program were nearly all taken, and tell the first process,
+     * whose window then says what to do (runtime/reset.c). */
+    unsigned long long left = 0, largest = 0;
+    mkgp2pc_space(&left, &largest);
+    if (left != 0 || largest != 0) {
+      const bool full = largest < (64ull << 20) || left < (128ull << 20);
+      fprintf(stderr, "crash: memory: %llu MB of the program's 4 GB free, the largest piece %llu MB%s\n", left >> 20,
+              largest >> 20, full ? "; nearly all taken, most likely why it ended" : "");
+      if (full) {
+        mkgp2pc_reset_space_full();
+      }
+    }
+  }
+  part_test("the folder");
   crash_dir(dir, sizeof(dir));
+  snprintf(s_reportDir, sizeof(s_reportDir), "%s", dir);
   fprintf(stderr, "crash: writing %s\n", dir);
   mkgp2pc_reset_report(dir, 0);
+  part_test("the stacks");
   write_stacks(dir, why, t);
 #ifdef _WIN32
+  part_test("crash.dmp");
   fprintf(stderr, "crash: crash.dmp %s\n", write_minidump(dir, (EXCEPTION_POINTERS*)osInfo) ? "written" : "not written");
 #else
   (void)osInfo;
 #endif
   if (mkgp2pc_diag_extra != NULL) {
+    part_test("the inputs, the drawing commands and the picture");
     mkgp2pc_diag_extra(dir);
   }
+  part_test("the memory files");
   write_images(dir);
+  part_test("the check of the folder");
   if (mkgp2pc_dump_verify(dir, "crash")) {
     fprintf(stderr, "crash: %s complete\n", dir);
   }
   mkgp2pc_reset_report(dir, 1);
   fflush(stderr);
+  /* Last, where a lock the dead thread held can only cost the time limit:
+   * the records and settings in the backup memory brought up to date, and
+   * a card write still going on finished (baseboard.c, card_reader.c). */
+  part_test("the backup memory and the card");
+  mkgp2pc_baseboard_flush();
+  part("the end after the report"); /* the system's own end; the watch's, if it never comes */
 }
 
 static uintptr_t s_dying; /* the first thread that died */
@@ -1404,6 +1574,11 @@ void mkgp2pc_diag_fatal(const char* why) {
   if (!dying_first()) {
     return;
   }
+#ifdef _WIN32
+  watch_start(3);
+#else
+  watch_start(134);
+#endif
   maps_read();
   exe_need();
   shot_here(&here);
@@ -1447,6 +1622,7 @@ static void exception_report(EXCEPTION_POINTERS* info) {
   static uintptr_t stack[STACK_WORDS];
   char why[200];
   const EXCEPTION_RECORD* rec = info->ExceptionRecord;
+  watch_start((unsigned long)rec->ExceptionCode);
   int n = snprintf(why, sizeof(why), "exception %08lx in thread %lu", (unsigned long)rec->ExceptionCode,
                    (unsigned long)dying_thread());
   if ((rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION || rec->ExceptionCode == EXCEPTION_IN_PAGE_ERROR) &&
@@ -1514,6 +1690,7 @@ void mkgp2pc_diag_install(void) {
    * is called from (the game's); the default is one page or two */
   ULONG room = 64 * 1024;
   SetThreadStackGuarantee(&room);
+  watch_make();
   AddVectoredExceptionHandler(1, &exception_first);
   SetUnhandledExceptionFilter(&exception_unhandled);
   signal(SIGABRT, &abort_signal);
@@ -1524,6 +1701,7 @@ static void crash_signal(int sig, siginfo_t* info, void* uc) {
   static uintptr_t stack[STACK_WORDS];
   if (dying_first()) {
     char why[200];
+    watch_start(128u + (unsigned)sig);
     static const struct {
       int sig;
       const char* name;
@@ -1573,6 +1751,7 @@ void mkgp2pc_diag_install(void) {
   memset(&sa, 0, sizeof(sa));
   sa.sa_sigaction = &crash_signal;
   sa.sa_flags = SA_SIGINFO | SA_NODEFER | SA_ONSTACK;
+  watch_make();
   for (unsigned i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++) {
     sigaction(sigs[i], &sa, NULL);
   }
@@ -1595,6 +1774,7 @@ static void* test_thread(void* arg) {
   return NULL;
 }
 #endif
+void mkgp2pc_baseboard_flush(void) {}
 int mkgp2pc_test_global = 0x12345678;
 __attribute__((noinline)) int mkgp2pc_test_inner(const char* mode, volatile int* p) {
   if (strcmp(mode, "dump") == 0) {

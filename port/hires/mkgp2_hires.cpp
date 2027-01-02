@@ -13,9 +13,13 @@
 //   mkgp2-hires --iso ... --out <folder> --index-only
 //                        brings a folder made by an older mkgp2-hires up to date without making its
 //                        pictures again: <folder>/sources.txt (which disc file holds which texture;
-//                        every run writes it), the text fonts' characters, which take seconds and are
-//                        made by the built-in filter always, and smaller levels that are missing. The
-//                        game runs this by itself.
+//                        every run writes it), the characters of the text fonts, and what was wrong
+//                        in some pictures of the models. What it replaces stays in
+//                        <folder>.before-repair; pictures somebody drew are not touched. The game runs
+//                        this by itself, with --follow: it then stops while a race runs and ends with
+//                        the game, and goes on at its next start.
+//   mkgp2-hires --restore <folder>
+//                        puts the replaced pictures back
 //   mkgp2-hires --iso ... --check <folder> [--pictures <folder>] [--models]
 //                        reduces every picture of the folder to the size of the game's own texture
 //                        and lists those that differ most (check.txt); --pictures: original and
@@ -66,7 +70,13 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <fcntl.h>
+#include <io.h>
 #include <urlmon.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -92,6 +102,50 @@ static void say(const char* fmt, ...) {
   va_end(ap);
   say("error %s", text);
   exit(1);
+}
+
+// Started by the game (--follow): it writes "pause" on this program's standard
+// input while a race runs or loads and "go" when it is over, and the input
+// ends with the game. Then this program ends too, after the file in work; the
+// game's next start goes on from there.
+static std::mutex gGate;
+static std::condition_variable gGateOpen;
+static bool gPaused = false, gQuit = false;
+
+// before each piece of work; false: no more of it
+static bool gate() {
+  std::unique_lock<std::mutex> lock(gGate);
+  gGateOpen.wait(lock, [] { return !gPaused || gQuit; });
+  return !gQuit;
+}
+
+static void follow_input() {
+#ifdef _WIN32
+  SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
+#else
+  if (nice(19) == -1) {}
+#endif
+  std::thread([] {
+    std::string line;
+    char c;
+    // (read, not fgets: a thread waiting in the C library's stream would hold up exit)
+    while (read(0, &c, 1) == 1) {
+      if (c != '\n') {
+        if (c != '\r') line += c;
+        continue;
+      }
+      {
+        std::lock_guard<std::mutex> lock(gGate);
+        if (line == "pause") gPaused = true;
+        if (line == "go") gPaused = false;
+      }
+      line.clear();
+      gGateOpen.notify_all();
+    }
+    std::lock_guard<std::mutex> lock(gGate);
+    gQuit = true;
+    gGateOpen.notify_all();
+  }).detach();
 }
 
 // Paths come in as UTF-8 (the settings program passes them so; a Windows
@@ -868,6 +922,14 @@ static Plane enlarge_coverage(const Plane& cov0, int scale, float gain) {
   return up;
 }
 
+// the same until 2027-01-02: the edge at half coverage everywhere
+static Plane enlarge_coverage_before(const Plane& cov, int scale, float gain) {
+  Plane up = resize(cov, cov.w * scale, cov.h * scale, BICUBIC);
+  blur(up, scale * 0.25f);
+  for (auto& v : up.v) v = std::min(std::max((v - 0.5f) * gain + 0.5f, 0.f), 1.f);
+  return up;
+}
+
 // The same character from the larger font, already enlarged FONT_SCALE times
 // (src), brought to where and how large the small font's character is: ink
 // box onto ink box, one scale for both directions. Bicubic, nothing outside.
@@ -927,7 +989,7 @@ static float likeness(const Plane& cand, const Plane& cov) {
 
 // With beside, the file is written under another name and renamed, for a folder
 // the game may be reading; a file that is in use stays as it is.
-static void write_png(const fs::path& path, const Picture& p, int channels = 4, bool beside = false) {
+static Bytes encode_png(const Picture& p, int channels = 4) {
   int w = p.w(), h = p.h();
   std::vector<uint8_t> px((size_t)w * h * channels);
   for (int k = 0; k < channels; k++)
@@ -935,22 +997,17 @@ static void write_png(const fs::path& path, const Picture& p, int channels = 4, 
       px[i * channels + k] = (uint8_t)std::min(std::max(std::nearbyint(p.c[k].v[i]), 0.f), 255.f);
   int len = 0;
   unsigned char* png = stbi_write_png_to_mem(px.data(), w * channels, w, h, channels, &len);
-  if (!png) fail("cannot encode %s", path.u8string().c_str());
-  fs::path to = path;
-  if (beside) to += ".new";
-  FILE* f = open_file(to, "wb");
-  if (!f || fwrite(png, 1, len, f) != (size_t)len) fail("cannot write %s (disk full?)", to.u8string().c_str());
-  if (fclose(f) != 0) fail("cannot write %s (disk full?)", to.u8string().c_str());
+  if (!png) fail("cannot encode a picture of %dx%d", w, h);
+  Bytes out(png, png + len);
   STBIW_FREE(png);
-  if (beside) {
-    std::error_code ec;
-    fs::rename(to, path, ec);
-    for (int i = 0; ec && i < 20; i++) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(50));
-      fs::rename(to, path, ec);
-    }
-    if (ec) fs::remove(to, ec);
-  }
+  return out;
+}
+
+static void write_png(const fs::path& path, const Picture& p, int channels = 4) {
+  Bytes png = encode_png(p, channels);
+  FILE* f = open_file(path, "wb");
+  if (!f || fwrite(png.data(), 1, png.size(), f) != png.size()) fail("cannot write %s (disk full?)", path.u8string().c_str());
+  if (fclose(f) != 0) fail("cannot write %s (disk full?)", path.u8string().c_str());
 }
 
 // Alpha of a texture that is cut out (every texel either 0 or 255, drawn with
@@ -982,14 +1039,14 @@ static void cut_edge(Plane& alpha, const std::vector<uint8_t>& px) {
 }
 
 // cutout: the texels of a texture that is cut out
-static void write_with_mips(const fs::path& dir, const std::string& stem, Picture& p, int levels, bool beside = false,
+static void write_with_mips(const fs::path& dir, const std::string& stem, Picture& p, int levels,
                             const std::vector<uint8_t>* cutout = nullptr) {
   if (cutout) cut_edge(p.c[3], *cutout);
-  write_png(dir / (stem + ".png"), p, 4, beside);
+  write_png(dir / (stem + ".png"), p);
   for (int level = 1; level <= levels; level++) {
     for (int k = 0; k < 4; k++) p.c[k] = halve(p.c[k]);
     if (cutout && p.c[3].v.size() * 4 >= cutout->size()) cut_edge(p.c[3], *cutout);
-    write_png(dir / (stem + "_mip" + std::to_string(level) + ".png"), p, 4, beside);
+    write_png(dir / (stem + "_mip" + std::to_string(level) + ".png"), p);
   }
 }
 
@@ -1009,8 +1066,9 @@ struct Tex {
 
 struct Options {
   std::string iso, out, exportDir, importDir, only, ai, aiModels, work, tool, checkDir, picturesDir;
+  std::string restoreDir;
   int scale = 2, scaleCourses = 0, jobs = 0, tile = 0;
-  bool download = false, models = false, indexOnly = false, beside = false;
+  bool download = false, models = false, indexOnly = false, follow = false;
 };
 
 static const int MODEL_PAD = 4;     // texels of surrounding added to a model texture before enlarging
@@ -1134,7 +1192,7 @@ static void do_sprite(const Tex& t, const Options& o, const fs::path& outDir, in
   }
   Picture big;
   if (!(allowImport && !o.importDir.empty() && import_sprite(upath(o.importDir), t, px, scale, big)))
-    big = t.model ? enlarge_model(t, px, scale) : enlarge_sprite(px, w, h, scale, t.e.fmt);
+    big = t.model ? enlarge_model(t, px, scale) : enlarge_sprite(px, w, h, scale, t.e.fmt, !t.colourAlone);
   int levels = scale >= 4 ? 1 : 0;
   if (t.model) {
     // A model texture gets mip levels only where the original has them
@@ -1149,7 +1207,7 @@ static void do_sprite(const Tex& t, const Options& o, const fs::path& outDir, in
       levels = mip_levels(t, scale);
     }
   }
-  write_with_mips(t.model ? outDir / "models" : outDir, t.stem, big, levels, o.beside,
+  write_with_mips(t.model ? outDir / "models" : outDir, t.stem, big, levels,
                   t.model && is_cutout(px) ? &px : nullptr);
 }
 
@@ -1158,7 +1216,8 @@ struct GlyphJob {
   Tex main;
   bool hasOutline = false;
   Tex outline;
-  bool hasBig = false;
+  bool hasBig = false, bigHasOutline = false;
+  Tex bigOutline;  // only for how the characters were made before
   int bcw = 0, bch = 0;
   Tex bigMain;
 };
@@ -1181,11 +1240,14 @@ static void planes_of(const Tex& t, Plane& intensity, Plane& alpha) {
 // of the same character when that, reduced to 16, is the same drawing (kana
 // and kanji are; the Latin letters and digits of the two fonts are different
 // designs). Otherwise its own bitmap is enlarged.
-static bool do_glyph(const GlyphJob& j, const fs::path& outDir, bool beside = false) {
+// before: as this program made them until 2027-01-02, to know a folder's own
+// characters from somebody else's
+static bool glyph_pictures(const GlyphJob& j, bool before, Picture& p, Picture& q) {
+  auto enlarge = before ? enlarge_coverage_before : enlarge_coverage;
   Plane cov, unused;
   planes_of(j.main, cov, unused);
   int w = cov.w, h = cov.h;
-  Plane drawn;
+  Plane drawn, oi, oa;
   bool larger = false;
   if (j.hasBig) {
     Plane bcov;
@@ -1200,32 +1262,45 @@ static bool do_glyph(const GlyphJob& j, const fs::path& outDir, bool beside = fa
       same = shape >= 0.88f && shape <= 1.14f;
     }
     if (same) {
-      Plane cand = from_larger(enlarge_coverage(bcov, FONT_SCALE, MAIN_GAIN), sb, db, w, h);
+      Plane cand = from_larger(enlarge(bcov, FONT_SCALE, MAIN_GAIN), sb, db, w, h);
       if (likeness(cand, cov) >= LIKENESS) {
         drawn = cand;
         larger = true;
+        if (before && j.hasOutline && j.bigHasOutline) {
+          Plane bi, ba;
+          planes_of(j.bigOutline, bi, ba);
+          oi = from_larger(enlarge(bi, FONT_SCALE, OUTLINE_GAIN), sb, db, w, h);
+          oa = from_larger(enlarge(ba, FONT_SCALE, OUTLINE_GAIN), sb, db, w, h);
+        }
       }
     }
   }
-  if (drawn.v.empty()) drawn = enlarge_coverage(cov, FONT_SCALE, MAIN_GAIN);
-  Picture p;
+  if (drawn.v.empty()) drawn = enlarge(cov, FONT_SCALE, MAIN_GAIN);
   for (auto& v : drawn.v) v *= 255;
   p.c[0] = p.c[1] = p.c[2] = drawn;
   p.c[3] = Plane(drawn.w, drawn.h, 255);
-  write_with_mips(outDir, j.main.stem, p, 2, beside);
   if (j.hasOutline) {
     // always the character's own: both fonts' outlines are as many texels wide,
     // so the larger font's, brought to this size, was a third too thin
-    Plane i0, a0;
-    planes_of(j.outline, i0, a0);
-    Plane oi = enlarge_coverage(i0, FONT_SCALE, OUTLINE_GAIN), oa = enlarge_coverage(a0, FONT_SCALE, OUTLINE_GAIN);
+    if (oi.v.empty()) {
+      Plane i0, a0;
+      planes_of(j.outline, i0, a0);
+      oi = enlarge(i0, FONT_SCALE, OUTLINE_GAIN);
+      oa = enlarge(a0, FONT_SCALE, OUTLINE_GAIN);
+    }
     for (auto& v : oi.v) v *= 255;
     for (auto& v : oa.v) v *= 255;
-    Picture q;
     q.c[0] = q.c[1] = q.c[2] = oi;
     q.c[3] = oa;
-    write_with_mips(outDir, j.outline.stem, q, 2, beside);
   }
+  return larger;
+}
+
+static bool do_glyph(const GlyphJob& j, const fs::path& outDir) {
+  Picture p, q;
+  bool larger = glyph_pictures(j, false, p, q);
+  write_with_mips(outDir, j.main.stem, p, 2);
+  if (j.hasOutline) write_with_mips(outDir, j.outline.stem, q, 2);
   return larger;
 }
 
@@ -1310,6 +1385,10 @@ static Work collect(Disc& disc, const Options& o) {
   size_t count = 0, total = disc.files.size();
   int lastPercent = -1;
   for (auto& f : disc.files) {
+    if (!gate()) {
+      say("note stopped");
+      exit(0);
+    }
     int percent = (int)(100 * ++count / total);
     if (percent != lastPercent) say("progress %d", lastPercent = percent);
     std::string base = lower(f.first.substr(f.first.rfind('/') + 1));
@@ -1364,6 +1443,12 @@ static Work collect(Disc& disc, const Options& o) {
   std::map<int, const Found*> bigMain;
   for (auto& m : glyphMain)
     if (m.second.g.cls == 24) bigMain[m.second.g.ch] = &m.second;
+  std::map<int, const Found*> bigOutline;
+  for (auto& m : glyphMain)
+    if (m.second.g.cls == 24) {
+      auto o2 = glyphOutline.find(m.first);
+      bigOutline[m.second.g.ch] = o2 != glyphOutline.end() ? &o2->second : nullptr;
+    }
   std::set<std::string> usedOutlines;
   for (auto& m : glyphMain) {
     GlyphJob j;
@@ -1382,6 +1467,10 @@ static Work collect(Disc& disc, const Options& o) {
         j.bcw = b->second->g.cw;
         j.bch = b->second->g.chh;
         j.bigMain = b->second->t;
+        if (const Found* o3 = bigOutline[j.g.ch]) {
+          j.bigHasOutline = true;
+          j.bigOutline = o3->t;
+        }
       }
     }
     wk.glyphs.push_back(j);
@@ -1587,16 +1676,34 @@ static void export_sprites(const Work& wk, const Options& o, int threads, uint64
 // (port/gfx/gx_shim.cpp) and, when the game opens one of these files, loads
 // the file's enlarged textures at once, during the loading screen, instead of
 // the first time each is drawn in the race.
-static void write_sources(const Work& wk, const fs::path& dir) {
+// version 1 is the same list beside pictures that have not been brought up to
+// date yet: the game uses it and starts --index-only
+//
+// Version 2 also leaves REPAIRED in the folder: a build from before it does
+// not know version 2 and has version 1 written over it, and the pictures
+// must not be repaired a second time when a newer build comes back.
+static const char REPAIRED[] = "repaired.txt";
+static void mark_repaired(const fs::path& dir) {
+  FILE* f = open_file(dir / REPAIRED, "wb");
+  const bool ok = f && fputs("2: mkgp2-hires is through with this folder and does not repair it again\n", f) >= 0;
+  if (!f || fclose(f) != 0 || !ok) fail("cannot write %s", (dir / REPAIRED).u8string().c_str());
+}
+static void write_sources(const Work& wk, const fs::path& dir, int version = 2) {
+  if (version >= 2) mark_repaired(dir);
   // first line: the format, which the game checks (gx_shim.cpp, SOURCES_HEADER)
   // written beside it and renamed, so that the game never reads half a file
   fs::path tmp = dir / ("sources.txt." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
   FILE* f = open_file(tmp, "wb");
   if (!f) fail("cannot write %s", tmp.u8string().c_str());
-  fprintf(f, "# mkgp2-hires sources 2: disc file, texture it holds (the game loads a file's textures when it opens it)\n");
+  fprintf(f, "# mkgp2-hires sources %d: disc file, texture it holds (the game loads a file's textures when it opens it)\n",
+          version);
   for (auto& s : wk.sources) fprintf(f, "%s %s\n", s.first.c_str(), s.second.c_str());
-  if (fclose(f) != 0) fail("cannot write %s", tmp.u8string().c_str());
   std::error_code ec;
+  const bool bad = ferror(f) != 0;
+  if (fclose(f) != 0 || bad) {
+    fs::remove(tmp, ec);
+    fail("cannot write %s (disk full?)", tmp.u8string().c_str());
+  }
   fs::rename(tmp, dir / "sources.txt", ec);
   if (ec) {
     fs::remove(tmp, ec);
@@ -1613,107 +1720,522 @@ static bool has_empty(const Tex& t) {
   return n != 0 && n * 4 != px.size();
 }
 
-// The characters of a folder made before, by this program's filter. Only where
-// the folder has them as this program makes them (four times, with two
-// smaller levels): a folder from elsewhere keeps its own.
-static void update_folder(const Work& wk, const fs::path& dir, int threads, uint64_t budget) {
-  std::atomic<int> made{0};
+// ------------------------------------------- bringing an older folder up to date
+
+// Somebody's folder may have taken an outside enlarger an hour, so no picture
+// of it is lost: what is replaced stays, under its old name, in a folder
+// beside (<folder>.before-repair, where the game does not look), and is only
+// replaced once it is there. --restore puts it back.
+//
+// The run may end at any time. Each file is either the old or the new one (the
+// new one is written beside it and renamed), and the kept one says which:
+// where the two differ the file is done. So the next run goes on, and always
+// starts from the kept picture, never from one it made.
+class Repair {
+public:
+  explicit Repair(const fs::path& folder) {
+    std::error_code ec;
+    dir = fs::absolute(folder, ec).lexically_normal();
+    if (!dir.has_filename()) dir = dir.parent_path();
+  }
+  ~Repair() {
+    if (added) fclose(added);
+#ifdef _WIN32
+    if (lock != INVALID_HANDLE_VALUE) CloseHandle(lock);
+#else
+    if (lock >= 0) {
+      if (held) unlink((dir / LOCK).c_str());
+      close(lock);
+    }
+#endif
+  }
+
+  // false: another program is at this folder (error stays empty), or it
+  // cannot be written in
+  bool take() {
+    const fs::path at = dir / LOCK;
+#ifdef _WIN32
+    lock = CreateFileW(at.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (lock == INVALID_HANDLE_VALUE) {
+      if (GetLastError() != ERROR_SHARING_VIOLATION) stop("nothing can be written in %s", dir);
+      return false;
+    }
+#else
+    lock = open(at.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0644);
+    if (lock < 0) {
+      stop("nothing can be written in %s", dir);
+      return false;
+    }
+    if (flock(lock, LOCK_EX | LOCK_NB) != 0) return false;
+    held = true;
+#endif
+    return true;
+  }
+
+  // takes the folder and makes the one beside it
+  bool begin() {
+    std::error_code ec;
+    if (!take()) return false;
+    for (int n = 1;; n++) {
+      kept = kept_folder(dir, n);
+      if (!fs::exists(kept, ec) || fs::exists(kept / UNFINISHED, ec)) break;
+    }
+    fs::create_directories(kept, ec);
+    if (!write_text(kept / UNFINISHED, "mkgp2-hires is not through yet, or was ended; the game's next start goes on.\n") ||
+        !write_text(kept / "README.txt",
+                    "The pictures of the folder beside this one that mkgp2-hires replaced, as they were before.\n"
+                    "To put them back:   mkgp2-hires --restore <that folder>\n"
+                    "When the new ones are right this folder can be deleted.\n\n"
+                    u8"隣の hires フォルダーで、mkgp2-hires が差し替えた絵の、差し替える前のものです。\n"
+                    u8"元に戻すには:   mkgp2-hires --restore <hires フォルダー>\n"
+                    u8"新しい絵に問題がなければ、このフォルダーは消してかまいません。\n")) {
+      stop("the old pictures cannot be kept in %s (folder not writable, or disk full); nothing was changed", kept);
+      return false;
+    }
+    return true;
+  }
+
+  // all through: the kept ones stay, without the mark
+  void finish() {
+    std::error_code ec;
+    if (added) fclose(added);
+    added = nullptr;
+    fs::remove(kept / UNFINISHED, ec);
+    if (kept_any) return;
+    bool any = false;
+    for (auto it = fs::recursive_directory_iterator(kept, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+      any |= it->path().filename() != "README.txt" && !it->is_directory(ec);
+    if (!any) fs::remove_all(kept, ec);
+  }
+
+  bool ok() const { return !stopped; }
+  std::string why() {
+    std::lock_guard<std::mutex> g(m);
+    return error;
+  }
+  fs::path kept_in() const { return kept; }
+
+  // the picture as it was before the repair
+  fs::path before(const fs::path& name) const {
+    std::error_code ec;
+    return fs::exists(kept / name, ec) ? kept / name : dir / name;
+  }
+
+  // a run before this one got through with it (or somebody put another there since)
+  bool done(const fs::path& name) const {
+    std::error_code ec;
+    if (!fs::exists(kept / name, ec) || !fs::exists(dir / name, ec)) return false;
+    if (fs::equivalent(kept / name, dir / name, ec)) return false;
+    return !same_bytes(kept / name, dir / name);
+  }
+
+  // false: not replaced, and nothing more will be
+  bool put(const fs::path& name, const Picture& p) {
+    if (stopped || !gate()) return false;
+    if (done(name)) return true;
+    const Bytes png = encode_png(p);
+    std::error_code ec;
+    const fs::path to = dir / name, keep = kept / name;
+    if (fs::exists(to, ec)) {
+      if (!fs::exists(keep, ec) && !keep_file(to, keep))
+        return stop("the old picture cannot be kept in %s (folder not writable, or disk full); it was not changed", keep);
+      kept_any = true;
+    } else if (!fs::exists(keep, ec)) {
+      std::lock_guard<std::mutex> g(m);
+      if (!added) added = open_file(kept / "added.txt", "ab");
+      if (!added || fprintf(added, "%s\n", name.generic_u8string().c_str()) < 0 || fflush(added) != 0)
+        return stop_locked("the list of new pictures cannot be written in %s", kept);
+      kept_any = true;
+    }
+    fs::path fresh = to;
+    fresh += ".new";
+    if (!room(to, png.size()) || !write_bytes(fresh, png)) {
+      fs::remove(fresh, ec);
+      return stop("%s cannot be written (disk full?); the old one stays", to);
+    }
+    fs::rename(fresh, to, ec);
+    for (int i = 0; ec && i < 40; i++) {  // the game may be reading it
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      fs::rename(fresh, to, ec);
+    }
+    if (ec) {
+      fs::remove(fresh, ec);
+      return stop("%s cannot be replaced (read-only, or open in another program); the old one stays", to);
+    }
+    return true;
+  }
+
+  static fs::path kept_folder(const fs::path& dir, int n) {
+    fs::path k = dir;
+    k += n == 1 ? ".before-repair" : ".before-repair-" + std::to_string(n);
+    return k;
+  }
+
+  static constexpr const char* UNFINISHED = "unfinished.txt";
+  static constexpr const char* LOCK = "repair.lock";
+
+private:
+  static constexpr uint64_t SPARE = 200ull << 20;  // room left alone on the disk
+
+  static bool room(const fs::path& at, uint64_t bytes) {
+    std::error_code ec;
+    const auto s = fs::space(at.parent_path(), ec);
+    return ec || s.available >= bytes + SPARE;
+  }
+
+  // through to the disk, so that a power cut leaves no empty picture either
+  static bool write_bytes(const fs::path& to, const Bytes& b) {
+    FILE* f = open_file(to, "wb");
+    if (!f) return false;
+    bool ok = fwrite(b.data(), 1, b.size(), f) == b.size() && fflush(f) == 0;
+    if (ok && b.size() > 64 * 1024) {  // (the characters, small and quickly made again, are left to the system)
+#ifdef _WIN32
+      ok = _commit(_fileno(f)) == 0;
+#else
+      ok = fsync(fileno(f)) == 0;
+#endif
+    }
+    return fclose(f) == 0 && ok;
+  }
+
+  static bool write_text(const fs::path& to, const char* text) {
+    return write_bytes(to, Bytes((const uint8_t*)text, (const uint8_t*)text + strlen(text)));
+  }
+#if defined(__cpp_char8_t)
+  static bool write_text(const fs::path& to, const char8_t* text) { return write_text(to, (const char*)text); }
+#endif
+
+  static bool read_bytes(const fs::path& from, Bytes& b) {
+    FILE* f = open_file(from, "rb");
+    if (!f) return false;
+    uint8_t part[65536];
+    for (size_t n; (n = fread(part, 1, sizeof part, f)) != 0;) b.insert(b.end(), part, part + n);
+    bool ok = !ferror(f);
+    fclose(f);
+    return ok;
+  }
+  static bool same_bytes(const fs::path& a, const fs::path& b) {
+    std::error_code ec;
+    if (fs::file_size(a, ec) != fs::file_size(b, ec)) return false;
+    Bytes x, y;
+    return read_bytes(a, x) && read_bytes(b, y) && x == y;
+  }
+
+  // A second name for the same file where the disk can (NTFS): it takes no
+  // room and the old bytes are not touched. A copy elsewhere (exFAT).
+  static bool keep_file(const fs::path& from, const fs::path& to) {
+    std::error_code ec;
+    fs::create_directories(to.parent_path(), ec);
+    fs::create_hard_link(from, to, ec);
+    if (!ec) return true;
+    Bytes b;
+    fs::path part = to;
+    part += ".new";
+    if (read_bytes(from, b) && room(to, b.size()) && write_bytes(part, b) && same_bytes(from, part)) {
+      fs::rename(part, to, ec);
+      if (!ec) return true;
+    }
+    fs::remove(part, ec);
+    return false;
+  }
+
+  bool stop(const char* fmt, const fs::path& what) {
+    std::lock_guard<std::mutex> g(m);
+    return stop_locked(fmt, what);
+  }
+  bool stop_locked(const char* fmt, const fs::path& what) {
+    if (!stopped) {
+      char text[1200];
+      snprintf(text, sizeof text, fmt, what.u8string().c_str());
+      error = text;
+      stopped = true;
+    }
+    return false;
+  }
+
+  fs::path dir, kept;
+  std::mutex m;
+  std::string error;
+  std::atomic<bool> stopped{false}, kept_any{false};
+  FILE* added = nullptr;
+#ifdef _WIN32
+  HANDLE lock = INVALID_HANDLE_VALUE;
+#else
+  int lock = -1;
+  bool held = false;
+#endif
+};
+
+// Puts the pictures the last repair replaced back and takes the ones it added
+// away. sources.txt stays (its first line says version 2), so the game does
+// not start the repair again.
+static void restore_folder(const fs::path& folder) {
+  std::error_code ec;
+  fs::path dir = fs::absolute(folder, ec).lexically_normal();
+  if (!dir.has_filename()) dir = dir.parent_path();
+  int n = 0;
+  while (fs::exists(Repair::kept_folder(dir, n + 1), ec)) n++;
+  if (n == 0) fail("there is no %s: nothing was replaced, or it was deleted", Repair::kept_folder(dir, 1).u8string().c_str());
+  const fs::path kept = Repair::kept_folder(dir, n);
+  Repair here(dir);
+  if (!here.take()) fail("%s", here.ok() ? "another mkgp2-hires is at this folder (end the game first)" : here.why().c_str());
+  mark_repaired(dir);
+  // the list first: a run that was cut off left version 1, which the game would repair again
+  Bytes list;
+  if (FILE* f = open_file(dir / "sources.txt", "rb")) {
+    uint8_t part[65536];
+    for (size_t k; (k = fread(part, 1, sizeof part, f)) != 0;) list.insert(list.end(), part, part + k);
+    fclose(f);
+  }
+  static const char one[] = "# mkgp2-hires sources 1:";
+  if (list.size() > sizeof one && memcmp(list.data(), one, sizeof one - 1) == 0) {
+    list[sizeof one - 3] = '2';
+    FILE* f = open_file(dir / "sources.txt.new", "wb");
+    bool ok = f && fwrite(list.data(), 1, list.size(), f) == list.size();
+    if (f) ok = fclose(f) == 0 && ok;
+    if (ok) fs::rename(dir / "sources.txt.new", dir / "sources.txt", ec);
+    if (!ok || ec) fail("cannot write %s", (dir / "sources.txt").u8string().c_str());
+  }
+  int back = 0, gone = 0;
+  std::vector<fs::path> files;
+  for (auto it = fs::recursive_directory_iterator(kept, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+    if (it->path().extension() == ".png") files.push_back(it->path());
+  for (auto& from : files) {
+    const fs::path to = dir / from.lexically_relative(kept);
+    fs::rename(from, to, ec);
+    if (ec) fail("%s cannot be put back (is the game running?); start this again", to.u8string().c_str());
+    back++;
+  }
+  if (FILE* f = open_file(kept / "added.txt", "rb")) {
+    char line[512];
+    while (fgets(line, sizeof line, f)) {
+      line[strcspn(line, "\r\n")] = 0;
+      if (*line && !strstr(line, "..")) gone += fs::remove(dir / upath(line), ec);
+    }
+    fclose(f);
+  }
+  fs::remove_all(kept, ec);
+  say("note %d pictures put back, %d taken away", back, gone);
+}
+
+static bool load_picture(const fs::path& path, Picture& p) {
+  FILE* f = open_file(path, "rb");
+  if (!f) return false;
+  int w = 0, h = 0, n = 0;
+  unsigned char* px = stbi_load_from_file(f, &w, &h, &n, 4);
+  fclose(f);
+  if (!px) return false;
+  p = to_picture(std::vector<uint8_t>(px, px + (size_t)w * h * 4), w, h);
+  stbi_image_free(px);
+  return true;
+}
+
+// Mean difference of two pictures of one size, all channels.
+static float mean_difference(const Picture& a, const Picture& b) {
+  if (a.w() != b.w() || a.h() != b.h()) return 255;
+  double sum = 0;
+  for (int c = 0; c < 4; c++)
+    for (size_t i = 0; i < a.c[c].v.size(); i++) sum += std::fabs(a.c[c].v[i] - b.c[c].v[i]);
+  return (float)(sum / (4.0 * a.c[0].v.size()));
+}
+
+// What a picture is beside the texture it stands for, both at the texture's size.
+struct Against {
+  float colour = 0;  // mean difference of the colour where the texture is opaque
+  float empty = 0;   // and where it is transparent
+  float shape = 0;   // share of the texels where the alpha is another one
+};
+static Against against(const Picture& p, const std::vector<uint8_t>& own, int w, int h) {
+  const int s = p.w() / w;
+  Against r;
+  Plane off(w, h);
+  double colour = 0, empty = 0;
+  size_t opaque = 0, clear = 0;
+  for (int y = 0; y < h; y++)
+    for (int x = 0; x < w; x++) {
+      float mean[4] = {};
+      for (int c = 0; c < 4; c++) {
+        for (int j = 0; j < s; j++)
+          for (int i = 0; i < s; i++) mean[c] += p.c[c].at(x * s + i, y * s + j);
+        mean[c] /= (float)(s * s);
+      }
+      const uint8_t* o = &own[((size_t)y * w + x) * 4];
+      const float d = (std::fabs(mean[0] - o[0]) + std::fabs(mean[1] - o[1]) + std::fabs(mean[2] - o[2])) / 3;
+      if (o[3] >= 128) colour += d, opaque++;
+      if (o[3] == 0) empty += d, clear++;
+      off.at(x, y) = mean[3] - o[3];
+    }
+  size_t other = 0;
+  for (int y = 0; y < h; y++)
+    for (int x = 0; x < w; x++) {
+      float sum = 0;
+      for (int j = -1; j <= 1; j++)
+        for (int i = -1; i <= 1; i++) sum += off.at(std::min(std::max(x + i, 0), w - 1), std::min(std::max(y + j, 0), h - 1));
+      other += std::fabs(sum / 9) > 64;
+    }
+  r.colour = opaque ? (float)(colour / opaque) : 0;
+  r.empty = clear ? (float)(empty / clear) : 0;
+  r.shape = (float)other / (float)(w * h);
+  return r;
+}
+// More than any enlarger changes: somebody drew another picture.
+static bool drawn_anew(const Against& a) { return a.colour > 24 || a.shape > 0.03f; }
+
+static fs::path level_name(const Tex& t, int level) {
+  std::string n = t.stem + (level ? "_mip" + std::to_string(level) : "") + ".png";
+  return t.model ? fs::path("models") / n : fs::path(n);
+}
+
+struct RepairCounts {
+  std::atomic<int> characters{0}, light{0}, edges{0}, levels{0}, others{0};
+};
+
+// The characters of a folder made before. Only those that are this program's
+// (four times, two smaller levels, and the picture it made then).
+static void repair_glyph(const GlyphJob& j, Repair& r, RepairCounts& n) {
+  Picture main, outline, had;
+  auto there = [&](const Tex& t) {
+    std::error_code ec;
+    return load_picture(r.before(level_name(t, 0)), had) && had.w() == t.e.w * FONT_SCALE && had.h() == t.e.h * FONT_SCALE &&
+           fs::exists(r.before(level_name(t, 2)), ec);
+  };
+  if (!there(j.main)) return;
+  Picture hadMain = had;
+  if (j.hasOutline && !there(j.outline)) return;
+  glyph_pictures(j, true, main, outline);
+  const bool ours = mean_difference(hadMain, main) <= 4 && (!j.hasOutline || mean_difference(had, outline) <= 4);
+  glyph_pictures(j, false, main, outline);
+  if (!ours) {
+    // (made by the present program already, or somebody's own)
+    n.others += mean_difference(hadMain, main) > 1 || (j.hasOutline && mean_difference(had, outline) > 1);
+    return;
+  }
+  auto put = [&](const Tex& t, Picture& p) {
+    for (int level = 0; level <= 2; level++) {
+      if (level)
+        for (auto& c : p.c) c = halve(c);
+      if (!r.put(level_name(t, level), p)) return false;
+    }
+    return true;
+  };
+  if (put(j.main, main) && (!j.hasOutline || put(j.outline, outline))) n.characters++;
+}
+
+// A model's texture (or a sprite without an alpha of its own), whoever
+// enlarged it: what is right about it stays.
+static void repair_texture(const Tex& t, Repair& r, RepairCounts& n) {
+  const std::vector<uint8_t> own = tex_decode(*t.data, t.e);
+  const bool light = t.colourAlone && has_empty(t), cut = !t.colourAlone && t.model && is_cutout(own);
+  if (!light && !cut && !t.mipped) return;
+  std::error_code ec;
+  Picture p;
+  if (!load_picture(r.before(level_name(t, 0)), p)) return;
+  const int s = p.w() / t.e.w;
+  if (s < 2 || p.w() != t.e.w * s || p.h() != t.e.h * s) return;
+  int have = 0;  // smaller levels in the folder
+  while (fs::exists(r.before(level_name(t, have + 1)), ec)) have++;
+  const int want = t.mipped ? std::max(have, mip_levels(t, s)) : have;
+  bool again = false, edge = false;
+  const Against a = against(p, own, t.e.w, t.e.h);
+  if (light && a.empty > 8) {
+    // The empty texels had been filled with what is beside them, and they
+    // are seen. The rest of the picture stays.
+    if (drawn_anew(a)) {
+      n.others++;
+      return;
+    }
+    if (t.e.fmt == 0 || t.e.fmt == 1) {
+      for (int c = 0; c < 3; c++) p.c[c] = p.c[3];  // the alpha is the colour
+    } else {
+      const Picture q = t.model ? enlarge_model(t, own, s) : enlarge_sprite(own, t.e.w, t.e.h, s, t.e.fmt, false);
+      for (int c = 0; c < 3; c++)
+        for (size_t i = 0; i < p.c[c].v.size(); i++) {
+          const float k = p.c[3].v[i] / 255;
+          p.c[c].v[i] = q.c[c].v[i] + (p.c[c].v[i] - q.c[c].v[i]) * k;
+        }
+    }
+    again = true;
+  }
+  auto faint = [&](const Picture& q) {  // an edge that is steep already has none (or hardly any) of these
+    for (float v : q.c[3].v)
+      if (v > 0 && v < 48) return true;
+    return false;
+  };
+  if (cut) {
+    edge = faint(p);
+    for (int level = 1; level <= have && !edge; level++) {
+      Picture q;
+      if (!load_picture(r.before(level_name(t, level)), q) || q.w() < t.e.w) break;
+      edge = faint(q);
+    }
+  }
+  if (!again && !edge && have >= want) return;
+  if (!again && drawn_anew(a)) {
+    n.others++;
+    return;
+  }
+  bool changed = false, added = false;
+  for (int level = 0; level <= want; level++) {
+    if (level)
+      for (auto& c : p.c) c = halve(c);
+    const bool larger = p.w() >= t.e.w;
+    if (edge && larger) {
+      // its own smaller picture stays, with another edge
+      Picture q;
+      if (level && level <= have && load_picture(r.before(level_name(t, level)), q) && q.w() == p.w() && q.h() == p.h()) {
+        for (int c = 0; c < 3; c++) p.c[c] = q.c[c];
+        p.c[3] = q.c[3];
+      }
+      cut_edge(p.c[3], own);
+    }
+    const bool isNew = level > have;
+    if (!again && !isNew && !(edge && larger)) continue;
+    if (!r.put(level_name(t, level), p)) return;
+    (isNew ? added : changed) = true;
+  }
+  if (again) n.light++;
+  if (edge && changed) n.edges++;
+  if (added) n.levels++;
+}
+
+// false: not through (said why)
+static bool update_folder(const Work& wk, const fs::path& dir, int threads, uint64_t budget) {
+  Repair r(dir);
+  if (!r.begin()) {
+    if (r.ok()) say("note another mkgp2-hires is at this folder");
+    else say("error %s", r.why().c_str());
+    return false;
+  }
+  RepairCounts n;
+  auto go = [&] { return r.ok() && gate(); };
   run_jobs(wk.glyphs.size(), threads, budget, [&](size_t) { return (uint64_t)1; },
            [&](size_t i) {
-             GlyphJob j = wk.glyphs[i];
-             auto ours = [&](const Tex& t) {
-               std::error_code ec;
-               int w = 0, h = 0, n = 0;
-               FILE* f = open_file(dir / (t.stem + ".png"), "rb");
-               if (!f) return false;
-               bool ok = stbi_info_from_file(f, &w, &h, &n) && w == t.e.w * FONT_SCALE && h == t.e.h * FONT_SCALE;
-               fclose(f);
-               return ok && fs::exists(dir / (t.stem + "_mip2.png"), ec);
-             };
-             if (!ours(j.main) || (j.hasOutline && !ours(j.outline))) return;
-             do_glyph(j, dir, true);
-             made++;
+             if (go()) repair_glyph(wk.glyphs[i], r, n);
            },
            "fonts");
-  say("note %d of %d characters made again", made.load(), (int)wk.glyphs.size());
-
-  // Textures that are two things wrong in an older folder. Light whose
-  // empty texels were filled is made again, with the built-in filter (also in
-  // a folder of an outside enlarger: two dozen small ones); where the
-  // smaller levels were not made, they are reduced from the picture.
   std::vector<const Tex*> all;
-  for (auto& t : wk.models)
-    if (t.mipped || t.colourAlone) all.push_back(&t);
+  for (auto& t : wk.models) all.push_back(&t);
   for (auto& t : wk.sprites)
     if (t.colourAlone) all.push_back(&t);
-  Options o;
-  o.beside = true;
-  std::atomic<int> levelled{0}, emptied{0};
   run_jobs(all.size(), threads, budget, [&](size_t i) { return texels(*all[i]) * 4; },
            [&](size_t i) {
-             const Tex& t = *all[i];
-             fs::path at = t.model ? dir / "models" : dir;
-             std::error_code ec;
-             FILE* f = open_file(at / (t.stem + ".png"), "rb");
-             if (!f) return;
-             int w = 0, h = 0, n = 0;
-             bool ok = stbi_info_from_file(f, &w, &h, &n) && w % t.e.w == 0 && h == t.e.h * (w / t.e.w);
-             if (ok && t.colourAlone && made > 0 && has_empty(t)) {
-               fclose(f);
-               do_sprite(t, o, dir, w / t.e.w, false);
-               emptied++;
-               return;
-             }
-             ok = ok && t.mipped;
-             int levels = ok ? mip_levels(t, w / t.e.w) : 0;
-             ok = ok && !fs::exists(at / (t.stem + "_mip" + std::to_string(levels) + ".png"), ec);
-             unsigned char* px = ok ? stbi_load_from_file(f, &w, &h, &n, 4) : nullptr;
-             fclose(f);
-             if (!px) return;
-             Picture p = to_picture(std::vector<uint8_t>(px, px + (size_t)w * h * 4), w, h);
-             stbi_image_free(px);
-             for (int level = 1; level <= levels; level++) {
-               for (auto& c : p.c) c = halve(c);
-               write_png(at / (t.stem + "_mip" + std::to_string(level) + ".png"), p, 4, true);
-             }
-             levelled++;
+             if (go()) repair_texture(*all[i], r, n);
            },
-           "levels");
-  say("note %d textures given their smaller levels, %d of light made again", levelled.load(), emptied.load());
-
-  // The edges of cut out model textures, in the pictures that are there.
-  std::atomic<int> cut{0};
-  run_jobs(wk.models.size(), threads, budget, [&](size_t i) { return texels(wk.models[i]) * 4; },
-           [&](size_t i) {
-             const Tex& t = wk.models[i];
-             if (t.colourAlone) return;
-             const std::vector<uint8_t> own = tex_decode(*t.data, t.e);
-             if (!is_cutout(own)) return;
-             bool any = false;
-             for (int level = 0;; level++) {
-               fs::path at = dir / "models" / (t.stem + (level ? "_mip" + std::to_string(level) : "") + ".png");
-               FILE* f = open_file(at, "rb");
-               if (!f) break;
-               int w = 0, h = 0, c = 0;
-               unsigned char* px = stbi_load_from_file(f, &w, &h, &c, 4);
-               fclose(f);
-               if (!px) break;
-               Picture p;
-               bool larger = w >= t.e.w && h >= t.e.h, faint = false;
-               // nothing to do where the edge is steep already
-               for (size_t k = 3; larger && !faint && k < (size_t)w * h * 4; k += 4) faint = px[k] > 0 && px[k] < 48;
-               if (faint) p = to_picture(std::vector<uint8_t>(px, px + (size_t)w * h * 4), w, h);
-               stbi_image_free(px);
-               if (!larger) break;
-               if (!faint) continue;
-               cut_edge(p.c[3], own);
-               write_png(at, p, 4, true);
-               any = true;
-             }
-             cut += any;
-           },
-           "edges");
-  say("note %d cut out textures given the game's edge", cut.load());
+           "textures");
+  say("note repaired: %d characters, %d textures of light, %d cut out textures; %d textures given their smaller levels",
+      n.characters.load(), n.light.load(), n.edges.load(), n.levels.load());
+  if (n.others) say("note %d pictures are somebody's own and stay as they are", n.others.load());
+  if (!r.ok()) {
+    say("error %s", r.why().c_str());
+    return false;
+  }
+  if (!gate()) return false;
+  const std::string kept = r.kept_in().u8string();
+  write_sources(wk, dir);
+  r.finish();
+  std::error_code ec;
+  if (fs::exists(upath(kept), ec)) say("note the pictures as they were are kept in %s", kept.c_str());
+  return true;
 }
 
 static void make_pack(const Work& wk, const Options& o, const fs::path& outDir, int threads, uint64_t budget) {
@@ -2124,7 +2646,14 @@ static int run(const std::vector<std::string>& args) {
     else if (a == "--check") o.checkDir = value();
     else if (a == "--pictures") o.picturesDir = value();
     else if (a == "--index-only") o.indexOnly = o.models = true;
+    else if (a == "--follow") o.follow = true;
+    else if (a == "--restore") o.restoreDir = value();
     else fail("unknown argument %s", a.c_str());
+  }
+  if (!o.restoreDir.empty()) {
+    restore_folder(upath(o.restoreDir));
+    say("done %s", o.restoreDir.c_str());
+    return 0;
   }
   if (o.iso.empty()) fail("--iso <disc image> is needed");
   if (o.scale != 2 && o.scale != 4) fail("--scale is 2 or 4");
@@ -2137,7 +2666,8 @@ static int run(const std::vector<std::string>& args) {
     if (!m->empty() && *m != "realesrgan-x4plus-anime" && *m != "realesrgan-x4plus") fail("unknown model %s", m->c_str());
   if (!o.aiModels.empty()) o.models = true;
   bool ai = !o.ai.empty() || !o.aiModels.empty();
-  int threads = o.jobs > 0 ? o.jobs : (int)std::max(1u, std::thread::hardware_concurrency());
+  if (o.follow) follow_input();
+  int threads = o.follow ? 1 : o.jobs > 0 ? o.jobs : (int)std::max(1u, std::thread::hardware_concurrency());
   // About 100 bytes of working memory per source texel at the peak; a 32-bit
   // process has 2 to 4 GB of address space.
   uint64_t budget = sizeof(void*) == 4 ? 6u * 1024 * 1024 : 64u * 1024 * 1024;
@@ -2147,10 +2677,25 @@ static int run(const std::vector<std::string>& args) {
   disc.open(o.iso);
   Work wk = collect(disc, o);
 
-  if (o.indexOnly) {  // what an older folder lacks; sources.txt last, its first line says that all is there
-    fs::create_directories(upath(o.out));
-    update_folder(wk, upath(o.out), threads, budget);
-    write_sources(wk, upath(o.out));
+  if (o.indexOnly) {  // what an older folder lacks; the list's first line says when all is there
+    const fs::path dir = upath(o.out);
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    char line[64] = "";
+    if (FILE* f = open_file(dir / "sources.txt", "rb")) {
+      if (!fgets(line, sizeof line, f)) line[0] = 0;
+      fclose(f);
+    }
+    if (strncmp(line, "# mkgp2-hires sources ", 22) != 0) {  // the game can use it meanwhile
+      write_sources(wk, dir, 1);
+      say("note %d sources", (int)wk.sources.size());
+    }
+    if (fs::exists(dir / REPAIRED, ec)) {
+      write_sources(wk, dir);
+      for (int n = 1; fs::exists(Repair::kept_folder(dir, n), ec); n++) fs::remove(Repair::kept_folder(dir, n) / Repair::UNFINISHED, ec);
+    } else if (!update_folder(wk, dir, threads, budget)) {
+      return 1;
+    }
     say("note %d sources", (int)wk.sources.size());
     say("done %s", o.out.c_str());
     return 0;
@@ -2189,9 +2734,25 @@ static int run(const std::vector<std::string>& args) {
   std::error_code ec;
   fs::remove_all(tmp, ec);
   make_pack(wk, o, tmp, threads, budget);
+  {
+    Repair here(out);  // the game's repair of the old folder must not go on in the new one
+    std::error_code gone;
+    if (fs::exists(out, gone) && !here.take() && here.ok()) fail("the game is at this folder: %s", out.u8string().c_str());
+  }
   fs::remove_all(out, ec);
   fs::rename(tmp, out, ec);
   if (ec) fail("cannot put the folder in place: %s", out.u8string().c_str());
+  // What a repair kept of the folder that is gone: --restore must not put it
+  // into this one.
+  for (int n = 1; fs::exists(Repair::kept_folder(out, n), ec); n++) {
+    fs::path aside = out;
+    aside += ".earlier-folder";
+    for (int k = 2; fs::exists(aside, ec); k++) {
+      aside = out;
+      aside += ".earlier-folder-" + std::to_string(k);
+    }
+    fs::rename(Repair::kept_folder(out, n), aside, ec);
+  }
   if (ai) {
     fs::remove_all(work / "src", ec);
     fs::remove_all(work / "up", ec);
