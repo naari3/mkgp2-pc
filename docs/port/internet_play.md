@@ -313,10 +313,10 @@ automatic driver with the item button pressed over and over.
 So: up to 100 ms round trip (most of Japan, or a relay in the same
 country) a race plays as on one network except that items arrive a little
 later. 200 ms (across an ocean) still plays, with items about a third of a
-second late. 300 ms plays for two, and since census.md 138 also for four,
-with a client that loses several datagrams in a row standing still for a
-third of a second now and then. These are lines made worse evenly; a real
-line with bursts of loss can do worse.
+second late. 300 ms plays for two, and since census.md 138 and 139 also
+for four, without a player standing still when a few datagrams in a row
+are lost. These are lines made worse evenly; a real line with longer bursts
+of loss can do worse.
 
 ### Why four players on a long, lossy way ran slow
 
@@ -353,9 +353,41 @@ four copies (they kept pace without loss), nor the reordering from jitter.
   machine) makes the count grow and is waited for as before. Only the
   host's pacing changed; what the host sends is the same, so the copies
   still agree on every kart.
-- **What is left.** The client that lost the datagrams still stands still
-  for a third of a second (its worst second 0.65); the others go on. The
-  item button on a client is its usual 66 ms plus a round trip.
+- **What was left** after that: the client that lost the datagrams still
+  stood still for a third of a second (its worst second 0.65); the others
+  went on. The next part takes that away too.
+
+### Every byte five times over a long way
+
+A stop of a client needs the repeat, a round trip, and the repeat can only
+be avoided by having the bytes already. Since census.md 139 each new byte
+of the game goes out five times in all when it stays unconfirmed that long
+(netlink.c `flush`, `MKGP2PC_LINK_COVER`, default 5; 0 = as before): after
+the usual filled-up datagram, one or two more with the earlier unconfirmed
+bytes. On a short way the bytes are confirmed before that, and nothing more
+goes out. Measured 2027-01-02 (Linux, nogfx copies, one race each, every
+copy agreeing on ranks and laps; `MKGP2PC_LINK_LOSS_RUN=4` loses four
+datagrams in a row each time):
+
+| round trip, jitter, loss | copies | seconds under 0.95, each copy: as before | five times | host sends, one run (entry and race) | a client sends |
+|---|---|---|---|---|---|
+| 0 ms | 4 | 0 | 0 | 14 MB, nothing more | 5.5 MB, nothing more |
+| 300 ms, 0, 5 % | 4 | 2-8 (worst 0.65) | 0 (0.97) | 44 to 67 MB | 45 MB, nothing more |
+| 300 ms, 0, 1 % four in a row | 4 | 16-29 (0.42) | 0-1 (0.93) | 44 to 67 MB | 45 MB |
+| 300 ms, 60 ms, 5 % | 4 | 1-3 (0.73) | 0 (0.95) | 64 MB | 44 MB |
+| 300 ms, 0, 5 % | 2 | 2-5 (0.67) | 0 (0.98) | 21 MB | 14 MB |
+
+- **The cost** is the host's sending, half as much again, only while the
+  way is long; a client sends little new and its datagrams cover it already.
+  At 300 ms with three clients the host sends about 67 MB in a run of about
+  three minutes. Through a relay that counts once per relayed player.
+- Each byte always in three datagrams was not enough; a fixed 2,400 more
+  bytes a frame did as well as five times but made the host's 44 MB 122 MB.
+- **With an older build**: a datagram with bytes the receiver has already
+  is taken as before, so the builds mix. Only what a build sends changes:
+  a new host with old clients raced with no second under 0.95; an old host
+  with new clients raced as before (one client 4 seconds, 0.73).
+- The item button on a client stays its 66 ms plus a round trip.
 
 ## After the choice: the steps
 

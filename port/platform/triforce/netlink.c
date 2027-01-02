@@ -172,7 +172,9 @@ static int s_base = 29500;
 static uint64_t s_sent, s_received, s_reported;         /* bytes of the game, for the trace */
 static uint64_t s_datagrams, s_repeats, s_lost, s_dropped; /* sent, sent again, not sent (MKGP2PC_LINK_LOSS), not understood */
 static int s_probe;
-static int s_delay, s_jitter, s_loss; /* measurement options, see wire_send() */
+static int s_delay, s_jitter, s_loss, s_lossRun; /* measurement options, see wire_send() */
+static uint64_t s_wire, s_covers; /* bytes handed to the wire, datagrams of earlier bytes (flush) */
+static int s_cover = -1;          /* MKGP2PC_LINK_COVER, see flush() */
 
 static uint64_t now_ms(void) {
 #ifdef _WIN32
@@ -208,6 +210,7 @@ static int configured(void) {
     s_delay = getenv("MKGP2PC_LINK_DELAY") != NULL ? atoi(getenv("MKGP2PC_LINK_DELAY")) : 0;
     s_jitter = getenv("MKGP2PC_LINK_JITTER") != NULL ? atoi(getenv("MKGP2PC_LINK_JITTER")) : 0;
     s_loss = getenv("MKGP2PC_LINK_LOSS") != NULL ? atoi(getenv("MKGP2PC_LINK_LOSS")) : 0;
+    s_lossRun = getenv("MKGP2PC_LINK_LOSS_RUN") != NULL ? atoi(getenv("MKGP2PC_LINK_LOSS_RUN")) : 1;
     s_probe = getenv("MKGP2PC_LINK_PROBE") != NULL;
     if (port != NULL && atoi(port) > 0 && atoi(port) < 65000) {
       s_base = atoi(port);
@@ -278,6 +281,7 @@ static int cabinet_index(const uint8_t* a) {
  * MKGP2PC_LINK_DELAY=<ms>   every datagram leaves that much later (one way)
  * MKGP2PC_LINK_JITTER=<ms>  plus a random 0..ms each, so they may overtake
  * MKGP2PC_LINK_LOSS=<%>     that share of the datagrams is not sent at all
+ * MKGP2PC_LINK_LOSS_RUN=<n> and each time, n in a row to that cabinet
  * The waiting ones leave from mkgp2pc_netlink_pump(), which runs on every
  * retrace, with every send, receive and select of the game, and every
  * millisecond while the no-graphics build waits (MKGP2PC_HZ). */
@@ -316,9 +320,19 @@ static int wire_random(void) {
 }
 
 static void wire_send(int peer, const uint8_t* data, int length) {
+  static int runLeft[MAX_CABINETS];
   Late *e, **p;
   s_datagrams++;
+  s_wire += (uint64_t)length;
+  if (peer >= 0 && peer < MAX_CABINETS && runLeft[peer] > 0) {
+    runLeft[peer]--;
+    s_lost++;
+    return;
+  }
   if (s_loss > 0 && wire_random() % 100 < s_loss) {
+    if (peer >= 0 && peer < MAX_CABINETS && s_lossRun > 1) {
+      runLeft[peer] = s_lossRun - 1;
+    }
     s_lost++;
     return;
   }
@@ -510,7 +524,18 @@ static void repeat(Chan* c, uint64_t now) {
   s_repeats++;
 }
 
-/* New bytes of the game, each datagram filled up with what went before. */
+/* New bytes of the game, each datagram filled up with what went before.
+ *
+ * Over a long way the bytes not yet confirmed are far more than one
+ * datagram holds (300 ms: some 6 KB to a client, about 415 bytes a frame):
+ * a frame's bytes then went out in about three datagrams, and three or four
+ * lost in a row held that client still for a round trip and more. So each
+ * new byte goes out MKGP2PC_LINK_COVER times in all (default 5, 0 or 1 =
+ * only the fill-up): after the filled-up datagram, the earlier unconfirmed
+ * bytes follow in one or two more, at most 2 * MSS. On a short way the
+ * bytes are confirmed before that and nothing more goes out. A receiver
+ * takes bytes it has already as before, so older builds understand it
+ * (census.md 139). */
 static void flush(Chan* c, uint64_t now) {
   if (c->state != CH_OPEN) {
     return;
@@ -529,6 +554,7 @@ static void flush(Chan* c, uint64_t now) {
       c->progress = now;
     }
     c->sent = from + n;
+    const uint32_t fresh = n;
     if (n < MSS) {
       uint32_t back = from - c->una;
       if (back > MSS - n) {
@@ -538,6 +564,29 @@ static void flush(Chan* c, uint64_t now) {
       n += back;
     }
     emit(c, T_DATA, 0, from, n, now);
+    if (s_cover < 0) {
+      const char* e = getenv("MKGP2PC_LINK_COVER");
+      s_cover = e != NULL ? atoi(e) : 5;
+    }
+    /* each new byte goes out s_cover times in all, as far as not confirmed */
+    uint32_t left = s_cover > 1 ? fresh * (uint32_t)s_cover : 0;
+    left = left > n ? left - n : 0;
+    if (left > 2 * MSS) {
+      left = 2 * MSS;
+    }
+    while (left > 0 && ahead(from, c->una) > 0) {
+      uint32_t m = from - c->una;
+      if (m > MSS) {
+        m = MSS;
+      }
+      if (m > left) {
+        m = left;
+      }
+      from -= m;
+      left -= m;
+      emit(c, T_DATA, 0, from, m, now);
+      s_covers++;
+    }
   }
 }
 
@@ -2755,10 +2804,10 @@ static void netlink_tick_after(void) {
       } else if (s_driving) {
         TRACE("client: this cabinet's kart is driven here");
       }
-      TRACE("%llu bytes sent, %llu received; %llu datagrams, %llu repeats, %llu withheld, %llu not understood; "
+      TRACE("%llu bytes sent, %llu received; %llu datagrams (%llu bytes, %llu cover), %llu repeats, %llu withheld, %llu not understood; "
             "%d connections, round trip up to %d ms; the host waited %llu times",
             (unsigned long long)s_sent, (unsigned long long)s_received, (unsigned long long)s_datagrams,
-            (unsigned long long)s_repeats, (unsigned long long)s_lost, (unsigned long long)s_dropped, open, rtt,
+            (unsigned long long)s_wire, (unsigned long long)s_covers, (unsigned long long)s_repeats, (unsigned long long)s_lost, (unsigned long long)s_dropped, open, rtt,
             (unsigned long long)s_holds);
     }
   }
