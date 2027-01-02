@@ -116,6 +116,7 @@ enum { E_BADF = 9, E_INVAL = 22, E_NFILE = 23, E_WOULDBLOCK = 35, E_NETDOWN = 50
 #define MAX_CABINETS 4
 #define ANNOUNCE_SIZE 12
 #define VERSION_SIZE 32 /* the version datagram after each announcement (version_build) */
+#define SETTINGS_SIZE 16 /* the settings datagram after it (settings_build) */
 #define CLAIM_SIZE 16   /* "MKGP2PCC", the claimed cabinet's game address, a nonce (mkgp2pc_netlink_claim) */
 #define CLAIM_KEEP 1500 /* ms a claim heard counts */
 
@@ -805,6 +806,7 @@ static void announce_input(const uint8_t* msg, const struct sockaddr_in* from, u
 
 /* Everything that has arrived at one of the two ports. */
 static void version_input(const uint8_t* v, uint64_t now);
+static void settings_input(const uint8_t* v);
 
 static void claim_input(const uint8_t* d, uint64_t now);
 static void goodbye_input(const uint8_t* msg);
@@ -837,6 +839,8 @@ static void wire_input(HostSocket source, uint64_t now) {
       goodbye_input(d);
     } else if (n == VERSION_SIZE && memcmp(d, "MKGP2PCV", 8) == 0) {
       version_input(d, now);
+    } else if (n == SETTINGS_SIZE && memcmp(d, "MKGP2PCS", 8) == 0) {
+      settings_input(d);
     } else if (n == CLAIM_SIZE && memcmp(d, "MKGP2PCC", 8) == 0) {
       claim_input(d, now);
     } else if (n >= 4 && memcmp(d, "MKL2", 4) == 0 && source == s_announce && s_active) {
@@ -1249,6 +1253,50 @@ static void version_input(const uint8_t* v, uint64_t now) {
   s_versionAt[index] = now;
 }
 
+/* The settings datagram: "MKGP2PCS", the sender's game address and the
+ * switches of the port that change what its cabinet does in a linked play
+ * (SETTING_*). Sent after every version datagram. What all cabinets of a
+ * play must agree on is decided from these (mkgp2pc_link_leave); builds
+ * before this one send none, and drop it. */
+enum { SETTING_KNOWN = 0x80000000u, SETTING_STAY = 1, SETTING_HITS = 2, SETTING_NOSTOP = 4 };
+static uint32_t s_settingsOf[MAX_CABINETS]; /* SETTING_* each cabinet said last; 0 never */
+int mkgp2pc_link_stay_on(void);
+static int hits_owner(void);
+
+static uint32_t settings_mine(void) {
+  const char* nostop = getenv("MKGP2PC_LINK_NOSTOP");
+  return SETTING_KNOWN | (mkgp2pc_link_stay_on() ? SETTING_STAY : 0) | (hits_owner() ? SETTING_HITS : 0) |
+         (nostop != NULL && nostop[0] == '1' ? SETTING_NOSTOP : 0);
+}
+
+static void settings_build(uint8_t* v) {
+  uint32_t flags = settings_mine();
+  memset(v, 0, SETTINGS_SIZE);
+  memcpy(v, "MKGP2PCS", 8);
+  memcpy(v + 8, s_address, 4);
+  memcpy(v + 12, &flags, 4);
+}
+
+static void settings_input(const uint8_t* v) {
+  int index = cabinet_index(v + 8);
+  uint32_t flags;
+  if (index < 0 || index == s_announceIndex) {
+    return;
+  }
+  memcpy(&flags, v + 12, 4);
+  flags |= SETTING_KNOWN;
+  if (flags != s_settingsOf[index]) {
+    if ((flags ^ settings_mine()) & ~SETTING_KNOWN) {
+      fprintf(stderr, "link: cabinet %d has other switches:%s%s%s (this one:%s%s%s)\n", index + 1,
+              flags & SETTING_STAY ? " MKGP2PC_LINK_STAY" : "", flags & SETTING_HITS ? " MKGP2PC_LINK_HITS=owner" : "",
+              flags & SETTING_NOSTOP ? " MKGP2PC_LINK_NOSTOP" : "", mkgp2pc_link_stay_on() ? " MKGP2PC_LINK_STAY" : "",
+              hits_owner() ? " MKGP2PC_LINK_HITS=owner" : "",
+              settings_mine() & SETTING_NOSTOP ? " MKGP2PC_LINK_NOSTOP" : "");
+    }
+    s_settingsOf[index] = flags;
+  }
+}
+
 /* For the network entry screen: VERSION_BUILD when a cabinet heard now
  * runs another build, or one so old that it says nothing about it (heard
  * for 5 s without a version datagram); VERSION_DISC for another disc
@@ -1338,6 +1386,7 @@ static void goodbye_input(const uint8_t* msg) {
   int index = cabinet_index(msg + 8);
   if (index >= 0 && (index != s_announceIndex || s_announce == NO_SOCKET) && s_heard[index] != 0) {
     s_heard[index] = 0;
+    s_settingsOf[index] = 0; /* the next one there says its own */
     TRACE("cabinet %d gave its number up", index + 1);
   }
 }
@@ -1363,6 +1412,8 @@ static void announce_tick(uint64_t now) {
     announce_send(msg, sizeof(msg));
     version_build(version);
     announce_send(version, sizeof(version));
+    settings_build(version);
+    announce_send(version, SETTINGS_SIZE);
   }
 }
 
@@ -2489,9 +2540,19 @@ static void gone_forget(int k) {
  * 0: the link error, as the arcade program has it. 1: the cabinet leaves
  * the entry (the game closes its link as for a cabinet of no play). 2: it
  * left the play; its link is closed and its place kept. */
-int mkgp2pc_link_leave(int cabinet, int role, int entry) {
+int mkgp2pc_link_leave(int cabinet, int role, int entry, unsigned members) {
   if (!mkgp2pc_link_stay_on() || cabinet < 0 || cabinet >= MAX_CABINETS) {
     return 0;
+  }
+  /* every cabinet of the play must have the switch, or all of them show
+   * the link error (those without it do): the same rule on every one of
+   * them, from what each said of its switches (settings_input) */
+  for (int k = 0; k < MAX_CABINETS; k++) {
+    if ((members >> k & 1) && k != g_vsMyPcb && k != s_announceIndex && !(s_settingsOf[k] & SETTING_STAY)) {
+      fprintf(stderr, "link: cabinet %d left; cabinet %d %s MKGP2PC_LINK_STAY: the link error, as without it\n",
+              cabinet + 1, k + 1, s_settingsOf[k] ? "does not have" : "said nothing of");
+      return 0;
+    }
   }
   if (entry) {
     fprintf(stderr, "link: cabinet %d left the entry (MKGP2PC_LINK_STAY): the others go on without it\n", cabinet + 1);
