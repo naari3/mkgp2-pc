@@ -15,8 +15,12 @@ run), the Worker on Cloudflare, Cloudflare's STUN server, real routers,
 three and four players, a race played this way.
 
 2026-12-30: a TURN relay for players behind symmetric routers
-([below](#the-relay-turn-for-symmetric-routers), `netrelay.c`), checked the
+([below](#the-relay-turn-when-direct-does-not-get-through), `netrelay.c`), checked the
 same way with coturn as the relay. Cloudflare's relay is not switched on.
+2027-01-02: the relay also when nothing comes from a member of the room
+(a firewall), a relay of one's own (coturn) handed out by the Worker with
+credentials that end after a day, a relay in the launcher's file, and
+[the steps after choosing](#after-the-choice-the-steps) between the two.
 
 ## Using it
 
@@ -44,8 +48,8 @@ What to look for in the log (`gfx.log` / standard error):
 | `MKGP2PC_LINK_ROOM` | room name, any text (sent percent-encoded, UTF-8). Whoever knows it can join, so it is also the password |
 | `MKGP2PC_LINK_SERVER` | address of the rendezvous server, `https://...` (or `http://` for tests) |
 | `MKGP2PC_LINK_STUN` | `host:port[,host:port]`, default `stun.cloudflare.com:3478,stun.cloudflare.com:53`. The second is only asked to see what kind of router this is |
-| `MKGP2PC_LINK_RELAY` | `auto` (default): use a relay only behind a symmetric router; `1` always; `0` never |
-| `MKGP2PC_LINK_TURN`, `_TURN_USER`, `_TURN_PASS` | a TURN relay `host:port` and its credentials, instead of the one the rendezvous server hands out |
+| `MKGP2PC_LINK_RELAY` | `auto` (default): use a relay only when direct does not get through (a symmetric router, or nothing from a member of the room in 12 s); `1` always; `0` never. Launcher file: `relay=` |
+| `MKGP2PC_LINK_TURN`, `_TURN_USER`, `_TURN_PASS` | a TURN relay `host:port` and its credentials, instead of the one the rendezvous server hands out. Launcher file: `turn=`, `turn_user=`, `turn_pass=` (in `[settings]` of `mkgp2-pc.ini`, no field in the window) |
 
 ## Setting up the server (once, by whoever hosts it)
 
@@ -193,7 +197,7 @@ room, others listed but none heard; census.md 79).
   been tried. IPv6 between such lines would avoid NAT altogether and is the
   obvious next step.
 
-## The relay (TURN), for symmetric routers
+## The relay (TURN), when direct does not get through
 
 A cabinet whose router turned out symmetric (step 2) asks a TURN server
 (RFC 8656; `port/platform/triforce/netrelay.c`) for an address of its own
@@ -215,12 +219,32 @@ Where the relay comes from, first found wins:
                                      `turn <host> <port> <user> <pass>`
                                      when it has a relay to hand out
 
-`MKGP2PC_LINK_RELAY=auto` (default) uses the relay only behind a
-symmetric router, `1` always (some firewalls block hole punching
-outright), `0` never.
+`MKGP2PC_LINK_RELAY=auto` (default) uses the relay only when direct does
+not get through: behind a symmetric router, or when a member of the room
+has sent nothing in 12 s since its address came (a firewall that drops
+datagrams it did not ask for; every member sends an announcement a
+second). The log says `relay: nothing came from cabinet N at A:P in 12 s;
+this cabinet asks for the relay`. The other side usually notices the same
+a moment later and asks too; the two then talk relay to relay. `1` uses
+the relay always, `0` never. When neither the settings nor the server
+name a relay, nothing changes: the cabinet keeps trying direct, as before
+(since 2027-01-02, census.md 133).
 
-The Worker hands out Cloudflare's relay (Cloudflare Realtime TURN) only
-when it has the secrets `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` of a TURN
+A relay named in the settings is asked with `&relay=1` too, so that the
+rendezvous server lets the cabinet name the relay's address; the server
+allows only the relay addresses it knows (`RELAY_ADDRESSES`, see below),
+otherwise the log says `room: bad address: not the one this request came
+from`.
+
+The Worker hands out a relay in one of two ways, and none without
+settings. With the var `TURN_SERVER` (`host:port` of one's own coturn) and
+the secret `TURN_SECRET` (that coturn's `static-auth-secret`) it makes the
+credentials itself, in the way coturn's `use-auth-secret` checks them: the
+user name is the time they end and `:mkgp2pc`, the password the base64 of
+HMAC-SHA1 over the user name with the secret. They end after a day; the
+secret never leaves the Worker; `src/worker.test.js` checks this without
+Cloudflare. That one wins when both kinds are set. Cloudflare's relay
+(Cloudflare Realtime TURN) it hands out only when it has the secrets `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` of a TURN
 key; it then generates one set of credentials per room (valid 24 h,
 renewed after 12 h). Without them, as deployed now, it never answers a
 `turn` line and nothing changes. Setting up a TURN key and putting the
@@ -242,6 +266,52 @@ through the relay at A:P`, `relay: datagrams to A:P go through the relay`;
 `relay: refused (error 401, the credentials)` and `no answer from the
 relay server` when it does not work (tried again every 30 s).
 
+## After the choice: the steps
+
+Nothing of this is done yet; the live Worker hands out no relay. Either
+way, the players need nothing new: a build from 2027-01-02 on asks the
+room's server for the relay by itself when direct does not get through.
+
+With Cloudflare's relay:
+
+1. Cloudflare dashboard, Realtime, TURN: create a TURN key.
+2. In `port/server/rendezvous`: `npx wrangler secret put TURN_KEY_ID`
+   and `npx wrangler secret put TURN_KEY_API_TOKEN` with its id and
+   secret. They take effect at once.
+3. Try it with two PCs, one with `relay=1` in its `mkgp2-pc.ini`: its
+   `gfx.log` says `relay: this cabinet is reached through the relay at
+   A.B.C.D:port`. If the other side says `room: bad address`, add that
+   address as described in "Updating the server".
+4. Watch the usage in Cloudflare's TURN analytics (identifier `mkgp2pc`):
+   1000 GB a month free, then $0.05 per GB.
+
+With a server of one's own (a small VPS with a public IPv4 address):
+
+1. `apt install coturn`, and in `/etc/turnserver.conf`:
+   `listening-port=3478`, `fingerprint`, `use-auth-secret`,
+   `static-auth-secret=<a long random text>`, `realm=mkgp2pc`,
+   `no-tcp-relay`, `no-tls`, `no-dtls`, `no-cli`,
+   `denied-peer-ip=10.0.0.0-10.255.255.255` (and the other private
+   ranges), `total-quota=20`. Open UDP 3478 and the relay ports
+   (`min-port`/`max-port`, for example 49152-49300) in its firewall.
+2. In `port/server/rendezvous`: `npx wrangler secret put TURN_SECRET`
+   with the same text, and `npx wrangler deploy --var
+   TURN_SERVER:<its IPv4 address>:3478`. With a name instead of an
+   address, also `--var RELAY_ADDRESSES:<its IPv4 address>`.
+3. Try it as step 3 above; coturn's log shows the allocation.
+4. What it costs is the server's traffic: about 100 MB an hour of racing
+   for each relayed player (below).
+
+Keep the key, the secret and the generated credentials out of the
+repository: they live only as Worker secrets (`wrangler secret put`,
+never in `wrangler.toml`). The game writes none of them where others may
+read them: its log prints no user name or password, and the dump
+folders' `state.txt` has `hidden MKGP2PC_LINK_ROOM`,
+`hidden MKGP2PC_LINK_TURN_USER`, `hidden MKGP2PC_LINK_TURN_PASS` (and
+any MKGP2* name with PASS, SECRET or TOKEN) in place of their values
+(`port/platform/include/mkgp2pc/secret_env.h`). A password typed into
+`mkgp2-pc.ini` stays in that file; do not send it along with a log.
+
 ## The test rig
 
 `port/server/rendezvous/test/net.sh` (root, needs `iproute2` and `iptables`)
@@ -251,6 +321,10 @@ builds this out of network namespaces:
                                             \_ r2 (203.0.113.12) -- h2 (192.168.2.2)
 
 `HOMES=3` or `HOMES=4` adds r3/h3 and r4/h4 (203.0.113.13, .14).
+`BLOCK_DIRECT=1` makes every router drop what goes to another home, so
+only a relay at 203.0.113.1 links them. `port/tools/link_conditions.py
+--netns` runs copy K in hK (control ports through socat), with `--set
+NAME=VALUE` for the room, the server and a relay.
 `NAT1=random` ... `NAT4=random` makes that router a symmetric one.
 `test/run.sh SECONDS` (with `ISO=`) starts the servers and one copy in h1
 and h2. `TURN=1` also runs coturn's `turnserver` (`apt install coturn`) on
@@ -275,5 +349,7 @@ Results 2026-11-12, relay rows 2026-12-30:
 | both symmetric, `TURN=1` | both get relayed addresses; connected through the relay both ways, 6 minutes without a break (allocation refreshed at 5 min, channels every 2 min) |
 | no room, two copies on one PC | found by announcements as before |
 | `homes.py`: three and four homes, 2 and 4 symmetric (relayed), the others direct (2026-12-31) | before: the first game linked, in the second every relayed copy stayed out (the relay answered 437 to every new allocation, asked for every frame); now three games in a row with three players, and two with four over 80 ms round trip, 40 ms jitter and 2 % loss (census.md 82) |
+| `link_conditions.py --netns --copies 2` and `4`, `net.sh BLOCK_DIRECT=1` (no datagram from one home to another), coturn with `use-auth-secret`, the server making credentials from its secret (2027-01-02) | every copy noticed after 12 s that nothing came, asked for the relay and was linked through it; a whole race, all copies agree on ranks and laps, times within 0.014 s. Input delay of the item button the same as direct (66-83 ms with relay, 65-84 ms direct, 4 copies): the relay's own work adds nothing to measure here, the extra is only the way to the relay and back (census.md 133) |
+| the same with the relay named in the settings (`MKGP2PC_LINK_TURN`, credentials made by hand), 2 copies, 80 ms round trip, 10 ms jitter, 1 % loss (2027-01-02) | before: the credentials of the settings were lost (copied onto themselves) and the server refused the relay's address; each copy raced alone. Now linked through the relay, a whole race, item button 190 ms on the client |
 | `stranger.py`: a copy alone in a room, h3 not in it (2026-12-31) | 920 datagrams of every kind for every cabinet: none taken in, 880 counted as not understood, the 40 STUN answers ignored (census.md 88) |
 | launcher's network versus (2026-12-30), both keep ports | before: both took cabinet 1, the server said "taken", nobody met, each raced alone; now numbers 1 and 2, one race of two karts, also with 50 ms, 60 ms jitter and 3 % loss and with the second player starting 50 s later |

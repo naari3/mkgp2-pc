@@ -5557,3 +5557,49 @@ PR 366 to 377 since `4ffe073aa` (section 127).
   (crash reports) and 377 (the picture program only); the pictures and the Wine check are of this commit's files.
 - Wine: `windows_check.py --build` on fresh builds, every check.
 - Not tried: real Windows.
+
+## 133. The relay when direct does not get through, and a relay of one's own (2027-01-02)
+
+Linux only (network namespaces, nogfx build), the Windows exe's code under
+Wine only through net_check.py. Whether the live server uses Cloudflare's
+relay or one of its own is the owner's choice; neither is set up
+(internet_play.md, "After the choice").
+
+- **When to relay.** Before, a cabinet relayed only behind a symmetric
+  router. Behind a firewall that drops every datagram it did not ask for,
+  direct never got through and nothing changed. Now a member of the room
+  that has sent nothing for 12 s after its address came makes the cabinet
+  ask for the relay (`MKGP2PC_LINK_RELAY=auto`, netmeet.c `NO_DIRECT_MS`;
+  netlink.c tells netmeet.c what it heard). With no relay named anywhere,
+  everything stays as before.
+- **A relay of one's own.** The Worker hands out coturn credentials made
+  from a shared secret (`TURN_SERVER`, `TURN_SECRET`; room.js
+  `relayFromSecret`) that end after a day; `src/worker.test.js` runs
+  index.js under Node with both kinds of relay, in CI.
+- **A relay in the settings.** It was broken since PR 178: the user name
+  and password were read into the buffers that `turn_found` copies into
+  and compares with, so they ended up empty and the relay was never
+  asked. And the room refused the relay's address, because the request
+  left out `relay=1`. Both fixed. The launcher passes `relay`, `turn`,
+  `turn_user` and `turn_pass` from `mkgp2-pc.ini`.
+- **Measured** with `link_conditions.py --netns` and `net.sh
+  BLOCK_DIRECT=1`:
+  - 2 and 4 copies through coturn, each a whole race. The copies agree on
+    ranks and laps and their times are within 0.014 s.
+  - The item button comes back after 66-83 ms relayed and 65-84 ms direct
+    with 4 copies, so the relay adds nothing measurable here. On real
+    lines the extra is the detour to the relay.
+  - With the relay from the settings over 80 ms, 10 ms jitter and 1 %
+    loss: a whole race, the item button at 190 ms on the client.
+  - `link_conditions.py` now fails when the copies are not in one race.
+    Before, two copies racing alone passed, as "agree".
+- **Secrets.** The dump folders' `state.txt` (gfx and nogfx) writes
+  `hidden NAME` for the room name, the relay's user and password, and any
+  MKGP2* name with PASS, SECRET or TOKEN in it. Checked with a recording
+  and a crash: none of the values appear in any file written. The log
+  never printed them.
+- **PR 376 follow-up (lane 2's reading).** A report cut off by the time
+  limit now tells the first process it is incomplete, so on Windows that
+  process logs it and keeps `dumps/ended_*.log`. Before, it was marked
+  complete. Cut before the folder exists, it names none. The start of the
+  part is kept in 32 bits, so the watch thread always reads it whole.

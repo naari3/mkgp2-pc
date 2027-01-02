@@ -27,6 +27,8 @@ int mkgp2pc_meet_send(uintptr_t socket_, const uint8_t* d, int n, const void* to
 /* With a room: 0 for a sender (address in network order) that is neither a
  * member of the room nor on this PC or LAN. Without a room always 1. */
 int mkgp2pc_meet_allows(uint32_t host);
+/* A datagram from a member of the room came (netlink.c, after meet_allows). */
+void mkgp2pc_meet_heard(uint32_t host, uint64_t now);
 
 /* What the room looks like, for the game's screens; *others: the other
  * members the server listed last. */

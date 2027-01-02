@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test src/room.test.js",
+    "test": "node --test src/room.test.js src/worker.test.js",
     "local": "node src/local.js",
     "deploy": "wrangler deploy"
   }

@@ -1,7 +1,7 @@
 // node --test port/server/rendezvous/src/room.test.js
 import test from "node:test";
 import assert from "node:assert/strict";
-import { RoomState, plainIpv4, relayAddressesOf, relayFromIceServers, relayOf, roomOf, STALE_MS } from "./room.js";
+import { RoomState, plainIpv4, relayAddressesOf, relayFromIceServers, relayFromSecret, relayOf, roomOf, STALE_MS } from "./room.js";
 
 const q = (o) => new URLSearchParams(o);
 
@@ -111,4 +111,18 @@ test("an empty room is empty after its members went silent", () => {
   r.handle(q({ token: "aaaaaaaa" }), 0);
   r.sweep(STALE_MS + 1);
   assert.equal(r.empty, true);
+});
+
+test("credentials for a TURN server of one's own end at the given time and do not show the secret", async () => {
+  // HMAC-SHA1("not-a-real-secret", "1798934400:mkgp2pc"), base64, worked out by Python's hmac module
+  const r = await relayFromSecret("turn.example.net:3479", "not-a-real-secret", 1798848000000, 86400);
+  assert.deepEqual(r, { host: "turn.example.net", port: 3479, user: "1798934400:mkgp2pc", pass: "jW1YWeEPfoX56zo1WKcKFNa/hrU=" });
+  assert.equal((await relayFromSecret("203.0.113.1", "s", 0, 60)).port, 3478);
+  assert.equal(await relayFromSecret("", "s", 0, 60), null);
+  assert.equal(await relayFromSecret("turn.example.net", "", 0, 60), null);
+  assert.equal(await relayFromSecret("a b:1", "s", 0, 60), null);
+  assert.equal(await relayFromSecret("host:70000", "s", 0, 60), null);
+  const text = new RoomState().handle(q({ token: "aaaaaaaa", relay: "1" }), 0, r).text;
+  assert.ok(!text.includes("not-a-real-secret"));
+  assert.match(text, /^turn turn\.example\.net 3479 1798934400:mkgp2pc \S+$/m);
 });
