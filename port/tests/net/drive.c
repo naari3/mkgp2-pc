@@ -39,6 +39,7 @@ int mkgp2pc_journal_playing(void) { return 0; } /* linkjournal.c: nothing is kep
 uint64_t mkgp2pc_journal_answer(int tag, uint64_t value) { return (void)tag, value; }
 volatile int mkgp2pc_full_speed; /* port/platform/debug/control.c */
 void mkgp2pc_race_tally(int slot, int what) { (void)slot, (void)what; } /* port/platform/debug/debug.c */
+void mkgp2pc_race_tally_add(int slot, int what, int n) { (void)slot, (void)what, (void)n; }
 int mkgp2pc_car_replay_hit(void* car, int id) { return (void)car, (void)id, 0; } /* car.cpp's patch */
 void* g_carObjects[4];
 unsigned char g_namCam[0x400], g_isCommHost[8], g_pcbBroadcastSlot[0x400], g_raceTimeRemaining[8], g_syncTarget[8], g_vsMyPcb[8];

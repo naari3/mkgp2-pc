@@ -101,7 +101,9 @@ def kill_group(p):
 
 
 TALLY_KINDS = ("used", "hit_given", "hit_taken", "blocked", "hops", "boxes",
-               "touched", "replayed", "missed", "unseen")  # the last four: MKGP2PC_LINK_HITS=owner, per screen
+               "touched", "replayed", "missed", "unseen",  # MKGP2PC_LINK_HITS=owner, per screen
+               "use_waits", "use_ms",  # own kart: item button down to the use
+               "use_dropped")  # a use said by the kart's cabinet, not made here
 
 
 def tally(c):
@@ -383,19 +385,26 @@ class Soak:
             if tv:
                 # what the game counted for each kart: items used, items of
                 # the kart that hit, hits taken, hits the drift's shield took
-                karts_in = [i for i in range(4) if any(t.get(i, (0,) * 10)[:6] != (0,) * 6 for t in tv)]
+                karts_in = [i for i in range(4) if any(t.get(i, (0,) * 13)[:6] != (0,) * 6 for t in tv)]
                 six = [{i: v[:6] for i, v in t.items()} for t in tv]
                 agree = len(tv) == n and all(t == six[0] for t in six[1:])
-                total = [sum(tv[0].get(i, (0,) * 10)[j] for i in karts_in) for j in range(4)]
+                total = [sum(tv[0].get(i, (0,) * 13)[j] for i in karts_in) for j in range(4)]
                 line += "; items used %d, hit %d, taken %d, shield %d: " % tuple(total)
                 if agree:
                     line += "every copy counted the same"
                 else:
                     self.apart += 1
                     line += "copies COUNTED APART " + " | ".join(
-                        f"copy {ks[k] + 1}: " + " ".join("%d:%s" % (i, "/".join(map(str, tallies[k].get(i, (0,) * 10)[:6]))) for i in karts_in)
+                        f"copy {ks[k] + 1}: " + " ".join("%d:%s" % (i, "/".join(map(str, tallies[k].get(i, (0,) * 13)[:6]))) for i in karts_in)
                         for k in sorted(tallies) if tallies.get(k))
-                own = [sum(t.get(i, (0,) * 10)[j] for t in tv for i in range(4)) for j in range(6, 10)]
+                own = [sum(t.get(i, (0,) * 13)[j] for t in tv for i in range(4)) for j in range(6, 10)]
+                waits = [sum(v[10] for v in t.values()) for t in tv]
+                if sum(waits):
+                    # each copy counts these for its own kart only: item button down to the item going
+                    line += "; own item button to use %.0f ms" % (sum(sum(v[11] for v in t.values()) for t in tv) / sum(waits))
+                unmade = sum(v[12] for t in tv for v in t.values())
+                if unmade:
+                    line += "; uses said but not made %d" % unmade
                 if any(own):
                     # MKGP2PC_LINK_HITS=owner, summed over the screens
                     line += "; hits of karts driven elsewhere: touched %d, said by their cabinet %d, " \
