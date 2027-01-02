@@ -148,7 +148,9 @@ class Leave(Soak):
                         ended[k] = time.time()
                         if coin is not None and coin(k):
                             cs[k].send("coin")   # for the next race, before the screens after this one
-                    if k in ended and seen[k].get("flow") == "4":
+                    # the newest view in the race (the race ends when every
+                    # kart is at the goal, so the last one holds them all)
+                    if seen[k].get("flow") == "4" and seen[k].get("race_started") == "1":
                         v = karts(cs[k])
                         if v:
                             held[k] = v
