@@ -5462,3 +5462,29 @@ executable, which it used to leave as it was (1,387 rows against 1,400).
 
 Pictures: screen_check.py boot, gp, menus, card, test at 4:3, 0 pixels
 differ from 4ffe073aa.
+
+## 130. The repair of an older folder of enlarged pictures made safe (2027-01-02)
+
+Section 128's repair rewrote pictures in place of the old ones, kept nothing,
+could take somebody's own picture for an old one, and ran with every core also
+in a race. A folder an outside enlarger made takes its owner an hour, so now
+what is replaced is kept, and the rest as in
+[`hires_textures.md`](hires_textures.md) ("Bringing an older folder up to
+date"). Tried on Linux, with a folder of the version before (15,659 pictures,
+built-in filter); a folder made by the neural enlarger is not in the cloud:
+
+| | |
+| --- | --- |
+| Whole run | 8,098 pictures replaced, 112 added, 5 s with 3 threads; the result as section 128's but for the lights: 23 keep the picture they had (less than 3 of 255 apart on average), and the three below |
+| `--restore` | every file byte for byte the old one |
+| Killed (SIGKILL) six times at different moments, then run through | no broken picture, result byte for byte that of one run |
+| 150 MB free; read-only disk; folder above not writable | nothing replaced, said in the log and the menu |
+| 164 pictures drawn over (mirrored or thickened characters, other colours, turned) | 157 untouched; 7 were so like the original that they passed: 6 got the edge of their alpha, 1 light its empty part |
+| 62 pictures as an enlarger makes them (twice the size again, sharpened, noise) | repaired, opaque texels changed by at most 1 of 255 |
+| Race during a repair (slowed down so that it lasts) | no file and no CPU time from the loading to the results, and in the attract loop's race; goes on in the menus |
+| Frame time in the boot and title screens, normal speed, with and without the repair | median 16.7 ms, 99 % 16.9 ms for both |
+| Game killed during it | the program ends too |
+
+Also repaired: three textures of added light among the sprites (the glow of
+the item choice and the count-down) were still filled in their empty part, in new
+folders too.

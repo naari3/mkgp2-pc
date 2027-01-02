@@ -70,6 +70,7 @@ int mkgp2pc_hires_on(void);
 void mkgp2pc_hires_set(int on);
 /* high-resolution pictures that could not be read since hires was switched on */
 unsigned mkgp2pc_hires_unread(void);
+int mkgp2pc_hires_maker_failed(void);
 int mkgp2pc_shadow_smooth(void);
 void mkgp2pc_shadow_smooth_set(int on);
 
