@@ -226,7 +226,27 @@ mkgp2_aurora_changed(aurora_gx gx/texture.cpp
   if (!handle) {
     if (!keys.has_value()) {
       keys = hash_texture_source(obj, nullptr, BuildSourceKeyForDebug);
-]=])
+]=]
+  # Textures made while a scene loads (gx_shim.cpp, "Textures made while
+  # loading"): made as at a draw, but kept only by their content, so that the
+  # first draw finds them instead of handing them to the GPU in the race.
+  [=[void end_frame() noexcept {
+  const auto streamingStats]=] [=[uint64_t mkgp2pc_make_ahead(const GXTexObj* texObj, const GXTlutObj* tlutObj) noexcept {
+  GXTexObj_ obj = *reinterpret_cast<const GXTexObj_*>(texObj);
+  obj.set_no_cache(true);
+  const uint64_t before = s_stats.uploadBytes;
+  if (tlutObj != nullptr) {
+    GXTlutObj_ tlut = *reinterpret_cast<const GXTlutObj_*>(tlutObj);
+    tlut.set_no_cache(true);
+    (void)resolve_static_palette_texture(obj, tlut);
+  } else {
+    (void)resolve_static_texture(obj);
+  }
+  return s_stats.uploadBytes - before;
+}
+
+void end_frame() noexcept {
+  const auto streamingStats]=])
 
 if (MINGW)
   # link_census.py --gfx --os windows compiles the glue itself (it has to

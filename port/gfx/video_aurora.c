@@ -2515,14 +2515,46 @@ static void hitch_log(void) {
  * loading frames, a frame's worth at a time (a linked race at real speed
  * handed over 0 KB while running, census.md 84).
  */
-unsigned mkgp2pc_hires_ask(void);     /* gx_shim.cpp */
+unsigned mkgp2pc_hires_ask(int racing, int demo); /* gx_shim.cpp */
 unsigned mkgp2pc_hires_pending(void); /* gx_shim.cpp */
 int mkgp2pc_netlink_enabled(void);    /* port/platform/triforce/netlink.c */
 static unsigned s_hiresAsked, s_hiresLiveFrames;
+unsigned mkgp2pc_hires_ask_later(int demo); /* gx_shim.cpp */
 static void hires_ask(void) {
-  if (s_inFrame) {
-    s_hiresAsked += mkgp2pc_hires_ask();
+  static bool askedLater;
+  bool live = g_frameHooks.begin != NULL;
+  if (!live) {
+    askedLater = false;
   }
+  if (s_inFrame) {
+    int flow = mkgp2pc_nav_current_flow();
+    int demo = flow != MKGP2PC_FLOW_RACE && flow != MKGP2PC_FLOW_CHALLENGE; /* the attract loop's race */
+    s_hiresAsked += mkgp2pc_hires_ask(live && s_hiresLiveFrames > 120, demo);
+    if (live && !askedLater && s_hiresLiveFrames <= 120 && (!demo || s_hiresLiveFrames >= 60)) {
+      /* the result screen's files, opened in earlier races (the flow
+       * becomes the race's some 20 frames into the loading; still the
+       * attract loop's at frame 60: its demo race) */
+      askedLater = true;
+      s_hiresAsked += mkgp2pc_hires_ask_later(demo);
+    }
+  }
+}
+/* Textures of the files loaded since, made ahead of their first draw in the
+ * frames of a loading scene: outside a race 3 ms a frame, in a race's first
+ * 120 frames (the course loading, no karts drawn yet) 8 ms; later in the race
+ * what is left is dropped (gx_shim.cpp, "Textures made while loading"). */
+unsigned mkgp2pc_tex_ahead(double budgetMs); /* gx_shim.cpp */
+void mkgp2pc_tex_ahead_drop(void);          /* gx_shim.cpp */
+static void tex_ahead(void) {
+  bool live = g_frameHooks.begin != NULL;
+  if (!s_inFrame) {
+    return;
+  }
+  if (live && s_hiresLiveFrames > 120) {
+    mkgp2pc_tex_ahead_drop();
+    return;
+  }
+  mkgp2pc_tex_ahead(live ? 8.0 : 3.0);
 }
 static void hires_wait(void) {
   bool live = g_frameHooks.begin != NULL;
@@ -2764,6 +2796,7 @@ void VIWaitForRetrace(void) {
     }
   }
   hires_ask();
+  tex_ahead();
   if (!held) {
     mkgp2pc_skip_draw = s_inFrame && !show_next_frame();
   }
