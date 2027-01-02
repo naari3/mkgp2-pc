@@ -59,6 +59,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <vector>
 
@@ -2300,6 +2301,7 @@ const char* hires_dir() {
  * goes on. What it says comes here. Nothing changes when the program or the
  * disc image is missing. */
 SDL_Process* sMaker; /* while it runs */
+std::atomic<bool> sMakerRuns; /* the same, for the loader threads */
 bool sMakerPaused;
 std::string sMakerSaid;
 int sMakerFailed; /* the pictures could not be kept or written */
@@ -2331,6 +2333,7 @@ void hires_make_sources(const char* dir) {
     fprintf(stderr, "hires: could not start %s: %s\n", exe.c_str(), SDL_GetError());
     return;
   }
+  sMakerRuns = true;
   sMakerPaused = false;
   sMakerFailed = 0;
   sMakerSaid.clear();
@@ -2420,6 +2423,14 @@ void mkgp2pc_hires_unreadable(const std::filesystem::path& png) noexcept {
   } catch (...) {
   }
 }
+/* Windows refuses to open a file in the moment another one takes its place. */
+bool mkgp2pc_hires_again(int tries) noexcept {
+  if (!sMakerRuns || tries >= 5) {
+    return false;
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  return true;
+}
 bool mkgp2pc_hires_queue_free() noexcept { return sHiresWaiting < HIRES_QUEUE; }
 void mkgp2pc_hires_release(uint64_t room) noexcept {
   if (room == UINT64_MAX) {
@@ -2492,6 +2503,7 @@ void mkgp2pc_hires_maker(int racing) {
   if (n == 0 && SDL_GetIOStatus(out) != SDL_IO_STATUS_NOT_READY) { /* it has ended */
     SDL_DestroyProcess(sMaker);
     sMaker = nullptr;
+    sMakerRuns = false;
   }
 }
 /* for the menu's note: 1 when the folder could not be brought up to date */
