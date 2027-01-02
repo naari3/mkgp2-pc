@@ -892,7 +892,7 @@ Measured as in "Items seen apart", three races each:
 | 2, 50 ms each way, 0..20 ms jitter, 5 % loss | off | 1 of 3 (the client's kart one use apart) | 0 of 3 | 116 to 129 ms | - |
 | 4, no delay | on | 3 of 3 | 3 of 3 | 0 ms | 0 |
 | 2, bad link as above | on | 1 of 3 (the client's kart 1 and 2 uses fewer on the host) | 3 of 3 | 0 ms | 0, 1, 2 |
-| 4, bad link as above | on | 1 of 3 (one kart, twice two karts, one or two uses apart) | 3 of 3 | 0 ms | 1, 0, 9 |
+| 4, bad link as above | on | 1 of 3 (twice two karts, each one use apart on one screen) | 3 of 3 | 0 ms | 0, 6, 6 |
 
 So the item button of a client's own kart acts at once, as its pedals do
 (without the switch it waits for the host's frame, as before), and the uses
