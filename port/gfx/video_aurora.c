@@ -538,6 +538,21 @@ void mkgp2pc_script_run(const char* cmd, uint32_t at); /* port/nogfx/input_scrip
  * MKGP2PC_MENU=plain, the game waits inside VIWaitForRetrace and the menu is
  * drawn over its last picture (port_ui.cpp). */
 static bool s_menuByGame;
+/* MKGP2PC_LINK_NOSTOP=1 (a trial, off by default): in a linked play the
+ * menu does not stop the game. It is drawn over the running game's frames,
+ * and the kart gets no input while it is open; the pause key does nothing
+ * there. Without the switch both stop this copy, and after 3 s the other
+ * cabinets cut the link (docs/port/cabinet_link.md, "When a cabinet
+ * leaves"). */
+static bool s_menuLive;
+static bool link_nostop(void) {
+  static int on = -1;
+  if (on < 0) {
+    const char* v = getenv("MKGP2PC_LINK_NOSTOP");
+    on = v != NULL && v[0] == '1';
+  }
+  return on && mkgp2pc_nav_linked_play();
+}
 static bool s_menuFrame; /* the frame that ends now was one of the stopped game */
 static int s_menuUnserved;
 static bool s_mainLoopRuns;
@@ -554,8 +569,13 @@ bool mkgp2pc_video_menu_frame(void) {
 static void menu_open(bool open) {
   if (open && !mkgp2pc_menu_is_open()) {
     const char* style = getenv("MKGP2PC_MENU");
-    s_menuByGame = s_mainLoopRuns && (style == NULL || strcmp(style, "plain") != 0);
+    s_menuLive = link_nostop();
+    s_menuByGame = !s_menuLive && s_mainLoopRuns && (style == NULL || strcmp(style, "plain") != 0);
     s_menuUnserved = 0;
+    if (s_menuLive) {
+      fprintf(stderr, "menu: opened over the running game at retrace %u (linked play, MKGP2PC_LINK_NOSTOP)\n",
+              (unsigned)s_retrace);
+    }
   }
   if (open) {
     /* nothing stays held down behind the menu */
@@ -573,6 +593,17 @@ void mkgp2pc_video_command(const char* cmd) { mkgp2pc_script_run(cmd, s_retrace 
  * boot checks) and in loops of its own (test mode) nobody would take one. */
 bool mkgp2pc_video_main_loop_runs(void) { return s_mainLoopRuns || (mkgp2pc_menu_is_open() && s_menuByGame); }
 unsigned mkgp2pc_nav_flow_ticks(void);
+
+/* The pause key. The control port's and the script's `pause` stop the game
+ * in a linked play too: tests use them to stand a copy still. */
+static void pause_key(void) {
+  if (!s_paused && link_nostop()) {
+    fprintf(stderr, "pause: not in a linked play (MKGP2PC_LINK_NOSTOP) at retrace %u\n", (unsigned)s_retrace);
+    return;
+  }
+  s_paused = !s_paused;
+  fprintf(stderr, "%s at retrace %u\n", s_paused ? "paused" : "resumed", (unsigned)s_retrace);
+}
 
 extern int (*mkgp2pc_script_extra)(const char* cmd);
 /* For the script command `overflow`: every call keeps a page of stack, and
@@ -593,6 +624,8 @@ static int script_extra(const char* cmd) {
   } else if (strcmp(cmd, "pause") == 0) {
     s_paused = !s_paused;
     fprintf(stderr, "script: %s at retrace %u\n", s_paused ? "paused" : "resumed", (unsigned)s_retrace);
+  } else if (strcmp(cmd, "pausekey") == 0) { /* the P key itself, with its rule in a linked play */
+    pause_key();
   } else if (strcmp(cmd, "step") == 0) {
     s_step = true;
   } else if (strcmp(cmd, "dump") == 0) {
@@ -879,8 +912,7 @@ static void input_event(const SDL_Event* e, int padAction, bool padDown) {
       break;
     case KEY_PAUSE:
       if (press) {
-        s_paused = !s_paused;
-        fprintf(stderr, "%s at retrace %u\n", s_paused ? "paused" : "resumed", (unsigned)s_retrace);
+        pause_key();
       }
       break;
     case KEY_STEP:
@@ -943,6 +975,11 @@ static void pad_action(int action, bool down) { input_event(NULL, action, down);
 static void keyboard_tick(void) {
   float padSteer = 0.0f, padAccel = 0.0f, padBrake = 0.0f;
   bool pad = mkgp2pc_pad_axes(&padSteer, &padAccel, &padBrake);
+  if (pad && mkgp2pc_menu_is_open()) {
+    /* the menu over the running game (MKGP2PC_LINK_NOSTOP): the controller
+     * works the menu, the kart gets nothing */
+    padSteer = padAccel = padBrake = 0.0f;
+  }
   /* What the development control port holds down counts like keys held
    * down (control.c): a button is down when either says so, and a wheel or
    * pedal position given there is taken like a controller's. */
@@ -2620,8 +2657,8 @@ static void hires_wait(void) {
  * the window, the menu and the control port are served here. The sound
  * and the clock stand still with the game (audio_musyx.c, os_min.c). */
 static void hold_while_stopped(bool menuFrame) {
-  stand_still(menuFrame || (s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame));
-  while ((s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame)) {
+  stand_still(menuFrame || (s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame && !s_menuLive));
+  while ((s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame && !s_menuLive)) {
     if (mkgp2pc_menu_is_open()) {
       /* The game's last picture stays (it is the copy the game made of its
        * frame buffer); each pass presents it again with the menu on top. */
@@ -2671,6 +2708,9 @@ void VIWaitForRetrace(void) {
     mkgp2pc_shadow_record_frame();
     mkgp2pc_gxlog_frame_end();
     mkgp2pc_debug_overlay_draw();
+    if (s_menuLive && mkgp2pc_menu_is_open()) {
+      mkgp2pc_menu_draw(); /* over the running game (MKGP2PC_LINK_NOSTOP) */
+    }
     aurora_end_frame();
     mkgp2pc_gxlog_frame_next();
     s_inFrame = false;
@@ -2722,7 +2762,7 @@ void VIWaitForRetrace(void) {
      * (keyboard_tick below), not one frame later. The cabinet's I/O board
      * likewise samples its inputs when the game asks, after the retrace. */
     pump_events();
-    if ((s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame)) {
+    if ((s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame && !s_menuLive)) {
       /* a pause that came in now stops the game before this frame, as one
        * from the first pass does, not one frame later */
       skip = true;
