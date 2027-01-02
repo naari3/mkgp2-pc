@@ -11,8 +11,15 @@
 //   mkgp2-hires --iso ... --export-sprites <folder>
 //   mkgp2-hires --iso ... --out ... --import-sprites <folder>
 //   mkgp2-hires --iso ... --out <folder> --index-only
-//                        only <folder>/sources.txt (which disc file holds which texture; every
-//                        run writes it), for a folder made by an older mkgp2-hires
+//                        brings a folder made by an older mkgp2-hires up to date without making its
+//                        pictures again: <folder>/sources.txt (which disc file holds which texture;
+//                        every run writes it), the text fonts' characters, which take seconds and are
+//                        made by the built-in filter always, and smaller levels that are missing. The
+//                        game runs this by itself.
+//   mkgp2-hires --iso ... --check <folder> [--pictures <folder>] [--models]
+//                        reduces every picture of the folder to the size of the game's own texture
+//                        and lists those that differ most (check.txt); --pictures: original and
+//                        enlarged side by side for the first 60
 //
 // Every texture palette file (*.tpl) on the disc is decoded and written back
 // enlarged as PNG, named the way Dolphin names custom textures, which is what
@@ -453,11 +460,13 @@ static std::vector<uint8_t> tex_decode(const Bytes& d, const Entry& e) {
             for (int k = 0; k < 4; k++) col[1][k] = t[k];
             for (int k = 0; k < 4; k++) {
               if (c0 > c1) {
-                col[2][k] = (2 * col[0][k] + col[1][k]) / 3;
-                col[3][k] = (2 * col[1][k] + col[0][k]) / 3;
+                col[2][k] = (5 * col[0][k] + 3 * col[1][k]) >> 3;
+                col[3][k] = (5 * col[1][k] + 3 * col[0][k]) >> 3;
               } else {
                 col[2][k] = (col[0][k] + col[1][k]) / 2;
-                col[3][k] = 0;
+                // not black as in a PC's DXT1: the console keeps the colour
+                // half way, and light that is added shows it
+                col[3][k] = col[2][k];
               }
             }
             col[3][3] = c0 > c1 ? 255 : 0;
@@ -763,7 +772,7 @@ static Plane enlarge_plane(const Plane& a, int scale, int rounds, float low, flo
   return up;
 }
 
-static Picture enlarge_sprite(const std::vector<uint8_t>& px, int w, int h, int scale, int fmt) {
+static Picture enlarge_sprite(const std::vector<uint8_t>& px, int w, int h, int scale, int fmt, bool fill = true) {
   // Block-compressed and 16-bit colour textures are mostly rendered
   // pictures: tightening edges hard there brings the compression blocks out.
   int rounds = 2;
@@ -771,7 +780,7 @@ static Picture enlarge_sprite(const std::vector<uint8_t>& px, int w, int h, int 
   if (fmt == 14) rounds = 1, low = 32, high = 96;
   if (fmt == 4) rounds = 1, low = 24, high = 64;
   Picture src = to_picture(px, w, h);
-  fill_unknown(src);
+  if (fill) fill_unknown(src);
   bool grey = src.c[0].v == src.c[1].v && src.c[0].v == src.c[2].v;
   Picture out;
   for (int k = 0; k < 4; k++) {
@@ -828,13 +837,34 @@ static Box ink_box(const Plane& cov, int cw, int ch) {
 }
 
 // A character's shape (coverage 0..1) enlarged: smooth interpolation, then
-// the soft edge narrowed around the half-coverage line, which is where the
-// eye puts the outline of the original bitmap. The shape stays the game's
-// own; gain 1 would be plain interpolation.
-static Plane enlarge_coverage(const Plane& cov, int scale, float gain) {
-  Plane up = resize(cov, cov.w * scale, cov.h * scale, BICUBIC);
+// the soft edge narrowed around the line half way between the darkest and the
+// brightest texel of the neighbourhood, which is where the eye puts the
+// outline of the original bitmap. At the outside of a stroke that is half
+// coverage; between two strokes of a dense character, where the original has
+// 0.6 or 0.8 and never nothing, it lies higher, and the gap stays open (a
+// fixed half filled it in). The shape stays the game's own; gain 1 would be
+// plain interpolation. The fonts' empty texels hold one level of 15: taken as
+// nothing.
+static Plane enlarge_coverage(const Plane& cov0, int scale, float gain) {
+  Plane cov = cov0;
+  for (auto& v : cov.v) v = std::max((v - 1 / 15.f) / (14 / 15.f), 0.f);
+  int W = cov.w * scale, H = cov.h * scale;
+  Plane up = resize(cov, W, H, BICUBIC), lo, hi;
   blur(up, scale * 0.25f);
-  for (auto& v : up.v) v = std::min(std::max((v - 0.5f) * gain + 0.5f, 0.f), 1.f);
+  {
+    Plane l0, h0;
+    local_range(cov, l0, h0);
+    lo = resize(l0, W, H, BILINEAR);
+    hi = resize(h0, W, H, BILINEAR);
+  }
+  blur(lo, scale * 0.5f);
+  blur(hi, scale * 0.5f);
+  for (size_t i = 0; i < up.v.size(); i++) {
+    float l = lo.v[i], h = hi.v[i], span = h - l, t = (std::min(std::max(up.v[i], l), h) - l) / std::max(span, 1e-3f);
+    float s = std::min(std::max((t - 0.5f) * gain + 0.5f, 0.f), 1.f);
+    float k = std::min(std::max((span - 0.05f) / 0.1f, 0.f), 1.f);
+    up.v[i] = std::min(std::max(l + span * (t + (s - t) * k), 0.f), 1.f);
+  }
   return up;
 }
 
@@ -895,7 +925,9 @@ static float likeness(const Plane& cand, const Plane& cov) {
 
 // --------------------------------------------------------------------- work
 
-static void write_png(const fs::path& path, const Picture& p, int channels = 4) {
+// With beside, the file is written under another name and renamed, for a folder
+// the game may be reading; a file that is in use stays as it is.
+static void write_png(const fs::path& path, const Picture& p, int channels = 4, bool beside = false) {
   int w = p.w(), h = p.h();
   std::vector<uint8_t> px((size_t)w * h * channels);
   for (int k = 0; k < channels; k++)
@@ -904,17 +936,60 @@ static void write_png(const fs::path& path, const Picture& p, int channels = 4) 
   int len = 0;
   unsigned char* png = stbi_write_png_to_mem(px.data(), w * channels, w, h, channels, &len);
   if (!png) fail("cannot encode %s", path.u8string().c_str());
-  FILE* f = open_file(path, "wb");
-  if (!f || fwrite(png, 1, len, f) != (size_t)len) fail("cannot write %s (disk full?)", path.u8string().c_str());
-  fclose(f);
+  fs::path to = path;
+  if (beside) to += ".new";
+  FILE* f = open_file(to, "wb");
+  if (!f || fwrite(png, 1, len, f) != (size_t)len) fail("cannot write %s (disk full?)", to.u8string().c_str());
+  if (fclose(f) != 0) fail("cannot write %s (disk full?)", to.u8string().c_str());
   STBIW_FREE(png);
+  if (beside) {
+    std::error_code ec;
+    fs::rename(to, path, ec);
+    for (int i = 0; ec && i < 20; i++) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      fs::rename(to, path, ec);
+    }
+    if (ec) fs::remove(to, ec);
+  }
 }
 
-static void write_with_mips(const fs::path& dir, const std::string& stem, Picture& p, int levels) {
-  write_png(dir / (stem + ".png"), p);
+// Alpha of a texture that is cut out (every texel either 0 or 255, drawn with
+// an alpha test). The game's edge runs from one texel's centre to the next.
+// Enlarged, its faint outer end reached a quarter of a texel further out, and
+// what passes the test there is nearly clear but still covers what is drawn
+// behind it later: a rim of the background round every hole. A steeper edge
+// with the same middle ends inside the game's.
+static const float CUT_GAIN = 1.6f;
+
+static bool is_cutout(const std::vector<uint8_t>& px) {
+  bool clear = false, full = false;
+  for (size_t i = 3; i < px.size(); i += 4) {
+    clear |= px[i] == 0;
+    full |= px[i] == 255;
+    if (px[i] != 0 && px[i] != 255) return false;
+  }
+  return clear && full;
+}
+
+// The same for the level that has the texture's own size: its alpha is the
+// texture's (reduced from the larger one, a faint texel stood round every hole).
+static void cut_edge(Plane& alpha, const std::vector<uint8_t>& px) {
+  if (alpha.v.size() * 4 == px.size()) {
+    for (size_t i = 0; i < alpha.v.size(); i++) alpha.v[i] = px[i * 4 + 3];
+    return;
+  }
+  for (auto& v : alpha.v) v = std::min(std::max((v - 127.5f) * CUT_GAIN + 127.5f, 0.f), 255.f);
+}
+
+// cutout: the texels of a texture that is cut out
+static void write_with_mips(const fs::path& dir, const std::string& stem, Picture& p, int levels, bool beside = false,
+                            const std::vector<uint8_t>* cutout = nullptr) {
+  if (cutout) cut_edge(p.c[3], *cutout);
+  write_png(dir / (stem + ".png"), p, 4, beside);
   for (int level = 1; level <= levels; level++) {
     for (int k = 0; k < 4; k++) p.c[k] = halve(p.c[k]);
-    write_png(dir / (stem + "_mip" + std::to_string(level) + ".png"), p);
+    if (cutout && p.c[3].v.size() * 4 >= cutout->size()) cut_edge(p.c[3], *cutout);
+    write_png(dir / (stem + "_mip" + std::to_string(level) + ".png"), p, 4, beside);
   }
 }
 
@@ -927,12 +1002,15 @@ struct Tex {
   bool model = false, mipped = false;
   int wrapS = 0, wrapT = 0;
   bool course = false;  // used by a course's own archive
+  // some material shows its colour whatever the alpha says (light that is added
+  // to the picture), or it has no alpha of its own: its empty texels stay black
+  bool colourAlone = false;
 };
 
 struct Options {
-  std::string iso, out, exportDir, importDir, only, ai, aiModels, work, tool;
+  std::string iso, out, exportDir, importDir, only, ai, aiModels, work, tool, checkDir, picturesDir;
   int scale = 2, scaleCourses = 0, jobs = 0, tile = 0;
-  bool download = false, models = false, indexOnly = false;
+  bool download = false, models = false, indexOnly = false, beside = false;
 };
 
 static const int MODEL_PAD = 4;     // texels of surrounding added to a model texture before enlarging
@@ -1017,7 +1095,7 @@ static std::vector<uint8_t> with_surroundings(const Tex& t, const std::vector<ui
 static Picture enlarge_model(const Tex& t, const std::vector<uint8_t>& px, int scale) {
   int w = t.e.w, h = t.e.h, P = MODEL_PAD, W = w + 2 * P, H = h + 2 * P;
   std::vector<uint8_t> padded = with_surroundings(t, px, P);
-  Picture big = enlarge_sprite(padded, W, H, scale, t.e.fmt);
+  Picture big = enlarge_sprite(padded, W, H, scale, t.e.fmt, !t.colourAlone);
   Picture out;
   for (int k = 0; k < 4; k++) {
     out.c[k] = Plane(w * scale, h * scale);
@@ -1028,6 +1106,13 @@ static Picture enlarge_model(const Tex& t, const std::vector<uint8_t>& px, int s
   return out;
 }
 
+// Smaller levels of a model texture whose original has them: all the way down.
+static int mip_levels(const Tex& t, int scale) {
+  int levels = 0;
+  for (int m = std::min(t.e.w, t.e.h) * scale; m > 4; m /= 2) levels++;
+  return levels;
+}
+
 static void do_sprite(const Tex& t, const Options& o, const fs::path& outDir, int scale, bool allowImport) {
   std::vector<uint8_t> px = tex_decode(*t.data, t.e);
   int w = t.e.w, h = t.e.h;
@@ -1036,7 +1121,7 @@ static void do_sprite(const Tex& t, const Options& o, const fs::path& outDir, in
     // alpha (when it is not the same everywhere) as a grey one
     int P = t.model ? MODEL_PAD_AI : 0;
     Picture p = P ? to_picture(with_surroundings(t, px, P), w + 2 * P, h + 2 * P) : to_picture(px, w, h);
-    fill_unknown(p);
+    if (!t.colourAlone) fill_unknown(p);
     write_png(upath(o.exportDir) / (t.model ? "models-rgb" : "rgb") / (t.stem + ".png"), p, 3);
     bool flat = true;
     for (size_t i = 0; i < (size_t)w * h && flat; i++) flat = px[i * 4 + 3] == px[3];
@@ -1061,11 +1146,11 @@ static void do_sprite(const Tex& t, const Options& o, const fs::path& outDir, in
     // of a course shimmer.
     levels = scale >= 4 ? 1 : 0;
     if (t.mipped) {
-      levels = 0;
-      for (int m = std::min(w, h) * scale; m > 4; m /= 2) levels++;
+      levels = mip_levels(t, scale);
     }
   }
-  write_with_mips(t.model ? outDir / "models" : outDir, t.stem, big, levels);
+  write_with_mips(t.model ? outDir / "models" : outDir, t.stem, big, levels, o.beside,
+                  t.model && is_cutout(px) ? &px : nullptr);
 }
 
 struct GlyphJob {
@@ -1076,8 +1161,6 @@ struct GlyphJob {
   bool hasBig = false;
   int bcw = 0, bch = 0;
   Tex bigMain;
-  bool bigHasOutline = false;
-  Tex bigOutline;
 };
 
 static void planes_of(const Tex& t, Plane& intensity, Plane& alpha) {
@@ -1098,11 +1181,11 @@ static void planes_of(const Tex& t, Plane& intensity, Plane& alpha) {
 // of the same character when that, reduced to 16, is the same drawing (kana
 // and kanji are; the Latin letters and digits of the two fonts are different
 // designs). Otherwise its own bitmap is enlarged.
-static bool do_glyph(const GlyphJob& j, const fs::path& outDir) {
+static bool do_glyph(const GlyphJob& j, const fs::path& outDir, bool beside = false) {
   Plane cov, unused;
   planes_of(j.main, cov, unused);
   int w = cov.w, h = cov.h;
-  Plane drawn, oi, oa;
+  Plane drawn;
   bool larger = false;
   if (j.hasBig) {
     Plane bcov;
@@ -1121,12 +1204,6 @@ static bool do_glyph(const GlyphJob& j, const fs::path& outDir) {
       if (likeness(cand, cov) >= LIKENESS) {
         drawn = cand;
         larger = true;
-        if (j.hasOutline && j.bigHasOutline) {
-          Plane bi, ba;
-          planes_of(j.bigOutline, bi, ba);
-          oi = from_larger(enlarge_coverage(bi, FONT_SCALE, OUTLINE_GAIN), sb, db, w, h);
-          oa = from_larger(enlarge_coverage(ba, FONT_SCALE, OUTLINE_GAIN), sb, db, w, h);
-        }
       }
     }
   }
@@ -1135,20 +1212,19 @@ static bool do_glyph(const GlyphJob& j, const fs::path& outDir) {
   for (auto& v : drawn.v) v *= 255;
   p.c[0] = p.c[1] = p.c[2] = drawn;
   p.c[3] = Plane(drawn.w, drawn.h, 255);
-  write_with_mips(outDir, j.main.stem, p, 2);
+  write_with_mips(outDir, j.main.stem, p, 2, beside);
   if (j.hasOutline) {
-    if (oi.v.empty()) {
-      Plane i0, a0;
-      planes_of(j.outline, i0, a0);
-      oi = enlarge_coverage(i0, FONT_SCALE, OUTLINE_GAIN);
-      oa = enlarge_coverage(a0, FONT_SCALE, OUTLINE_GAIN);
-    }
+    // always the character's own: both fonts' outlines are as many texels wide,
+    // so the larger font's, brought to this size, was a third too thin
+    Plane i0, a0;
+    planes_of(j.outline, i0, a0);
+    Plane oi = enlarge_coverage(i0, FONT_SCALE, OUTLINE_GAIN), oa = enlarge_coverage(a0, FONT_SCALE, OUTLINE_GAIN);
     for (auto& v : oi.v) v *= 255;
     for (auto& v : oa.v) v *= 255;
     Picture q;
     q.c[0] = q.c[1] = q.c[2] = oi;
     q.c[3] = oa;
-    write_with_mips(outDir, j.outline.stem, q, 2);
+    write_with_mips(outDir, j.outline.stem, q, 2, beside);
   }
   return larger;
 }
@@ -1274,6 +1350,7 @@ static Work collect(Disc& disc, const Options& o) {
       wk.sources.insert({base, stem});
       if (!seen.insert(stem).second) continue;
       Tex t{data, e, stem};
+      t.colourAlone = e.fmt == 0 || e.fmt == 1;  // I4, I8: the alpha is the colour
       auto g = glyphOf.find(base);
       if (g != glyphOf.end()) {
         std::string key = g->second.outline ? base.substr(0, base.size() - 6) + ".tpl" : base;
@@ -1283,15 +1360,10 @@ static Work collect(Disc& disc, const Options& o) {
       }
     }
   }
-  // the 24 pixel font's textures of each character, for the 16 pixel font
+  // the 24 pixel font's texture of each character, for the 16 pixel font
   std::map<int, const Found*> bigMain;
-  std::map<int, const Found*> bigOutline;
   for (auto& m : glyphMain)
-    if (m.second.g.cls == 24) {
-      bigMain[m.second.g.ch] = &m.second;
-      auto o2 = glyphOutline.find(m.first);
-      bigOutline[m.second.g.ch] = o2 != glyphOutline.end() ? &o2->second : nullptr;
-    }
+    if (m.second.g.cls == 24) bigMain[m.second.g.ch] = &m.second;
   std::set<std::string> usedOutlines;
   for (auto& m : glyphMain) {
     GlyphJob j;
@@ -1310,10 +1382,6 @@ static Work collect(Disc& disc, const Options& o) {
         j.bcw = b->second->g.cw;
         j.bch = b->second->g.chh;
         j.bigMain = b->second->t;
-        if (bigOutline[j.g.ch]) {
-          j.bigHasOutline = true;
-          j.bigOutline = bigOutline[j.g.ch]->t;
-        }
       }
     }
     wk.glyphs.push_back(j);
@@ -1460,16 +1528,18 @@ static void dat_textures(const Bytes& d, std::vector<Tex>& out, std::set<std::st
     found[at] = tex;
   }
   std::set<uint32_t> used;
+  // drawn both ways somewhere: repeating wins, a clamped use shows less of the edge
+  auto merge = [](int have, uint32_t now) { return now == 1 || have == 1 ? 1 : now == 2 || have == 2 ? 2 : 0; };
   for (auto& t : target) {
     auto f = found.find(t.second);
     if (f == found.end()) continue;
     used.insert(t.second);
     if (t.first >= 0x4C) {  // the texture object that points here
       uint32_t ws = be32(&b[t.first - 0x4C + 0x34]), wt = be32(&b[t.first - 0x4C + 0x38]);
-      // drawn both ways somewhere: repeating wins, a clamped use shows less of the edge
-      auto merge = [](int have, uint32_t now) { return now == 1 || have == 1 ? 1 : now == 2 || have == 2 ? 2 : 0; };
       if (ws <= 2) f->second.wrapS = merge(f->second.wrapS, ws);
       if (wt <= 2) f->second.wrapT = merge(f->second.wrapT, wt);
+      // its flags: bits 20 to 23 say what its alpha does, 0 nothing
+      if (ws <= 2 && wt <= 2 && (be32(&b[t.first - 0x4C + 0x40]) >> 20 & 15) == 0) f->second.colourAlone = true;
     }
   }
   for (uint32_t at : used) {
@@ -1484,9 +1554,15 @@ static void dat_textures(const Bytes& d, std::vector<Tex>& out, std::set<std::st
     if (seen.insert(tex.stem).second) {
       place[tex.stem] = out.size();
       out.push_back(tex);
-    } else if (course) {
-      auto at = place.find(tex.stem);
-      if (at != place.end()) out[at->second].course = true;
+    } else if (auto at = place.find(tex.stem); at != place.end()) {
+      // in another file too: what any of them needs (21 textures have smaller
+      // levels in one file and none in the file read first)
+      Tex& have = out[at->second];
+      have.course |= course;
+      have.mipped |= tex.mipped;
+      have.colourAlone |= tex.colourAlone;
+      have.wrapS = merge(have.wrapS, tex.wrapS);
+      have.wrapT = merge(have.wrapT, tex.wrapT);
     }
   }
 }
@@ -1517,7 +1593,7 @@ static void write_sources(const Work& wk, const fs::path& dir) {
   fs::path tmp = dir / ("sources.txt." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
   FILE* f = open_file(tmp, "wb");
   if (!f) fail("cannot write %s", tmp.u8string().c_str());
-  fprintf(f, "# mkgp2-hires sources 1: disc file, texture it holds (the game loads a file's textures when it opens it)\n");
+  fprintf(f, "# mkgp2-hires sources 2: disc file, texture it holds (the game loads a file's textures when it opens it)\n");
   for (auto& s : wk.sources) fprintf(f, "%s %s\n", s.first.c_str(), s.second.c_str());
   if (fclose(f) != 0) fail("cannot write %s", tmp.u8string().c_str());
   std::error_code ec;
@@ -1526,6 +1602,118 @@ static void write_sources(const Work& wk, const fs::path& dir) {
     fs::remove(tmp, ec);
     fail("cannot write %s", (dir / "sources.txt").u8string().c_str());
   }
+}
+
+// Has transparent texels an older program showed in another colour, beside
+// others: the black ones were filled, and CMPR's were read as black.
+static bool has_empty(const Tex& t) {
+  std::vector<uint8_t> px = tex_decode(*t.data, t.e);
+  size_t n = 0;
+  for (size_t i = 0; i < px.size(); i += 4) n += !px[i + 3] && (t.e.fmt == 14 || (!px[i] && !px[i + 1] && !px[i + 2]));
+  return n != 0 && n * 4 != px.size();
+}
+
+// The characters of a folder made before, by this program's filter. Only where
+// the folder has them as this program makes them (four times, with two
+// smaller levels): a folder from elsewhere keeps its own.
+static void update_folder(const Work& wk, const fs::path& dir, int threads, uint64_t budget) {
+  std::atomic<int> made{0};
+  run_jobs(wk.glyphs.size(), threads, budget, [&](size_t) { return (uint64_t)1; },
+           [&](size_t i) {
+             GlyphJob j = wk.glyphs[i];
+             auto ours = [&](const Tex& t) {
+               std::error_code ec;
+               int w = 0, h = 0, n = 0;
+               FILE* f = open_file(dir / (t.stem + ".png"), "rb");
+               if (!f) return false;
+               bool ok = stbi_info_from_file(f, &w, &h, &n) && w == t.e.w * FONT_SCALE && h == t.e.h * FONT_SCALE;
+               fclose(f);
+               return ok && fs::exists(dir / (t.stem + "_mip2.png"), ec);
+             };
+             if (!ours(j.main) || (j.hasOutline && !ours(j.outline))) return;
+             do_glyph(j, dir, true);
+             made++;
+           },
+           "fonts");
+  say("note %d of %d characters made again", made.load(), (int)wk.glyphs.size());
+
+  // Textures that are two things wrong in an older folder. Light whose
+  // empty texels were filled is made again, with the built-in filter (also in
+  // a folder of an outside enlarger: two dozen small ones); where the
+  // smaller levels were not made, they are reduced from the picture.
+  std::vector<const Tex*> all;
+  for (auto& t : wk.models)
+    if (t.mipped || t.colourAlone) all.push_back(&t);
+  for (auto& t : wk.sprites)
+    if (t.colourAlone) all.push_back(&t);
+  Options o;
+  o.beside = true;
+  std::atomic<int> levelled{0}, emptied{0};
+  run_jobs(all.size(), threads, budget, [&](size_t i) { return texels(*all[i]) * 4; },
+           [&](size_t i) {
+             const Tex& t = *all[i];
+             fs::path at = t.model ? dir / "models" : dir;
+             std::error_code ec;
+             FILE* f = open_file(at / (t.stem + ".png"), "rb");
+             if (!f) return;
+             int w = 0, h = 0, n = 0;
+             bool ok = stbi_info_from_file(f, &w, &h, &n) && w % t.e.w == 0 && h == t.e.h * (w / t.e.w);
+             if (ok && t.colourAlone && made > 0 && has_empty(t)) {
+               fclose(f);
+               do_sprite(t, o, dir, w / t.e.w, false);
+               emptied++;
+               return;
+             }
+             ok = ok && t.mipped;
+             int levels = ok ? mip_levels(t, w / t.e.w) : 0;
+             ok = ok && !fs::exists(at / (t.stem + "_mip" + std::to_string(levels) + ".png"), ec);
+             unsigned char* px = ok ? stbi_load_from_file(f, &w, &h, &n, 4) : nullptr;
+             fclose(f);
+             if (!px) return;
+             Picture p = to_picture(std::vector<uint8_t>(px, px + (size_t)w * h * 4), w, h);
+             stbi_image_free(px);
+             for (int level = 1; level <= levels; level++) {
+               for (auto& c : p.c) c = halve(c);
+               write_png(at / (t.stem + "_mip" + std::to_string(level) + ".png"), p, 4, true);
+             }
+             levelled++;
+           },
+           "levels");
+  say("note %d textures given their smaller levels, %d of light made again", levelled.load(), emptied.load());
+
+  // The edges of cut out model textures, in the pictures that are there.
+  std::atomic<int> cut{0};
+  run_jobs(wk.models.size(), threads, budget, [&](size_t i) { return texels(wk.models[i]) * 4; },
+           [&](size_t i) {
+             const Tex& t = wk.models[i];
+             if (t.colourAlone) return;
+             const std::vector<uint8_t> own = tex_decode(*t.data, t.e);
+             if (!is_cutout(own)) return;
+             bool any = false;
+             for (int level = 0;; level++) {
+               fs::path at = dir / "models" / (t.stem + (level ? "_mip" + std::to_string(level) : "") + ".png");
+               FILE* f = open_file(at, "rb");
+               if (!f) break;
+               int w = 0, h = 0, c = 0;
+               unsigned char* px = stbi_load_from_file(f, &w, &h, &c, 4);
+               fclose(f);
+               if (!px) break;
+               Picture p;
+               bool larger = w >= t.e.w && h >= t.e.h, faint = false;
+               // nothing to do where the edge is steep already
+               for (size_t k = 3; larger && !faint && k < (size_t)w * h * 4; k += 4) faint = px[k] > 0 && px[k] < 48;
+               if (faint) p = to_picture(std::vector<uint8_t>(px, px + (size_t)w * h * 4), w, h);
+               stbi_image_free(px);
+               if (!larger) break;
+               if (!faint) continue;
+               cut_edge(p.c[3], own);
+               write_png(at, p, 4, true);
+               any = true;
+             }
+             cut += any;
+           },
+           "edges");
+  say("note %d cut out textures given the game's edge", cut.load());
 }
 
 static void make_pack(const Work& wk, const Options& o, const fs::path& outDir, int threads, uint64_t budget) {
@@ -1566,6 +1754,164 @@ static void make_pack(const Work& wk, const Options& o, const fs::path& outDir, 
            o.importDir.empty() ? "models" : "import-models");
   say("note characters: %d enlarged from their own bitmap, %d of the 16 pixel font from the 24 pixel bitmap",
       (int)wk.glyphs.size() - larger.load(), larger.load());
+}
+
+// --------------------------------------------------------------- the check
+
+// How far an enlarged picture, reduced to the texture's own size, is from the
+// texture: the largest difference (0..255) of a 3x3 texel average, of the
+// colour as it is seen (times alpha) and of the alpha. An enlargement that
+// only sharpens stays near 0; a lost dot pattern, a thinner outline, a shifted
+// or a wrong picture does not.
+struct Deviation {
+  float seen = 0, alpha = 0;
+  int x = 0, y = 0;  // where the larger of the two is
+  double area = 0;  // share of the texels where either is over 24
+};
+
+static bool load_reduced(const fs::path& path, int w, int h, Picture& out, int& scale) {
+  FILE* f = open_file(path, "rb");
+  if (!f) return false;
+  int iw = 0, ih = 0, n = 0;
+  unsigned char* px = stbi_load_from_file(f, &iw, &ih, &n, 4);
+  fclose(f);
+  if (!px) return false;
+  scale = iw / w;
+  bool ok = scale >= 1 && iw == w * scale && ih == h * scale;
+  if (ok) {
+    for (auto& c : out.c) c = Plane(w, h);
+    float k = 1.f / (scale * scale);
+    for (int y = 0; y < ih; y++)
+      for (int x = 0; x < iw; x++) {
+        const unsigned char* p = px + ((size_t)y * iw + x) * 4;
+        size_t at = (size_t)(y / scale) * w + x / scale;
+        for (int c = 0; c < 3; c++) out.c[c].v[at] += p[c] * (p[3] / 255.f) * k;  // times alpha
+        out.c[3].v[at] += p[3] * k;
+      }
+  }
+  stbi_image_free(px);
+  return ok;
+}
+
+static Deviation deviation(const std::vector<uint8_t>& px, int w, int h, const Picture& big) {
+  Deviation d;
+  std::vector<uint8_t> over((size_t)w * h);
+  for (int c = 0; c < 4; c++) {
+    Plane e(w, h);
+    for (size_t i = 0; i < e.v.size(); i++)
+      e.v[i] = big.c[c].v[i] - (c == 3 ? (float)px[i * 4 + 3] : px[i * 4 + c] * (px[i * 4 + 3] / 255.f));
+    for (int y = 0; y < h; y++)
+      for (int x = 0; x < w; x++) {
+        float sum = 0;
+        for (int j = -1; j <= 1; j++)
+          for (int i = -1; i <= 1; i++) sum += e.at(std::min(std::max(x + i, 0), w - 1), std::min(std::max(y + j, 0), h - 1));
+        sum = std::fabs(sum / 9);
+        if (sum > std::max(d.seen, d.alpha)) d.x = x, d.y = y;
+        float& worst = c == 3 ? d.alpha : d.seen;
+        worst = std::max(worst, sum);
+        if (sum > 24) over[(size_t)y * w + x] = 1;
+      }
+  }
+  size_t n = 0;
+  for (uint8_t v : over) n += v;
+  d.area = (double)n / over.size();
+  return d;
+}
+
+// The texture (each texel a square) and its picture beside it, over grey
+// squares where they are transparent.
+static void side_by_side(const fs::path& to, const fs::path& picture, const std::vector<uint8_t>& px, int w, int h) {
+  FILE* f = open_file(picture, "rb");
+  if (!f) return;
+  int iw = 0, ih = 0, n = 0;
+  unsigned char* big = stbi_load_from_file(f, &iw, &ih, &n, 4);
+  fclose(f);
+  if (!big) return;
+  Picture out;
+  for (auto& c : out.c) c = Plane(iw * 2 + 8, ih, 255);
+  for (int y = 0; y < ih; y++)
+    for (int x = 0; x < iw; x++) {
+      float back = ((x / 16 + y / 16) & 1) ? 112.f : 144.f;
+      const uint8_t* a = &px[((size_t)(y * (int64_t)h / ih) * w + (size_t)(x * (int64_t)w / iw)) * 4];
+      const uint8_t* b = big + ((size_t)y * iw + x) * 4;
+      for (int c = 0; c < 3; c++) {
+        out.c[c].at(x, y) = back + (a[c] - back) * (a[3] / 255.f);
+        out.c[c].at(x + iw + 8, y) = back + (b[c] - back) * (b[3] / 255.f);
+      }
+    }
+  stbi_image_free(big);
+  write_png(to, out, 3);
+}
+
+static void check_pack(const Work& wk, const Options& o, int threads, uint64_t budget) {
+  struct Row {
+    const Tex* t;
+    const char* kind;
+    bool there = false;
+    int scale = 0;
+    Deviation d;
+  };
+  std::vector<Row> rows;
+  auto add = [&](const Tex& t, const char* kind) {
+    Row r;
+    r.t = &t;
+    r.kind = kind;
+    rows.push_back(r);
+  };
+  for (auto& t : wk.sprites) add(t, "sprite");
+  for (auto& t : wk.strayOutlines) add(t, "font");
+  for (auto& g : wk.glyphs) {
+    add(g.main, "font");
+    if (g.hasOutline) add(g.outline, "outline");
+  }
+  for (auto& t : wk.models) add(t, "model");
+  fs::path dir = upath(o.checkDir);
+  auto path_of = [&](const Tex& t) {
+    fs::path p = dir / (t.stem + ".png");
+    std::error_code ec;
+    return t.model && !fs::exists(p, ec) ? dir / "models" / (t.stem + ".png") : p;
+  };
+  run_jobs(rows.size(), threads, budget, [&](size_t i) { return texels(*rows[i].t) * 4; },
+           [&](size_t i) {
+             Row& r = rows[i];
+             Picture p;
+             r.there = load_reduced(path_of(*r.t), r.t->e.w, r.t->e.h, p, r.scale);
+             if (r.there) r.d = deviation(tex_decode(*r.t->data, r.t->e), r.t->e.w, r.t->e.h, p);
+           },
+           "check");
+  std::map<std::string, std::string> from;  // one disc file of each texture
+  for (auto& s : wk.sources) from.insert({s.second, s.first});
+  auto key = [](const Row& r) { return r.there ? std::max(r.d.seen, r.d.alpha) : 1000.f; };
+  std::stable_sort(rows.begin(), rows.end(), [&](const Row& a, const Row& b) { return key(a) > key(b); });
+  fs::path list = dir / "check.txt";
+  if (!o.picturesDir.empty()) {
+    fs::create_directories(upath(o.picturesDir));
+    list = upath(o.picturesDir) / "check.txt";
+  }
+  FILE* f = open_file(list, "wb");
+  if (!f) fail("cannot write %s", list.u8string().c_str());
+  fprintf(f, "# colour alpha area%% at kind size texture disc-file\n");
+  int missing = 0, shown = 0, count[4] = {};
+  for (auto& r : rows) {
+    const char* file = from.count(r.t->stem) ? from[r.t->stem].c_str() : "-";
+    if (!r.there) {
+      missing++;
+      fprintf(f, "missing %s %s %s\n", r.kind, r.t->stem.c_str(), file);
+      continue;
+    }
+    float k = key(r);
+    count[k > 48 ? 0 : k > 24 ? 1 : k > 12 ? 2 : 3]++;
+    fprintf(f, "%5.1f %5.1f %5.1f %4d,%-4d %-7s x%d %s %s\n", r.d.seen, r.d.alpha, r.d.area * 100, r.d.x, r.d.y, r.kind, r.scale, r.t->stem.c_str(), file);
+    if (!o.picturesDir.empty() && shown < 60) {
+      char name[32];
+      snprintf(name, sizeof name, "%02d_", ++shown);
+      side_by_side(upath(o.picturesDir) / (name + r.t->stem + ".png"), path_of(*r.t), tex_decode(*r.t->data, r.t->e), r.t->e.w, r.t->e.h);
+    }
+  }
+  fclose(f);
+  say("note %d textures: %d without a picture; difference over 48: %d, over 24: %d, over 12: %d, less: %d", (int)rows.size(),
+      missing, count[0], count[1], count[2], count[3]);
+  say("note list in %s", list.u8string().c_str());
 }
 
 // ------------------------------------------------- the outside enlarger (AI)
@@ -1775,6 +2121,8 @@ static int run(const std::vector<std::string>& args) {
     else if (a == "--tile") o.tile = atoi(value().c_str());
     else if (a == "--download") o.download = true;
     else if (a == "--models") o.models = true;
+    else if (a == "--check") o.checkDir = value();
+    else if (a == "--pictures") o.picturesDir = value();
     else if (a == "--index-only") o.indexOnly = o.models = true;
     else fail("unknown argument %s", a.c_str());
   }
@@ -1782,6 +2130,8 @@ static int run(const std::vector<std::string>& args) {
   if (o.scale != 2 && o.scale != 4) fail("--scale is 2 or 4");
   if (o.scaleCourses != 0 && o.scaleCourses != 2 && o.scaleCourses != 4) fail("--scale-courses is 2 or 4");
   if (o.scaleCourses) o.models = true;
+  if (!o.checkDir.empty() && (!o.ai.empty() || !o.aiModels.empty() || o.indexOnly || !o.exportDir.empty()))
+    fail("--check goes alone");
   if (o.exportDir.empty() && o.out.empty()) o.out = "hires";
   for (const std::string* m : {&o.ai, &o.aiModels})
     if (!m->empty() && *m != "realesrgan-x4plus-anime" && *m != "realesrgan-x4plus") fail("unknown model %s", m->c_str());
@@ -1797,11 +2147,18 @@ static int run(const std::vector<std::string>& args) {
   disc.open(o.iso);
   Work wk = collect(disc, o);
 
-  if (o.indexOnly) {  // sources.txt alone, for a folder made before it existed
+  if (o.indexOnly) {  // what an older folder lacks; sources.txt last, its first line says that all is there
     fs::create_directories(upath(o.out));
+    update_folder(wk, upath(o.out), threads, budget);
     write_sources(wk, upath(o.out));
     say("note %d sources", (int)wk.sources.size());
     say("done %s", o.out.c_str());
+    return 0;
+  }
+
+  if (!o.checkDir.empty()) {
+    check_pack(wk, o, threads, budget);
+    say("done %s", o.checkDir.c_str());
     return 0;
   }
 

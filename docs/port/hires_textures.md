@@ -38,7 +38,8 @@ uploaded.
 
    ```
    mkgp2-hires.exe --iso <image> --out hires [--scale 4]
-   mkgp2-hires.exe --iso <image> --out hires --index-only     (only sources.txt, for an older folder)
+   mkgp2-hires.exe --iso <image> --out hires --index-only     (brings an older folder up to date)
+   mkgp2-hires.exe --iso <image> --check hires [--pictures <folder>]   (what an enlarger changed)
    mkgp2-hires.exe --iso <image> --out hires --ai realesrgan-x4plus-anime --work hires-ai --download
    ```
 
@@ -99,12 +100,30 @@ loading`), so only the first time a file is met is it late (census.md 126).
 Deleting the file forgets them. A folder without `sources.txt` loads textures when first
 drawn and says so (`hires: no current sources.txt ...`), and the game
 starts `mkgp2-hires --iso <MKGP2_ISO> --out <folder> --index-only` from its
-own folder in the background (SDL_CreateProcess, no window), which writes
-only `sources.txt` in a few seconds without touching any picture; the game
-looks for it every 60 frames for two minutes and uses it from then on.
+own folder in the background (SDL_CreateProcess, no window); the game
+looks for the file every 60 frames for two minutes and uses it from then on.
 Without the program, the disc image path or a good run nothing changes.
-The first line, `# mkgp2-hires sources 1`, names the format; a file
+The first line, `# mkgp2-hires sources 2`, names the format; a file
 without it counts as missing.
+
+**Bringing an older folder up to date.** Version 2 (2027-01-02) is the same
+list; the number says that the pictures have the repairs of that day
+(census.md 128). With a version 1 file the game uses the list as before and
+starts the same program in the background. `--index-only` then remakes, each
+file written beside the old one and renamed, and `sources.txt` last, so a run
+that is cut off is done again:
+
+- the 1,304 characters (always this program's filter, whatever enlarged the
+  rest), only in a folder that has them as this program makes them;
+- the 26 textures whose colour is shown without their alpha (below), with the
+  built-in filter at the folder's own size, also in a folder of an outside
+  enlarger: they are small lights;
+- the smaller levels of 21 model textures that had none, reduced from the
+  picture that is there;
+- the alpha (only that) of about 230 model textures that are cut out (below).
+
+Everything else stays untouched. Pictures the game has already read keep their
+old form until the next start.
 
 Mip levels: a file `<name>_mip<N>.png` beside the base picture is level N.
 Aurora samples replacements through all their levels even when the game's
@@ -114,11 +133,10 @@ original size (at twice, bilinear sampling of a 2:1 reduction is already an
 exact average).
 
 Since 2027-01-01 the game's own limit holds for a picture too: the smallest
-level used is the one with the size of the original's smallest. And where the
-original's smaller levels are painted by hand (46 textures, lines and lights
-that fade out with the distance), the game puts them in the place of the
-picture's when it first uses it, so a folder does not have to be made again
-([`texture_check.md`](texture_check.md)).
+level used is the one with the size of the original's smallest. The levels of
+the original's size and below are the game's own: the game puts them in the
+place of the picture's when it first uses it, so a folder does not have to be
+made again ([`texture_check.md`](texture_check.md)).
 
 Because the naming is Dolphin's, a texture pack made for Dolphin from the
 same disc should load as well (not tried).
@@ -160,6 +178,14 @@ C8, IA4, CMPR, RGB5A3, RGBA8, RGB565, IA8):
    neighbourhood, so that the enlargement does not draw a dark rim into
    every outline. (The original shows such rims where the game filters
    across them; this is the one place the result differs on purpose.)
+   Not for a texture whose colour is shown without its alpha, because the
+   empty texels are seen there and have to stay black: formats without an
+   alpha of their own (I4, I8) and model textures whose material ignores it
+   (TObj flags, alpha map = none; light added to the picture, such as the
+   shooting stars of the Rainbow course). 26 textures. (A transparent texel
+   of CMPR is not black either: the console gives it the colour half way
+   between the block's two, a PC's DXT1 gives black. The program read it as
+   black until 2027-01-02.)
 2. Bicubic enlargement at four times, clamped to the smallest and largest
    value of the source's 3x3 neighbourhood (no ringing, no colour that was
    not there).
@@ -182,9 +208,14 @@ is drawn from another typeface:
 
 - Bicubic enlargement four times, then the soft edge is narrowed around the
   half-coverage line (gain 3 for the character, 1.6 for the outline texture,
-  which keeps most of its soft fall-off). Two mip levels.
-- The outline texture is enlarged from the original outline texture, so its
-  width and its offset to the lower right are the original's.
+  which keeps most of its soft fall-off). The line is half way between the
+  darkest and the brightest of the 3x3 neighbourhood, not a fixed 50 %: the
+  gaps of dense kanji (書, 員, 置) never fall below 50 % in the original and
+  were filled in. Two mip levels.
+- The outline texture is always enlarged from the character's own outline
+  texture, so its width and its offset to the lower right are the original's.
+  (Until 2027-01-02 a 16 pixel character taken from the 24 pixel font took
+  that font's outline too, which is a third thinner at this size.)
 - A character of the 16 pixel font is too small to enlarge well (kanji
   strokes are one texel). Where the 24 pixel font has the same drawing, its
   bitmap is used instead, fitted ink box onto ink box so the character sits
@@ -230,6 +261,19 @@ is not opened as a file), so it is loaded when first drawn.
 - Repeating and mirrored textures are extended by 4 texels of what the wrap
   mode puts beside them before enlarging, and cut back, so that no seam
   shows where two copies meet.
+- A texture can be in several files with different settings (one file with
+  smaller levels, another without): the picture is made for all of them
+  together. Until 2027-01-02 the first file read decided, and 21 textures had
+  no smaller levels.
+- A texture that is cut out (every texel fully transparent or fully opaque:
+  railings, wooden frames, trees) keeps the game's edge. It is drawn with an
+  alpha test, writes depth even where it is nearly clear, and what is behind
+  it may be drawn later, so its faint texels show as a rim in the colour of
+  the background. The original has that rim too, one texel wide (Yoshi Park's
+  wooden floor, green). Enlarged the usual way the alpha reached a quarter of
+  a texel further, and the level with the texture's own size, reduced from
+  that, a whole texel: the rim was three times as wide. Now the edge is made
+  steeper with the same middle, and that level has the texture's own alpha.
 - Mip levels are written only where the original has them. A first try
   gave every model texture a level of the original size: the start banner
   of Yoshi Park then came out softer than the original, without the level
@@ -244,6 +288,22 @@ back on purpose, and they are seen through perspective and motion. The
 user expected these to go through the neural enlarger (2026-11-12, "AI
 拡大してないの？"), see `--ai-models` below. Memory of the 32-bit game
 with a whole course's textures doubled has not been measured on Windows.
+
+### What an enlarger changed (`--check`)
+
+```sh
+mkgp2-hires --iso <image> --check hires --pictures differences
+```
+
+reduces every picture of the folder to the texture's own size and compares it
+with the texture (largest difference of a 3x3 texel average, 0 to 255, of the
+colour as seen and of the alpha). `check.txt` (in the folder, or in the one of `--pictures`) lists all of them,
+the worst first; `--pictures` also writes the 60 worst as original | picture
+side by side. An enlargement that only sharpens stays under about 24; a thinner
+outline, a lost dot pattern or a picture that is another one does not. With
+the built-in filter no sprite and no model texture is over 48. It changes
+nothing in the folder. An outside enlarger's folder exists only on the user's
+PC, so it has not been run on one.
 
 ### An outside enlarger for the sprites
 

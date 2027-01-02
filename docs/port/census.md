@@ -5339,3 +5339,38 @@ PR 357 to 365 since `ee0489758` (section 124).
   16:9, scale 2.25: one race to the results, no black picture in the race.
 - Wine: `windows_check.py --build` on fresh builds of this commit, every check.
 - Not tried: real Windows.
+
+## 128. High-resolution pictures on and off, every screen (2027-01-02)
+
+Every screen with `MKGP2PC_HIRES` on beside the same frame with it off, at
+16:9 and scale 2.25: boot, menus, card screens, a Grand Prix with its
+results and podium (`screen_check.py`), and the 55 courses at four places
+each. The folder was the built-in filter's (sprites and models twice the
+size); the pictures a neural enlarger made on the user's PC are not in the
+cloud. Differences were looked at from the largest down, after a blur that
+takes out what is only sharper. In software on Linux.
+
+Found and repaired. None of these was an enlarged picture that has to be
+drawn again; all were the program that makes them or the way the game uses
+them:
+
+| What was seen | Cause | Repair |
+| --- | --- | --- |
+| The outline of small text was a third too thin | characters of the 16 pixel font taken from the 24 pixel font took its outline too | the character's own outline (`mkgp2-hires`) |
+| Dense kanji (書, 員, 置) were filled in | the edge was put at 50 % coverage, which the gaps of the original never go under | half way between the darkest and brightest neighbour |
+| Distant roads flat and dark (Pac-Man's courses, the jungle and others) | the game's own smaller levels were put back only where Aurora took them for painted | always (`port/gfx/hires_levels.h`) |
+| The jungle's puddle did not glow in the distance | five textures share their first level, so their picture, with another that has other smaller ones | levels told apart by their content |
+| 21 textures had no smaller levels | the first disc file read decided | all files together |
+| Shooting stars of the Rainbow course with a tail too long or too short, and other added light | the colour of transparent texels: filled from the neighbours, and read as black where CMPR has one | not filled where the material ignores the alpha; the console's colour |
+| A rim of the background three times as wide round holes (Yoshi Park's wooden floor) | the faint outer end of the enlarged alpha still writes depth | the game's own edge for 229 cut out textures |
+
+An older folder is brought up to date by the game in the background, in a
+few seconds (`sources.txt` version 2; `hires_textures.md`). `mkgp2-hires
+--check` is new and lists the pictures an enlarger changed most.
+
+What is left is edges that are only sharper. Not faults: the lens flare that
+comes some frames later after a single step (the harness), and text a little
+brighter because its strokes are no longer half grey. Two long sweeps of more
+than eight courses each ended with the address space full
+(`std::bad_alloc`): the software driver's textures are in the same 4 GB and
+frames that are skipped keep theirs; the sweep was done in groups of eight.
