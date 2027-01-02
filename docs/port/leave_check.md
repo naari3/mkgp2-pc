@@ -62,7 +62,7 @@ another one. What matters is a value that reaches the next play.
    start of the machine that follows on the cabinet. Left for the title,
    the list stayed and the attract loop kept every picture it loaded, until
    the heap was full and the parts-sales screen waited for room for ever
-   (census.md section 137). Ended where the test menu is left, with the
+   (census.md section 138). Ended where the test menu is left, with the
    counting of coins it had stopped.
 
 1 to 4 are in `port/patches/parts/clFlow.inc` (`PortForgetPlay`, as the title is made), 5 in

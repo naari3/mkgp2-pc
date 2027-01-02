@@ -5729,7 +5729,7 @@ per condition). The Windows build was checked under Wine only.
   client stays 66 ms plus a round trip (300 ms with jitter: 419-445 ms).
   internet_play.md, "Why four players on a long, lossy way ran slow".
 
-## 137. The long run of 2 January: the test menu left for the title filled the game's heap (2027-01-02)
+## 138. The long run of 2 January: the test menu left for the title filled the game's heap (2027-01-02)
 
 A run of many hours on main 1a7a7f469 with the build with graphics
 (16:9, high-resolution pictures with course textures at x4, a card, sound,
