@@ -43,7 +43,6 @@ SETS = {
     "pace": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_PACE": "600", "MKGP2PC_NOLIMIT": None, "MKGP2PC_WHOLE_LIST": "1"},
     # the same at a first start, while the list is made behind the picture (start_time.md): no frame may hang
     "behind": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_PACE": "600", "MKGP2PC_NOLIMIT": None, "MKGP2PC_GFXTEST_BEHIND": "1", "MKGP2PC_LINK": "0"},
-    "behind_plain": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_PACE": "600", "MKGP2PC_NOLIMIT": None, "MKGP2PC_GFXTEST_BEHIND": "1", "MKGP2PC_LINK": "0", "MKGP2PC_SHADER_LOW": "0"},
     # the graphics device is taken away: the program ends and says why
     "lost": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_LOSE": "1"},
     # no memory left on the card: the same (--only full; Linux's llvmpipe promises any amount and dies of it)
@@ -155,9 +154,9 @@ def run(args, name, env, out):
                 XDG_DATA_HOME=os.path.join(out, "user"))
     full.update(env)
     full = {k: v for k, v in full.items() if v is not None and k != "MKGP2_ISO"}
-    if "pipelines" not in name and name != "pace" and "behind" not in name:  # pace: as in a race, which starts when the list is made
+    if "pipelines" not in name and name != "pace" and name != "behind":  # pace: as in a race, which starts when the list is made
         full["MKGP2PC_NO_SHADER_WAIT"] = "1"
-    elif (name == "pipelines" or "behind" in name) and os.name == "nt" and os.environ.get("GITHUB_ACTIONS"):
+    elif name in ("pipelines", "behind") and os.name == "nt" and os.environ.get("GITHUB_ACTIONS"):
         # a first start: without the compiled shaders the sets before have left (on CI's computer only;
         # on another one they may be the player's). docs/port/start_time.md has the times.
         home = os.path.join(os.environ["APPDATA"], "mkgp2-pc")
@@ -300,7 +299,7 @@ def main():
             first = re.search(r"shaders: (\d+) pipelines prepared before the game .*; (\d+) left to the title", log)
             if name == "pipelines" and not (first and int(first.group(1)) < int(first.group(2))):  # start_time.md
                 bad.append("the title did not get its part of the list first")
-        elif "behind" not in name and name not in ("lost", "full", "stand"):
+        elif name != "behind" and name not in ("lost", "full", "stand"):
             bad += judge(args, name, out)
         for line in bad:
             print("  WRONG", line)

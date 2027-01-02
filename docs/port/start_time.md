@@ -30,8 +30,13 @@ is, and the title bar counts as before. The hold for enlarged textures shows it 
 
 Tried on Linux: coins and the item button at once into a race (the list was through at retrace 651, the race
 came at 1,931); one thread only and no frame limit, so that the demo race came early (its loading was held 9.2 s);
-network versus with one thread (held 11.0 s when chosen, then cabinet 1 as usual). While the rest is made the title
-had some ten frames of 30 to 37 ms in the cloud, where the same four cores draw the picture.
+network versus with one thread (held 11.0 s when chosen, then cabinet 1 as usual). While the rest is made the
+menus stay smooth: on CI's Windows (D3D12, `gfxtest.py`'s set `behind`, the list of a first start being made)
+600 frames came 59.94 times a second, the longest 18.0 ms. On Linux, where the four cores also draw the
+picture, one frame in two runs of 900 took over 25 ms. (The ten frames of 30 to 37 ms first written here came from a
+run with a second copy of the game beside it.) Tried and left out: the added threads at low priority
+(Linux: 9 frames more than 2 ms late before, 0 after; D3D12: 0 and 0), one thread in place of two (not through
+after 900 frames), a rest of 5 ms after each pipeline (no better, 4 to 6 s longer).
 
 Races: `screen_check.py`'s 49 pictures are equal to the pixel, and two Grand Prix races on autodrive, entered at
 once at full speed (loading held 12.2 s), made no pipeline while running.
