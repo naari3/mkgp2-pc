@@ -89,8 +89,14 @@ frames until they are all on the GPU; meanwhile the last picture is shown
 again (`port/gfx/video_aurora.c`, `hires_wait`). The log says
 `hires: N textures of the opened files ready at retrace R, held S s`; the
 title bar counts down when it takes longer than 0.3 s. In a linked play there is no hold: the other copies give up on one that sends nothing for 180 polls (census.md 72), which at full speed is much less than 3 s; the textures asked for at the file opening come over during the loading frames instead (census.md 84). A file opened in the
-running race (the results' pictures near the goal) is handed over a frame at
-a time as before. A folder without `sources.txt` loads textures when first
+running race (the results' pictures near the goal, one set for each place)
+is handed over a frame at a time as before, and written down in the folder
+(`opened_in_races.txt`, `race <file>` or `demo <file>` for the attract
+loop's race); at the next race's loading the pictures of the files written
+there are asked for with the course's and held for the same way
+(`hires: N textures of M files opened in earlier races asked for at the
+loading`), so only the first time a file is met is it late (census.md 124).
+Deleting the file forgets them. A folder without `sources.txt` loads textures when first
 drawn and says so (`hires: no current sources.txt ...`), and the game
 starts `mkgp2-hires --iso <MKGP2_ISO> --out <folder> --index-only` from its
 own folder in the background (SDL_CreateProcess, no window), which writes

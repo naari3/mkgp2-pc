@@ -5199,3 +5199,87 @@ over a few frames: the race is still live for the hold of section 76, so
 they are not held. Left so: a hold there would stand the result screen
 still for as long as the loading takes.
 
+
+## 124. Outside the race, other settings, and textures made while loading (2027-01-02)
+
+Section 123 went on: the screens outside the race and the settings, the
+textures a race draws for the first time, and the result screen's
+high-resolution pictures. Measured in the cloud (Linux, Vulkan in
+software): counts and bytes, not times.
+
+Pipelines not in the shipped list (1,387 rows), each play in a user folder
+of its own:
+
+| Plays | Settings | Pipelines not in the list |
+| --- | --- | --- |
+| `screen_check.py shoot`: boot and the attract loop with its demo race, the card screens without a card, the menus, a Grand Prix race with its results and podium, the test mode | 4:3, 16:9, 4:3 + hires, 16:9 + hires, 16:9 + MSAA 4x | 0 in each |
+| `card_life.py --real-speed` on the graphics build: a card the game made, two plays before its renewal, the renewal (two coins) and plays of the new card | 4:3 | CARD_RESULT |
+| `link_soak.py --gfx`: linked versus of 2 copies (cards, items every 5 s) | 16:9 + hires | VS2_RESULT |
+| the same with 4 copies | 4:3 | VS4_RESULT |
+
+Settings change no pipeline, as lane 2 found: MSAA makes every pipeline for
+the sampled frame buffer, from the same list.
+
+### Textures made while loading
+
+Aurora makes a texture at the first draw that samples it, on its FIFO
+thread: reads the data, converts it and hands it to the GPU in that frame.
+Section 123 left that as it was because a texture could not be made
+without a draw. It can: after `aurora::gx::fifo::drain()` the FIFO thread is
+idle, and `texture::resolve_static_texture` /
+`resolve_static_palette_texture` may be called from the game's thread
+inside a frame (where `hires_ask` already asks Aurora's texture code for
+pictures).
+
+- The conversion of the HSD archives (`port/platform/data/hsd_archive.c`)
+  records every image it meets (TObj image and palette, every frame of a
+  texture animation), and the TPL conversion (`data_loaded.c`) every TPL
+  image, with what the game's texture object will hold (size, format,
+  mipmaps and their last level).
+- In each frame of a loading scene (not in a race: 3 ms; a race's first 120
+  frames, the course loading: 8 ms) `mkgp2pc_tex_ahead` (gx_shim.cpp) makes
+  them: a texture object as the game makes it, marked not to be cached by
+  object, through `mkgp2pc_make_ahead`, added to Aurora's
+  `lib/gx/texture.cpp` by `port/gfx/CMakeLists.txt`. Only Aurora's content
+  cache (keyed by the data's hash, size, format, levels and palette) keeps
+  it; the game's first draw hashes its own object, finds the texture there
+  and hands nothing to the GPU.
+- Later in the race what is left is dropped (made at the draw, as before).
+  The log says once a race `textures: N made ahead since the last race (KB,
+  ms in frames), M left to their draw`. `MKGP2PC_TEX_AHEAD=0` turns it off.
+
+The same Grand Prix race (cup 2 round 1, autodrive), the build before and
+after, each with the shipped pipeline list:
+
+| | Before | After |
+| --- | --- | --- |
+| Handed to the GPU while the race runs | 16,641 KB (179 new texture objects) | 512 KB (one result screen texture, drawn in the frame its file is read) |
+| Handed over in the race's first 120 frames | 7,016 KB | 8,820 KB |
+| Made ahead before the race | - | 493 textures, 80,837 KB, 182 ms over 80 frames (software Vulkan) |
+| Graphics memory at the results / after | 440 / 458 MB | 463 / 478 MB |
+| With hires: most graphics memory seen | 998 MB | 1,043 MB |
+| Loading (retraces from `scene 42` to `GameMain`) | 28 to 42 | 39 to 47 |
+
+More is made than drawn (every image of the files, every frame of the
+texture animations, the other characters'), about three times the bytes;
+Aurora's content cache holds at most 128 MB and drops the oldest. The
+pictures are the same: `screen_check.py compare` of 52 pictures at 4:3 and
+52 at 16:9 with hires, 0 pixels differ in each. On the PC's GPU the
+textures live in its memory, not in the 32-bit address space; the 20 to 45
+MB more are about 3 to 5 % of what the cloud's software driver holds.
+
+### The result screen's high-resolution pictures
+
+The result screen opens its place pictures when it appears
+(`sp_res_no_s.tpl`, `tpl2_sp_res_no_1.tpl`, `_1_a`, `_1_2`, `_1_2_a` for
+the first place, other names for the others), in the running race, so they
+were asked for then and handed over a few frames later (4 MB). Which ones
+depends on the place, known only at the goal. Such files are now written
+down in the hires folder (`opened_in_races.txt`; `hires: opened in the
+race: ...` in the log) and asked for at the next race's loading, held for
+as the course's are (`hires: N textures of M files opened in earlier races
+asked for at the loading`). The same race again: 0 KB of hires in the
+running race (4,096 KB the first time). The first time a place is met its
+pictures still come late; all 22 place pictures would be 28 MB to hold in
+every race. The attract loop's race opens `AT_demo_cut3.dat` in the same
+way; it is written down as `demo`, asked for only at the demo's loading.

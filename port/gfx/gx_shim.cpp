@@ -43,6 +43,7 @@
 #include <SDL3/SDL_process.h>
 #include <SDL3/SDL_properties.h>
 
+#include <chrono>
 #include <cmath>
 #include <cstdarg>
 #include <cstdint>
@@ -61,6 +62,7 @@
 #include <tuple>
 #include <vector>
 
+#include <mkgp2pc/data.h>
 #include <mkgp2pc/usage.h>
 #include "hires_room.h"
 
@@ -2514,9 +2516,88 @@ unsigned mkgp2pc_hires_unread(void) {
 int mkgp2pc_hires_on(void) { return sHiresOn; }
 void mkgp2pc_hires_set(int on) { hires_set(on != 0); }
 
+/*
+ * Files opened while a race runs (past its loading): the result screen's
+ * (sp_res_no_1.tpl and the like, one set for each place). Their pictures
+ * were asked for when the result screen opened, and handed to the GPU a few
+ * frames later while it showed, 1 to 4 MB (census.md section 123). Such
+ * files are written down in the hires folder (opened_in_races.txt, as
+ * sources.txt the game's own list), and at the next race's loading their
+ * pictures are asked for with the course's, so that the game is held until
+ * they are on the GPU too. The first time a file is met it is still handed
+ * over late.
+ */
+namespace {
+std::set<std::string> sLater; /* "race NAME" or "demo NAME" (the attract loop's race) */
+bool sLaterRead;
+std::string later_path() { return std::string(hires_dir()) + "/opened_in_races.txt"; }
+void later_read() {
+  if (sLaterRead) {
+    return;
+  }
+  sLaterRead = true;
+  std::ifstream in(std::filesystem::u8path(later_path()));
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') {
+      line.pop_back();
+    }
+    if (!line.empty() && line[0] != '#') {
+      sLater.insert(line);
+    }
+  }
+}
+void later_add(const std::string& name) {
+  later_read();
+  if (!sLater.insert(name).second) {
+    return;
+  }
+  const std::string path = later_path();
+  const bool fresh = !std::filesystem::exists(std::filesystem::u8path(path));
+  std::ofstream out(std::filesystem::u8path(path), std::ios::app);
+  if (fresh) {
+    out << "# mkgp2-pc: files opened while a race (or the attract loop's race, demo) runs; their pictures are asked for at the "
+           "next one's loading\n";
+  }
+  out << name << "\n";
+}
+} // namespace
+
+/* At a race's loading (video_aurora.c): asks for the pictures of those files. */
+unsigned mkgp2pc_hires_ask_later(int demo) {
+  if (!sHiresOn) {
+    return 0;
+  }
+  later_read();
+  hires_sources_poll(hires_dir());
+  alignas(8) static const unsigned char noObject[64] = {};
+  unsigned asked = 0, files = 0;
+  const std::string kind = demo ? "demo " : "race ";
+  for (const std::string& line : sLater) {
+    if (line.compare(0, kind.size(), kind) != 0) {
+      continue;
+    }
+    files++;
+    const auto it = sHiresSources.find(line.substr(kind.size()));
+    if (it == sHiresSources.end()) {
+      continue;
+    }
+    for (const auto& key : it->second) {
+      (void)aurora::gfx::texture_replacement::find_source_replacement(*reinterpret_cast<const GXTexObj_*>(noObject),
+                                                                      key);
+      asked++;
+    }
+  }
+  if (asked != 0) {
+    fprintf(stderr, "hires: %u textures of %u files opened in earlier races asked for at the loading\n", asked, files);
+  }
+  sHiresAsked += asked;
+  return asked;
+}
+
 /* In a frame (video_aurora.c): asks Aurora for the textures of the files
  * opened since the last call. Returns how many it asked for. */
-unsigned mkgp2pc_hires_ask(void) {
+unsigned mkgp2pc_hires_ask(int racing, int demo) {
   std::vector<std::string> opened;
   {
     std::lock_guard<std::mutex> g(sOpenedLock);
@@ -2528,16 +2609,24 @@ unsigned mkgp2pc_hires_ask(void) {
   }
   hires_sources_poll(hires_dir());
   alignas(8) static const unsigned char noObject[64] = {}; /* only read for a texture without a file */
+  std::string late;
   for (const std::string& name : opened) {
     const auto it = sHiresSources.find(name);
     if (it == sHiresSources.end()) {
       continue;
+    }
+    if (racing && late.find(" " + name + " ") == std::string::npos) {
+      late += " " + name + " ";
+      later_add((demo ? "demo " : "race ") + name);
     }
     for (const auto& key : it->second) {
       (void)aurora::gfx::texture_replacement::find_source_replacement(*reinterpret_cast<const GXTexObj_*>(noObject),
                                                                       key);
       asked++;
     }
+  }
+  if (!late.empty()) { /* handed over while the race runs */
+    fprintf(stderr, "hires: opened in the race:%s\n", late.c_str());
   }
   sHiresAsked += asked;
   return asked;
@@ -2563,4 +2652,118 @@ extern "C" void mkgp2pc_texture_counts(uint64_t out[3]) {
   out[0] = sNewTextures;
   out[1] = sNewTextureBytes;
   out[2] = mkgp2pc_data_generation; /* files converted after loading (port/platform/data) */
+}
+
+/*
+ * Textures made while loading.
+ *
+ * Aurora makes a texture when it is first drawn with: it reads the data,
+ * converts it and hands it to the GPU, in the frame of that draw. In a race
+ * that was 120 to 240 textures of the course, the karts and the items, a few
+ * at a time over the first laps (census.md section 123). The HSD archives
+ * are converted when they are loaded (port/platform/data/hsd_archive.c),
+ * and that walk records every texture it meets with its palette. In the
+ * frames of a loading scene (not in a race, or in the first 120 frames of
+ * one) those textures are made here, up to a time budget per frame, as the
+ * first draw would make them, but kept only by their content (Aurora,
+ * mkgp2pc_make_ahead, added by port/gfx/CMakeLists.txt): the draw finds the
+ * same data there and hands nothing more to the GPU. Later in a race the
+ * list is dropped. The frame is drained first (Aurora's thread makes
+ * textures when it draws, and must not be at it at the same time).
+ * MKGP2PC_TEX_AHEAD=0 turns it off.
+ */
+namespace aurora::gx::texture {
+uint64_t mkgp2pc_make_ahead(const GXTexObj* texObj, const GXTlutObj* tlutObj) noexcept;
+}
+namespace aurora::gx::fifo {
+void drain();
+}
+
+namespace {
+std::vector<Mkgp2pcTexRecord> sAhead; /* taken from the list, not made yet */
+std::set<std::tuple<const void*, const void*, uint32_t, uint32_t>> sAheadSeen; /* made since the list was empty */
+uint64_t sAheadMade, sAheadBytes, sAheadNs, sAheadFrames;
+int sAheadOn = [] {
+  const char* v = getenv("MKGP2PC_TEX_AHEAD");
+  const int on = v == nullptr || std::strcmp(v, "0") != 0;
+  mkgp2pc_tex_records_on = on; /* before the first archive is converted */
+  return on;
+}();
+}
+
+/* Makes waiting textures for up to `budgetMs`. Returns how many are waiting still. */
+extern "C" unsigned mkgp2pc_tex_ahead(double budgetMs) {
+  if (!sAheadOn) {
+    return 0;
+  }
+  if (sAhead.empty() && mkgp2pc_tex_records_waiting() == 0) {
+    return 0;
+  }
+  const auto start = std::chrono::steady_clock::now();
+  const auto until = start + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                 std::chrono::duration<double, std::milli>(budgetMs));
+  bool drained = false;
+  do {
+    if (sAhead.empty()) {
+      Mkgp2pcTexRecord got[32];
+      const uint32_t n = mkgp2pc_tex_records_take(got, 32);
+      if (n == 0) {
+        break;
+      }
+      sAhead.assign(got, got + n);
+      std::reverse(sAhead.begin(), sAhead.end()); /* made from the back */
+    }
+    const Mkgp2pcTexRecord r = sAhead.back();
+    sAhead.pop_back();
+    if (!sAheadSeen.emplace(r.data, r.lut, static_cast<uint32_t>(r.width) << 16 | r.height,
+                            r.format | static_cast<uint32_t>(r.mipmap) << 8 | static_cast<uint32_t>(r.maxLod * 16.f) << 16)
+             .second) {
+      continue;
+    }
+    if (!drained) {
+      aurora::gx::fifo::drain();
+      drained = true;
+    }
+    GXTexObj obj;
+    GXTlutObj tlut;
+    const bool palette = r.lut != nullptr;
+    if (palette) {
+      __real_GXInitTexObjCI(&obj, r.data, r.width, r.height, static_cast<GXCITexFmt>(r.format), GX_CLAMP, GX_CLAMP,
+                            r.mipmap, GX_TLUT0);
+      __real_GXInitTlutObj(&tlut, r.lut, static_cast<GXTlutFmt>(r.lutFormat), r.entries);
+    } else {
+      __real_GXInitTexObj(&obj, r.data, r.width, r.height, static_cast<GXTexFmt>(r.format), GX_CLAMP, GX_CLAMP,
+                          r.mipmap);
+    }
+    __real_GXInitTexObjLOD(&obj, GX_LINEAR, GX_LINEAR, r.minLod, r.maxLod, 0.f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    const uint64_t bytes = aurora::gx::texture::mkgp2pc_make_ahead(&obj, palette ? &tlut : nullptr);
+    if (bytes != 0) {
+      sAheadMade++;
+      sAheadBytes += bytes;
+    }
+  } while (std::chrono::steady_clock::now() < until);
+  sAheadNs += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
+  sAheadFrames++;
+  const unsigned left = static_cast<unsigned>(sAhead.size()) + mkgp2pc_tex_records_waiting();
+  if (left == 0) {
+    sAheadSeen.clear();
+  }
+  return left;
+}
+
+/* In a race: the textures not made yet are made when drawn, as before. The
+ * log tells once a race what was made before it. */
+extern "C" void mkgp2pc_tex_ahead_drop(void) {
+  const unsigned left = static_cast<unsigned>(sAhead.size()) + mkgp2pc_tex_records_waiting();
+  if (sAheadFrames != 0) {
+    fprintf(stderr, "textures: %llu made ahead since the last race (%llu KB, %.1f ms in %llu frames), %u left to their draw\n",
+            (unsigned long long)sAheadMade, (unsigned long long)(sAheadBytes >> 10), sAheadNs / 1e6,
+            (unsigned long long)sAheadFrames, left);
+    sAheadMade = sAheadBytes = sAheadNs = sAheadFrames = 0;
+  }
+  if (left != 0) {
+    sAhead.clear();
+    mkgp2pc_tex_records_clear();
+  }
+  sAheadSeen.clear();
 }

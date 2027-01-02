@@ -88,7 +88,8 @@ Sources: the pull requests named in each line and the pages they link.
    - レースのあとの `space:` の行を 1 つ送ってください。32 ビットのアドレス空間が、一番少ないときに何 MB 残っていたか（`never below N MB`）が書いてあります。2.4 GB 以上残ると見積もっていますが、本物のグラフィックドライバーでは測っていません。最後の `not loaded for lack of room` は 0 のはずです。0 でなければ、空きが足りずに元の解像度のまま出した画像があったということなので、その行を送ってください（hires_textures.md「When the address space gets short」）。
 5. **レースを 2〜3 回遊んだあとの `gfx.log`**（いつもの設定のまま）：
    - `race events:` の行の `running:` のあとの `pipelines +N` が 0 か。0 でなければ送ってください（census.md 67）。アイテムやシールドが出るレースでも 0 のはずです（1 月 1 日に一覧へ 105 個足しました、census.md 123）。
-   - 走っていて一瞬引っかかったら、そのときの `spike:` の行に `textures +N` があるか（初めて描くテクスチャの数です）。クラウドでは時間が測れないので、テクスチャを初めて作るときに本物の PC で何ミリ秒かかるかは分かっていません。`hires +N` が `race events:` の `running:` で 0 でなければ、それも送ってください。
+   - `race events:` の `running:` のあとの `upload N KB` が 0 に近いか（初めて描くテクスチャを、読み込み中に作っておくようにしました。クラウドでは 16.6 MB が 0.5 MB になりました、census.md 124）。レースの前に出る `textures: N made ahead since the last race (… ms in … frames)` の行も送ってください（本物の PC で何ミリ秒かかるか）。
+   - 走っていて一瞬引っかかったら、そのときの `spike:` の行に `textures +N` があるか（初めて描くテクスチャの数です）。`hires +N` が `race events:` の `running:` で 0 でなければ、それも送ってください。結果画面の hires の絵は、同じ順位を 2 回目に取ったときから読み込み中に渡すようにしました（hires フォルダに `opened_in_races.txt` ができます）。
    - `pace: display ...` の行と、レースごとの `pace: race: ...` の行（census.md 85）。
    - 走っていて引っかかりを感じたら、そのときの `spike:` と `stall:` の行。`spike:` で `disc` が 0.0 ms でないものがあれば、それも送ってください。
 
