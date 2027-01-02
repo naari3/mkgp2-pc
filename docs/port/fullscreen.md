@@ -85,6 +85,11 @@ openbox, the rendering build with Vulkan on the CPU):
 | `start` | `MKGP2PC_FULLSCREEN=1` and a settings file | full screen from retrace 0; Esc menu opened, moved and closed in full screen (pictures); Alt+Enter twice writes `fullscreen=0` then `1`; `quit` from full screen ends with code 0 |
 | `keys` | Alt+Enter and Alt+keypad Enter with the Esc menu open; Alt+Enter while paused | the switch is made, the menu stays open (Enter did not decide); paused, the switch is made and the last picture is shown at the new size |
 
+Under Wine (`--exe port/tools/wine_gfx.sh`, the Windows build with Vulkan
+on the CPU) the cases `43` and `aa` passed the same way: client area
+1920x1080 and back, frame buffer unchanged, pipelines +0, textures as the
+Linux reference. `windows_check.py --build` passed as a whole.
+
 The settings program's new box was worked by `launcher_check.py` under Wine
 (on: `MKGP2PC_FULLSCREEN=1`; off: nothing; as it opens: nothing). The
 crash window ("もう一度起動しますか？") is shown by the supervisor process
