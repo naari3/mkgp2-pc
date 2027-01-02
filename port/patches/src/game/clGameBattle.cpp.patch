@@ -173,10 +173,10 @@
          for (int i = 0; i < CAR_SLOTS; i++) {
 +#ifndef __MWERKS__
 +            /* PC port: MKGP2PC_LINK_HITS=owner, this cabinet's kart used its
-+             * item before the host did, and the host's slot for the next
-+             * roulette is the old one until then ("Item uses" in
++             * item before the host did, and the host's slot is that of the
++             * item its copy still holds until then ("Item uses" in
 +             * port/platform/triforce/netlink.c) */
-+            if (!mkgp2pc_link_roulette_ok(i, RingBuffer_GetKartSlot(i))) {
++            if (!mkgp2pc_link_roulette_ok(i, RingBuffer_GetKartSlot(i)->rouletteSlot)) {
 +                continue;
 +            }
 +#endif
