@@ -1062,6 +1062,21 @@ Options of the port for such measurements:
   Checked on Linux only: no-link boot, and two linked copies behave as
   before (same connections and traffic).
 
+### Black pictures while a cabinet waited (2027-01-02)
+
+`clGameBattle::Update` waits with `VIWaitForRetrace` of its own: the host
+while another cabinet has two or more frames queued, a client until the
+host's frame is there. By then the frame is drawn and not yet copied to the
+display buffer (the order is draw, update, copy). The console shows the last
+buffer once more; the port ended the picture at every retrace, so it showed
+an empty one and lost the drawing: a black picture for one retrace on the
+machine that waited, at normal speed too. With one slow copy of two on a
+machine the host went black 20 times in 12 s; at full speed the picture was
+black for a fifth of the race and more, since a frame whose drawing had been
+dropped was turned into a shown one at such a wait. Now a retrace without a
+display copy keeps the picture and the frame (`frame_held`,
+`port/gfx/video_aurora.c`). Races alone never wait there and never showed it.
+
 ## How it was checked (Linux, no-graphics build)
 
     MKGP2_ISO=... MKGP2PC_PCB_ID=1 MKGP2PC_TRACE_LINK=1 build/pc-census/mkgp2-nogfx   # in one folder

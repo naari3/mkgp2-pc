@@ -1,0 +1,25 @@
+--- a/src/game/ConfettiField.cpp
++++ b/src/game/ConfettiField.cpp
+@@ -167,10 +167,20 @@ void ConfettiField::Draw() {
+     HSD_CObjGetViewingMtx(HSD_CObjGetCurrent(), view);
+     GXSetCurrentMtx(GX_PNMTX0);
+     for (int i = 0; i < CONFETTI_PIECES; i++) {
+-        if (pieces[i].active) {
++        if (pieces[i].active)
++        /* the pieces start across the 4:3 view: a wider picture has the same
++         * ones again on both sides */
++        for (int side = -1; side <= 1; side++) {
++            float across = -pieces[i].mtx[2][3] * 2.0f * tanf(0.5f * OrthoCam_GetView()->GetFov()) *
++                           OrthoCam_GetView()->GetAspect();
++            if (side != 0 && !mkgp2pc_view_copy(pieces[i].mtx[0][3] / across + 0.5f + side, side)) {
++                continue;
++            }
+             ConfettiColor c;
+             Mtx m;
+-            PSMTXConcat(view, pieces[i].mtx, m);
++            PSMTXCopy(pieces[i].mtx, m);
++            m[0][3] += side * across;
++            PSMTXConcat(view, m, m);
+             GXLoadPosMtxImm(m, GX_PNMTX0);
+             c.rgba = kConfettiColors[pieces[i].color];
+             GXBegin(GX_QUADS, GX_VTXFMT0, 4);

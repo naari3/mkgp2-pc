@@ -5210,3 +5210,19 @@ PR 343 to 356 since `6339552f3` (section 120).
 - Wine: `windows_check.py --build` on fresh builds of this commit, every check.
 - Not in it: PR 359 (first use of item effects), merged while these checks ran.
 - Not tried: real Windows.
+
+## 125. 16:9: the sides of all courses, the podium, network versus (2027-01-02)
+
+- Things in 3D at the left and right edges: every decision not to draw
+  something read, and all 32 Grand Prix courses compared with the same race
+  drawn without culling. Nothing vanishes or pops in at the sides
+  ([widescreen.md](widescreen.md), "Culling"). Nothing changed.
+- The podium (and the challenge result, the opening demo): the confetti fell
+  across the 4:3 width only, and the blurred onlookers in front were cut at
+  the 4:3 edges. Repaired.
+- Network versus, waiting room to result, LAN and internet room, 16:9 at
+  scale 2.25: nothing wrong at the edges. Found on the way: the picture was black for a
+  retrace each time a cabinet waited for another
+  ([cabinet_link.md](cabinet_link.md), "Black pictures while a cabinet
+  waited"). Repaired.
+- Linux, software renderer. Not tried: real Windows.
