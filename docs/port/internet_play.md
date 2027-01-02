@@ -286,6 +286,8 @@ automatic driver with the item button pressed over and over.
 | 200 ms, 40, 3 % | 4 | yes | 0 (0.97) | 346-351 ms (17) | 45 | 249 ms |
 | 300 ms, 60, 5 % | 2 | yes | 0 (0.97) | 463 ms (16) | 38 | 369 ms |
 | 300 ms, 60, 5 % | 4 | yes, but slowed | 9-17 (0.52) | 353-473 ms, worst 1 s (17) | 239 | 372 ms |
+| since census.md 138: 300 ms, 0, 5 % | 4 | yes | 0-2 (0.65 on a client, host 0.93) | 356-380 ms (17) | 81 | 307 ms |
+| since census.md 138: 300 ms, 60, 5 % | 4 | yes | 1-3 (0.73 on a client, host 0.94) | 419-445 ms, worst 850 ms (17) | 92 | 368 ms |
 
 - **The wheel and pedals** of every player act on that player's own kart
   at once, at any delay ("own input" 0 ms on a client, one frame on the
@@ -298,8 +300,9 @@ automatic driver with the item button pressed over and over.
   waited N times` in the log). Up to 200 ms that is a few dozen times in a
   race of two and a half minutes, each a frame or two. It cannot be seen
   as a speed change: the race clock stays at 1.00. At 300 ms with 5 % loss and four players it
-  is 239 times, and 9 to 17 seconds of the race run slower (down to half
-  speed in the worst second).
+  was 239 times, and 9 to 17 seconds of the race ran slower (down to half
+  speed in the worst second). Since census.md 138 it is about 90 times and
+  1 to 3 seconds; see "Why four players on a long, lossy way ran slow".
 - **Before the link breaks**: a player that sends nothing for 3 s ends the
   race for everyone with the game's link error screen (the arcade's rule,
   census.md 72). At 200 ms round trip a client held still for 2 s came
@@ -310,8 +313,49 @@ automatic driver with the item button pressed over and over.
 So: up to 100 ms round trip (most of Japan, or a relay in the same
 country) a race plays as on one network except that items arrive a little
 later. 200 ms (across an ocean) still plays, with items about a third of a
-second late. 300 ms plays for two; for four it becomes uneven. These are
-lines made worse evenly; a real line with bursts of loss can do worse.
+second late. 300 ms plays for two, and since census.md 138 also for four,
+with a client that loses several datagrams in a row standing still for a
+third of a second now and then. These are lines made worse evenly; a real
+line with bursts of loss can do worse.
+
+### Why four players on a long, lossy way ran slow
+
+Measured 2027-01-02 (Linux, four nogfx copies, one race each; census.md 138):
+
+| round trip, jitter, loss | host waits | seconds under 0.95 |
+|---|---|---|
+| 300 ms, 0, 0 | 0 | 0 |
+| 300 ms, 60 ms, 0 | 11 | 0 |
+| 0 ms, 0, 5 % | 38 | 0 |
+| 300 ms, 0, 5 % | 115-140 | 5-11 |
+
+So it took a long way and loss together. It was not the computer running
+four copies (they kept pace without loss), nor the reordering from jitter.
+
+- **The stop.** Every datagram carries its new bytes and the earlier
+  unconfirmed ones as far as they fit (cabinet_link.md), so one lost
+  datagram costs nothing. At 300 ms the host has about 6 KB on the way to
+  each client and a datagram holds 1,200 bytes: a frame's bytes go out in
+  three or four datagrams. When all of those are lost (about twice a race
+  at 5 %), the client waits for a repeat: the hole is seen with the next
+  datagram, the hint goes back and the repeat comes, one round trip and a
+  little. The client stood still for 22 frames (0.37 s). No transport can
+  make that shorter than the round trip; sending every byte a second time
+  more was tried and never had anything to send.
+- **What slowed everybody.** Then the 22 frames arrived at once. The host's
+  rule (netlink.c `mkgp2pc_link_backlog`) took that for a client that is
+  behind and waited a retrace for each, 22 times in 1.4 s: every copy ran
+  at 0.75 for a second or two, two or three times a race.
+- **The change.** When a client's count has not grown since the host's last
+  wait for it, the host now waits for it at most once in 30 frames. The 22
+  frames are then worked off over about 8 s at 0.97, which the race clock
+  does not show. A client that keeps falling further behind (a slower
+  machine) makes the count grow and is waited for as before. Only the
+  host's pacing changed; what the host sends is the same, so the copies
+  still agree on every kart.
+- **What is left.** The client that lost the datagrams still stands still
+  for a third of a second (its worst second 0.65); the others go on. The
+  item button on a client is its usual 66 ms plus a round trip.
 
 ## After the choice: the steps
 
