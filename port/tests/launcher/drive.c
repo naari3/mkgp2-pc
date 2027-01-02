@@ -202,7 +202,8 @@ int main(int argc, char** argv) {
     HWND box;
     if ((box = find(L"#32770")) == NULL) return 2;
     wchar_t text[600] = L"";
-    GetDlgItemTextW(box, 0xFFFF, text, 600);
+    /* the window can be found a moment before its text and button are in it */
+    for (int i = 0; i < 100 && GetDlgItemTextW(box, 0xFFFF, text, 600) == 0; i++) Sleep(20);
     utf8(text);
     press(box);
     for (int i = 0; i < 100 && IsWindow(box); i++) Sleep(30);

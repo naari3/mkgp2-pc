@@ -2039,40 +2039,63 @@ static float mean_difference(const Picture& a, const Picture& b) {
   return (float)(sum / (4.0 * a.c[0].v.size()));
 }
 
+// Mean over 5x5 texels (fewer at the edge of the picture).
+static Plane around(const Plane& a) {
+  const int w = a.w, h = a.h;
+  Plane row(w, h), r(w, h);
+  for (int y = 0; y < h; y++)
+    for (int x = 0; x < w; x++)
+      for (int i = std::max(x - 2, 0); i <= std::min(x + 2, w - 1); i++) row.at(x, y) += a.at(i, y);
+  for (int y = 0; y < h; y++)
+    for (int x = 0; x < w; x++) {
+      const int up = std::max(y - 2, 0), down = std::min(y + 2, h - 1);
+      for (int j = up; j <= down; j++) r.at(x, y) += row.at(x, j);
+      r.at(x, y) /= (float)((down - up + 1) * (std::min(x + 2, w - 1) - std::max(x - 2, 0) + 1));
+    }
+  return r;
+}
+
 // What a picture is beside the texture it stands for, both at the texture's size.
+// Colour and shape are means over some texels around: a neural enlarger takes
+// dots and grain away, moves thin lines and sharpens, all of which is gone in
+// the mean, while another drawing stays another one.
 struct Against {
   float colour = 0;  // mean difference of the colour where the texture is opaque
-  float empty = 0;   // and where it is transparent
+  float empty = 0;   // and where it is transparent (texel by texel)
   float shape = 0;   // share of the texels where the alpha is another one
 };
 static Against against(const Picture& p, const std::vector<uint8_t>& own, int w, int h) {
   const int s = p.w() / w;
   Against r;
-  Plane off(w, h);
-  double colour = 0, empty = 0;
+  Plane off[4], full(w, h);  // the differences, colour only where the texture is opaque
+  for (auto& o : off) o = Plane(w, h);
+  double empty = 0;
   size_t opaque = 0, clear = 0;
   for (int y = 0; y < h; y++)
     for (int x = 0; x < w; x++) {
-      float mean[4] = {};
+      float d[4] = {};
+      const uint8_t* o = &own[((size_t)y * w + x) * 4];
       for (int c = 0; c < 4; c++) {
         for (int j = 0; j < s; j++)
-          for (int i = 0; i < s; i++) mean[c] += p.c[c].at(x * s + i, y * s + j);
-        mean[c] /= (float)(s * s);
+          for (int i = 0; i < s; i++) d[c] += p.c[c].at(x * s + i, y * s + j);
+        d[c] = d[c] / (float)(s * s) - o[c];
       }
-      const uint8_t* o = &own[((size_t)y * w + x) * 4];
-      const float d = (std::fabs(mean[0] - o[0]) + std::fabs(mean[1] - o[1]) + std::fabs(mean[2] - o[2])) / 3;
-      if (o[3] >= 128) colour += d, opaque++;
-      if (o[3] == 0) empty += d, clear++;
-      off.at(x, y) = mean[3] - o[3];
+      if (o[3] >= 128) {
+        for (int c = 0; c < 3; c++) off[c].at(x, y) = d[c];
+        full.at(x, y) = 1;
+        opaque++;
+      }
+      if (o[3] == 0) empty += (std::fabs(d[0]) + std::fabs(d[1]) + std::fabs(d[2])) / 3, clear++;
+      off[3].at(x, y) = d[3];
     }
+  for (auto& o : off) o = around(o);
+  const Plane share = around(full);
+  double colour = 0;
   size_t other = 0;
-  for (int y = 0; y < h; y++)
-    for (int x = 0; x < w; x++) {
-      float sum = 0;
-      for (int j = -1; j <= 1; j++)
-        for (int i = -1; i <= 1; i++) sum += off.at(std::min(std::max(x + i, 0), w - 1), std::min(std::max(y + j, 0), h - 1));
-      other += std::fabs(sum / 9) > 64;
-    }
+  for (size_t i = 0; i < full.v.size(); i++) {
+    if (full.v[i] > 0) colour += (std::fabs(off[0].v[i]) + std::fabs(off[1].v[i]) + std::fabs(off[2].v[i])) / (3 * share.v[i]);
+    other += std::fabs(off[3].v[i]) > 64;
+  }
   r.colour = opaque ? (float)(colour / opaque) : 0;
   r.empty = clear ? (float)(empty / clear) : 0;
   r.shape = (float)other / (float)(w * h);
@@ -2088,7 +2111,7 @@ static float tint(const Picture& p) {
   return (float)(sum / p.c[0].v.size());
 }
 // More than any enlarger changes: somebody drew another picture.
-static bool drawn_anew(const Against& a) { return a.colour > 24 || a.shape > 0.03f; }
+static bool drawn_anew(const Against& a) { return a.colour > 16 || a.shape > 0.03f; }
 
 static fs::path level_name(const Tex& t, int level) {
   std::string n = t.stem + (level ? "_mip" + std::to_string(level) : "") + ".png";

@@ -122,9 +122,11 @@ starts the same program in the background. `--index-only` then repairs:
   picture that is there;
 - the alpha (only that) of about 230 model textures that are cut out (below).
 
-A picture that is not the game's texture enlarged (its colour more than 24 of
-255 away on average, or another outline in more than 3 % of its texels) is
-somebody's own and is left alone; the log counts them. Everything else stays
+A picture that is not the game's texture enlarged is somebody's own: its colour
+more than 16 of 255 away on average, or another outline in more than 3 % of its
+texels, both taken as means over 5x5 texels, since a neural enlarger drops dots
+and grain and moves thin lines (census.md 146). It is
+left alone; the log counts them. Everything else stays
 untouched. Pictures the game has already read keep their old form until the
 next start.
 
