@@ -5462,3 +5462,49 @@ executable, which it used to leave as it was (1,387 rows against 1,400).
 
 Pictures: screen_check.py boot, gp, menus, card, test at 4:3, 0 pixels
 differ from 4ffe073aa.
+
+## 130. When graphics go wrong: the crash report's time limit, memory, monitors (2027-01-02)
+
+Linux and under Wine only; the report's limit also in CI on Windows
+(Direct3D 12 by software). What was there already (docs/port/interruptions.md,
+2026-12-31): a lost device, a minimized or covered window, a resize,
+a standstill as after sleep.
+
+- **The crash report stood 10 minutes** once on CI's Windows with no
+  graphics memory left. It now has a time limit (port/gfx/diag.c, dumps.md
+  "When the program dies"). A watch thread made at the start is woken when a
+  report begins. A part taking more than 30 s, or the whole more than 120 s,
+  ends the program with the crash's code. The log then says which part
+  stood, and the folder keeps what came before. Tried with
+  `MKGP2PC_REPORT_STAND=memory`: Linux 5 s after the crash with
+  `MKGP2PC_REPORT_PART_S=5`, under Wine 24 s with 10 s (`crash.dmp` alone
+  took 4 s there). `gfxtest.py --only stand` runs in CI, where a lost device
+  is followed by a report that stands. A crash without it still completes
+  in about 1 s.
+- **The program's 4 GB.** An allocation that fails shows up as a crash
+  somewhere else. With `MKGP2PC_SPACE_TAKEN=2300` it was a `std::bad_alloc`
+  in Dawn's shader compiler; with 2700 it was the compiler's own error
+  (SIGILL in `tint::InternalCompilerError`). The report now has `crash:
+  memory: N MB of the program's 4 GB free, the largest piece M MB` (1 MB in
+  both). Below 128 MB free, or with no piece of 64 MB, it adds "nearly all
+  taken, most likely why it ended". The first process then shows a window
+  of its own (reset.c, `mkgp2pc_reset_space_full`): the memory ran out, and
+  hires textures and anti-aliasing use less when off. An ordinary crash in
+  the attract loop showed 1,539 MB free and no such words.
+- **The card and the records.** The last part of a report brings the backup
+  memory up to date and waits for a card write still under way (census.md
+  129). Tried with a temporary crash right after a card write, with the
+  write's thread held 1.5 s: the new card was in `card.bin` and no
+  `card.bin.new` was left. The device-lost and graphics-full ends call the
+  same flush before their report. The settings (`mkgp2-pc.ini`) are written
+  when they are changed, never at the end.
+- **Monitors.** `port/tools/display_check.py` (Xvfb with openbox, xrandr,
+  xdotool) runs the game in the attract loop. In turn it splits the screen
+  into two monitors, adds a second, moves the window onto it, takes the
+  first away and then both, minimizes, restores and moves the window back.
+  The game ran on through each, under Linux and under Wine (retrace counts
+  moving, no crash or hang). Xvfb cannot change its resolution, and the
+  display scale cannot be changed in the cloud. On Windows SDL resizes the
+  window's pixels and Aurora makes the surface anew, the same path as a
+  resize (gfxtest `sizes`, CI). next_pc_build.md item 19 asks for another
+  scale, another resolution and a monitor unplugged on the PC.

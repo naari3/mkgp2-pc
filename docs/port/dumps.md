@@ -119,6 +119,28 @@ core dump on Linux). The handler runs in the dying thread and uses the C
 library; if the crash was inside the C library's own locks the folder may
 stay incomplete, which is why the log lines come first.
 
+The report has a time limit (since 2027-01-02, census.md 130). A part of it
+can wait for ever, inside a library or for a lock the dead thread held (on
+CI's Windows, with no graphics memory left, a report once stood 10
+minutes). A watch thread, made at the start because none can be made safely
+while dying, is woken when a report begins; a part that takes more than 30 s
+(`MKGP2PC_REPORT_PART_S`), or the whole more than 4 times that, ends the
+program with the crash's code:
+
+```
+crash: the report stood 30 s in "crash.dmp" (31 s in all); the game ends here, dumps/crash_... keeps what was written before
+```
+
+The parts, in order: the lines for the log, the program's memory (`crash:
+memory: N MB of the program's 4 GB free, the largest piece M MB`, with
+"nearly all taken" when less than 128 MB are free or no piece of 64 MB is
+left: then the window after the crash says the memory ran out), the
+folder, the stacks, `crash.dmp`, the inputs with the drawing commands and
+the picture, the memory files, the check of the folder, and last the backup
+memory and a card write still going on. Each writes its own files, so a cut
+part spoils no other. `MKGP2PC_REPORT_STAND=<part>` makes a part stand, for
+a test (`gfxtest.py --only stand`, in CI).
+
 A stack overflow (a function that calls itself without end) leaves the
 dying thread nothing to run the handler on. On Linux the handler has a stack
 of its own (`sigaltstack`); on Windows the game's thread keeps 64 KB in
