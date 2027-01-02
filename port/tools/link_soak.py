@@ -330,7 +330,10 @@ class Soak:
             elif menu == "open" and now >= menu_at + 10:
                 s0 = self.st(ks[0])
                 menu = f"menu {s0.get('menu')} paused {s0.get('paused')}"
-                cs[0].send("menu")
+                if s0.get("paused") == "1":
+                    cs[0].send("resume")   # without MKGP2PC_LINK_NOSTOP the P key paused it
+                if s0.get("menu") == "1":
+                    cs[0].send("menu")
             if self.args.items and now - pressed >= self.args.items:
                 pressed = now
                 for k in range(n):
