@@ -332,7 +332,7 @@
          if (slot->primary != 0) {
              if (slot->primary->Poll(1) == 1) slot->flags.byte.sendUp = 1;
              else slot->flags.byte.sendUp = 0;
-@@ -1372,11 +1534,34 @@ int PCBCheck_ProcessLinks(void)
+@@ -1372,11 +1534,37 @@ int PCBCheck_ProcessLinks(void)
              slot->timeout = 0;
          } else {
              if (slot->primary != 0 && slot->primary->state == PCBCONN_ACTIVE) {
@@ -354,7 +354,10 @@
 +             * a cabinet of no play, 2 its place stays and its link is shut. */
 +            int portLeave = 0;
 +            if (g_localPcbRole != PCBROLE_NONE && slot->hdr.bytes.head.role == g_localPcbRole) {
-+                portLeave = mkgp2pc_link_leave(i, g_localPcbRole, portEntry);
++                unsigned members = 0; /* the cabinets of this play, by what they last said */
++                for (int j = 0; j < LINK_PCBS; ++j)
++                    if (g_pcbLinkSlots[j].hdr.bytes.head.role == g_localPcbRole) members |= 1u << j;
++                portLeave = mkgp2pc_link_leave(i, g_localPcbRole, portEntry, members);
 +            }
 +            if (portLeave == 2) {
 +                PCBCheck_PortGone(i);

@@ -126,6 +126,20 @@ bool mkgp2pc_window_shot_bounded(SDL_Window* window, uint8_t** rgba, uint32_t* w
   free(job);
   return ok;
 }
+/* The cycles this thread has run (the spike log's cpu, video_aurora.c), 0: not known, as under Wine. */
+unsigned long long mkgp2pc_thread_cycles(void) {
+  ULONG64 cycles = 0;
+  return QueryThreadCycleTime(GetCurrentThread(), &cycles) ? cycles : 0;
+}
+/* The same in ms, in steps of 15.6 on Windows itself; less than 0: not known. */
+double mkgp2pc_thread_times_ms(void) {
+  FILETIME made, ended, kernel, user;
+  if (!GetThreadTimes(GetCurrentThread(), &made, &ended, &kernel, &user)) {
+    return -1.0;
+  }
+  return (double)((((ULONG64)kernel.dwHighDateTime + user.dwHighDateTime) << 32) + kernel.dwLowDateTime + user.dwLowDateTime) / 1e4;
+}
+
 #else
 bool mkgp2pc_window_shot_bounded(SDL_Window* window, uint8_t** rgba, uint32_t* width, uint32_t* height, unsigned ms) {
   (void)ms;
@@ -140,4 +154,3 @@ bool mkgp2pc_window_shot(SDL_Window* window, uint8_t** rgba, uint32_t* width, ui
   return false;
 }
 #endif
-

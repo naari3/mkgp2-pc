@@ -86,25 +86,78 @@ mkgp2_aurora_changed(aurora_gx gfx/pipeline_cache.cpp
 ]=] [=[static std::thread g_pipelineThread;
 static std::vector<std::thread> g_listThreads;
 static std::condition_variable g_listCv;
+static bool g_listHeld = true;           /* the game stands still: every thread may take from the list */
+static int g_listWorkers;                /* added threads that still run */
+static std::vector<PipelineRef> g_listFirst; /* what the title and the menus draw with */
 ]=]
   [=[  if (notifyWorker) {
     g_pipelineQueueCv.notify_one();
 ]=] [=[  if (notifyWorker) {
     g_pipelineQueueCv.notify_one();
-    g_listCv.notify_one();
+    g_listCv.notify_all();
 ]=]
-  [=[        if (!hasMore) {
-          g_pipelineQueueCv.wait(]=] [=[        { /* another thread may have taken the last one */
-          g_pipelineQueueCv.wait(]=]
-  [=[template <typename PipelineConfig>
-static size_t load_pipeline_cache_entries(]=] [=[static void list_worker() {
-  for (;;) {
+  [=[static void pipeline_worker() {
+]=] [=[/* No room in the 32-bit address space for the rest of the list: what is left
+   of it is made when it is first drawn with. */
+static void mkgp2_leave_rest_of_list() {
+  {
+    std::lock_guard lock{g_pipelineMutex};
+    if (g_backgroundPipelineQueue.empty()) {
+      return;
+    }
+  }
+  if (mkgp2pc_shader_room()) {
+    return;
+  }
+  uint32_t left = 0;
+  {
+    std::lock_guard lock{g_pipelineMutex};
+    for (const auto& pending : g_backgroundPipelineQueue) {
+      g_pendingPipelines.erase(pending.hash);
+      --queuedPipelines;
+      ++left;
+    }
+    g_backgroundPipelineQueue.clear();
+  }
+  mkgp2pc_shaders_left(left);
+}
+
+static void pipeline_worker() {
+]=]
+  [=[    PendingPipeline pending;
+    {
+      std::unique_lock lock{g_pipelineMutex};
+      if (g_hasPipelineThread) {
+]=] [=[    mkgp2_leave_rest_of_list();
     PendingPipeline pending;
     {
       std::unique_lock lock{g_pipelineMutex};
-      const bool more = g_listCv.wait_for(lock, std::chrono::seconds(5),
-                                          [] { return !g_backgroundPipelineQueue.empty() || g_pipelineThreadEnd; });
+      if (g_hasPipelineThread) {
+]=]
+  [=[        if (!hasMore) {
+          g_pipelineQueueCv.wait(]=] [=[        { /* another thread may have taken the last one; while the game runs
+             this thread is kept free for what the game waits for */
+          g_pipelineQueueCv.wait(]=]
+  [=[            return !g_pipelineQueue.empty() || !g_backgroundPipelineQueue.empty() || g_pipelineThreadEnd;
+]=] [=[            return !g_pipelineQueue.empty() || g_pipelineThreadEnd ||
+                   (!g_backgroundPipelineQueue.empty() && (g_listHeld || g_listWorkers == 0));
+]=]
+  [=[template <typename PipelineConfig>
+static size_t load_pipeline_cache_entries(]=] [=[static void list_worker(int number) {
+  const bool whileRunning = number < mkgp2pc_shader_threads_running();
+  for (;;) {
+    mkgp2_leave_rest_of_list();
+    PendingPipeline pending;
+    {
+      std::unique_lock lock{g_pipelineMutex};
+      const bool more = g_listCv.wait_for(lock, std::chrono::seconds(5), [=] {
+        return (!g_backgroundPipelineQueue.empty() && (g_listHeld || whileRunning)) || g_pipelineThreadEnd;
+      });
+      if (!more && !g_backgroundPipelineQueue.empty()) {
+        continue;
+      }
       if (!more || g_pipelineThreadEnd) {
+        g_listWorkers--;
         return; /* the list is through: give the thread's memory back */
       }
       pending = std::move(g_backgroundPipelineQueue.front());
@@ -125,9 +178,38 @@ template <typename PipelineConfig>
 static size_t load_pipeline_cache_entries(]=]
   [=[    g_pipelineThread = std::thread(pipeline_worker);
 ]=] [=[    g_pipelineThread = std::thread(pipeline_worker);
-    for (int i = mkgp2pc_shader_threads(); i > 1; i--) {
-      g_listThreads.emplace_back(list_worker);
+    g_listWorkers = mkgp2pc_shader_threads() - 1;
+    for (int i = 0; i < mkgp2pc_shader_threads() - 1; i++) {
+      g_listThreads.emplace_back(list_worker, i);
     }
+]=]
+  [=[          resolve_pipeline(pipeline.type, config, scene, PipelinePriority::Background);
+]=] [=[          const auto made = resolve_pipeline(pipeline.type, config, scene, PipelinePriority::Background);
+          if (pipeline.firstFrameUsed == 0) {
+            std::lock_guard lock{g_pipelineMutex};
+            g_listFirst.push_back(made);
+          }
+]=]
+  [=[void shutdown_pipeline_cache() {
+]=] [=[/* The game stands still (1) or runs (0) from now on. */
+extern "C" void mkgp2pc_list_held(int held) {
+  {
+    std::lock_guard lock{g_pipelineMutex};
+    g_listHeld = held != 0;
+  }
+  g_listCv.notify_all();
+  g_pipelineQueueCv.notify_all();
+}
+
+/* So many of the rows for the title and the menus (first_frame_used 0) are
+   not made yet. */
+extern "C" unsigned mkgp2pc_list_first_left(void) {
+  std::lock_guard lock{g_pipelineMutex};
+  std::erase_if(g_listFirst, [](PipelineRef ref) { return !g_pendingPipelines.contains(ref); });
+  return static_cast<unsigned>(g_listFirst.size());
+}
+
+void shutdown_pipeline_cache() {
 ]=]
   [=[    g_pipelineThread.join();
 ]=] [=[    { std::lock_guard lock{g_pipelineMutex}; }

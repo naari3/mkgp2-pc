@@ -345,11 +345,17 @@ class Soak:
                 self.restarts.append((len(self.plays), k))
                 say("copy %d ended with %s and started again" % (k + 1, code))
                 self.send(k, "wait 600")
-                end = time.time() + limit
+                end, cleaned = time.time() + limit, False
                 while not self.title(k):
                     if time.time() > end:
                         raise RuntimeError("copy %d: not at the title after the start: %s" % (k + 1, self.state(k)))
                     self.send(k, "wait 60")
+                    if not cleaned and self.state(k).get("flow") == "-1" and int(self.state(k).get("retrace", "0")) > 3000:
+                        # after 100 card writes the start asks for the card unit's cleaning
+                        # (clCardPrinterChecker): cancel chooses it, a card put in is the cleaning card
+                        say("copy %d: the start asks for the card unit's cleaning" % (k + 1))
+                        self.send(k, "press cancel 4", "wait 200", "card")
+                        cleaned = True
             if what == "remake" and os.path.exists(card):
                 os.remove(card)
             if not os.path.exists(card):

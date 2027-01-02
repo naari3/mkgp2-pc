@@ -19,6 +19,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include <string.h>
 
 int OSDisableInterrupts(void);
@@ -1149,6 +1150,8 @@ static int pipeline_mode(void) {
 /* for the menu's setting (port_settings.h) */
 int mkgp2pc_video_pipeline_async(void) { return pipeline_mode() == 0; }
 void mkgp2pc_video_pipeline_async_set(int async) { s_pipelineMode = async ? 0 : 2; }
+static Uint64 s_listFrom; /* shader_wait */
+static bool race_live(void);
 static void begin_frame_state(void) {
   enum { WAIT_FRAMES = 120, LOAD_BYTES = 128 << 10 };
   int mode = pipeline_mode();
@@ -1160,7 +1163,9 @@ static void begin_frame_state(void) {
     left--;
   }
   seenBytes = mkgp2pc_perf_dvd_bytes;
-  s_drawsWait = mode == 1 || (mode == 2 && left > 0);
+  /* while the list is made behind the title and the menus a picture there
+   * waits for what it lacks instead of leaving it out */
+  s_drawsWait = mode == 1 || (mode == 2 && (left > 0 || (s_listFrom != 0 && !race_live())));
   if (s_inFrame) {
     AuroraSetDrawsBlocking(s_drawsWait);
   }
@@ -2367,6 +2372,10 @@ static void pump_events(void) { pump_events_now(); }
  *             and hands to the GPU those it has not made already)
  *   lock      time this thread waited for the "interrupts off" lock while
  *             the sound or another thread held it
+ *   cpu       how much of "game" the processor worked on this thread. Much
+ *             less than "game": the thread waited, or the system ran
+ *             something else in its place; about the same: the frame itself
+ *             was that much work (docs/port/long_frames.md)
  *   [loading] draws waited for their pipelines in this frame (the game had
  *             just read from the disc, begin_frame_state)
  * Scene loads are long frames too and are listed like any other. Frames in
@@ -2375,6 +2384,37 @@ static void pump_events(void) { pump_events_now(); }
 uint64_t mkgp2pc_perf_lock_wait_ns(void);                   /* port/nogfx/os_thread.c */
 extern uint64_t mkgp2pc_perf_dvd_ns, mkgp2pc_perf_dvd_bytes; /* port/nogfx/dvd_min.c */
 void mkgp2pc_texture_counts(uint64_t out[3]);                  /* gx_shim.cpp */
+unsigned long long mkgp2pc_thread_cycles(void); /* shot_win32.c */
+double mkgp2pc_thread_times_ms(void);
+/* Time this thread has run on a processor, in ms; less than 0: not known. */
+double mkgp2pc_thread_cpu_ms(void) {
+#ifdef _WIN32
+  /* GetThreadTimes counts in steps of 15.6 ms; the cycles are the time stamp
+     counter's, whose rate is measured against the clock since the first call */
+  static unsigned long long tsc0;
+  static Uint64 ns0;
+  const unsigned long long cycles = mkgp2pc_thread_cycles();
+  if (cycles == 0) {
+    return mkgp2pc_thread_times_ms();
+  }
+  const unsigned long long tsc = __builtin_ia32_rdtsc();
+  const Uint64 ns = SDL_GetTicksNS();
+  if (tsc0 == 0) {
+    tsc0 = tsc;
+    ns0 = ns;
+  }
+  static double msPerCycle;
+  if (ns - ns0 > 1000000000ull && msPerCycle == 0.0) {
+    msPerCycle = (double)(ns - ns0) / 1e6 / (double)(tsc - tsc0);
+  }
+  return msPerCycle > 0.0 ? (double)cycles * msPerCycle : -1.0;
+#else
+  struct timespec ts;
+  return clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) == 0 ? (double)ts.tv_sec * 1e3 + (double)ts.tv_nsec / 1e6 : -1.0;
+#endif
+}
+
+static double s_gameCpuMs = -1.0; /* of the last frame's "game" */
 static void spike_log(const Uint64 t[7], bool skip) {
   static double limitMs = -1.0;
   static uint32_t pipelines, lines;
@@ -2394,12 +2434,12 @@ static void spike_log(const Uint64 t[7], bool skip) {
     lines++;
     fprintf(stderr,
             "spike: retrace %u frame %.1f ms: game %.1f end %.1f events %.1f sleep %.1f (late %.1f) retrace %.1f "
-            "begin %.1f | pipelines +%u (%u waiting) textures +%u (%u KB) disc %.1f ms %u KB lock %.1f ms%s%s\n",
+            "begin %.1f | pipelines +%u (%u waiting) textures +%u (%u KB) disc %.1f ms %u KB lock %.1f ms cpu %.1f ms%s%s\n",
             (unsigned)s_retrace, MS(t[0], t[6]), MS(t[0], t[1]), MS(t[1], t[2]), MS(t[2], t[3]), slept,
             late > 0.0 ? late : 0.0, MS(t[4], t[5]), MS(t[5], t[6]), (unsigned)(stats->createdPipelines - pipelines),
             (unsigned)stats->queuedPipelines, (unsigned)(tex[0] - texNew), (unsigned)((tex[1] - texBytes) >> 10),
             (double)(mkgp2pc_perf_dvd_ns - dvdNs) / 1e6,
-            (unsigned)((mkgp2pc_perf_dvd_bytes - dvdBytes) >> 10), (double)(lockNow - lockNs) / 1e6,
+            (unsigned)((mkgp2pc_perf_dvd_bytes - dvdBytes) >> 10), (double)(lockNow - lockNs) / 1e6, s_gameCpuMs,
             s_drawsWait ? " [loading]" : "", s_fast || s_fastHeld ? " [full speed]" : "");
   }
 #undef MS
@@ -2415,21 +2455,91 @@ static void spike_log(const Uint64 t[7], bool skip) {
  * Shaders before the game. Aurora queues every pipeline of its list
  * (pipeline_cache.db, merged at each start with initial_pipeline_cache.db
  * from the executable's folder) for its pipeline thread when it starts. The
- * game is held at its first retraces until that queue is empty, so that
- * none of the listed pipelines is compiled while the game runs. With the
+ * game is held at its first retraces until the rows for the title and the
+ * menus are made (first_frame_used 0, pipeline_cover.py --sets screens); the
+ * others follow behind them, and list_wait holds the loading of a race until
+ * all are there, so that no listed pipeline is compiled while a race runs. With the
  * compiled blobs in dawn_cache.db this is a second or less; without them (first
  * start on a machine, new driver) every pipeline is compiled, 60 to 90 ms
  * each on D3D12, on up to four threads (shader_threads.h, docs/port/start_time.md). The title bar counts down meanwhile.
+ * MKGP2PC_WHOLE_LIST=1 waits for all of it here.
  * MKGP2PC_NO_SHADER_WAIT=1 lets the game start at once as before.
  */
 int mkgp2pc_shader_thread_count(void);
-static void shader_wait(void) {
-  static int off = -1;
+unsigned mkgp2pc_shaders_left_out(void);
+void mkgp2pc_list_held(int held);           /* Aurora's pipeline_cache.cpp, as changed in CMakeLists.txt */
+unsigned mkgp2pc_list_first_left(void);
+int mkgp2pc_linkflow_starting(void);        /* port/platform/triforce/linkflow.c */
+int mkgp2pc_netlink_enabled(void);          /* port/platform/triforce/netlink.c */
+void mkgp2pc_ui_held(int what, int race, unsigned done, unsigned total); /* port_ui.cpp */
+
+/* Waits, between two frames of the game, for the list, or only for what the
+ * title and the menus draw with. After half a second the picture shows how
+ * far it is (the last one stays behind it), and the title bar too. */
+static void list_hold(int race, int firstOnly) {
   const AuroraStats* stats = aurora_get_stats();
+  const Uint64 start = SDL_GetTicksNS();
+  Uint64 moved = start, shown = start;
+  const unsigned total = firstOnly ? mkgp2pc_list_first_left() : stats->queuedPipelines;
+  uint32_t last = stats->queuedPipelines;
+  char* title = NULL;
+  for (;;) {
+    const unsigned left = firstOnly ? mkgp2pc_list_first_left() : stats->queuedPipelines;
+    const uint32_t queued = stats->queuedPipelines;
+    const Uint64 now = SDL_GetTicksNS();
+    if (left == 0) {
+      break;
+    }
+    if (queued != last) {
+      last = queued;
+      moved = now;
+    } else if (now - moved > 20000000000ull) {
+      fprintf(stderr, "shaders: no progress for 20 s with %u left; the game goes on without waiting\n", left);
+      break;
+    }
+    if (now - start > 500000000ull && now - shown > 100000000ull) {
+      shown = now;
+      if (s_window != NULL) {
+        char text[160];
+        if (title == NULL) {
+          title = SDL_strdup(SDL_GetWindowTitle(s_window));
+        }
+        snprintf(text, sizeof(text), "%s - preparing shaders, %u left", title != NULL ? title : "mkgp2-pc", left);
+        SDL_SetWindowTitle(s_window, text);
+      }
+      if (!s_inFrame && aurora_begin_frame()) {
+        mkgp2pc_ui_held(0, race, total > left ? total - left : 0, total);
+        aurora_end_frame();
+      }
+    }
+    pump_events();
+    SDL_Delay(5);
+  }
+  if (s_window != NULL && title != NULL) {
+    SDL_SetWindowTitle(s_window, title);
+  }
+  SDL_free(title);
+}
+
+static unsigned s_hiresLiveFrames; /* hires_wait: frames of the running race, its loading included */
+static Uint64 s_listFrom; /* when the game began with a part of the list left, 0 once it is through */
+static bool shader_wait_off(void) {
+  static int off = -1;
   if (off < 0) {
     off = getenv("MKGP2PC_NO_SHADER_WAIT") != NULL;
+    if (off) {
+      mkgp2pc_list_held(0);
+    }
   }
+  return off != 0;
+}
+static void shader_wait(void) {
+  const bool off = shader_wait_off();
+  const AuroraStats* stats = aurora_get_stats();
   uint32_t first = stats->queuedPipelines;
+  if (s_listFrom != 0 && mkgp2pc_list_first_left() == 0) {
+    return; /* waited for at the retrace before */
+  }
   if (off || first == 0) {
     static bool said;
     if (!off && !said) {
@@ -2441,38 +2551,51 @@ static void shader_wait(void) {
     said = true;
     return;
   }
-  Uint64 start = SDL_GetTicksNS(), moved = start, titled = 0;
-  uint32_t last = first;
-  char* title = s_window != NULL ? SDL_strdup(SDL_GetWindowTitle(s_window)) : NULL;
-  for (;;) {
-    uint32_t left = stats->queuedPipelines;
-    Uint64 now = SDL_GetTicksNS();
-    if (left == 0) {
-      break;
-    }
-    if (left != last) {
-      last = left;
-      moved = now;
-    } else if (now - moved > 20000000000ull) {
-      fprintf(stderr, "shaders: no progress for 20 s with %u left; the game starts without waiting\n", (unsigned)left);
-      break;
-    }
-    if (s_window != NULL && now - titled > 200000000ull) {
-      char text[128];
-      titled = now;
-      snprintf(text, sizeof(text), "%s - preparing shaders, %u left", title != NULL ? title : "mkgp2-pc",
-               (unsigned)left);
-      SDL_SetWindowTitle(s_window, text);
-    }
-    pump_events();
-    SDL_Delay(5);
+  Uint64 start = SDL_GetTicksNS();
+  list_hold(0, 1);
+  const uint32_t left = stats->queuedPipelines;
+  mkgp2pc_list_held(0);
+  fprintf(stderr, "shaders: %u pipelines prepared before the game in %.1f s, %d threads; %u left to the title and the menus\n",
+          (unsigned)(first - left) - mkgp2pc_shaders_left_out(), (double)(SDL_GetTicksNS() - start) / 1e9,
+          mkgp2pc_shader_thread_count(), (unsigned)left);
+  s_listFrom = left != 0 ? SDL_GetTicksNS() : 0;
+}
+
+/* Every frame, outside one. The rest of the list is made behind the title and
+ * the menus; the race is where a missing pipeline shows (a stall, or a part
+ * of the picture left out), so its loading does not end before the list is
+ * through. A play of several cabinets cannot be held (see hires_wait), so
+ * the whole list is waited for as soon as the network is chosen, before the
+ * copy meets the others. */
+static void list_wait(void) {
+  const AuroraStats* stats = aurora_get_stats();
+  const bool live = race_live();
+  const uint32_t left = stats->queuedPipelines;
+  if (s_inFrame || (left == 0 && s_listFrom == 0) || shader_wait_off()) {
+    return;
   }
-  if (s_window != NULL && title != NULL) {
-    SDL_SetWindowTitle(s_window, title);
+  static int whole = -1; /* MKGP2PC_WHOLE_LIST=1: all of it before the title, as before 2027-01-02 */
+  if (whole < 0) {
+    whole = getenv("MKGP2PC_WHOLE_LIST") != NULL;
   }
-  SDL_free(title);
-  fprintf(stderr, "shaders: %u pipelines prepared before the game in %.1f s, %d threads\n",
-          (unsigned)(first - stats->queuedPipelines), (double)(SDL_GetTicksNS() - start) / 1e9, mkgp2pc_shader_thread_count());
+  const bool early = (whole && s_listFrom != 0) || mkgp2pc_linkflow_starting() || (mkgp2pc_netlink_enabled() && s_listFrom != 0);
+  if (left != 0 && !mkgp2pc_nav_linked_play() && (live ? s_hiresLiveFrames <= 120 : early)) {
+    const Uint64 start = SDL_GetTicksNS();
+    stand_still(true);
+    mkgp2pc_list_held(1);
+    list_hold(live, 0);
+    mkgp2pc_list_held(0);
+    const double took = (double)(SDL_GetTicksNS() - start) / 1e9;
+    if (took > 0.05) {
+      fprintf(stderr, "shaders: %s held %.1f s at retrace %u for the last %u pipelines\n",
+              live ? "race loading" : whole ? "the start" : "network play", took, (unsigned)s_retrace, (unsigned)left);
+    }
+  }
+  if (stats->queuedPipelines == 0 && s_listFrom != 0) {
+    fprintf(stderr, "shaders: the whole list ready at retrace %u, %.1f s after the game began; %u left out\n", (unsigned)s_retrace,
+            (double)(SDL_GetTicksNS() - s_listFrom) / 1e9, mkgp2pc_shaders_left_out());
+    s_listFrom = 0;
+  }
 }
 
 /* The stall watch. The spike log says how long the game's own part of a
@@ -2631,6 +2754,7 @@ extern struct {
   void* begin;
   void* end;
 } g_frameHooks;
+static bool race_live(void) { return g_frameHooks.begin != NULL; }
 extern char mkgp2pc_perf_dvd_last[64];                                  /* port/nogfx/dvd_min.c */
 extern uint64_t mkgp2pc_perf_dvd_reads;                                 /* port/nogfx/dvd_min.c */
 extern uint64_t mkgp2pc_perf_big_allocs, mkgp2pc_perf_big_alloc_bytes; /* gx_shim.cpp */
@@ -2741,8 +2865,7 @@ static void hitch_log(void) {
  */
 unsigned mkgp2pc_hires_ask(int racing, int demo); /* gx_shim.cpp */
 unsigned mkgp2pc_hires_pending(void); /* gx_shim.cpp */
-int mkgp2pc_netlink_enabled(void);    /* port/platform/triforce/netlink.c */
-static unsigned s_hiresAsked, s_hiresLiveFrames;
+static unsigned s_hiresAsked;
 unsigned mkgp2pc_race_files_ahead(int demo); /* gx_shim.cpp */
 static void hires_ask(void) {
   static bool askedLater;
@@ -2797,6 +2920,7 @@ static void hires_wait(void) {
     return;
   }
   Uint64 start = SDL_GetTicksNS(), moved = start, titled = 0;
+  const unsigned total = left;
   unsigned last = left, frames = 0;
   char* title = NULL;
   stand_still(true);
@@ -2819,6 +2943,9 @@ static void hires_wait(void) {
       SDL_SetWindowTitle(s_window, text);
     }
     if (aurora_begin_frame()) {
+      if (now - start > 500000000ull) {
+        mkgp2pc_ui_held(1, live, total > left ? total - left : 0, total);
+      }
       aurora_end_frame(); /* hands over what Aurora's threads have loaded */
       frames++;
     } else {
@@ -2874,6 +3001,7 @@ void mkgp2pc_ni_mode_frame(void); /* gekko_math.c */
 
 void VIWaitForRetrace(void) {
   static Uint64 lastReturn;
+  static double lastCpu = -1.0;
   Uint64 t[7];
   bool skip = s_paused || s_dumpWanted || s_shotWait != 0 || mkgp2pc_menu_is_open();
   bool menuFrame = s_menuFrame;
@@ -2890,6 +3018,10 @@ void VIWaitForRetrace(void) {
   }
   t[0] = lastReturn;
   t[1] = SDL_GetTicksNS();
+  {
+    const double cpu = mkgp2pc_thread_cpu_ms();
+    s_gameCpuMs = lastCpu >= 0.0 && cpu >= 0.0 ? cpu - lastCpu : -1.0;
+  }
   stall_beat(false);
   mkgp2pc_ni_mode_frame();
   const bool held = frame_held(menuFrame);
@@ -2936,6 +3068,7 @@ void VIWaitForRetrace(void) {
     }
   }
   hires_wait();
+  list_wait();
   t[2] = SDL_GetTicksNS();
   pump_events();
   dump_poll();
@@ -3040,6 +3173,7 @@ void VIWaitForRetrace(void) {
     mkgp2pc_skip_draw = s_inFrame && !show_next_frame();
   }
   t[6] = lastReturn = SDL_GetTicksNS();
+  lastCpu = mkgp2pc_thread_cpu_ms();
   {
     static unsigned raceFrames;
     bool live = g_frameHooks.begin != NULL;

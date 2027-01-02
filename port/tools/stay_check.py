@@ -34,7 +34,10 @@ kart, that the others came back to the title by themselves, and the race
 after. --late N:S has copy N drive only from S s into the race on (race:
 the one who leaves is then the client ahead, so that its kart, driven on by
 the host, is likely to finish ahead of copy N, which the card rule is
-about). It lists the copies' "link: ..." lines (what each decided). With
+about). --copy-set N:NAME=VALUE gives copy N a setting of its own (after
+--set): switches that differ between cabinets. A copy with
+MKGP2PC_LINK_STAY=0 makes every trial expect the link error on all the
+others (every cabinet of a play must have the switch). It lists the copies' "link: ..." lines (what each decided). With
 --card each copy has a card, and the line says which place counted on it.
 Exit status 0 when every trial passed.
 """
@@ -49,13 +52,23 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from link_conditions import karts  # noqa: E402
-from link_soak import ROOT, Soak, kill_group, say  # noqa: E402
+from link_soak import ROOT, Soak, kill_group, say, tally  # noqa: E402
 
 PLACES = ("entry", "select", "race", "result", "rematch", "continue")
-SAID = re.compile(r"^link: (cabinet \d left .*|the host, .*|on the card .*)$", re.M)
+SAID = re.compile(r"^link: (cabinet \d left.*|the host, .*|on the card .*)$", re.M)
 
 
 class Leave(Soak):
+    def start(self, k):
+        # --copy-set: this copy's own settings after the common ones
+        common = self.args.set
+        self.args.set = common + [kv.partition(":")[2] for kv in self.args.copy_set
+                                  if kv.partition(":")[0] == str(k + 1)]
+        try:
+            super().start(k)
+        finally:
+            self.args.set = common
+
     def trial(self, where, off):
         n, cs = self.n, self.cs
         marks = [os.path.getsize(self.logs[k]) for k in range(n)]
@@ -126,6 +139,7 @@ class Leave(Soak):
                 if k != late:
                     cs[k].send("autodrive on")
             start, ended, held, drop_at = time.time(), {}, {}, self.random.uniform(15, 45)
+            tallies = {}
             while not errored and time.time() - start < self.args.limit:
                 time.sleep(1)
                 if late is not None and late in alive() and late_at and time.time() - start >= late_at:
@@ -154,9 +168,10 @@ class Leave(Soak):
                         v = karts(cs[k])
                         if v:
                             held[k] = v
+                            tallies[k] = tally(cs[k])
                 if len(ended) == len(alive()) and all(seen[k].get("flow") != "4" for k in alive()):
                     break
-            return counts, held
+            return counts, held, tallies
 
         def target(k):
             """The copy's sync target (g_syncTarget), -1 unknown."""
@@ -200,9 +215,9 @@ class Leave(Soak):
                 self.to_title([stays], 240)   # its play over; it is not in the next race
                 seen.pop(stays, None)
                 gone_too.append(stays)
-            counts, held = play(None)
+            counts, held, tallies = play(None)
         else:
-            counts, held = play(where)
+            counts, held, tallies = play(where)
         if where == "result" and not errored:
             # the results screen: every copy has left the race scene
             time.sleep(2)
@@ -235,6 +250,11 @@ class Leave(Soak):
             line += "; ranks and laps " + ("agree" if same else "DIFFER") + (
                 " (" + "".join(str(views[0][i][1] + 1) for i in sorted(views[0])) + ")" if same and views else
                 " " + " | ".join(f"copy {k + 1}: {held[k]}" for k in alive() if k in held))
+            tv = [{i: v[:3] for i, v in tallies[k].items()} for k in alive() if tallies.get(k)]
+            if len(tv) == len(alive()) and tv:
+                used = all({i: v[0] for i, v in t.items()} == {i: v[0] for i, v in tv[0].items()} for t in tv)
+                taken = all({i: v[2] for i, v in t.items()} == {i: v[2] for i, v in tv[0].items()} for t in tv)
+                line += "; items used " + ("agree" if used else "apart") + ", hits taken " + ("agree" if taken else "apart")
             line += "; the others back at the title" if len(home) == len(alive()) else \
                 "; NOT back at the title: " + ", ".join(f"copy {k + 1} {seen[k]}" for k in alive() if k not in home)
         say(("    " if ok else "BAD ") + line)
@@ -270,6 +290,8 @@ def main():
     ap.add_argument("--late", metavar="N:S", help="copy N drives (autodrive) only from S s into each race on, so "
                     "that the kart of the one who leaves is likely to finish ahead of it (the card rule)")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another setting")
+    ap.add_argument("--copy-set", action="append", default=[], metavar="N:NAME=VALUE",
+                    help="a setting of copy N only (after --set): switches that differ between cabinets")
     ap.add_argument("--work", default=os.path.join(ROOT, "build", "stay_check"))
     ap.add_argument("--link-port", type=int, default=29650)
     ap.add_argument("--control", type=int, default=29951)
@@ -282,6 +304,10 @@ def main():
     os.makedirs(args.work)
     if not args.off:
         args.set = ["MKGP2PC_LINK_STAY=1"] + args.set
+    # a copy without the switch: every cabinet must have it, so the others
+    # get the link error as without it
+    off = args.off or any(kv.partition(":")[2].startswith("MKGP2PC_LINK_STAY=") and
+                          not kv.partition(":")[2].endswith("=1") for kv in args.copy_set)
     # what link_soak.py's copies and races need besides
     for name, value in dict(room=False, gfx=False, hires=None, same_folder=False, arcade=False, menu=None,
                             items=None, fast=[], error_title=False, drop_who="any", display=120,
@@ -298,7 +324,7 @@ def main():
             for where in PLACES if args.where == "all" else (args.where,):
                 if where == "continue" and s.n < 3:
                     continue
-                bad += not s.trial(where, args.off)
+                bad += not s.trial(where, off)
         result = "PASS" if bad == 0 else f"{bad} trials BAD"
     except Exception as e:
         result = f"FAILED: {e}"

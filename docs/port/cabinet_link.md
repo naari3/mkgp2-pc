@@ -1209,6 +1209,24 @@ link to the one that left is cut (`PCBCheck_ProcessLinks`, the port's
   (`PCBComm_Accept`). It is in the next play once all are back at the title
   (the link starts again there and forgets who left).
 
+**Every cabinet of the play must have the switch.** Each cabinet says
+which of the port's linked-play switches it has in a settings datagram
+("MKGP2PCS", after every version datagram: `MKGP2PC_LINK_STAY`,
+`MKGP2PC_LINK_HITS=owner`, `MKGP2PC_LINK_NOSTOP`), and logs
+`link: cabinet N has other switches: ...` when they differ from its own.
+When a cabinet leaves, one with the switch goes on only if every cabinet of
+the play (its role, the one that left included) said it has the switch;
+otherwise it shows the link error as the ones without it do
+(`link: cabinet N left; cabinet M does not have MKGP2PC_LINK_STAY: the link
+error, as without it`). So a play where the switch differs ends the same
+way on every screen. Builds before this one say nothing, which counts as
+not having it. The other switches need no such rule:
+`MKGP2PC_LINK_HITS=owner` already works only when every cabinet of the race
+marks its frames (else the arcade rule everywhere), and
+`MKGP2PC_LINK_NOSTOP` and `MKGP2PC_LINK_ERROR_TITLE` change only the
+cabinet that has them (a cabinet without `NOSTOP` that pauses stops the
+others as before).
+
 The log says `link: cabinet N left the entry (MKGP2PC_LINK_STAY) ...`,
 `link: cabinet N left the play ...` or `link: the host, cabinet N, left ...:
 the link error`.
@@ -1224,20 +1242,8 @@ finished, or a race someone left does not count at all) is a change there.
 Which one is fair is for the players to decide. The places on the screens
 are the game's own (the gone kart among them).
 
-**Why not the host.** The host is not only one of the karts. It runs the
-CPU karts and sends their places
-(`RingBuffer_GetCpuSlot`), counts the laps for everyone
-(`CommBroadcast_SetKartLap`, PathManager.cpp), starts the item roulettes
-(ItemSelect.cpp), decides the start and the race phases
-(`g_vsSyncPhase`) and the CPU karts' items (clEnemyItemDegu.cpp,
-clEnemyThinkBox.cpp); `g_isCommHost` is read in about 40 places of the game.
-One of the clients would have to become host in the middle of a race:
-all cabinets agree which one, it starts making frames from the last one
-everybody has, the others connect to it, and the host-only state above
-(the CPU karts' thinking, the roulettes running, the lap counts) has to
-be correct on it from that frame on, though it was only copied from the
-old host until then. That last part is where it can go wrong in ways a
-short test does not show. An estimate: several days, with that risk.
+**Why not the host.** Taking over from a host that left is not made; the
+estimate is in "When the host leaves: what it would take" below.
 
 Checked (Linux cloud, no-graphics build, `port/tools/stay_check.py`):
 each place a client left, with 3 copies on a good link and 4 copies on a
@@ -1260,6 +1266,66 @@ only changes `PCBCheck_ProcessLinks` when it is on).
 
     python3 port/tools/stay_check.py --iso ISO --copies 3 --where all
     python3 port/tools/stay_check.py --iso ISO --copies 4 --where all --rtt 100 --jitter 20 --loss 5 --card
+
+### When the host leaves: what it would take (not made)
+
+An estimate from the code as decompiled, for a later decision (2027-01-02).
+With `MKGP2PC_LINK_STAY=1` a host that leaves still gives every other
+cabinet the link error screen (`mkgp2pc_link_leave`).
+
+What the host does that no other cabinet does (`g_isCommHost` is read 48
+times, in clGame.cpp, clGameBattle.cpp, clGameSingle.cpp,
+clGameTimeAttack.cpp, clCSScenePlayDemo.cpp, PathManager.cpp,
+ItemSelect.cpp, clEnemyItemDegu.cpp, clEnemyThinkBox.cpp and PCBCheck.cpp):
+
+- it makes the race's frames: every kart's input and place, the CPU karts'
+  places (`RingBuffer_GetCpuSlot`), the race's phases (`g_vsSyncPhase`, the
+  countdown) and the clock;
+- it counts the laps for everyone (`CommBroadcast_SetKartLap`,
+  PathManager.cpp) and the ranks come from its copy;
+- it runs the CPU karts' thinking and items (clEnemyThinkBox.cpp,
+  clEnemyItemDegu.cpp) and starts every item roulette (ItemSelect.cpp);
+- in the scenes around the race it decides when all go on
+  (`PCBComm_PeersReady`, `IsSyncReached` reads its snapshot);
+- the port adds: it puts the clients' karts where they say (own kart), its
+  waiting rule sets the pace (`mkgp2pc_link_backlog`), and with
+  `MKGP2PC_LINK_HITS=owner` its frames carry the hits and uses.
+
+What the work would be:
+
+1. **Choose the new host** the same way on every remaining cabinet: the
+   lowest cabinet number left (the game's own rule for the group's role,
+   `2 + lowest slot`), with the role of every remaining cabinet changed to
+   match, in the same frame on all. About a day.
+2. **The last frame all have.** Clients keep the host's frames they got;
+   they differ by the frames in flight when it left (up to the pace's
+   allowance, several frames on a bad link). The new host has to start from
+   the newest frame every remaining cabinet has, and the others must drop
+   any newer one they used. The port's frames have no number the game
+   reads back, so this needs a frame count in the port's own data, and a
+   step back for cabinets that ran ahead. Two to three days; this is where
+   karts would jump.
+3. **Host-only state on the new host.** The CPU karts' thinking, the
+   roulettes running, the lap counts and the phase timers were so far only
+   copied to it (or not kept at all: a client does not run the CPU karts'
+   thinking). It would have to rebuild them from the last frame: the CPU
+   karts from their places, the roulettes from the slots, the laps from the
+   frame. One to two days, and the riskiest part: a CPU kart that thinks
+   differently from then on, or an item roulette that gives another item,
+   is a difference that a short test does not show.
+4. **The link.** Clients connect to the new host and it accepts them (the
+   game's connections run from each cabinet to each other one, so they are
+   there already; what changes is who sends frames and who waits).
+   The port's waits (pace, own kart, hits) change sides. About a day.
+5. **Tests**: every place a host can leave (the same as for a client), 3
+   and 4 cabinets, bad links, a host that comes back. Two days.
+
+In all about a week and a half, with the risk in 2 and 3: karts jumping
+back when the new host starts, and CPU karts and items that are no longer
+the same as they would have been. A simpler halfway house: when the host
+leaves in the entry or the selection screens (no race yet), let the others
+start again from the entry without it; that needs only step 1 and is about
+a day.
 
 ## Found on the way
 

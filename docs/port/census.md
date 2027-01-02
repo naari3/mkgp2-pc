@@ -5811,6 +5811,66 @@ per condition). The Windows build was checked under Wine only.
   agreeing; the gain comes with a new host.
 - internet_play.md, "Every byte five times over a long way".
 
+## 140. The long frames of a race; the karts' tints prepared (2027-01-02)
+
+Page: [`long_frames.md`](long_frames.md). The frames over 25 ms left in a race are the cloud's (the
+processor also draws): none comes again at the same place, and without the drawing none is left. In 877,551
+frames of all Grand Prix courses no frame had more than 9.7 ms of work. The `spike:` lines now say so
+themselves (`cpu`). Found on the way: 920 pipelines the shipped list lacked, most of them a kart's
+material with the tint of an item or a hit, which cost a moment without that part of the kart, once per machine.
+`port/tools/pipeline_cover.py` finds them. CI's `pace` set now waits for the list, as the game does.
+
+## 141. The candidate moved to 1ea6106eb (2027-01-02)
+
+PR 386 to 390 since `e37db5291` (section 137).
+
+- Pictures: `screen_check.py` at 4:3, plays boot, menus, card, test, gp: 49 pictures, all
+  equal to the last candidate's to the pixel.
+- Cards: `card_life.py --games 2`: 0 problems.
+- Wine: `windows_check.py --build` on fresh builds, every check.
+- Not tried: real Windows.
+
+## 142. The rest of the long run of 2 January: the card unit's cleaning, the address space (2027-01-02)
+
+With the repair of section 138, the same run (main 47cf41e4b, settings as
+there) played 189 plays in 2 h 20 min: 91 races, the Esc menu's way out at
+random places, 10 restarts, 76 switches of full screen, card renewals,
+cards remade and the test menu. Nothing hung or crashed; the card and the
+settings file read as before after every play; threads 22, handles 21 to
+23, the game's heap at the title 15.3 MB throughout; the long frames of
+the second half were no longer than those of the first (the game's part,
+median 11.3 / 8.2 ms).
+
+- **The card unit's cleaning.** After the 190th play the start stood at
+  the boot checks: "カードR/Wのクリーニングを実行してください". The game
+  asks for it when `printCount` (card writes since the last cleaning,
+  backup memory) reaches 100 (clCardPrinterChecker.h), as a cabinet does,
+  and waits for a choice. The item button skips it until the next start;
+  cancel chooses it, and a card put in (I) is the cleaning card: the
+  check then passes, the card file is not changed, and the next start
+  does not ask again. Tried on that backup memory. Now in KEYS.txt and
+  README.txt; soak.py's `restart` makes that choice.
+- **Address space (Linux, software renderer).** Within one running copy
+  the private bytes at the start of a race went up by about 100 MB over
+  25 to 40 plays and came back after each restart, and the largest free
+  piece of the 4 GB went from 500-900 MB to about 200 MB. The
+  high-resolution pictures then give way as made for (PR 371-377: up to
+  470 "not loaded for lack of room", those textures shown at the disc's
+  size); nothing failed. llvmpipe keeps the textures and shader caches in
+  the process, so the numbers are not those of Windows (the user's PC
+  peaked at 711 MB private with the x4 pack).
+
+## 143. The title first, the rest of the pipeline list behind it; candidate 57133bb83 (2027-01-02)
+
+Page: [`start_time.md`](start_time.md). PR 393. Of the 2,324 listed pipelines 228 are what the screens before a race
+draw with; only those are waited for before the title (CI's Windows, first start: 4.9 s in place of 61 to 84 s). The
+others follow on spare threads, and the loading of a race, or the choice of network versus, waits for what is left.
+Four pipelines the list lacked were found on the way (selection screens). The port's holds now show a panel
+in the picture.
+
+Checks against `1ea6106eb`: 49 pictures equal to the pixel, two races without a pipeline made while running,
+`card_life.py --games 2` 0 problems, `windows_check.py --build` every check under Wine. Not tried: real Windows.
+
 ## 144. A slower PC in a linked race: everybody at its pace, and fair (2027-01-02)
 
 Linux only (four nogfx copies on one computer, `link_conditions.py`, one

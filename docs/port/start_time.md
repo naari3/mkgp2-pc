@@ -1,5 +1,48 @@
 # From launch to the title
 
+## Since 2027-01-02: a part before the title, the rest behind it
+
+An update that adds rows makes the first start compile them all: with 2,320 rows 61 to 84 s in CI's
+Windows, before anything was seen but a count in the title bar. Now:
+
+1. **Before the game starts**: the 228 rows the screens before a race draw with. They are marked with
+   `first_frame_used` 0 in the shipped list. `python3 port/tools/pipeline_cover.py --sets screens --mark` finds them by
+   playing: the attract loop up to its demo race, the test menu, and the selection screens with each of the
+   13 characters, without a card, with one, and for the time attack (41 plays, 5 minutes).
+2. **Behind the title and the menus**: the others, on the added threads (`shader_threads.h`; two
+   cores are left to the game). Aurora's own thread is kept for what the game itself waits for. Until the list is
+   through, a picture outside a race waits for a pipeline it lacks; it does not leave it out.
+3. **Before a race** (the attract loop's too): the loading is held until the whole list is there (`list_wait` in
+   `video_aurora.c`), with all threads. So a race meets what it met before: everything is ready.
+4. **Network versus** cannot be held once the copies have met (3 s without a word ends the link), so the
+   rest is waited for when it is chosen, one frame before the copy claims a number (`mkgp2pc_linkflow_starting`).
+   A copy whose link is on from the start (`MKGP2PC_LINK_MODE=arcade`) waits for everything at the start.
+
+While the game is held, longer than half a second, a panel in the picture says what it waits for and how far it
+is, and the title bar counts as before. The hold for enlarged textures shows it too.
+
+| | Before the game, first start | Rest ready |
+|---|---|---|
+| Linux, software Vulkan, 4 cores, before | 6.3 s | |
+| the same, now | 1.3 s | 11 s after the start, in the middle of the menus |
+| CI's Windows, D3D12 in software, before | 61 to 84 s (later starts 3.0 to 3.5 s) | |
+| the same, now | **4.9 s** (0.1 to 0.2 s at later starts) | at most 63.8 s more on all four threads (3.6 s at later starts); not measured in a play there |
+
+Tried on Linux: coins and the item button at once into a race (the list was through at retrace 651, the race
+came at 1,931); one thread only and no frame limit, so that the demo race came early (its loading was held 9.2 s);
+network versus with one thread (held 11.0 s when chosen, then cabinet 1 as usual). While the rest is made the title
+had some ten frames of 30 to 37 ms in the cloud, where the same four cores draw the picture.
+
+Races: `screen_check.py`'s 49 pictures are equal to the pixel, and two Grand Prix races on autodrive, entered at
+once at full speed (loading held 12.2 s), made no pipeline while running.
+
+The log: `shaders: N pipelines prepared before the game in X s, T threads; M left to the title and the menus`,
+`shaders: the whole list ready at retrace R, S s after the game began`, and, if it came to that,
+`shaders: race loading held S s at retrace R for the last N pipelines`. `MKGP2PC_WHOLE_LIST=1` waits for all of it
+before the title.
+
+## The list on several threads (PR 384)
+
 Measured 2027-01-02 in the cloud (Linux, software Vulkan, 4 cores; 16:9, scale 2.25, MSAA 4x), on
 the candidate `1034a437e` and after the change below. Seconds after launch.
 
@@ -50,6 +93,7 @@ Checked:
 ## What stays, and why
 
 - The list itself: each row left out is a stall of 17 to 90 ms in some race instead
-  (census.md, "Rethink"). Starting before it is through would bring those back.
+  (census.md, "Rethink"). Starting a race before it is through would bring those back.
 - The first start after an update compiles the new rows' shaders. Blobs belong to one machine's
   driver and Dawn, so they cannot be shipped.
+- Later the same day the list grew to 2,320 rows (long_frames.md): first start 84 s and later starts 3.5 s in CI's Windows.
