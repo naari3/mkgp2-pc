@@ -1135,8 +1135,12 @@ the connection cut), sets `g_pcbLinkError`, and `FlowDispatcher::MainLoop`
 leaves the race for the link error screen. The arcade program waits there
 for the operator's TEST button; the port also goes on from there when "to the
 title" is chosen in its menu (Esc). Nothing of the race is written to the
-cards. A copy that is paused (P) or has its menu open (Esc) stands still too,
-so after 3 s the others cut the link and show that screen.
+cards. A copy that is paused (P) or has its menu open (Esc) stands still,
+and the others stand with it, waiting for its frames; each of them cuts the
+link after about 180 of its own frames without an answer (3 s at 60 frames a
+second) and shows that screen. In the cloud, where the graphics build drew
+about 20 frames a second, the host paused for 10 s held (the others were cut
+only just not) and paused for 90 s was cut.
 
 Two trials change this, each by itself and off by default:
 

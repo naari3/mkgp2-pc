@@ -61,8 +61,8 @@ cabinet whose race the others follow). --error-title leaves the link error
 screen to the copies (run with --set MKGP2PC_LINK_ERROR_TITLE=N, docs/port/
 cabinet_link.md "When a cabinet leaves"): they are not sent to the title, and
 the line says how long they took. --menu S (--gfx): S s into every race
-without a drop the first copy presses P (`pausekey`) and has the port's menu
-open for 10 s (a picture of it after 5 s in --work); with --set MKGP2PC_LINK_NOSTOP=1 the race goes on and ends
+without a drop the first copy (--menu-who) presses P (`pausekey`) and has the
+port's menu open for 10 s (--menu-hold); with --set MKGP2PC_LINK_NOSTOP=1 the race goes on and ends
 agreed, without it the others get the link error screen.
 
 Exit status 0 when every race without a drop ended with all copies agreed,
@@ -304,7 +304,6 @@ class Soak:
         tallies = {}
         pressed = 0.0
         menu = None if drop or not self.args.menu else "wanted"   # --menu: the first copy's P and Esc in the race
-        menu_shot = None
         while time.time() - start < self.args.limit:
             # at full speed a copy is at the goal for less than a second
             time.sleep(0.2 if self.args.fast else 1)
@@ -321,19 +320,17 @@ class Soak:
                 kill_group(self.procs[ks[dropped]])
                 gone.add(dropped)
             if menu == "wanted" and now >= self.args.menu:
-                cs[0].send("pausekey")
-                cs[0].send("menu")
+                mc = cs[self.args.menu_who - 1]
+                mc.send("pausekey")
+                mc.send("menu")
                 menu, menu_at = "open", now
-            elif menu == "open" and now >= menu_at + 5 and not menu_shot:
-                menu_shot = os.path.join(self.args.work, f"menu-race{num}.png")
-                cs[0].send("shot " + menu_shot)   # the menu over the game as it is then
-            elif menu == "open" and now >= menu_at + 10:
-                s0 = self.st(ks[0])
+            elif menu == "open" and now >= menu_at + self.args.menu_hold:
+                s0 = self.st(ks[self.args.menu_who - 1])
                 menu = f"menu {s0.get('menu')} paused {s0.get('paused')}"
                 if s0.get("paused") == "1":
-                    cs[0].send("resume")   # without MKGP2PC_LINK_NOSTOP the P key paused it
+                    mc.send("resume")   # without MKGP2PC_LINK_NOSTOP the P key paused it
                 if s0.get("menu") == "1":
-                    cs[0].send("menu")
+                    mc.send("menu")
             if self.args.items and now - pressed >= self.args.items:
                 pressed = now
                 for k in range(n):
@@ -390,7 +387,8 @@ class Soak:
         line += f", {still} retraces without a step"
         ok = together
         if menu is not None:
-            line += f"; copy {ks[0] + 1} pressed P and opened the menu for 10 s ({menu} after 10 s, picture {menu_shot})"
+            line += f"; copy {ks[self.args.menu_who - 1] + 1} pressed P and opened the menu for {self.args.menu_hold:.0f} s " \
+                f"({menu} then)"
         if dropped is not None:
             others = [k for k in range(n) if k != dropped]
             fine = all(k in errored for k in others)
@@ -568,6 +566,8 @@ def main():
     ap.add_argument("--arcade", action="store_true", help="the arcade program's link, fixed cabinet numbers")
     ap.add_argument("--menu", type=float, metavar="S",
                     help="--gfx: S s into each race without a drop the first copy presses P and has the menu open for 10 s")
+    ap.add_argument("--menu-hold", type=float, default=10, metavar="S", help="--menu: so many seconds")
+    ap.add_argument("--menu-who", type=int, default=1, metavar="N", help="--menu: the copy that does it")
     ap.add_argument("--between", choices=list(WHAT), help="this between every two races, not a random choice")
     ap.add_argument("--drop-who", choices=["any", "host", "client"], default="any", help="which copy a drop ends")
     ap.add_argument("--error-title", action="store_true",
