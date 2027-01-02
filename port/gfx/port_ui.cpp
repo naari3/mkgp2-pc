@@ -296,7 +296,65 @@ void ListMenu::draw() const {
   }
 }
 
+/* ---- what is shown while the game is held (video_aurora.c) ---- */
+
+static const Text HELD_TITLE[] = {
+  {"Preparing to draw", "描画の準備をしています"},
+  {"Loading textures", "絵を読み込んでいます"},
+};
+static const Text HELD_NOTE[] = {
+  {"Long only the first time after an update", "時間がかかるのは初回と更新のあとだけです"},
+  {"The race starts when this is done", "終わるとレースが始まります"},
+};
+static const bool heldAnnounced = [] {
+  for (const Text& t : HELD_TITLE) {
+    announce(t.ja);
+  }
+  for (const Text& t : HELD_NOTE) {
+    announce(t.ja);
+  }
+  return true;
+}();
+
+static void held_draw(int what, int note, unsigned done, unsigned total) {
+  if (ImGui::GetCurrentContext() == nullptr || total == 0) {
+    return;
+  }
+  const ImVec2 screen = ImGui::GetIO().DisplaySize;
+  if (g_font != nullptr) {
+    ImGui::PushFont(g_font);
+  }
+  const float unit = screen.y / 480.f, scale = g_font != nullptr ? 1.f : unit;
+  const float part = static_cast<float>(done < total ? done : total) / static_cast<float>(total);
+  ImDrawList* list = ImGui::GetForegroundDrawList();
+  ImFont* font = ImGui::GetFont();
+  const float size = ImGui::GetFontSize() * scale;
+  const ImVec2 half(190.f * unit, 48.f * unit), mid(screen.x * .5f, screen.y * .5f);
+  list->AddRectFilled(ImVec2(mid.x - half.x, mid.y - half.y), ImVec2(mid.x + half.x, mid.y + half.y), IM_COL32(16, 24, 48, 235), 7.f * unit);
+  list->AddRect(ImVec2(mid.x - half.x, mid.y - half.y), ImVec2(mid.x + half.x, mid.y + half.y), IM_COL32(255, 255, 255, 90), 7.f * unit);
+  const auto line = [&](float y, const char* text, ImU32 colour) {
+    const float width = ImGui::CalcTextSize(text).x * scale;
+    list->AddText(font, size, ImVec2(mid.x - width * .5f, mid.y + y * unit), colour, text);
+  };
+  char head[160];
+  std::snprintf(head, sizeof(head), "%s  %d%%", HELD_TITLE[what].get(), static_cast<int>(part * 100.f));
+  line(-37.f, head, IM_COL32(255, 217, 77, 255));
+  const ImVec2 a(mid.x - 160.f * unit, mid.y - 8.f * unit), b(mid.x + 160.f * unit, mid.y + 6.f * unit);
+  list->AddRectFilled(a, b, IM_COL32(0, 0, 0, 160), 3.f * unit);
+  list->AddRectFilled(a, ImVec2(a.x + (b.x - a.x) * part, b.y), IM_COL32(70, 110, 220, 255), 3.f * unit);
+  line(17.f, HELD_NOTE[note].get(), IM_COL32(255, 255, 255, 200));
+  if (g_font != nullptr) {
+    ImGui::PopFont();
+  }
+}
+
 } // namespace portui
+
+/* Inside a frame: how far the work the game waits for has come. `what` 0 the
+ * pipelines, 1 the textures; `race` the note says that the race follows. */
+extern "C" void mkgp2pc_ui_held(int what, int race, unsigned done, unsigned total) {
+  portui::held_draw(what, race, done, total);
+}
 
 /* Aurora calls this once, when its ImGui context exists and before the
  * font image is made (AuroraConfig::imGuiInitCallback). */
