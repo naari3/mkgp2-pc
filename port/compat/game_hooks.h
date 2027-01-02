@@ -75,6 +75,11 @@ int mkgp2pc_link_item_use(int kart, int frame, int local, int button, int ready)
 void mkgp2pc_link_item_used(int kart);
 unsigned mkgp2pc_link_local_buttons(void);
 int mkgp2pc_link_roulette_ok(int kart, int hostSlot);
+/* MKGP2PC_LINK_STAY=1, a cabinet that leaves the play (netlink.c, "a cabinet that leaves") */
+int mkgp2pc_link_leave(int cabinet, int role, int entry);
+int mkgp2pc_link_gone(int cabinet);
+void mkgp2pc_link_gone_reset(void);
+int mkgp2pc_link_card_place(int place, int goneAhead);
 
 /* port/platform/triforce/linkflow.c */
 void mkgp2pc_linkflow_boot(void);

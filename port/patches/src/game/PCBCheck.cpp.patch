@@ -10,7 +10,35 @@
  #include "game/PlayerData.h"
  #include "game/types/PcbListener.h"
  #include "game/DisplayContext.h"
-@@ -764,6 +767,13 @@ int BootPCBCheck_Init(void) {
+@@ -172,6 +175,9 @@ int PCBComm_Init(void)
+     int myId = g_backupData.options.cabinet;
+     g_pcbCommEnabled = 1;
+     g_pcbLinkError = 0;
++#ifndef __MWERKS__
++    mkgp2pc_link_gone_reset(); /* PC port: MKGP2PC_LINK_STAY, netlink.c */
++#endif
+     g_pcbSyncReady = 0;
+     g_pcbSequenceAdvance = 1;
+     g_flowTitleActive = 0;
+@@ -233,6 +239,17 @@ static void PCBComm_Accept(void)
+     for (int i = 0; i < LINK_PCBS; ++i) {
+         if (g_pcbLinkSlots[i].flags.byte.local != 1 &&
+             address == PcbIdToIp_GetCached(PCB_FLAGS16_ID(g_pcbLinkSlots[i].flags.value))) {
++#ifndef __MWERKS__
++            if (mkgp2pc_link_gone(i)) {
++                /* PC port: a cabinet that left this play (MKGP2PC_LINK_STAY)
++                 * comes back only in the next one: its place here belongs to
++                 * its kart, which the host drives */
++                g_pcbIncomingConns[i]->Init(PCB_FLAGS_ID(g_pcbLinkSlots[i].flags, half),
++                                            g_pcbListener->TakeAcceptedSocket(), TCPCONN_RECV);
++                g_pcbIncomingConns[i]->Close();
++                break;
++            }
++#endif
+             if (g_pcbLinkSlots[i].secondary != 0) g_pcbLinkSlots[i].secondary->Close();
+             g_pcbLinkSlots[i].secondary = g_pcbIncomingConns[i];
+             int socket = g_pcbListener->TakeAcceptedSocket();
+@@ -764,6 +781,13 @@ int BootPCBCheck_Init(void) {
      SetSyncTarget(SYNC_BOOT_PCB_CHECK);
      g_pcbListener->Rearm();
      g_bootPcbCheckFrames = 3600;
@@ -24,7 +52,7 @@
      return 1;
  }
  
-@@ -899,6 +909,21 @@ signed char CommBroadcast_GetKartLap(int kart)
+@@ -899,6 +923,21 @@ signed char CommBroadcast_GetKartLap(int kart)
  }
  
  /* Takes a cabinet's entry press and credit change once. */
@@ -46,7 +74,7 @@
  static void TakeTimerEvents(int i, unsigned char *truncate, unsigned char *reset)
  {
      if (g_pcbLinkSlots[i].hdr.bytes.state.entryPressed == 1) {
-@@ -925,6 +950,11 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -925,6 +964,11 @@ int PCBComm_UpdateSyncPhase1(void)
      unsigned char truncate = 0;
      unsigned char reset = 0;
  
@@ -58,7 +86,7 @@
      for (int i = 0; i < LINK_PCBS; ++i) {
          if (PCB_HDR_SCENE(g_pcbLinkSlots[i].hdr.word) == FLOW_ENTRY + 1) ++sceneCount;
          if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY) {
-@@ -946,8 +976,20 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -946,8 +990,20 @@ int PCBComm_UpdateSyncPhase1(void)
              if (roleCount >= 2) {
                  if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY)
                      g_pcbSyncTable.roles[i] = PCBROLE_GROUP + first;
@@ -79,7 +107,7 @@
              }
          }
      }
-@@ -956,6 +998,13 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -956,6 +1012,13 @@ int PCBComm_UpdateSyncPhase1(void)
          g_pcbSyncPhaseTimers[0] -= 1.0f / 60.0f;
          if (truncate) g_pcbSyncPhaseTimers[0] = (int)g_pcbSyncPhaseTimers[0];
          if (reset) g_pcbSyncPhaseTimers[0] = 15.0f;
@@ -93,7 +121,7 @@
          for (int i = 0; i < 4; ++i) {
              if (g_pcbSyncPhasePerPcb[i] == PCBROLE_ENTRY) {
                  g_pcbSyncTable.timers[i] = g_pcbSyncPhaseTimers[0];
-@@ -964,6 +1013,11 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -964,6 +1027,11 @@ int PCBComm_UpdateSyncPhase1(void)
          }
      }
      if (idle) g_pcbSyncPhaseTimers[0] = 15.0f;
@@ -105,7 +133,7 @@
      return 1;
  }
  
-@@ -983,6 +1037,11 @@ int PCBComm_UpdateSyncPhase5(void)
+@@ -983,6 +1051,11 @@ int PCBComm_UpdateSyncPhase5(void)
          g_pcbSyncPhaseTimers[1] = -1.0f;
          return 1;
      }
@@ -117,7 +145,7 @@
      for (int i = 0; i < LINK_PCBS; ++i) {
          if (PCB_HDR_SCENE(g_pcbLinkSlots[i].hdr.word) == FLOW_ENTRY_BT + 1) ++sceneCount;
          if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY_BT) {
-@@ -1004,8 +1063,20 @@ int PCBComm_UpdateSyncPhase5(void)
+@@ -1004,8 +1077,20 @@ int PCBComm_UpdateSyncPhase5(void)
              if (roleCount >= 2) {
                  if (g_pcbLinkSlots[i].hdr.bytes.head.role == PCBROLE_ENTRY_BT)
                      g_pcbSyncTable.roles[i] = PCBROLE_GROUP + first;
@@ -138,7 +166,19 @@
              }
          }
          g_pcbSyncPhaseStartTime = OSGetTime();
-@@ -1043,7 +1114,13 @@ static void CountClassVotes(PcbLinkSlot *peer, int *votes, int role)
+@@ -1033,6 +1118,11 @@ static void PCBComm_PeersReady(int role, unsigned char *ready)
+         unsigned int scene = g_syncTarget;
+         PcbLinkSlot *peer = g_pcbLinkSlots;
+         for (int i = 0; i < LINK_PCBS; ++i, ++peer)
++#ifndef __MWERKS__
++            /* PC port: nobody waits for a cabinet that left the play
++             * (MKGP2PC_LINK_STAY, netlink.c) */
++            if (!mkgp2pc_link_gone(i))
++#endif
+             if (peer->hdr.bytes.head.role == role &&
+                 PCB_HDR_SCENE(peer->hdr.word) != scene) *ready = 0;
+     }
+@@ -1043,7 +1133,13 @@ static void CountClassVotes(PcbLinkSlot *peer, int *votes, int role)
      for (int i = 0; i < 3; ++i) votes[i] = 0;
      for (int i = 0; i < LINK_PCBS; ++i, ++peer)
          if (peer->hdr.bytes.head.role == role)
@@ -152,7 +192,7 @@
  }
  
  static void CountTrackVotes(PcbLinkSlot *peer, int *votes, int role)
-@@ -1051,7 +1128,11 @@ static void CountTrackVotes(PcbLinkSlot *peer, int *votes, int role)
+@@ -1051,7 +1147,11 @@ static void CountTrackVotes(PcbLinkSlot *peer, int *votes, int role)
      for (int i = 0; i < 16; ++i) votes[i] = 0;
      for (int i = 0; i < LINK_PCBS; ++i, ++peer)
          if (peer->hdr.bytes.head.role == role)
@@ -164,7 +204,7 @@
  }
  
  static void CountReverseVotes(PcbLinkSlot *peer, int *votes, int role)
-@@ -1075,7 +1156,11 @@ static void MarkUsedCharacters(PcbLinkSlot *peer, unsigned char *used, int role)
+@@ -1075,7 +1175,11 @@ static void MarkUsedCharacters(PcbLinkSlot *peer, unsigned char *used, int role)
  {
      for (int i = 0; i < LINK_PCBS; ++i, ++peer)
          if (peer->hdr.bytes.head.role == role)
@@ -176,7 +216,7 @@
  }
  
  /* The host's (or, with role 0 and no host slot, the local) sync snapshot
-@@ -1216,6 +1301,7 @@ int PCBComm_SendToAllPeers(void)
+@@ -1216,6 +1320,7 @@ int PCBComm_SendToAllPeers(void)
      return 1;
  }
  
@@ -184,7 +224,7 @@
  /* Takes every message waiting on cabinet i's connection. No symbol. */
  static void PCBCheck_HandleMessages(int i)
  {
-@@ -1223,12 +1309,36 @@ static void PCBCheck_HandleMessages(int i)
+@@ -1223,12 +1328,36 @@ static void PCBCheck_HandleMessages(int i)
      PcbLinkSlot *slot = &g_pcbLinkSlots[i];
      if (slot->secondary == 0) return;
      slot->flags.byte.received = 1;
@@ -221,7 +261,7 @@
                  memcpy(slot, packet, 0x2C);
                  memcpy(slot->samples[slot->writeIndex], &packet->steering, 0x28);
                  slot->writeIndex = (slot->writeIndex + 1) % 64;
-@@ -1253,6 +1363,10 @@ static void PCBCheck_HandleMessages(int i)
+@@ -1253,6 +1382,10 @@ static void PCBCheck_HandleMessages(int i)
              }
          }
      } while (slot->secondary->ConsumeRxMessage() == 1);
@@ -232,7 +272,7 @@
  }
  
  static int PCBCheck_NewestSample(int distance, int start)
-@@ -1327,13 +1441,19 @@ static void PCBCheck_ResetLinks(int requested)
+@@ -1327,13 +1460,19 @@ static void PCBCheck_ResetLinks(int requested)
      while (count != 0) {
          PcbLinkSlot *slot = &g_pcbLinkSlots[index];
          if (requested != -1) {
@@ -255,7 +295,7 @@
              slot->primary = 0;
              slot->secondary = 0;
          }
-@@ -1353,6 +1473,10 @@ static void PCBCheck_ResetLinks(int requested)
+@@ -1353,13 +1492,36 @@ static void PCBCheck_ResetLinks(int requested)
   * all links with a link error when the cabinet plays with this one, else
   * only its own. This cabinet sends the sync table (g_pcbSyncReady) when no
   * linked cabinet before it in id order has both connections up. */
@@ -266,7 +306,33 @@
  int PCBCheck_ProcessLinks(void)
  {
      int candidate = -1;
-@@ -1372,7 +1496,15 @@ int PCBCheck_ProcessLinks(void)
+     if (g_pcbCommEnabled == 0) return 0;
++#ifndef __MWERKS__
++    /* PC port: the play is being entered (the first entry, or the one for
++     * the next linked race) */
++    const int portEntry = g_localPcbRole == PCBROLE_ENTRY ||
++                          (g_localPcbRole == PCBROLE_ENTRY_BT &&
++                           (g_syncTarget == FLOW_FIGURE_BT || g_syncTarget == FLOW_ENTRY_BT ||
++                            g_syncTarget == FLOW_ENTRY_BT + 1));
++#endif
+     for (int i = 0; i < LINK_PCBS; ++i) {
+         PcbLinkSlot *slot = &g_pcbLinkSlots[i];
+         unsigned char recover = 0;
++#ifndef __MWERKS__
++        /* PC port: a cabinet that left the play (MKGP2PC_LINK_STAY) is not
++         * in the next race: what it last said is forgotten when that is
++         * entered (an entry, where its old role could match the new one,
++         * or all going on together, SYNC_NEXT_RACE), so that it has no
++         * kart there, as a cabinet that sat out */
++        if ((portEntry || g_syncTarget == SYNC_NEXT_RACE) && mkgp2pc_link_gone(i) &&
++            slot->hdr.bytes.head.role != PCBROLE_NONE) {
++            slot->ClearSlotData(i);
++        }
++#endif
+         if (slot->primary != 0) {
+             if (slot->primary->Poll(1) == 1) slot->flags.byte.sendUp = 1;
+             else slot->flags.byte.sendUp = 0;
+@@ -1372,11 +1534,34 @@ int PCBCheck_ProcessLinks(void)
              slot->timeout = 0;
          } else {
              if (slot->primary != 0 && slot->primary->state == PCBCONN_ACTIVE) {
@@ -282,3 +348,22 @@
              } else slot->timeout = 0;
          }
          if (recover == 1) {
++#ifndef __MWERKS__
++            /* PC port: MKGP2PC_LINK_STAY=1, a client that leaves the play
++             * (netlink.c, "a cabinet that leaves"): 1 it leaves the entry as
++             * a cabinet of no play, 2 its place stays and its link is shut. */
++            int portLeave = 0;
++            if (g_localPcbRole != PCBROLE_NONE && slot->hdr.bytes.head.role == g_localPcbRole) {
++                portLeave = mkgp2pc_link_leave(i, g_localPcbRole, portEntry);
++            }
++            if (portLeave == 2) {
++                PCBCheck_PortGone(i);
++                continue;
++            }
++            if (g_localPcbRole != PCBROLE_NONE && slot->hdr.bytes.head.role == g_localPcbRole && portLeave == 0) {
++#else
+             if (g_localPcbRole != PCBROLE_NONE && slot->hdr.bytes.head.role == g_localPcbRole) {
++#endif
+                 PCBCheck_ResetLinks(-1);
+                 g_pcbLinkError = 1;
+                 g_pcbSyncReady = 0;

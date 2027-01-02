@@ -1142,7 +1142,9 @@ second) and shows that screen. In the cloud, where the graphics build drew
 about 20 frames a second, the host paused for 10 s held (the others were cut
 only just not) and paused for 90 s was cut.
 
-Two trials change this, each by itself and off by default:
+Three trials change this, each by itself and off by default (the third,
+`MKGP2PC_LINK_STAY=1`, the others racing on when a client leaves, is
+described in its own section below):
 
 | Switch | What it does | Checked |
 | --- | --- | --- |
@@ -1171,49 +1173,85 @@ running race. Without it, the host paused 10 s held and 90 s was cut (see
 above). Under Wine `windows_check.py --build` passed with both in the build
 (switches off).
 
-### The rest keep racing: what it would take
+### The rest keep racing when a client leaves (a trial)
 
-Not made; an estimate, from the code as decompiled.
+`MKGP2PC_LINK_STAY=1` (off by default): when a client leaves a linked play
+(closed, crashed, its network gone), the others go on without it instead of
+all showing the link error screen. When the host leaves, the others still
+get the link error screen, as without the switch (see below for why).
 
-- **The link error has to stay away.** `PCBCheck_ProcessLinks` raises it
-  for any cabinet of the group that is lost. The port would have to tell it
-  which cabinet left for good (netlink.c knows: the goodbye datagram at link
-  off, or no answer for 3 s) and have it treat that slot as an empty one, on
-  every remaining cabinet.
-- **The kart of the cabinet that left.** Its inputs stop. The game has a
-  driver for karts without a player: karts past the goal drive on with
-  `AutoDrive_CalcInput` (clGameBattle.cpp). Giving the gone kart that driver
-  keeps it on the course; standing still is simpler but blocks the road.
-  Taking it out of the race is not something the game does anywhere.
-- **A client leaves: about a day or two.** The host goes on making the
-  race's frames; it fills the gone kart's slot itself (the driver above)
-  and the other clients read it from the host's frames as now. Besides the
-  link error, netlink.c's waits must not wait for the gone cabinet (the
-  host's waiting rule, the owner switch's `hits_all`, the sample gaps).
-- **The host leaves: several days, with a risk.** The host is not only one
-  of the karts. It runs the CPU karts and sends their places
-  (`RingBuffer_GetCpuSlot`), counts the laps for everyone
-  (`CommBroadcast_SetKartLap`, PathManager.cpp), starts the item roulettes
-  (ItemSelect.cpp), decides the start and the race phases
-  (`g_vsSyncPhase`) and the CPU karts' items (clEnemyItemDegu.cpp,
-  clEnemyThinkBox.cpp); `g_isCommHost` is read in about 40 places of the game.
-  One of the clients would have to become host in the middle of a race:
-  all cabinets agree which one, it starts making frames from the last one
-  everybody has, the others connect to it, and the host-only state above
-  (the CPU karts' thinking, the roulettes running, the lap counts) has to
-  be correct on it from that frame on, though it was only copied from the
-  old host until then. That last part is where it can go wrong in ways a
-  short test does not show.
-- **Cards and ranks.** A versus race counts a win for the first place and a
-  loss for everyone else (`clRankLog::HandleRaceResult`, RankLog.cpp, up to
-  999 each, plus the win streak and the titles). If the rest race on, their
-  cards get that result with the gone kart among the places: driven by the
-  game it can still finish ahead of someone, standing still it is last.
-  The player who left gets nothing written, as now (that copy is gone). Today a
-  leaver costs the others the race without a result; then they would get
-  one. Which counts as fair (count it, count it without the gone kart,
-  or not count races someone left) is a rule to decide, not a technical
-  question.
+Every remaining cabinet decides by itself, with the same rule, when its own
+link to the one that left is cut (`PCBCheck_ProcessLinks`, the port's
+`mkgp2pc_link_leave` in netlink.c):
+
+- **In the entry** (the first one, or the one for the next linked race,
+  while the cabinets of the play are not settled): the cabinet leaves the
+  entry, as one that never pressed would; the others play without it.
+- **After the entry** (the selection screens, the race, the results):
+  its place stays. Its link is shut (`PCBCheck_PortGone`, parts/PCBCheck.inc)
+  and its slot keeps what it last said (its role and choices), so its kart is
+  in the race and counted as before. The host drives it with the game's
+  driver for karts past the goal (`AutoDrive_CalcInput`, clGameBattle.cpp's
+  patch) and puts that input in its frames; the others take it from there.
+  Nobody waits for it any more: the host's wait for the peers' scenes
+  (`PCBComm_PeersReady`), the race's pace (the host's waiting rule), and
+  `MKGP2PC_LINK_HITS=owner` (its hits and item uses are judged on every
+  screen as without that switch, netlink.c `gone_forget`).
+- It cannot come back into that play: a connection from it is refused
+  (`PCBComm_Accept`). It is in the next play once all are back at the title
+  (the link starts again there and forgets who left).
+
+The log says `link: cabinet N left the entry (MKGP2PC_LINK_STAY) ...`,
+`link: cabinet N left the play ...` or `link: the host, cabinet N, left ...:
+the link error`.
+
+**Cards.** The player who left gets nothing written (that copy is gone). On
+the others' cards the rule of the trial is that the one who left has lost:
+its kart is not counted in the place that goes on the card, so a player it
+beat still wins (`link: on the card place 2 counts as 1 ...`). A versus race
+counts a win for the first place and a loss for everyone else
+(`clRankLog::HandleRaceResult`, RankLog.cpp). The rule is one function,
+`mkgp2pc_link_card_place` in netlink.c; another (the kart counts as it
+finished, or a race someone left does not count at all) is a change there.
+Which one is fair is for the players to decide. The places on the screens
+are the game's own (the gone kart among them).
+
+**Why not the host.** The host is not only one of the karts. It runs the
+CPU karts and sends their places
+(`RingBuffer_GetCpuSlot`), counts the laps for everyone
+(`CommBroadcast_SetKartLap`, PathManager.cpp), starts the item roulettes
+(ItemSelect.cpp), decides the start and the race phases
+(`g_vsSyncPhase`) and the CPU karts' items (clEnemyItemDegu.cpp,
+clEnemyThinkBox.cpp); `g_isCommHost` is read in about 40 places of the game.
+One of the clients would have to become host in the middle of a race:
+all cabinets agree which one, it starts making frames from the last one
+everybody has, the others connect to it, and the host-only state above
+(the CPU karts' thinking, the roulettes running, the lap counts) has to
+be correct on it from that frame on, though it was only copied from the
+old host until then. That last part is where it can go wrong in ways a
+short test does not show. An estimate: several days, with that risk.
+
+Checked (Linux cloud, no-graphics build, `port/tools/stay_check.py`):
+each place a client left, with 3 copies on a good link and 4 copies on a
+bad one (rtt 100 ms, jitter 20, loss 5 %, a card in each): in the entry
+(3 and 4 copies), on the character screen (3, 4), as the race was loading
+(3), in the race (3 twice, 4 three times), on the results screen (3, 4),
+and in the entry of the next linked race, with all going on (3) and with
+one of them not (3, 4). Every time no other copy showed the link error
+screen, the race ended on every other copy with the same ranks and laps for
+every kart, the others were at the title by themselves, and then all
+(the one that left started again) raced together. A leave in an entry left
+a race of one kart fewer; after it the kart drove on. That kart finished
+last every time, though it left in the lead: the game's driver for karts
+past the goal steers towards a point a few nodes ahead and gives only 0.9 of
+the accelerator, less in bends (`AutoDrive_CalcInput`, CalcSoundDirection.cpp),
+and uses no items. With one copy driving only from 115 s on (`--late`), the
+kart of the one who left finished ahead of it, and its card counted place
+4 as 3. Without the switch a leave is the link error as before (the switch
+only changes `PCBCheck_ProcessLinks` when it is on).
+
+    python3 port/tools/stay_check.py --iso ISO --copies 3 --where all
+    python3 port/tools/stay_check.py --iso ISO --copies 4 --where all --rtt 100 --jitter 20 --loss 5 --card
 
 ## Found on the way
 

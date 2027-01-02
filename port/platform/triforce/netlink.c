@@ -2131,6 +2131,7 @@ static int own_kart(void) {
 
 static void hits_in(int kart, const uint8_t* b);
 static void hits_out(uint8_t* b);
+int mkgp2pc_link_gone(int cabinet);
 
 /* For kart `kart` in this frame, before its step. 0: as the arcade program
  * does. 1: this cabinet's kart, driven here: it stays where it is, and the
@@ -2139,6 +2140,13 @@ static void hits_out(uint8_t* b);
 int mkgp2pc_link_kart(int kart, int own, int host, char* slot, const float* matrix) {
   uint8_t* b = (uint8_t*)slot;
   if (!own_kart() || slot == NULL || kart < 0 || kart >= MAX_CABINETS) {
+    return 0;
+  }
+  if (mkgp2pc_link_gone(kart)) { /* its cabinet left: the host drives it ("a cabinet that leaves") */
+    if (host) {
+      b[0x20] = b[0x23] = 0;
+      memset(b + 0x26, 0, 2);
+    }
     return 0;
   }
   if (host) {
@@ -2373,6 +2381,99 @@ static void hits_reset(void) {
   s_peerKarts = s_peerMarked = 0;
   s_peerTold = 0;
   memset(s_peerUnmarked, 0, sizeof s_peerUnmarked);
+}
+
+/* ---- a cabinet that leaves the race ----------------------------------------------
+ *
+ * MKGP2PC_LINK_STAY=1 (a trial, off by default): when a client leaves a
+ * linked play (closed, crashed, its network gone), the others go on without
+ * it instead of all showing the link error screen. Without the switch, as
+ * on the cabinets, every other one sets the link error
+ * (PCBCheck_ProcessLinks). When the host leaves, the others still do: the
+ * host runs the CPU karts, the laps, the roulettes and the race's steps, and
+ * no other cabinet has them (docs/port/cabinet_link.md, "When a cabinet
+ * leaves").
+ *
+ * Each remaining cabinet decides by itself, with the same rule, when its own
+ * link to the one that left is cut. In the entry (the cabinets of the play
+ * are not settled yet) it leaves the entry, as a cabinet that never pressed
+ * would. After that its kart stays in the play: the host drives it with the
+ * game's own driver of the karts past the goal (clGameBattle.cpp.patch), the
+ * others see it through the host's frames as before, and nobody waits for
+ * it any more (the race's steps, the pace, the hits). Its player's card is
+ * not written (that copy is gone); on the others' cards it counts as
+ * having lost (mkgp2pc_link_card_place). Cleared when the link starts
+ * again (the title). */
+static unsigned s_gone; /* bit k: cabinet k+1 left this play */
+
+int mkgp2pc_link_stay_on(void) {
+  static int on = -1;
+  if (on < 0) {
+    const char* e = getenv("MKGP2PC_LINK_STAY");
+    on = e != NULL && e[0] == '1';
+  }
+  return on;
+}
+
+int mkgp2pc_link_gone(int cabinet) { return cabinet >= 0 && cabinet < MAX_CABINETS && (s_gone >> cabinet & 1); }
+
+void mkgp2pc_link_gone_reset(void) { s_gone = 0; }
+
+/* What is kept per kart for a kart that its cabinet drives, forgotten: from
+ * now on it is driven on the host like a kart of the arcade program, and its
+ * hits are judged on every screen as without MKGP2PC_LINK_HITS=owner. */
+static void gone_forget(int k) {
+  s_placedSample[k] = -1;
+  s_part[k] = -1;
+  s_trip[k] = -1;
+  s_hitLast[k] = -1;
+  s_useLast[k] = -1;
+  s_usePending[k] = 0;
+  s_usePendingSteps[k] = 0;
+  s_peerKarts &= ~(1u << k);
+  s_peerMarked &= ~(1u << k);
+}
+
+/* PCBCheck_ProcessLinks: the link to cabinet `cabinet` (0..3), which plays
+ * with this one, is cut. role: this cabinet's (2..5: a play whose first
+ * cabinet, the host, is role - 2); entry: the play is still being entered.
+ * 0: the link error, as the arcade program has it. 1: the cabinet leaves
+ * the entry (the game closes its link as for a cabinet of no play). 2: it
+ * left the play; its link is closed and its place kept. */
+int mkgp2pc_link_leave(int cabinet, int role, int entry) {
+  if (!mkgp2pc_link_stay_on() || cabinet < 0 || cabinet >= MAX_CABINETS) {
+    return 0;
+  }
+  if (entry) {
+    fprintf(stderr, "link: cabinet %d left the entry (MKGP2PC_LINK_STAY): the others go on without it\n", cabinet + 1);
+    return 1;
+  }
+  if (role < 2 || cabinet == role - 2) {
+    fprintf(stderr, "link: the host, cabinet %d, left (MKGP2PC_LINK_STAY): the link error, as without the switch\n",
+            cabinet + 1);
+    return 0;
+  }
+  if (!(s_gone & (1u << cabinet))) {
+    s_gone |= 1u << cabinet;
+    gone_forget(cabinet);
+    fprintf(stderr, "link: cabinet %d left the play (MKGP2PC_LINK_STAY): the others go on, its kart drives itself\n",
+            cabinet + 1);
+  }
+  return 2;
+}
+
+/* The place that counts on this cabinet's card after a race where
+ * cabinets left: `place` is its kart's (0 first), `goneAhead` how many karts
+ * of cabinets that left finished ahead of it. The rule of the trial: the
+ * one who left has lost, so those karts do not count. Another rule (they
+ * count, or a race someone left does not count at all) is one change here. */
+int mkgp2pc_link_card_place(int place, int goneAhead) {
+  int counted = place - goneAhead;
+  if (goneAhead > 0) {
+    fprintf(stderr, "link: on the card place %d counts as %d (%d karts of cabinets that left were ahead)\n", place + 1,
+            counted + 1, goneAhead);
+  }
+  return counted < 0 ? 0 : counted;
 }
 
 /* car.cpp: whether an item may hit kart `slot` on this cabinet. */
