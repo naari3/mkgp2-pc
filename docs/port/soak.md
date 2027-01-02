@@ -28,6 +28,22 @@ with no plays left, which the game gave back unread, so no card was written.
 One card through its whole life, every write compared with the play:
 `port/tools/card_life.py` ([census.md](census.md) section 97).
 
+`full`, `renew`, `remake` and `restart` are played only when `--what` names
+them. `full` switches full screen (as Alt+Enter) 2 to 4 times on the title,
+a selection screen and in the race, and leaves it off; each switch must
+report "changed 0 times" ([fullscreen.md](fullscreen.md); only the build
+with graphics). `renew` sets the card's REMAIN to 0 first, so that the card
+screen asks for the renewal (two coins); `remake` takes the card file away
+and buys a new card in the game; `restart` ends the copy (`quit`, as the
+window's close box) and starts it again in its folder, then plays with its
+card. After a restart the numbers of that copy are compared only from its
+last start. `--ini` gives each copy a settings file (MKGP2PC_INI), and
+after every play that file (all but `fullscreen`) and the card
+(`mkgp2card.check`) must read as before. `--desktop 1280x720` runs each copy
+with graphics on an Xvfb screen of that size with openbox, so that full
+screen really covers a screen. With `MKGP2PC_SPIKE_MS` the long frames of
+the first and second half of the run are compared.
+
 `vcard` is a network versus game with each copy's card: the copies must
 meet (one host, all racing), and every card must be written with one play
 less. `vleave` is a linked card game that one copy leaves the Esc menu's way

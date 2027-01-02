@@ -58,8 +58,15 @@ another one. What matters is a value that reaches the next play.
    title, for 3 s after a race and without an end after the cup's last round. Everything is
    stopped first now.
 
+8. **The test menu.** Its destructor starts a sprite preload list for the
+   start of the machine that follows on the cabinet. Left for the title,
+   the list stayed and the attract loop kept every picture it loaded, until
+   the heap was full and the parts-sales screen waited for room for ever
+   (census.md section 138). Ended where the test menu is left, with the
+   counting of coins it had stopped.
+
 1 to 4 are in `port/patches/parts/clFlow.inc` (`PortForgetPlay`, as the title is made), 5 in
-`clRsContinue.cpp.patch`, 6 and 7 where the menu's request is taken
+`clRsContinue.cpp.patch`, 6 and 7 where the menu's request is taken and 8 where the test menu is left
 (`FlowDispatcher.cpp.patch`, `parts/FlowDispatcher.inc`). A play that ends by itself meets
 nothing of this: it has all been done by then.
 

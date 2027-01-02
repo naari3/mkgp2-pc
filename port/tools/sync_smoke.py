@@ -67,7 +67,7 @@ def status(c):
 class Copies:
     def __init__(self, args, name, count, linked, cards=None):
         """cards: {copy: card file} fits a card unit to those copies."""
-        self.procs, self.cs, self.dirs = [], [], []
+        self.procs, self.cs, self.dirs, self.cmds = [], [], [], []
         exes = args.exe.split(",")
         gfx = "gfx" in os.path.basename(args.exe).replace("nogfx", "")
         for k in range(count):   # a copy left over from another run would answer in the new one's place
@@ -89,21 +89,55 @@ class Copies:
                 if cards[k] is not None:  # None: the unit with an empty slot (a card bought in the game)
                     shutil.copy(cards[k], os.path.join(d, "card.bin"))
                 env.update(MKGP2PC_CARD="1", MKGP2PC_CARD_FILE=os.path.join(d, "card.bin"))
-            cmd = (["xvfb-run", "-a"] if gfx else []) + [os.path.abspath(exes[k % len(exes)])]
+            env.update(getattr(args, "copy_env", None) or {})
+            exe = os.path.abspath(exes[k % len(exes)])
+            desktop = getattr(args, "desktop", None)
+            if gfx and desktop:
+                # a screen of that size with a window manager: full screen and
+                # window sizes as on a desktop (soak.py --desktop)
+                cmd = ["xvfb-run", "-a", "-s", f"-screen 0 {desktop}x24", "sh", "-c", 'openbox >/dev/null 2>&1 & sleep 1; exec "$0"', exe]
+            else:
+                cmd = (["xvfb-run", "-a"] if gfx else []) + [exe]
+            self.cmds.append((cmd, d, env))
             log = open(os.path.join(d, "log.txt"), "w")
             self.procs.append(subprocess.Popen(cmd, cwd=d, env=env, stdout=log, stderr=subprocess.STDOUT,
                                                start_new_session=True))
+        self.control = args.control
         for k in range(count):
-            for _ in range(240):
-                try:
-                    self.cs.append(Control(port=args.control + k, timeout=600.0))
-                    break
-                except Exception:
-                    if self.procs[k].poll() is not None:
-                        raise RuntimeError(f"copy {k + 1} ended before its control port opened (see {self.dirs[k]}/log.txt)")
-                    time.sleep(0.5)
-            else:
-                raise RuntimeError(f"copy {k + 1} does not answer on its control port")
+            self.cs.append(self.connect(k))
+
+    def connect(self, k):
+        for _ in range(240):
+            try:
+                return Control(port=self.control + k, timeout=600.0)
+            except Exception:
+                if self.procs[k].poll() is not None:
+                    raise RuntimeError(f"copy {k + 1} ended before its control port opened (see {self.dirs[k]}/log.txt)")
+                time.sleep(0.5)
+        raise RuntimeError(f"copy {k + 1} does not answer on its control port")
+
+    def restart(self, k):
+        """Ends copy k (`quit`, as the window's close box) and starts it again
+        in the same folder, with its card and settings; the log goes on."""
+        try:
+            self.cs[k].send("quit")
+        except Exception:
+            pass
+        end = time.time() + 20
+        while time.time() < end and self.procs[k].poll() is None:
+            time.sleep(0.2)
+        code = self.procs[k].poll()
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(self.procs[k].pid, sig)
+            except Exception:
+                pass
+            time.sleep(1)
+        cmd, d, env = self.cmds[k]
+        log = open(os.path.join(d, "log.txt"), "a")
+        self.procs[k] = subprocess.Popen(cmd, cwd=d, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        self.cs[k] = self.connect(k)
+        return code
 
     def alive(self):
         return all(p.poll() is None for p in self.procs)
