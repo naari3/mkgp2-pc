@@ -5924,3 +5924,38 @@ PR 397; everybody at a slower PC's pace, PR 398, section 144).
 - Cards: `card_life.py --games 2`: 0 problems. Two linked copies with graphics (`sync_smoke.py versus`): passed.
 - Wine: `windows_check.py --build` on fresh builds, every check.
 - Not tried: real Windows.
+
+## 146. The repair of an older folder, tried on pictures a neural network enlarged (2027-01-02)
+
+The folder on the user's PC was made by Real-ESRGAN (colour and alpha apart, models with 8 texels of
+surroundings, courses at four times), and sections 128 to 134 had only other filters to try the
+repair on. The cloud may not run that program, so two stand-ins (`port/hires/standin_enlarger.py`) took its place
+in the same steps, with the generator of that day (`40c9a997a`): export, enlarge, import. Then the
+present program repaired the folder. Linux only.
+
+- **A small network** trained from nothing for 15 minutes the way Real-ESRGAN is: undo blur, noise and JPEG,
+  answer with a sharpened picture. Its pictures have the smooth, redrawn look: grain and dots gone, edges
+  redrawn. It differs in being small (9 layers), in having no judging network, so it invents less texture,
+  and in having seen this game's textures (half of them).
+- **A harsh one**, worse than an enlarger should be: median, gradients in steps, edges moved by up to half
+  a texel and more, strong ringing, a colour cast.
+
+Pictures: all 513 textures the repair looks at (255 cut out or light, 258 with smaller levels) and 250
+others (sprites, courses, skies, karts, items), besides the 1,304 characters.
+
+| | network | harsh |
+| --- | --- | --- |
+| others replaced by mistake | 0 of 250 | 0 of 250 |
+| taken for somebody's own drawing and left with the fault, before | 0 | 41 |
+| the same, now | 0 | 7 |
+| characters repaired | 1,304 | 1,304 |
+
+The judgement compared texel by texel: what a network drops (dots, grain, thin dark lines) counted as another
+picture, and the network's worst one stood at 19.5 where the limit was 24. It now compares means over 5x5 texels
+(limit 16; the network's worst cut out picture 11.6). Pictures somebody drew are still told apart:
+255 drawn over (mirrored, turned, other colours, thicker, another texture) leave 18 changed, 16 before; those
+are so like the original that only the edge of their alpha is cut, and the old ones are kept as always. A
+folder of the built-in filter is repaired to the same bytes as before.
+
+Looked at beside the original, before and after: outlines and colours of the cut out pictures stay, the faint
+rim goes. Not seen: the folder on the PC itself. `mkgp2-hires --restore hires` puts everything back.
