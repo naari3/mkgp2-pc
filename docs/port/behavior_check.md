@@ -44,6 +44,7 @@ once; `--work DIR` keeps their logs apart.
 | terrain | kart_driving.md | round 1 of the eight cups, the wheel pulled off the line now and then: the terrain probe, spdScale and mueScale from the surface bits, the 0.7 velocity cut, the wood-road rumble (about 13 minutes) |
 | cpuboost | cpu_karts.md | a computer kart handed dash mushrooms: each frame's movement against 1 + 0.0125 × boostTimer; the unit of its speed |
 | coinrows | kart_driving.md | the course coins: how far away a coin is taken (magnet too), how a lost coin comes back, that a taken coin stays with its kart |
+| wallfront | kart_driving.md | front corners in a wall: the turn of 1.5 × the steering, the 1 % above progress 2000, the lift over a raised ledge |
 | roulette | item_roulette.md | the spin length, the stop on the shown slot, no slot twice |
 | cpuitems | cpu_karts.md | which item a computer kart draws, and from which list |
 | hits | item_hits.md | items sent at the player's kart: body damage, timed lanes, cooldown, the drift shield |
@@ -167,6 +168,11 @@ an original quirk: every lap after the first is counted one frame too long
 returns only when it is lost. Pitfall met on the way: a killed run left its
 gdb and game behind holding the control port, and the next runs talked to
 that old copy (frame numbers all 0). Kill your own leftovers first.
+
+`wallfront` agrees (decomp PR 15083): 590 front-corner hits, each turned the
+kart by 1.5 × its steering, all above speed progress 2000 (of 5000), so each
+also took 1 %. The lift over a ledge 5 to 15 high was not met on the time
+attack course; it stays read from the code.
 
 ## Original bugs
 

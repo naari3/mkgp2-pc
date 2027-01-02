@@ -1705,6 +1705,52 @@ def check_coinrows(args):
     return rep
 
 
+def check_wallfront(args):
+    """kart_driving.md, Walls: a front corner in a wall turns the kart by
+    1.5 x its steering (degrees); a wall 5 to 15 high in front of a kart
+    faster than 100 with two wheels down lifts it over (speed progress x0.7);
+    past progress 2000 a front hit also takes 1 %. Time attack: one kart."""
+    rep = Report("kart_driving.md")
+    f = "src/game/kartmove/KartMovement.cpp"
+    front = {"name": "front", "loc": "KartMovement.cpp:%d" % line_of(f, "                frontHit = 1;"),
+             "vals": {"steer": "steerTurn", "yawc": "yawChange", "ht": "hitTimer", "spd": "currentSpeed",
+                      "prog": "speedCurve.progress"}}
+    low = {"name": "low", "loc": "KartMovement.cpp:%d" % line_of(f, "                        speedCurve.SetProgress(0.7f*speedCurve.progress);"),
+           "vals": {"h": "height", "spd": "currentSpeed", "prog": "speedCurve.progress"}}
+    lift = {"name": "lift", "loc": "KartMovement.cpp:%d" % line_of(f, "                            LeaveGround();"),
+            "vals": {"ly": "liftVelocity.y", "up": "orientation.v[5]"}}
+    run = Run(args, "wallfront", [MENU_PROBE, front, low, lift])
+    try:
+        run.to_race(presses=TA_PRESSES)
+        run.wait_race_started()
+        run.send("accel 1")
+        side = 1
+        for i in range(16):
+            run.send("autodrive on plain", "wait %d" % (150 + 37 * i), "autodrive off", "accel 1",
+                     "steer %d" % side, "wait %d" % (40 + 15 * i))
+            side = -side
+        run.send("autodrive on plain", "wait 200")
+    finally:
+        run.stop()
+    fronts, lows, lifts = (run.records(k) for k in ("front", "low", "lift"))
+    if not fronts:
+        rep.unseen("a front wall hit turns the kart", "no front hit")
+        return rep
+    turned = [r for r in fronts if abs(r["yawc"] - 1.5 * r["steer"]) > 1e-4]
+    rep.agree("a front hit turns the kart by 1.5 x its steering", not turned,
+              "%d front-corner hits, steering seen %s, turn = 1.5 x steering in all but %d" %
+              (len(fronts), sorted({round(r["steer"], 2) for r in fronts})[:10], len(turned)))
+    rep.add("a wall 5 to 15 above the front corner at speed over 100 costs 0.3 of the speed progress", "measured",
+            "%d such hits (height %s, speed %s), %d lifted the kart over (lift speed %s)" %
+            (len(lows), sorted({round(r["h"], 1) for r in lows})[:8], sorted({round(r["spd"]) for r in lows})[:8],
+             len(lifts), sorted({round(r["ly"], 2) for r in lifts})[:8]))
+    fast = [r for r in fronts if r["prog"] > 2000]
+    rep.add("past progress 2000 a front hit takes 1 % of it", "measured",
+            "%d of %d front hits came above progress 2000 (highest %.0f)" %
+            (len(fast), len(fronts), max(r["prog"] for r in fronts)))
+    return rep
+
+
 CHECKS = {
     "link": check_link,
     "testmode": check_testmode,
@@ -1729,6 +1775,7 @@ CHECKS = {
     "terrain": check_terrain,
     "cpuboost": check_cpuboost,
     "coinrows": check_coinrows,
+    "wallfront": check_wallfront,
 }
 
 
