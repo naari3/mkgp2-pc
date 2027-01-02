@@ -2380,6 +2380,7 @@ static void pump_events(void) { pump_events_now(); }
 uint64_t mkgp2pc_perf_lock_wait_ns(void);                   /* port/nogfx/os_thread.c */
 extern uint64_t mkgp2pc_perf_dvd_ns, mkgp2pc_perf_dvd_bytes; /* port/nogfx/dvd_min.c */
 void mkgp2pc_texture_counts(uint64_t out[3]);                  /* gx_shim.cpp */
+unsigned long long mkgp2pc_thread_cycles(void); /* shot_win32.c */
 /* Time this thread has run on a processor, in ms; less than 0: not known. */
 static double thread_cpu_ms(void) {
 #ifdef _WIN32
@@ -2387,8 +2388,8 @@ static double thread_cpu_ms(void) {
      counter's, whose rate is measured against the clock since the first call */
   static unsigned long long tsc0;
   static Uint64 ns0;
-  ULONG64 cycles = 0;
-  if (!QueryThreadCycleTime(GetCurrentThread(), &cycles) || cycles == 0) {
+  const unsigned long long cycles = mkgp2pc_thread_cycles();
+  if (cycles == 0) {
     return -1.0;
   }
   const unsigned long long tsc = __builtin_ia32_rdtsc();

@@ -126,6 +126,12 @@ bool mkgp2pc_window_shot_bounded(SDL_Window* window, uint8_t** rgba, uint32_t* w
   free(job);
   return ok;
 }
+/* The cycles this thread has run (the spike log's cpu, video_aurora.c), 0: not known. */
+unsigned long long mkgp2pc_thread_cycles(void) {
+  ULONG64 cycles = 0;
+  return QueryThreadCycleTime(GetCurrentThread(), &cycles) ? cycles : 0;
+}
+
 #else
 bool mkgp2pc_window_shot_bounded(SDL_Window* window, uint8_t** rgba, uint32_t* width, uint32_t* height, unsigned ms) {
   (void)ms;
@@ -140,4 +146,3 @@ bool mkgp2pc_window_shot(SDL_Window* window, uint8_t** rgba, uint32_t* width, ui
   return false;
 }
 #endif
-
