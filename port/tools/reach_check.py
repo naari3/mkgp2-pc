@@ -115,6 +115,41 @@ CASES = {
     # the player's rolling and dropped items: the egg and the barrel rolling
     # off when they miss (RollAndFade), the bean block, the petit monster
     # and the klaxon
+    # the Koopa challenge (cup 13) played by hand: shells thrown, lanes changed
+    # (KPPlayerKart's animations, CastleDebris::TriggerNear)
+    "jpn_kp_challenge": dict(cup=13, rnd=0),
+    # Teresa both ways: the player's steals from the computer karts and theirs
+    # from the player (clCarObject / clEnemyThink::GrantItem)
+    "jpn_teresa": dict(cup=1, rnd=0, give=[0x2B, 0x0B] * 8, cpu_give=[0x2B, 0x0B], cpu_every=5),
+    # a card play: the wheel moved on the character select (its caption,
+    # FlowCaption_SetValue) and the item select left until its time runs out
+    # (ItemSelectState::FillRemainingSlots)
+    # The item select comes only with a card on rounds 4 and 8, in the Koopa cup
+    # and in the Rainbow cup's first rounds (IsItemSelectAllowed): the Koopa
+    # cup is written on the round screen, before it is left.
+    "jpn_card_idle": dict(cup=5, rnd=0, card=True, scene_cmds={
+        "27": ["w32 g_cupId 5"],
+        "13": ["steer 1", "wait 20", "steer 0", "wait 30", "steer 1", "wait 20", "steer 0", "wait 30",
+               "steer -1", "wait 20", "steer 0", "wait 30"],
+        "33": ["wait 10"]}, scene_idle=("33",)),
+    # the same with "no" to the card's last items (ITEMFLOW_ASK_LAST, which
+    # says yes by itself after 10 s; the wheel to the left picks no): the
+    # selection itself is then left until its 30 s run out
+    # (ItemSelectState::FillRemainingSlots)
+    "jpn_card_pick": dict(cup=5, rnd=0, card=True, scene_cmds={
+        "27": ["w32 g_cupId 5"], "33": ["wait 150", "steer -1", "wait 15", "steer 0", "wait 15", "press item 4"]},
+        scene_idle=("33",)),
+    # items that hit or bounce off the player's kart: the computer karts throw
+    # them while the player holds shields and stars (Item_DeflectFromKart,
+    # RaceVoice_OnItemDeflected, the HIT_KART reactions, CancelItem, KlaxonJump)
+    "jpn_hit_by2": dict(cup=1, rnd=0, give=[0x22, 0x24] * 10,
+                        cpu_give=[0x6A, 0x59, 0x5A, 0x8E, 0x3C, 0x5F, 0x39, 0x4A, 0x2C, 0x90, 0x56, 0x42],
+                        cpu_every=4),
+    # time up in time attack: only there is the HUD drawn whole (HudManager::
+    # DrawAll), so only there the banner's own Draw runs (clTimeupDisp, clTimeupTime)
+    "jpn_ta_timeup": dict(mode="ta", cup=1, rnd=0, race_time=5.0),
+    # the triple items (Item_Tick_Triple)
+    "jpn_triple": dict(cup=1, rnd=0, give=[0x7B, 0x7C, 0x7D, 0x81, 0x84]),
     "jpn_roll": dict(cup=1, rnd=0, give=[0x38, 0x37, 0x8E, 0x6A, 0x2C] * 6),
     "jpn_card_pages": dict(cup=1, rnd=0, card=True, presses={"9": ["cancel"] * 7}),
 }
@@ -139,6 +174,37 @@ def loudness(path, start, end):
     step = max(1, len(a) // 200000)
     s = a[::step]
     return (sum(x * x for x in s) / len(s)) ** 0.5
+
+
+def challenge(c, p, spec, args, t0):
+    """A challenge game played by hand: the item button and the wheel to each
+    side in turn (KP: the shell is thrown with the item button, the wheel
+    changes lane), until the game is over (flow 15 left)."""
+    route, seen, k = [], False, 0
+    while time.time() - t0 < args.limit and p.poll() is None:
+        d = status(c)
+        key = (d.get("flow"), d.get("scene"))
+        if not route or route[-1] != key:
+            route.append(key)
+        if key[0] == "15":
+            seen = True
+            steer = spec.get("steer", [1, 0, -1, 0])[k % len(spec.get("steer", [1, 0, -1, 0]))]
+            c.send("accel 1")
+            c.send("steer %d" % steer)
+            c.send("press item 4")
+            k += 1
+        elif seen and key[0] != "4":
+            break
+        else:
+            c.send("press item 4")
+        time.sleep(spec.get("every", 1.0))
+    try:
+        c.send("quit")
+    except Exception:
+        pass
+    time.sleep(3)
+    return {"result": "challenge played" if seen else "challenge not reached", "position": None,
+            "route": [{"flow": f, "scene": s, "secs": 0, "pressed": 0} for f, s in route], "ta": {}}
 
 
 def run_case(args, name, spec, slot, boost=False):
@@ -268,6 +334,7 @@ def run_case(args, name, spec, slot, boost=False):
                 c.send("wait 300")
             t0 = time.time()
             picked = False
+            scene_done = set()
             ta = {}
             choice = []
             while True:
@@ -277,11 +344,33 @@ def run_case(args, name, spec, slot, boost=False):
                 if d.get("flow") == "4":
                     break
                 sc = d.get("scene")
+                if sc in spec.get("scene_cmds", {}) and sc not in scene_done:
+                    # commands sent once when a screen opens (the wheel on a
+                    # select screen); then, with scene_idle, the screen is left
+                    # alone until it moves on by itself (its timer)
+                    scene_done.add(sc)
+                    c.send("wait 90")
+                    for cmd in spec["scene_cmds"][sc]:
+                        c.send(cmd)
+                    if sc in spec.get("scene_idle", ()):
+                        idle_end = time.time() + 300
+                        while time.time() < idle_end and status(c).get("scene") == sc:
+                            time.sleep(1.0)
+                    continue
                 if presses.get(sc):
                     c.send("wait 90")
                     shot("00_scene%s_%d" % (sc, len(presses[sc])))
                     c.send("press %s 4" % presses[sc].pop(0))
                     c.send("wait 60")
+                    continue
+                if sc == "37" and cup >= 9:
+                    # a challenge game (cups 9 to 16): the cup alone picks it
+                    # (MiniGame_CreateByCupId); the game itself opens after the
+                    # race flow (flow 15)
+                    for n, v in (("g_cupId", cup), ("g_ccClass", cc or 0)):
+                        c.send(f"w32 {n} {v}")
+                    c.send("press item 4")
+                    c.send("wait 40")
                     continue
                 if sc == {"gp": "37", "ta": "38"}[mode]:
                     # the round's own course (CupCourse_GetRoundEntry's table), as
@@ -321,6 +410,8 @@ def run_case(args, name, spec, slot, boost=False):
                 c.send("wait 40")
                 if held:
                     c.send("release cancel")
+            if cup >= 9:
+                return name, challenge(c, p, spec, args, t0)
             c.send("wait 200")
             c.send("autodrive on plain")
             time_poked = False
