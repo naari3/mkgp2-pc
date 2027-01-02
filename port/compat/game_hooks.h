@@ -74,7 +74,7 @@ void mkgp2pc_link_hit_taken(int slot, int id, int block);
 int mkgp2pc_link_item_use(int kart, int frame, int local, int button, int ready);
 void mkgp2pc_link_item_used(int kart);
 unsigned mkgp2pc_link_local_buttons(void);
-int mkgp2pc_link_roulette_ok(int kart, const void *entry);
+int mkgp2pc_link_roulette_ok(int kart, int hostSlot);
 
 /* port/platform/triforce/linkflow.c */
 void mkgp2pc_linkflow_boot(void);
