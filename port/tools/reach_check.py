@@ -32,6 +32,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -103,6 +104,18 @@ CASES = {
     "jpn_items_wario": dict(cup=6, rnd=0, chara=2, give=[0x0B, 0x2A, 0x7A, 0x12] * 2),
     "jpn_items_yoshi": dict(cup=6, rnd=0, chara=7, give=[0x0B, 0x2A, 0x7A, 0x12] * 2),
     "jpn_items_bowser": dict(cup=6, rnd=0, chara=4, give=[0x0B, 0x2A, 0x7A, 0x12] * 2),
+    # a Grand Prix race lost on time (the kart never moves): the time-up
+    # display, then the continue screen
+    "jpn_timeup": dict(cup=1, rnd=0, race_time=5.0),
+    # the same, and on the continue screen no is chosen before the coins go
+    # in: the credit moves the cursor back to yes (clRsContinueTask::ChooseYes),
+    # yes plays the round again. One coin for the first play (one start takes
+    # one): two would leave a credit, and the screen would open ready
+    "jpn_timeup_coin": dict(cup=1, rnd=0, race_time=5.0, continue_coin=True, coins=1),
+    # the player's rolling and dropped items: the egg and the barrel rolling
+    # off when they miss (RollAndFade), the bean block, the petit monster
+    # and the klaxon
+    "jpn_roll": dict(cup=1, rnd=0, give=[0x38, 0x37, 0x8E, 0x6A, 0x2C] * 6),
     "jpn_card_pages": dict(cup=1, rnd=0, card=True, presses={"9": ["cancel"] * 7}),
 }
 RATE = 32000
@@ -248,8 +261,8 @@ def run_case(args, name, spec, slot, boost=False):
                     c.send("wait 60")
                     c.send(f"release {button}")
                     c.send("wait 60")
-                c.send("coin")
-                c.send("coin")
+                for _ in range(spec.get("coins", 2)):
+                    c.send("coin")
                 if card:
                     c.send("card")   # the card at the slot: the reader takes it in at the card screen
                 c.send("wait 300")
@@ -310,6 +323,7 @@ def run_case(args, name, spec, slot, boost=False):
                     c.send("release cancel")
             c.send("wait 200")
             c.send("autodrive on plain")
+            time_poked = False
             hand = Hand(c.send) if boost or spec.get("give") or spec.get("cpu_give") else None
             cpu_gives, cpu_at = list(spec.get("cpu_give", ())), time.time()
             drift_at, drift_dir, drift_n = time.time(), 1, 0
@@ -372,6 +386,12 @@ def run_case(args, name, spec, slot, boost=False):
                         for et in hand.cpus(item):
                             hand.give_cpu(et, item)
                         cpu_at = time.time()
+                    if spec.get("race_time") and not time_poked and d.get("race_started") == "1":
+                        # the time limit cut to a few seconds: the race ends on time
+                        # (clGameSingle::CheckTimeUp; below 150 cc a kart left alone
+                        # drives on by itself, so it cannot be lost by standing still)
+                        c.send("w32 g_raceTimeRemaining 0x%08x" % struct.unpack("<I", struct.pack("<f", spec["race_time"]))[0])
+                        time_poked = True
                     if time.time() - pressed > 3:  # items as they come, as a player would
                         if hand:
                             sel, car = hand.player()
@@ -385,7 +405,7 @@ def run_case(args, name, spec, slot, boost=False):
                                 c.send("wait 30")
                         c.send("press item 2")
                         pressed = time.time()
-                    if d.get("race_ended") == "1":
+                    if d.get("race_ended") == "1" or (time_poked and float(d.get("time", "1")) <= 0):
                         goal = time.time()
                         pos = " ".join(c.send("u32 g_finalRacePosition")[1])
                         if spec.get("perfect"):
@@ -430,6 +450,23 @@ def run_case(args, name, spec, slot, boost=False):
                 if key == ("3", "2"):
                     note = "back in the attract loop"
                     break
+                if (spec.get("continue_coin") and key[0] == "13" and not ta.get("continue_coin")
+                        and c.send("u32 g_creditActiveSlot")[1][0].split()[-1] not in ("0", "00000000")):
+                    # the continue screen has taken the coin slot of the next race
+                    c.send("autodrive off")   # it holds the wheel otherwise
+                    c.send("accel 0")         # the pedal is the decide button here
+                    c.send("wait 45")
+                    c.send("steer 1")
+                    c.send("wait 15")
+                    c.send("steer 0")
+                    c.send("wait 30")
+                    c.send("coin")
+                    c.send("coin")
+                    c.send("wait 400")   # the coins take a while to count
+                    c.send("press item 4")
+                    c.send("autodrive on plain")
+                    ta["continue_coin"] = 1
+                    pressed = now
                 if spec.get("continue") and play + 1 < spec.get("plays", 1):
                     # yes on the continue screen (the item button): the same game goes on
                     if key[0] == "13":
