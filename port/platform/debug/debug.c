@@ -287,3 +287,9 @@ void mkgp2pc_race_tally(int slot, int what) {
 int mkgp2pc_race_tally_get(int slot, int what) {
   return slot >= 0 && slot < 4 && what >= 0 && what < TALLY_KINDS ? s_tally[slot][what] : 0;
 }
+
+void mkgp2pc_race_tally_add(int slot, int what, int n) {
+  if (slot >= 0 && slot < 4 && what > 0 && what < TALLY_KINDS && n > 0) {
+    s_tally[slot][what] += n;
+  }
+}

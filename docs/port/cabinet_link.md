@@ -859,7 +859,63 @@ client's pedals of a frame when it steps that frame, which is what the own
 kart gave up. Ways out, for naari3 to choose: the client's buttons act on
 its kart at once as its pedals do and the kart's cabinet says which item
 uses went through (the shape of the hits switch above), or the client's
-pedals wait for the host as its buttons do (the arcade rule's delay).
+pedals wait for the host as its buttons do (the arcade rule's delay). The
+first is tried in the next section.
+
+### Item uses decided by the kart's cabinet, a trial (2027-01-02)
+
+The first of those ways out, under the same switch
+(`MKGP2PC_LINK_HITS=owner` on every cabinet, off by default): the cabinet
+that drives a kart uses its item with its own newest button, in the frame it
+steps, as it does with the pedals; when the use goes through it counts it in
+the same two bytes as the hits (three bits of use count; the hit count keeps
+three bits and the item id nine), and the other cabinets, instead of the
+button, use that kart's item once for each use counted, in the first frame
+in which their copy lets it (the kart holds an item and is not hopping or
+damaged there), giving up after three seconds. A client's own kart then
+starts its next roulette only once the host's frame carries its uses: the
+host gives a kart its next roulette slot when the item is used up on the
+host's copy, and a kart that used its item first would otherwise start a
+roulette from the old slot and get an item the host never gave it (seen
+as one kart with 24 uses on its own screen and 14 on the other). Code:
+"Item uses" in `netlink.c`, `ItemSelect.cpp`'s patch (`ItemSelect::Update`)
+and `clGameBattle.cpp`'s patch (the client's roulettes). `tally` counts, for
+a cabinet's own kart, the uses and the milliseconds from the button to the
+use, and, for karts driven elsewhere, the uses said by their cabinet and
+never made here (`use_waits`, `use_ms`, `use_dropped`); `link_soak.py`
+prints "own item button to use" and "uses said but not made".
+
+Measured as in "Items seen apart", three races each:
+
+| copies, link | switch | items used, every copy the same | hits taken, every copy the same | own item button to use | uses said but not made |
+|---|---|---|---|---|---|
+| 2, 50 ms each way, 0..20 ms jitter, 5 % loss | off | 1 of 3 (the client's kart one use apart) | 0 of 3 | 116 to 129 ms | - |
+| 4, no delay | on | 3 of 3 | 3 of 3 | 0 ms | 0 |
+| 2, bad link as above | on | 1 of 3 (the client's kart 1 and 2 uses fewer on the host) | 3 of 3 | 0 ms | 0, 1, 2 |
+| 4, bad link as above | on | 1 of 3 (one kart, twice two karts, one or two uses apart) | 3 of 3 | 0 ms | 1, 0, 9 |
+
+So the item button of a client's own kart acts at once, as its pedals do
+(without the switch it waits for the host's frame, as before), and the uses
+agree far more often, but not always: on a bad link a use the kart's cabinet
+made is sometimes refused on another screen for three seconds (why there,
+damage, a hop or no item yet, is not traced); that screen then keeps the
+item, and the kart's next roulette can come later there.
+
+The other two counters are not made to agree this way. The hits credited to
+the thrower (`hit_given`) are counted on the screen where the item reaches
+the kart, and with the hits switch on that is no longer the screen that
+decides the hit; the kart's cabinet would have to say who threw the item,
+two more bits the two bytes no longer have (a wider field, or the thrower
+found from the item id on each screen, would do; not tried). The item
+boxes (`boxes`) are run through on each screen by each copy of a kart,
+where it is on that screen; only the roulette they start comes from the
+host, so the items the karts get agree and only the count of boxes a kart
+touched is apart. Making that count agree would mean the kart's cabinet
+saying each box it took, and every screen taking that box away and
+starting no roulette of its own; the game's boxes would then also vanish
+late on other screens. Both counters show up only in the title after the
+race, and only for the cabinet's own kart, which is counted on its own
+screen either way.
 
 ### Laps lost at a course's jumps (2026-12-22)
 

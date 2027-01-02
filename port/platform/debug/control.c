@@ -1548,11 +1548,12 @@ static void command(Client* c, char* line) {
   } else if (strcmp(word, "tally") == 0) {
     /* the game's own counters of this race, for every kart (RankLog.cpp's patch) */
     for (int i = 0; i < 4; i++) {
-      say(c, "= kart %d%s used %d hit_given %d hit_taken %d blocked %d hops %d boxes %d touched %d replayed %d missed %d unseen %d",
+      say(c, "= kart %d%s used %d hit_given %d hit_taken %d blocked %d hops %d boxes %d touched %d replayed %d missed %d unseen %d use_waits %d use_ms %d use_dropped %d",
           i, i == own_kart() ? " own" : "", mkgp2pc_race_tally_get(i, 1), mkgp2pc_race_tally_get(i, 2),
           mkgp2pc_race_tally_get(i, 3), mkgp2pc_race_tally_get(i, 4), mkgp2pc_race_tally_get(i, 5),
           mkgp2pc_race_tally_get(i, 6), mkgp2pc_race_tally_get(i, 7), mkgp2pc_race_tally_get(i, 8),
-          mkgp2pc_race_tally_get(i, 9), mkgp2pc_race_tally_get(i, 10));
+          mkgp2pc_race_tally_get(i, 9), mkgp2pc_race_tally_get(i, 10), mkgp2pc_race_tally_get(i, 11),
+          mkgp2pc_race_tally_get(i, 12), mkgp2pc_race_tally_get(i, 13));
     }
     say(c, "ok");
   } else if (strcmp(word, "overlay") == 0) {

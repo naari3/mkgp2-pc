@@ -18,6 +18,9 @@ enum {
   MKGP2PC_TALLY_REPLAYED,   /* a hit that the kart's cabinet said, started here */
   MKGP2PC_TALLY_MISSED,     /* touched here, and its cabinet said no hit within a second */
   MKGP2PC_TALLY_UNSEEN,     /* its cabinet said a hit with no touch here within a second */
+  MKGP2PC_TALLY_USE_WAITS,  /* own kart: items used after the item button went down */
+  MKGP2PC_TALLY_USE_MS,     /* own kart: ms from the button going down to the use, summed */
+  MKGP2PC_TALLY_USE_DROPPED, /* a use said by the kart's cabinet that could not be made here within three seconds */
   MKGP2PC_TALLY_KINDS
 };
 
