@@ -7,6 +7,10 @@ Keyboard (the game window needs the focus)
   left shift     cancel button (the "Mario button")
   I              put the card in (card.bin next to the program; the game
                  makes it when you buy a new card)
+                 After 100 card writes the game asks at its start for
+                 the card unit's cleaning, as a cabinet does: left shift,
+                 then I (the card is the cleaning card, it is not changed);
+                 space skips it until the next start
   F1 / F2        test / service button
   Esc            menu: back to the title or to a selection screen,
                  restart the race, quit (up / down, enter; Esc closes)
