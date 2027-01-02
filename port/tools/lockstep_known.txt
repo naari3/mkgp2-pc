@@ -14,6 +14,7 @@ run__17clCSPartsGetTitleFv  # reads a position nobody has written
 CalcEarnedCoins__Fv  # returns a value nobody has written
 SetAngle__11TextManagerFf  # called with a denormal angle nobody has written
 QueueItemReaction__13DriveBehaviorFi  # the port's own <deque>
+Update__13DriveBehaviorFv  # the port's own <deque> (reads its fields at +0x7c, +0x84)
 UseItem__10KartDriverFUcUc  # row -1 of g_itemClassTable without an item
 CObjInfoInit  # pointers to static functions
 DList_GetIndices__FP8HSD_PObjiPUsi  # display lists keep the console's byte order
