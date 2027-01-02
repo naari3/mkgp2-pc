@@ -31,9 +31,28 @@ Two linked copies (one with --copies 1). A play, chosen from --seed:
     join     one copy leaves the test menu for the title, then all of them
              meet in the network entry screen and leave the selection after it
     wait     nobody plays: the attract loop
+    full     a race with full screen switched on and off two to four times on
+             the way (title, selection, race; script `fullscreen`, as
+             Alt+Enter), left off; every switch must say "changed 0 times"
+             (docs/port/fullscreen.md). Only the build with graphics
+    renew    the card play with the card's REMAIN set to 0 first: the card
+             screen offers the renewal (two coins), and the card written
+             after the race has plays again
+    remake   the card file taken away and a new card bought in the game (as
+             a player who lost the card): the new one must be written
+    restart  the copy ended (`quit`, as the window's close box) and started
+             again in the same folder; then a card play: the card and the
+             settings must be read as they were
     course   only when asked for by --what: the next of the 55 courses in
              turn, left some time after the start (writes the game's choice:
              needs a window or the sanitizer build)
+
+With --ini every copy gets a settings file (MKGP2PC_INI, as from the
+settings program); after every play the file and the card must still be
+read as they were (the card: APP-CODE, checksum, version; the file: every
+line but `fullscreen`). --desktop WxH gives each copy with graphics an Xvfb
+screen of that size with openbox, so that full screen really covers a
+screen.
 
 After every play, back at the title, `usage` of the control port is asked
 (address space and its largest hole, private memory, the game's heap,
@@ -74,6 +93,9 @@ SHOWN = [("space_used", MB), ("space_largest", MB), ("private", MB), ("regions",
     "sdk_sockets_busy", "sdk_requests")]
 WHAT = {"race": 3, "card": 3, "new": 1, "versus": 3, "vcard": 3, "vleave": 2, "leave": 4, "quit": 1, "fresh": 1, "select": 2,
         "test": 2, "join": 2, "wait": 1}
+# asked for by --what only (full needs graphics; the others change the card or end the copy)
+EXTRA = {"full": 3, "renew": 1, "remake": 1, "restart": 1}
+INI = "[settings]\nwide=1\nscale=2.25\naa=1\nhires=1\nfullscreen=0\nshadow_smooth=1\n"
 
 
 def card_remain(path):
@@ -82,6 +104,28 @@ def card_remain(path):
         return None
     buf = open(path, "rb").read()
     return mkgp2card.get(buf, mkgp2card.layout(mkgp2card.SCHEMAS["v2"]), "REMAIN")
+
+
+def card_ok(path):
+    """None when the card file is one the game accepts, else why not."""
+    if not os.path.exists(path):
+        return None
+    ok, _, why = mkgp2card.check(bytearray(open(path, "rb").read()))
+    return None if ok else "; ".join(why)
+
+
+def set_remain(path, value):
+    buf = bytearray(open(path, "rb").read())
+    mkgp2card.put(buf, mkgp2card.layout(mkgp2card.SCHEMAS["v2"]), "REMAIN", value)
+    mkgp2card.fix_checksum(buf)
+    open(path, "wb").write(bytes(buf))
+
+
+def ini_lines(path):
+    """The settings file's lines, `fullscreen=` left out (the game changes that one)."""
+    raw = open(path, "rb").read()
+    text = raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("utf-8", "replace")
+    return [l.strip() for l in text.splitlines() if l.strip() and not l.strip().startswith("fullscreen=")]
 
 
 def folder_bytes(top):
@@ -133,7 +177,18 @@ class Soak:
         os.makedirs(args.work, exist_ok=True)
         # an empty slot: the first card play buys the card in the game, as a player does (a card made
         # outside, with no plays left, was refused and never written)
+        if args.ini:
+            # each copy its own file, made before the start (Copies empties the folders first: set by name)
+            args.copy_env = dict(getattr(args, "copy_env", None) or {}, MKGP2PC_INI="mkgp2-pc.ini")
         self.c = Copies(args, "soak", args.copies, args.copies > 1, cards={k: None for k in range(args.copies)})
+        self.ini_want = []
+        if args.ini:
+            for d in self.c.dirs:
+                with open(os.path.join(d, "mkgp2-pc.ini"), "wb") as f:
+                    f.write(b"\xff\xfe" + INI.replace("\n", "\r\n").encode("utf-16-le"))
+            self.ini_want = [ini_lines(os.path.join(d, "mkgp2-pc.ini")) for d in self.c.dirs]
+        self.restarts = []    # (play number, copy)
+        self.switches = 0
         self.n = args.copies
         self.at_title = [[] for _ in range(self.n)]
         self.in_race = [[] for _ in range(self.n)]
@@ -176,7 +231,8 @@ class Soak:
                 elif len(who) > 1 and s.get("flow") == "3" and s.get("scene") == str(FLOW_ENTRY) and not self.c.met(self.c.states()):
                     self.send(k, "wait 20")    # the entry starts the game with those there: not before all are
                 else:
-                    if self.args.varied and s.get("flow") == "3" and s.get("scene") != "2":
+                    # not on the card screen (scene 9): there "right" is the choice to play without buying one
+                    if self.args.varied and s.get("flow") == "3" and s.get("scene") not in ("2", "9"):
                         self.send(k, *["press right 4", "wait 12"] * self.random.randrange(4))
                     self.send(k, "press item 4", "wait 40")
 
@@ -267,7 +323,9 @@ class Soak:
             if buy:
                 self.send(k, "wait 20", "coin")    # the new card's price
             elif what == "card":
-                self.send(k, "wait 60", "card")
+                # 30 frames for the reader to take the card in: a press in the same frames
+                # plays without it (seen once in 18 plays, the card left at the slot)
+                self.send(k, "wait 60", "card", "wait 30")
             log = os.path.join(self.c.dirs[k], "log.txt")
             mark = os.path.getsize(log)
             before = card_remain(card) if what == "card" and not buy else None
@@ -280,6 +338,86 @@ class Soak:
                 if not written or after is None or (before is not None and after >= before and before > 0):
                     raise RuntimeError("copy %d: the card was not written as a play (written %s, REMAIN %s -> %s)"
                                        % (k + 1, written, before, after))
+        elif what in ("renew", "remake", "restart"):
+            card = os.path.join(self.c.dirs[k], "card.bin")
+            if what == "restart":
+                code = self.c.restart(k)
+                self.restarts.append((len(self.plays), k))
+                say("copy %d ended with %s and started again" % (k + 1, code))
+                self.send(k, "wait 600")
+                end = time.time() + limit
+                while not self.title(k):
+                    if time.time() > end:
+                        raise RuntimeError("copy %d: not at the title after the start: %s" % (k + 1, self.state(k)))
+                    self.send(k, "wait 60")
+            if what == "remake" and os.path.exists(card):
+                os.remove(card)
+            if not os.path.exists(card):
+                self.play("card", k, r)    # buys it
+                return
+            if what == "renew":
+                set_remain(card, 0)
+            log = os.path.join(self.c.dirs[k], "log.txt")
+            mark = os.path.getsize(log)
+            self.send(k, "coin", "wait 60", "card", "wait 30")
+            if what == "renew":
+                # no plays left: the card screen offers the renewal for the price of a new card
+                self.send(k, "wait 120", "coin", "wait 20", "coin", "wait 60")
+            self.drive([k], self.back, limit)
+            with open(log, errors="replace") as f:
+                f.seek(mark)
+                written = "card: written" in f.read()
+            after = card_remain(card)
+            if not written or not after:
+                raise RuntimeError("copy %d: %s: the card was not written with plays left (written %s, REMAIN %s)"
+                                   % (k + 1, what, written, after))
+        elif what == "full":
+            log = os.path.join(self.c.dirs[k], "log.txt")
+            mark = os.path.getsize(log)
+            times = r.randrange(2, 5)
+            at = sorted(r.sample(("title", "select", "race", "race2"), min(times, 4)))
+            done = []
+
+            def fs_reports():
+                with open(log, errors="replace") as f:
+                    f.seek(mark)
+                    return re.findall(r"fullscreen: (on|off), client area \S+, frame buffer \S+ \(before \S+, changed (\d+) times\)", f.read())
+
+            def settle():
+                # the report comes 90 shown frames after the switch (fewer are shown than run
+                # with MKGP2PC_FAST), and reaches the file a little later
+                for _ in range(60):
+                    if len(fs_reports()) >= len(done):
+                        return
+                    self.send(k, "wait 30")
+                    time.sleep(0.2)
+
+            def toggle(where):
+                if where in at and where not in done:
+                    done.append(where)
+                    self.send(k, "fullscreen")
+                    settle()
+
+            toggle("title")
+            self.send(k, "coin")
+
+            def step(i, s, raced):
+                if s.get("flow") == "3" and s.get("scene") not in ("2", None):
+                    toggle("select")
+                if s.get("flow") == "4" and s.get("race_started") == "1":
+                    toggle("race")
+                    if raced:
+                        toggle("race2")
+                return self.back(i, s, raced)
+            self.drive([k], step, limit)
+            if len(done) % 2:
+                self.send(k, "fullscreen")    # left as it began: off
+                done.append("end")
+            settle()
+            reports = fs_reports()
+            self.switches += len(reports)
+            if len(reports) != len(done) or any(c != "0" for _, c in reports) or (reports and reports[-1][0] != "off"):
+                raise RuntimeError("copy %d: full screen switched at %s; reports %s" % (k + 1, done, reports))
         elif what in ("leave", "quit", "fresh"):
             self.send(k, "coin")
             if what == "quit":
@@ -351,14 +489,21 @@ class Soak:
     def run(self):
         r = self.random = random.Random(self.args.seed)
         names = self.args.what.split(",") if self.args.what else [w for w in WHAT if self.n > 1 or w not in ("versus", "vcard", "vleave", "join")]
+        weights = dict(WHAT, **EXTRA)
         for c in self.c.cs:
             c.send("wait 600")
         began = time.time()
         for n in range(self.args.plays):
-            what, k = r.choices(names, [WHAT.get(w, 1) for w in names])[0], r.randrange(self.n)
+            what, k = r.choices(names, [weights.get(w, 1) for w in names])[0], r.randrange(self.n)
             at = time.time()
             self.play(what, k, r)
             self.plays.append(what)
+            for i, d in enumerate(self.c.dirs):
+                bad = card_ok(os.path.join(d, "card.bin"))
+                if bad:
+                    raise RuntimeError("copy %d: the card is no longer one the game accepts after %s: %s" % (i + 1, what, bad))
+                if self.ini_want and ini_lines(os.path.join(d, "mkgp2-pc.ini")) != self.ini_want[i]:
+                    raise RuntimeError("copy %d: the settings file changed after %s: %s" % (i + 1, what, ini_lines(os.path.join(d, "mkgp2-pc.ini"))))
             line = []
             for i in range(self.n):    # the attract loop anew: always the same moment of it
                 self.send(i, "flow=3,0")
@@ -391,8 +536,15 @@ class Soak:
     def report(self):
         if self.linked_races or self.left_at:
             say("linked card races %d; linked card games left at %s" % (self.linked_races, ", ".join(self.left_at) or "none"))
+        if self.restarts or self.switches:
+            say("copies started again after plays %s; full screen reports %d" % (
+                ", ".join("%d (copy %d)" % (n + 1, k + 1) for n, k in self.restarts) or "none", self.switches))
         for title, rows in (("back at the title", self.at_title), ("at the start of a race", self.in_race)):
             for i, us in enumerate(rows):
+                # a copy started again starts its numbers again: only what came after its last start
+                last = max([n for n, k in self.restarts if k == i] or [-1])
+                if title == "back at the title" and last >= 0:
+                    us = us[last + 1:]
                 if len(us) < 8:
                     continue
                 us = us[2:]    # what is loaded once
@@ -412,6 +564,12 @@ class Soak:
                 say("copy %d: %d frames of running races; the game's part in ms, frames over %s (of %d long ones), the longest %s" % (
                     i + 1, frames, ", ".join("%d: %d" % (ms, sum(g > ms for g in game)) for ms in (8, 12, 16, 25, 50)), len(game),
                     " ".join("%.1f" % g for g in game[:8])))
+                # in the order of the log: do the long frames get longer or more as the run goes on?
+                h = len(long) // 2
+                if h >= 10:
+                    a, b = [x[2] for x in long[:h]], [x[2] for x in long[h:]]
+                    say("copy %d: long frames of the first half / second half: %d / %d, the game's part median %.1f / %.1f ms, 90%% %.1f / %.1f ms" % (
+                        i + 1, len(a), len(b), statistics.median(a), statistics.median(b), sorted(a)[int(len(a) * .9)], sorted(b)[int(len(b) * .9)]))
 
 
 def main():
@@ -428,6 +586,8 @@ def main():
     ap.add_argument("--control", type=int, default=28100)
     ap.add_argument("--link-port", type=int, default=31000)
     ap.add_argument("--realtime", action="store_true")
+    ap.add_argument("--ini", action="store_true", help="a settings file for each copy (MKGP2PC_INI), checked after every play")
+    ap.add_argument("--desktop", help="WxH: an Xvfb screen of that size with openbox for each copy with graphics")
     args = ap.parse_args()
     args.work = os.path.abspath(args.work)
     s = Soak(args)
