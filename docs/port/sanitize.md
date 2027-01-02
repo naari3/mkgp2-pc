@@ -145,13 +145,13 @@ them with the console address and the value main.dol has there:
 | `ResourceTable_Find` | the cache key starts at -1, so id -1 gives `&kResourceTableMain[-1]`; `ResourceTable_GetSizeXY` reads it (`ResCtrl::IsOnScreen`, the coin mileage item window) |
 | `HitMessageOverlay_Show` | `g_hitCharaSE` has 11 entries; characters 11 and 12 read the next table's floats (1.3f, 1.0f) as sound ids |
 | `clDNFlash::clDNFlash` | clears 20 entries of `counts[9]`, i.e. the first 11 words of `points` (filled afterwards) |
-| `sRankKeys` (FaceEffect.cpp) | the static initializer copies `sRankKeys[26].value`, one past the end. On the console that is the word after the table (0); here whatever the host puts there |
+| `sRankKeys` (FaceEffect.cpp) | the static initializer copies `sRankKeys[26].value`, one past the end. On the console that is the word after the table (0); since the data are laid out at the console's distances (`mwcc_data_layout.py`) the PC reads the same 0 there (rechecked 2027-01-02) |
 | `clFaceEffect::UpdateSpecial` | `kModeRes[-1]` for mode -1 |
 | `TextManager::ApplyAlign` | `glyphs[-1]` for an empty text |
 | `OjamaScreen_Render` (DrawEffectSpriteFx.cpp) | binds its local `m34` to the sprite's model; the next frame's `SpriteSlot::TickAnim` reads the dead stack frame through it (Render binds again before drawing) |
 | `ChoicePanel::PlaceTexts` | `Sprite::Sample` leaves the sample untouched when the animation has no joint 0x23E5 / 0x1ECD (the card read panel): the label alpha comes from an uninitialised stack value |
 | `TaPassword_Build` | the seed `(unsigned)(1000 * ms of OSGetTime())`: the time base counts from 2000-01-01, so the console always saturates to 0xFFFFFFFF (the port too since PR 131 and 133) |
-| `course_update::PeerCourse` (flow_course.cpp, versus) | a peer's round 127 (all bits of the host snapshot's track field) indexes `g_courseRowLayouts[127]`. Not known whether a cabinet sends 127 there too |
+| `course_update::PeerCourse` (flow_course.cpp, versus) | a peer's round 127 (all bits of the host snapshot's track field) indexes `g_courseRowLayouts[127]`. A cabinet does send 127: it is the course of a cabinet that has not chosen yet (seen in every linked run since, 2027-01-02). The row's `x` and `y` (2540 bytes past the table, in the same data, laid out as on the console) only place that cabinet's icon, which is hidden in the same frame: its page (127 / 8) is never the one shown |
 
 Faults of the PC port:
 
@@ -172,6 +172,40 @@ outside 0..255 (same result on both; the wheel vibration levels of
 `StrPcb::StartShake`/`StartPulse` are signed, a typing error corrected in
 mkgp2-decomp 03af97be4, which ends those two at the next upstream sync), `rand() % counts[...]` with an empty
 entry in `clDNFlash` (`mwcc_int_div.py` gives the console's result already).
+
+### The known reports, rechecked (2027-01-02)
+
+Linked races on the new automatic driver (items and hops), the sanitizer
+build: two copies with cards, six races, and four copies with cards and
+`MKGP2PC_LINK_HITS=owner`, five races, with copies leaving and sitting out
+(`link_soak.py --card`). Every report came from a place below; none is new.
+For each, whether the PC does what the console does:
+
+| Report | Same as the console? |
+|---|---|
+| `FaceEffect.cpp` `sRankKeys[26]` | yes: the word after the table is 0 on both (above) |
+| `KartItem.cpp` `GetItemDataEntry(-1)` (`ItemStateMachine`) | yes: `g_itemClassTable[-1]` is the object in front of the table, laid out as on the console; only read |
+| `SpriteHandle.cpp` `GetHandle(-2)` (`ItemSelectState` hides `sprites[2..4]`, original_bugs.md) | yes: writes the visible flag into the object in front of `g_spriteHandles`, at the console's distance |
+| `TextRenderer_Draw.cpp` `ApplyAlign` `glyphs[-1]` | yes: the low half of `color` in the same object |
+| `ResourceTable.cpp` `kResourceTableMain[-1]`, and `LUT_Trig.cpp` float to int of -inf from it (`ResCtrl::IsOnScreen`) | yes: the entry in front is the same data; -inf gives 0x80000000 on both (the PowerPC saturates, x86 gives the "integer indefinite", the same value) |
+| `ClStream.cpp` `g_ClStreams[-1]` | yes: the byte written is `g_soundVoices[28].category` on both |
+| `flow_course.cpp` `g_courseRowLayouts[127]` | yes, and hidden (above) |
+| `clDNFlash.cpp` `counts[9]` cleared 20 long, `rand() %` an empty count | yes (`mwcc_int_div.py` gives the console's quotient) |
+| `ChoicePanelInline.h` `PlaceTexts`, float to int | partly. On the card read panel the two sprites have no joint 0x23E5, `Sprite::Sample` leaves the sample as it was: label 0 gets the stack's leftovers (place, scale, alpha), label 2 the sample of label 1 (RES_BLANK), which is the same on both. The leftovers were -3.3e22 here: alpha byte 0 (hidden) and the place far off; on the console other leftovers. Not made fixed: the function is inline in a header (the port's patches are for the units) and a `Sample` that clears its result when the joint is missing would change label 2, which is right now |
+| `MathLib.cpp` `Matrix4_Copy`, `car.cpp` `PerFrameStep` (whole matrices through the first row) | yes: the rows follow each other |
+| `acsocket.c` `Buf + off - base` | not read (a pointer formed only) |
+| `clEnemyParam.cpp` `BaseSpeedEntry` | not read (the race table is picked afterwards) |
+| float to `unsigned char` (`SpriteAnimData.cpp` 65025 and -255, `StrPcbDevice.cpp` -88) | yes: both convert to a 32-bit integer and keep the low byte (the colour is the screen fade's, original_bugs.md `clFlow::Draw`) |
+
+Two stack reads the sanitizer does not report by default (stack use after
+return or scope) and that are also the console's: `OjamaScreen_Render`
+leaves the sprite bound to its local matrices and the next
+`SpriteSlot::TickAnim` computes the joints from that dead frame, and
+`KartDriver::FollowShadow` binds the shadow to a local `Mtx` while the kart
+is invisible. In both the joints computed from it are computed again from a
+live source before anything is drawn (Render binds again; FollowShadow
+drives the shadow's matrices right away, in the scope of the local), so
+nothing drawn comes from the dead frame.
 
 The save block of a restart (`Game_Shutdown` after TEST or the service
 button: 256 bytes at the end of the arena, then copied to
