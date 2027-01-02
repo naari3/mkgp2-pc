@@ -71,6 +71,9 @@ int mkgp2pc_link_start_due(int host, const void *ownSlot);
 /* MKGP2PC_LINK_HITS=owner: items hit a kart only on the cabinet that drives it (car.cpp's patch) */
 int mkgp2pc_link_hit_here(int slot);
 void mkgp2pc_link_hit_taken(int slot, int id, int block);
+int mkgp2pc_link_credit(int victim, int thrower, int category, int kind);
+void mkgp2pc_link_peer_broadcast(int cabinet, const void *packet);
+int mkgp2pc_link_box(int kart);
 /* ... and item uses decided by the cabinet that drives the kart (ItemSelect.cpp's patch) */
 int mkgp2pc_link_item_use(int kart, int frame, int local, int button, int ready);
 void mkgp2pc_link_item_used(int kart);

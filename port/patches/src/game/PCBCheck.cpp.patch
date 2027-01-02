@@ -224,7 +224,7 @@
  /* Takes every message waiting on cabinet i's connection. No symbol. */
  static void PCBCheck_HandleMessages(int i)
  {
-@@ -1223,12 +1328,36 @@ static void PCBCheck_HandleMessages(int i)
+@@ -1223,13 +1328,40 @@ static void PCBCheck_HandleMessages(int i)
      PcbLinkSlot *slot = &g_pcbLinkSlots[i];
      if (slot->secondary == 0) return;
      slot->flags.byte.received = 1;
@@ -259,9 +259,13 @@
 +                portCredit |= packet->hdr.bytes.state.creditChanged;
 +#endif
                  memcpy(slot, packet, 0x2C);
++#ifndef __MWERKS__
++                mkgp2pc_link_peer_broadcast(i, packet); /* PC port: "Who threw it" in netlink.c */
++#endif
                  memcpy(slot->samples[slot->writeIndex], &packet->steering, 0x28);
                  slot->writeIndex = (slot->writeIndex + 1) % 64;
-@@ -1253,6 +1382,10 @@ static void PCBCheck_HandleMessages(int i)
+             }
+@@ -1253,6 +1385,10 @@ static void PCBCheck_HandleMessages(int i)
              }
          }
      } while (slot->secondary->ConsumeRxMessage() == 1);
@@ -272,7 +276,7 @@
  }
  
  static int PCBCheck_NewestSample(int distance, int start)
-@@ -1327,13 +1460,19 @@ static void PCBCheck_ResetLinks(int requested)
+@@ -1327,13 +1463,19 @@ static void PCBCheck_ResetLinks(int requested)
      while (count != 0) {
          PcbLinkSlot *slot = &g_pcbLinkSlots[index];
          if (requested != -1) {
@@ -295,7 +299,7 @@
              slot->primary = 0;
              slot->secondary = 0;
          }
-@@ -1353,13 +1492,36 @@ static void PCBCheck_ResetLinks(int requested)
+@@ -1353,13 +1495,36 @@ static void PCBCheck_ResetLinks(int requested)
   * all links with a link error when the cabinet plays with this one, else
   * only its own. This cabinet sends the sync table (g_pcbSyncReady) when no
   * linked cabinet before it in id order has both connections up. */
@@ -332,7 +336,7 @@
          if (slot->primary != 0) {
              if (slot->primary->Poll(1) == 1) slot->flags.byte.sendUp = 1;
              else slot->flags.byte.sendUp = 0;
-@@ -1372,11 +1534,37 @@ int PCBCheck_ProcessLinks(void)
+@@ -1372,11 +1537,37 @@ int PCBCheck_ProcessLinks(void)
              slot->timeout = 0;
          } else {
              if (slot->primary != 0 && slot->primary->state == PCBCONN_ACTIVE) {
@@ -370,7 +374,7 @@
                  PCBCheck_ResetLinks(-1);
                  g_pcbLinkError = 1;
                  g_pcbSyncReady = 0;
-@@ -1453,5 +1638,11 @@ void PCBComm_BuildBroadcastSlot(void)
+@@ -1453,5 +1644,11 @@ void PCBComm_BuildBroadcastSlot(void)
      int read = g_ringReadIdx;
      int write = g_ringWriteIdx;
      while ((read + count) % 64 != write) ++count;

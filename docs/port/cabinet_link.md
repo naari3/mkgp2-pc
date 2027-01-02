@@ -953,21 +953,91 @@ numbers); the sanitizer build (address and undefined
 behaviour), four copies with cards, five races with leaving and sitting
 out: nothing but the reports already in [sanitize.md](sanitize.md).
 
-The other two counters are not made to agree this way. The hits credited to
-the thrower (`hit_given`) are counted on the screen where the item reaches
-the kart, and with the hits switch on that is no longer the screen that
-decides the hit; the kart's cabinet would have to say who threw the item,
-two more bits the two bytes no longer have (a wider field, or the thrower
-found from the item id on each screen, would do; not tried). The item
-boxes (`boxes`) are run through on each screen by each copy of a kart,
-where it is on that screen; only the roulette they start comes from the
-host, so the items the karts get agree and only the count of boxes a kart
-touched is apart. Making that count agree would mean the kart's cabinet
-saying each box it took, and every screen taking that box away and
-starting no roulette of its own; the game's boxes would then also vanish
-late on other screens. Both counters show up only in the title after the
-race, and only for the cabinet's own kart, which is counted on its own
-screen either way.
+The other two counters were not made to agree this way at first; see the
+next section.
+
+### Who threw it, and item boxes (2027-01-02)
+
+Two more things the hits switch left to each screen, both fixed under the
+same switch (on by default; every cabinet of the race must have it, an
+older build's kart stays as the game does it):
+
+- **Who threw it.** Where an item reaches a kart it can hit
+  (`ItemObject::CheckCollision`, `ApplyEffectToTarget`) the game credits the
+  thrower: its joy pose, its "hit a rival" voice for a voiced item, and the
+  hit in `clRankLog`, which four of versus' titles count (nine hits with
+  thrown items, six with kart gear, six with the hammer, ten throws without
+  a hit; the title is kept on the card). Each screen did that where the
+  item reached its own copy of the kart, so a thrower cheered and was
+  credited where the kart then drove on, and not where the kart spun with
+  no item near it there (in a race of four on the bad link about 37 such
+  touches without a hit and 69 hits without a touch, summed over the
+  screens); a player's own title counted the touches on its own screen. Now
+  only the cabinet that drives the hit kart credits the thrower, as the game
+  does, and says so to the others in the four bytes of its broadcast's info
+  the game leaves 0 and never reads (`PcbLinkInfo::pad_08`: a count and the
+  newest two: thrower, the category `clRankLog` tells apart, voiced); the
+  others leave it out for that kart and do what it said, the pose, the voice
+  and the count, when its word comes (one way later, when the kart spins
+  there too). The CPU karts' hits are credited by the host, which drives
+  them, the same way. Code: "Who threw it" in `netlink.c`, `Item.cpp`'s
+  patch, `car.inc` (`mkgp2pc_car_credit`).
+- **Item boxes.** Only the host starts a roulette in versus (a client takes
+  the host's slot from its frame), and a box starts one where a kart free
+  for a roulette breaks it (`clCarObject::Respond`). So a client's kart got
+  an item only when the host's copy broke a box while free there. With the
+  item uses decided by the kart's cabinet the client's kart is free first
+  (it used its item at once, the host's copy a way later): a box broken
+  right after a use broke on the client's screen and gave nothing
+  (measured on the bad link: 3 and 4 of 17 and 18 boxes in one race on two
+  clients' screens, 0 to 1 a race with two copies), and now and then the
+  host's copy took a box the kart passed beside on its own screen. Now a
+  client counts the boxes its kart broke while free for a roulette and says
+  the count in its broadcast's input sample (+0x24, +0x25, unused there: the
+  host writes the roulette's result in those bytes of its frame); the host
+  starts that kart's roulette for each, in the first step its copy is free
+  (it may still be using the item), and no longer for its copy's own boxes.
+  The roulette still comes to the client from the host's frame, a round trip
+  after the box, as before. `tally` counts `box_ask` (a box asked for the
+  kart's roulette, the kart free for one) and `roulette` for every kart, and
+  `link_soak.py` prints them per copy.
+- **A hit said by the kart's cabinet, stopped here by a shield.** The copy
+  started the hit through the game's own refusals, the shields among them
+  (`ItemEffectBus::MarkItemStruck`), and a drift's shield that the copy held
+  a little earlier or later than the kart did on its own screen stopped it:
+  seen by the long soak, a kart hit six times on its own screen and five
+  times and once shielded on the three others. The kart's cabinet already
+  judged the shields, so the copy's shield flags are cleared before the
+  said hit is started.
+
+Measured as in "Items seen apart" (four copies with cards and two copies,
+100 ms round trip, 20 ms jitter, 5 % loss, three races each):
+
+| copies | build | hits credited to the thrower, every copy the same | a client's boxes on its own screen, roulettes it got | hits taken, every copy the same | items used, every copy the same |
+|---|---|---|---|---|---|
+| 4 | before | 0 of 3 | 15 and 15, 17 and 14, 18 and 14 (race 1); 14 and 14, 13 and 13, 13 and 12 (race 2) | 3 of 3 | 3 of 3 |
+| 2 | before | 0 of 3 | 15 and 16, 15 and 14, 16 and 16 | 3 of 3 | 3 of 3 |
+| 4 | with this | 3 of 3 | the same in all 9 | 3 of 3 | 2 of 3 (one use of one kart not made on the three other screens) |
+| 2 | with this | 3 of 3 | the same in all 3 | 3 of 3 | 3 of 3 |
+
+(Also in the runs before: with four copies one race of three had a use
+not made on the other screens, as in the last row but one.) Ranks, laps
+and times agreed in every race. The item button of the own kart still acts
+at once (0 ms), and nothing waits for the new words: they go in messages
+that are sent anyway.
+
+Still apart after this, and left so: the boxes each screen's copy of a kart
+breaks (the `boxes` counter; where a kart driven elsewhere passes a box on
+that screen, not on its own): the box bursts or stays on one screen and not
+on another, with no item coming of it either way, since the roulette comes
+from the host; making it agree would mean saying each box and the game's
+boxes vanishing late on the other screens. And, rarely, a use said by the
+kart's cabinet that another screen cannot make: in about one race in three
+with four copies on the bad link, one use of one kart, not made on the
+three other screens, whose copy of the kart held the item for the whole
+three seconds without any of the game's usual refusals (a hop, damage,
+sealed items, an auto-run zone). The log says `link: a use of kart N said
+by its cabinet was not made here ...` with what held the copy back.
 
 ### Laps lost at a course's jumps (2026-12-22)
 

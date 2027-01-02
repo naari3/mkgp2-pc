@@ -1,6 +1,6 @@
 --- a/src/game/ItemSelect.cpp
 +++ b/src/game/ItemSelect.cpp
-@@ -261,7 +261,11 @@
+@@ -261,7 +261,11 @@ inline void ItemSelect::StopSpin(unsigned int buttons) {
              timer = 1;
              spinning = 0;
          }
@@ -12,7 +12,7 @@
          lastSlot = result;
          timer = 1;
          spinning = 0;
-@@ -343,8 +347,21 @@
+@@ -343,8 +347,21 @@ void ItemSelect::Update(clCarObject *car, int unused, unsigned int buttons, unsi
          }
      } else {
          result = -1;
@@ -34,7 +34,22 @@
                  usesLeft--;
                  if (usesLeft <= 0) {
                      slot = -1;
-@@ -392,7 +409,11 @@
+@@ -389,10 +406,26 @@ int ItemSelect::StartRouletteSpin(KartDriver *kart, int unused, int hostSlot) {
+     if (kart->noItems == 1) {
+         return -1;
+     }
++#ifndef __MWERKS__
++    if (unused == 1) {
++        /* PC port: an item box (clCarObject::Respond); link_soak.py's
++         * counters, and MKGP2PC_LINK_HITS=owner: the box that starts a
++         * roulette is the one the kart's own cabinet took ("Item boxes" in
++         * port/platform/triforce/netlink.c) */
++        mkgp2pc_race_tally(kart->slot, MKGP2PC_TALLY_BOX_ASK);
++        if (!mkgp2pc_link_box(kart->slot)) {
++            return -1;
++        }
++    }
++#endif
      if (g_gameMode == GAMEMODE_VS) {
          if (g_isCommHost == 1) {
              RollSlot();
@@ -46,3 +61,13 @@
              slot = hostSlot - 1;
          } else {
              return -1;
+@@ -409,6 +442,9 @@ int ItemSelect::StartRouletteSpin(KartDriver *kart, int unused, int hostSlot) {
+     if (isPlayer != 0) {
+         SoundMgr_PlaySE(SE_ROULETTE_SPIN);
+     }
++#ifndef __MWERKS__
++    mkgp2pc_race_tally(kart->slot, MKGP2PC_TALLY_ROULETTE);
++#endif
+     usesLeft = ITEMSELECT_USES_PENDING;
+     stopSoundDue = 1;
+     spinning = 1;

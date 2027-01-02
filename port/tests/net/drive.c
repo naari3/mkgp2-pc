@@ -41,6 +41,10 @@ volatile int mkgp2pc_full_speed; /* port/platform/debug/control.c */
 void mkgp2pc_race_tally(int slot, int what) { (void)slot, (void)what; } /* port/platform/debug/debug.c */
 void mkgp2pc_race_tally_add(int slot, int what, int n) { (void)slot, (void)what, (void)n; }
 int mkgp2pc_car_replay_hit(void* car, int id) { return (void)car, (void)id, 0; } /* car.cpp's patch */
+int mkgp2pc_car_credit_code(int thrower, int category, int kind) { return (void)thrower, (void)category, (void)kind, 0; }
+void mkgp2pc_car_credit(int thrower, int victim, int code) { (void)thrower, (void)victim, (void)code; }
+int mkgp2pc_car_box_roulette(int kart) { return (void)kart, 1; }
+int mkgp2pc_car_use_refusal(int kart) { return (void)kart, 0; }
 void* g_carObjects[4];
 unsigned char g_namCam[0x400], g_isCommHost[8], g_pcbBroadcastSlot[0x400], g_raceTimeRemaining[8], g_syncTarget[8], g_vsMyPcb[8];
 
