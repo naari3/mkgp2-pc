@@ -19,6 +19,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include <string.h>
 
 int OSDisableInterrupts(void);
@@ -2367,6 +2368,10 @@ static void pump_events(void) { pump_events_now(); }
  *             and hands to the GPU those it has not made already)
  *   lock      time this thread waited for the "interrupts off" lock while
  *             the sound or another thread held it
+ *   cpu       how much of "game" the processor worked on this thread. Much
+ *             less than "game": the thread waited, or the system ran
+ *             something else in its place; about the same: the frame itself
+ *             was that much work (docs/port/long_frames.md)
  *   [loading] draws waited for their pipelines in this frame (the game had
  *             just read from the disc, begin_frame_state)
  * Scene loads are long frames too and are listed like any other. Frames in
@@ -2375,6 +2380,37 @@ static void pump_events(void) { pump_events_now(); }
 uint64_t mkgp2pc_perf_lock_wait_ns(void);                   /* port/nogfx/os_thread.c */
 extern uint64_t mkgp2pc_perf_dvd_ns, mkgp2pc_perf_dvd_bytes; /* port/nogfx/dvd_min.c */
 void mkgp2pc_texture_counts(uint64_t out[3]);                  /* gx_shim.cpp */
+unsigned long long mkgp2pc_thread_cycles(void); /* shot_win32.c */
+double mkgp2pc_thread_times_ms(void);
+/* Time this thread has run on a processor, in ms; less than 0: not known. */
+double mkgp2pc_thread_cpu_ms(void) {
+#ifdef _WIN32
+  /* GetThreadTimes counts in steps of 15.6 ms; the cycles are the time stamp
+     counter's, whose rate is measured against the clock since the first call */
+  static unsigned long long tsc0;
+  static Uint64 ns0;
+  const unsigned long long cycles = mkgp2pc_thread_cycles();
+  if (cycles == 0) {
+    return mkgp2pc_thread_times_ms();
+  }
+  const unsigned long long tsc = __builtin_ia32_rdtsc();
+  const Uint64 ns = SDL_GetTicksNS();
+  if (tsc0 == 0) {
+    tsc0 = tsc;
+    ns0 = ns;
+  }
+  static double msPerCycle;
+  if (ns - ns0 > 1000000000ull && msPerCycle == 0.0) {
+    msPerCycle = (double)(ns - ns0) / 1e6 / (double)(tsc - tsc0);
+  }
+  return msPerCycle > 0.0 ? (double)cycles * msPerCycle : -1.0;
+#else
+  struct timespec ts;
+  return clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) == 0 ? (double)ts.tv_sec * 1e3 + (double)ts.tv_nsec / 1e6 : -1.0;
+#endif
+}
+
+static double s_gameCpuMs = -1.0; /* of the last frame's "game" */
 static void spike_log(const Uint64 t[7], bool skip) {
   static double limitMs = -1.0;
   static uint32_t pipelines, lines;
@@ -2394,12 +2430,12 @@ static void spike_log(const Uint64 t[7], bool skip) {
     lines++;
     fprintf(stderr,
             "spike: retrace %u frame %.1f ms: game %.1f end %.1f events %.1f sleep %.1f (late %.1f) retrace %.1f "
-            "begin %.1f | pipelines +%u (%u waiting) textures +%u (%u KB) disc %.1f ms %u KB lock %.1f ms%s%s\n",
+            "begin %.1f | pipelines +%u (%u waiting) textures +%u (%u KB) disc %.1f ms %u KB lock %.1f ms cpu %.1f ms%s%s\n",
             (unsigned)s_retrace, MS(t[0], t[6]), MS(t[0], t[1]), MS(t[1], t[2]), MS(t[2], t[3]), slept,
             late > 0.0 ? late : 0.0, MS(t[4], t[5]), MS(t[5], t[6]), (unsigned)(stats->createdPipelines - pipelines),
             (unsigned)stats->queuedPipelines, (unsigned)(tex[0] - texNew), (unsigned)((tex[1] - texBytes) >> 10),
             (double)(mkgp2pc_perf_dvd_ns - dvdNs) / 1e6,
-            (unsigned)((mkgp2pc_perf_dvd_bytes - dvdBytes) >> 10), (double)(lockNow - lockNs) / 1e6,
+            (unsigned)((mkgp2pc_perf_dvd_bytes - dvdBytes) >> 10), (double)(lockNow - lockNs) / 1e6, s_gameCpuMs,
             s_drawsWait ? " [loading]" : "", s_fast || s_fastHeld ? " [full speed]" : "");
   }
 #undef MS
@@ -2423,6 +2459,7 @@ static void spike_log(const Uint64 t[7], bool skip) {
  * MKGP2PC_NO_SHADER_WAIT=1 lets the game start at once as before.
  */
 int mkgp2pc_shader_thread_count(void);
+unsigned mkgp2pc_shaders_left_out(void);
 static void shader_wait(void) {
   static int off = -1;
   const AuroraStats* stats = aurora_get_stats();
@@ -2472,7 +2509,7 @@ static void shader_wait(void) {
   }
   SDL_free(title);
   fprintf(stderr, "shaders: %u pipelines prepared before the game in %.1f s, %d threads\n",
-          (unsigned)(first - stats->queuedPipelines), (double)(SDL_GetTicksNS() - start) / 1e9, mkgp2pc_shader_thread_count());
+          (unsigned)(first - stats->queuedPipelines) - mkgp2pc_shaders_left_out(), (double)(SDL_GetTicksNS() - start) / 1e9, mkgp2pc_shader_thread_count());
 }
 
 /* The stall watch. The spike log says how long the game's own part of a
@@ -2874,6 +2911,7 @@ void mkgp2pc_ni_mode_frame(void); /* gekko_math.c */
 
 void VIWaitForRetrace(void) {
   static Uint64 lastReturn;
+  static double lastCpu = -1.0;
   Uint64 t[7];
   bool skip = s_paused || s_dumpWanted || s_shotWait != 0 || mkgp2pc_menu_is_open();
   bool menuFrame = s_menuFrame;
@@ -2890,6 +2928,10 @@ void VIWaitForRetrace(void) {
   }
   t[0] = lastReturn;
   t[1] = SDL_GetTicksNS();
+  {
+    const double cpu = mkgp2pc_thread_cpu_ms();
+    s_gameCpuMs = lastCpu >= 0.0 && cpu >= 0.0 ? cpu - lastCpu : -1.0;
+  }
   stall_beat(false);
   mkgp2pc_ni_mode_frame();
   const bool held = frame_held(menuFrame);
@@ -3040,6 +3082,7 @@ void VIWaitForRetrace(void) {
     mkgp2pc_skip_draw = s_inFrame && !show_next_frame();
   }
   t[6] = lastReturn = SDL_GetTicksNS();
+  lastCpu = mkgp2pc_thread_cpu_ms();
   {
     static unsigned raceFrames;
     bool live = g_frameHooks.begin != NULL;

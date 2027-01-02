@@ -12,3 +12,11 @@ inline int mkgp2pc_shader_threads() {
   const int most = text != nullptr ? 16 : 4;
   return n < 1 ? 1 : n > most ? most : n;
 }
+
+/* Room for another pipeline of the list? A driver keeps what it compiles in
+ * the process, and a software driver takes about 1.5 MB for each: the list of
+ * 2,316 would fill the 4 GB before the game starts. Asked before each one is
+ * made, looked up for every 16th (gx_shim.cpp). */
+bool mkgp2pc_shader_room() noexcept;
+/* So many of the list were left out for want of it. */
+void mkgp2pc_shaders_left(unsigned left) noexcept;

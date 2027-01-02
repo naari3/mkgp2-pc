@@ -1,6 +1,6 @@
 --- a/src/game/clGameBattle.cpp
 +++ b/src/game/clGameBattle.cpp
-@@ -192,8 +192,21 @@
+@@ -192,8 +192,21 @@ void VSMode_Init(clGameBattle *self)
      DebugPrintf("MY_PCB %d master %d ENEMY MAX %d\n", g_vsMyPcb, g_vsMasterPcb, peers);
      PcbSyncSnapshot *packet = SyncSlot_GetRecv();
      peers = 4 - peers;
@@ -22,7 +22,7 @@
      for (i = 0; i < 4; ++i)
          if (table[i].hdr.bytes.head.role ==
              table[g_vsMyPcb].hdr.bytes.head.role && i == g_vsMyPcb)
-@@ -613,9 +626,24 @@
+@@ -613,9 +626,26 @@ int clGameBattle::Update()
                  if (g_carObjects[i] != 0) {
                      CommKartSlot *slot = RingBuffer_GetKartSlot(i);
                      held[i] |= slot->held;
@@ -34,7 +34,9 @@
 +                     * means that the client is really behind
 +                     * (port/platform/triforce/netlink.c, "pace"). */
 +                    {
-+                        int behind = mkgp2pc_link_backlog(i, slot->lag);
++                        /* nobody waits for a cabinet that left the play
++                         * (MKGP2PC_LINK_STAY): its last count stays */
++                        int behind = mkgp2pc_link_gone(i) ? 0 : mkgp2pc_link_backlog(i, slot->lag);
 +                        if (behind > lag) {
 +                            lag = (unsigned char)behind;
 +                        }
@@ -47,7 +49,7 @@
                  }
              }
              if (lag < 2) {
-@@ -624,7 +652,17 @@
+@@ -624,7 +654,17 @@ int clGameBattle::Update()
              if (++waits > 4) {
                  break;
              }
@@ -65,7 +67,7 @@
              Frame_UpdatePerFrameState();
              Timer_Decrement();
              PCBComm_Process(1, 0);
-@@ -632,7 +670,16 @@
+@@ -632,7 +672,16 @@ int clGameBattle::Update()
                  return FLOWJUMP_STAY;
              }
          }
@@ -83,7 +85,7 @@
          /* client: wait for the host's frame */
          unsigned char got;
          do {
-@@ -662,7 +709,16 @@
+@@ -662,7 +711,16 @@ int clGameBattle::Update()
              SyncSlot_GetHostSend()->start.ready = 1;
          }
      }
@@ -100,7 +102,29 @@
          if (lakitu != 0) {
              lakitu->SetCountdownHoldFrames(-1);
          }
-@@ -778,6 +834,16 @@
+@@ -679,6 +737,21 @@ int clGameBattle::Update()
+             stats = teSingleton<clRankLog>::GetInstance();
+             if (stats != 0) {
+                 int pos = g_finalRacePosition;
++#ifndef __MWERKS__
++                {
++                    /* PC port: karts of cabinets that left the play
++                     * (MKGP2PC_LINK_STAY); how they count is one rule in
++                     * netlink.c, mkgp2pc_link_card_place */
++                    int goneAhead = 0;
++                    for (int k = 0; k < CAR_SLOTS; k++) {
++                        if (k != g_vsMyPcb && g_carObjects[k] != 0 && mkgp2pc_link_gone(k) &&
++                            g_carObjects[k]->GetDriver()->rank < pos) {
++                            goneAhead++;
++                        }
++                    }
++                    pos = mkgp2pc_link_card_place(pos, goneAhead);
++                }
++#endif
+                 if (!g_raceEnded) {
+                     stats->HandleRaceResult(pos, 1);
+                 } else {
+@@ -778,6 +851,16 @@ int clGameBattle::Update()
          if (g_carObjects[i] == 0) {
              continue;
          }
@@ -117,7 +141,29 @@
          if (g_vsNoInputFrames > 0) {
              /* first frames after the start sync: no input */
              g_vsNoInputFrames--;
-@@ -826,13 +892,23 @@
+@@ -789,6 +872,21 @@ int clGameBattle::Update()
+             pedal = 0.0f;
+             slot->accel = 0.0f;
+             slot->brake = 0.0f;
++#ifndef __MWERKS__
++        } else if (g_isCommHost == 1 && mkgp2pc_link_gone(i)) {
++            /* PC port: its cabinet left the play (MKGP2PC_LINK_STAY,
++             * netlink.c "a cabinet that leaves"): the host drives it with
++             * the driver of the karts past the goal, and the others take the
++             * same input from the host's frame */
++            steering = AutoDrive_CalcInput(g_carObjects[i]->GetDriver(), g_vsPathManager, &pedal, g_carPathIds[i]);
++            brake = 0.0f;
++            started = IsRaceStarted();
++            h = 0;
++            slot->steer = steering;
++            slot->accel = pedal;
++            slot->brake = 0.0f;
++            slot->lag = 0;
++#endif
+         } else if (g_carObjects[i]->GetDriver()->goalReached == 1) {
+             /* finished: drive automatically */
+             steering = AutoDrive_CalcInput(g_carObjects[i]->GetDriver(), g_vsPathManager, &pedal, g_carPathIds[i]);
+@@ -826,13 +924,23 @@ int clGameBattle::Update()
          }
  
          if (g_isCommHost == 1) {
@@ -142,7 +188,7 @@
              g_carObjects[i]->SetPosition((Vec *)slot->pos);
              g_carObjects[i]->SetYaw(slot->yaw);
          }
-@@ -843,6 +919,24 @@
+@@ -843,6 +951,24 @@ int clGameBattle::Update()
              g_carObjects[i]->ApplyInputAI(started, steering, steering, pedal, brake);
          }
          g_carObjects[i]->FrameUpdate(h);
@@ -167,7 +213,7 @@
          if (i == g_vsMyPcb) {
              g_itemSelects[i]->Update(g_carObjects[i], 0, h, 1, pedal);
          } else {
-@@ -858,6 +952,15 @@
+@@ -858,6 +984,15 @@ int clGameBattle::Update()
  
      if (!g_isCommHost) {
          for (int i = 0; i < CAR_SLOTS; i++) {
