@@ -2,7 +2,7 @@
 
 For naari3, in Japanese: what a player notices between the build on the
 Windows PC (main `e83af8e2`, 2026-12-22) and the candidate for the next
-build (`57133bb83`, PR 117 to 393), how the update itself went in a rehearsal, and
+build (`821a11174`, PR 117 to 398), how the update itself went in a rehearsal, and
 what only the Windows PC can check, in the order a normal session meets it.
 Sources: the pull requests named in each line and the pages they link.
 
@@ -69,9 +69,9 @@ Sources: the pull requests named in each line and the pages they link.
 
 `[loading]` のある行と、レースの最初と最後の行は読み込みなので、気にしなくて大丈夫です。
 
-## 次のビルドの候補：main `57133bb83`（1 月 2 日、PR 393 まで）
+## 次のビルドの候補：main `821a11174`（1 月 2 日、PR 398 まで）
 
-次に PC でビルドするのは、このコミット（`57133bb83`）か、これより新しい main で下の「確かめ直す所」に当たる PR がないものです。クラウドの Linux（CPU 描画）と Wine で、naari3 さんの設定（16:9、1920x1080、MSAA 4x、hires コース 4 倍、カードあり）で通して遊び、落ちたものはありません。Windows の実機ではまだです（census.md 96）。
+次に PC でビルドするのは、このコミット（`821a11174`）か、これより新しい main で下の「確かめ直す所」に当たる PR がないものです。クラウドの Linux（CPU 描画）と Wine で、naari3 さんの設定（16:9、1920x1080、MSAA 4x、hires コース 4 倍、カードあり）で通して遊び、落ちたものはありません。Windows の実機ではまだです（census.md 96）。
 
 - **遊んだもの**：起動、新しいカードを買う、そのカードでグランプリ（入るときとレース後にカードが書かれる）、レース中にウィンドウを閉じて再起動し同じカードでもう一度、タイムアタック（記録更新つき）、チャレンジ（ワリオとドンキー）、テストメニュー、選択画面や Esc からタイトルへ、P のポーズと Esc メニュー（デモ、エントリー、カード書き込み中、キャラ選択、コース読み込み中、レース中）、タイトルとレース中での終了。対戦（1 台 2 画面、ネット 2 台と 4 台）はレーン 2 が a74b071b3 で見て、順位と周回が一致しました。
 - **Wine**：`windows_check.py --build` がすべて通りました（1 人用、デモ、対戦、画像 28 枚、ポーズと Esc）。
@@ -159,7 +159,14 @@ Sources: the pull requests named in each line and the pages they link.
 
   起動・メニュー・テスト・カード・グランプリ 1 レースの 49 枚は、4:3、hires オフで e37db5291 と 1 画素も違いません。カード 2 回の読み書きと、Wine の `windows_check.py --build` もすべて通りました。hires フォルダと設定はそのまま使えます。
 - **1ea6106eb からの PR 393**（census.md 143）：更新後の最初の起動で、タイトルまでの待ちを短くしました（上の「起動にかかる時間」）。待つ間は、進み具合が画面の中に出ます。49 枚の絵は 1 画素も違わず、カード 2 回の読み書きと Wine の `windows_check.py --build` もすべて通りました。
-- **このあとの PR で確かめ直す所**：ゲームの動きが変わる PR（`port/patches`、`src/`、`port/platform`、`port/gfx`、`port/nogfx` を変えるもの）が入ったら、`screen_check.py` で `57133bb83` と画面を比べ、違いのある場面とカードの読み書きだけを遊び直してください。ドキュメントとツールだけの PR なら、遊び直しは要りません。
+- **57133bb83 からの PR 392〜398**（census.md 142〜145）：変わるのは通信対戦だけです。1 人で遊ぶときの動きと絵は同じです。
+  - **アイテムの当たりは「動かしている台が決める」になりました**（PR 397）。自分のカートに当たったかどうかは自分の画面で決まり、自分のアイテムボタンの待ちも 0 になります。対戦する全員が新しいビルドのときだけ働きます。古いビルドが 1 台でも混ざると、前と同じ決め方に戻ります。前の決め方にしたいときは `MKGP2PC_LINK_HITS=arcade` です。
+  - 遅い PC が 1 台混ざっても、全員がその速さにそろって進み、だれも得をしないようにしました（PR 398）。4 台の確認では、順位とタイムが全台で一致しました。自分のアイテムボタンは今までどおりすぐ効きますが、相手の画面にアイテムが届くのは約 1 コマ（51 → 77 ミリ秒、遅れのない回線）遅くなります。
+  - 1 台が抜けても走り続ける試し（既定は切）は、全員がオンにしているときだけ働くようにしました（PR 392）。
+  - カードへの書き込みが 100 回になると、起動のときにクリーニングの画面が出ます（実機と同じ）。操作を README.txt と KEYS.txt に書きました（PR 394）。
+
+  起動・メニュー・テスト・カード・グランプリ 1 レースの 49 枚は、4:3、hires オフで 57133bb83 と 1 画素も違いません。カード 2 回の読み書き、描画ありの 2 台の対戦、Wine の `windows_check.py --build` もすべて通りました。 hires フォルダと設定はそのまま使えます。
+- **このあとの PR で確かめ直す所**：ゲームの動きが変わる PR（`port/patches`、`src/`、`port/platform`、`port/gfx`、`port/nogfx` を変えるもの）が入ったら、`screen_check.py` で `821a11174` と画面を比べ、違いのある場面とカードの読み書きだけを遊び直してください。ドキュメントとツールだけの PR なら、遊び直しは要りません。
 
 前のビルドにあった機能で、なくなったものはありません。環境変数やランチャーの設定は、そのまま使えます。下の確認は、ほかのページに散っている手順を集め、ふだん遊ぶ順に並べたものです。どれも Linux か Wine では確かめましたが、Windows の実機ではまだです。
 
