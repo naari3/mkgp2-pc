@@ -63,6 +63,12 @@ static int unit(int cmd, const uint8_t* data, int n, uint8_t* out) {
   f[0] = 5;
   mkgp2pc_card_serial_write(f, 1);
   int got = mkgp2pc_card_serial_read(r, sizeof(r)); /* 06, then the answer */
+  /* A job still running (the third status character '3', as after a card
+   * write) is asked about again, as the game does. */
+  for (int k = 0; k < 10 && got >= 7 && r[6] == '3'; k++) {
+    mkgp2pc_card_serial_write(f, 1);
+    got = 1 + mkgp2pc_card_serial_read(&r[1], sizeof(r) - 1);
+  }
   if (out != NULL) {
     memset(out, 0, TRACK);
     if (got >= 9 + TRACK) {

@@ -90,6 +90,7 @@ mkgp2-decomp guessed from the code. The results are in
 
     python3 -I port/tools/name_check.py --iso ISO sync syncsolo synclink synccoin synccard
     python3 -I port/tools/name_check.py --iso ISO items --only 0x35-0x40
+    python3 -I port/tools/name_check.py --iso ISO credit voice
 
 - `sync`, `syncsolo`, `synclink`: every value written to `g_syncTarget`, with
   its name in `GameIds.h` and the function that set it: in the attract loop
@@ -100,6 +101,12 @@ mkgp2-decomp guessed from the code. The results are in
   function makes each item object, how often it hits a kart, and per
   `ItemCategory` whether the items stay at the kart, go ahead or are left
   behind. Two items take about ten seconds.
+- `credit`: what each credit slot (`CreditIds.h`) is made active and paid
+  for at: a play with one coin, a race cut to 5 s, no and then two coins on
+  the continue screen; a new card bought; a card of each of the first game's
+  versions (renewed). About a minute.
+- `voice`: the priority of every announcer line pushed in a race driven
+  with items and hops (`VoiceIds.h`), with the function that pushed it.
 
 `behavior_gdb.py` has two options for it: `every` logs only each Nth hit, and
 `each` logs the used entries of an array (here the item objects).
