@@ -5317,3 +5317,25 @@ running race (4,096 KB the first time). The first time a place is met its
 pictures still come late; all 22 place pictures would be 28 MB to hold in
 every race. The attract loop's race opens `AT_demo_cut3.dat` in the same
 way; it is written down as `demo`, asked for only at the demo's loading.
+
+## 127. The candidate moved to 4ffe073aa (2027-01-02)
+
+PR 357 to 365 since `ee0489758` (section 124).
+
+- Pictures: `screen_check.py` at 4:3, plays boot, menus, card, test, gp: 49 pictures, all
+  equal to the last candidate's to the pixel. At 16:9 the podium differs (section 125).
+- The game's own part of a frame: median 1.6 ms, 99 % 2.2 ms for both, in turn ([soak.md](soak.md)).
+- PR 365's textures made while loading, with naari3's settings (16:9, 1920x1080,
+  scale 2.25, MSAA 4x, hires), menus to the end of one Grand Prix race, twice each, software Vulkan:
+
+  | | `ee0489758` | `4ffe073aa` |
+  |---|---|---|
+  | Graphics memory, most seen | 874, 879 MB | 900, 910 MB |
+  | Address space left at the end | 1,050, 1,073 MB | 1,061, 1,045 MB |
+  | Course loading at normal speed (hires on, scale 0.5) | 1.5, 1.4 s (38 retraces) | 1.6, 1.5 s (38 retraces) |
+  | Course loading at full speed | 26 retraces, 0.9 s (one run) | 43, 61 retraces, 0.9, 1.0 s |
+
+- Cards: `card_life.py --games 2`, 0 problems. Linked versus of two copies at
+  16:9, scale 2.25: one race to the results, no black picture in the race.
+- Wine: `windows_check.py --build` on fresh builds of this commit, every check.
+- Not tried: real Windows.
