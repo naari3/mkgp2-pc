@@ -45,6 +45,10 @@ SETS = {
     "lost": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_LOSE": "1"},
     # no memory left on the card: the same (--only full; Linux's llvmpipe promises any amount and dies of it)
     "full": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_GPU_FULL": "1"},
+    # the crash report stands in a part (as it did for 10 minutes on CI's Windows with no graphics memory left):
+    # the time limit ends the program all the same, and says where (diag.c, "A time limit for the crash report")
+    "stand": {"MKGP2PC_GFXTEST_ONLY": NONE, "MKGP2PC_GFXTEST_LOSE": "1", "MKGP2PC_REPORT_STAND": "memory",
+              "MKGP2PC_REPORT_PART_S": "10"},
     # every pipeline of the shipped list (GX states only, already public)
     "pipelines": {"MKGP2PC_GFXTEST_ONLY": NONE},
     # and no more than that: with MSAA Aurora made each twice (CMakeLists.txt of port/gfx)
@@ -173,7 +177,15 @@ def run(args, name, env, out):
         screen.wait()
     log = open(os.path.join(out, "log.txt"), encoding="utf-8", errors="replace").read()
     bad = []
-    if name in ("lost", "full"):
+    if name == "stand":
+        if status == 0 or "still running" in str(status) or "gfxtest: done" in log:
+            bad.append(f"ended with {status}")
+        if not re.search(r'^crash: the report stood \d+ s in "', log, re.M):
+            bad.append("the log does not say where the report stood")
+        if time.time() - began > 60:
+            bad.append(f"took {time.time() - began:.0f} s (the report's limit was 10 s a part)")
+        bad += ["  " + l for l in log.splitlines()[-12:]] if bad else []
+    elif name in ("lost", "full"):
         if status == 0 or "still running" in str(status) or "gfxtest: done" in log:
             bad.append(f"ended with {status}")
         for said in ("the graphics device is lost" if name == "lost" else "the graphics card has no memory left", "crash: "):
@@ -274,7 +286,7 @@ def main():
             # (on Windows the scenes of the sets before are in the user's list by now: 178 more)
             elif int(made.group(1)) > int(rows.group(1)) * 1.5:
                 bad.append("many more pipelines were made than the list has")
-        elif name not in ("lost", "full"):
+        elif name not in ("lost", "full", "stand"):
             bad += judge(args, name, out)
         for line in bad:
             print("  WRONG", line)
