@@ -26,6 +26,7 @@ int OSRestoreInterrupts(int);
 void mkgp2pc_mediaboard_tick(void); /* port/platform/triforce/mediaboard.c */
 #include <mkgp2pc/nav.h>
 #include <mkgp2pc/save_file.h>
+#include <mkgp2pc/secret_env.h>
 #include <mkgp2pc/usage.h>
 
 /* port/platform/triforce/baseboard.c: the backup memory and its file */
@@ -327,7 +328,9 @@ static void dump_text(const char* dir) {
      * them all as MKGP2* variables): a playback needs the same */
     char** vars = SDL_GetEnvironmentVariables(SDL_GetEnvironment());
     for (char** e = vars; e != NULL && *e != NULL; e++) {
-      if (strncmp(*e, "MKGP2", 5) == 0) {
+      if (strncmp(*e, "MKGP2", 5) == 0 && mkgp2pc_env_secret(*e)) {
+        fprintf(f, "hidden %.*s\n", (int)strcspn(*e, "="), *e); /* a password or key */
+      } else if (strncmp(*e, "MKGP2", 5) == 0) {
         fprintf(f, "env %s\n", *e);
       }
     }
