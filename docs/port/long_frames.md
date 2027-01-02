@@ -43,7 +43,7 @@ A longer list costs time at the start and memory. Measured with 2,316 rows (`gfx
 
 | Where | First start | Later starts | Address space taken |
 |---|---|---|---|
-| CI's Windows, Direct3D 12 in software | 35.0 -> 84.3 s | 1.4 -> 3.5 s | 0.95 -> 1.06 GB |
+| CI's Windows, Direct3D 12 in software | 35.0 -> 79 to 84 s | 1.4 -> 3.1 to 3.5 s | 0.95 -> 1.06 GB |
 | Linux, no picture drawn | | 1.7 s | |
 
 On the PC a row cost 17 to 61 ms (2026-11-12), so the 1,540 rows its build of 12-22 does not have are estimated at
@@ -70,5 +70,5 @@ Every frame longer than `MKGP2PC_SPIKE_MS` (25) has a line:
 | `pipelines +N` | a pipeline the list lacks |
 | `textures +N` with many KB | textures handed over for the first time |
 
-`cpu` is the processor time of the game's thread during `game` (-1.0: not known yet, in the first second).
+CI's `pace` set checks `cpu` on Windows: 200 ms of work and 200 ms asleep. `cpu` is the processor time of the game's thread during `game` (-1.0: not known yet, in the first second).
 Lines marked `[loading]`, and those at the start and the end of a race, are loads.

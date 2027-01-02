@@ -2381,8 +2381,9 @@ uint64_t mkgp2pc_perf_lock_wait_ns(void);                   /* port/nogfx/os_thr
 extern uint64_t mkgp2pc_perf_dvd_ns, mkgp2pc_perf_dvd_bytes; /* port/nogfx/dvd_min.c */
 void mkgp2pc_texture_counts(uint64_t out[3]);                  /* gx_shim.cpp */
 unsigned long long mkgp2pc_thread_cycles(void); /* shot_win32.c */
+double mkgp2pc_thread_times_ms(void);
 /* Time this thread has run on a processor, in ms; less than 0: not known. */
-static double thread_cpu_ms(void) {
+double mkgp2pc_thread_cpu_ms(void) {
 #ifdef _WIN32
   /* GetThreadTimes counts in steps of 15.6 ms; the cycles are the time stamp
      counter's, whose rate is measured against the clock since the first call */
@@ -2390,7 +2391,7 @@ static double thread_cpu_ms(void) {
   static Uint64 ns0;
   const unsigned long long cycles = mkgp2pc_thread_cycles();
   if (cycles == 0) {
-    return -1.0;
+    return mkgp2pc_thread_times_ms();
   }
   const unsigned long long tsc = __builtin_ia32_rdtsc();
   const Uint64 ns = SDL_GetTicksNS();
@@ -2928,7 +2929,7 @@ void VIWaitForRetrace(void) {
   t[0] = lastReturn;
   t[1] = SDL_GetTicksNS();
   {
-    const double cpu = thread_cpu_ms();
+    const double cpu = mkgp2pc_thread_cpu_ms();
     s_gameCpuMs = lastCpu >= 0.0 && cpu >= 0.0 ? cpu - lastCpu : -1.0;
   }
   stall_beat(false);
@@ -3081,7 +3082,7 @@ void VIWaitForRetrace(void) {
     mkgp2pc_skip_draw = s_inFrame && !show_next_frame();
   }
   t[6] = lastReturn = SDL_GetTicksNS();
-  lastCpu = thread_cpu_ms();
+  lastCpu = mkgp2pc_thread_cpu_ms();
   {
     static unsigned raceFrames;
     bool live = g_frameHooks.begin != NULL;
