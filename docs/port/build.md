@@ -514,6 +514,7 @@ give others, [launcher.md](launcher.md)):
 | F9 | `dump` | dump (below, [dumps.md](dumps.md)) |
 | F10 / Tab | `fast`, `fasthold` | full speed on / off, full speed while held (below) |
 | F8 | `hires` | high-resolution textures off / on ([hires_textures.md](hires_textures.md)) |
+| Alt+Enter | (fixed) | full screen without a frame on / off ([fullscreen.md](fullscreen.md)) |
 | F3 / F4 | `debug`, `debugpage` | the game's debug output and its pages ([debug.md](debug.md)) |
 | PageUp, PageDown, End, Home | `devup`, `devdown`, `devstart`, `devsub` | the buttons of the developers' scenes (debug.md) |
 
@@ -680,11 +681,17 @@ game's restored inventory with the card contents.
 ## Cabinet link (LAN play)
 
 Copies of the program on one LAN, or on one PC, link up like cabinets do.
-Give each a different cabinet number with `MKGP2PC_PCB_ID=1..4` (on Windows
-`set MKGP2PC_PCB_ID=2` before `run-gfx.cmd`); they find each other by
-themselves. `MKGP2PC_LINK=0` turns the link off. Ports (UDP 29564-29568), play
-between two networks (`MKGP2PC_LINK_PEERS`), the other settings, the protocol and what has been checked
-so far: [cabinet_link.md](cabinet_link.md).
+What a coin does is `MKGP2PC_LINK_MODE` (the settings program's 通信 page):
+not set or `solo` plays alone, `network` goes to the network entry screen
+and takes a free cabinet number there, `ask` asks after the coin, `arcade`
+is the cabinet's way, with a different `MKGP2PC_PCB_ID=1..4` for each copy
+(on Windows `set MKGP2PC_LINK_MODE=network` before `run-gfx.cmd`). Copies
+find each other by themselves; between homes a room name and a rendezvous
+server ([internet_play.md](internet_play.md)). `MKGP2PC_LINK=0` turns the
+link off. Ports (UDP 29564-29568), named peers (`MKGP2PC_LINK_PEERS`), the
+other settings, the protocol and what has been checked:
+[cabinet_link.md](cabinet_link.md). For the player, in Japanese: the game
+folder's `README.txt` (`port/gfx/package/README.txt`).
 
 - `MKGP2PC_HIRES=1`: high-resolution 2D textures from the folder `hires`
   (`MKGP2PC_HIRES_DIR` names another), `F8` switches while running. The

@@ -19,7 +19,7 @@ Start with:
 - [`docs/port/layout.md`](docs/port/layout.md): where port code, SDK stubs and platform back ends go
 - [`docs/port/readiness.md`](docs/port/readiness.md): how far the decomp was from a port when this started (2026-11-10)
 
-State on 2026-12-31: every mode of the game plays through on Linux (32-bit,
+State on 2027-01-02: every mode of the game plays through on Linux (32-bit,
 software rendering in the cloud): grand prix, time attack, the eight
 challenges, card purchase and renewal, the test menu, linked versus with
 two to four copies on one machine or over a network. The Windows build
@@ -28,6 +28,10 @@ passes its checks under Wine and in the Windows CI. naari3's Windows PC
 checked only in those three places.
 What a player notices in the next build and what only a real PC can check:
 [`docs/port/next_pc_build.md`](docs/port/next_pc_build.md) (in Japanese).
+How to play, for the player, in Japanese (copied next to the game as
+`README.txt`, beside the key list `KEYS.txt`): [`port/gfx/package/README.txt`](port/gfx/package/README.txt)
+(start, picture, controller, network versus at home and between homes,
+files, what to do when something goes wrong).
 What is left: [`docs/port/open_work.md`](docs/port/open_work.md).
 
 ## Syncing with upstream (mkgp2-decomp)

@@ -32,9 +32,22 @@ Every player sets the same two things and starts the game:
 In the launcher: tab 通信, 合言葉 and 仲介サーバー; PCB ID can stay as it is
 (two players with the same number are sorted out by the server) or 自動.
 The 通信 choice must not be ひとりで遊ぶ, which switches the link off
-(`MKGP2PC_LINK=0`) and with it the room; the checks on this page ran with
-アーケード方式 (`MKGP2PC_LINK_MODE=arcade`, link on from the start).
-`MKGP2PC_LINK_PEERS` and port forwarding are not needed.
+(`MKGP2PC_LINK=0`) and with it the room. 通信対戦 (`network`) is what a
+player picks: the copy asks the room for its number again when the coin
+takes it to the entry screen (PR 211, `test/homes.py` plays it through
+routers and a relay). The early checks on this page ran with アーケード方式
+(`MKGP2PC_LINK_MODE=arcade`, link on from the start), which works too.
+`MKGP2PC_LINK_PEERS` and port forwarding are not needed. The player's guide
+in the game's folder (`port/gfx/package/README.txt`, "通信対戦") says the
+same in Japanese.
+
+Walked through on 2027-01-02 as the guide says, under Wine on Linux: two
+settings programs in one fresh folder, 通信対戦, one 合言葉, a server of
+`npm run local`, a coin in each window: both came to one entry screen
+("現在の参加者 2人"), one press took both into the card question. On one
+PC the copies meet through the LAN announcements whatever the room says,
+and the log says `cannot find the STUN server` when the PC reaches no
+STUN server (the cloud); between homes that STUN answer is needed.
 
 What to look for in the log (`gfx.log` / standard error):
 
