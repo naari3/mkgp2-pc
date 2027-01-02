@@ -2347,7 +2347,9 @@ int mkgp2pc_link_kart_part(int kart, int host) {
 
 /* ---- Hits decided by the kart's cabinet (MKGP2PC_LINK_HITS=owner) -----------
  *
- * A trial, off unless MKGP2PC_LINK_HITS=owner on every cabinet. With every
+ * On by default since 2027-01-02 (the user's choice); MKGP2PC_LINK_HITS=arcade
+ * (or any value but "owner") turns it off, and it acts only when every
+ * cabinet of the race has it (hits_all). With every
  * cabinet driving its own kart, each cabinet still finds an item's hit on its
  * own copy of every kart, and the copies of a kart driven elsewhere are a
  * little behind: the cabinets disagree on which items hit which kart
@@ -2416,7 +2418,7 @@ static uint64_t s_hitPend[MAX_CABINETS][2][HIT_PENDING]; /* [kart][0 touched, 1 
 static int hits_owner(void) {
   if (s_hitsOwner < 0) {
     const char* e = getenv("MKGP2PC_LINK_HITS");
-    s_hitsOwner = e != NULL && strcmp(e, "owner") == 0;
+    s_hitsOwner = e == NULL || e[0] == 0 || strcmp(e, "owner") == 0; /* on unless set to something else */
   }
   return s_hitsOwner && own_kart();
 }

@@ -803,10 +803,12 @@ Whether the arcade program's cabinets also differ by a hit now and then
 could not be checked without cabinets; the rare differences with the arcade
 rule are taken to be its own.
 
-### Hits decided by the kart's cabinet, a trial (2027-01-01)
+### Hits decided by the kart's cabinet (2027-01-01, on by default since 2027-01-02)
 
-`MKGP2PC_LINK_HITS=owner` on every cabinet (off by default; a cabinet
-without it, or an older build, leaves hits as above): an item hits a kart
+On by default since 2027-01-02, when the user chose it; `MKGP2PC_LINK_HITS=arcade`
+(any value but `owner`) turns it off. It acts only when every cabinet of the
+race has it: a cabinet with it off, or an older build, leaves hits as above
+on every screen: an item hits a kart
 only on the cabinet that drives it, which says so to the others, and the
 others start the same item on their copy of the kart. Code: "Hits decided by
 the kart's cabinet" in `netlink.c` (two bytes of the input sample and of
@@ -865,7 +867,7 @@ first is tried in the next section.
 ### Item uses decided by the kart's cabinet, a trial (2027-01-02)
 
 The first of those ways out, under the same switch
-(`MKGP2PC_LINK_HITS=owner` on every cabinet, off by default): the cabinet
+(`MKGP2PC_LINK_HITS`, on by default since 2027-01-02): the cabinet
 that drives a kart uses its item with its own newest button, in the frame it
 steps, as it does with the pedals; when the use goes through it counts it in
 the same two bytes as the hits (three bits of use count; the hit count keeps
@@ -1255,6 +1257,22 @@ and uses no items. With one copy driving only from 115 s on (`--late`), the
 kart of the one who left finished ahead of it, and its card counted place
 4 as 3. Without the switch a leave is the link error as before (the switch
 only changes `PCBCheck_ProcessLinks` when it is on).
+
+All four linked-play switches together (2027-01-02, main with PR 386 and
+390; `MKGP2PC_LINK_HITS=owner`, `MKGP2PC_LINK_STAY=1`,
+`MKGP2PC_LINK_NOSTOP=1`, `MKGP2PC_LINK_ERROR_TITLE=10`, bad link, a card
+in each): 4 copies and 2 copies, a client leaving at every place above (with
+2 copies the host then races alone): every time no link error, the same
+ranks and laps, the same items used and hits taken for every kart on every
+other copy, all at the title by themselves, and all racing together after.
+The host leaving (`link_soak.py --between drop --drop-who host
+--error-title`, 4 copies twice, 2 copies twice): the link error on every
+other copy, at the title by themselves 9-10 s later. Switches differing
+(4 copies, bad link): one copy without `MKGP2PC_LINK_STAY`, a client
+leaving in the race: the link error on all others alike (the rule above);
+one copy without `MKGP2PC_LINK_HITS=owner` and one without `NOSTOP`: the
+race went on after a client left, ranks and laps agreed, hits taken apart
+(the arcade rule, as expected while one cabinet lacks the switch).
 
     python3 port/tools/stay_check.py --iso ISO --copies 3 --where all
     python3 port/tools/stay_check.py --iso ISO --copies 4 --where all --rtt 100 --jitter 20 --loss 5 --card
