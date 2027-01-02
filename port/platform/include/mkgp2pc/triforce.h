@@ -70,6 +70,15 @@ int mkgp2pc_card_enabled(void);
 void mkgp2pc_jvs_outputs(uint8_t bits);
 /* The vibration the game last asked of the steering wheel, 0..127 or 128;
  * returns how many command packets have come so far. */
+/* The last command packet for the wheel's motor (drive_board.c): where
+ * the board is to hold the wheel (0..0x3FF, 0x1FF straight), how hard
+ * (spring and damper 0..127, already ramped and scaled by the test menu's
+ * steering power), the vibration (-127..127) and whether the motor is on
+ * (output bit 0x80). Returns how many packets came so far. */
+typedef struct {
+  int position, spring, damper, vibration, running;
+} MkgpWheelForce;
+unsigned mkgp2pc_wheel_force(MkgpWheelForce* out);
 unsigned mkgp2pc_wheel_vibration(int* level);
 
 #ifdef __cplusplus
