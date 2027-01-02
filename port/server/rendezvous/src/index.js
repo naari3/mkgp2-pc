@@ -8,7 +8,12 @@
 // TURN_KEY_ID and TURN_KEY_API_TOKEN set (a Cloudflare Realtime TURN key:
 // `wrangler secret put TURN_KEY_ID` ...), the answer then names
 // Cloudflare's TURN relay with credentials that last a day; the game
-// datagrams of that member pass through it. Without them nothing changes.
+// datagrams of that member pass through it. A TURN server of one's own
+// (coturn) instead: the var TURN_SERVER ("host:port") and the secret
+// TURN_SECRET (the server's static-auth-secret); the Worker makes
+// credentials from it that end after a day, and the secret stays here.
+// When both kinds are set, one's own server is used. Without any, nothing
+// changes.
 //
 // A member may name only the address its request came from
 // (CF-Connecting-IP), or with relay=1 one of RELAY_ADDRESSES (a var,
@@ -20,7 +25,7 @@
 // Cloudflare unloads an idle object the room is empty anyway; members that
 // are still there name their number again with the next request.
 import { DurableObject } from "cloudflare:workers";
-import { RoomState, relayAddressesOf, relayFromIceServers, roomOf } from "./room.js";
+import { RoomState, relayAddressesOf, relayFromIceServers, relayFromSecret, roomOf } from "./room.js";
 
 const HEADERS = { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };
 const RELAY_TTL_S = 86400;
@@ -39,10 +44,16 @@ export class Room extends DurableObject {
 
   async relayFor(now) {
     const env = this.env;
-    if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) {
+    const own = Boolean(env.TURN_SERVER && env.TURN_SECRET);
+    if (!own && (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN)) {
       return null;
     }
     if (this.relay === null || now - this.relay.at > RELAY_RENEW_MS) {
+      if (own) {
+        const relay = await relayFromSecret(env.TURN_SERVER, env.TURN_SECRET, now, RELAY_TTL_S);
+        this.relay = relay !== null ? { relay, at: now } : null;
+        return relay;
+      }
       const response = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
         method: "POST",
         headers: { Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, "Content-Type": "application/json" },
@@ -62,7 +73,11 @@ export class Room extends DurableObject {
     const now = Date.now();
     const relay = query.get("relay") === "1" ? await this.relayFor(now) : null;
     const from = request.headers.get("CF-Connecting-IP") || "";
-    const answer = this.state.handle(query, now, relay, from, relayAddressesOf(this.env.RELAY_ADDRESSES || CLOUDFLARE_TURN));
+    const own = Boolean(this.env.TURN_SERVER && this.env.TURN_SECRET);
+    /* one's own server: by default the address it is named by, when that is one */
+    const addresses = own ? relayAddressesOf(this.env.RELAY_ADDRESSES, relay) :
+      relayAddressesOf(this.env.RELAY_ADDRESSES || CLOUDFLARE_TURN);
+    const answer = this.state.handle(query, now, relay, from, addresses);
     return new Response(answer.text, { status: answer.status, headers: HEADERS });
   }
 }

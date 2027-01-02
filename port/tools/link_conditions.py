@@ -34,6 +34,11 @@ each kart's rank, laps and race time; then whether all copies agree. Exit
 status 0 when every copy that was left alone reached the goal of all karts
 and the copies agree.
 
+--netns runs copy K in the network namespace hK, as
+port/server/rendezvous/test/net.sh makes them (each behind a router of its
+own; root), and reaches its control port through socat. --set NAME=VALUE
+adds to every copy's environment (a room, the rendezvous server, a relay).
+
 Made for the no-graphics executable (build/pc-census/mkgp2-nogfx); the
 rendering one works too (--exe build/pc-gfx/cmake/mkgp2-gfx, with DISPLAY set;
 all copies may share one X display). Written
@@ -107,6 +112,8 @@ def main():
     ap.add_argument("--items", type=float, metavar="S",
                     help="every S seconds of the race each copy presses the item button (for the item delay)")
     ap.add_argument("--limit", type=float, default=420, help="seconds the race may take after its start")
+    ap.add_argument("--netns", action="store_true", help="copy K runs in the network namespace hK (net.sh)")
+    ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="more environment for every copy")
     args = ap.parse_args()
     if not args.iso:
         ap.error("no disc image: --iso or MKGP2_ISO")
@@ -117,7 +124,7 @@ def main():
             ap.error("--press-once: no such copy")
         args.entry_only = True
 
-    procs, logs = [], []
+    procs, logs, forwards = [], [], []
     for k in range(n):
         d = os.path.join(args.work, f"cab{k + 1}")
         os.makedirs(d, exist_ok=True)
@@ -125,9 +132,17 @@ def main():
                    MKGP2PC_LINK_PROBE="1", MKGP2PC_HZ="60", MKGP2PC_CARD="0", MKGP2PC_CONTROL=str(args.control + k), MKGP2PC_LINK_PORT=str(args.link_port),
                    MKGP2PC_LINK_DELAY=str(args.rtt // 2), MKGP2PC_LINK_JITTER=str(args.jitter),
                    MKGP2PC_LINK_LOSS=str(args.loss), XDG_DATA_HOME=os.path.abspath(d), SDL_AUDIO_DRIVER="dummy")
+        for item in args.set:
+            name, _, value = item.partition("=")
+            env[name] = value
         logs.append(os.path.join(d, "log.txt"))
-        procs.append(subprocess.Popen([os.path.abspath(args.exe)], cwd=d, env=env, stdout=open(logs[-1], "w"),
-                                      stderr=subprocess.STDOUT))
+        cmd = [os.path.abspath(args.exe)]
+        if args.netns:
+            cmd = ["ip", "netns", "exec", f"h{k + 1}"] + cmd
+            forwards.append(subprocess.Popen(["socat", f"TCP-LISTEN:{args.control + k},bind=127.0.0.1,reuseaddr,fork",
+                                              f"EXEC:ip netns exec h{k + 1} socat STDIO TCP\\:127.0.0.1\\:{args.control + k}"],
+                                             stderr=subprocess.DEVNULL))
+        procs.append(subprocess.Popen(cmd, cwd=d, env=env, stdout=open(logs[-1], "w"), stderr=subprocess.STDOUT))
     cs = [None] * n
     gone = set()      # copies the event took out, or that stopped on the link error screen
     errored = {}
@@ -273,6 +288,8 @@ def main():
                 p.kill()
         for p in procs:
             p.wait()
+        for p in forwards:
+            p.kill()
 
     ok = True
     rows = []
@@ -322,6 +339,9 @@ def main():
         print(f"copy {k + 1} holds: " + "; ".join(f"kart {i + 1}{' (own)' if o else ''} rank {rk + 1} lap {lp} time {t:.3f}"
                                                   for i, (lp, rk, t, o) in sorted(v.items())))
         views.append(v)
+        if len(v) < n - len(gone):
+            print(f"copy {k + 1} raced with {len(v)} kart(s) of {n}: the copies were not in one race")
+            ok = False
     order = [{i: (lp, rk) for i, (lp, rk, t, o) in v.items()} for v in views]
     same = all(v == order[0] for v in order[1:])
     print("copies agree on rank and laps of every kart" if same else "copies DIFFER in rank or laps")

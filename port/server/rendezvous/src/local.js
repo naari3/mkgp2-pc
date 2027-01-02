@@ -1,19 +1,31 @@
 // The same rooms under plain Node, for tests without Cloudflare:
 //   node port/server/rendezvous/src/local.js [port [address]]     (default 8787 127.0.0.1)
 import http from "node:http";
-import { RoomState, relayAddressesOf, relayOf, roomOf } from "./room.js";
+import { RoomState, relayAddressesOf, relayFromSecret, relayOf, roomOf } from "./room.js";
 
 // MKGP2PC_TEST_TURN="host port user pass": a relay to hand out (test/run.sh TURN=1).
+// Or, as the Worker's TURN_SERVER and TURN_SECRET: MKGP2PC_TEST_TURN_SERVER
+// ("host:port") and MKGP2PC_TEST_TURN_SECRET, credentials made from the
+// secret that end after MKGP2PC_TEST_TURN_TTL seconds (default a day).
 // MKGP2PC_TEST_RELAY_ADDRESSES: the addresses it gives out (default: its host).
-const relay = relayOf(process.env.MKGP2PC_TEST_TURN);
-const relayAddresses = relayAddressesOf(process.env.MKGP2PC_TEST_RELAY_ADDRESSES, relay);
+const ttl = Number(process.env.MKGP2PC_TEST_TURN_TTL || 86400);
+let relay = relayOf(process.env.MKGP2PC_TEST_TURN);
+let relayAt = 0;
+async function relayNow(now) {
+  if (process.env.MKGP2PC_TEST_TURN_SECRET && (relay === null || now - relayAt > ttl * 500)) {
+    relay = await relayFromSecret(process.env.MKGP2PC_TEST_TURN_SERVER, process.env.MKGP2PC_TEST_TURN_SECRET, now, ttl);
+    relayAt = now;
+  }
+  return relay;
+}
+const relayAddresses = () => relayAddressesOf(process.env.MKGP2PC_TEST_RELAY_ADDRESSES, relay);
 const MAX_ROOMS = 10000;
 
 const rooms = new Map();
 const port = Number(process.argv[2] || 8787);
 const host = process.argv[3] || "127.0.0.1";
 http
-  .createServer((req, res) => {
+  .createServer(async (req, res) => {
     let url;
     try {
       url = new URL(req.url, "http://localhost"); // "//x" is not a path but a host: the server went down on it
@@ -43,7 +55,8 @@ http
       rooms.set(name, new RoomState());
     }
     const room = rooms.get(name);
-    const answer = room.handle(url.searchParams, now, relay, req.socket.remoteAddress || "", relayAddresses);
+    const given = url.searchParams.get("relay") === "1" ? await relayNow(now) : relay;
+    const answer = room.handle(url.searchParams, now, given, req.socket.remoteAddress || "", relayAddresses());
     if (room.empty) {
       rooms.delete(name);
     }
