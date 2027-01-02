@@ -156,6 +156,12 @@ A file that differs from its kept one is done; the others are made from the
 kept one, so nothing is repaired twice and the result is the same as from one
 run. `hires.before-repair/unfinished.txt` is there until it is through.
 
+*Once.* `repaired.txt` in the folder says that it is through (new folders and
+restored ones have it too). A build from before 2027-01-02 does not know
+version 2 of `sources.txt` and has version 1 written over it; when a newer
+build comes back, `repaired.txt` keeps it from repairing the same pictures a
+second time. Deleting it has the folder repaired again.
+
 *While playing* (`--follow`): one thread at the lowest priority. The game
 writes `pause` to the program's input when a race starts to load and `go` when
 it is over (the attract loop's race too), and reads what it says only

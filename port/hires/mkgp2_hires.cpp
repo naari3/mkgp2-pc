@@ -1678,7 +1678,18 @@ static void export_sprites(const Work& wk, const Options& o, int threads, uint64
 // the first time each is drawn in the race.
 // version 1 is the same list beside pictures that have not been brought up to
 // date yet: the game uses it and starts --index-only
+//
+// Version 2 also leaves REPAIRED in the folder: a build from before it does
+// not know version 2 and has version 1 written over it, and the pictures
+// must not be repaired a second time when a newer build comes back.
+static const char REPAIRED[] = "repaired.txt";
+static void mark_repaired(const fs::path& dir) {
+  FILE* f = open_file(dir / REPAIRED, "wb");
+  const bool ok = f && fputs("2: mkgp2-hires is through with this folder and does not repair it again\n", f) >= 0;
+  if (!f || fclose(f) != 0 || !ok) fail("cannot write %s", (dir / REPAIRED).u8string().c_str());
+}
 static void write_sources(const Work& wk, const fs::path& dir, int version = 2) {
+  if (version >= 2) mark_repaired(dir);
   // first line: the format, which the game checks (gx_shim.cpp, SOURCES_HEADER)
   // written beside it and renamed, so that the game never reads half a file
   fs::path tmp = dir / ("sources.txt." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -1968,6 +1979,7 @@ static void restore_folder(const fs::path& folder) {
   const fs::path kept = Repair::kept_folder(dir, n);
   Repair here(dir);
   if (!here.take()) fail("%s", here.ok() ? "another mkgp2-hires is at this folder (end the game first)" : here.why().c_str());
+  mark_repaired(dir);
   // the list first: a run that was cut off left version 1, which the game would repair again
   Bytes list;
   if (FILE* f = open_file(dir / "sources.txt", "rb")) {
@@ -2091,13 +2103,13 @@ static void repair_glyph(const GlyphJob& j, Repair& r, RepairCounts& n) {
   Picture hadMain = had;
   if (j.hasOutline && !there(j.outline)) return;
   glyph_pictures(j, true, main, outline);
-  if (mean_difference(hadMain, main) > 4 || (j.hasOutline && mean_difference(had, outline) > 4)) {
-    Picture m2, o2;
-    glyph_pictures(j, false, m2, o2);  // made by the present program already?
-    if (mean_difference(hadMain, m2) > 1 || (j.hasOutline && mean_difference(had, o2) > 1)) n.others++;
+  const bool ours = mean_difference(hadMain, main) <= 4 && (!j.hasOutline || mean_difference(had, outline) <= 4);
+  glyph_pictures(j, false, main, outline);
+  if (!ours) {
+    // (made by the present program already, or somebody's own)
+    n.others += mean_difference(hadMain, main) > 1 || (j.hasOutline && mean_difference(had, outline) > 1);
     return;
   }
-  glyph_pictures(j, false, main, outline);
   auto put = [&](const Tex& t, Picture& p) {
     for (int level = 0; level <= 2; level++) {
       if (level)
@@ -2678,7 +2690,12 @@ static int run(const std::vector<std::string>& args) {
       write_sources(wk, dir, 1);
       say("note %d sources", (int)wk.sources.size());
     }
-    if (!update_folder(wk, dir, threads, budget)) return 1;
+    if (fs::exists(dir / REPAIRED, ec)) {
+      write_sources(wk, dir);
+      for (int n = 1; fs::exists(Repair::kept_folder(dir, n), ec); n++) fs::remove(Repair::kept_folder(dir, n) / Repair::UNFINISHED, ec);
+    } else if (!update_folder(wk, dir, threads, budget)) {
+      return 1;
+    }
     say("note %d sources", (int)wk.sources.size());
     say("done %s", o.out.c_str());
     return 0;

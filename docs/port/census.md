@@ -5484,6 +5484,7 @@ built-in filter); a folder made by the neural enlarger is not in the cloud:
 | Race during a repair (slowed down so that it lasts) | no file and no CPU time from the loading to the results, and in the attract loop's race; goes on in the menus |
 | Frame time in the boot and title screens, normal speed, with and without the repair | median 16.7 ms, 99 % 16.9 ms for both |
 | Game killed during it | the program ends too |
+| The build before it at the repaired folder, then this one again | no picture changes (`repaired.txt`; without it 167 edges were cut a second time, found while the next candidate was checked) |
 
 Also repaired: three textures of added light among the sprites (the glow of
 the item choice and the count-down) were still filled in their empty part, in new
@@ -5535,7 +5536,29 @@ a standstill as after sleep.
   resize (gfxtest `sizes`, CI). next_pc_build.md item 19 asks for another
   scale, another resolution and a monitor unplugged on the PC.
 
-## 132. The relay when direct does not get through, and a relay of one's own (2027-01-02)
+## 132. The candidate moved to c6f1430dd (2027-01-02)
+
+PR 366 to 377 since `4ffe073aa` (section 127).
+
+- Pictures: `screen_check.py` at 4:3, plays boot, menus, card, test, gp: 49 pictures, all
+  equal to the last candidate's to the pixel (enlarged textures off; with them on the
+  picture changes as section 128 says).
+- The game's own part of a frame: median 1.7 ms for both, 99 % 2.3 and 2.4 ms, two runs each in turn.
+- With hires, 16:9, scale 2.25, MSAA 4x, one Grand Prix, the built-in filter's folder:
+  graphics memory at most 485 MB (`4ffe073aa`) and 491 MB. Lowest free address space 1,394 and 1,417 MB.
+- Course loading at normal speed (hires, scale 0.5, software Vulkan): the long frames of the
+  loading add up to 0.47 s before and 0.63, 0.79 s now (one and two runs): the late files of
+  section 129 are read there.
+- Cards: `card_life.py --games 10` (restart, closed in the race, power cut): 0 problems. Ended
+  while a card is being written, with every `fsync` held 0.7 s: closed three times, the new
+  card is there; SIGKILL four times, the old one is whole.
+- Linked versus of two copies with cards, 16:9: one race, ranks and laps agree.
+- Cards, versus, memory and times were measured at `0084da930` (PR 375). After it came PR 376
+  (crash reports) and 377 (the picture program only); the pictures and the Wine check are of this commit's files.
+- Wine: `windows_check.py --build` on fresh builds, every check.
+- Not tried: real Windows.
+
+## 133. The relay when direct does not get through, and a relay of one's own (2027-01-02)
 
 Linux only (network namespaces, nogfx build), the Windows exe's code under
 Wine only through net_check.py. Whether the live server uses Cloudflare's

@@ -228,7 +228,7 @@ this cabinet asks for the relay`. The other side usually notices the same
 a moment later and asks too; the two then talk relay to relay. `1` uses
 the relay always, `0` never. When neither the settings nor the server
 name a relay, nothing changes: the cabinet keeps trying direct, as before
-(since 2027-01-02, census.md 132).
+(since 2027-01-02, census.md 133).
 
 A relay named in the settings is asked with `&relay=1` too, so that the
 rendezvous server lets the cabinet name the relay's address; the server
@@ -349,7 +349,7 @@ Results 2026-11-12, relay rows 2026-12-30:
 | both symmetric, `TURN=1` | both get relayed addresses; connected through the relay both ways, 6 minutes without a break (allocation refreshed at 5 min, channels every 2 min) |
 | no room, two copies on one PC | found by announcements as before |
 | `homes.py`: three and four homes, 2 and 4 symmetric (relayed), the others direct (2026-12-31) | before: the first game linked, in the second every relayed copy stayed out (the relay answered 437 to every new allocation, asked for every frame); now three games in a row with three players, and two with four over 80 ms round trip, 40 ms jitter and 2 % loss (census.md 82) |
-| `link_conditions.py --netns --copies 2` and `4`, `net.sh BLOCK_DIRECT=1` (no datagram from one home to another), coturn with `use-auth-secret`, the server making credentials from its secret (2027-01-02) | every copy noticed after 12 s that nothing came, asked for the relay and was linked through it; a whole race, all copies agree on ranks and laps, times within 0.014 s. Input delay of the item button the same as direct (66-83 ms with relay, 65-84 ms direct, 4 copies): the relay's own work adds nothing to measure here, the extra is only the way to the relay and back (census.md 132) |
+| `link_conditions.py --netns --copies 2` and `4`, `net.sh BLOCK_DIRECT=1` (no datagram from one home to another), coturn with `use-auth-secret`, the server making credentials from its secret (2027-01-02) | every copy noticed after 12 s that nothing came, asked for the relay and was linked through it; a whole race, all copies agree on ranks and laps, times within 0.014 s. Input delay of the item button the same as direct (66-83 ms with relay, 65-84 ms direct, 4 copies): the relay's own work adds nothing to measure here, the extra is only the way to the relay and back (census.md 133) |
 | the same with the relay named in the settings (`MKGP2PC_LINK_TURN`, credentials made by hand), 2 copies, 80 ms round trip, 10 ms jitter, 1 % loss (2027-01-02) | before: the credentials of the settings were lost (copied onto themselves) and the server refused the relay's address; each copy raced alone. Now linked through the relay, a whole race, item button 190 ms on the client |
 | `stranger.py`: a copy alone in a room, h3 not in it (2026-12-31) | 920 datagrams of every kind for every cabinet: none taken in, 880 counted as not understood, the 40 STUN answers ignored (census.md 88) |
 | launcher's network versus (2026-12-30), both keep ports | before: both took cabinet 1, the server said "taken", nobody met, each raced alone; now numbers 1 and 2, one race of two karts, also with 50 ms, 60 ms jitter and 3 % loss and with the second player starting 50 s later |
