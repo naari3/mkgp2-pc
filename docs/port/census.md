@@ -5604,7 +5604,132 @@ relay or one of its own is the owner's choice; neither is set up
   complete. Cut before the folder exists, it names none. The start of the
   part is kept in 32 bits, so the watch thread always reads it whole.
 
-## 135. The long run of 2 January: the test menu left for the title filled the game's heap (2027-01-02)
+## 134. The update rehearsed again, with the repair of the enlarged pictures (2027-01-02)
+
+Under Wine, `e83af8e2` (the build on the PC) to `c6f1430dd` plus the repair below; no real Windows.
+
+- The old Windows build, built again, played twice with a test card through the launcher, 16:9,
+  scale 2.25, MSAA 4x, hires with courses x4, one dump. The stand-in for the PC's folder was made by
+  the November generator with another enlarger (Lanczos, median, strong sharpening, grain): 17,968
+  files, 5.3 GB, no `sources.txt`.
+- The new build copied over it as `wsl-build.sh` does: no file gone, two new ones (`README.txt`,
+  `mkgp2-files.txt`), ini, card, `backup_ram.bin`, logs, dumps and hires untouched. The ini was
+  still the same after the first start, and the old card played on.
+- First start: the repair began, stood still in the race and was cut off by the quit at 5,067 pictures. Second start: through, 8,230
+  pictures, each kept original equal to the pack's. Third start: the repaired text on screen.
+- Alone, in the game's way (`--follow`, one idle thread): 101 s, 218 MB more on the disk. The
+  originals kept are what costs: 8,230 files.
+- `--restore`: 5 s, all 17,968 files equal to the pack by md5, no folder of originals left, and the next start
+  repaired nothing. Done twice.
+- Repaired in the generator: in I4 and I8 the colour is the alpha, so a harsh enlarger's filled empty
+  part looked like "somebody else's picture" (the item choice's glow, 512x64). There the shape alone decides now,
+  unless the picture has colour. The built-in filter's folder comes out byte for byte as before.
+- Wine only: with the 1,400 prepared pipelines the software renderer leaves 360 to 490 MB of the 4 GB, and below
+  600 MB the game refuses enlarged pictures ("not loaded for lack of room"). The same start with one
+  pipeline has 1,914 MB and loads all of them, so look at hires pictures under Wine with
+  `initial_pipeline_cache.db` and the user folder's `pipeline_cache.db` moved away. On Windows
+  the driver's memory is not in this count; the `space:` line of the PC's log tells.
+
+## 135. The candidate moved to 1034a437e (2027-01-02)
+
+PR 379 to 381 since `c6f1430dd` (section 132): full screen (off by default), the relay when direct
+does not get through, the item choice's glow in the repair of a hires folder.
+
+- Pictures: `screen_check.py` at 4:3, plays boot, menus, card, test, gp: 49 pictures, all
+  equal to the last candidate's to the pixel.
+- Cards: `card_life.py --games 2`: 0 problems.
+- Wine: `windows_check.py --build` on fresh builds, every check (one player, demo, versus, pictures, pause and menu, motion).
+- The rehearsal of section 134 was made with `c6f1430dd` and the repair of PR 381.
+- Not tried: real Windows.
+
+## 136. How much delay a linked race stands; the wheel's motor on a force feedback wheel (2027-01-02)
+
+Linux only. The Windows build was checked under Wine only, and no real
+wheel was used.
+
+- **Delay.** `link_conditions.py` ran 2 and 4 nogfx copies, one race per
+  condition:
+  - round trips of 0, 50, 100, 200 and 300 ms with 10 to 60 ms jitter and
+    1 to 5 % loss;
+  - at 200 ms, one client held still for 2 s, and in another race for
+    3.5 s.
+
+  All races finished, and every copy agreed on ranks and laps. The only
+  exception was the 3.5 s stop, which ended on the link error screen, as
+  intended.
+- **What the delay changes.** The wheel and pedals act at once at every
+  delay. The item button on a client takes 66 ms plus one more round trip.
+  The host waits a few dozen times a race, a frame or two each time.
+- **Where it stops playing well.** Up to 200 ms round trip the race speed
+  holds. At 300 ms with 5 % loss, a race of two still plays, but in a race
+  of four the host waited 239 times and 9 to 17 seconds ran slower.
+- **The margin.** A client may stay silent for 3 s less the round trip.
+  The table is in internet_play.md, "How much delay a race stands".
+- **Wheel force.** The game sends the cabinet's wheel board, every frame,
+  a position, a spring, a damper and a vibration. The PC passed on only the
+  vibration, to rumble motors. With `force=<percent>` in `MKGP2PC_PAD` (ini
+  `[pad]` `force=`, default 0 = off), the rest now goes to SDL's spring and
+  damper effects and a constant force (`input_pad.c`). `drive_board.c`
+  keeps the last whole packet for this (`mkgp2pc_wheel_force`).
+- **Checked with the test wheel** and `MKGP2PC_PAD_FORCE_TEST=1` (the
+  commands go to the log), in a solo race on autodrive:
+  - the spring rises to level 40 and the damper to 30 over a second at the
+    start;
+  - kerbs give ±88 and the end of a drift ±127;
+  - everything falls back to 0 after the goal.
+
+  The test wheel without that variable has no force feedback, so the
+  program logs "nothing changes" and keeps rumble.
+- **Not covered.** The direction and the strength on a real wheel are
+  next_pc_build.md item 22. The table of commands is in controller.md,
+  "Wheel force".
+
+## 137. The start made shorter; the candidate moved to e37db5291 (2027-01-02)
+
+PR 383 and 384 since `1034a437e` (section 135).
+
+- Start: the shipped list of pipelines grew from 780 to 1,400 rows and was made on one thread at every
+  start. Now on up to four (start_time.md): Direct3D 12 in CI 57.3 to 35.0 s at a first start, 2.4 to 1.4 s later;
+  Linux 14.6 to 5.0 and 10.5 to 3.4 s. The repair of a hires folder adds at most 0.4 s.
+- Pictures: `screen_check.py` at 4:3, plays boot, menus, card, test, gp: 49 pictures, all
+  equal to the last candidate's to the pixel.
+- Cards: `card_life.py --games 2`: 0 problems.
+- Wine: `windows_check.py --build` on fresh builds, every check.
+- Not tried: real Windows.
+
+## 138. Four players on a long, lossy way no longer slow down together (2027-01-02)
+
+Linux only (nogfx copies on one computer, `link_conditions.py`, one race
+per condition). The Windows build was checked under Wine only.
+
+- **Where the time went.** At 300 ms round trip and 5 % loss, four copies
+  had 5 to 17 seconds a race under 0.95 of the race's pace. Each of delay,
+  jitter and loss alone kept pace, and four copies without loss did too, so
+  it was neither the computer nor the reordering. Logged per event: a few
+  times a race, three or four datagrams in a row to one client were lost,
+  more than the fill-up of the next datagram covers at that distance. The
+  client stood still until the repeat, 22 frames. Then the 22 frames came
+  at once, and the host's pace rule (`mkgp2pc_link_backlog`) waited a
+  retrace for each of them in 1.4 s, so every copy ran at 0.75.
+- **The change.** A count that has not grown since the host's last wait for
+  that client makes the host wait for it at most once in 30 frames
+  (netlink.c). A client that falls further behind is waited for as before.
+  Sending each byte a second time as well was tried first and had nothing
+  to send: the stop is the repeat's round trip, which no transport shortens.
+- **Measured after** (four copies unless said; seconds under 0.95, host
+  waits, all copies agreeing on ranks and laps in every race):
+  - 300 ms, 0, 5 %: host 1, clients 0-2 (was 5-6 in the same build without
+    the change); 81 waits (115).
+  - 300 ms, 60 ms, 5 %: host 1, clients 2-3 (was 11-14); 92 waits (253).
+  - 300 ms, 0, 5 %, two copies: host 2, client 5 (the client's own stops);
+    72 waits.
+  - 200 ms, 40 ms, 3 %: 0 on all; 52 waits. 0 ms: 0 on all; 19 waits.
+- **Left as it is.** The client that lost the datagrams still stands still
+  for about a third of a second (worst second 0.65). The item button on a
+  client stays 66 ms plus a round trip (300 ms with jitter: 419-445 ms).
+  internet_play.md, "Why four players on a long, lossy way ran slow".
+
+## 137. The long run of 2 January: the test menu left for the title filled the game's heap (2027-01-02)
 
 A run of many hours on main 1a7a7f469 with the build with graphics
 (16:9, high-resolution pictures with course textures at x4, a card, sound,

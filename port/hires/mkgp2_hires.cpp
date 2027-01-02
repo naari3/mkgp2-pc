@@ -2078,6 +2078,15 @@ static Against against(const Picture& p, const std::vector<uint8_t>& own, int w,
   r.shape = (float)other / (float)(w * h);
   return r;
 }
+// How far from grey a picture is, on average.
+static float tint(const Picture& p) {
+  double sum = 0;
+  for (size_t i = 0; i < p.c[0].v.size(); i++) {
+    const float r = p.c[0].v[i], g = p.c[1].v[i], b = p.c[2].v[i];
+    sum += std::max(r, std::max(g, b)) - std::min(r, std::min(g, b));
+  }
+  return (float)(sum / p.c[0].v.size());
+}
 // More than any enlarger changes: somebody drew another picture.
 static bool drawn_anew(const Against& a) { return a.colour > 24 || a.shape > 0.03f; }
 
@@ -2140,11 +2149,17 @@ static void repair_texture(const Tex& t, Repair& r, RepairCounts& n) {
   if (light && a.empty > 8) {
     // The empty texels had been filled with what is beside them, and they
     // are seen. The rest of the picture stays.
-    if (drawn_anew(a)) {
+    // In I4 and I8 the colour is the alpha: an old picture's, filled in the
+    // empty part, is far off at every thin line, so the shape alone decides,
+    // unless somebody coloured it.
+    const bool intensity = t.e.fmt == 0 || t.e.fmt == 1;
+    Against shape = a;
+    if (intensity) shape.colour = 0;
+    if (drawn_anew(shape) || (intensity && tint(p) > 12)) {
       n.others++;
       return;
     }
-    if (t.e.fmt == 0 || t.e.fmt == 1) {
+    if (intensity) {
       for (int c = 0; c < 3; c++) p.c[c] = p.c[3];  // the alpha is the colour
     } else {
       const Picture q = t.model ? enlarge_model(t, own, s) : enlarge_sprite(own, t.e.w, t.e.h, s, t.e.fmt, false);

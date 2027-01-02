@@ -31,7 +31,7 @@ linked game, gx_features.md and camera.md.
 
 | what | what the game does with it | why it stays |
 |---|---|---|
-| The wheel's motor: position, strength, damper | pulls the wheel to the centre (strength 40, damper 30 of 127 in a race) | Only a wheel with a motor could do it. SDL can (`SDL_haptic`: a constant force, a spring and a damper), but the direction, the strength and what a given wheel supports cannot be checked without one, and a wrong sign pushes the wheel away from the centre. A gamepad stick centres itself. The wheel's position comes back as "in the centre", which the test menu stores as the neutral position; the steering itself comes from the JVS analog channel |
+| The wheel's motor: position, strength, damper | pulls the wheel to the centre (strength 40, damper 30 of 127 in a race) | Off by default: only a wheel with a motor can do it. With `force=` in `MKGP2PC_PAD` they go to SDL's spring and damper effects (controller.md, "Wheel force", since 2027-01-02). The direction and the strength have not been seen on a real wheel. The wheel's position comes back as "in the centre", which the test menu stores as the neutral position; the steering itself comes from the JVS analog channel |
 | `clEffectSteering` lock, shake, viscosity, delay and so on | steering effects of items | the game never starts any of them (no caller of its Init functions), on the cabinet either |
 | Button lamps, blink patterns (`Rumble.cpp`, `clButtonLamp.cpp`) and the cabinet number on the outputs | lights on the item and Mario buttons | no lamps. The screen shows the same moments (item slot, card screens) |
 | JVS analog output, coin counters, payout, hopper | meters inside the cabinet | nothing to count |

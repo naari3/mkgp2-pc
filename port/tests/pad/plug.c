@@ -17,6 +17,8 @@ void mkgp2pc_pad_poll(void);
 int mkgp2pc_pad_script(const char* cmd);
 bool mkgp2pc_pad_axes(float* steer, float* accel, float* brake);
 unsigned mkgp2pc_wheel_vibration(int* level) { return *level = 0, 0; }
+typedef struct { int position, spring, damper, vibration, running; } MkgpWheelForce;
+unsigned mkgp2pc_wheel_force(MkgpWheelForce* out) { memset(out, 0, sizeof(*out)); return 0; }
 
 static const char* const s_names[] = {"accel", "brake", "item"};
 static int s_down[3];
