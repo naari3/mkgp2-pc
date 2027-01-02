@@ -491,11 +491,16 @@ int mkgp2pc_dvd_file(uint32_t i, const char** name, uint32_t* size) {
   return 0;
 }
 static int32_t read_at(void* addr, int32_t length, uint32_t offset);
+extern uint64_t mkgp2pc_perf_dvd_ns, mkgp2pc_perf_dvd_bytes;
 int32_t mkgp2pc_dvd_read_file(uint32_t i, void* buf, uint32_t size) {
   if (!disc() || i == 0 || i >= s_entries || is_dir(i) || size > be32(entry(i) + 8)) {
     return -1;
   }
-  return read_at(buf, (int32_t)size, be32(entry(i) + 4));
+  /* not the game's reads: left out of the frame-time log's counts */
+  const uint64_t ns = mkgp2pc_perf_dvd_ns, bytes = mkgp2pc_perf_dvd_bytes, reads = mkgp2pc_perf_dvd_reads;
+  const int32_t n = read_at(buf, (int32_t)size, be32(entry(i) + 4));
+  mkgp2pc_perf_dvd_ns = ns, mkgp2pc_perf_dvd_bytes = bytes, mkgp2pc_perf_dvd_reads = reads;
+  return n;
 }
 
 int DVDClose(DVDFileInfo* fi) {

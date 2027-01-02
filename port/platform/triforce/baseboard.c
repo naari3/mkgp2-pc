@@ -310,6 +310,10 @@ static void store_end(int wrote) {
 }
 
 void mkgp2pc_baseboard_flush(void) {
+  /* Every way out (a reset's execv or TerminateProcess, quit_now) comes
+   * through here, past atexit: the card's write left to its thread ends
+   * first (card_reader.c, census.md 128). */
+  mkgp2pc_save_wait();
   if (s_state == 1) {
     save_if_changed(0);
   }

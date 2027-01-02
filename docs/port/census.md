@@ -5388,13 +5388,28 @@ thread. What did wait: every card write (`file_save`, command 0x53) called
 tens of milliseconds on a Windows disk, six or seven times a play. Now
 `mkgp2pc_save_write_later` (port/platform/runtime/save_file.c) writes the
 new file on the game's thread, which still catches a read-only file or a
-full disk and answers the game with the error as before, and puts it on
-the disk and in place of the old one on a thread of its own; the reply to
-the game is the same at the same moment, so playbacks take the same turns.
-The card file is read or written again, the lock given back or the program
-ended only once that thread is done (`mkgp2pc_save_wait`). A failure there
-is told in the log and the title (`card: cannot write ...`). card_life.py, 6
-plays: 0 problems, no `fsync` left on the game's thread.
+full disk at once, and puts it on the disk and in place of the old one on a
+thread of its own. As a real unit does while it writes, the next answer to the game's
+question (ENQ) says the job still runs (status `--3`, as the `busy` card
+fault of extra_plays.py); the game asks again some 160 ms later, and that
+answer waits for the thread if it is not done yet (it always was in the
+cloud) and is the same as before: an error when another program holds the file without
+letting it be replaced (save_check.py, Windows CI), success otherwise. Always one such answer, whatever
+the disk takes, so playbacks take the same turns; a card write now takes
+the game some 160 ms longer than before (a real unit takes longer still). The card file is read or written again and
+its lock given back only once that thread is done (`mkgp2pc_save_wait`).
+Every way out waits for it as well: `mkgp2pc_baseboard_flush`, which a
+reset (execv, TerminateProcess), closing the window and the Esc menu's end
+all call past atexit, waits first. A crash in those moments leaves the old
+card whole (the new one is `card.bin.new` until the rename), as a crash
+just before the write would. card_life.py, 6 plays: 0 problems, no `fsync`
+left on the game's thread; 8 plays with the thread held 0.7 s before each
+write (a play left in the race, the game closed between plays): 0 problems.
+
+The records of the files read ahead are forgotten with their copies
+(`mkgp2pc_array_forget`, also those the graphics layer took already,
+`mkgp2pc_tex_forget_hook`), and their reads are left out of the disc counts
+of the `race events` / `hitch` lines.
 
 **The check.** `sanitize_play.py --gfx` plays on the build with graphics,
 each play with its own user folder, and fails when a race's `race events:`

@@ -2546,7 +2546,8 @@ void mkgp2pc_hires_set(int on) { hires_set(on != 0); }
 extern "C" const char* mkgp2pc_user_dir;                                             /* video_aurora.c */
 extern "C" int mkgp2pc_dvd_file(uint32_t i, const char** name, uint32_t* size);     /* port/nogfx/dvd_min.c */
 extern "C" int32_t mkgp2pc_dvd_read_file(uint32_t i, void* buf, uint32_t size);      /* port/nogfx/dvd_min.c */
-extern "C" void mkgp2pc_hsd_archive_file(void* file, uint32_t size);                 /* port/platform/data/hsd_archive.c */
+extern "C" void mkgp2pc_hsd_archive_file(void* file, uint32_t size);
+extern "C" void (*mkgp2pc_tex_forget_hook)(uintptr_t lo, uintptr_t hi);          /* port/platform/data/hsd_archive.c */                 /* port/platform/data/hsd_archive.c */
 extern "C" int uncompress(unsigned char* dest, unsigned long* destLen, const unsigned char* source,
                           unsigned long sourceLen); /* zlib without its header (diag.c) */
 namespace {
@@ -2793,9 +2794,21 @@ void drain();
 
 namespace {
 std::vector<Mkgp2pcTexRecord> sAhead; /* taken from the list, not made yet */
+std::mutex sAheadLock;                /* sAhead: the game's frees may come from another thread */
 std::set<std::tuple<const void*, const void*, uint32_t, uint32_t>> sAheadSeen; /* made since the list was empty */
 uint64_t sAheadMade, sAheadBytes, sAheadNs, sAheadFrames;
+/* Memory given back (mkgp2pc_array_forget): the records taken from it go too. */
+void ahead_forget(uintptr_t lo, uintptr_t hi) {
+  std::lock_guard<std::mutex> hold(sAheadLock);
+  sAhead.erase(std::remove_if(sAhead.begin(), sAhead.end(),
+                              [&](const Mkgp2pcTexRecord& r) {
+                                const uintptr_t a = reinterpret_cast<uintptr_t>(r.data), l = reinterpret_cast<uintptr_t>(r.lut);
+                                return (a >= lo && a < hi) || (l != 0 && l >= lo && l < hi);
+                              }),
+               sAhead.end());
+}
 int sAheadOn = [] {
+  mkgp2pc_tex_forget_hook = ahead_forget;
   const char* v = getenv("MKGP2PC_TEX_AHEAD");
   const int on = v == nullptr || std::strcmp(v, "0") != 0;
   mkgp2pc_tex_records_on = on; /* before the first archive is converted */
@@ -2816,17 +2829,21 @@ extern "C" unsigned mkgp2pc_tex_ahead(double budgetMs) {
                                  std::chrono::duration<double, std::milli>(budgetMs));
   bool drained = false;
   do {
-    if (sAhead.empty()) {
-      Mkgp2pcTexRecord got[32];
-      const uint32_t n = mkgp2pc_tex_records_take(got, 32);
-      if (n == 0) {
-        break;
+    Mkgp2pcTexRecord r;
+    {
+      std::lock_guard<std::mutex> hold(sAheadLock);
+      if (sAhead.empty()) {
+        Mkgp2pcTexRecord got[32];
+        const uint32_t n = mkgp2pc_tex_records_take(got, 32);
+        if (n == 0) {
+          break;
+        }
+        sAhead.assign(got, got + n);
+        std::reverse(sAhead.begin(), sAhead.end()); /* made from the back */
       }
-      sAhead.assign(got, got + n);
-      std::reverse(sAhead.begin(), sAhead.end()); /* made from the back */
+      r = sAhead.back();
+      sAhead.pop_back();
     }
-    const Mkgp2pcTexRecord r = sAhead.back();
-    sAhead.pop_back();
     if (!sAheadSeen.emplace(r.data, r.lut, static_cast<uint32_t>(r.width) << 16 | r.height,
                             r.format | static_cast<uint32_t>(r.mipmap) << 8 | static_cast<uint32_t>(r.maxLod * 16.f) << 16)
              .second) {
@@ -2874,6 +2891,7 @@ extern "C" void mkgp2pc_tex_ahead_drop(void) {
     sAheadMade = sAheadBytes = sAheadNs = sAheadFrames = 0;
   }
   if (left != 0) {
+    std::lock_guard<std::mutex> hold(sAheadLock);
     sAhead.clear();
     mkgp2pc_tex_records_clear();
   }

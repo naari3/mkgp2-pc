@@ -400,9 +400,16 @@ void mkgp2pc_tex_records_clear(void) {
   unlock(&s_texLock);
 }
 
+/* Set by the graphics layer: the records it has taken already (port/platform
+ * does not call into port/gfx). */
+void (*mkgp2pc_tex_forget_hook)(uintptr_t lo, uintptr_t hi);
+
 /* Records whose data lies in [lo, hi) are dropped: that memory is something else now. */
 static void tex_forget(uintptr_t lo, uintptr_t hi) {
   uint32_t i, kept = 0;
+  if (mkgp2pc_tex_forget_hook != NULL) {
+    mkgp2pc_tex_forget_hook(lo, hi);
+  }
   if (!s_texLockMade || s_texCount == 0 || hi <= s_texLo || lo >= s_texHi) {
     return;
   }

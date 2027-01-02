@@ -217,17 +217,29 @@ static void* later_main(void* unused) {
   return 0;
 }
 
-void mkgp2pc_save_wait(void) {
-  if (!s_later.running) {
-    return;
-  }
+/* (the game's thread, and a way out on another: one joins) */
 #ifdef _WIN32
-  WaitForSingleObject(s_later.thread, INFINITE);
-  CloseHandle(s_later.thread);
+static SRWLOCK s_laterLock = SRWLOCK_INIT;
 #else
-  pthread_join(s_later.thread, NULL);
+static pthread_mutex_t s_laterLock = PTHREAD_MUTEX_INITIALIZER;
 #endif
+void mkgp2pc_save_wait(void) {
+#ifdef _WIN32
+  AcquireSRWLockExclusive(&s_laterLock);
+  if (s_later.running) {
+    WaitForSingleObject(s_later.thread, INFINITE);
+    CloseHandle(s_later.thread);
+  }
   s_later.running = 0;
+  ReleaseSRWLockExclusive(&s_laterLock);
+#else
+  pthread_mutex_lock(&s_laterLock);
+  if (s_later.running) {
+    pthread_join(s_later.thread, NULL);
+  }
+  s_later.running = 0;
+  pthread_mutex_unlock(&s_laterLock);
+#endif
 }
 
 int mkgp2pc_save_write_later(const char* path, const uint8_t* data, int n, const char* keep, void (*done)(int ok)) {

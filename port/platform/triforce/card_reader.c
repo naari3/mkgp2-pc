@@ -154,10 +154,15 @@ int mkgp2pc_card_save_start(const char* path) {
   return fclose(f) == 0 && ok;
 }
 
+enum { kWriteBusy = 1 };
 static char s_keptAs[1100];
+static int s_writing; /* a write left to the thread, not answered yet */
+static int s_writeOk;
 /* On the thread of mkgp2pc_save_write_later; the game's thread waits for it
- * before it reads or writes the card file again. */
+ * before it reads or writes the card file again, and before it answers the
+ * write (reply). */
 static void file_saved(int ok) {
+  s_writeOk = ok;
   if (!ok) {
     fprintf(stderr, "card: cannot write %s (%s); it is as it was\n", s_path, mkgp2pc_save_reason(s_path));
     mkgp2pc_save_set_problem(SAVE_CARD, 1);
@@ -189,15 +194,30 @@ static void file_save(void) {
     }
   }
   /* The file goes to the disk on a thread of its own: the game's thread
-   * waited for that (fsync) on each write. The answer stays the same, at
-   * once, so that a playback takes the recorded turns; what fails past the
-   * written file (the disk, the rename) is told in the log and the title. */
+   * waited for that (fsync) on each write. As a real unit does while it
+   * writes, the next answer says the job still runs (the game asks again
+   * some 160 ms later, as after the "busy" fault); the one after waits for
+   * the thread if it is not done yet and gives the same answer as before
+   * (an error when another program holds the file, for one). Always one,
+   * whatever the disk takes, so that a playback takes the recorded turns. */
   snprintf(s_keptAs, sizeof(s_keptAs), "%s", kept ? bak : "");
   if (!mkgp2pc_save_write_later(s_path, s_card, s_cardLen, kept ? bak : NULL, file_saved)) {
     fprintf(stderr, "card: cannot write %s (%s); it is as it was\n", s_path, mkgp2pc_save_reason(s_path));
     s_err = '2';
     mkgp2pc_save_set_problem(SAVE_CARD, 1);
     return;
+  }
+  s_writing = 1;
+  s_busyReplies = kWriteBusy;
+}
+
+static void write_answered(void) {
+  if (s_writing) {
+    s_writing = 0;
+    mkgp2pc_save_wait();
+    if (!s_writeOk) {
+      s_err = '2';
+    }
   }
 }
 
@@ -261,9 +281,13 @@ void mkgp2pc_card_give_back(void) {
   fprintf(stderr, "card: given back%s\n", s_fresh ? " (new, never written)" : "");
 }
 
+static void write_answered(void);
 static void reply(void) {
   uint8_t data[kTrack];
   int n = 0;
+  if (s_busyReplies == 0) {
+    write_answered();
+  }
   if (s_job == '4') {
     take_in();
     if (present()) {
@@ -330,6 +354,7 @@ void mkgp2pc_boot_checks_without_reader(void) {
 
 static void command(uint8_t cmd, const uint8_t* data, int n) {
   s_lastCmd = cmd;
+  write_answered(); /* (a new job without the last one's answer asked) */
   s_err = '0';
   s_job = '0';
   switch (cmd) {
@@ -454,6 +479,7 @@ void mkgp2pc_card_serial_write(const uint8_t* bytes, int n) {
         s_faultTimes--;
         s_faultNow = 1;
         s_lastCmd = s_tx[2];
+        write_answered();
         s_err = '0';
         s_job = '0';
         continue;
