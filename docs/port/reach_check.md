@@ -458,5 +458,90 @@ New cases for the last kind:
   none.
 
 Under the checker (`--lockstep`), no new difference. `ChooseYes` was compared
-15 times. The time-up banner's `Draw` was not called in the checker's build
-(no graphics), though its `run` was, 240 times.
+15 times. The time-up banner's `Draw` was not called in those races, though
+its `run` was, 240 times: a Grand Prix race draws the HUD with
+`HudManager::DrawMasked`, which draws the banner's sprites by layer and never
+calls the task's own `Draw`; only time attack's `DrawAll` does (below).
+
+## The 94 that normal play should call (2027-01-02, later)
+
+The last kind above, gone through one by one: each function's callers in
+main.dol (`bl` in `build/GNLJ82/asm` of mkgp2-decomp) and in the source, and a
+play for every one that a play can reach, under the checker. New cases:
+
+- `jpn_kp_challenge`: the Koopa challenge (cup 13) played by hand; reach_check
+  now takes a challenge cup (9 to 16): the cup is written on the last screen
+  before the race, and in the game (flow 15) the item button is pressed and
+  the wheel turned to each side in turn until the game is over.
+- `jpn_ta_timeup`: time attack with the time limit cut to 5 s.
+- `jpn_card_idle`: a card play; the wheel moved on the character select, the
+  Koopa cup written on the round screen (the item select comes only with a
+  card on rounds 4 and 8, in the Koopa cup and in the Rainbow cup's first
+  rounds: `IsItemSelectAllowed`), and the item select left alone until it
+  goes on by itself. New option `scene_cmds` / `scene_idle`: control
+  commands sent once when a screen opens, then the screen left alone.
+- `jpn_hit_by2`: the computer karts throw the petit monster, the seal
+  missiles, the bean block, the speaker, the fireball, the tub, the oil,
+  the klaxon, Bagubaguti, the Piranha Plant and the heart while the player
+  holds shields and stars.
+- `jpn_teresa`: Teresa both ways; `jpn_triple`: the triple items.
+
+Under the checker: one new difference, `DriveBehavior::Update` once (the
+computer kart's `std::deque` read at +0x7C and +0x84: the port's own
+`<deque>`, as `QueueItemReaction` and the destructor; added to
+`lockstep_known.txt`). Nothing else.
+
+| What | Functions | Which | Why |
+|---|---|---|---|
+| run: compared | 4 | `CastleDebris::TriggerNear`, `KPPlayerKart::AnimJump`, `KPPlayerKart::AnimShellHit`, `KPPlayerKart::AnimThrowShell` | the Koopa challenge played by hand (`jpn_kp_challenge`) |
+| run: not reached | 3 | `DrawEffect::FlameTip_FollowItem`, `Item_Tick_HonooNoMotoFlame`, `KartDriver::TickHonooNoMoto` | Bowser's flame: handed to Bowser in `jpn_items_bowser` (only Bowser may hold it), not used in the race; the flame needs KARTANIM_FART_ATTACK playing when the item is used |
+| run: not reached | 4 | `Item_DeflectFromKart`, `ItemEffectDesc_OnApply_KlaxonJump`, `Item_MameBlock_HitKart`, `RaceVoice_OnItemDeflected` | items thrown at the player's kart (`jpn_hit_by2`) |
+| run: compared | 4 | `ItemSelect::CancelItem`, `Item_PetitMonster_HitRebound`, `Item_SealMissile_ClampOnJump`, `Item_SealMissile_ClampOn` | items thrown at the player's kart (`jpn_hit_by2`) |
+| run: not reached | 3 | `ItemSelect::GiveItemOrQueueDrop`, `clCarObject::GrantItem`, `clEnemyThink::GrantItem` | Teresa's stolen item handed over (HandOverItem's bring-back, Item_PullIntoTeresaJoint): `jpn_teresa` threw Teresas both ways (its tick ran 20,721 times) but none came back with an item |
+| run: not reached | 1 | `Item_Tick_Triple` | the triple items: five kinds handed over in `jpn_triple`, all thirteen in `giveitems` before; the tick never ran (how a held triple becomes its object was not traced) |
+| run: compared | 1 | `clRsContinueTask::ChooseYes` | continue screen: no, then coins (`jpn_timeup_coin`) |
+| run: compared | 1 | `FlowCaption_SetValue` | the character select's cursor moved (`jpn_card_idle`) |
+| run: compared | 1 | `ItemSelectState::FillRemainingSlots` | the item select of a card play left until its time runs out, after no to the card's last items (`jpn_card_pick`) |
+| run: compared | 2 | `clTimeupDisp::Draw`, `clTimeupTime::Draw` | the time-up banner's own Draw: only HudManager::DrawAll (time attack) draws the task list; the race scenes' DrawMasked draws its sprites by layer (`jpn_ta_timeup`) |
+| chance | 1 | `Item_BananaTrainWhirl_Update` | a car of the banana train struck by something that is not an item (a kart) while it is pulled |
+| chance | 2 | `Item_Egg_RollAndFade`, `Item_Taru_RollAndFade` | an egg or barrel that misses, falls off or times out; handed to the player 6 times each (`jpn_roll`), all hit or stayed |
+| chance | 1 | `ItemObject::WhirlInTornado` | a Pooka, bean block or banana-train car caught in a tornado |
+| chance | 1 | `KPPlayerKart::AnimDropShell` | the fireball hits the kart while it holds the shell, on a course that loses the shell then |
+| chance | 1 | `cLNormal3DWrap_Slot::ClearMatrixSource` | a held power-up, heart or TibikkoGusuri let go (ITEM_LAUNCH_RELEASE); SetMatrixSourceEnabled ran 233,925 times, always to attach |
+| not met | 1 | `clObjCollChecker::SphereBox` | measured: TestPair ran for 5,063,960 pairs in the plays, none a sphere against a box (the computer karts are boxes) |
+| not met | 1 | `clStream::fade` | clSound::fadeStream ran 6 times, each with no playing stream of that id |
+| not countable | 2 | `HSD_JObjGetChild`, `HSD_JObjGetNext` | the PC build calls a file-local copy of these header helpers (`_ZL16HSD_JObjGetChild`), not the global one the checker watches; their caller SetFlags ran 34,193 times |
+| not countable | 3 | `SoundHeap_Alloc`, `SoundHeap_Free`, `clStream::fillCallback` | handed to the sound library as callbacks (SND_HOOKS, the stream's fill callback); the PC build's sound library does not call them through the checker |
+| not countable | 1 | `GXChannel_PushChannelColors` | the PC compiler folds it into its caller GXChannel::PushTransform (7,392,446 calls compared) |
+| cannot | 28 | `clCSParts::Close`, `clMapEffect::Draw`, `clMapEffect::Update`, `clAreaData::Contains`, `clCGame::Draw`, `clCGame::Update`, `clCGameDemo::Draw`, `clCGameDemo::Update`, `clCSModelInterface::Draw`, `clCSPartsInerface::Close`, `clCSPartsInerface::Draw`, `clCSPartsInerface::Render`, `clCSPartsInerface::Start`, `clCSPartsInerface::Update`, `Draw`, `IsDone`, `Release`, `Update`, `clMapEffectParts::Draw`, `clMapEffectParts::Update`, `clEnemyRunInterface::CalcSteering`, `clHitReaction::ApplyIncomingItem`, `clHitReaction::Collide`, `clHitReaction::Method3`, `clKPCharaData::Update`, `Draw`, `IsFinished`, `Update` | a base-class virtual: every class made replaces it |
+| cannot | 2 | `clActionInputViscosity::Reset`, `clActionInputViscosity::Step` | no init sets ESINPUT_INPUT_VISCOSITY, so this input is never the current one |
+| cannot | 1 | `Item_Tick_FreeOnLaunch` | the tick of item 0 ("test"), which no roulette or give makes |
+| cannot | 2 | `KartItem_RenderCb_Green_Post`, `KartItem_RenderCb_Green_Pre` | KARTVIS_GREEN: nothing sets it |
+| cannot | 2 | `MnPromptPair::MnPromptPair`, `clCSPartsMsgWindow::clCSPartsMsgWindow` | made by clCSSceneTest (developers' screen) and by the time attack result's ghost notice, a state nothing enters (see above, 2027-01-01) |
+| cannot | 3 | `clRankLog::~clRankLog`, `clGame::~clGame`, `clMenu::~clMenu` | the object is made once and never deleted |
+| cannot | 1 | `clCarObject::PlayOvertakeVoice` | PathManager tests entry i's rank against itself minus one (sic), which is never true; on one cabinet rankImproved is never 1 either |
+| cannot | 2 | `ZoneVolume::Draw`, `clReverbCtrl::Draw` | the reverb part is added with prio 0, and PartsNode::Draw draws only parts whose prio has a bit of the mask; its Update runs (492,520 calls) |
+| cannot | 2 | `DebugHook_Flush`, `DebugHook_SetPhase` | called from clEzMenu only (the debug menu) |
+| cannot | 4 | `clCSKartModel::Animate`, `clCSKartModel::PlayPlacedAnim`, `clCSKartModel::PlayWinAnim`, `clCSKartModel::clCSKartModel` | clCSResultGP makes them only when `on`, which only its constructor sets, to 0; the other maker is the card browser of the developers' menu (clMiyazaki) |
+| cannot | 3 | `clCSPartsSales::clCSPartsSales`, `clCSPartsSales_Create`, `clNormal3D::ReleaseAnimResource` | ATTRACT_SALES is not a step of g_attractStatusEntries (the loop plays ATTRACT_SALES2); ReleaseAnimResource is called only from clCSPartsSales |
+| cannot | 1 | `clCSSceneNextRaceGP_Create` | clRsContinueGP takes the next-race route only with g_continueChosen = 1, which clResult clears and, in a Grand Prix, only the next-race screen itself sets |
+| cannot | 1 | `clEnemyHitNormal::Update` | every POSTURE_NORMAL row of the computer karts' item table has time 0, and an action is updated only while its timer is above 0 |
+| cannot | 2 | `clEnemyItemDegu::IsEnabled`, `clEnemyItemDegu::ResetTarget` | nothing calls them (clEnemyThink uses the other methods only) |
+| cannot here | 1 | `clNoDisp::Draw` | the player-number HUD part is registered only by clGameBattle (linked versus), and its Draw is empty |
+| cannot | 1 | `WaterGroup::Append` | only for a course's second water model: measured over the 38 Grand Prix courses, no course has two (clWater made 8 times) |
+
+In short: 13 run and compared; 11 run for but not reached (the flame, the
+stolen item, the triples and four ways of being hit: the plays gave the
+items, the moment did not come); 6 left to chance; 2 measured not to happen;
+6 not countable in the PC build; 56 that no play on one cabinet can call,
+each for the reason in the last column. The list with the reasons, one line a
+function, is in the project files
+(`port/lockstep/lane1-2027-01-01/normal_play_94_2027-01-02.tsv`).
+
+The card faults under the checker (`extra_plays.py cardfaults`, all but the
+two power-on checks, 420 s a fault): the read faults brought in 4 functions
+never called before (the card unit's error label and status code, the wait
+for the printer check), the previous game's cards (`gp1_v0`, `gp1_v1`) 22 (the old card's
+rewrite and the card renewal, `OldCardRewrite`, `CardRenew`,
+`LegacyCardData::UnpackV1`, the dispenser), all equal. The write faults were
+not met in 420 s: the write comes after the race.

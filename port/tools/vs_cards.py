@@ -209,6 +209,9 @@ def main():
     args.hires, args.set, args.items = None, [], None
     args.rtt = args.jitter = args.loss = 0
     args.card = True
+    args.arcade, args.fast = False, []
+    if not hasattr(args, "wait"):
+        args.wait = 180
     args.work = os.path.abspath(args.work)
     shutil.rmtree(args.work, ignore_errors=True)
     os.makedirs(args.work)
