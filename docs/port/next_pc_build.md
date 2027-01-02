@@ -2,7 +2,7 @@
 
 For naari3, in Japanese: what a player notices between the build on the
 Windows PC (main `e83af8e2`, 2026-12-22) and the candidate for the next
-build (`1ea6106eb`, PR 117 to 390), how the update itself went in a rehearsal, and
+build (`57133bb83`, PR 117 to 393), how the update itself went in a rehearsal, and
 what only the Windows PC can check, in the order a normal session meets it.
 Sources: the pull requests named in each line and the pages they link.
 
@@ -25,11 +25,11 @@ Sources: the pull requests named in each line and the pages they link.
 | 最初の起動で、文字などの絵が前と変わらない | 直った絵が出るのは、直し終わった次の起動からです。レース中は直しを休み、途中で終了しても次の起動で続きから進みます。終わると `hires\repaired.txt` ができます |
 | ディスクが約 220 MB 減った | 書き換える前の絵の控え `hires.before-repair` です。直った絵に満足したら、消してかまいません |
 | 直った絵が気に入らない | ゲームを閉じて、dist で `mkgp2-hires.exe --restore hires`。数秒で全部元に戻り、もう自動では直しません |
-| 更新して最初の起動だけ、窓の題名に「preparing shaders, N left」と出て待つ | 途中で引っかからないように、描画の準備を先に全部作ります（前の一覧は 780 個、今は 2,320 個）。増えた分のシェーダーを、最初の起動で一度だけ組み立てます。実機では 10〜30 秒ほど、長くて 1 分と見積もっていますが、測っていません。次の起動からは 1〜3 秒の見込みです。下の「起動にかかる時間」を見てください |
+| 起動のときか、最初のレースの前に「描画の準備をしています」と帯が出て待つ | レース中に引っかからないように、描画の準備を先に作っています。帯が進んでいれば、止まっていません。時間がかかるのは更新後の最初の起動だけです。タイトルまでは数秒、残りはタイトルやメニューの間に裏で作ります。作り終わる前にレースに入ると、読み込みのところで残りを待ちます。全部で 10〜30 秒ほど、長くて 1 分と見積もっていますが、実機では測っていません |
 | Esc でタイトルに戻ったあと、カードが入っていない | 戻るとカードも返るようになりました。I で入れ直します |
 | 前のビルドに戻したい | 2 で写したプログラムを dist に書き戻します。新しいビルドで書いたカードと設定は、前のビルドでも読めます |
 
-**起動にかかる時間**（[`start_time.md`](start_time.md)、PR 384、387）
+**起動にかかる時間**（[`start_time.md`](start_time.md)、PR 384、387、393）
 
 待ち時間のほとんどは、描画の準備の一覧を作る時間です。hires の直しが動いていてもいなくても、差は 0.4 秒以内でした。候補では、最大 4 本のスレッドで同時に作るようにしました。
 
@@ -38,9 +38,13 @@ Sources: the pull requests named in each line and the pages they link.
 | Windows CI（Direct3D 12、CPU 描画） | 57.3 → 35.0 秒 | 2.4 → 1.4 秒 |
 | クラウドの Linux（CPU 描画） | 14.6 → 5.0 秒 | 10.5 → 3.4 秒 |
 | Windows CI、一覧を 2,320 個に増やしたあと（PR 387） | 61〜84 秒 | 3.0〜3.5 秒 |
+| **Windows CI、今の候補（PR 393）** | **タイトルの前 4.9 秒**、残りは裏で（手を止めて作れば 64 秒） | タイトルの前 0.2 秒、残り 3.6 秒 |
+| クラウドの Linux、今の候補 | タイトルの前 1.3 秒、残りは起動から 11 秒で完了 | 測っていません |
 | 参考：同じ Linux で前の一覧（780 個） | 8.3 秒 | 5.7 秒 |
 
-- **これ以上短くしない理由**：一覧を減らすか、作り終わる前に始めると、減らした分だけレース中に 1 回 0.02〜0.09 秒の引っかかりになります。組み立てたシェーダーは PC のドライバーごとに違うので、配布物に入れておくこともできません。
+- **今の候補の順番**：タイトルとメニューで使う 228 個だけを起動前に作り、残りの約 2,100 個はその裏で作ります。レースの読み込みは、全部そろうまで終わりません。だから、レース中の引っかかりも、絵が一瞬消えることも増えません。通信対戦では、選んだ直後、相手と会う前に残りを待ちます。
+- **残る注意**：裏で作っている間、メニューが少し重くなるかもしれません。CPU で絵を描くクラウドでは、タイトルまでに 30〜37 ミリ秒のコマが 10 個ほどありました。
+- **レースの前に全部作る理由**：作り終わる前にレースを始めると、足りない分だけ 1 回 0.02〜0.09 秒の引っかかりになります。組み立てたシェーダーは PC のドライバーごとに違うので、配布物に入れておくこともできません。
 - **レース中**：足したスレッドは、一覧を作り終えると終わります。レース中に 25 ミリ秒を超えたコマは前が 80、後が 76 で、描画の準備が原因のものはどちらも 0 でした（Linux、グランプリ 1 レース）。
 
 **レース中の引っかかり**（[`long_frames.md`](long_frames.md)、PR 387）
@@ -65,9 +69,9 @@ Sources: the pull requests named in each line and the pages they link.
 
 `[loading]` のある行と、レースの最初と最後の行は読み込みなので、気にしなくて大丈夫です。
 
-## 次のビルドの候補：main `1ea6106eb`（1 月 2 日、PR 390 まで）
+## 次のビルドの候補：main `57133bb83`（1 月 2 日、PR 393 まで）
 
-次に PC でビルドするのは、このコミット（`1ea6106eb`）か、これより新しい main で下の「確かめ直す所」に当たる PR がないものです。クラウドの Linux（CPU 描画）と Wine で、naari3 さんの設定（16:9、1920x1080、MSAA 4x、hires コース 4 倍、カードあり）で通して遊び、落ちたものはありません。Windows の実機ではまだです（census.md 96）。
+次に PC でビルドするのは、このコミット（`57133bb83`）か、これより新しい main で下の「確かめ直す所」に当たる PR がないものです。クラウドの Linux（CPU 描画）と Wine で、naari3 さんの設定（16:9、1920x1080、MSAA 4x、hires コース 4 倍、カードあり）で通して遊び、落ちたものはありません。Windows の実機ではまだです（census.md 96）。
 
 - **遊んだもの**：起動、新しいカードを買う、そのカードでグランプリ（入るときとレース後にカードが書かれる）、レース中にウィンドウを閉じて再起動し同じカードでもう一度、タイムアタック（記録更新つき）、チャレンジ（ワリオとドンキー）、テストメニュー、選択画面や Esc からタイトルへ、P のポーズと Esc メニュー（デモ、エントリー、カード書き込み中、キャラ選択、コース読み込み中、レース中）、タイトルとレース中での終了。対戦（1 台 2 画面、ネット 2 台と 4 台）はレーン 2 が a74b071b3 で見て、順位と周回が一致しました。
 - **Wine**：`windows_check.py --build` がすべて通りました（1 人用、デモ、対戦、画像 28 枚、ポーズと Esc）。
@@ -154,7 +158,8 @@ Sources: the pull requests named in each line and the pages they link.
   - 対戦中に 1 台が抜けても、残りで走り続ける試し（PR 388）。既定は切ってあります
 
   起動・メニュー・テスト・カード・グランプリ 1 レースの 49 枚は、4:3、hires オフで e37db5291 と 1 画素も違いません。カード 2 回の読み書きと、Wine の `windows_check.py --build` もすべて通りました。hires フォルダと設定はそのまま使えます。
-- **このあとの PR で確かめ直す所**：ゲームの動きが変わる PR（`port/patches`、`src/`、`port/platform`、`port/gfx`、`port/nogfx` を変えるもの）が入ったら、`screen_check.py` で `1ea6106eb` と画面を比べ、違いのある場面とカードの読み書きだけを遊び直してください。ドキュメントとツールだけの PR なら、遊び直しは要りません。
+- **1ea6106eb からの PR 393**（census.md 142）：更新後の最初の起動で、タイトルまでの待ちを短くしました（上の「起動にかかる時間」）。待つ間は、進み具合が画面の中に出ます。49 枚の絵は 1 画素も違わず、カード 2 回の読み書きと Wine の `windows_check.py --build` もすべて通りました。
+- **このあとの PR で確かめ直す所**：ゲームの動きが変わる PR（`port/patches`、`src/`、`port/platform`、`port/gfx`、`port/nogfx` を変えるもの）が入ったら、`screen_check.py` で `57133bb83` と画面を比べ、違いのある場面とカードの読み書きだけを遊び直してください。ドキュメントとツールだけの PR なら、遊び直しは要りません。
 
 前のビルドにあった機能で、なくなったものはありません。環境変数やランチャーの設定は、そのまま使えます。下の確認は、ほかのページに散っている手順を集め、ふだん遊ぶ順に並べたものです。どれも Linux か Wine では確かめましたが、Windows の実機ではまだです。
 
@@ -190,8 +195,8 @@ Sources: the pull requests named in each line and the pages they link.
 更新のあとの最初の 1 回で、これだけ見てもらえれば大きな問題は分かります。
 
 1. **カードを入れてキャラクター選択に進めるか、1 レース走ってカードが書けるか**（PR 239、PR 207）：いつものカードで 1 レース遊び、`gfx.log` に `card: written to card.bin` があり `cannot write` がないこと、dist に `card.bin.new` が残っていないことを見てください。Windows でファイルを置き換える部分は Wine でしか試していません。
-2. **起動の `gfx.log`**：`shaders: N pipelines prepared before the game in X s` の行（何秒か）、`float mode: 9f80, changed by others in 0 of 600 frames` の行（0 以外なら送ってください、float_math.md「The Windows build」）。
-3. **アンチエイリアスを MSAA 4x にしたまま起動し、レースに入れるか**（PR 245）：いつもの設定で起動してタイトルまで進み、最初のレースが始まれば大丈夫です。`shaders: N pipelines prepared` の N が、MSAA なしのときと同じくらい（1,300 前後）かも見てください。
+2. **起動の `gfx.log`**：`shaders: N pipelines prepared before the game in X s` の行（タイトルまで何秒待ったか）と、そのあとの `shaders: the whole list ready at retrace R, S s after the game began` の行（全部そろうまで何秒か。`shaders: race loading held` があれば、それも）、`float mode: 9f80, changed by others in 0 of 600 frames` の行（0 以外なら送ってください、float_math.md「The Windows build」）。
+3. **アンチエイリアスを MSAA 4x にしたまま起動し、レースに入れるか**（PR 245）：いつもの設定で起動してタイトルまで進み、最初のレースが始まれば大丈夫です。`shaders: N pipelines prepared` の N が、MSAA なしのときと同じくらい（200 前後）かも見てください。
 4. **いつもの hires（コース 4 倍）で最初のレースに入れるか**：最初のレースの読み込みで落ちたり止まったりしないか。`hires:` の行の `held N s`（読み込みで何秒待ったか）と、タイトルに戻るたびに出る `usage:` の行を送ってください。コースを開いた時点でそのコースの hires を全部読むようになったので、メモリの使い方が前と変わっています（census.md 76、soak.md）。
    - レースのあとの `space:` の行を 1 つ送ってください。32 ビットのアドレス空間が、一番少ないときに何 MB 残っていたか（`never below N MB`）が書いてあります。2.4 GB 以上残ると見積もっていますが、本物のグラフィックドライバーでは測っていません。最後の `not loaded for lack of room` は 0 のはずです。0 でなければ、空きが足りずに元の解像度のまま出した画像があったということなので、その行を送ってください（hires_textures.md「When the address space gets short」）。
 5. **レースを 2〜3 回遊んだあとの `gfx.log`**（いつもの設定のまま）：
