@@ -2447,6 +2447,9 @@ static int s_useCount;                      /* own kart: items used */
 static int s_useLast[MAX_CABINETS] = {-1, -1, -1, -1}; /* last use count said by that kart's cabinet */
 static int s_usePending[MAX_CABINETS];      /* uses said and not made here yet */
 static int s_usePendingSteps[MAX_CABINETS]; /* steps of that kart since then */
+static int s_usePendReady[MAX_CABINETS];    /* of these, steps in which the kart held an item here */
+static int s_usePendWhy[MAX_CABINETS][8], s_usePendItem[MAX_CABINETS];   /* ... and what mkgp2pc_car_use_refusal found then */
+int mkgp2pc_car_use_refusal(int kart);
 static unsigned s_peerKarts, s_peerMarked; /* karts driven elsewhere in this race, and those whose cabinet has the switch */
 static unsigned s_peerTold; /* karts whose cabinet was said to be without the switch */
 static int s_peerUnmarked[MAX_CABINETS];
@@ -2508,8 +2511,19 @@ static void hits_expire(uint64_t now, int all) {
   }
 }
 
+static void credit_reset(int k);
+static void box_reset(int k);
+static void box_said(int cabinet, const uint8_t* sample);
+static void box_in(int kart);
+static int s_boxCount;      /* (Item boxes) */
+static int s_creditCount;   /* (Who threw it) */
+static uint16_t s_creditRing;
+
 static void hits_reset(void) {
   hits_expire(0, 1);
+  s_creditCount = 0;
+  s_creditRing = 0;
+  s_boxCount = 0;
   s_hitCount = 0;
   s_hitWord = 0;
   s_useCount = 0;
@@ -2520,7 +2534,11 @@ static void hits_reset(void) {
     s_useLast[k] = -1;
     s_usePending[k] = 0;
     s_usePendingSteps[k] = 0;
+    s_usePendReady[k] = 0;
+    memset(s_usePendWhy[k], 0, sizeof(s_usePendWhy[k]));
     s_hitTouch[k] = 0;
+    credit_reset(k);
+    box_reset(k);
   }
   s_useWaitEmpty = s_useWaitSteps = 0;
   s_peerKarts = s_peerMarked = 0;
@@ -2575,6 +2593,8 @@ static void gone_forget(int k) {
   s_useLast[k] = -1;
   s_usePending[k] = 0;
   s_usePendingSteps[k] = 0;
+  credit_reset(k);
+  box_reset(k);
   s_peerKarts &= ~(1u << k);
   s_peerMarked &= ~(1u << k);
 }
@@ -2656,6 +2676,215 @@ void mkgp2pc_link_hit_taken(int slot, int id, int block) {
   s_hitWord = (uint16_t)((s_hitWord & ~(0x7000 | HIT_ID)) | HIT_MARK | ((s_hitCount & 7) << 12) | (id & HIT_ID));
 }
 
+/* ---- Who threw it (MKGP2PC_LINK_HITS=owner, 2027-01-02) ----------------------
+ *
+ * Where an item reaches a kart it can hit (ItemObject::CheckCollision and
+ * ApplyEffectToTarget, Item.cpp) the game credits the kart that threw it: the
+ * thrower's joy pose, its "hit a rival" voice and the hit in clRankLog, which
+ * four of versus' titles count (nine hits with thrown items, six with kart
+ * gear, six with the hammer, ten throws without a hit). Each screen did that
+ * where the item reached its own copy of the kart, so with the hits decided
+ * by the kart's cabinet a thrower was credited on a screen where the kart
+ * then drove on, and not where the kart spun without the item near it there
+ * (the thrower's own title counted its own screen's touches).
+ *
+ * Now only the cabinet that drives the hit kart credits the thrower, as the
+ * game does, and says so; the others leave it out for that kart and credit
+ * what it said. It goes in the broadcast every cabinet sends every other
+ * cabinet each frame (PCBCheck.cpp, PcbBroadcast), in the four bytes of its
+ * info the game leaves 0 and never reads (PcbLinkInfo::pad_08):
+ *   byte 0   CREDIT_MARK: said (from the race's first frame; an older build
+ *            sends 0 and its kart's credits stay as the game does them);
+ *            CREDIT_MARK_CPU from the host: and the CPU karts' credits
+ *   byte 1   how many credits, counting on
+ *   bytes 2-3 the newest two, six bits each (newest in bits 0-5): the
+ *            thrower's kart (bits 0-1), car.inc's code (bits 2-4: the
+ *            category clRankLog tells apart and whether the item is voiced)
+ *            and bit 5: the hit kart was a CPU kart, not the sender's
+ * The CPU karts are the host's: their hits, too, were found on every screen
+ * where the item reached each screen's copy (a client's items leave from its
+ * kart's place, ahead of the host's copy), so the host credits those and the
+ * clients take its word for them. Each broadcast is seen once
+ * (mkgp2pc_link_peer_broadcast, as it is taken), so two are plenty; more
+ * between two would be counted as lost in the log.
+ * The credit comes one way after the hit on the other screens, where the
+ * kart spins at the same time (its hit comes the same way). */
+enum { CREDIT_MARK = 0xC5, CREDIT_MARK_CPU = 0xC6, CREDIT_KEEP = 2, CREDIT_QUEUE = 8, CREDIT_BITS = 6, CREDIT_CPU = 0x20 };
+extern unsigned char g_isCommHost;
+int mkgp2pc_car_credit_code(int thrower, int category, int kind);
+void mkgp2pc_car_credit(int thrower, int victim, int code);
+static int s_creditLast[MAX_CABINETS] = {-1, -1, -1, -1};   /* count last said by that cabinet */
+static unsigned s_creditMarked;                             /* cabinets that say their kart's credits */
+static int s_creditCpuFrom = -1;                            /* the cabinet that says the CPU karts' (the host) */
+static uint8_t s_creditQueue[MAX_CABINETS][CREDIT_QUEUE];   /* said, not credited here yet */
+static int s_creditQueued[MAX_CABINETS];
+
+static void credit_reset(int k) {
+  if (s_creditCpuFrom == k) {
+    s_creditCpuFrom = -1;
+  }
+  s_creditLast[k] = -1;
+  s_creditMarked &= ~(1u << k);
+  s_creditQueued[k] = 0;
+}
+
+/* Item.cpp: an item of kart `thrower` reached kart `victim`, which it can
+ * hit; 1: credit it as the game does, 0: leave it to the victim's cabinet. */
+int mkgp2pc_link_credit(int victim, int thrower, int category, int kind) {
+  int cpu = victim < 0 || victim >= MAX_CABINETS;
+  if (!hits_all() || !s_startArmed || thrower < 0 || thrower >= MAX_CABINETS) {
+    return 1;
+  }
+  if (victim == g_vsMyPcb || (cpu && g_isCommHost)) {
+    int said = (thrower & 3) | (mkgp2pc_car_credit_code(thrower, category, kind) << 2) | (cpu ? CREDIT_CPU : 0);
+    s_creditCount++;
+    s_creditRing = (uint16_t)(((s_creditRing << CREDIT_BITS) | said) & ((1u << (CREDIT_BITS * CREDIT_KEEP)) - 1));
+    return 1;
+  }
+  if (cpu) {
+    return s_creditCpuFrom < 0;
+  }
+  return s_hitLast[victim] < 0 || !(s_creditMarked & (1u << victim));
+}
+
+/* This cabinet's broadcast, from the start on (hits_out). */
+static void credit_out(void) {
+  uint8_t* p = g_pcbBroadcastSlot + 0x08;
+  p[0] = g_isCommHost ? CREDIT_MARK_CPU : CREDIT_MARK;
+  p[1] = (uint8_t)s_creditCount;
+  p[2] = (uint8_t)(s_creditRing & 0xFF);
+  p[3] = (uint8_t)(s_creditRing >> 8);
+}
+
+/* PCBCheck.cpp: the broadcast of cabinet `cabinet` was taken. */
+void mkgp2pc_link_peer_broadcast(int cabinet, const void* packet) {
+  const uint8_t* p = (const uint8_t*)packet + 0x08;
+  int n, ring;
+  if (!hits_owner() || !s_startArmed || cabinet < 0 || cabinet >= MAX_CABINETS || cabinet == g_vsMyPcb) {
+    return;
+  }
+  box_said(cabinet, (const uint8_t*)packet + 0x2C);
+  if (p[0] != CREDIT_MARK && p[0] != CREDIT_MARK_CPU) {
+    return;
+  }
+  s_creditMarked |= 1u << cabinet;
+  if (p[0] == CREDIT_MARK_CPU) {
+    s_creditCpuFrom = cabinet;
+  }
+  if (s_creditLast[cabinet] < 0) {
+    s_creditLast[cabinet] = p[1];
+    return;
+  }
+  n = (p[1] - s_creditLast[cabinet]) & 0xFF;
+  s_creditLast[cabinet] = p[1];
+  ring = p[2] | (p[3] << 8);
+  if (n > CREDIT_KEEP) {
+    fprintf(stderr, "link: %d hit credits said by cabinet %d came in one broadcast; %d lost\n", n, cabinet + 1, n - CREDIT_KEEP);
+    n = CREDIT_KEEP;
+  }
+  while (n-- > 0 && s_creditQueued[cabinet] < CREDIT_QUEUE) {
+    s_creditQueue[cabinet][s_creditQueued[cabinet]++] = (uint8_t)((ring >> (CREDIT_BITS * n)) & 63); /* oldest first */
+  }
+}
+
+/* hits_in: the credits said for kart `kart`, before its step. */
+static void credit_in(int kart) {
+  for (int i = 0; i < s_creditQueued[kart]; i++) {
+    if (hits_all()) {
+      uint8_t c = s_creditQueue[kart][i];
+      mkgp2pc_car_credit(c & 3, c & CREDIT_CPU ? -1 : kart, (c >> 2) & 7);
+    }
+  }
+  s_creditQueued[kart] = 0;
+}
+
+/* ---- Item boxes (MKGP2PC_LINK_HITS=owner, 2027-01-02) -------------------------
+ *
+ * In versus only the host starts a roulette (ItemSelect::StartRouletteSpin:
+ * a client takes the host's slot from its frame). A box starts one where a
+ * kart free for a roulette breaks it (clCarObject::Respond), so a client's
+ * kart got an item only when the host's copy of it broke a box while free
+ * there. With the kart's cabinet deciding its item uses, the client's kart is
+ * free first: it uses its item at once, the host's copy a way later. A box
+ * broken right after a use then broke on the client's screen and gave
+ * nothing (measured: 3 and 4 of 17 and 18 boxes on two clients' screens in a
+ * race of four on a bad link), and now and then the host's copy took a box
+ * the kart passed beside on its own screen.
+ *
+ * So a client counts the boxes its own kart broke while free for a roulette
+ * and says the count in its broadcast's input sample (bytes +0x24, +0x25,
+ * unused in the sample: the host writes the roulette's result there in its
+ * frame); the host starts that kart's roulette for each one, in the first
+ * step its copy is free (it may still be using the item), within USE_WINDOW
+ * steps, and no longer for its copy's own boxes. The host's own kart, and a
+ * client of an older build (0 in those bytes), stay as the game does. */
+enum { BOX_MARK = 0xB5 };
+int mkgp2pc_car_box_roulette(int kart);
+static int s_boxLast[MAX_CABINETS] = {-1, -1, -1, -1}; /* host: count last said by that client */
+static unsigned s_boxMarked;                        /* host: clients that say their boxes */
+static int s_boxPending[MAX_CABINETS], s_boxPendingSteps[MAX_CABINETS];
+static int s_boxReplaying;
+
+static void box_reset(int k) {
+  s_boxLast[k] = -1;
+  s_boxMarked &= ~(1u << k);
+  s_boxPending[k] = s_boxPendingSteps[k] = 0;
+}
+
+/* ItemSelect.cpp: a box asks for kart `kart`'s roulette, the kart free for
+ * one here; 0: not from this box. */
+int mkgp2pc_link_box(int kart) {
+  if (!hits_all() || !s_startArmed || s_boxReplaying || kart < 0 || kart >= MAX_CABINETS) {
+    return 1;
+  }
+  if (kart == g_vsMyPcb) {
+    s_boxCount++; /* a client's own kart (the host starts its own roulette itself) */
+    return 1;
+  }
+  return !g_isCommHost || !(s_boxMarked & (1u << kart));
+}
+
+/* Host, in the broadcast of cabinet `cabinet` (mkgp2pc_link_peer_broadcast). */
+static void box_said(int cabinet, const uint8_t* sample) {
+  int n;
+  if (!g_isCommHost || sample[0x25] != BOX_MARK) {
+    return;
+  }
+  s_boxMarked |= 1u << cabinet;
+  if (s_boxLast[cabinet] < 0) {
+    s_boxLast[cabinet] = sample[0x24];
+    return;
+  }
+  n = (sample[0x24] - s_boxLast[cabinet]) & 0xFF;
+  s_boxLast[cabinet] = sample[0x24];
+  if (n > 0 && s_boxPending[cabinet] == 0) {
+    s_boxPendingSteps[cabinet] = 0;
+  }
+  s_boxPending[cabinet] += n;
+}
+
+/* Host, hits_in: the boxes said for kart `kart`, before its step. */
+static void box_in(int kart) {
+  if (!g_isCommHost || s_boxPending[kart] <= 0) {
+    return;
+  }
+  if (!hits_all()) {
+    s_boxPending[kart] = 0;
+    return;
+  }
+  s_boxReplaying = 1;
+  while (s_boxPending[kart] > 0 && mkgp2pc_car_box_roulette(kart)) {
+    s_boxPending[kart]--;
+    s_boxPendingSteps[kart] = 0;
+  }
+  s_boxReplaying = 0;
+  if (s_boxPending[kart] > 0 && ++s_boxPendingSteps[kart] > USE_WINDOW) {
+    fprintf(stderr, "link: a box said by cabinet %d started no roulette here in %d steps (the kart not free for one)\n",
+            kart + 1, s_boxPendingSteps[kart]);
+    s_boxPending[kart] = 0;
+  }
+}
+
 /* ItemSelect.cpp: whether kart `kart`, holding an item, uses it in this step.
  * frame: the game's own test (the frame's item button, not hopping);
  * local: the same with this cabinet's newest button; button: that button is
@@ -2675,8 +2904,22 @@ int mkgp2pc_link_item_use(int kart, int frame, int local, int button, int ready)
     return frame;
   }
   if (s_usePending[kart] > 0 && s_usePendingSteps[kart] > USE_WINDOW) {
+    int* why = s_usePendWhy[kart];
+    fprintf(stderr, "link: a use of kart %d said by its cabinet was not made here in %d steps (%d of them holding item %d: "
+                    "in an auto-run zone %d, items sealed %d, damaged %d, the driver taking none %d, in a hop's pose %d, "
+                    "nothing in its hands %d, no item sound slot %d, none of these %d)\n",
+            kart + 1, s_usePendingSteps[kart], s_usePendReady[kart], s_usePendItem[kart], why[1], why[2], why[3], why[4],
+            why[5], why[6], why[7], why[0]);
     s_usePending[kart] = 0; /* refused here for three seconds (the kart damaged here, or without the item) */
+    s_usePendReady[kart] = 0;
+    memset(why, 0, sizeof(s_usePendWhy[kart]));
     mkgp2pc_race_tally(kart, MKGP2PC_TALLY_USE_DROPPED);
+  }
+  if (ready && s_usePending[kart] > 0) {
+    int r = mkgp2pc_car_use_refusal(kart);
+    s_usePendReady[kart]++;
+    s_usePendWhy[kart][r & 7]++;
+    s_usePendItem[kart] = r >> 8;
   }
   return ready && s_usePending[kart] > 0; /* the kart holds an item here; taken off when the use goes through (mkgp2pc_link_item_used) */
 }
@@ -2714,6 +2957,8 @@ void mkgp2pc_link_item_used(int kart) {
     if (kart >= 0 && kart < MAX_CABINETS && s_usePending[kart] > 0) {
       s_usePending[kart]--;
       s_usePendingSteps[kart] = 0;
+      s_usePendReady[kart] = 0;
+      memset(s_usePendWhy[kart], 0, sizeof(s_usePendWhy[kart]));
     }
     return;
   }
@@ -2741,7 +2986,11 @@ static void hits_out(uint8_t* b) {
   memcpy(b + 0x26, &w, 2);
   if (b != g_pcbBroadcastSlot + 0x2C) {
     memcpy(g_pcbBroadcastSlot + 0x2C + 0x26, &w, 2);
+  } else {
+    b[0x24] = (uint8_t)s_boxCount; /* a client's sample ("Item boxes") */
+    b[0x25] = BOX_MARK;
   }
+  credit_out();
 }
 
 /* Another cabinet's kart, before its step: the hits its cabinet said. */
@@ -2766,6 +3015,8 @@ static void hits_in(int kart, const uint8_t* b) {
     return;
   }
   s_peerMarked |= 1u << kart;
+  credit_in(kart);
+  box_in(kart);
   if (s_usePending[kart] > 0) {
     s_usePendingSteps[kart]++;
   }
@@ -2880,6 +3131,8 @@ static void own_kart_tick(void) {
     memset(g_pcbBroadcastSlot + 0x2C + 0x10, 0, 0x12);
     g_pcbBroadcastSlot[0x2C + 0x23] = 0;
     memset(g_pcbBroadcastSlot + 0x2C + 0x26, 0, 2);
+    memset(g_pcbBroadcastSlot + 0x08, 0, 4); /* (Who threw it) */
+    memset(g_pcbBroadcastSlot + 0x2C + 0x24, 0, 2); /* (Item boxes) */
     hits_reset();
     s_driving = 0;
     s_startArmed = 0;

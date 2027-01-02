@@ -1,0 +1,29 @@
+--- a/src/game/Item.cpp
++++ b/src/game/Item.cpp
+@@ -272,6 +272,14 @@ int ItemObject::CheckCollision()
+         case ITEMCOLL_HIT:
+             if ((common.active == 0 || common.hitCooldown != 0) && common.driver != 0) {
+                 int ownerSlot = common.driver->GetSlot();
++#ifndef __MWERKS__
++                /* PC port: MKGP2PC_LINK_HITS=owner, the credit for a hit on
++                 * a kart that another cabinet drives comes from that cabinet
++                 * ("Who threw it" in port/platform/triforce/netlink.c) */
++                if (!mkgp2pc_link_credit(kart->slot, ownerSlot, ItemClass_GetCategory(kind), kind)) {
++                    break;
++                }
++#endif
+                 if (ownerSlot != kart->slot) {
+                     common.driver->Cheer(kart->raceSlot);
+                 }
+@@ -317,6 +325,11 @@ void ItemObject::ApplyEffectToTarget(KartDriver *target, int collision)
+             break;
+         }
+         int ownerSlot = owner->slot;
++#ifndef __MWERKS__
++        if (!mkgp2pc_link_credit(target->slot, ownerSlot, ItemClass_GetCategory(kind), kind)) {
++            break;
++        }
++#endif
+         if (ownerSlot != target->slot) {
+             owner->Cheer(target->raceSlot);
+         }

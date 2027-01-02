@@ -21,6 +21,8 @@ enum {
   MKGP2PC_TALLY_USE_WAITS,  /* own kart: items used after the item button went down */
   MKGP2PC_TALLY_USE_MS,     /* own kart: ms from the button going down to the use, summed */
   MKGP2PC_TALLY_USE_DROPPED, /* a use said by the kart's cabinet that could not be made here within three seconds */
+  MKGP2PC_TALLY_BOX_ASK,    /* an item box asked for the kart's roulette, the kart free for one (ItemSelect::StartRouletteSpin) */
+  MKGP2PC_TALLY_ROULETTE,   /* the kart's roulette started (from a box, or on a client from the host's frame) */
   MKGP2PC_TALLY_KINDS
 };
 
