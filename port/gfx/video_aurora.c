@@ -2578,7 +2578,7 @@ static void list_wait(void) {
   if (whole < 0) {
     whole = getenv("MKGP2PC_WHOLE_LIST") != NULL;
   }
-  const bool early = whole || mkgp2pc_linkflow_starting() || (mkgp2pc_netlink_enabled() && s_listFrom != 0);
+  const bool early = (whole && s_listFrom != 0) || mkgp2pc_linkflow_starting() || (mkgp2pc_netlink_enabled() && s_listFrom != 0);
   if (left != 0 && !mkgp2pc_nav_linked_play() && (live ? s_hiresLiveFrames <= 120 : early)) {
     const Uint64 start = SDL_GetTicksNS();
     stand_still(true);
