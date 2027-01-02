@@ -5630,7 +5630,19 @@ Under Wine, `e83af8e2` (the build on the PC) to `c6f1430dd` plus the repair belo
   `initial_pipeline_cache.db` and the user folder's `pipeline_cache.db` moved away. On Windows
   the driver's memory is not in this count; the `space:` line of the PC's log tells.
 
-## 135. How much delay a linked race stands; the wheel's motor on a force feedback wheel (2027-01-02)
+## 135. The candidate moved to 1034a437e (2027-01-02)
+
+PR 379 to 381 since `c6f1430dd` (section 132): full screen (off by default), the relay when direct
+does not get through, the item choice's glow in the repair of a hires folder.
+
+- Pictures: `screen_check.py` at 4:3, plays boot, menus, card, test, gp: 49 pictures, all
+  equal to the last candidate's to the pixel.
+- Cards: `card_life.py --games 2`: 0 problems.
+- Wine: `windows_check.py --build` on fresh builds, every check (one player, demo, versus, pictures, pause and menu, motion).
+- The rehearsal of section 134 was made with `c6f1430dd` and the repair of PR 381.
+- Not tried: real Windows.
+
+## 136. How much delay a linked race stands; the wheel's motor on a force feedback wheel (2027-01-02)
 
 Linux only. The Windows build was checked under Wine only, and no real
 wheel was used.

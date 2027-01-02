@@ -2,7 +2,7 @@
 
 For naari3, in Japanese: what a player notices between the build on the
 Windows PC (main `e83af8e2`, 2026-12-22) and the candidate for the next
-build (`c6f1430dd`, PR 117 to 377), how the update itself went in a rehearsal, and
+build (`1034a437e`, PR 117 to 381), how the update itself went in a rehearsal, and
 what only the Windows PC can check, in the order a normal session meets it.
 Sources: the pull requests named in each line and the pages they link.
 
@@ -29,9 +29,9 @@ Sources: the pull requests named in each line and the pages they link.
 | Esc でタイトルに戻ったあと、カードが入っていない | 戻るとカードも返るようになりました。I で入れ直します |
 | 前のビルドに戻したい | 2 で写したプログラムを dist に書き戻します。新しいビルドで書いたカードと設定は、前のビルドでも読めます |
 
-## 次のビルドの候補：main `c6f1430dd`（1 月 2 日、PR 377 まで）
+## 次のビルドの候補：main `1034a437e`（1 月 2 日、PR 381 まで）
 
-次に PC でビルドするのは、このコミット（`c6f1430dd`）か、これより新しい main で下の「確かめ直す所」に当たる PR がないものです。クラウドの Linux（CPU 描画）と Wine で、naari3 さんの設定（16:9、1920x1080、MSAA 4x、hires コース 4 倍、カードあり）で通して遊び、落ちたものはありません。Windows の実機ではまだです（census.md 96）。
+次に PC でビルドするのは、このコミット（`1034a437e`）か、これより新しい main で下の「確かめ直す所」に当たる PR がないものです。クラウドの Linux（CPU 描画）と Wine で、naari3 さんの設定（16:9、1920x1080、MSAA 4x、hires コース 4 倍、カードあり）で通して遊び、落ちたものはありません。Windows の実機ではまだです（census.md 96）。
 
 - **遊んだもの**：起動、新しいカードを買う、そのカードでグランプリ（入るときとレース後にカードが書かれる）、レース中にウィンドウを閉じて再起動し同じカードでもう一度、タイムアタック（記録更新つき）、チャレンジ（ワリオとドンキー）、テストメニュー、選択画面や Esc からタイトルへ、P のポーズと Esc メニュー（デモ、エントリー、カード書き込み中、キャラ選択、コース読み込み中、レース中）、タイトルとレース中での終了。対戦（1 台 2 画面、ネット 2 台と 4 台）はレーン 2 が a74b071b3 で見て、順位と周回が一致しました。
 - **Wine**：`windows_check.py --build` がすべて通りました（1 人用、デモ、対戦、画像 28 枚、ポーズと Esc）。
@@ -100,7 +100,13 @@ Sources: the pull requests named in each line and the pages they link.
 
   起動・メニュー・テスト・カード・グランプリ 1 レースの 49 枚は、4:3、hires オフで 4ffe073aa と 1 画素も違いません。1 コマの計算時間も同じです（中央値 1.7 ミリ秒）。グラフィックスのメモリもほぼ同じです（同じ hires フォルダで最大 485 MB と 491 MB）。コースの読み込みは、先に読むファイルが増えた分、ふつうの速さで 0.2〜0.3 秒長くなりました（クラウドの CPU 描画での値）。カード 10 回の読み書き、カードを書いている最中の終了 3 回（新しい内容で残る）と強制終了 4 回（前の内容のまま残る）、カードを入れた 2 台の対戦、Wine の `windows_check.py --build` もすべて通りました。
 
-- **このあとの PR で確かめ直す所**：ゲームの動きが変わる PR（`port/patches`、`src/`、`port/platform`、`port/gfx`、`port/nogfx` を変えるもの）が入ったら、`screen_check.py` で `c6f1430dd` と画面を比べ、違いのある場面とカードの読み書きだけを遊び直してください。ドキュメントとツールだけの PR なら、遊び直しは要りません。
+- **c6f1430dd からの PR 379〜381**（census.md 136）：ゲームに入る変更は次のとおりです。
+  - 枠のない全画面を足した（PR 379、[`fullscreen.md`](fullscreen.md)）。Alt+Enter、ランチャーの「全画面」、Esc メニューで切り替えます。何もしなければ今までどおり窓のままです
+  - インターネット対戦で、直接つながらない相手とは中継を使うようにした（PR 380、[`internet_play.md`](internet_play.md)）。中継サーバーの用意があるときだけ働きます。異常終了の記録を時間で打ち切ったときは、途中までだと書きます
+  - 前からある hires フォルダの直しで、拡大方法によってはアイテム選択の光の絵が直らなかったのを直した（PR 381、census.md 134）
+
+  起動・メニュー・テスト・カード・グランプリ 1 レースの 49 枚は、4:3、hires オフで c6f1430dd と 1 画素も違いません。カード 2 回の読み書きと、Wine の `windows_check.py --build`（対戦を含む）もすべて通りました。hires フォルダと設定はそのまま使えます。
+- **このあとの PR で確かめ直す所**：ゲームの動きが変わる PR（`port/patches`、`src/`、`port/platform`、`port/gfx`、`port/nogfx` を変えるもの）が入ったら、`screen_check.py` で `1034a437e` と画面を比べ、違いのある場面とカードの読み書きだけを遊び直してください。ドキュメントとツールだけの PR なら、遊び直しは要りません。
 
 前のビルドにあった機能で、なくなったものはありません。環境変数やランチャーの設定は、そのまま使えます。下の確認は、ほかのページに散っている手順を集め、ふだん遊ぶ順に並べたものです。どれも Linux か Wine では確かめましたが、Windows の実機ではまだです。
 
@@ -205,7 +211,7 @@ Sources: the pull requests named in each line and the pages they link.
     - 全画面のまま Esc メニューを開いて動かす、P で一時停止して Alt+Enter、メニューの「ゲームを終了する」でランチャーに戻る。ランチャーの「全画面 (Alt+Enter)」のチェックが、ゲームで最後に選んだとおりになっているか。
     - 全画面のまま Alt+Tab でほかの窓へ移って戻る、タスクバーや通知が出たとき、画面が 2 つあればもう一方の画面へ移したとき：絵が止まったり黒くなったりしないか。
 
-22. **ハンドルの力（フォースフィードバック）**（[controller.md](controller.md)「Wheel force」、census.md 135）。ふだんはオフです。フォースフィードバックのあるハンドル（G29 など）を持っていて、試すときだけで大丈夫です。クラウドでは、ゲームが出す命令が正しく出るところまでしか確かめていません。
+22. **ハンドルの力（フォースフィードバック）**（[controller.md](controller.md)「Wheel force」、census.md 136）。ふだんはオフです。フォースフィードバックのあるハンドル（G29 など）を持っていて、試すときだけで大丈夫です。クラウドでは、ゲームが出す命令が正しく出るところまでしか確かめていません。
     - `mkgp2-pc.ini` の `[pad]` に `force=50` と書いてランチャーから起動する。`gfx.log` に `pad: force 50 % on '<ハンドルの名前>': spring, damper, constant force` のような行が出るか。出ないときはその行を送ってください。
     - レースが始まると、ハンドルが真ん中に戻ろうとするか。手を離すと真ん中で止まるか。逆に、真ん中から離れる向きに押されたら、すぐに止めて教えてください（向きが逆です）。
     - 縁石に乗る、ドリフトを終える、ほかのカートに当たる：ハンドルが小さく揺れるか。強さは `force=` の数（0〜100）で変わります。強すぎる、弱すぎるなら、ちょうどよい数を教えてください。

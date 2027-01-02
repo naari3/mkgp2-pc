@@ -112,7 +112,7 @@ The cabinet's wheel has a motor on its own board (the "STR PCB" on the
 baseboard's serial port 0, `StrPcbDevice.cpp`). The board is a position
 servo. Each frame the game sends it one 10-byte packet, and the board pulls
 the wheel to a position with a spring and damps it. What the game sends,
-and what the PC does with it (since 2027-01-02, census.md 135):
+and what the PC does with it (since 2027-01-02, census.md 136):
 
 | what | in the packet | set by the game (decomp) | PC, default | PC with `force=` |
 |---|---|---|---|---|

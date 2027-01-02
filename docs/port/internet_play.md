@@ -271,7 +271,7 @@ relay server` when it does not work (tried again every 30 s).
 A relay makes the way between players longer. How a race plays with a
 longer way, measured on 2027-01-02 with `port/tools/link_conditions.py` (Linux, no-graphics
 copies on one computer, the delay, jitter and loss added inside each copy
-on every datagram, both ways; census.md 135). One whole race each, on the
+on every datagram, both ways; census.md 136). One whole race each, on the
 automatic driver with the item button pressed over and over.
 
 | round trip, jitter, loss | copies | race finished, all agree | race speed: seconds under 0.95 (worst second) | item button on a client (host) | the host waited for a client | round trip seen |
