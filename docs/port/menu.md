@@ -32,7 +32,7 @@ closed)").
 | ゲームに戻る / Resume | closes the menu |
 | 一つ前の画面に戻る / Back one screen | the same as the back key; grey outside the selection screens and in a linked play |
 | このレースをやり直す / Restart this race | during a race, not a linked one (one cabinet that starts again waits for the others for ever): the race is built again from the current choices and begins with the course introduction |
-| タイトル / Title | ends the play and goes to the attract loop (title, demo, ranking). In a linked play the only one of these rows that is not grey: the others keep the link up, and the other cabinets wait for this one for ever (census.md section 73). A card in the unit is given back with what was last written on it (a race is written at the end of its result screens: leave before that and it is not on the card), so the next play has to put it in again (`I`); a card just bought and not written yet is lost with the play ([leave_check.md](leave_check.md)) |
+| タイトル / Title | ends the play and goes to the attract loop (title, demo, ranking). In a linked play the only one of these rows that is not grey (the other three keep the link up, and the other cabinets would wait for this one for ever; census.md section 73). It ends the link: the other cabinets come to the link error screen, where this row takes them out too (census.md section 70; with `MKGP2PC_LINK_STAY=1` on every cabinet a client leaving lets the rest race on, cabinet_link.md). A card in the unit is given back with what was last written on it (a race is written at the end of its result screens: leave before that and it is not on the card), so the next play has to put it in again (`I`); a card just bought and not written yet is lost with the play ([leave_check.md](leave_check.md)) |
 | クラス選択 / Class selection | the class selection, as the game shows it after "continue" |
 | キャラクター選択 / Character selection | the character selection |
 | カップ・ラウンド選択 / Cup / round selection | the cup selection; the round selection while a cup is being played (the game's own rule) |
@@ -71,23 +71,24 @@ and closing it returned to character selection.
       グラフィック
       キー入力
 
-The rows are those of the settings program's 表示 and キー pages
-(launcher.md), except three the user wanted left in the settings program:
+The rows are those of the settings program's 表示 and キー pages, with the
+same names (launcher.md; the names below are the window's, checked against
+`port/gfx/port_settings_menu.cpp` on 2027-01-02), except three the user wanted left in the settings program:
 making the textures (作成...), starting at full speed, and the coin tally in
 English. The network, card, controller and ISO settings stay there too.
 
 | row (グラフィック) | ini key | takes effect |
 |---|---|---|
 | 画面の比率 4:3 / 16:9 | `wide` (and `scale`, moved to the nearest size on offer) | next start |
-| 画面の大きさ (the settings program's six sizes for the aspect) | `scale` | next start |
+| 窓の大きさ (the settings program's six sizes for the aspect) | `scale` | next start |
 | 全画面 Alt+Enter (fullscreen.md) | `fullscreen` | at once |
-| UIの位置 (race HUD and menu corner parts): 4:3の位置 / 左右のはし (widescreen.md); grey in a 4:3 picture | `wide_hud` | at once |
-| レンダリング: 自動, D3D12, D3D11, Vulkan, OpenGL | `backend` | next start |
-| アンチエイリアス: なし, MSAA 4x, SSAA 2x, both | `aa` | next start |
-| なめらかな影 | `shadow_smooth` | at once |
-| ハイレゾテクスチャ (stays off when there is no folder `hires`) | `hires` | at once |
-| シェーダーを待たない | `async_pipelines` | at once |
-| ウィンドウのリサイズ (marked unstable: dragging the frame was never tried on a PC with a graphics card since the crash of the first Dawn package was fixed, build.md) | `resizable` | next start |
+| UI の位置 (race HUD and menu corner parts): 4:3 の位置 / 左右の端 (widescreen.md); grey in a 4:3 picture | `wide_hud` | at once |
+| 描画方式: 自動, Direct3D 12, Direct3D 11, Vulkan, OpenGL | `backend` | next start |
+| アンチエイリアス: なし, MSAA 4x, SSAA 2x, MSAA+SSAA | `aa` | next start |
+| 影をなめらかにする | `shadow_smooth` | at once |
+| 高解像度のテクスチャ (stays off when there is no folder `hires`) | `hires` | at once |
+| 描画の準備を待たない | `async_pipelines` | at once |
+| 窓のサイズ変更を許可 (不安定) (marked unstable: dragging the frame was never tried on a PC with a graphics card since the crash of the first Dawn package was fixed, build.md) | `resizable` | next start |
 
 Left / Right (or Enter) change a row. A value that is not in force yet has a
 `*` behind it and the row's note says "* は次回の起動から変わります". Window
@@ -101,7 +102,7 @@ removing either. A key given to one action is taken from the action that
 had it, as in the settings program. The change holds at once. Esc cannot be
 given to an action here (it leaves the capture), and the `menu` action
 always keeps a key: when its last one is taken away it gets Esc back.
-"すべて初期設定にもどす" puts every action back to the built-in keys.
+"キーを初期化" puts every action back to the built-in keys.
 
 Where it is kept: the settings program names its file to the game as
 `MKGP2PC_INI` (launcher.md). Each change is written into that file at once

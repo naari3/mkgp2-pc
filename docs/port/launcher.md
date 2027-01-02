@@ -60,8 +60,11 @@ path with Japanese letters and spaces.
 ## Pages and what they set
 
 The window carries labels and controls only, no explanatory sentences (the
-user's wish, 2026-11-12): what a setting does is written here, not in the
-window. Empty fields show their default as grey text.
+user's wish, 2026-11-12; the one exception is the camera's line below): what a
+setting does is written here, and for the player in Japanese in the game
+folder's `README.txt` (`port/gfx/package/README.txt`: start, picture,
+controller, 通信対戦, files, what to do when something goes wrong). Empty
+fields show their default as grey text.
 
 | page | item | variable |
 |---|---|---|
@@ -85,10 +88,11 @@ window. Empty fields show their default as grey text.
 | 表示 | do not wait for pipelines | `MKGP2PC_ASYNC_PIPELINES` |
 | 表示 | resizable window, marked 不安定: the crash of the first Dawn package is fixed, but dragging the frame was never tried on a PC with a graphics card (build.md) | `MKGP2PC_RESIZABLE` |
 | 通信 | mode: ひとりで遊ぶ = `solo` (default; also sets `MKGP2PC_LINK=0`, the link is off), 通信対戦 = `network`, ゲーム内で選ぶ = `ask`, アーケード方式 = `arcade`. What each does is in cabinet_link.md | `MKGP2PC_LINK_MODE`, `MKGP2PC_LINK` |
-| 通信 | cabinet number 1-4; 自動 leaves the variable unset | `MKGP2PC_PCB_ID` |
+| 通信 | cabinet number 1-4 (1 in a new file); 自動 leaves the variable unset. Only アーケード方式 keeps it: 通信対戦 and ゲーム内で選ぶ take a free number at the coin (a room takes it as a wish, internet_play.md) | `MKGP2PC_PCB_ID` |
 | 通信 | where the other cabinets are | `MKGP2PC_LINK_PEERS` |
 | 通信 | first port | `MKGP2PC_LINK_PORT` |
 | 通信 | room name and rendezvous server for play between distant PCs (internet_play.md) | `MKGP2PC_LINK_ROOM`, `MKGP2PC_LINK_SERVER` |
+| (file only) | `relay=`, `turn=`, `turn_user=`, `turn_pass=` in `[settings]`: the relay when direct does not get through (internet_play.md); no field in the window | `MKGP2PC_LINK_RELAY`, `MKGP2PC_LINK_TURN`, `_TURN_USER`, `_TURN_PASS` |
 | キー | two keys per action | `MKGP2PC_KEYS` |
 | コントローラ | game controller or wheel: on / off, which one, one source per action, steering dead zone and range, how far the pedals go down (ペダルの踏み幅), the curves of the wheel and the pedals, vibration (controller.md) | `MKGP2PC_PAD` |
 | その他 | free lines `NAME=VALUE` (applied last, so they win); ログを開く opens `gfx.log`, フォルダを開く the program's folder, 記録の控えを作る... a copy of a crash or hang folder without photos and names (below) | any |
