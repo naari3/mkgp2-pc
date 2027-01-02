@@ -53,3 +53,4 @@ Checked:
   (census.md, "Rethink"). Starting before it is through would bring those back.
 - The first start after an update compiles the new rows' shaders. Blobs belong to one machine's
   driver and Dawn, so they cannot be shipped.
+- Later the same day the list grew to 2,320 rows (long_frames.md): first start 84 s and later starts 3.5 s in CI's Windows.

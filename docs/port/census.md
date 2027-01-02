@@ -5728,3 +5728,12 @@ per condition). The Windows build was checked under Wine only.
   for about a third of a second (worst second 0.65). The item button on a
   client stays 66 ms plus a round trip (300 ms with jitter: 419-445 ms).
   internet_play.md, "Why four players on a long, lossy way ran slow".
+
+## 139. The long frames of a race; the karts' tints prepared (2027-01-02)
+
+Page: [`long_frames.md`](long_frames.md). The frames over 25 ms left in a race are the cloud's (the
+processor also draws): none comes again at the same place, and without the drawing none is left. In 877,551
+frames of all Grand Prix courses no frame had more than 9.7 ms of work. The `spike:` lines now say so
+themselves (`cpu`). Found on the way: 920 pipelines the shipped list lacked, most of them a kart's
+material with the tint of an item or a hit, which cost a moment without that part of the kart, once per machine.
+`port/tools/pipeline_cover.py` finds them. CI's `pace` set now waits for the list, as the game does.
