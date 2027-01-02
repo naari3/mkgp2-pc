@@ -46,6 +46,7 @@ build time; everything else is under `port/`. How to build and run:
 | [`gx_check.md`](gx_check.md) | The drawing commands compared with main.dol: the calls of the game's functions (lockstep build; the sound library's calls too) and the chip's commands its GX library makes of them (`port/tools/gx_check.py`) |
 | [`tev_check.md`](tev_check.md) | The colour of a pixel: Aurora's shaders beside the chip's calculation in whole numbers, for every state the game uses (`port/tools/tev_check.py`); fog in the distance; the lighting of recorded frames (`light_check.py`) |
 | [`texture_check.md`](texture_check.md) | How textures are read: formats, coordinates, and which smaller level the far road gets, beside the console |
+| [`start_time.md`](start_time.md) | From launch to the title: where the seconds go, the shipped list compiled on several threads, what cannot be shorter |
 | [`gfxtest.md`](gfxtest.md) | Made-up scenes drawn without the game (`port/tools/gfxtest.py`): Direct3D 12 in CI compared with Vulkan and with the console's formulas; what only a real PC can show |
 | [`dist_files.md`](dist_files.md) | The files next to the game and the folder `hires`: a DLL missing or of another build, broken or vanished pictures, and what the player is told |
 | [`disc_image.md`](disc_image.md) | The disc image: how it is checked before and while the game runs (cut off, broken, another version or game, compressed formats, a drive taken away) and what the player is told (`port/tools/disc_check.py`) |
