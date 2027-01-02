@@ -803,10 +803,12 @@ Whether the arcade program's cabinets also differ by a hit now and then
 could not be checked without cabinets; the rare differences with the arcade
 rule are taken to be its own.
 
-### Hits decided by the kart's cabinet, a trial (2027-01-01)
+### Hits decided by the kart's cabinet (2027-01-01, on by default since 2027-01-02)
 
-`MKGP2PC_LINK_HITS=owner` on every cabinet (off by default; a cabinet
-without it, or an older build, leaves hits as above): an item hits a kart
+On by default since 2027-01-02, when the user chose it; `MKGP2PC_LINK_HITS=arcade`
+(any value but `owner`) turns it off. It acts only when every cabinet of the
+race has it: a cabinet with it off, or an older build, leaves hits as above
+on every screen: an item hits a kart
 only on the cabinet that drives it, which says so to the others, and the
 others start the same item on their copy of the kart. Code: "Hits decided by
 the kart's cabinet" in `netlink.c` (two bytes of the input sample and of
@@ -865,7 +867,7 @@ first is tried in the next section.
 ### Item uses decided by the kart's cabinet, a trial (2027-01-02)
 
 The first of those ways out, under the same switch
-(`MKGP2PC_LINK_HITS=owner` on every cabinet, off by default): the cabinet
+(`MKGP2PC_LINK_HITS`, on by default since 2027-01-02): the cabinet
 that drives a kart uses its item with its own newest button, in the frame it
 steps, as it does with the pedals; when the use goes through it counts it in
 the same two bytes as the hits (three bits of use count; the hit count keeps
