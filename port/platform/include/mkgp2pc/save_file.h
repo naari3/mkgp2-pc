@@ -29,7 +29,7 @@ int mkgp2pc_save_write(const char* path, const uint8_t* data, int n, const char*
  * the disk and in place of the old one by a thread of its own, which calls
  * `done` (NULL: nothing) with what mkgp2pc_save_write would have returned.
  * Writing the file to the disk took 0.3 ms in the cloud but can take tens of
- * milliseconds on Windows (docs/port/census.md section 127). */
+ * milliseconds on Windows (docs/port/census.md section 129). */
 int mkgp2pc_save_write_later(const char* path, const uint8_t* data, int n, const char* keep, void (*done)(int ok));
 /* Until the save left to the thread is done (the file is read or written
  * again, the game ends). */

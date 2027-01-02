@@ -2245,11 +2245,13 @@ void hires_file_opened(const char* name) {
 /* always: the files a race opens late are noted with the textures off too */
 const bool sOpenHookSet = (mkgp2pc_dvd_open_hook = hires_file_opened, true);
 
-/* Reads sources.txt. False when it is missing or of another format (the
- * first line names it; a folder made before PR 209 has none). */
-const char SOURCES_HEADER[] = "# mkgp2-hires sources 1";
+/* Reads sources.txt. False when it is missing or not current (its first line
+ * names the version; a folder made before PR 209 has none). Version 1 holds
+ * the same lines and is used until the folder is brought up to date (2: the
+ * characters with the outlines and open gaps of 2027-01-02); with quiet only
+ * a current one is read. */
+const char SOURCES_HEADER[] = "# mkgp2-hires sources ";
 bool hires_read_sources(const char* dir, bool quiet) {
-  sHiresSources.clear();
   std::error_code ec;
   const std::filesystem::path path = std::filesystem::u8path(dir) / "sources.txt";
   FILE* f = std::filesystem::exists(path, ec) ? fopen(path.string().c_str(), "rb") : nullptr;
@@ -2258,6 +2260,14 @@ bool hires_read_sources(const char* dir, bool quiet) {
     fclose(f);
     f = nullptr;
   }
+  const bool current = f != nullptr && atoi(line + strlen(SOURCES_HEADER)) >= 2;
+  if (quiet && !current) {
+    if (f != nullptr) {
+      fclose(f);
+    }
+    return false;
+  }
+  sHiresSources.clear();
   if (f == nullptr) {
     if (!quiet) {
       fprintf(stderr, "hires: no current sources.txt in '%s'; textures load when first drawn until it is made\n", dir);
@@ -2279,13 +2289,14 @@ bool hires_read_sources(const char* dir, bool quiet) {
   fclose(f);
   fprintf(stderr, "hires: %u textures of %u files are loaded when their file is opened\n", static_cast<unsigned>(n),
           static_cast<unsigned>(sHiresSources.size()));
-  return true;
+  return current;
 }
 
 /* A folder without a current sources.txt: mkgp2-hires next to the game
  * (the settings program hands it out) is started in the background with
- * --index-only, which reads the disc image and writes only sources.txt
- * (2 s; the pictures are not touched). The game does not wait for it: until
+ * --index-only, which reads the disc image and writes sources.txt and, when
+ * the folder's characters were made by an older one, these (a few seconds; no
+ * other picture is touched). The game does not wait for it: until
  * the file is there textures load when first drawn, as before, and every
  * 60 frames the game looks whether it has come. Nothing changes when the
  * program or the disc image is missing or the run fails. */
@@ -2321,7 +2332,7 @@ void hires_make_sources(const char* dir) {
     return;
   }
   sSourcesWait = 1;
-  fprintf(stderr, "hires: making sources.txt with %s --index-only in the background\n", exe.c_str());
+  fprintf(stderr, "hires: bringing the folder up to date with %s --index-only in the background\n", exe.c_str());
 }
 void hires_sources_poll(const char* dir) {
   if (sSourcesWait == 0 || ++sSourcesWait % 60 != 0) {

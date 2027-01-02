@@ -58,7 +58,7 @@ shows up so in about a minute and a half:
 
     python3 port/tools/sanitize_play.py --gfx --only gp_cup2_round1
 
-(census.md 127; the hitch: lines in the play's log.txt say in which frame
+(census.md 129; the hitch: lines in the play's log.txt say in which frame
 and after which file.)
 
 The report (report.txt in --work, also printed) gives each place a sanitizer

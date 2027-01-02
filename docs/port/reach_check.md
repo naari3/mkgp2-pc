@@ -545,3 +545,38 @@ for the printer check), the previous game's cards (`gp1_v0`, `gp1_v1`) 22 (the o
 rewrite and the card renewal, `OldCardRewrite`, `CardRenew`,
 `LegacyCardData::UnpackV1`, the dispenser), all equal. The write faults were
 not met in 420 s: the write comes after the race.
+
+## Devices, the operator, linked versus and the developers' screens under the checker (2027-01-02, later)
+
+What `extra_plays.py` plays that had run only in the sanitizer build, now
+under the checker (`MKGP2PC_LOCKSTEP`, `--exe build/pc-census-lockstep/mkgp2-nogfx`):
+
+- `testmode`, three walks of 8 rounds (a written card, seeds 2 and 4, one
+  with `--inner 400`; a new card, seed 3): 30 of the 32 pages opened
+  (not 24 and 25, the renewal and the card making, which need the unit's
+  answers in a given order). New: the lamp, camera, card read/write,
+  dispense, data repair and reprint pages, the cleaning and the test card
+  face (12 functions).
+- `cardfaults` again for the write faults, 1200 s each (the write comes
+  after the race): every fault met; nothing new beyond the pages above.
+- `devflows` (the 14 developers' flows opened and pressed at random): 3 new
+  (the attract loop's page parts of the debug list).
+- `netplays continue,join,bonus` (two and three linked copies under the
+  checker, each its own checker): races linked and finished. New: the
+  rivals' faces `UpdBanana`, `UpdFlip`, `UpdSpin`, `UpdStar`; after the
+  bonus race, the versus next race (`clCSSceneNextRaceBT`) and the change to
+  a single game (`clCSSceneChangeSingle`) with the continue panel's
+  `BeginClose`, `SetLayer` and `FlowPanel::SetPos`: 10 of the linked-versus
+  kind, and 8 more counted above as "never called by the game" (those two
+  scenes' `Update`, `Draw`, `Destroy` and destructors: the count took them
+  for classes nothing makes).
+
+No new difference in any of them.
+
+What is left, by why:
+
+| Kind | Left | Why |
+|---|---|---|
+| device, operator, error | 166 | the power-on checks' faults (`BootCheckManager`, 18: `init_system` stays on the error screen for good), the console's own link layer (`PCBCheck`, 18: replaced by the port's, `port/patches`), `clEzMenu` (22: nothing in the game makes one), the input base class (`clInputInterface`, 11: every method replaced by the pad classes), the card screens of the unit's rarer answers (`clFlowCard` 11, `PrintState` 8), heap, backup and disc faults (`OSAlloc_Game`, `Backup`, `DVDLoad`, 20), the camera (`NamCam`, 8: no camera), JVS and JAMMA (4), the network (`TCPConn`, 5), and 41 more in groups of one to four (card unit commands, stats, the ROM loader, sound) |
+| linked versus | 9 | the versus continue screen (`clRsContinueTaskBT` yes and no, `PcbRole_PromoteToClientConfirmed`, `clFlowEntryBT`, `clFlowFigure`, `clFlowFigureBT`): not opened in these plays (after each race they went back to the selection screens or on to the bonus race; what opens it was not traced); three face effects (`UpdDrawing`, `UpdSquash`, `UpdWobble`) need items not used on a rival's kart in these races |
+| developers' screens | 369 | the debug menu (`DbgMenu` 61) and the menus it opens (`clMnSystem`, `clMnYesNoWindow`, `clMnBackTask`, `clMnPopup` ...): opened with the developer panel's keys, which `devflows` presses at random without reaching the menu's pages |

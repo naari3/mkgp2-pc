@@ -288,8 +288,10 @@ def tex_decode(d, e):
         c1 = b[:, 2:4].copy().view(">u2")[:, 0]
         p0, p1 = _rgb565(c0).astype(np.int32), _rgb565(c1).astype(np.int32)
         gt = (c0 > c1)[:, None]
-        p2 = np.where(gt, (2 * p0 + p1) // 3, (p0 + p1) // 2)
-        p3 = np.where(gt, (2 * p1 + p0) // 3, 0)
+        p2 = np.where(gt, (5 * p0 + 3 * p1) >> 3, (p0 + p1) // 2)
+        # transparent: not black as in a PC's DXT1, the console keeps the
+        # colour half way, and light that is added shows it
+        p3 = np.where(gt, (5 * p1 + 3 * p0) >> 3, p2)
         p3[:, 3] = np.where(gt[:, 0], 255, 0)
         pal = np.stack([p0, p1, p2, p3], 1).astype(np.uint8)
         bits = b[:, 4:8]
@@ -522,13 +524,20 @@ def likeness(a, b):
 
 def enlarge_coverage(cov, scale, gain):
     """A character's shape (coverage 0..1) enlarged: smooth interpolation,
-    then the soft edge narrowed around the half-coverage line, which is where
-    the eye puts the outline of the original bitmap. The shape stays the
+    then the soft edge narrowed around the line half way between the darkest
+    and the brightest texel of the neighbourhood: half coverage at the
+    outside of a stroke, more between two strokes of a dense character, so
+    that the gap stays open (mkgp2_hires.cpp says more). The shape stays the
     game's own; gain 1 would be plain interpolation."""
     h, w = cov.shape
-    up = _resize(np.ascontiguousarray(cov, np.float32), (w * scale, h * scale), Image.BICUBIC)
-    up = _blur(up, scale * 0.25)
-    return np.clip((up - 0.5) * gain + 0.5, 0.0, 1.0)
+    size = (w * scale, h * scale)
+    cov = np.maximum((cov - 1 / 15) / (14 / 15), 0).astype(np.float32)  # the empty texels hold one level
+    up = _blur(_resize(np.ascontiguousarray(cov), size, Image.BICUBIC), scale * 0.25)
+    lo, hi = (_blur(_resize(np.ascontiguousarray(a), size, Image.BILINEAR), scale * 0.5) for a in _local_range(cov))
+    span = hi - lo
+    t = (np.clip(up, lo, hi) - lo) / np.maximum(span, 1e-3)
+    k = np.clip((span - 0.05) / 0.1, 0.0, 1.0)
+    return np.clip(lo + span * (t + (np.clip((t - 0.5) * gain + 0.5, 0.0, 1.0) - t) * k), 0.0, 1.0)
 
 
 MAIN_GAIN = 3.0     # the character itself: a crisp edge
@@ -635,10 +644,10 @@ def do_glyph(job):
     (ch, cw, chh, cls), main, outline, big, out_dir = job
     cov, _ = _planes(main)
     h, w = cov.shape
-    drawn = o_i = o_a = None
+    drawn = None
     how = "own"
     if big is not None:
-        (bcw, bch), big_main, big_outline = big
+        (bcw, bch), big_main = big
         bcov, _ = _planes(big_main)
         dst_box, src_box = ink_box(cov[:chh, :cw]), ink_box(bcov[:bch, :bcw])
         same = False
@@ -652,20 +661,14 @@ def do_glyph(job):
             cand = from_larger(enlarge_coverage(bcov, FONT_SCALE, MAIN_GAIN), src_box, dst_box, w, h)
             if likeness(area_down(cand, FONT_SCALE), np.clip((cov - 0.5) * MAIN_GAIN + 0.5, 0, 1)) >= LIKENESS:
                 drawn, how = cand, "larger"
-                if outline is not None and big_outline is not None:
-                    bi, ba = _planes(big_outline)
-                    o_i = from_larger(enlarge_coverage(bi, FONT_SCALE, OUTLINE_GAIN), src_box, dst_box, w, h)
-                    o_a = from_larger(enlarge_coverage(ba, FONT_SCALE, OUTLINE_GAIN), src_box, dst_box, w, h)
     if drawn is None:
         drawn = enlarge_coverage(cov, FONT_SCALE, MAIN_GAIN)
     v = drawn * 255
     write_with_mips(out_dir, main[2], np.stack([v, v, v, np.full_like(v, 255)], -1), 2)
     if outline is not None:
-        if o_i is None:
-            oi, oa = _planes(outline)
-            o_i = enlarge_coverage(oi, FONT_SCALE, OUTLINE_GAIN)
-            o_a = enlarge_coverage(oa, FONT_SCALE, OUTLINE_GAIN)
-        o_i, o_a = o_i * 255, o_a * 255
+        # always the character's own: the larger font's, brought to this size,
+        # is a third too thin
+        o_i, o_a = (enlarge_coverage(a, FONT_SCALE, OUTLINE_GAIN) * 255 for a in _planes(outline))
         write_with_mips(out_dir, outline[2], np.stack([o_i, o_i, o_i, o_a], -1), 2)
     return how
 
@@ -739,11 +742,11 @@ def main():
         print("%d sprite textures exported to %s" % (len(sprites), args.export_sprites))
         return
 
-    # the 24 pixel font's textures of each character, for the 16 pixel font
+    # the 24 pixel font's texture of each character, for the 16 pixel font
     big_of = {}
     for g, m, o in glyphs:
         if g[3] == 24:
-            big_of[g[0]] = ((g[1], g[2]), m, o)
+            big_of[g[0]] = ((g[1], g[2]), m)
     glyph_jobs = [(g, m, o, big_of.get(g[0]) if g[3] == 16 else None, args.out) for g, m, o in glyphs]
     print("%d sprite textures (x%d), %d characters (x%d), %d files skipped" % (
         len(sprites), args.scale, len(glyph_jobs), FONT_SCALE, skipped))

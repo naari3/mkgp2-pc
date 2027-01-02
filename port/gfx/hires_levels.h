@@ -3,10 +3,13 @@
 // (port/gfx/CMakeLists.txt).
 //
 // A picture r times the original's size has the original's own size at level
-// log2(r). About one in six of the game's textures with mip levels has
-// smaller levels painted by hand (a pattern that fades out with the distance,
-// say), not reduced from the first. The makers of high-resolution pictures
-// only enlarge the first, so the painted levels are put back here.
+// log2(r). About one in three of the game's textures with mip levels has
+// smaller levels that are not just the first one reduced (a pattern that fades
+// out with the distance, a road that gets lighter). The makers of
+// high-resolution pictures only enlarge the first, so the game's own levels
+// are put back here: always, since how far a level is from a reduced one is
+// no measure of whether it shows (the road of Pac-Man's courses, a third
+// lighter at level 1, passed Aurora's test for painted levels as not painted).
 #pragma once
 #include <algorithm>
 #include <bit>
@@ -14,6 +17,7 @@
 #include <memory>
 #include <unordered_map>
 #include <utility>
+#include <xxhash.h>
 
 // On a loading thread: levels down to 1x1, each the average of four, for a
 // picture that already has levels smaller than the original's first.
@@ -46,20 +50,29 @@ inline aurora::gfx::ConvertedTexture mkgp2pc_every_level(aurora::gfx::ConvertedT
   return t;
 }
 
-// When a picture is first used for an original with levels: if the
-// original's were painted by hand, they take the place of the picture's.
+// When a picture is first used for an original with levels: the original's
+// smaller levels take the place of the picture's. Five of the game's textures
+// have the same first level, so the same picture, and other smaller ones (the
+// puddles of the jungle courses, in each file fading otherwise); the
+// picture then gets those of the one drawn last.
 inline void mkgp2pc_take_levels(const GXTexObj_& original, const aurora::gfx::TextureHandle& picture, size_t bytes) {
-  static std::unordered_map<const void*, std::weak_ptr<aurora::gfx::TextureRef>> looked;
+  struct Taken {
+    std::weak_ptr<aurora::gfx::TextureRef> picture;
+    uint64_t levels = 0;
+  };
+  static std::unordered_map<const void*, Taken> looked;
   const uint32_t w = original.width(), h = original.height(), levels = original.mip_count();
   if (!picture || !picture->isReplacement || levels < 2 || picture->format != wgpu::TextureFormat::RGBA8Unorm) return;
+  const size_t first = GXGetTexBufferSize(w, h, original.format(), GX_FALSE, 0);
+  const uint64_t hash = first < bytes ? XXH3_64bits(static_cast<const uint8_t*>(original.data) + first, bytes - first) : 0;
   auto& seen = looked[picture.get()];
-  if (seen.lock() == picture) return;
-  seen = picture;
+  if (seen.levels == hash && seen.picture.lock() == picture) return;
+  seen = {picture, hash};
   const uint32_t larger = std::bit_width(picture->size.width / w) - 1;
   if (picture->size.width <= w || picture->size.width != w << larger || picture->size.height != h << larger) return;
   const auto own = aurora::gfx::convert_texture(original.format(), w, h, levels, {static_cast<const uint8_t*>(original.data), bytes});
-  if (!own.hasArbitraryMips) return;
-  picture->hasArbitraryMips = true;
+  if (own.format != wgpu::TextureFormat::RGBA8Unorm) return;
+  picture->hasArbitraryMips = own.hasArbitraryMips;
   const uint8_t* from = own.data.data();
   for (uint32_t k = 0; k < levels; k++) {
     const uint32_t lw = std::max(w >> k, 1u), lh = std::max(h >> k, 1u);
